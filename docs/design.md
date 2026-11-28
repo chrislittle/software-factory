@@ -136,6 +136,29 @@ two on the same file; the design and split approved in the app; children built o
 two work types at once; every merge leaves the sandbox's tests passing; the
 release stays blocked until the last child and the feature review are done.
 
+## 4b. Priority: the owner decides what goes first
+
+Every approved item has a job ticket from intake on, so its priority is a label
+on that ticket, which the owner sets in the app at intake or at any time:
+`priority:top`, `priority:high`, `priority:normal` (the default), `priority:low`.
+A feature's priority applies to all its parts.
+
+Which ready item a builder takes next, in this order:
+1. **Fixed first, always:** the fix for a red main, then security Highs.
+   Priority cannot move anything above these.
+2. **The owner's priority:** Top, then High, then Normal, then Low.
+3. **Within one priority:** parts of a feature in the version being worked on;
+   then items of the version being worked on and items with no version; then
+   items of later versions; oldest first.
+4. **A share for later versions:** a setting, default 1 builder slot, kept for
+   items of later versions (features first), so a later feature is built and
+   reviewed by the day its version starts. 0 turns it off.
+
+Priority changes only the order of building. It never lets an item past a gate,
+a merge in the wrong version, or a version limit. To ship something sooner, the
+owner moves it into the version being worked on, and the version limits still
+apply. Every change of priority shows in Activity with who made it.
+
 ## 5. The Factory coordinator
 
 ### The step table
