@@ -103,7 +103,11 @@ The owner approves the split list once, in the app (Cancel and Escape, like ever
 dialog).
 
 **3. Build in parallel, merge in order.** The coordinator starts every child whose
-dependencies are merged, on as many builders as the work types allow. Children
+dependencies are built and reviewed, on as many builders as the work types allow.
+Merging stays in dependency order, and only when the feature's version is the
+version being worked on (section 5); until then a finished child waits with its
+pull request open and CI green. Ready children of a feature in the version being
+worked on go before other ready items (a visible routing rule). Children
 that change the same files go one after another. Each child goes through the
 normal line: review, security pass where needed, CI, guard, merge.
 
