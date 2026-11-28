@@ -74,6 +74,64 @@ joins them: one merge closes the issue and marks the item DONE.
   its Done section and release note line.
 - No state file is committed (two jobs must never change the same file).
 
+## 4a. Features: a larger item split into parts
+
+Most items are one job for one builder. A feature or a larger improvement is not:
+it needs a design first, and then several parts that more than one builder can
+build.
+
+**Intake sorts the size.** The decider adds one more answer: one job / a feature
+that needs a design. A feature item becomes a **parent** and does not go to a
+builder.
+
+**1. Design.** A planner (a Claude worker at high effort, with the target's
+architecture document and rules) writes the design into the parent item: what
+the operator sees, the contracts and schemas it changes, the change to the
+architecture document (in the target, an architecture change goes into that
+document first), what is out of scope, and how it is proven. The owner approves
+the design in the app. Nothing is split before that.
+
+**2. Split.** The planner writes the parts as **child items**, each its own item
+file and job ticket, linked to the parent (a `> **Part of** | <PARENT-ID> |`
+line in the file; on GitHub the child issues are linked to the parent issue).
+Each child says:
+- the files it will change, and the children it depends on;
+- its size (S or M; a child of size L is split again);
+- its tests.
+
+The owner approves the split list once, in the app (Cancel and Escape, like every
+dialog).
+
+**3. Build in parallel, merge in order.** The coordinator starts every child whose
+dependencies are merged, on as many builders as the work types allow. Children
+that change the same files go one after another. Each child goes through the
+normal line: review, security pass where needed, CI, guard, merge.
+
+**4. Each merge leaves main working.** Each child is a whole slice: it builds,
+passes every test and breaks nothing for an operator when it is merged alone. No
+on/off switch hides half a feature (the target allows switches only at a security
+boundary). So the planner orders the children so that what an operator sees
+lands last, after what it needs.
+
+**5. The version is the boundary.** All children of a feature are Must items in
+the same version, so a release never ships half a feature: the Release button
+stays off until every child is DONE. A feature too large for one version's limits
+is split into two features, each whole on its own.
+
+**6. Feature review.** When the last child merges, a reviewer reads the whole
+feature against the approved design (the combined change, the operator manual,
+the screenshots, the architecture document). Its findings become children of the
+same parent. Then the parent is DONE.
+
+**What the app shows:** a feature as one row with its children (done / total,
+which wait on which), the design and the split as items in Your actions, and the
+feature in the version it belongs to.
+
+**Proof in the sandbox:** one feature of 4 children, one depending on another and
+two on the same file; the design and split approved in the app; children built on
+two work types at once; every merge leaves the sandbox's tests passing; the
+release stays blocked until the last child and the feature review are done.
+
 ## 5. The Factory coordinator
 
 ### The step table
@@ -156,6 +214,7 @@ The judgement steps all have a fixed set of answers:
 | Step | Answers |
 |---|---|
 | Intake | eligible / eligible, stops for the owner's layer-2 scan / not for the factory |
+| Size | one job / a feature that needs a design (section 4a) |
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |
 | Routing, when rules tie | a work type |
@@ -291,7 +350,7 @@ Stages, each passing before the next:
    - assigning an issue starts the Copilot coding agent;
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;
    - the app reads GitHub and the coordinator health.
-2. **Flows, end to end:** intake to merged; sent back by review; CI fails; 3 rounds then waits; main red stops merging; pause; two events at once; a day with the PC off; a version fills and overflows; a full release to `factory-sandbox-public`.
+2. **Flows, end to end:** intake to merged; a feature of 4 children from design to feature review (section 4a); sent back by review; CI fails; 3 rounds then waits; main red stops merging; pause; two events at once; a day with the PC off; a version fills and overflows; a full release to `factory-sandbox-public`.
 3. **The decider measured** on a read-only copy of the target's done items.
 4. **The app** pointed at the sandbox through its repository picker.
 5. **Cut-over** to `vm-migration-factory`, first batch of 10.
