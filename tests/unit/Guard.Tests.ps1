@@ -357,12 +357,37 @@ Describe 'the guard: it never throws' {
         @{ What = 'changed files with a number in them'; Change = { param($pr) $pr.changedFiles = @('a.ps1', 3) } }
         @{ What = 'a version that is text'; Change = { param($pr) $pr.version = '1.1.2' } }
         @{ What = 'a found field that is text'; Change = { param($pr) $pr.securityPass = @{ found = 'yes'; verdict = 'CLEAN'; commit = $script:head } } }
+        @{ What = 'labels with a number in them'; Change = { param($pr) $pr.labels = @('factory:ci', 7) } }
+        @{ What = 'a CI result run with no status'; Change = { param($pr) $pr.ciResult.runs[0].Remove('status') } }
+        @{ What = 'a CI result conclusion that is a number'; Change = { param($pr) $pr.ciResult.runs[0].conclusion = 5 } }
+        @{ What = 'a hasVersion that is a number'; Change = { param($pr) $pr.version = @{ hasVersion = 0 } } }
     ) {
         $proof = New-SfTestProof
         & $Change $proof
         $decision = Invoke-SfTestGuard $proof
         $decision.decision | Should -Be 'refuse'
         @($decision.reasons | Where-Object outcome -EQ 'notKnown').Count | Should -BeGreaterThan 0
+        # The type checks answer these cases themselves; the catch-all is
+        # only for an error nothing foresaw.
+        @($decision.reasons | Where-Object text -Like '*stopped on an error*').Count | Should -Be 0
+    }
+
+    It 'refuses as Not known when a check throws an error nothing foresaw, and keeps the head commit' {
+        Mock -ModuleName SoftwareFactory Get-SfVersionFinding { throw 'an error nobody foresaw' }
+        $decision = Invoke-SfTestGuard (New-SfTestProof)
+        $decision.decision | Should -Be 'refuse'
+        $decision.headCommit | Should -BeExactly $script:head
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'proof:notKnown'
+        $decision.reasons[0].text | Should -BeExactly 'Merge proof: Not known. The guard stopped on an error.'
+    }
+
+    It 'never allows a decision with no reason and no head commit' {
+        $doc = InModuleScope SoftwareFactory {
+            New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $null -Reasons ([System.Collections.Generic.List[object]]::new())
+        }
+        $doc.decision | Should -Be 'refuse'
+        @($doc.reasons).Count | Should -Be 1
+        $doc.reasons[0].outcome | Should -Be 'notKnown'
     }
 }
 
