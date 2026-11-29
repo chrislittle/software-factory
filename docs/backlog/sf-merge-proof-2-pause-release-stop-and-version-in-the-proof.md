@@ -1,8 +1,8 @@
 # SF-MERGE-PROOF-2: the pause, the release stop, the version and the layer-2 answer get a home, and the merge proof reads them
 
-**OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-1. Kind: code.
+**DONE 2026-11-29.** PR: chore/pause-proof-1.
 
-> **Open board** | Stage 1: pieces | 13 | **SF-MERGE-PROOF-2** | **The merge proof reads the pause, the release stop, the version and the layer-2 need; the pause is still to prove on the sandbox** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-MERGE-PROOF-2** | 2026-11-29. **The pause, the release stop, the version and the layer-2 need have a home, and a paused sandbox made the guard refuse.** |
 
 ## What it is
 
@@ -154,3 +154,20 @@ The independent review said FIX FIRST.
   off; the item file not bound to the pull request; a renamed or removed
   item file counts; a list of changed files that is not whole counts; any
   changed file binds the item.
+
+## Done (2026-11-29)
+
+Built and reviewed in pull request 20 ("Built so far" above). The sandbox
+proof, by the coordinating session on 2026-11-29 (UTC), on `factory-sandbox`
+after its settings moved to version 2 (its pull request 28; control issue 27):
+
+| Step | `factoryPaused` | `mergingStoppedForRelease` | Guard |
+|---|---|---|---|
+| Not paused | false | false | refuse, with no pause reason (the other reasons were real: no CI run on the Copilot pull request's head, no review, main not merged in, main's newest commit with no finished CI) |
+| The owner added `factory:paused` on issue 27 | true | false | refuse, "The factory is paused." |
+| The owner removed it | false | - | no pause reason |
+
+The proof was built by `Get-SfMergeProofJson` for pull request 12 and job
+ticket 11, and the decision by `Test-SfMergeAllowed`, both from real GitHub
+answers. The label writes were the owner's own (gh on the PC: no GitHub App),
+so they counted.
