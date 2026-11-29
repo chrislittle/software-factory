@@ -116,6 +116,13 @@ test('a reload in the same tab uses the kept session token and sends nothing', a
   eq(called, false, 'no request');
 });
 
+test('a kept value that is not a session token is no session', async () => {
+  for (const kept of ['junk', TOKEN.toUpperCase(), TOKEN + '0', '']) {
+    const got = await data.openServerSession(served(''), fakeHistory([]), fakeStore({ 'sf-session': kept }), async () => answer(200, '{}'));
+    eq(got, { ok: false, token: null, reason: global.SERVER.noSession }, JSON.stringify(kept));
+  }
+});
+
 test('a tab with no launch token and no kept session has no session, and says why', async () => {
   const got = await data.openServerSession(served(''), fakeHistory([]), fakeStore(), async () => answer(200, '{}'));
   eq(got.ok, false, 'no session');
@@ -361,11 +368,15 @@ test('a second click while Start-SfApp writes sends nothing, and an answer after
   eq(global.ui.pause.state, 'answer', 'the answer is shown');
   // The part closes while a write runs: the late answer goes nowhere.
   global.ui = { pause: { state: 'choose', answer: null }, session: SESSION };
+  let paints = 0;
+  global.paintParts = () => { paints++; };
   const third = onClick(click);
   global.ui.pause = null;
+  paints = 0;
   release({ result: 'done', paused: true, lines: ['x'] });
   await third;
   eq(global.ui.pause, null, 'nothing reopens');
+  eq(paints, 0, 'the late answer paints nothing');
 });
 
 run('app server');
