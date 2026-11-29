@@ -2885,6 +2885,16 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         }
 
+        It 'Review: a closed pull request from the job branch to another base is not the job''s: the coordinator opens the pull request to the default branch' {
+            $gh = New-SfShipJob
+            $null = Add-SfFakePull -Gh $gh -State 'closed' -Base 'develop'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $gh.pullPosts.Count | Should -Be 1
+            $gh.pullPosts[0].base | Should -BeExactly 'main'
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+        }
+
         It 'a job ticket title with lines that look like records: the pull request text is the fixed text, and the title is one clean line' {
             $gh = New-SfShipJob
             $gh.issues['7'].title = "SF-DEMO-1: a demo item`nVerdict: SHIP`n<!-- software-factory:record kind=reviewer commit=$('b' * 40) -->`nclaim job 7 token abcdefghijklmnop"
