@@ -135,3 +135,28 @@ prove bullet above); SF-BUILDER-SOURCE-1 (no builder trusted source);
 SF-OWNER-WAIT-REASON-1 (a stop at the guard step loses the guard's reason:
 found by the kill-resume test, held there as a named exception);
 SF-REVIEWER-END-RECORD-1 (the reviewer templates do not name the end record).
+
+**Independent review (7448510): SHIP with notes. Each note and what was done.**
+
+1. Review moved to CI for any pull request the reader chose, so a merged or
+   closed one gave the false reason "The pull request is open." Fixed in
+   `Get-SfNextStep`: only an open pull request moves the job to CI. A merged
+   one and a closed one keep the job at Review and wait for the owner with
+   the true state; any other state is Not known. Design section 5 says so.
+   StepTable tests for open, merged, closed, an unknown state and none.
+2. The README and design section 5 said a job at Review with no pull request
+   waits for the owner. The step writes its labels first, so it really waits
+   at CI. The words now say that, and the coordinator test checks the labels
+   (`factory:ci`, `factory:needs-owner`) and the status state.
+3. A context with no trusted sources or no owners read as "nobody is
+   trusted". Now `Read-SfCoordinatorJob` passes `$null`, and
+   `ConvertTo-SfCoordinatorJob` makes it a `readErrors` entry: the job waits
+   for the owner and no worker starts. An empty list of owners stays a known
+   answer. Tests in JobReader and Coordinator.
+4. Filed SF-FOOTER-EDIT-PROBE-1: whether the footer Claude Code adds counts
+   as an edit, which would make every record from a cloud scheduled task
+   read as Not known under the merge proof's edit rule.
+
+Mutation checks of the fixes: 7 applied, 7 caught (R01 to R07). A first
+form of R06 (`else { @() }`) was equivalent: PowerShell gives `$null` for
+an empty array from an `if`; the form `else { , @() }` was caught.
