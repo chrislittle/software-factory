@@ -148,5 +148,9 @@ The independent review said FIX FIRST.
   version is Not known. A list of changed files that is not whole gives Not
   known too. Design section 8 says so. SF-JOB-TICKET-ITEM-PATH-1 now holds
   only the job ticket writer.
-- **Mutation checks of this round:** listed in the next commit's notes
-  below.
+- **Mutation checks of this round: 7 applied, 7 caught.** The removal not
+  sticky (the old rule, the one that survived before); an owner's event
+  never clears it; a label gone with no event after such a removal reads as
+  off; the item file not bound to the pull request; a renamed or removed
+  item file counts; a list of changed files that is not whole counts; any
+  changed file binds the item.
