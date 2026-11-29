@@ -1,0 +1,99 @@
+---
+name: writing-tests
+description: How to write, run and mutation-check tests here so that a test can fail for the right reason - Pester 5 in tests/unit, the node tests in tests/js, the runner tools/Invoke-SfTests.ps1, the external-call guard, and the shapes of tests that cannot fail. Use when you write, change, run or review any test, a mutation check, or a gate.
+---
+
+# Writing tests
+
+AGENTS.md section 5 holds the workflow (tests first, run one file, the full
+suite once, mutation checks). This skill holds the traps.
+
+## Running
+
+- **Run the checks with `./tools/Invoke-SfTests.ps1`,** never a bare
+  `Invoke-Pester`. It pins Pester to the version CI installs (a bare
+  `Invoke-Pester` takes the newest installed, which may be another major
+  version), and it PARSES THE PESTER INSTALL FIRST: a damaged install makes
+  every test in a file fail with a parse error that names Pester source and
+  nothing of yours.
+- It fails a run on Pester's own verdict as well as its counts: a Describe
+  that throws while Pester reads it runs only the tests found before the
+  throw and says "0 failed". Any container error is a failure, and a run that
+  found no test is a failure.
+- One file: `./tools/Invoke-SfTests.ps1 -TestsOnly -TestPath tests/unit/<File>.Tests.ps1`.
+  The node tests: `./tools/Invoke-SfJsTests.ps1`.
+
+## The external-call guard
+
+- A test file that loads the module dot-sources `tests/unit/_ExternalGuard.ps1`
+  and calls `Block-SfExternalCalls` in its `BeforeAll`, AFTER every
+  `Import-Module`. Each blocked command then throws a test error that names it.
+- Mock the boundary function (`Private/external/`), not the raw command: the
+  test then proves what the factory asks for, and stays the same when the
+  boundary changes how it calls GitHub.
+- A test that passes because a real GitHub or Azure call succeeded has
+  verified nothing, and the next escaped call could be a merge.
+
+## Tests that cannot fail
+
+Each of these shapes has passed a broken change in the target repository:
+
+- **A loose bound that admits the defect.** "Fewer than eight reads" when the
+  defect is exactly eight. Assert the exact number.
+- **A span anchored on text that repeats.** Anchor on something unique; search
+  for the end marker FROM the start index.
+- **A condition rebuilt in the test** instead of driven from the source. Lift
+  the real function, or read the real expression from the file.
+- **A string written down twice.** Read the string from its source.
+- **Matching the message rather than the guard.** The refusal sentence stays
+  in the file when the `if` around it is disabled. Drive the function.
+- **The definition is not the use.** A name found anywhere in a file passes
+  on the declaration while the code that uses it is gone. RUN it.
+- **A test that reads a whole file matches its own comments.** Use
+  `Get-SfCodeOnly` (`tests/unit/_CodeOnly.ps1`), never a line filter: a
+  trailing comment on a line of code (`$x = $null # gh pr merge`) survives a
+  line filter.
+- **Pester cases that never bind.** `-ForEach` inside a `Describe` that also
+  has `-ForEach` ran zero times with correct test names. Count what was
+  asserted and fail on zero.
+- **A check that reads nothing passes.** Every repository-wide test first
+  asserts that it found files to check, and every matcher first proves it
+  matches a planted example.
+- **A branch that is always true**, and "null or empty", which cannot tell
+  `@{}` from `$null` (an empty hashtable is TRUE).
+- **Only one branch of a derived value tested** (`$kind = if (...) {a} else
+  {b}`): mutate it to a constant and count the failures.
+- **A rule twinned in JavaScript and PowerShell** has its boundary tested in
+  one twin only: mutate each twin and run only its own tests.
+- **A rule that compares several fields** where the tests change one: delete
+  one `-and` term at a time.
+- **A catch that skips as the safety rule** ("a failed read is unknown"):
+  mutate the catch to "treat as passed" and run every touched file.
+- **Hand-written test data for a document that has a schema** must have every
+  required field of that schema; better, build it with the factory's own
+  writer.
+- **Test data must be able to disagree:** two jobs with the same commit id
+  cannot show a guard that reads the wrong commit.
+
+## Mutation checks
+
+- Commit first. Break one rule at a time, run its tests, restore in a
+  `finally`, then `git status --short` must be empty.
+- Check the mutation APPLIED (print "NOT APPLIED" when the text is not found;
+  some files are LF and some CRLF) and that it MATTERED: a change to a comment,
+  a change after the value is computed, or a replacement that does not parse
+  proves nothing. A parse error ("0 passed, N failed" in seconds) is not a
+  catch.
+- A mutation after the gate it should skip is a no-op: put it on the gate
+  condition itself.
+- Two branches with the same return: the test must assert the difference.
+- A survivor means a missing test, unless the mutation is equivalent (say
+  why).
+- Every refusal of the guard has its own mutation (CLAUDE.md hard rule 12).
+
+## Where tests write
+
+- A test writes only under `$TestDrive` or the temporary folder. Never make a
+  folder at the root of a drive, in a test or in a command.
+- A scratch copy for a mutation goes under the scratchpad, in a folder named
+  after your item ID in lower case, and you remove it after.

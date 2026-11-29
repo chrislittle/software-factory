@@ -1,0 +1,6 @@
+# LF everywhere: the generated files are compared byte for byte with what their
+# tool writes (tests/unit/CopilotInstructions.Tests.ps1), so line endings must
+# be the same on every machine and CI runner.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
