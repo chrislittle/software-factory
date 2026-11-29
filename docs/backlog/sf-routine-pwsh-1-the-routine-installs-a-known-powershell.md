@@ -1,8 +1,8 @@
 # SF-ROUTINE-PWSH-1: the coordinator routine installs PowerShell by a pinned version and a checked file
 
-**OPEN.** Filed 2026-11-29 by SF-COORDINATOR-1. Kind: code and probe.
+**DONE 2026-11-29.** PR: fix/sf-routine-pwsh-1. Filed 2026-11-29 by SF-COORDINATOR-1. Kind: code and probe.
 
-> **Open board** | Stage 1: pieces | 35 | **SF-ROUTINE-PWSH-1** | **The coordinator routine downloads the newest PowerShell release with no pinned version and no file check** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-ROUTINE-PWSH-1** | 2026-11-29. **The coordinator prompt installs PowerShell 7.5.4 from its exact file, checks its SHA256 hash, and stops on a failure** |
 
 ## What it is
 
