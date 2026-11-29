@@ -74,9 +74,49 @@ Describe 'the module loader' {
         { Import-Module $psd -Force } | Should -Throw -ExpectedMessage '*part could not start*'
     }
 
-    It 'loads a public function named Verb-SfNoun' {
-        $psd = New-SfPlantedModule @{ 'Public/Get-SfJobState.ps1' = 'function Get-SfJobState { 1 }' }
+    It 'loads a public function named <Name>' -ForEach @(@{ Name = 'Get-SfJobState' }, @{ Name = 'ConvertTo-SfJobStatus' }, @{ Name = 'ConvertFrom-SfJobStatus' }) {
+        # ConvertTo and ConvertFrom are approved verbs with an inner capital;
+        # the first rule refused them (SF-MODULE-1 re-review).
+        $psd = New-SfPlantedModule @{ "Public/$Name.ps1" = "function $Name { 1 }" }
         { Import-Module $psd -Force -ErrorAction Stop } | Should -Not -Throw
+    }
+
+    It 'refuses a public function whose verb is not approved' {
+        $psd = New-SfPlantedModule @{ 'Public/Fetch-SfJob.ps1' = 'function Fetch-SfJob { 1 }' }
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*approved verb*Fetch-SfJob*'
+    }
+
+    It 'refuses a part file that defines a function by <Case>' -ForEach @(
+        @{ Case = 'a global scope';  Code = 'function global:Get-SfX { 1 }' }
+        @{ Case = 'a script scope';  Code = 'function script:Get-SfX { 1 }' }
+        @{ Case = 'the function drive'; Code = '${function:Get-SfX} = { 1 }' }
+    ) {
+        # Each reached past the duplicate check (measured by the SF-MODULE-1
+        # re-review): parts use a plain "function Name".
+        $psd = New-SfPlantedModule @{ 'Private/steps/X.ps1' = $Code }
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*plain "function Name"*'
+    }
+
+    It 'refuses a name a second file defines again inside a block' {
+        $psd = New-SfPlantedModule @{
+            'Private/guard/A.ps1' = 'function Get-SfX { ''a'' }'
+            'Private/steps/B.ps1' = 'if ($true) { function Get-SfX { ''b'' } }'
+        }
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*defined more than once*Get-SfX*'
+    }
+
+    It 'leaves module functions on the caller''s error preference after loading' {
+        # The load sets Stop; the first fix put back the load-time value as a
+        # module variable, so module functions stopped following the caller
+        # (measured by the SF-MODULE-1 re-review).
+        $psd = New-SfPlantedModule @{ 'Public/Get-SfPreference.ps1' = 'function Get-SfPreference { $ErrorActionPreference }' }
+        Import-Module $psd -Force
+        $was = $global:ErrorActionPreference
+        try {
+            $global:ErrorActionPreference = 'SilentlyContinue'
+            Get-SfPreference | Should -Be 'SilentlyContinue'
+        }
+        finally { $global:ErrorActionPreference = $was }
     }
 
     It 'refuses to load when two files define one function name: <Case>' -ForEach @(

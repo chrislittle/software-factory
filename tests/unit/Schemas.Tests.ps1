@@ -35,17 +35,20 @@ BeforeAll {
             if (-not $samples.Count) { "${name}: no sample in schemas/samples"; continue }
             foreach ($s in $samples) {
                 $json = [System.IO.File]::ReadAllText($s.FullName)
-                # Test-Json answers False both for a sample the schema refuses
-                # and for a schema that cannot load (a $ref it cannot resolve).
-                # Its error says which (measured, PowerShell 7.6, 2026-11-29):
-                # "The JSON is not valid with the schema: ..." is a refusal;
-                # anything else is a broken schema (SF-MODULE-1 review).
+                # Test-Json's answer alone is not enough (measured, PowerShell
+                # 7.6, 2026-11-29): for a schema it cannot parse ("type":
+                # "objekt", "enum":"x") it answers True and writes the error
+                # "Cannot parse the JSON schema."; for a $ref it cannot resolve
+                # it answers False. So every error is read, whatever the
+                # answer: "The JSON is not valid with the schema: ..." is a
+                # refused sample, and any other error is a broken schema
+                # (SF-MODULE-1 review and re-review).
                 $tjErrors = $null
-                if (-not (Test-Json -Json $json -Schema $text -ErrorAction SilentlyContinue -ErrorVariable tjErrors)) {
-                    $why = @($tjErrors | ForEach-Object { $_.Exception.Message }) -join ' '
-                    if ($why -like 'The JSON is not valid with the schema*') { "${name}: sample $($s.Name) is refused by its schema: $why" }
-                    else { "${name}: the schema cannot be loaded: $why" }
-                }
+                $ok = Test-Json -Json $json -Schema $text -ErrorAction SilentlyContinue -ErrorVariable tjErrors
+                $messages = @($tjErrors | ForEach-Object { $_.Exception.Message })
+                $broken = @($messages | Where-Object { $_ -notlike 'The JSON is not valid with the schema*' })
+                if ($broken.Count) { "${name}: the schema cannot be loaded: $($broken -join ' ')" }
+                elseif (-not $ok -or $messages.Count) { "${name}: sample $($s.Name) is refused by its schema: $($messages -join ' ')" }
             }
         }
         foreach ($s in Get-ChildItem -LiteralPath $samplesDir -Filter '*.json' -File -ErrorAction SilentlyContinue) {
@@ -89,6 +92,7 @@ Describe 'schemas: the checker finds what it must' {
         @{ What = 'no schemaVersion const';      Schema = '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["schemaVersion"],"properties":{"schemaVersion":{"type":"integer"}}}'; Sample = '{"schemaVersion":1}'; Want = '*no schemaVersion property with a const*' }
         @{ What = 'schemaVersion not required';  Schema = '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"schemaVersion":{"const":1}}}'; Sample = '{"schemaVersion":1}'; Want = '*schemaVersion is not required*' }
         @{ What = 'a schema that cannot load';   Schema = '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["schemaVersion"],"properties":{"schemaVersion":{"const":1},"x":{"$ref":"#/$defs/missing"}}}'; Sample = '{"schemaVersion":1,"x":1}'; Want = '*cannot be loaded*' }
+        @{ What = 'a schema Test-Json cannot parse'; Schema = '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"objekt","required":["schemaVersion"],"properties":{"schemaVersion":{"const":1},"state":{"enum":"ready"}}}'; Sample = '{"schemaVersion":1,"state":"anything"}'; Want = '*cannot be loaded*' }
         @{ What = 'invalid JSON';                Schema = '{"$schema":'; Sample = '{}'; Want = '*not valid JSON*' }
     ) {
         $files = @{ 'schemas/job.schema.json' = ($Schema ?? $script:goodSchema) }
