@@ -26,6 +26,13 @@ in the app or on a job ticket.
   the change keeps its comment lock and acts, while a GitHub Actions run
   takes no lock. Your actions, and the app's host change, say that order.
 
+SF-ACTIONS-BOOTSTRAP-1 (2026-11-29) did part of this: a registry the
+bootstrap writes has at most one coordinator on, the bootstrap stops when the
+owner names two, Your actions names two coordinators that are on in a
+target's own registry, and `Test-SfFactoryReady` says Missing for them. The
+role check, the app's Problems line and the order of a host change are still
+open here.
+
 ## What it must prove
 
 - Pester tests of the role check with one, two and no usable coordinators,
