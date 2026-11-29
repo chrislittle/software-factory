@@ -1630,15 +1630,48 @@ holds:
   (`rev-parse`, `ls-tree`, `cat-file`), never from the working tree. So the
   copy is exactly that commit. `factory-commit.txt` holds that commit. Each
   file must be UTF-8 text, and its bytes must give the blob id that git
-  names. The pull request body lists the copy as one line.
+  names. The pull request body lists the copy as one line, and a note names
+  the commit and the main branch it is on.
+- Only a commit on the factory's main branch is copied: `HEAD` must be in
+  the branch that the clone's `refs/remotes/origin/HEAD` names, else
+  `origin/main` (`git merge-base --is-ancestor`). The clone is not fetched.
+  A commit off main, or a clone that knows no main branch, is Not known, and
+  nothing is copied. So a target never runs code that no review merged
+  (review of SF-ACTIONS-BOOTSTRAP-1). The bootstrap also refuses to read
+  when the module runs from a target's `.factory/module` copy.
 - The settings file it proposes names `github-actions[bot]` through the
   GitHub App `github-actions` as the coordinator's trusted source, and
   nothing else for the coordinator. An owner's version 2 file is not
   changed: Your actions asks for that source.
-- One Your actions line keeps the identity risk below visible: any workflow
-  in the target writes as `github-actions[bot]`, so while a builder can push
-  a workflow file, the owner keeps this host off until
+- One Your actions line keeps the identity risk below visible, in plain
+  sentences: the coordinator trusts `github-actions[bot]`; any workflow in
+  the target can write as that account, also one that a builder adds;
+  before a builder starts, the owner stops builders from pushing workflow
+  files; if he cannot, he uses the routine coordinator until
   SF-ACTIONS-HOST-IDENTITY-1 closes the risk.
+
+**No schedule by default.** Decided 2026-11-29 by the session, from the
+review of SF-ACTIONS-BOOTSTRAP-1; the owner can reverse it. The bootstrap
+writes the coordinator workflow without the hourly backstop
+(`Get-SfCoordinatorWorkflowText` adds it only with `-Schedule`). Why: each
+run uses GitHub Actions minutes, and no spend limit of the settings file
+covers them yet (SF-ACTIONS-SPEND-1). On a private repository the minutes
+count against the minutes the GitHub plan includes, and GitHub Free includes
+$12 of use each month
+(https://docs.github.com/en/billing/concepts/product-billing/github-actions,
+read 2026-11-29; Cost, above). An hourly schedule starts about 720 short
+runs in a month of 30 days. Your actions says:
+
+- the spend limits do not cover GitHub Actions minutes, and the CI workflow
+  uses them on each pull request and each push to `main`;
+- the coordinator runs on GitHub events and uses GitHub Actions minutes,
+  which count against the plan's minutes on a private repository;
+- the lines that add the hourly backstop (`schedule:` with
+  `cron: '17 * * * *'` under `on:`), and that it starts about 720 short runs
+  each month.
+
+Without the backstop, a job moves only on an event (section 5): a lost event
+leaves the job where it is until the next event on it.
 
 The default risky paths (`.github/**` and `.factory/**`) cover the workflow
 and every file of the copy, so a job that changes either gets the security
@@ -1651,7 +1684,8 @@ source only when the GitHub Actions coordinator is on.
 
 - No copy: the pull request adds it.
 - The copy is the copy of the clone's commit: nothing changes.
-- The copy is the unchanged copy of an older commit: the bootstrap pull
+- The copy is the unchanged copy of an older commit (an ancestor of the
+  clone's commit, by `git merge-base --is-ancestor`): the bootstrap pull
   request updates it. It adds the new files, changes the changed ones,
   removes the ones the newer commit no longer has, and writes the new commit.
   The module loads every file in its folders, so a file left behind could
@@ -1662,28 +1696,33 @@ source only when the GitHub Actions coordinator is on.
   2026-11-29). The same rule as every bootstrap pull request applies: one
   branch, `factory/bootstrap`, and no second pull request while it is open
   or the branch is there.
+- The copy is unchanged, and its commit is newer than the clone's, or not in
+  its history: the bootstrap never writes over it, and Your actions says
+  which. A different commit is not always a newer one.
 - The copy is not the copy of the commit it names (the owner changed,
   added or removed a file): the bootstrap never writes over it, and Your
   actions says how many files differ.
-- The clone does not have the commit the copy names, or `factory-commit.txt`
-  does not name one commit: Not known in Your actions, and nothing is
-  written over the copy.
-- The factory source cannot be read (no `git`, no clone, a file that is not
-  UTF-8): the bootstrap stops as Not known when the target has no copy, and
-  says Not known in Your actions when it has one.
+- The clone does not have the commit the copy names, git cannot tell how the
+  two commits stand, or `factory-commit.txt` does not name one commit: Not
+  known in Your actions, and nothing is written over the copy.
+- The factory source cannot be read (no `git`, no clone, a commit off main,
+  a file that is not UTF-8): the bootstrap stops as Not known when the
+  target has no copy, and says Not known in Your actions when it has one.
 
-Not measured until the sandbox run: whether GitHub takes the whole copy in
-one tree request, and what a pull request's file list shows for a module
-file that moves with no change (the reader takes `renamed` as the old path
-removed and the new path added).
-
+Measured 2026-11-29 in `factory-sandbox-new` (pull request 5): GitHub took
+the whole copy, 87 files, in one tree request and one commit. Not measured:
+what a pull request's file list shows for a module file that moves with no
+change (the reader takes `renamed` as the old path removed and the new path
+added). The target's default branch can move between the bootstrap's read
+and its write (SF-BOOTSTRAP-BASE-RACE-1).
 **The coordinator workflow** (SF-ACTIONS-HOST-1,
 `.github/workflows/factory-coordinator.yml` in the target):
 
 - It starts on: an issue opened, labeled, unlabeled or closed; an issue
   comment; a pull request opened, synchronized or closed; a finished run of
-  the target's CI workflow (`workflow_run`); an hourly schedule; and
-  `workflow_dispatch`.
+  the target's CI workflow (`workflow_run`); `workflow_dispatch`; and an
+  hourly schedule only when the owner adds it (No schedule by default,
+  above).
 - It uses `pull_request_target`, not `pull_request`. A `pull_request_target`
   run takes the workflow file of the default branch (above). It never checks
   out the pull request's code: it checks out only `.factory/module/` at the
@@ -1787,7 +1826,12 @@ minutes. Pull request 39 added it, and pull request 40 removed it again.
 - Probe 1 passed for an issue label and an issue comment: each started a
   run on `main`, at the merge commit. The coordinator moved the job from
   Ready to Building and started the builder. A finished CI run, a pull
-  request event and the schedule are not measured (SF-ACTIONS-HOST-EVENTS-1).
+  request event and the schedule were not measured in this probe
+  (SF-ACTIONS-HOST-EVENTS-1). The sandbox run of SF-ACTIONS-BOOTSTRAP-1 in
+  `factory-sandbox-new` then saw, once each: a merged pull request
+  (`pull_request_target`, closed) start a run on `main` at the merge commit,
+  and a finished CI run on `main` start a `workflow_run` run. The schedule is
+  still not measured.
 - Probe 2 passed once: a comment and a label at the same moment made two
   runs. The second run's job started 2 seconds after the first run's job
   ended. The first run made the job wait for the owner; the second wrote

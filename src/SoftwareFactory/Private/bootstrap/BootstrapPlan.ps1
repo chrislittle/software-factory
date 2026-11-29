@@ -850,7 +850,12 @@ function New-SfBootstrapPlan {
     }
     if ($newSettings) {
         if ($releaseWorkflow -eq 'release.yml' -and -not $release.Count) { $actions.Add("$repo has no release workflow. Write its name in $settingsPath before the first release.") }
-        $actions.Add("Check the settings in ${settingsPath}: every spend limit is 0, the routine runs an hour too. So nothing that costs money or a limited allowance runs. The owner presses merge. The risky paths are .github and .factory.")
+        # The spend limits name Azure, the Claude API, paid reviews, routine
+        # runs and paid tests. None covers GitHub Actions minutes, which the
+        # CI workflow uses, and the coordinator workflow when it is on
+        # (SF-ACTIONS-BOOTSTRAP-1 review; SF-ACTIONS-SPEND-1).
+        $actions.Add("Check the settings in ${settingsPath}: every spend limit is 0, also the routine runs an hour. The owner presses merge. The risky paths are .github and .factory.")
+        $actions.Add('The spend limits do not cover GitHub Actions minutes. The CI workflow uses them on each pull request and each push to main.')
     }
     if (@($settings.trustedSources).Count -eq 0) {
         $actions.Add("Add the trusted sources to $settingsPath after the GitHub App is installed. Until then, no comment counts as the coordinator's or a reviewer's.")
@@ -878,16 +883,30 @@ function New-SfBootstrapPlan {
     if ($actionsOn) {
         # SF-ACTIONS-HOST-IDENTITY-1 stays visible to the owner (design
         # section 14.5, The coordinator's identity on this host).
+        # Plain sentences of 20 words or fewer (SF-ACTIONS-BOOTSTRAP-1
+        # review): the risk, then what the owner does before builders work.
         $actions.Add((@(
-                    "The GitHub Actions coordinator writes as $(Get-SfActionsHostLogin), and the factory trusts that account as the coordinator."
-                    "Any workflow in $repo writes as $(Get-SfActionsHostLogin), also a workflow that a builder adds in its branch."
-                    "If a builder can push a workflow file to $repo, keep the GitHub Actions coordinator off until the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1)."
+                    "The coordinator trusts comments from $(Get-SfActionsHostLogin)."
+                    "Any workflow in $repo can write as that account, also a workflow that a builder adds."
+                    "Before a builder starts in $repo, stop builders from pushing workflow files."
+                    'If you cannot, use the routine coordinator until the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1).'
                 ) -join ' '))
+        # GitHub Actions minutes (design section 14.5, Cost). The workflow
+        # has no schedule: the hourly backstop is the owner's choice.
+        $actions.Add((@(
+                    'The GitHub Actions coordinator runs on GitHub events, and each run uses GitHub Actions minutes.'
+                    'In a private repository, these minutes count against the minutes that your GitHub plan includes.'
+                    "The coordinator workflow has no hourly backstop. To add one, put these lines under on: in $(Get-SfCoordinatorWorkflowPath):"
+                    (Get-SfCoordinatorScheduleText).TrimEnd("`n")
+                    'The backstop starts about 720 short runs each month.'
+                ) -join "`n"))
         switch ($workflowPlan.State) {
             'differs' { $actions.Add($workflowPlan.Sentence) }
         }
         switch ($copyPlan.State) {
+            'add' { $notes.Add($copyPlan.Sentence) }
             'update' { $notes.Add($copyPlan.Sentence) }
+            'not-older' { $actions.Add($copyPlan.Sentence) }
             'changed' { $actions.Add($copyPlan.Sentence) }
             'not-known' { $actions.Add($copyPlan.Sentence) }
         }

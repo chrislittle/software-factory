@@ -50,14 +50,18 @@ BeforeAll {
 
     function New-SfFakeSource {
         <# What Read-SfFactoryModuleSource gives back for a factory clone at -Commit. #>
-        param([string]$Commit = $script:commitA, [System.Collections.IDictionary]$Files = $script:filesA, [string]$RecordedCommit, [System.Collections.IDictionary]$RecordedFiles)
+        param([string]$Commit = $script:commitA, [System.Collections.IDictionary]$Files = $script:filesA, [string]$RecordedCommit, [System.Collections.IDictionary]$RecordedFiles,
+            # How the recorded commit stands to -Commit: older (an ancestor),
+            # newer, sibling, or none (not known). The same commit has none.
+            [string]$Relation = 'older')
         $recorded = $null
         if ($RecordedCommit) {
             $blobs = $null
             if ($RecordedFiles) { $blobs = @{}; foreach ($k in $RecordedFiles.Keys) { $blobs[$k] = Get-SfBlob $RecordedFiles[$k] } }
-            $recorded = @{ commit = $RecordedCommit; blobs = $blobs }
+            $rel = if ($RecordedCommit -ceq $Commit -or $Relation -eq 'none') { $null } else { $Relation }
+            $recorded = @{ commit = $RecordedCommit; blobs = $blobs; relation = $rel }
         }
-        @{ State = 'ok'; Reason = ''; Commit = $Commit; Files = @(New-SfSourceFile $Files); Recorded = $recorded }
+        @{ State = 'ok'; Reason = ''; Commit = $Commit; MainRef = 'origin/main'; Files = @(New-SfSourceFile $Files); Recorded = $recorded }
     }
 
     function New-SfTestTarget {
@@ -313,10 +317,35 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
         $actions | Should -Match 'Add a trusted source for the reviewer to \.factory/settings\.json\. Until then, no comment counts as a reviewer''s\.'
     }
 
-    It 'Your actions keeps the risk of the shared identity visible, in plain words' {
+    It 'Your actions keeps the risk of the shared identity visible, in plain sentences of 20 words or fewer' {
+        # Changed on purpose by the review of SF-ACTIONS-BOOTSTRAP-1: the
+        # old line told the owner to keep off the host that -Tools copilot
+        # turns on.
+        $line = @((Get-SfCopilotPlan).YourActions | Where-Object { $_ -match 'github-actions\[bot\]' -and $_ -match 'workflow file' })
+        $line.Count | Should -Be 1
+        $line[0] | Should -BeExactly ('The coordinator trusts comments from github-actions[bot]. Any workflow in contoso/app can write as that account, also a workflow that a builder adds. ' +
+            'Before a builder starts in contoso/app, stop builders from pushing workflow files. If you cannot, use the routine coordinator until the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1).')
+        foreach ($s in @($line[0] -split '(?<=\.) ')) { @($s -split ' ').Count | Should -BeLessOrEqual 20 -Because $s }
+        $line[0] | Should -Not -Match 'keep the GitHub Actions coordinator off'
+    }
+
+    It 'Your actions says that the CI and the coordinator use GitHub Actions minutes, and how to add the hourly backstop' {
         $actions = (Get-SfCopilotPlan).YourActions -join "`n"
-        $actions | Should -Match 'Any workflow in contoso/app writes as github-actions\[bot\]'
-        $actions | Should -Match 'If a builder can push a workflow file to contoso/app, keep the GitHub Actions coordinator off until the factory closes this risk \(SF-ACTIONS-HOST-IDENTITY-1\)\.'
+        $actions | Should -Not -Match 'nothing that costs money'
+        $actions | Should -Match 'The spend limits do not cover GitHub Actions minutes\. The CI workflow uses them on each pull request and each push to main\.'
+        $actions | Should -Match 'The GitHub Actions coordinator runs on GitHub events, and each run uses GitHub Actions minutes\.'
+        $actions | Should -Match 'In a private repository, these minutes count against the minutes that your GitHub plan includes\.'
+        $actions | Should -Match ([regex]::Escape("The coordinator workflow has no hourly backstop. To add one, put these lines under on: in .github/workflows/factory-coordinator.yml:"))
+        $actions | Should -Match ([regex]::Escape("  schedule:`n    - cron: '17 * * * *'"))
+        $actions | Should -Match 'The backstop starts about 720 short runs each month\.'
+        # With the GitHub Actions coordinator off: the CI line, and no coordinator line.
+        $claude = (Get-SfPlan (New-SfTestTarget) -Choice 'claude').YourActions -join "`n"
+        $claude | Should -Match 'The spend limits do not cover GitHub Actions minutes'
+        $claude | Should -Not -Match 'hourly backstop'
+    }
+
+    It 'the planned coordinator workflow has no schedule' {
+        (Get-SfPlanFile (Get-SfCopilotPlan) $script:workflowPath).text | Should -Not -Match 'cron:'
     }
 
     It 'with the GitHub Actions coordinator off, Your actions has no line about it' {
@@ -375,6 +404,28 @@ Describe 'a second run, and a newer factory commit' {
         # After that pull request, a third run plans nothing.
         $third = Get-SfCopilotPlan -Target (Invoke-SfApplyPlan $after $plan) -Source (New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitB -RecordedFiles $script:filesB)
         @($third.Files).Count | Should -Be 0
+    }
+
+    It 'updates the copy only when its commit is older than the clone''s: <Relation> writes nothing' -ForEach @(
+        @{ Relation = 'newer'; Want = 'The module copy names factory commit aaaaaaa, which is newer than commit bbbbbbb of this factory clone\. The bootstrap does not change the copy\. Update the factory clone, then run the bootstrap again\.' }
+        @{ Relation = 'sibling'; Want = 'The module copy names factory commit aaaaaaa, which is not in the history of commit bbbbbbb of this factory clone\. The bootstrap does not change the copy\.' }
+        @{ Relation = 'none'; Want = 'Module copy: Not known\. The bootstrap could not tell whether factory commit aaaaaaa is older than commit bbbbbbb of this factory clone\. It does not change the copy\.' }
+    ) {
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA -Relation $Relation
+        $plan = Get-SfCopilotPlan -Target $after -Source $source
+        $plan.Stop | Should -BeFalse
+        @(Get-SfModuleFiles $plan).Count | Should -Be 0
+        ($plan.YourActions -join "`n") | Should -Match $Want
+    }
+
+    It 'says in the notes which factory commit the copy is, and that it is on the factory''s main branch' {
+        ((Get-SfCopilotPlan).Notes -join "`n") | Should -Match 'The pull request adds the module copy of factory commit aaaaaaa in \.factory/module/\. That commit is on origin/main\.'
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        $upd = Get-SfCopilotPlan -Target $after -Source (New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA)
+        ($upd.Notes -join "`n") | Should -Match 'The pull request updates it to factory commit bbbbbbb\. That commit is on origin/main\.'
     }
 
     It 'never writes over a copy the owner changed, with a newer commit (<Case>)' -ForEach @(
@@ -500,6 +551,15 @@ Describe 'Get-SfWorkflowName and Get-SfGitBlobId' {
 
 Describe 'the boundary: the pull request deletes, the target read, the factory source' {
 
+    BeforeEach {
+        # The main-branch check and the commit relation have their own
+        # tests below; here the clone is on main and a recorded commit is
+        # older.
+        Mock -ModuleName SoftwareFactory Get-SfFactoryMainState { @{ OnMain = $true; Ref = 'origin/main'; Reason = '' } }
+        Mock -ModuleName SoftwareFactory Get-SfFactoryCommitRelation { 'older' }
+        Mock -ModuleName SoftwareFactory Get-SfFactoryCloneRoot { 'C:\work\software-factory' }
+    }
+
     It 'New-SfBootstrapPullRequest sends a deleted file as a tree entry with a null sha, and no content' {
         InModuleScope SoftwareFactory {
             $script:sent = [System.Collections.Generic.List[object]]::new()
@@ -583,6 +643,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             $s = Read-SfFactoryModuleSource
             $s.State | Should -Be 'ok'
             $s.Commit | Should -BeExactly $script:thead
+            $s.MainRef | Should -BeExactly 'origin/main'
             @($s.Files).Count | Should -Be 2
             @($s.Files | Where-Object path -eq 'src/SoftwareFactory/b.ps1')[0].text | Should -BeExactly "# b`n"
             $s.Recorded | Should -BeNullOrEmpty
@@ -656,6 +717,8 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             }
             $s = Read-SfFactoryModuleSource -RecordedCommit $script:told
             $s.Recorded.commit | Should -BeExactly $script:told
+            $s.Recorded.relation | Should -Be 'older'
+            Should -Invoke Get-SfFactoryCommitRelation -Times 1 -Exactly -ParameterFilter { $Recorded -eq $script:told -and $Head -eq $script:thead }
             $s.Recorded.blobs['src/SoftwareFactory/old.ps1'] | Should -BeExactly $script:tgood
             $s2 = Read-SfFactoryModuleSource -RecordedCommit $script:tgone
             $s2.State | Should -Be 'ok'
@@ -746,6 +809,97 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             $new = @($facts | Where-Object { $_.path -eq '.factory/module/src/New.ps1' })[0]
             $new.status | Should -Be 'added'
             $new.text | Should -BeExactly "x`n"
+        }
+    }
+}
+
+Describe 'the factory source: only a commit on main, only an older copy, never a target''s copy' {
+
+    It 'Get-SfFactoryMainState: <Case>' -ForEach @(
+        @{ Case = 'HEAD is in origin/main, found by origin/HEAD'; Sym = 0; Anc = 0; Want = $true; Ref = 'origin/main' }
+        @{ Case = 'HEAD is not in origin/main'; Sym = 0; Anc = 1; Want = $false; Ref = 'origin/main' }
+        @{ Case = 'no origin/HEAD, and origin/main is there'; Sym = 1; Anc = 0; Want = $true; Ref = 'origin/main' }
+        @{ Case = 'git cannot tell'; Sym = 0; Anc = 128; Want = $null; Ref = 'origin/main' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ sym = $Sym; anc = $Anc } {
+            param($sym, $anc); $script:tsym = $sym; $script:tanc = $anc
+            Mock Invoke-SfGitBytes {
+                $joined = $Arguments -join ' '
+                $utf8 = [Text.UTF8Encoding]::new($false)
+                if ($joined -eq 'symbolic-ref --quiet refs/remotes/origin/HEAD') { return @{ ExitCode = $script:tsym; Bytes = $(if ($script:tsym -eq 0) { $utf8.GetBytes("refs/remotes/origin/main`n") } else { @() }) } }
+                if ($joined -eq 'rev-parse --verify --quiet refs/remotes/origin/main^{commit}') { return @{ ExitCode = 0; Bytes = $utf8.GetBytes(('9' * 40) + "`n") } }
+                if ($joined -eq "merge-base --is-ancestor $('d' * 40) refs/remotes/origin/main") { return @{ ExitCode = $script:tanc; Bytes = @() } }
+                throw "unexpected git $joined"
+            }
+            $script:tstate = Get-SfFactoryMainState -Commit ('d' * 40)
+        }
+        $state = InModuleScope SoftwareFactory { $script:tstate }
+        $state.OnMain | Should -Be $Want
+        $state.Ref | Should -BeExactly $Ref
+        if ($Want -ne $true) { $state.Reason | Should -Not -BeNullOrEmpty }
+    }
+
+    It 'Get-SfFactoryMainState is Not known when the clone knows no main branch of origin' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitBytes { @{ ExitCode = 1; Bytes = @() } }
+            $s = Get-SfFactoryMainState -Commit ('d' * 40)
+            $null -eq $s.OnMain | Should -BeTrue
+            $s.Reason | Should -Match 'origin'
+        }
+    }
+
+    It 'Get-SfFactoryCommitRelation: <Want> (recorded ancestor <A>, head ancestor <B>)' -ForEach @(
+        @{ A = 0; B = 1; Want = 'older' }
+        @{ A = 1; B = 0; Want = 'newer' }
+        @{ A = 1; B = 1; Want = 'sibling' }
+        @{ A = 128; B = 1; Want = $null }
+        @{ A = 1; B = 128; Want = $null }
+    ) {
+        $got = InModuleScope SoftwareFactory -Parameters @{ a = $A; b = $B } {
+            param($a, $b); $script:ta = $a; $script:tb = $b
+            Mock Invoke-SfGitBytes {
+                $joined = $Arguments -join ' '
+                if ($joined -eq "merge-base --is-ancestor $('e' * 40) $('d' * 40)") { return @{ ExitCode = $script:ta; Bytes = @() } }
+                if ($joined -eq "merge-base --is-ancestor $('d' * 40) $('e' * 40)") { return @{ ExitCode = $script:tb; Bytes = @() } }
+                throw "unexpected git $joined"
+            }
+            Get-SfFactoryCommitRelation -Recorded ('e' * 40) -Head ('d' * 40)
+        }
+        $got | Should -Be $Want
+    }
+
+    It 'Read-SfFactoryModuleSource is Not known when the clone''s commit is <Case>, and reads no file' -ForEach @(
+        @{ Case = 'not on main'; OnMain = $false; Want = 'The factory clone is at commit ddddddd, which is not on origin/main\. The bootstrap copies only a commit on the factory''s main branch, so a target never runs code that no review merged\.' }
+        @{ Case = 'not known on main'; OnMain = $null; Want = 'git did not say' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ on = $OnMain } {
+            param($on); $script:ton = $on
+            Mock Get-SfFactoryCloneRoot { 'C:\work\software-factory' }
+            Mock Get-SfFactoryMainState { @{ OnMain = $script:ton; Ref = 'origin/main'; Reason = $(if ($null -eq $script:ton) { 'git did not say whether the commit is on origin/main.' } else { '' }) } }
+            Mock Invoke-SfGitBytes {
+                $joined = $Arguments -join ' '
+                if ($joined -match 'rev-parse --verify HEAD') { return @{ ExitCode = 0; Bytes = [Text.Encoding]::ASCII.GetBytes(('d' * 40) + "`n") } }
+                throw "unexpected git $joined"
+            }
+            $script:ts = Read-SfFactoryModuleSource
+            Should -Invoke Invoke-SfGitBytes -Times 0 -Exactly -ParameterFilter { $Arguments[0] -in 'ls-tree', 'cat-file' }
+        }
+        $s = InModuleScope SoftwareFactory { $script:ts }
+        $s.State | Should -Be 'not-known'
+        $s.Reason | Should -Match $Want
+    }
+
+    It 'Read-SfFactoryModuleSource refuses to read when the module runs from a target''s module copy' {
+        InModuleScope SoftwareFactory {
+            Mock Get-SfFactoryCloneRoot { 'C:\work\app\.factory\module' }
+            Mock Invoke-SfGitBytes { throw 'git ran' }
+            $s = Read-SfFactoryModuleSource
+            $s.State | Should -Be 'not-known'
+            $s.Reason | Should -Match 'module copy of a target'
+            Should -Invoke Invoke-SfGitBytes -Times 0 -Exactly
+            # A factory clone whose own folder is named module is not refused.
+            Mock Get-SfFactoryCloneRoot { 'C:\work\module' }
+            (Read-SfFactoryModuleSource).Reason | Should -Not -Match 'module copy of a target'
         }
     }
 }

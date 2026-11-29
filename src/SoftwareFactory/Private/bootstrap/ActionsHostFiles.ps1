@@ -158,6 +158,8 @@ function Get-SfModuleCopyPlan {
           holds each new, changed and removed file, and the commit file.
         - changed: the copy is not the copy of the commit it names; nothing
           is written over it.
+        - not-older: the copy is unchanged, and its commit is newer than the
+          clone's, or not in its history; nothing is written over it.
         - not-known: the copy, or the factory source, could not be read.
           Stop is true when the target has no copy: the coordinator then has
           no module to run.
@@ -182,12 +184,15 @@ function Get-SfModuleCopyPlan {
     }
     $commit = [string]$Source['Commit']
     $want = [ordered]@{}
+    # The boundary reads only a commit on the factory's main branch; the
+    # plan says which branch (SF-ACTIONS-BOOTSTRAP-1 review).
+    $onMain = if ($Source['MainRef']) { " That commit is on $($Source['MainRef'])." } else { '' }
     foreach ($f in @($Source['Files'])) { $want[$root + [string]$f['path']] = $f }
 
     if (-not $have.Count) {
         $files = @(foreach ($k in $want.Keys) { [pscustomobject]@{ path = $k; text = [string]$want[$k]['text']; change = 'add' } })
         $files += [pscustomobject]@{ path = $commitPath; text = "$commit`n"; change = 'add' }
-        return (& $result 'add' "The pull request adds the module copy of factory commit $(& $short $commit) in $root." $files $false $commit)
+        return (& $result 'add' "The pull request adds the module copy of factory commit $(& $short $commit) in $root.$onMain" $files $false $commit)
     }
 
     $recorded = if ($have -ccontains $commitPath) { ([string]$Target['files'][$commitPath]).Trim() } else { '' }
@@ -216,6 +221,15 @@ function Get-SfModuleCopyPlan {
         return (& $result 'changed' "The module copy in $root is not the copy of factory commit $(& $short $recorded): $word. The bootstrap does not write over it. The GitHub Actions coordinator runs the copy as it is." @() $false $recorded)
     }
     if ($recorded -ceq $commit) { return (& $result 'current' $null @() $false $commit) }
+    # Only an older copy is updated: a copy of a newer commit, or of a
+    # commit that is not in the clone's history, is never written over
+    # (SF-ACTIONS-BOOTSTRAP-1 review: "different" is not "newer").
+    switch ($Source['Recorded']['relation']) {
+        'older' { }
+        'newer' { return (& $result 'not-older' "The module copy names factory commit $(& $short $recorded), which is newer than commit $(& $short $commit) of this factory clone. The bootstrap does not change the copy. Update the factory clone, then run the bootstrap again." @() $false $recorded) }
+        'sibling' { return (& $result 'not-older' "The module copy names factory commit $(& $short $recorded), which is not in the history of commit $(& $short $commit) of this factory clone. The bootstrap does not change the copy." @() $false $recorded) }
+        default { return (& $result 'not-known' "Module copy: Not known. The bootstrap could not tell whether factory commit $(& $short $recorded) is older than commit $(& $short $commit) of this factory clone. It does not change the copy." @() $false $recorded) }
+    }
 
     $files = [System.Collections.Generic.List[object]]::new()
     foreach ($k in $want.Keys) {
@@ -224,5 +238,5 @@ function Get-SfModuleCopyPlan {
     }
     foreach ($k in @($copyPaths | Where-Object { -not $want.Contains($_) } | Sort-Object)) { $files.Add([pscustomobject]@{ path = $k; text = $null; change = 'delete' }) }
     $files.Add([pscustomobject]@{ path = $commitPath; text = "$commit`n"; change = 'change' })
-    & $result 'update' "The module copy in $root comes from factory commit $(& $short $recorded). The pull request updates it to factory commit $(& $short $commit)." $files.ToArray() $false $commit
+    & $result 'update' "The module copy in $root comes from factory commit $(& $short $recorded). The pull request updates it to factory commit $(& $short $commit).$onMain" $files.ToArray() $false $commit
 }
