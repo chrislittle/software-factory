@@ -859,6 +859,24 @@ Describe 'the merge proof: the version of the item (SF-MERGE-PROOF-2)' {
         (Invoke-SfTestGuardOn $proof).decision | Should -Be 'allow'
     }
 
+    It 'gives the version, and the guard allows, when the pull request changes only the item file (one changed file)' {
+        # Found by the SF-MERGE-COMMAND-1 sandbox proof (factory-sandbox pull
+        # request 34): a list of one changed file was unrolled to the file
+        # itself on its way to the version reader, which then read "the pull
+        # request does not change the item file", and the version was Not known.
+        $answers = New-SfTestPassingAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.versionInWork = $null
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        $answers[$script:keys.files][0] = @(@($answers[$script:keys.files][0]) | Where-Object { $_.filename -ceq $script:itemPath })
+        @($answers[$script:keys.files][0]).Count | Should -Be 1
+        $answers[$script:keys.pull].changed_files = 1
+        $proof = Invoke-SfTestProof $answers
+        @($proof.changedFiles).Count | Should -Be 1
+        (ConvertTo-Json $proof.version -Compress) | Should -BeExactly '{"hasVersion":false}'
+        (Invoke-SfTestGuardOn $proof).decision | Should -Be 'allow'
+    }
+
     It 'gives a null version, and reads no item file, when the job ticket text <Case>' -ForEach @(
         @{ Case = 'names no item file'; Body = 'Job ticket for **X-1**.' }
         @{ Case = 'names two item files'; Body = 'The item file is `docs/backlog/x-1-a.md`. See also `docs/backlog/x-2-b.md`.' }
