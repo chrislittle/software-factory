@@ -315,7 +315,10 @@ function Invoke-SfCoordinatorJobRound {
     # ---- 5. the release, only while the run still holds the lock ----
     $final = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
     if ($final.Result -ne 'held') {
-        if ($outcome -notmatch 'release came after') { $outcome += ' A release came after the claim of this run, so it posted no release.' }
+        # A failed read is Not known, never a release by another run (hard
+        # rule 13). The claim then stays until it is stale (SF-LOCK-UNKNOWN-1).
+        if ($final.Result -eq 'not-known') { $outcome += ' Not known: the coordinator could not read the lock issue before its release. It posted no release.' }
+        elseif ($outcome -notmatch 'release came after') { $outcome += ' A release came after the claim of this run, so it posted no release.' }
         return (& $done $outcome 0 $seen)
     }
     try {

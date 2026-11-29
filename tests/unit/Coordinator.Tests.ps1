@@ -672,6 +672,21 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         $gh.writes | Should -Be 1 -Because 'only the claim was posted'
         $r.Summary | Should -Match 'Not known'
     }
+
+    It 'a lock read that fails just before the release is Not known, never a release by another run' {
+        # The lock issue is read after the claim wait, before the one step,
+        # and before the release: the third read fails.
+        $gh = New-SfFakeGitHub
+        $script:lockReads = 0
+        $gh.failOn = { param($m, $p) if ($m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/1/comments') { $script:lockReads++; return ($script:lockReads -eq 3) }; $false }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        $script:lockReads | Should -Be 3
+        @(Get-SfStarts $gh).Count | Should -Be 1 -Because 'the step ran before the failed read'
+        @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
+        $r.Summary | Should -Match 'Not known: the coordinator could not read the lock issue before its release\. It posted no release\.'
+        $r.Summary | Should -Not -Match 'A release came after'
+    }
 }
 
 Describe 'Invoke-SfCoordinatorRun: settings, registry and which jobs' {
