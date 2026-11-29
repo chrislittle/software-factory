@@ -59,7 +59,7 @@ reviewer reports it under NEW TRAP KINDS).
 - Two open branches take the same next schema version. Spot: search the
   `schemaVersion` const in every open branch.
 - A schema narrowed to one writer: check every writer.
-- A field dropped as "legacy" has no entry in `docs/schema-migrations.md`.
+- A field dropped as "legacy" has no entry in `docs/schema-changes.md`.
 - A generator that hard-codes a value passes tests that re-read the same
   rule: mutate the value in the generator and regenerate.
 - A static AST gate that reads a named argument passes a splatted call, or a

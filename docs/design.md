@@ -1,22 +1,26 @@
 # Software Factory: design
 
-Status: agreed design, 2026-11-28. Nothing is built yet. Every part is proven in
-the sandbox repositories before it touches a real repository (section 10).
+Status: agreed design, 2026-11-28; revised 2026-11-29 (the factory names no
+target, any set of tools, and a bootstrap: design rule 10 and section 13).
+Every part is proven in the sandbox repositories before it touches a real
+repository (section 10).
 
 The plan page with the flows drawn: https://claude.ai/artifact/JeXst1jZqct9FACeU99tmN
 The app mock-up: https://claude.ai/artifact/4X5URAtvgVRyXTvgLT646R
 
 ## 1. What it is
 
-The Software Factory works the backlog of one repository with AI workers. Each
+The Software Factory works the backlog of a repository with AI workers. Each
 backlog item becomes a job. A builder builds it to a branch, reviewers check it,
 CI runs, and the factory merges it when every gate passes. The owner is not a
 programmer: he watches and acts from one app, and decides only what is his to
 decide (scope, spend, releases, Azure, the layer-2 security scan).
 
-The first target repository is `vm-migration-factory` (private), which releases
-to `Migration-Factory` (public). Nothing in this repository is special to that
-target: each target has a settings file (section 9).
+The factory works on any repository on GitHub, new or existing, and with the
+tools its owner has. It names no target. What is special to a target is in
+that target's settings file (section 9), in the target's own repository. The
+bootstrap (section 13) puts the factory into a repository. The first real
+target is the owner's choice at cut-over (section 10).
 
 ## 2. Design rules
 
@@ -42,6 +46,12 @@ target: each target has a settings file (section 9).
    Delivery Desk.
 9. **Swappable parts.** Work types, the decider and the CI runner kinds are
    entries in a registry. Adding or removing one does not change the rest.
+10. **Any project, any tools.** The factory goes into a new or an existing
+   repository by its bootstrap (section 13). It runs with the tools its owner
+   has: Claude Code only, GitHub Copilot only, or both. A work type whose
+   product is missing is off, and the routing rules skip it. Nothing in the
+   factory names a target or a target's product; every target fact is a
+   setting with a default.
 
 ## 3. The parts
 
@@ -53,7 +63,7 @@ target: each target has a settings file (section 9).
 | Guard | Tested code that refuses any move without its proof | With the coordinator |
 | Decider | Answers the judgement questions (section 6) | A Claude Code routine; fallback the Claude API |
 | Workers | Builders and reviewers, by work type (section 7) | Their own places (section 7) |
-| CI runners | Fixed and on-demand runners of the target | The target's own Azure resources |
+| CI runners | The runners the target's CI uses, named in its settings file | GitHub-hosted, or the target's own |
 | Software Factory app | The control panel (section 11) | The owner's PC |
 
 ## 4. A job ticket
@@ -87,8 +97,8 @@ builder.
 **1. Design.** A planner (a Claude worker at high effort, with the target's
 architecture document and rules) writes the design into the parent item: what
 the operator sees, the contracts and schemas it changes, the change to the
-architecture document (in the target, an architecture change goes into that
-document first), what is out of scope, and how it is proven. The owner approves
+architecture document (an architecture change goes into that document first,
+where the target's rules say so), what is out of scope, and how it is proven. The owner approves
 the design in the app. Nothing is split before that.
 
 **2. Split.** The planner writes the parts as **child items**, each its own item
@@ -113,8 +123,7 @@ normal line: review, security pass where needed, CI, guard, merge.
 
 **4. Each merge leaves main working.** Each child is a whole slice: it builds,
 passes every test and breaks nothing for an operator when it is merged alone. No
-on/off switch hides half a feature (the target allows switches only at a security
-boundary). So the planner orders the children so that what an operator sees
+on/off switch hides half a feature. So the planner orders the children so that what an operator sees
 lands last, after what it needs.
 
 **5. The version is the boundary.** All children of a feature are Must items in
@@ -179,8 +188,7 @@ time, and does not start a worker that is already running for a job.
 
 - A GitHub App made for the factory, installed on the target only, with write
   access to contents and pull requests. If its key is held by the factory, it is
-  kept in Key Vault and never leaves it (the pattern the target's CI starter
-  already uses).
+  kept in Key Vault and never leaves it.
 - The guard checks for the exact commit: `CI result` passed; the review said SHIP
   on that commit, with the security pass where needed and the layer-2 scan record
   where needed; main is merged in; nothing waits for the owner; the factory is
@@ -228,8 +236,8 @@ before storage and Key Vault. It needs the owner's go, and is deployed from the
 owner's work PC by scripts.
 
 Rejected as coordinator:
-- A Claude Code GitHub Action: needs a runner; the target uses no GitHub-hosted
-  runners, and its CI runners are for CI.
+- A Claude Code GitHub Action: needs a runner, and CI runners are for CI only
+  (design rule 3).
 - A script on the PC with Windows Task Scheduler: rejected by the owner; the PC
   must not be needed.
 - Claude Managed Agents alone: cannot receive GitHub events.
@@ -258,7 +266,8 @@ The judgement steps all have a fixed set of answers:
   GitHub Copilot plan. It can be tried later in a Foundry resource, on the
   owner's go.
 - Before it sorts a real item, the decider is measured against the target's done
-  items whose outcome is known (release note section, lab test, layer-2 scan).
+  items whose outcome is known (release note section, version kind, layer-2
+  scan).
 
 ## 7. Work types
 
@@ -270,7 +279,7 @@ its current jobs finish.
 
 | Work type | Product | Model | Runs on | CI runners | At once |
 |---|---|---|---|---|---|
-| Claude Code builder on the PC | Claude Code, the target's builder agent | Claude Opus 5.5 | The owner's PC, Windows 11, its own git worktree; pulls jobs while the PC is on | Fixed | Shared PC limit of 4 (each runs the full suite on the PC; at most 2 suites at once) |
+| Claude Code builder on the PC | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Fixed | Shared PC limit of 4 (each runs the full suite on the PC; at most 2 suites at once) |
 | GitHub Copilot CLI builder on the PC (to be proven) | GitHub Copilot CLI | the model chosen in Copilot CLI (to be measured) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Fixed | Shares the PC limit |
 | GitHub Copilot coding agent | GitHub Copilot coding agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job on a GitHub-hosted Ubuntu runner | On-demand | One per issue |
 | Claude cloud builder (to be proven) | A Claude Code routine (Ultra plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | On-demand | One per issue |
@@ -287,8 +296,8 @@ review skills), the reviewer agent definition, the reviewer's memory of past tra
 (not in the repository), and time to trace code (cloud commands stop at 10
 minutes). The review bake-off (section 10) decides where reviewers run.
 
-Routing (first match wins; a type that is off is skipped): a Windows-only tool, a
-local suite run or a risky path → a PC builder that is on; size S or M with no
+Routing (first match wins; a type that is off is skipped): a tool only the PC
+has, a local suite run or a risky path → a PC builder that is on; size S or M with no
 risky path → the Copilot coding agent, then the Claude cloud builder; anything
 else → a PC builder. Jobs that only a PC builder can take wait while the PC is
 off. How the two PC builders split work while both are on is decided when
@@ -304,8 +313,8 @@ closed before the first tag).
 
 | Kind | When |
 |---|---|
-| Patch (1.1.x) | a security fix or a bug fix; no new operator step; no change to stored records |
-| Minor (1.x.0) | anything new an operator sees or does (a screen, a step, new scope), or a step after the update |
+| Patch (1.1.x) | a security fix or a bug fix; no new step for the target's users; no change to stored records |
+| Minor (1.x.0) | anything new the target's users see or do (a screen, a step, new scope), or a step after the update |
 | Major (x.0.0) | drops support, needs a new install, or breaks stored records; never proposed, always the owner's decision |
 | No version | release note "none" (CI, tests, the ledger, tools); ships with the next release and never holds one |
 
@@ -320,17 +329,19 @@ closed before the first tag).
 |---|---|---|---|
 | Must items | 15 | 30 | small enough to check and roll back |
 | How often, about | weekly | every 3 to 4 weeks | |
-| Items that owe a paid lab test | 1 | 1 | the lab budget is $25 a month |
+| Items that owe a paid test (a test that costs money, named in the settings file) | 1 | 1 | a paid test spends a budget the owner sets |
 | Items that need a security pass | 4 | 4 | each costs one more review |
 | Must items in one area | 3 | 3 | changes do not pile onto one file |
 
-The limits start from measured throughput (46 items closed between 1.1.0 on
-2026-11-23 and 1.1.1 on 2026-11-28) and change as the factory learns. The mock-up
-showed that a limit of 4 risky-path items stretches the plan to many versions;
-the first real pass shows whether it needs raising.
+The limits are defaults in the settings file, and each target changes them as
+the factory learns. The first defaults came from one real repository's
+measured throughput: 46 items closed in five days between two releases. The
+mock-up showed that a limit of 4 risky-path items stretches the plan to many
+versions; the first real pass shows whether it needs raising.
 
-First pass: the rule runs over every OPEN item of the target (about 460 in
-`vm-migration-factory`), with the same limits, giving a chain of versions. The
+First pass, when the factory goes into an existing repository: the rule runs
+over every OPEN item of the target, with the same limits, giving a chain of
+versions. The
 owner approves it as one table; then the version lines go in. From then on,
 intake proposes the version of each new item.
 
@@ -349,9 +360,9 @@ intake proposes the version of each new item.
 | 9 | Merge the public pull request | the owner |
 | 10 | Public publish: waits for CI on the merge commit, makes the bill of materials, tags and publishes | runs by itself |
 
-1.1.1 timings: Release 3 min; Public release 2 min, 200 files; public CI about
-15 min; published 2026-11-28 18:03 UTC. The Release button in the app cannot be
-pressed while a check fails or is not known.
+A target with one repository skips steps 3, 7, 8, 9 and 10; the settings file
+says which. The Release button in the app cannot be pressed while a check
+fails or is not known.
 
 The per-target settings file holds what is special to a target: its risky paths,
 when the security pass and the layer-2 scan are needed, the version limits, the
@@ -362,12 +373,14 @@ release workflows and the public repository.
 | Repository (all private) | Role |
 |---|---|
 | `software-factory` | the factory itself and its tests |
-| `factory-sandbox` | a small practice project: a few PowerShell functions with Pester tests, a quick CI on GitHub-hosted runners (a minute or two a run), about 20 made-up items in the target's item format, its own GitHub App and routines |
+| `factory-sandbox` | a small practice project: a few PowerShell functions with Pester tests, a quick CI on GitHub-hosted runners (a minute or two a run), about 20 made-up items in the factory's item format, its own GitHub App and routines |
 | `factory-sandbox-public` | plays the public repository, to prove a release across two repositories |
-| `vm-migration-factory` | not touched until cut-over |
+| `factory-sandbox-new` | an empty repository (made 2026-11-29 with the owner's approval), to prove the bootstrap into a new project |
+| the first real target | not touched until cut-over |
 
 Stages, each passing before the next:
 
+0. **The bootstrap (section 13):** into `factory-sandbox` as an existing project (its own code, CI and items stay as they were; its CI still passes) and into `factory-sandbox-new` as a new project; a second run changes nothing; a run with only Claude Code, and one with only GitHub Copilot, each turn on the work types that tool has and no others. Every later stage runs on the sandbox the bootstrap made, so each flow proves the bootstrap too.
 1. **Pieces (probes), each with a pass test:**
    - the GitHub App merges at a named commit, is refused when the head moved, and sets labels;
    - routines as coordinator: a label and a pull request event each wake it; the last CI job's label wakes it; it merges at a named commit and is refused when the head moved; two events at once do not both act on one job; the hourly run picks up a missed event; one version of 15 items stays inside the limits (all six pass, or the coordinator is the Function);
@@ -378,11 +391,11 @@ Stages, each passing before the next:
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;
    - the app reads GitHub and the coordinator health.
 2. **Flows, end to end:** intake to merged; a feature of 4 children from design to feature review (section 4a); sent back by review; CI fails; 3 rounds then waits; main red stops merging; pause; two events at once; a day with the PC off; a version fills and overflows; a full release to `factory-sandbox-public`.
-3. **The decider measured** on a read-only copy of the target's done items.
+3. **The decider measured** on a read-only copy of a real repository's done items whose outcome is known.
 4. **The app** pointed at the sandbox through its repository picker.
-5. **Cut-over** to `vm-migration-factory`, first batch of 10.
+5. **Cut-over** to the first real target, chosen by the owner: the bootstrap puts the factory into it, then a first batch of 10.
 
-Done when: 10 items go from intake to merged with every gate; the app was closed
+Done when: the bootstrap put the factory into a new and an existing sandbox repository with no hand edits; 10 items go from intake to merged with every gate; the app was closed
 and reopened mid-batch and every job carried on; with the PC off for a day, cloud
 jobs still started, finished and merged; the batch merged more than it filed; the
 owner was asked things only through Your actions; every OPEN item has a version
@@ -412,3 +425,31 @@ page so hundreds of rows stay readable.
 | The Azure Functions coordinator | only if a routine probe fails |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
+
+## 13. The bootstrap: putting the factory into a repository
+
+The factory goes into any repository on GitHub, new or existing, with one
+command from the factory repository:
+`tools/Install-SfFactory.ps1 -Repository <owner>/<name>`. It is safe to run
+again: it reads what is there, adds only what is missing, and never deletes or
+rewrites the target's own files.
+
+| Step | What it does |
+|---|---|
+| 1. Read | Reads the target: its default branch, its CI workflows, a backlog folder if one exists, the factory files if a run already put them there. A new project has none of these. |
+| 2. Tools | Finds the tools the owner has: `gh` (required), Claude Code, GitHub Copilot CLI, the Copilot coding agent on the target, a Claude routine. Each work type whose product is missing is off in the target's registry. At least one builder must be on, or the bootstrap stops and says which tool is missing. |
+| 3. Labels | Makes every factory label (section 4) that is missing, through the GitHub REST interface. It never deletes or renames a label. |
+| 4. Files | Opens ONE pull request in the target, never a push to `main`, with: `.factory/settings.json` (schema `target-settings`, filled from what step 1 read and the defaults), `.factory/work-types.json` (schema `work-types`, from step 2), `docs/backlog/README.md` with the item format when the target has no backlog, the builder and reviewer agent definitions for the work types that are on, and a final CI job named `CI result` (section 10) added to the target's CI, or a small CI workflow when it has none. |
+| 5. Your actions | Lists what only the owner can do for this target: install the Claude GitHub App, approve the routine's GitHub connection, merge the bootstrap pull request. Nothing starts until that pull request is merged. |
+
+- **An existing backlog in another format** is not converted by the bootstrap.
+  It is read as backlog items by intake: each becomes a job ticket at
+  `factory:to-sort`, and the decider sorts it, as for any new item.
+- **An existing CI** keeps its jobs; the bootstrap adds only the `CI result`
+  job that needs them all. If the target's CI already has a job by that name,
+  the bootstrap reads it and says whether it needs every other job.
+- **Removal** is the reverse pull request and a label clean-up the owner
+  approves; the target's own files are untouched.
+- **What it never does:** push to `main`, store a secret, hold a private key,
+  or start a worker. The coordinator starts work only after the bootstrap pull
+  request is merged.

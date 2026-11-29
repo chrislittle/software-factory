@@ -103,7 +103,7 @@ found the lookbehind dropped `www.github.com/<account>`; fixed with a test.
 
 | Left out | Why |
 |---|---|
-| Every product fact (virtual machines, disks, sizes, guest scripts, networking, quota, the dashboard, the web service, lab drills) and their skills | They do not apply to the factory. |
+| The target's own product rules and their skills | The factory builds software; it does not use what the target builds. |
 | Bundle mode | One item per pull request until the factory proves otherwise. |
 | Release note lines, the lab-test list, the release skill, the public-copy export check | This repository has no operators and no public release. |
 | The manual check in review, screenshots | There is no manual. |

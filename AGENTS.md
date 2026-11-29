@@ -164,7 +164,7 @@ Each of these broke the target repository, most of them more than once.
   why. Where a thing runs belongs in the work items.
 - **Contract-first** (hard rule 1): every document that crosses a boundary has
   a schema in `schemas/` and a sample in `schemas/samples/`. A new or changed
-  schema gets an entry in `docs/schema-migrations.md` (the
+  schema gets an entry in `docs/schema-changes.md` (the
   schemas-and-contracts skill).
 - **Every external call lives in the boundary folder** (hard rule 2). Read
   `gh <command> --help` or `az <command> --help` before you write the call;

@@ -61,6 +61,20 @@ runs. If it cannot, remove the check.
   numbers, GitHub cloud, Delivery Desk.** Never use them, or a new word of the
   same kind, for a thing that has a real name.
 
+## Name only what the factory does
+
+The factory builds software in a target repository. It never runs what the
+target builds. A sentence in this repository names only what the factory
+does: jobs, builders, reviews, merges, versions, releases.
+
+- No factory file names a target repository, or a word from a target's
+  product, not even as a thing "left out". What is special to a target lives
+  in its settings file, in its own repository (design rule 10).
+- A software term that sounds like a target's product gets a plainer word: a
+  change to a stored document's shape is a "schema change".
+- `tests/unit/FactoryWords.Tests.ps1` fails on the known words. A new word of
+  the same kind goes into its list.
+
 ## Status and reasons
 
 - A stored state code, label name or item ID never goes into a sentence as

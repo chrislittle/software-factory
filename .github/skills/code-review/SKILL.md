@@ -61,7 +61,7 @@ earlier reviews found; apply it too.
 4. **The item file is closed in the exact format** that
    `docs/backlog/README.md` describes (the backlog-items skill).
 5. **Hard rules, closer.** A schema change bumps `schemaVersion` and has its
-   own entry in `docs/schema-migrations.md`. External calls only in the
+   own entry in `docs/schema-changes.md`. External calls only in the
    boundary folders. Generated files regenerated (the table in CLAUDE.md).
 6. **Nothing outside the request.** List every changed line that the item, or
    the review comment being answered, did not ask for. Each one is a must-fix
@@ -72,6 +72,11 @@ earlier reviews found; apply it too.
    with the date it was read, the factory's code, or a sandbox measurement.
 8. **Words the owner reads** follow the owner-words skill: real terms only,
    none of the rejected words.
+9. **Every word names what the factory does.** Read each changed sentence and
+   ask: does the factory do this? A word from the target's product, or from
+   the repository these rules were copied from, is a must-fix, even inside a
+   list of things "left out". `tests/unit/FactoryWords.Tests.ps1` catches the
+   known words; read for the ones it does not know.
 
 ## How to report
 
