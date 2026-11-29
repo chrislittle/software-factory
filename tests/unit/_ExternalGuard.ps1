@@ -54,7 +54,7 @@ function Get-SfExternalGuardBody {
             foreach ($a in $args) {
                 if ($skipNext) { $skipNext = $false; continue }
                 if ($a -isnot [string]) { continue }
-                if ($a -in '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env') { $skipNext = $true; continue }
+                if ($a -cin '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env') { $skipNext = $true; continue }
                 if ($a -like '-*') { continue }
                 $verb = $a
                 break

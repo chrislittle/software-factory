@@ -24,13 +24,27 @@ Describe 'the external-call guard' {
     }
 
     It 'blocks a network verb after an option that takes a value: <Args>' -ForEach @(
-        @{ Args = '-C . push' ;          A = @('-C', '.', 'push', 'origin') ;          Verb = 'push' }
-        @{ Args = '-c k=v ls-remote' ;   A = @('-c', 'x.y=z', 'ls-remote', 'origin') ; Verb = 'ls-remote' }
-        @{ Args = '--git-dir d fetch' ;  A = @('--git-dir', '.git', 'fetch') ;        Verb = 'fetch' }
+        @{ Args = '-C dir push' ;            Verb = 'push' }
+        @{ Args = '-c k=v -C dir ls-remote' ; Verb = 'ls-remote' }
+        @{ Args = '--git-dir d fetch' ;      Verb = 'fetch' }
     ) {
         # The review of SF-SCAFFOLD-1 measured these reaching GitHub when the
         # verb was read as the first word that does not start with a dash.
-        { git @A } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git $Verb' reached a real remote*"
+        #
+        # Each call points at a new local repository whose origin is a folder
+        # that does not exist. When the guard is broken (a mutation check), the
+        # call runs real git and fails on that folder: it never reaches GitHub.
+        # MEASURED: the first version of this test used the working copy, and
+        # its mutation check pushed the branch to GitHub.
+        $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        git init -q $repo
+        git -C $repo remote add origin (Join-Path $TestDrive 'no-such-remote')
+        $callArgs = switch ($Verb) {
+            'push'      { @('-C', $repo, 'push', 'origin') }
+            'ls-remote' { @('-c', 'x.y=z', '-C', $repo, 'ls-remote', 'origin') }
+            'fetch'     { @('--git-dir', (Join-Path $repo '.git'), 'fetch', 'origin') }
+        }
+        { git @callArgs 2>$null } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git $Verb' reached a real remote*"
     }
 
     It 'still runs local git, which the gates read' {

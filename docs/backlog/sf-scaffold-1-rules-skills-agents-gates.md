@@ -36,19 +36,70 @@ of `docs/design.md` section 10, stages 1 and 2.
 - Test helpers: `tests/unit/_ExternalGuard.ps1`, `tests/unit/_CodeOnly.ps1`,
   `tests/js/_harness.js`.
 - Gates: SourceHygiene, NoLiveIdentifiers, CopilotInstructions, Ledger,
-  Boundary; and tests of the helpers: ExternalGuard, CodeOnly, and the node
+  Boundary, CiResult; and tests of the helpers: ExternalGuard, CodeOnly, and the node
   harness test.
 - `.github/workflows/ci.yml` on GitHub-hosted Ubuntu runners, with the final
   job `CI result`.
 - One OPEN item for each build area of design section 10, stages 1 and 2, and
   the Azure Functions fallback as a PARKED item.
 
-**Mutation checks.** Each gate was broken on purpose and run: the list, with
-each result, is in the pull request.
+**Tests.** Pester 91 passed at the first commit; the review fixes added 9
+Boundary, ExternalGuard and NoLiveIdentifiers tests. Node harness 10/10.
 
-**Left out of the target's rules, on purpose:** the product facts (Azure
-virtual machines, disks, sizes, migrations, the dashboard, the web service,
-the lab and its budget, the public release export), bundle mode, the release
-note lines, the lab-test list, the manual check, the plain-language gate tool,
-the UX strings gate, the inert-test detector and the parallel Pester shards.
-The pull request says why for each.
+**Mutation checks: 29 applied, 29 caught.**
+
+| # | Mutation | Caught |
+|---|---|---|
+| 1-2 | SourceHygiene: a BEL character; a backtick-a escape | yes |
+| 3-6 | NoLiveIdentifiers: an email at a real-looking domain; a GitHub URL naming a real-looking account; an id that is not a placeholder; a Key Vault host | yes |
+| 7-8 | CopilotInstructions: a skill description changed without the tool; a hard rule with no copilot-rule summary | yes |
+| 9-12 | Ledger: an OPEN item with no board line; an unknown section; a DONE item in an open section; an OPEN item with no "What it must prove" | yes |
+| 13-16 | Boundary: `gh pr merge` in a step file; `fetch` in an app file; `Invoke-RestMethod` in a cmdlet; the scanner forgets `gh` | yes |
+| 17-18 | CiResult: passes a skipped or cancelled job; no longer needs the node tests | yes |
+| 19 | ExternalGuard: `gh` no longer blocked | yes |
+| 20 | Node harness: a file with no test no longer fails | yes |
+| 21-23 | ExternalGuard: `-C`, `-c`, `--git-dir` no longer skip their value | yes |
+| 24-26 | Boundary: no git value options; Start-Process not read; Invoke-Expression not read | yes |
+| 27-29 | NoLiveIdentifiers: the old one-form GitHub pattern; no ghcr.io; no onmicrosoft.com or queue host | yes |
+
+**Independent review (sf-reviewer): FIX FIRST, 3 findings, all fixed.**
+
+1. Both git gates took the value of `-C` or `-c` as the verb, so
+   `git -C dir push` reached a real remote in a test and passed the Boundary
+   gate. Fixed: both skip the value of each option that takes one. The
+   Boundary gate also finds `Start-Process` and `Invoke-Expression` of a
+   blocked command.
+2. NoLiveIdentifiers read only `github.com/<owner>/`. Fixed: it reads a profile
+   URL with no slash, the SSH remote, raw and api URLs, ghcr.io, github.io, the
+   tenant's onmicrosoft.com domain and more Azure host kinds.
+3. This Done section pointed to the pull request for the mutation list and the
+   reasons below. Fixed: they are here.
+
+**Found on the way.**
+
+- `Remove-Item` on `function:global:<name>` removes nothing and reports
+  nothing (measured). The guard's unblock uses the plain `function:<name>`
+  path, and a test proves the functions are gone.
+- A mutation check of the guard runs real git. The first version of the new
+  guard test called git in the working copy, and its mutation check pushed this
+  branch to GitHub (the commit was this branch's own). The test now uses a new
+  local repository whose origin is a folder that does not exist.
+- The pinned `actions/checkout` SHA is the v7.0.1 tag's commit (read with the
+  GitHub REST interface, 2026-11-28).
+
+**Left out of the target's rules, on purpose.**
+
+| Left out | Why |
+|---|---|
+| Every product fact (virtual machines, disks, sizes, guest scripts, networking, quota, the dashboard, the web service, lab drills) and their skills | They do not apply to the factory. |
+| Bundle mode | One item per pull request until the factory proves otherwise. |
+| Release note lines, the lab-test list, the release skill, the public-copy export check | This repository has no operators and no public release. |
+| The manual check in review, screenshots | There is no manual. |
+| The plain-language gate tool, the UX strings gate | No screen yet; SF-APP-1 adds a gate when the app has text. |
+| The inert-test detector, parallel Pester shards | Small suite; added when needed. |
+| Agent memory folders | Design rule 4: state lives in the repository. A new trap kind goes into the review-traps skill. |
+| The release security scan (layer 3) | No releases here. The security pass and the owner's branch scan stay. |
+
+**Left for a new item:** SF-GATES-2 (the review's notes: unsourced Copilot
+facts in the instructions tool, file kinds the Boundary and SourceHygiene
+gates do not read).
