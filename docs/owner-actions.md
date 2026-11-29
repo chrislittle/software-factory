@@ -6,17 +6,20 @@ and what waits for it.
 
 ## Open
 
-1. **Merge the allow rule for the merge call in `factory-sandbox`** (SF-ROUTINE-PROBES-1, probe 3).
-   - You chose A on 2026-11-29. claude.ai has no documented control for it.
-   - The routine documentation (auto-mode-config.md and settings.md on
-     code.claude.com, read 2026-11-29) says a narrow `permissions.allow` rule in
-     the repository's `.claude/settings.json` takes effect before the auto mode check.
-   - Do this: merge pull request 29 in `factory-sandbox`. It allows only the
-     merge call. It changes a Claude safety check, so the build session does
-     not merge it.
-   - Not verified: that a routine run reads the rule. The build session runs
-     probe 3 again after the merge.
-   - The text below is the decision as it was asked.
+1. **Choose B or C for the merge call: choice A did not work** (SF-ROUTINE-PROBES-1, probe 3).
+   - You chose A on 2026-11-29 and merged the allow rule (`factory-sandbox`
+     pull request 29). claude.ai has no documented control for it.
+   - What was measured on 2026-11-29: the routine ran the exact allowed
+     command form. The auto mode check still refused it ("Destructive or
+     Unwanted Actions"). The request did not reach GitHub (`factory-sandbox`
+     pull request 30, run log of the merge probe routine).
+   - Not known: why the rule did not apply. The documentation does not say
+     whether a routine run reads permission rules from the repository.
+   - The build session removes the allow rule again, because it does nothing.
+   - Meanwhile the build session builds choice C (SF-MERGE-COMMAND-1). It
+     costs nothing and changes no safety setting. Choose B if you want merges
+     with no step from you.
+   - The text below is the decision as it was first asked.
 
    **Decide who makes the merge call.**
    - What was measured: GitHub merges a pull request at a named commit, and
@@ -63,6 +66,70 @@ and what waits for it.
      `feat/sf-guard-1-the-guard`.
    - The same scan applies to branch `feat/sf-merge-proof-1` (it changes what the guard refuses).
    - What waits: nothing; a finding becomes its own work item.
+
+6. **Choose a licence, and whether the factory's repository goes public**
+   (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
+   - What was found: the repository is private, with no licence, no
+     `SECURITY.md` and no `CONTRIBUTING.md`. Nobody else can use the factory
+     today.
+   - Do this: name a licence, and say public or private. Answer in the build
+     session, or in a comment on the factory's pull request for
+     SF-SHARING-FILES-1.
+   - What waits: SF-SHARING-FILES-1, and sharing the factory with any other
+     team.
+
+7. **Decide how `main` gets branch protection** (SF-ARCH-REVIEW-1, finding Q1.2).
+   - What was measured: GitHub refused branch protection on the private
+     repository with HTTP 403 ("Upgrade to GitHub Pro or make this repository
+     public"). GitHub's plans page lists protected branches for private
+     repositories under Pro and Team, not Free.
+   - So any account with write access can push to `main` or merge outside the
+     guard. Today only the factory's own rules stop it.
+   - Choice A: make the repository public (action 6). Branch protection then
+     costs nothing.
+   - Choice B: move to GitHub Pro or Team. This costs money.
+   - Choice C: keep it as it is. The guard stays the only gate.
+   - Do this: choose A, B or C, and answer in the build session. For A, the
+     build session makes the repository public only after action 6. For B,
+     change the plan in GitHub's billing settings yourself.
+   - The same holds for each target repository.
+   - What waits: a merge with no person present on a private repository
+     (design section 14.5), and probe 4 of SF-ACTIONS-HOST-1, which needs an
+     environment secret. The owner's merge command works meanwhile.
+
+8. **Make a PowerShell Gallery account and an API key** (SF-GALLERY-PUBLISH-1).
+   - Why: the one install method is `Install-PSResource SoftwareFactory`
+     (design section 14.6).
+   - Do this: make the account and the API key yourself. Keep the key on your
+     own PC, in your own keeping. Never put it in a repository secret: any
+     account with write access can read one, and a leaked key can publish a
+     bad module to every owner who installs the factory (design section 14.6).
+   - You publish each release from your own PC. The build session never holds
+     the key.
+   - What waits: SF-GALLERY-PUBLISH-1, then SF-INSTALL-CLEAN-PC-1. Until
+     then, the factory runs from a clone of its repository.
+
+9. **Decide the spend for a Windows CI job** (SF-CI-WINDOWS-1).
+   - What was found: the factory's CI tests on Linux only. The owner and most
+     builders use Windows.
+   - The cost: a Windows runner is $0.010 a minute, and a Linux runner
+     $0.006 (https://docs.github.com/en/billing/concepts/product-billing/github-actions,
+     read 2026-11-29).
+   - Do this: say yes or no to one `windows-latest` job that `CI result`
+     needs.
+   - Answer in the build session.
+   - What waits: SF-CI-WINDOWS-1 only.
+
+10. **Read the decisions of the architecture review** (SF-ARCH-REVIEW-1,
+    design section 14).
+    - The build session made nine decisions on 2026-11-29, by your direction
+      to improve the factory the same day.
+    - Each one is marked "the owner can reverse it". Say which, if any, you
+      reverse. Answer in the build session.
+    - Also say whether the PowerShell Gallery's prompt to trust it during the
+      install meets your limit of no security warning (design section 14.6).
+      SF-INSTALL-CLEAN-PC-1 records whether it shows.
+    - What waits: nothing. Each decision stands until you reverse it.
 
 ## Done
 

@@ -1,0 +1,803 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-MERGE-COMMAND-1: the owner's merge command (design section 5, Who makes
+# the merge call). It reads the job fresh, runs the guard on the pull request's
+# head, and only on the guard's allow makes the merge call with that commit id;
+# then the Merged label; then the status comment.
+#
+# Every case starts from the REAL answers recorded in the sandbox
+# (tests/unit/_MergeProofAnswers.ps1), changed so that the guard allows: the
+# merge proof reader, its writer and the guard all run for real. Only the
+# boundary is mocked: Invoke-SfGitHubRest gives back the recorded answers, and
+# the merge call, the label writes and the status comment write change one
+# fake GitHub ($script:world) and record each call in order.
+#
+# The data can disagree: the job ticket is issue 7 and the pull request is 16,
+# so a reader that mixes the two up finds no answer.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    . (Join-Path $PSScriptRoot '_MergeProofAnswers.ps1')
+
+    $script:jobNumber = 7
+    $script:statusId = 9000000100
+    $script:reviewLink = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000001'
+    $script:prRunLink = 'https://github.com/contoso/factory-sandbox/actions/runs/7001'
+    $script:jobKeys = @{
+        comments = "$script:repo/issues/7/comments?per_page=100"
+        labels   = "$script:repo/issues/7/labels?per_page=100"
+        jobIssue = "$script:repo/issues/7"
+    }
+
+    function Set-SfMcLabels {
+        <# The labels of the job ticket now (one page). #>
+        param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers, [string[]]$Names = @())
+        $Answers[$script:jobKeys.labels] = @(, @($Names | Where-Object { $_ } | ForEach-Object { @{ name = $_; color = 'b60205' } }))
+    }
+
+    function Get-SfMcLabels {
+        param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers)
+        @($Answers[$script:jobKeys.labels][0] | ForEach-Object { $_.name } | Sort-Object)
+    }
+
+    function New-SfMcStatusBody {
+        <# The coordinator's status comment for the job at CI, written by the factory's own writer. #>
+        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt)
+        $doc = [ordered]@{
+                schemaVersion = 1; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
+                review        = [ordered]@{ verdict = 'ship'; commit = $script:head; link = $script:reviewLink }
+                security      = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
+                ciResult      = [ordered]@{ result = 'passed'; commit = $script:head; link = $script:prRunLink }
+                needsOwner    = $false
+                reason        = 'The guard allowed the merge at commit c2f35db. The job waits for the merge call.'
+                merge         = $null
+            }
+        if ($MergedAt) {
+            # A status that says Merged, at the commit given.
+            $doc.state = 'merged'
+            $doc.reason = 'The pull request is merged at commit {0}.' -f $MergedAt.Substring(0, 7)
+            $doc.merge = [ordered]@{ commit = $MergedAt; reviewLink = $script:reviewLink; ciRunLink = $script:prRunLink }
+        }
+        & (Get-Module SoftwareFactory) { param($s) ConvertTo-SfStatusComment -Status $s } $doc
+    }
+
+    function New-SfMcAnswers {
+        <#
+            Answers on which the guard allows the merge of pull request 16 at
+            its head: the recorded passing answers, with the pull request open,
+            the job ticket at CI as issue 7, a link on the review record and
+            on each CI run, and (unless -NoStatus) the coordinator's status
+            comment.
+        #>
+        param([switch]$NoStatus, [string]$MergeCall)
+        $answers = New-SfTestPassingAnswers
+        foreach ($k in 'comments', 'labels', 'jobIssue') {
+            $answers[$script:jobKeys[$k]] = $answers[$script:keys[$k]]
+            $answers.Remove($script:keys[$k])
+        }
+        $answers[$script:jobKeys.jobIssue].number = 7
+        $answers[$script:jobKeys.jobIssue].title = 'SB-DURATION-FRACTION-1: Format-SbDuration refuses fractions'
+        $pull = $answers[$script:keys.pull]
+        $pull.state = 'open'; $pull.merged = $false
+        foreach ($c in $answers[$script:jobKeys.comments][0]) {
+            if ($c.id -eq 9000000001) { $c.html_url = $script:reviewLink }
+        }
+        foreach ($page in $answers[$script:keys.headRuns]) {
+            foreach ($run in $page.workflow_runs) { $run.html_url = $(if ($run.event -eq 'pull_request') { $script:prRunLink } else { 'https://github.com/contoso/factory-sandbox/actions/runs/7002' }) }
+            # The push run first: the link must come from the pull_request run
+            # by the rule, not by the order GitHub happened to give.
+            $page.workflow_runs = @($page.workflow_runs | Sort-Object { if ($_.event -eq 'push') { 0 } else { 1 } })
+        }
+        Set-SfMcLabels $answers @('factory:ci', 'round:1', 'worker:pc-claude')
+        if (-not $NoStatus) {
+            $status = New-SfTestComment -Id $script:statusId -Body (New-SfMcStatusBody)
+            $status.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000100'
+            $pages = $answers[$script:jobKeys.comments]
+            $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $status
+        }
+        if ($MergeCall) {
+            $settings = Get-SfTestSettings $answers
+            $settings.mergeCall = $MergeCall
+            Set-SfTestSettings -Answers $answers -Settings $settings
+        }
+        $answers
+    }
+
+    function Use-SfMcWorld {
+        <#
+            Mocks the boundary over one fake GitHub. -MergeAnswer is what the
+            merge call gives (merged changes the world). -StopAfter names the
+            write after which the run stops (the write is done, then the
+            boundary throws, as when the process is killed). -FailAt names a
+            write that fails before it changes anything.
+        #>
+        param(
+            [Parameter(Mandatory)][System.Collections.IDictionary]$World,
+            [string]$MergeAnswer = 'merged',
+            [int]$MergeStatus = 200,
+            [string]$StopAfter,
+            [string]$FailAt
+        )
+        $script:world = $World
+        $script:mergeAnswer = $MergeAnswer
+        $script:mergeStatus = $MergeStatus
+        $script:stopAfter = $StopAfter
+        $script:failAt = $FailAt
+        $script:writes = [System.Collections.Generic.List[object]]::new()
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubRest {
+            if ($Method -ne 'GET') { throw "The merge command sent $Method $Path through the general call." }
+            $queryText = @($Query.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $Query[$_] }) -join '&'
+            $key = if ($queryText) { "${Path}?$queryText" } else { $Path }
+            if (-not $script:world.Contains($key)) { throw "GitHub answered HTTP 404 for $Method $Path." }
+            $answer = $script:world[$key]
+            if ($answer -is [System.Collections.IDictionary] -and $answer.Contains('__status')) { throw "GitHub answered HTTP $($answer['__status']) for $Method $Path." }
+            # A copy, so the run cannot change the fake GitHub by changing what it read.
+            $answer = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $answer -Depth 64) -AsHashtable -NoEnumerate
+            if ($Paginate) { return @(foreach ($page in $answer) { foreach ($item in @($page)) { $item } }) }
+            $answer
+        }
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall {
+            $script:writes.Add([pscustomobject]@{ What = 'merge'; Commit = $Commit; PullRequest = $PullRequest; Repository = $Repository })
+            if ($script:failAt -eq 'merge') { throw 'GitHub did not answer.' }
+            if ($script:mergeAnswer -eq 'merged') {
+                $script:world[$script:keys.pull].merged = $true
+                $script:world[$script:keys.pull].state = 'closed'
+                if ($script:stopAfter -eq 'merge') { throw 'The run stopped.' }
+                return [pscustomobject]@{ Outcome = 'merged'; Status = 200; MergeCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; Said = '' }
+            }
+            [pscustomobject]@{ Outcome = $script:mergeAnswer; Status = $script:mergeStatus; MergeCommit = $null; Said = '' }
+        }
+        Mock -ModuleName SoftwareFactory Add-SfJobLabel {
+            $script:writes.Add([pscustomobject]@{ What = 'add'; Names = @($Name); Issue = $Issue })
+            if ($script:failAt -eq 'add') { throw 'GitHub answered HTTP 502 for POST.' }
+            Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @($Name) | Sort-Object -Unique)
+            if ($script:stopAfter -eq 'add') { throw 'The run stopped.' }
+        }
+        Mock -ModuleName SoftwareFactory Remove-SfJobLabel {
+            $script:writes.Add([pscustomobject]@{ What = 'remove'; Names = @($Name); Issue = $Issue })
+            if ($script:failAt -eq 'remove') { throw 'GitHub answered HTTP 502 for DELETE.' }
+            Set-SfMcLabels $script:world @(Get-SfMcLabels $script:world | Where-Object { $_ -cne $Name })
+            if ($script:stopAfter -eq 'remove') { throw 'The run stopped.' }
+        }
+        Mock -ModuleName SoftwareFactory Set-SfJobStatusCommentBody {
+            $script:writes.Add([pscustomobject]@{ What = 'status'; CommentId = $CommentId; Body = $Body })
+            if ($script:failAt -eq 'status') { throw 'GitHub answered HTTP 502 for PATCH.' }
+            foreach ($page in $script:world[$script:jobKeys.comments]) { foreach ($c in @($page)) { if ($c.id -eq $CommentId) { $c.body = $Body } } }
+            if ($script:stopAfter -eq 'status') { throw 'The run stopped.' }
+        }
+    }
+
+    function Invoke-SfMc {
+        <# One run of the merge command against the fake GitHub. A stop ends the run as a kill does. #>
+        try { Invoke-SfJobMerge -Repository 'contoso/factory-sandbox' -Job $script:jobNumber -PullRequest 16 }
+        catch { if ($_.Exception.Message -notmatch 'The run stopped') { throw } ; [pscustomobject]@{ Outcome = 'stopped'; Lines = @() } }
+    }
+
+    function Get-SfMcStatusDoc {
+        <# The status document in the fake GitHub's status comment. #>
+        $c = @($script:world[$script:jobKeys.comments] | ForEach-Object { $_ } | Where-Object { $_.id -eq $script:statusId })
+        (& (Get-Module SoftwareFactory) { param($b) ConvertFrom-SfStatusComment -Body $b } $c[0].body).Status
+    }
+
+    function Get-SfMcGuard {
+        <# The guard's own decision on the answers, run apart from the merge command. #>
+        param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers)
+        $script:recorded = $Answers
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubRest {
+            $queryText = @($Query.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $Query[$_] }) -join '&'
+            $key = if ($queryText) { "${Path}?$queryText" } else { $Path }
+            if (-not $script:recorded.Contains($key)) { throw "GitHub answered HTTP 404 for $Method $Path." }
+            $answer = $script:recorded[$key]
+            if ($Paginate) { return @(foreach ($page in $answer) { foreach ($item in @($page)) { $item } }) }
+            $answer
+        }
+        $json = InModuleScope SoftwareFactory { Get-SfMergeProofJson -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7 }
+        ConvertFrom-Json -InputObject (Test-SfMergeAllowed -ProofJson $json) -AsHashtable
+    }
+}
+
+AfterAll {
+    Unblock-SfExternalCalls
+    Remove-Module SoftwareFactory -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'the merge command: an allow merges at exactly the commit the guard allowed' {
+
+    It 'the test answers really give the guard''s allow for the head commit' {
+        $decision = Get-SfMcGuard (New-SfMcAnswers)
+        @($decision.reasons | ForEach-Object text) -join ' | ' | Should -BeExactly ''
+        $decision.decision | Should -BeExactly 'allow'
+        $decision.headCommit | Should -BeExactly $script:head
+    }
+
+    It 'makes one merge call with the head commit, then adds Merged, then removes CI, then writes the status comment' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'merged'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge,add,remove,status'
+        $script:writes[0].Commit | Should -BeExactly $script:head
+        $script:writes[0].PullRequest | Should -Be 16
+        $script:writes[0].Repository | Should -BeExactly 'contoso/factory-sandbox'
+        @($script:writes[1].Names) -join ',' | Should -BeExactly 'factory:merged'
+        $script:writes[1].Issue | Should -Be 7
+        @($script:writes[2].Names) -join ',' | Should -BeExactly 'factory:ci'
+        $script:writes[3].CommentId | Should -Be $script:statusId
+        (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,worker:pc-claude'
+    }
+
+    It 'writes a merged status document with the merge commit and the links to the review and the CI run' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        $null = Invoke-SfMc
+        $doc = Get-SfMcStatusDoc
+        $doc.state | Should -BeExactly 'merged'
+        $doc.issue | Should -Be 7
+        $doc.item | Should -BeExactly 'SB-DURATION-FRACTION-1'
+        $doc.round | Should -Be 1
+        $doc.workType | Should -BeExactly 'pc-claude'
+        $doc.ciRunners | Should -BeExactly 'fixed'
+        $doc.needsOwner | Should -BeFalse
+        $doc.merge.commit | Should -BeExactly $script:head
+        $doc.merge.reviewLink | Should -BeExactly $script:reviewLink
+        $doc.merge.ciRunLink | Should -BeExactly $script:prRunLink -Because 'the pull_request run comes first, as the step table gives it'
+        $doc.reason | Should -BeExactly 'The pull request is merged at commit c2f35db.'
+        $doc.security.needed | Should -BeFalse
+    }
+
+    It 'says what it did, in plain words' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        $run = Invoke-SfMc
+        $run.Lines -join ' | ' | Should -BeExactly 'The guard allowed the merge at commit c2f35db. | GitHub merged pull request #16 at commit c2f35db. | The job ticket is at Merged. | The status comment says Merged.'
+    }
+
+    It 'with no status comment from the coordinator, merges and moves the labels, and writes no status comment' {
+        Use-SfMcWorld -World (New-SfMcAnswers -NoStatus)
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'merged'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge,add,remove'
+        $run.Lines -join ' ' | Should -Match 'no status comment from the coordinator\. The coordinator writes it on its next run\.'
+    }
+
+    It 'merges when mergeCall is <Value>' -ForEach @(@{ Value = 'owner-command' }, @{ Value = 'not-decided' }) {
+        Use-SfMcWorld -World (New-SfMcAnswers -MergeCall $Value)
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        @($script:writes | Where-Object What -EQ 'merge').Count | Should -Be 1
+    }
+}
+
+Describe 'the merge command: each refusal merges nothing and says why' {
+
+    It 'the guard refuses (<What>): no merge call, no label, no status comment, and each reason of the guard is printed' -ForEach @(
+        @{ What = 'no review on record'; Change = { param($a) $a[$script:jobKeys.comments][0] = @($a[$script:jobKeys.comments][0] | Where-Object { $_.id -ne 9000000001 }) } }
+        @{ What = 'the job waits for the owner'; Change = { param($a) Set-SfMcLabels $a @('factory:ci', 'round:1', 'worker:pc-claude', 'factory:needs-owner') } }
+        @{ What = 'main is not merged in'; Change = { param($a) $a[$script:keys.compare].merge_base_commit.sha = $script:older } }
+        @{ What = 'the factory is paused'; Change = { param($a) Set-SfTestControl -Answers $a -Labels @('factory:paused') -Events @(New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 99000001) } }
+    ) {
+        $answers = New-SfMcAnswers
+        & $Change $answers
+        $guard = Get-SfMcGuard $answers
+        $guard.decision | Should -BeExactly 'refuse' -Because 'the case must really make the guard refuse'
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly 'The guard refused the merge.'
+        $reasonTexts = @($guard.reasons | ForEach-Object text)
+        $reasonTexts.Count | Should -BeGreaterThan 0
+        foreach ($t in $reasonTexts) { $run.Lines | Should -Contain $t }
+        $run.Lines[-1] | Should -BeExactly 'Nothing changed.'
+    }
+
+    It 'the job is not at CI: refuses, and the guard''s allow does not matter' {
+        $answers = New-SfMcAnswers
+        Set-SfMcLabels $answers @('factory:review', 'round:1', 'worker:pc-claude')
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines -join ' | ' | Should -BeExactly 'The job is at Review. | The merge command merges a job at CI only. | Nothing changed.'
+    }
+
+    It 'the pull request is closed and not merged: refuses' {
+        $answers = New-SfMcAnswers
+        $answers[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly 'Pull request #16 is closed and not merged.'
+    }
+
+    It 'another part makes the merge call (<Value>): refuses' -ForEach @(
+        @{ Value = 'coordinator-routine'; Words = 'the coordinator routine' }
+        @{ Value = 'azure-functions'; Words = 'the Azure Functions app' }
+    ) {
+        Use-SfMcWorld -World (New-SfMcAnswers -MergeCall $Value)
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly "The settings file on main says that $Words makes the merge call."
+    }
+
+    It 'Not known when <What>: nothing is written' -ForEach @(
+        @{ What = 'the settings file is not readable'; Want = 'Not known: the merge command could not read the settings file on main.'; Change = { param($a) $a.Remove("$script:repo/contents/.factory/settings.json?ref=$script:mainHead") } }
+        @{ What = 'the labels are not readable'; Want = 'Not known: the merge command could not read the labels of the job ticket.'; Change = { param($a) $a[$script:jobKeys.labels] = @{ __status = 502 } } }
+        @{ What = 'the pull request is not readable'; Want = 'Not known: the merge command could not read pull request #16.'; Change = { param($a) $a[$script:keys.pull] = @{ __status = 502 } } }
+        @{ What = 'the job ticket has two state labels'; Want = 'Not known: the job ticket has more than one state label.'; Change = { param($a) Set-SfMcLabels $a @('factory:ci', 'factory:review', 'round:1') } }
+        @{ What = 'the comments are not readable'; Want = 'Not known: the merge command could not read the comments of the job ticket.'; Change = { param($a) $a[$script:jobKeys.comments] = @{ __status = 502 } } }
+        @{ What = 'two status comments come from the coordinator'; Want = 'Not known: the job ticket has 2 status comments from the coordinator.'; Change = {
+                param($a)
+                $pages = $a[$script:jobKeys.comments]
+                $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + (New-SfTestComment -Id 9000000101 -Body (New-SfMcStatusBody))
+            }
+        }
+        @{ What = 'the status comment names another issue'; Want = 'Not known: the status comment names issue #8.'; Change = {
+                param($a)
+                foreach ($c in $a[$script:jobKeys.comments][0]) { if ($c.id -eq $script:statusId) { $c.body = New-SfMcStatusBody -Issue 8 } }
+            }
+        }
+        @{ What = 'the status comment cannot be built (no link to the CI run)'; Want = 'Not known: the merge command could not build the status comment: no link to the CI run on the head commit.'; Change = {
+                param($a)
+                foreach ($page in $a[$script:keys.headRuns]) { foreach ($run in $page.workflow_runs) { $run.Remove('html_url') } }
+            }
+        }
+        @{ What = 'the status comment cannot be built (no link to the review)'; Want = 'Not known: the merge command could not build the status comment: no link to the review on the head commit.'; Change = {
+                param($a)
+                foreach ($c in $a[$script:jobKeys.comments][0]) { if ($c.id -eq 9000000001) { $c.Remove('html_url') } }
+            }
+        }
+    ) {
+        $answers = New-SfMcAnswers
+        & $Change $answers
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly $Want
+    }
+}
+
+Describe 'the merge command: what the status comment says, from the labels and the records' {
+
+    It 'takes the round and the work type from the labels, not from the old status comment' {
+        $answers = New-SfMcAnswers
+        Set-SfMcLabels $answers @('factory:ci', 'round:2', 'worker:copilot-agent')
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.round | Should -Be 2
+        $doc.workType | Should -BeExactly 'copilot-agent'
+    }
+
+    It 'takes the review link from the trusted record, never from a newer SHIP by another account' {
+        $answers = New-SfMcAnswers
+        $other = New-SfTestComment -Id 9000000050 -Login 'contoso-other' -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head)
+        $other.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000050'
+        $pages = $answers[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $other
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        (Get-SfMcStatusDoc).merge.reviewLink | Should -BeExactly $script:reviewLink
+    }
+
+    It 'a comment with the status marker from another account is not the status comment: the coordinator''s one is written' {
+        $answers = New-SfMcAnswers
+        $pages = $answers[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + (New-SfTestComment -Id 9000000102 -App $null -Body (New-SfMcStatusBody))
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        @($script:writes | Where-Object What -EQ 'status')[0].CommentId | Should -Be $script:statusId
+    }
+
+    It 'on a risky path, says the security pass was needed, and links the trusted security pass' {
+        $answers = New-SfMcAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.risk.securityPassPaths = @('src/**')
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        $pass = New-SfTestComment -Id 9000000060 -Body (New-SfTestRecordBody -Verdict CLEAN -Kind securityReviewer -Commit $script:head)
+        $pass.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000060'
+        $pages = $answers[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $pass
+        (Get-SfMcGuard $answers).decision | Should -BeExactly 'allow'
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.security.needed | Should -BeTrue
+        $doc.security.verdict | Should -BeExactly 'pass'
+        $doc.security.commit | Should -BeExactly $script:head
+        $doc.security.link | Should -BeExactly 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000060'
+    }
+
+    It 'a status comment that says Merged at another commit is written again with the merged head' {
+        $world = New-SfMcAnswers
+        Set-SfMcLabels $world @('factory:merged', 'round:1', 'worker:pc-claude')
+        foreach ($c in $world[$script:jobKeys.comments][0]) { if ($c.id -eq $script:statusId) { $c.body = New-SfMcStatusBody -MergedAt $script:older } }
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'status'
+        (Get-SfMcStatusDoc).merge.commit | Should -BeExactly $script:head
+        # With the status at the merged head, the same world needs nothing.
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'nothing-to-do'
+    }
+
+    It 'a merged pull request on a job that waits for the owner keeps the flag in the status comment' {
+        $world = New-SfMcAnswers
+        Set-SfMcLabels $world @('factory:ci', 'round:1', 'worker:pc-claude', 'factory:needs-owner')
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        (Get-SfMcStatusDoc).needsOwner | Should -BeTrue
+        (Get-SfMcLabels $world) -join ',' | Should -BeExactly 'factory:merged,factory:needs-owner,round:1,worker:pc-claude'
+    }
+}
+
+Describe 'the merge command''s plan: the guard''s answer must be for this exact pull request and head' {
+
+    It 'an allow for <What> is Not known, and nothing merges' -ForEach @(
+        @{ What = 'another commit'; Commit = '9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a'; Pr = 16 }
+        @{ What = 'another pull request'; Commit = $null; Pr = 17 }
+    ) {
+        $answers = New-SfMcAnswers
+        Use-SfMcWorld -World $answers
+        $read = InModuleScope SoftwareFactory { Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7 }
+        $proof = InModuleScope SoftwareFactory -Parameters @{ a = $read } { param($a) New-SfMergeProof -Answers $a }
+        $commit = if ($Commit) { $Commit } else { $script:head }
+        $decision = @{ schemaVersion = 1; decision = 'allow'; headCommit = $commit; pullRequest = $Pr; reasons = @() }
+        $plan = InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $decision } {
+            param($a, $p, $d)
+            Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
+        }
+        $plan.Outcome | Should -BeExactly 'not-known'
+        $plan.Lines[0] | Should -BeExactly 'Not known: the guard decision is not for the head commit of this pull request.'
+        # The same plan with the real head and pull request merges: the case differs only in the field it changes.
+        $good = @{ schemaVersion = 1; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() }
+        (InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $good } { param($a, $p, $d) Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16 }).Outcome | Should -BeExactly 'merge'
+    }
+}
+
+Describe 'the merge command''s plan: an answer outside its fixed set is Not known' {
+
+    BeforeAll {
+        function Get-SfMcPlan {
+            <# The plan on the real answers, with a decision and, if given, a mergeCall that the settings reader would refuse. #>
+            param([Parameter(Mandatory)][hashtable]$Decision, [string]$MergeCall)
+            Use-SfMcWorld -World (New-SfMcAnswers)
+            $read = InModuleScope SoftwareFactory { Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7 }
+            $proof = InModuleScope SoftwareFactory -Parameters @{ a = $read } { param($a) New-SfMergeProof -Answers $a }
+            if ($MergeCall) {
+                # The settings reader refuses a value outside its enum, so the
+                # plan's own check is reached only past the reader: the reader's
+                # answer is changed here, after it read the real file.
+                $real = InModuleScope SoftwareFactory -Parameters @{ f = $read['settingsFile'] } { param($f) ConvertFrom-SfMergeProofSettingsFile -File $f }
+                $real.Read.mergeCall = $MergeCall
+                $script:forcedSettings = $real
+                Mock -ModuleName SoftwareFactory ConvertFrom-SfMergeProofSettingsFile { $script:forcedSettings }
+            }
+            InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $Decision } {
+                param($a, $p, $d)
+                Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
+            }
+        }
+    }
+
+    It 'a guard decision that is not allow or refuse merges nothing' {
+        $plan = Get-SfMcPlan -Decision @{ schemaVersion = 1; decision = 'maybe'; headCommit = $script:head; pullRequest = 16; reasons = @() }
+        $plan.Outcome | Should -BeExactly 'not-known'
+        $plan.Lines[0] | Should -BeExactly 'Not known: the guard decision is not allow or refuse.'
+    }
+
+    It 'a mergeCall the plan does not know merges nothing' {
+        $plan = Get-SfMcPlan -Decision @{ schemaVersion = 1; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() } -MergeCall 'model'
+        $plan.Outcome | Should -BeExactly 'not-known'
+        $plan.Lines[0] | Should -BeExactly 'Not known: the settings file on main does not say who makes the merge call.'
+    }
+}
+
+Describe 'the merge command: GitHub refuses a head that moved after the check' {
+
+    It 'GitHub answers HTTP 409: the run says a commit came after the check, and writes no label' {
+        Use-SfMcWorld -World (New-SfMcAnswers) -MergeAnswer 'refused' -MergeStatus 409
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge'
+        $script:writes[0].Commit | Should -BeExactly $script:head
+        $run.Lines -join ' | ' | Should -BeExactly 'The guard allowed the merge at commit c2f35db. | GitHub refused the merge (HTTP 409): the head of pull request #16 is no longer commit c2f35db. | A commit came after the guard checked. Nothing merged. | Run the merge command again after CI result passes on the new head.'
+        (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:ci,round:1,worker:pc-claude'
+    }
+
+    It 'GitHub answers HTTP 405: the run says GitHub cannot merge, and writes no label' {
+        Use-SfMcWorld -World (New-SfMcAnswers) -MergeAnswer 'refused' -MergeStatus 405
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge'
+        $run.Lines[-1] | Should -BeExactly 'GitHub refused the merge (HTTP 405): GitHub cannot merge pull request #16. Nothing merged.'
+    }
+
+    It 'the merge call gives no answer GitHub confirmed (<Case>): Not known, no label' -ForEach @(@{ Case = 'not-known'; Fail = '' }, @{ Case = 'a throw'; Fail = 'merge' }) {
+        Use-SfMcWorld -World (New-SfMcAnswers) -MergeAnswer 'not-known' -MergeStatus 502 -FailAt $Fail
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge'
+        $run.Lines -join ' ' | Should -Match 'Not known: GitHub did not confirm the merge call\.'
+    }
+}
+
+Describe 'the merge command: safe to run again (kill-resume, CLAUDE.md hard rule 3)' {
+
+    It 'a run stopped after the <Stop> write, then run again, ends in one correct state with one merge call' -ForEach @(
+        @{ Stop = 'merge' }, @{ Stop = 'add' }, @{ Stop = 'remove' }, @{ Stop = 'status' }
+    ) {
+        $world = New-SfMcAnswers
+        Use-SfMcWorld -World $world -StopAfter $Stop
+        $first = Invoke-SfMc
+        # A kill ends the run where it is; the run's own catch can also end it as Not known.
+        $first.Outcome | Should -BeIn @('stopped', 'not-known')
+        $before = $script:writes.ToArray()
+        Use-SfMcWorld -World $world
+        $second = Invoke-SfMc
+        $all = @($before) + @($script:writes.ToArray())
+        @($all | Where-Object What -EQ 'merge').Count | Should -Be 1 -Because 'the second run sees the merged pull request and never merges again'
+        @($script:writes | Where-Object What -EQ 'merge').Count | Should -Be 0
+        $second.Outcome | Should -BeIn @('finished', 'nothing-to-do')
+        (Get-SfMcLabels $world) -join ',' | Should -BeExactly 'factory:merged,round:1,worker:pc-claude'
+        $doc = Get-SfMcStatusDoc
+        $doc.state | Should -BeExactly 'merged'
+        $doc.merge.commit | Should -BeExactly $script:head
+        # A third run changes nothing.
+        Use-SfMcWorld -World $world
+        $third = Invoke-SfMc
+        $third.Outcome | Should -BeExactly 'nothing-to-do'
+        $script:writes.Count | Should -Be 0
+    }
+
+    It 'the second run after a stop at the merge says it makes no merge call, and finishes the labels before the status comment' {
+        $world = New-SfMcAnswers
+        Use-SfMcWorld -World $world -StopAfter 'merge'
+        $null = Invoke-SfMc
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'finished'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'add,remove,status'
+        $run.Lines[0] | Should -BeExactly 'Pull request #16 is merged at commit c2f35db. The merge command makes no merge call.'
+    }
+
+    It 'a label write that fails after the merge is Not known; the next run finishes it with no merge call' {
+        $world = New-SfMcAnswers
+        Use-SfMcWorld -World $world -FailAt 'add'
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $run.Lines -join ' ' | Should -Match 'could not write the labels'
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        @($script:writes | Where-Object What -EQ 'merge').Count | Should -Be 0
+        (Get-SfMcLabels $world) -join ',' | Should -BeExactly 'factory:merged,round:1,worker:pc-claude'
+    }
+
+    It 'a status write that fails after the merge is Not known; the next run writes it with no merge call' {
+        $world = New-SfMcAnswers
+        Use-SfMcWorld -World $world -FailAt 'status'
+        (Invoke-SfMc).Outcome | Should -BeExactly 'not-known'
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'status'
+        (Get-SfMcStatusDoc).state | Should -BeExactly 'merged'
+    }
+
+    It 'a pull request merged by another hand, with no review on its head, is Not known: no label moves' {
+        $world = New-SfMcAnswers
+        $world[$script:jobKeys.comments][0] = @($world[$script:jobKeys.comments][0] | Where-Object { $_.id -ne 9000000001 })
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and the review or the CI result for its head commit is missing.'
+    }
+
+    It 'a pull request merged by another hand, with a failed CI result on its head, is Not known: no label moves' {
+        $world = New-SfMcAnswers
+        foreach ($page in $world[$script:keys.headChecks]) { foreach ($run in $page.check_runs) { $run.conclusion = 'failure' } }
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $script:writes.Count | Should -Be 0
+    }
+
+    It 'a merged pull request with the job ticket at Review is Not known: no label moves' {
+        $world = New-SfMcAnswers
+        Set-SfMcLabels $world @('factory:review', 'round:1')
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and the job ticket is not at CI or Merged.'
+    }
+}
+
+Describe 'the merge call: the one PUT, in the boundary' {
+
+    It 'sends PUT to the merge path of the one pull request, with the commit id as sha in the body' {
+        InModuleScope SoftwareFactory {
+            Mock gh {
+                $global:LASTEXITCODE = 0
+                $script:ghArgs = $args
+                $at = [Array]::IndexOf($args, '--input')
+                $script:sent = [System.IO.File]::ReadAllText($args[$at + 1])
+                '{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","merged":true,"message":"Pull Request successfully merged"}'
+            }
+            $r = Invoke-SfGitHubMergeCall -Repository 'contoso/app' -PullRequest 12 -Commit '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'
+            $r.Outcome | Should -BeExactly 'merged'
+            $r.MergeCommit | Should -BeExactly 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+            ($script:ghArgs -join ' ') | Should -Match '--method PUT'
+            $script:ghArgs[-1] | Should -BeExactly 'repos/contoso/app/pulls/12/merge'
+            ($script:sent | ConvertFrom-Json -AsHashtable).sha | Should -BeExactly '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'
+            @(($script:sent | ConvertFrom-Json -AsHashtable).Keys).Count | Should -Be 1
+        }
+    }
+
+    It 'refuses a call with no full commit id (<Bad>), and gh never runs' -ForEach @(@{ Bad = '' }, @{ Bad = '3f6c1a9' }, @{ Bad = '3F6C1A9E0B7D4C2A8E5F1B3D6A9C0E2F4B7D8A1C' }, @{ Bad = 'main' }) {
+        InModuleScope SoftwareFactory -Parameters @{ bad = $Bad } {
+            param($bad)
+            Mock gh { $global:LASTEXITCODE = 0; '{}' }
+            { Invoke-SfGitHubMergeCall -Repository 'contoso/app' -PullRequest 12 -Commit $bad } | Should -Throw
+            Should -Invoke gh -Times 0 -Exactly
+        }
+    }
+
+    It 'GitHub''s HTTP <Status> gives <Want>' -ForEach @(
+        @{ Status = 409; Want = 'refused' }, @{ Status = 405; Want = 'refused' }, @{ Status = 422; Want = 'not-known' }, @{ Status = 502; Want = 'not-known' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ status = $Status; want = $Want } {
+            param($status, $want)
+            $script:code = $status
+            Mock gh { $global:LASTEXITCODE = 1; Write-Error "gh: Head branch was modified. (HTTP $script:code)" -ErrorAction Continue; '' }
+            $r = Invoke-SfGitHubMergeCall -Repository 'contoso/app' -PullRequest 12 -Commit '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'
+            $r.Outcome | Should -BeExactly $want
+            $r.Status | Should -Be $status
+        }
+    }
+
+    It 'gh fails with no HTTP status: Not known' {
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 1; Write-Error 'gh: connection reset' -ErrorAction Continue; '' }
+            (Invoke-SfGitHubMergeCall -Repository 'contoso/app' -PullRequest 12 -Commit '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c').Outcome | Should -BeExactly 'not-known'
+        }
+    }
+
+    It 'an answer of 200 that does not say merged true is Not known: <Answer>' -ForEach @(
+        @{ Answer = '{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","merged":false,"message":"no"}' }
+        @{ Answer = '{"merged":true,"message":"no sha"}' }
+        @{ Answer = 'not json' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ answer = $Answer } {
+            param($answer)
+            $script:said = $answer
+            Mock gh { $global:LASTEXITCODE = 0; $script:said }
+            (Invoke-SfGitHubMergeCall -Repository 'contoso/app' -PullRequest 12 -Commit '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c').Outcome | Should -BeExactly 'not-known'
+        }
+    }
+
+    It 'the general call has no PUT: Invoke-SfGitHubRest refuses it before gh runs' {
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 0; '{}' }
+            { Invoke-SfGitHubRest -Method PUT -Path 'repos/contoso/app/pulls/12/merge' } | Should -Throw
+            Should -Invoke gh -Times 0 -Exactly
+        }
+    }
+
+    It 'PUT, in any case, appears in src/ only in Invoke-SfGitHubMergeCall' {
+        # Any case: gh takes --method put and -X put as well as PUT (review
+        # of SF-MERGE-COMMAND-1). The pattern reads PUT as a method: a string
+        # that is the word alone, or the value of -X, --method, -Method or a
+        # fetch method. The word in a sentence ("Put the Software Factory
+        # into this repository", the bootstrap's pull request title) is not a
+        # method.
+        $putPattern = '(?i)([''"]put[''"]|(^|[\s(])(-x|--method|-method)[\s=:]+[''"]?put\b|\bmethod\s*:\s*[''"]put\b)'
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src') -Recurse -File -Include '*.ps1', '*.psm1', '*.js', '*.mjs', '*.html')
+        $files.Count | Should -BeGreaterThan 10
+        $hits = [System.Collections.Generic.List[string]]::new()
+        foreach ($f in $files) {
+            $code = Get-SfCodeOnly -Path $f.FullName
+            if ($code -match $putPattern) { $hits.Add(([System.IO.Path]::GetRelativePath($script:repoRoot, $f.FullName) -replace '\\', '/')) }
+        }
+        @($hits) -join ', ' | Should -BeExactly 'src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1'
+        # Inside that file, only the merge call's own body names PUT.
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:repoRoot 'src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1'), [ref]$null, [ref]$null)
+        $withPut = @($ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false) |
+                Where-Object { (Get-SfCodeOnly -Text $_.Extent.Text -Language PowerShell) -match $putPattern } | ForEach-Object Name)
+        $withPut -join ', ' | Should -BeExactly 'Invoke-SfGitHubMergeCall'
+        # The matcher finds each planted form: the check above can fail.
+        foreach ($planted in "`$m = 'PUT'", "`$m = 'put'", "& gh api -X put x", "& gh api --method Put x", "& gh api --method=PUT x", "Invoke-RestMethod -Method Put -Uri `$u", "Invoke-SfGitHubRest -Method `"put`" -Path `$x") {
+            (Get-SfCodeOnly -Text $planted -Language PowerShell) -match $putPattern | Should -BeTrue -Because $planted
+        }
+        (Get-SfCodeOnly -Text "fetch(u, { method: 'put' })" -Language CStyle) -match $putPattern | Should -BeTrue
+        (Get-SfCodeOnly -Text "`$t = 'Put the factory into this repository'" -Language PowerShell) -match $putPattern | Should -BeFalse
+    }
+
+    It 'no code in src/ names the merges path (POST repos/<owner>/<repo>/merges merges a branch)' {
+        # GitHub's "Merge a branch" (docs.github.com/en/rest/branches/branches,
+        # read 2026-11-29) merges with a POST, which the general call sends.
+        # The factory merges only through the merge call, so no code names it.
+        $mergesPattern = '(?i)/merges(?![a-z0-9_-])'
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src') -Recurse -File -Include '*.ps1', '*.psm1', '*.js', '*.mjs', '*.html')
+        $files.Count | Should -BeGreaterThan 10
+        @($files | Where-Object { $_.FullName -match '[\\/]app[\\/]external[\\/]' }).Count | Should -BeGreaterThan 0 -Because 'the app''s boundary folder is read too'
+        $hits = @(foreach ($f in $files) {
+                if ((Get-SfCodeOnly -Path $f.FullName) -match $mergesPattern) { [System.IO.Path]::GetRelativePath($script:repoRoot, $f.FullName) -replace '\\', '/' }
+            })
+        $hits -join ', ' | Should -BeExactly ''
+        # The matcher finds each planted form, and leaves the merge call's own path alone.
+        foreach ($planted in "Invoke-SfGitHubRest -Method POST -Path `"repos/`$r/merges`"", "`$p = 'repos/contoso/app/MERGES'", "& gh api repos/x/y/merges -f base=main") {
+            (Get-SfCodeOnly -Text $planted -Language PowerShell) -match $mergesPattern | Should -BeTrue -Because $planted
+        }
+        (Get-SfCodeOnly -Text "fetch(base + '/merges', { method: 'POST' })" -Language CStyle) -match $mergesPattern | Should -BeTrue
+        (Get-SfCodeOnly -Text "`$p = `"repos/`$r/pulls/`$n/merge`"" -Language PowerShell) -match $mergesPattern | Should -BeFalse
+    }
+}
+
+Describe 'the label and status comment writes of the merge command' {
+
+    It 'removes one label with DELETE on its escaped name, and a label already gone counts as removed' {
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 1; $script:ghArgs = $args; Write-Error 'gh: Label does not exist (HTTP 404)' -ErrorAction Continue; '' }
+            { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:ci' } | Should -Not -Throw
+            ($script:ghArgs -join ' ') | Should -Match '--method DELETE'
+            $script:ghArgs[-1] | Should -BeExactly 'repos/contoso/app/issues/7/labels/factory%3Aci'
+        }
+    }
+
+    It 'a label removal GitHub refuses with another status throws' {
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 1; Write-Error 'gh: Server Error (HTTP 502)' -ErrorAction Continue; '' }
+            { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:ci' } | Should -Throw '*HTTP 502*'
+        }
+    }
+
+    It 'takes only a factory label name as one path part: <Bad>' -ForEach @(@{ Bad = '..' }, @{ Bad = 'a/b' }, @{ Bad = 'Factory:CI' }) {
+        InModuleScope SoftwareFactory -Parameters @{ bad = $Bad } {
+            param($bad)
+            Mock gh { $global:LASTEXITCODE = 0; '' }
+            { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name $bad } | Should -Throw
+            Should -Invoke gh -Times 0 -Exactly
+        }
+    }
+
+    It 'adds labels with POST through the general call' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest { $script:rest = @{ Method = $Method; Path = $Path; Body = $Body } }
+            Add-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:merged'
+            $script:rest.Method | Should -BeExactly 'POST'
+            $script:rest.Path | Should -BeExactly 'repos/contoso/app/issues/7/labels'
+            @($script:rest.Body.labels) -join ',' | Should -BeExactly 'factory:merged'
+        }
+    }
+
+    It 'edits the status comment with PATCH on its id, the body in a file, and throws on a failure' {
+        InModuleScope SoftwareFactory {
+            Mock gh {
+                $global:LASTEXITCODE = 0
+                $script:ghArgs = $args
+                $at = [Array]::IndexOf($args, '--input')
+                $script:sent = [System.IO.File]::ReadAllText($args[$at + 1])
+                '{}'
+            }
+            Set-SfJobStatusCommentBody -Repository 'contoso/app' -CommentId 9000000100 -Body "State: Merged.`nline two"
+            ($script:ghArgs -join ' ') | Should -Match '--method PATCH'
+            $script:ghArgs[-1] | Should -BeExactly 'repos/contoso/app/issues/comments/9000000100'
+            ($script:sent | ConvertFrom-Json).body | Should -BeExactly "State: Merged.`nline two"
+            Mock gh { $global:LASTEXITCODE = 1; Write-Error 'gh: Not Found (HTTP 404)' -ErrorAction Continue; '' }
+            { Set-SfJobStatusCommentBody -Repository 'contoso/app' -CommentId 9000000100 -Body 'x' } | Should -Throw '*HTTP 404*'
+        }
+    }
+}
