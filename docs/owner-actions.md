@@ -131,6 +131,22 @@ and what waits for it.
       SF-INSTALL-CLEAN-PC-1 records whether it shows.
     - What waits: nothing. Each decision stands until you reverse it.
 
+11. **Let the Claude GitHub App read the software-factory repository**
+    (SF-COORDINATOR-1).
+    - What was measured on 2026-11-29: the build session could not make the
+      coordinator routine for `factory-sandbox`. claude.ai answered HTTP 403
+      "You don't have access to a repository this scheduled task uses."
+      The routine needs two repositories: the target and software-factory,
+      whose code it runs. The Claude GitHub App is installed on the sandbox
+      repositories only.
+    - Do this: on GitHub, open Settings, Applications, the Claude app,
+      Configure, and add the software-factory repository. Or make the
+      repository public (action 6).
+    - What waits: the coordinator's runs in `factory-sandbox` (two events at
+      once, a label write from a routine). The GitHub Actions host
+      (SF-ACTIONS-HOST-1) does not wait: it puts a pinned copy of the factory
+      in the target.
+
 ## Done
 
 - 2026-11-29: the owner switched off "Require approval for workflow runs" for

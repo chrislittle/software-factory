@@ -215,6 +215,13 @@ joins them: one merge closes the issue and marks the item DONE.
 
 - When a builder takes an item, its pull request adds one line to the item file:
   `> **Factory** | #<issue> |`.
+- The job's branch is `factory/job-<issue>`: one name for each job ticket.
+- The coordinator starts a worker with one comment on the job ticket, the
+  start record. Its first line is
+  `start worker <kind> round <n> commit <commit or none> type <work type>`.
+  The lines after it tell the worker the item, the branch, the start commit,
+  the start script of the work type and the findings. The worker reads the
+  record; the job's details are never in a routine prompt (SF-COORDINATOR-1).
 - The issue text names the item file and says that file is the spec.
 - Labels: `factory:to-sort`, `factory:ready`, `factory:building`,
   `factory:review`, `factory:ci`, `factory:needs-owner`, `factory:merged`,
@@ -564,11 +571,19 @@ comments the coordinator wrote (the coordinator's account and
 the last `release job N`, the claim with the lowest comment id wins, and every
 other run does nothing for job N. The winner reads the job again and runs
 the step table until it answers "wait", at most a fixed number of steps in
-one run, then posts `release job N`, so an event that arrives while it holds
-the lock is not lost. A step that fails stops the run, and the job waits for
-the owner. A read that fails is different (decided 2026-11-29 from
-SF-ARCH-REVIEW-1; the owner can reverse it; section 14.1): the job waits for
-the next run, and it waits for the owner only after 3 runs in a row.
+one run, then posts `release job N`. An event that arrives while it holds
+the lock is not lost: its run posts a claim and does nothing. After its
+release, the winner reads the lock issue again. A claim for job N after the
+winner's last read of the job and before its release came from an event the
+winner did not read, and the release made that claim count for nothing, so
+the winner claims again and runs once more (at most 3 rounds, within the
+time limit). A claim after the release is not voided: its own run acts. A
+step that fails stops the run, and the job waits for the owner. A read that
+fails is different (decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can
+reverse it; section 14.1): the job waits for the next run, and it waits for
+the owner only after 3 runs in a row. SF-READ-WAIT-1 builds that rule; until
+it merges, the coordinator of SF-COORDINATOR-1 makes the job wait for the
+owner on the first failed read.
 
 A claim with no release after a time limit is stale. The limit is longer than
 the longest run the coordinator allows itself, and a run stops before it
@@ -583,6 +598,41 @@ gives comment ids in creation order and lists every comment after 10 seconds;
 the trial agreed, and SF-FLOWS-1 proves it under load. A git reference would
 be a cleaner lock, but the cloud proxy refuses that write. SF-COORDINATOR-1
 builds the lock.
+
+**The coordinator run** (SF-COORDINATOR-1, `Invoke-SfCoordinatorRun`). The
+routine's prompt is fixed (`src/routines/coordinator.prompt.md`): it runs
+this one entry point with the target and the issue number of the event, or
+none for the hourly run, and reports its one line. The run:
+
+- reads the settings file and the registry from the default branch. With no
+  lock issue or no coordinator source it takes no lock and writes nothing;
+- steps the job the event names, when the issue is open. An event on a pull
+  request, and the hourly run, step every open job ticket at Ready,
+  Building, Review or CI. The lock issue and the control issue are never
+  job tickets;
+- uses fixed limits: a 10 second wait after a claim, no step after 7
+  minutes (cloud commands stop at 10 minutes, section 7), a claim stale
+  after 30 minutes, and 5 steps for one job in one run. A run that reaches
+  5 steps makes the job wait for the owner;
+- reads the job fresh before each step, and asks the lock again. A read that
+  does not list every comment this run posted on the job ticket is Not
+  known: the run stops and does nothing on it;
+- does no more steps for a job in this run after a step that started a
+  worker; the next run reads the worker;
+- writes a label change as two calls (add, then remove), because GitHub has
+  no single call that does both without replacing every label. If a run
+  stops between them, the next run removes the old state label when the
+  status comment still shows it and the new one is a state the step table
+  moves it to. A move to Merged is never repaired that way;
+- makes a job wait for the owner when a step fails, with the reason
+  ("The coordinator could not change the labels. The step stopped.").
+
+Until SF-STEP-INPUT-1 reads the branch's verdicts and CI result, the pull
+request and the state of each worker, each of those is Not known to the
+step table. So the coordinator moves a job from Ready to Building, and then
+the job waits for the owner. Until SF-COORDINATOR-2 and
+SF-COORDINATOR-GUARD-1, the coordinator opens no pull request, gives the
+guard no merge proof, and makes no merge call.
 
 **Who makes the merge call.** A routine cannot, with default settings: its auto
 mode safety check refused the call. Changing a Claude safety setting is the
@@ -1328,7 +1378,7 @@ the same step table:
 
 | Host | The lock | Needs | State |
 |---|---|---|---|
-| A Claude Code routine | the comment lock of section 5 | a Claude plan | built on an open branch (SF-COORDINATOR-1) |
+| A Claude Code routine | the comment lock of section 5 | a Claude plan | built; to prove in factory-sandbox (SF-COORDINATOR-1, SF-FLOWS-1) |
 | A GitHub Actions workflow in the target | the workflow's concurrency group | GitHub only: no Azure and no model | to prove (SF-ACTIONS-HOST-1) |
 | The Azure Functions app | as SF-FUNCTION-FALLBACK-1 decides | Azure | not built |
 

@@ -29,10 +29,19 @@ lock issue.
 SF-MERGE-PROOF-2 did not change these readers: the coordinator branch owns
 its files, and the app snapshot file is changed on that branch too.
 
+**The coordinator half is done** on branch `feat/sf-coordinator-1`
+(SF-COORDINATOR-1, review round 1, finding 4). The run skips the lock issue
+and the `controlIssue` of the settings file, on an event and in the hourly
+run (`SkipIssues` in `Invoke-SfCoordinatorRun`, `Select-SfJobsToStep`).
+Tests in `tests/unit/Coordinator.Tests.ps1`: "the control issue is never a
+job" and "the pick leaves out every issue it is told to skip". Mutations
+N5, J12 and P2 each fail a test. Only the app snapshot half remains.
+
 ## What it must prove
 
 - A Pester test: the app snapshot of a target whose control issue has
   `factory:paused` shows no job for that issue, and shows each real job.
 - A Pester test: the coordinator's pick never takes the control issue or the
-  lock issue as a job.
+  lock issue as a job. Done on `feat/sf-coordinator-1`.
 - A mutation check for each reader: the filter removed, and its test fails.
+  Done for the coordinator; to do for the app snapshot.
