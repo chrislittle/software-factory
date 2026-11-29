@@ -43,6 +43,10 @@ if ($badNames.Count) {
     throw ('SoftwareFactory: an exported function must be named Verb-SfNoun (CLAUDE.md hard rule 8): ' + ($badNames -join ', '))
 }
 
+# Stop on the first error a part file writes while it loads: a Write-Error at
+# the top of a file did not stop the import before (SF-MODULE-1 review), and a
+# module half loaded is worse than one that refuses.
+$ErrorActionPreference = 'Stop'
 foreach ($file in @($private + $public | Sort-Object FullName)) {
     . $file.FullName
 }

@@ -69,6 +69,11 @@ Describe 'the module loader' {
         { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage "*Verb-SfNoun*$Name*"
     }
 
+    It 'refuses to load when a part file writes an error while it loads' {
+        $psd = New-SfPlantedModule @{ 'Private/steps/Bad.ps1' = "Write-Error 'part could not start'`nfunction Get-SfLate { 1 }"; 'Public/Get-SfOk.ps1' = 'function Get-SfOk { 1 }' }
+        { Import-Module $psd -Force } | Should -Throw -ExpectedMessage '*part could not start*'
+    }
+
     It 'loads a public function named Verb-SfNoun' {
         $psd = New-SfPlantedModule @{ 'Public/Get-SfJobState.ps1' = 'function Get-SfJobState { 1 }' }
         { Import-Module $psd -Force -ErrorAction Stop } | Should -Not -Throw

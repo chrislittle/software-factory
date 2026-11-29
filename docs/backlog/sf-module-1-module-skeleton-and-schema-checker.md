@@ -41,7 +41,7 @@ edit, and one contract test for every schema.
   each add lines to them; the session brief asks for both before that work
   starts.
 
-**Tests.** Module 13, Schemas 11 (planted cases first, because `schemas/` is
+**Tests.** Module 14, Schemas 11 (planted cases first, because `schemas/` is
 empty until the parts land).
 
 **Mutation checks: 9 applied, 8 caught, 1 equivalent.**
@@ -64,7 +64,5 @@ empty until the parts land).
 
 Its notes, also fixed: the log's heading and wording; the file title "Owner
 actions" (the app's panel is "Your actions"); the external-call guard in
-`Module.Tests.ps1`; a broken schema reported as broken. Not fixed, and no item
-needed: a top-level `Write-Error` in a part file does not stop the import;
-the first part with a top-level statement other than a function is a review
-finding.
+`Module.Tests.ps1`; a broken schema reported as broken; a `Write-Error` while
+a part file loads now stops the import (test).
