@@ -12,7 +12,7 @@ review looks at the factory as its owner, its maintainer and its architect,
 who wants to share it with people who have different skills and different
 tools (some use Claude, some use only GitHub Copilot).
 
-The review covers seven questions:
+The review covers eight questions:
 
 1. Fragility: does one failed task or script stop the whole factory?
 2. Flows: does the factory poll where an event or webhook would tell it of a
@@ -25,6 +25,12 @@ The review covers seven questions:
 6. Operational excellence: is it easy to maintain, extend and change? Do CI
    and the delivery practices follow good practice?
 7. Sharing: can people with only some of the tools use it?
+8. Portability: can a team that has only Microsoft services (GitHub Copilot
+   coding agent, Copilot code review, Copilot CLI, GitHub Actions, Azure) and
+   no Anthropic service run every layer: the coordinator, the builder, the
+   reviewers, the decider, the merge call and the app? For each layer, the
+   review names the Microsoft-only path, whether it is built and measured,
+   and what is missing.
 
 Each finding is fixed and tested, or filed as its own item. A design change
 goes into docs/design.md first.
@@ -34,4 +40,5 @@ goes into docs/design.md first.
 - The review report, with each finding and what happened to it.
 - Each fix has its test and mutation check, like any other change.
 - A summary page (an HTML artifact) for the owner: architecture, key
-  decisions, findings, tests and diagrams.
+  decisions, findings, tests and diagrams, and a table of each layer with
+  its Anthropic path and its Microsoft-only path.
