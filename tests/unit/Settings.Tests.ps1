@@ -636,6 +636,8 @@ Describe 'target settings: is this path risky' {
         @{ Pattern = 'release.yml';         Path = 'releaseXyml';                Want = $false }
         @{ Pattern = 'release.yml';         Path = 'release.yml';                Want = $true }
         @{ Pattern = 'release.yml';         Path = 'a/release.yml';              Want = $false }
+        @{ Pattern = 'release.yml';         Path = 'release.yml.bak';            Want = $false }
+        @{ Pattern = 'src/*.ps1';           Path = 'src/a.ps1x';                 Want = $false }
         @{ Pattern = 'Infra/**';            Path = 'infra/a.json';               Want = $true }
         @{ Pattern = 'infra/**';            Path = 'INFRA/a.json';               Want = $true }
         @{ Pattern = 'infra/**';            Path = 'infra\a.json';               Want = $true }

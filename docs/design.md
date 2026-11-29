@@ -434,14 +434,37 @@ Its settings file can name four later steps:
 A target with one repository names no later steps. The Release button in the
 app cannot be pressed while a check fails or is not known.
 
-The per-target settings file holds what is special to a target:
+The per-target settings file holds what is special to a target. It is
+`.factory/settings.json` in the target, with the schema `target-settings`. It
+holds:
 
 - its risky paths, and when the security pass and the layer-2 scan are needed;
 - the version limits, and what a paid test is;
 - its CI runners;
 - its release workflows, which release steps apply, and any second
   repository;
-- which tool fills each role (section 3a).
+- which tool fills each role (section 3a);
+- the builder share for later versions (section 4b);
+- whether the factory merges by itself (section 12);
+- the spend limits (CLAUDE.md hard rule 7);
+- the lock issue of the coordinator: the lock is a claim comment on one
+  issue for each target (SF-ROUTINE-PROBES-1);
+- the Azure region, when the coordinator is the Azure Functions app
+  (section 5).
+
+The reader fills a default only where this document names one:
+
+- the version limits (section 8);
+- a builder share of 1 (section 4b);
+- one repository with no later release steps (above);
+- for each role, the choice that version 1 proves first (section 3a).
+
+Every other setting is required. For those settings, the default of design
+rule 10 comes from the bootstrap: it reads the target or asks the owner
+(section 13), and writes the value into the file. The reader refuses a file
+with a schema version it does not know, or with a required setting missing.
+It names each reason. A refused file is not known, so the jobs of that
+target wait for the owner.
 
 ## 10. Proving it: the sandbox
 

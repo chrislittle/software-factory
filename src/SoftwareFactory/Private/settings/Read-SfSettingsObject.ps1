@@ -158,7 +158,10 @@ function Read-SfSettingsValue {
         }
         'globs' {
             $ok = Test-SfSettingsList $Value
-            if ($ok) { foreach ($one in $Value) { if ($one -isnot [string] -or $one.Length -eq 0 -or $one -cnotmatch $Field.Pattern) { $ok = $false } } }
+            # The pattern rule needs at least one character, so it refuses an
+            # empty pattern too (an extra length check was an equivalent
+            # mutation, so it is not here).
+            if ($ok) { foreach ($one in $Value) { if ($one -isnot [string] -or $one -cnotmatch $Field.Pattern) { $ok = $false } } }
             if (-not $ok) {
                 $Refusals.Add("$mustBe a list of path patterns. A path pattern uses / between folders and does not start with /.")
                 return $null
