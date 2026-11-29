@@ -839,6 +839,39 @@ Describe 'the step table: unknown is its own answer' {
     }
 }
 
+Describe 'the step table: the coordinator''s stop reason (SF-COORDINATOR-1)' {
+
+    It 'a stop reason makes the job wait for the owner with that reason, and nothing else moves' {
+        $job = New-SfJob @{ stopReason = 'The coordinator could not change the labels. The step stopped.' }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly 'The coordinator could not change the labels. The step stopped.'
+        Get-SfDoOrder $out | Should -Be 'labels,write-status'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        $out.Status.reason | Should -BeExactly 'The coordinator could not change the labels. The step stopped.'
+    }
+
+    It 'a stop reason writes the status again when the job already waits for the owner, so the owner reads this cause' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner') }
+        $old = (Get-SfStep (New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); readErrors = @('the labels') })).Status
+        $job.statusComment = Write-SfBody $old
+        $job['stopReason'] = 'The coordinator stopped after 5 steps in one run. The step table did not give a wait.'
+        $out = Get-SfStep $job
+        (Get-SfDo $out 'write-status').Count | Should -Be 1
+        (Get-SfDo $out 'write-status')[0].status.reason | Should -BeLike 'The coordinator stopped after 5 steps*'
+    }
+
+    It 'a run that does not hold the lock does nothing, even with a stop reason' {
+        $out = Get-SfStep (New-SfJob @{ stopReason = 'x'; lock = 'not-held' })
+        @($out.Actions).Count | Should -Be 0
+    }
+
+    It 'an empty stop reason changes nothing' {
+        (Get-SfStep (New-SfJob @{ stopReason = '' })).Step | Should -Be 'start-builder'
+    }
+}
+
 Describe 'the step table: the status write' {
 
     It 'a wait whose status is already written writes nothing' {
