@@ -49,8 +49,11 @@ function Get-SfGuardDecision {
         # The version of the proof first: a document of a version the guard
         # does not know is never guessed at (the schemas-and-contracts skill).
         $version = $Proof['schemaVersion']
-        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 1)) {
-            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 1.'))
+        # Version 1 had no GitHub App and no workflow file on a CI result
+        # run, so the guard could not tell a run that counts from one that
+        # does not (SF-MERGE-PROOF-1).
+        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 2)) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 2.'))
             return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
         }
 
@@ -69,7 +72,7 @@ function Get-SfGuardDecision {
         # "HeadCommit" beside "headCommit" (measured, PowerShell 7.6.10).
         $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'changedFiles',
             'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
-            'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
+            'ciWorkflowPath', 'ciResultJob', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
         $unknownFields = @($Proof.Keys | Where-Object { $known -cnotcontains $_ })
         if ($unknownFields.Count) {
             $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The proof has a field that the guard does not know.'))
@@ -82,8 +85,26 @@ function Get-SfGuardDecision {
         }
 
         # ---- 1. CI result passed on the head commit, every run of it ----
-        $finding = Get-SfCiRunFinding -CiResult $Proof['ciResult'] -Commit $head -Check ciResult -Label 'CI result' `
-            -NotKnownText 'CI result: Not known. The guard could not read the CI result runs.'
+        # A run counts only when GitHub Actions made it in the CI workflow:
+        # the one workflow file on main that has the CI result job. A branch
+        # that adds a workflow with its own "CI result" job, or a GitHub App
+        # that writes a check run with that name, adds nothing that counts
+        # (SF-MERGE-PROOF-1; design section 5, Merging).
+        $ciPath = $Proof['ciWorkflowPath']
+        $ciPathKnown = ($ciPath -is [string]) -and $ciPath.Length -gt 0
+        $noCiPathText = 'Not known. The guard could not read which workflow on main has the CI result job.'
+        if (-not $ciPathKnown) {
+            $reasons.Add((New-SfGuardReason -Check ciResult -Outcome notKnown -Text "CI result: $noCiPathText"))
+        }
+        else {
+            $finding = Get-SfCiRunFinding -CiResult $Proof['ciResult'] -Commit $head -WorkflowPath $ciPath -Check ciResult -Label 'CI result' `
+                -NotKnownText 'CI result: Not known. The guard could not read the CI result runs.'
+            if ($finding) { $reasons.Add($finding) }
+        }
+
+        # ---- 1b. the CI result job needs every other job (SF-CI-RESULT-NEEDS-1) ----
+        # Read at the head commit: that is the workflow the runs above ran.
+        $finding = Get-SfCiResultJobFinding -CiResultJob $Proof['ciResultJob']
         if ($finding) { $reasons.Add($finding) }
 
         # ---- the settings: the risky paths and the trusted sources ----
@@ -184,8 +205,11 @@ function Get-SfGuardDecision {
         if (-not $mainHeadKnown) {
             $reasons.Add((New-SfGuardReason -Check mainGreen -Outcome notKnown -Text 'CI result on main: Not known. The guard could not read the head commit of main.'))
         }
+        elseif (-not $ciPathKnown) {
+            $reasons.Add((New-SfGuardReason -Check mainGreen -Outcome notKnown -Text "CI result on main: $noCiPathText"))
+        }
         else {
-            $finding = Get-SfCiRunFinding -CiResult $Proof['mainCiResult'] -Commit $mainHead -Check mainGreen -Label 'CI result on main' `
+            $finding = Get-SfCiRunFinding -CiResult $Proof['mainCiResult'] -Commit $mainHead -WorkflowPath $ciPath -Check mainGreen -Label 'CI result on main' `
                 -NotKnownText 'CI result on main: Not known. The guard could not read the CI result runs on main.'
             if ($finding) { $reasons.Add($finding) }
         }

@@ -292,6 +292,17 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   path of each renamed file. A review, security pass or scan record counts
   only from a trusted source of the settings file (its kind, login and GitHub
   App).
+- The guard counts a `CI result` run only when GitHub Actions made it (the
+  check run's GitHub App is `github-actions`) in the CI workflow. The CI
+  workflow is the one workflow file on main, at `mainHeadCommit`, that has a
+  job named `CI result`. A branch that adds a workflow with its own `CI result`
+  job does not add a run that counts. A `CI result` run from any other GitHub
+  App does not count.
+- The guard also reads the `CI result` job of the CI workflow as the head
+  commit holds it. It refuses the merge when that job does not need every
+  other job of the workflow, or has no `if: always()`. A job added to the CI
+  after the bootstrap then cannot fail outside `CI result`
+  (SF-CI-RESULT-NEEDS-1).
 - The guard runs again on the pull request's head at the moment of the merge
   call, whoever makes it. It never reuses an earlier decision.
 - The merge call carries that commit id. If anyone pushed after the checks,
@@ -310,6 +321,42 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   and the Release press, merging stops.
 - Still the owner's decision: the factory merges by itself, or the owner presses
   merge for the first batch and it switches later.
+
+**How the coordinator builds the merge proof** (SF-MERGE-PROOF-1). The
+reads are GET calls to the GitHub REST interface, in
+`src/SoftwareFactory/Private/external/MergeProofGitHub.ps1`. Every list is
+read to its last page. A pure function (`New-SfMergeProof`) turns the
+answers into the document. A read that failed gives null for each field that
+needs it, never an empty answer.
+
+- The pull request gives the head commit and the default branch. The head of
+  that branch is `mainHeadCommit`. GitHub's compare of the two gives the merge
+  base.
+- The settings file is read from the default branch at `mainHeadCommit`,
+  never from the pull request's branch. A pull request that changes
+  `.factory/settings.json` is judged by the settings on main.
+- Every check run named `CI result` on the head commit, and on
+  `mainHeadCommit`, goes into the proof with its GitHub App and the workflow
+  file of its run. The guard counts them (above). The workflow files on main
+  give the CI workflow; the same file at the head commit gives the `CI result`
+  job.
+- Each changed file of the pull request gives its path, and for a renamed
+  file its old path. If the count of files read is not the count the pull
+  request gives, the list is null: GitHub gives at most 3000 files.
+- The labels are those of the job ticket.
+- A review, a security pass or a layer-2 scan record is a comment on the job
+  ticket. Its first line is `Verdict: <verdict>`. Another line is
+  `<!-- software-factory:record kind=<kind> commit=<commit id> -->`. The kind
+  is `reviewer`, `securityReviewer` or `layer2ScanRecord`. The writer reads
+  only comments whose login and GitHub App match a trusted source of that
+  kind in main's settings. Of these, the records on the head commit count. If
+  they do not give one verdict, the record is null. If none is on the head,
+  the newest record of the kind goes in, and the guard refuses it for its
+  commit. This form is the first one; SF-SCAN-RECORD-1 and
+  SF-VERDICT-SOURCE-1 decide the final record and its source.
+- The pause, the release stop, the item's version and the decider's layer-2
+  answer have no home on GitHub yet. Until SF-MERGE-PROOF-2 gives them one,
+  the writer gives null, and the guard refuses as Not known.
 
 ### Where it runs: routines first, Azure Functions as fallback
 

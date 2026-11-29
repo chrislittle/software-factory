@@ -1,0 +1,356 @@
+# The merge proof writer (SF-MERGE-PROOF-1; design section 5, How the
+# coordinator builds the merge proof). Pure: it takes the answers the boundary
+# read (Read-SfMergeProofAnswer) and gives the document in the shape of
+# schemas/merge-proof.schema.json (version 2). No external call (CLAUDE.md
+# hard rule 2).
+#
+# It writes facts, never decisions: which CI result runs count, and whether a
+# record is trusted for the merge, is the guard's to decide (hard rule 12).
+# The one filter here is the record reader's: it reads only comments whose
+# login and GitHub App main's settings trust, as the lock reader does, so a
+# comment anybody can write on a public repository cannot make a record Not
+# known.
+#
+# Unknown is its own answer (hard rule 13): an answer that is $null, or that
+# is not in the shape GitHub gives, makes each field that needs it null. A
+# list that the boundary could not read whole is $null, never a part.
+
+function Test-SfMergeProofCommit {
+    <# True when the value is a full commit id in lower case (the schema's form). #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Value)
+    ($Value -is [string]) -and ($Value -cmatch '^[0-9a-f]{40}$')
+}
+
+function Get-SfMergeProofValue {
+    <# One value at a path of keys in nested hashtables, or $null when any step is missing. #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Object, [Parameter(Mandatory)][string[]]$Keys)
+    $node = $Object
+    foreach ($key in $Keys) {
+        if ($node -isnot [System.Collections.IDictionary] -or -not $node.Contains($key)) { return $null }
+        $node = $node[$key]
+    }
+    , $node
+}
+
+function ConvertTo-SfMergeProofCiRun {
+    <#
+        Every check run named CI result, as the proof's ciRuns: each with its
+        commit, status, conclusion, GitHub App (app.slug) and workflow file.
+        The workflow file is the path of the one workflow run whose check
+        suite holds the check run; none, or two runs that give two paths, is
+        null. Gives $null when either list is not readable or a check run is
+        not in GitHub's shape.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$CheckRuns, [Parameter()][AllowNull()][object]$WorkflowRuns)
+    if ($CheckRuns -isnot [System.Collections.IList] -or $WorkflowRuns -isnot [System.Collections.IList]) { return $null }
+
+    $pathsBySuite = @{}
+    foreach ($run in $WorkflowRuns) {
+        if ($run -isnot [System.Collections.IDictionary]) { return $null }
+        $suite = $run['check_suite_id']
+        if ($suite -isnot [int] -and $suite -isnot [long]) { continue }
+        $path = if ($run['path'] -is [string] -and $run['path']) { $run['path'] } else { $null }
+        $key = [string]$suite
+        if (-not $pathsBySuite.ContainsKey($key)) { $pathsBySuite[$key] = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal) }
+        $null = $pathsBySuite[$key].Add([string]$path)
+    }
+
+    $runs = [System.Collections.Generic.List[object]]::new()
+    foreach ($check in $CheckRuns) {
+        if ($check -isnot [System.Collections.IDictionary]) { return $null }
+        # The read asks GitHub for check_name CI result; a run with another
+        # name is left out, never read as CI result.
+        if ($check['name'] -cne 'CI result') { continue }
+        $commit = $check['head_sha']
+        $status = $check['status']
+        $conclusion = $check['conclusion']
+        if (-not (Test-SfMergeProofCommit $commit)) { return $null }
+        if ($status -isnot [string] -or -not $status) { return $null }
+        if ($null -ne $conclusion -and $conclusion -isnot [string]) { return $null }
+        $slug = Get-SfMergeProofValue -Object $check -Keys 'app', 'slug'
+        $app = if ($slug -is [string] -and $slug) { $slug } else { $null }
+        $suite = Get-SfMergeProofValue -Object $check -Keys 'check_suite', 'id'
+        $workflowPath = $null
+        if (($suite -is [int] -or $suite -is [long]) -and $pathsBySuite.ContainsKey([string]$suite)) {
+            $paths = @($pathsBySuite[[string]$suite])
+            if ($paths.Count -eq 1 -and $paths[0]) { $workflowPath = $paths[0] }
+        }
+        $runs.Add([ordered]@{ commit = $commit; status = $status; conclusion = $conclusion; app = $app; workflowPath = $workflowPath })
+    }
+    [ordered]@{ runs = $runs.ToArray() }
+}
+
+function Get-SfMergeProofCiResultJobInFile {
+    <#
+        The jobs named CI result in one workflow text: Readable (false when
+        the factory's workflow reader does not know a shape of the text),
+        Read (the reader's answer) and Jobs (each job whose name is exactly
+        CI result: the name GitHub gives its check run).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $read = Read-SfWorkflowJobs -Text $Text
+    [pscustomobject]@{
+        Readable = [bool]$read.Readable
+        Read     = $read
+        Jobs     = @($read.Jobs | Where-Object { $_.Name -ceq 'CI result' })
+    }
+}
+
+function Get-SfMergeProofCiWorkflowPath {
+    <#
+        The CI workflow: the one workflow file on main that has a job named CI
+        result. $null when the files are not readable, when a file has a shape
+        the reader does not know (it could hold the job), or when no file or
+        more than one file has the job.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$WorkflowFiles)
+    if ($WorkflowFiles -isnot [System.Collections.IList]) { return $null }
+    $withJob = [System.Collections.Generic.List[string]]::new()
+    foreach ($file in $WorkflowFiles) {
+        if ($file -isnot [System.Collections.IDictionary] -or $file['path'] -isnot [string] -or $file['text'] -isnot [string]) { return $null }
+        $found = Get-SfMergeProofCiResultJobInFile -Text $file['text']
+        if (-not $found.Readable) { return $null }
+        if ($found.Jobs.Count) { $withJob.Add($file['path']) }
+    }
+    if ($withJob.Count -ne 1) { return $null }
+    $withJob[0]
+}
+
+function Get-SfMergeProofCiResultJob {
+    <#
+        The CI result job of the CI workflow as the head commit holds it
+        (SF-CI-RESULT-NEEDS-1): @{ found = $false } when the file or the job
+        is not there; otherwise found, missingNeeds (each other job it does
+        not need) and hasAlways, by the bootstrap's own rule
+        (Get-SfCiResultJobState). $null when it is not readable, or when the
+        file has two jobs named CI result.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$File, [Parameter(Mandatory)][string]$Path)
+    if ($File -isnot [System.Collections.IDictionary] -or $File['found'] -isnot [bool]) { return $null }
+    if (-not $File['found']) { return [ordered]@{ found = $false } }
+    if ($File['text'] -isnot [string]) { return $null }
+    $inFile = Get-SfMergeProofCiResultJobInFile -Text $File['text']
+    if (-not $inFile.Readable) { return $null }
+    if ($inFile.Jobs.Count -eq 0) { return [ordered]@{ found = $false } }
+    if ($inFile.Jobs.Count -gt 1) { return $null }
+    $state = Get-SfCiResultJobState -Path $Path -Read $inFile.Read -Job $inFile.Jobs[0]
+    [ordered]@{ found = $true; missingNeeds = @($state.Missing); hasAlways = [bool]$state.HasAlways }
+}
+
+function ConvertTo-SfMergeProofChangedFile {
+    <#
+        Every changed file as { path, previousPath } (previousPath only for a
+        renamed file, from GitHub's previous_filename). $null when the list is
+        not readable, a file has no name, or the count is not the count the
+        pull request gives: GitHub lists at most 3000 files, and a list cut
+        short must never look complete.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Files, [Parameter()][AllowNull()][object]$ExpectedCount)
+    if ($Files -isnot [System.Collections.IList]) { return $null }
+    if (($ExpectedCount -isnot [int] -and $ExpectedCount -isnot [long]) -or $ExpectedCount -ne $Files.Count) { return $null }
+    $out = [System.Collections.Generic.List[object]]::new()
+    foreach ($file in $Files) {
+        if ($file -isnot [System.Collections.IDictionary] -or $file['filename'] -isnot [string] -or -not $file['filename']) { return $null }
+        $entry = [ordered]@{ path = $file['filename'] }
+        if ($file.Contains('previous_filename') -and $null -ne $file['previous_filename']) {
+            if ($file['previous_filename'] -isnot [string] -or -not $file['previous_filename']) { return $null }
+            $entry['previousPath'] = $file['previous_filename']
+        }
+        $out.Add($entry)
+    }
+    , $out.ToArray()
+}
+
+function Get-SfMergeProofRecord {
+    <#
+        One record (a review, a security pass or a layer-2 scan record) from
+        the job ticket's comments, in the form design section 5 gives: the
+        first line is "Verdict: <verdict>", and one line is
+        <!-- software-factory:record kind=<kind> commit=<commit id> -->.
+
+        Only comments whose login and GitHub App match a trusted source of
+        this kind in main's settings are read (Test-SfTrustedCommentAuthor).
+        Of those with a record line of this kind:
+        - one that is not readable (no verdict first line, two record lines)
+          makes the record $null;
+        - the records on the head commit count: if they do not give one
+          verdict, $null; else the newest (by comment id);
+        - with none on the head, the newest record goes in, for its own
+          commit: the guard refuses it for that commit;
+        - with none at all, found false.
+        $null when the comments or the settings are not readable.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object]$Comments,
+        [Parameter()][AllowNull()][object]$TrustedSources,
+        [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer', 'layer2ScanRecord')][string]$Kind,
+        [Parameter(Mandatory)][string]$HeadCommit
+    )
+    if ($Comments -isnot [System.Collections.IList] -or $TrustedSources -isnot [System.Collections.IList]) { return $null }
+    $marker = '^<!-- software-factory:record kind=(?<kind>[A-Za-z0-9]+) commit=(?<commit>[0-9a-f]{40}) -->$'
+    $records = [System.Collections.Generic.List[object]]::new()
+    foreach ($comment in $Comments) {
+        if ($comment -isnot [System.Collections.IDictionary]) { return $null }
+        if ($comment['body'] -isnot [string]) { continue }
+        $lines = @($comment['body'] -split '\r?\n')
+        $markers = @(foreach ($line in $lines) {
+                $m = [regex]::Match($line.Trim(), $marker)
+                if ($m.Success) { [pscustomobject]@{ Kind = $m.Groups['kind'].Value; Commit = $m.Groups['commit'].Value } }
+            })
+        if (@($markers | Where-Object { $_.Kind -ceq $Kind }).Count -eq 0) { continue }
+        if (-not (Test-SfTrustedCommentAuthor -Comment $comment -Sources @($TrustedSources) -Kind $Kind)) { continue }
+        # From here the comment is a trusted record of this kind: a shape the
+        # reader does not know is Not known, never left out.
+        if ($markers.Count -ne 1) { return $null }
+        $commit = $markers[0].Commit
+        if ($lines[0].TrimEnd() -cnotmatch '^Verdict: (?<verdict>\S.*)$') { return $null }
+        $verdict = $Matches['verdict']
+        $id = $comment['id']
+        if ($id -isnot [int] -and $id -isnot [long]) { return $null }
+        $records.Add([pscustomobject]@{
+                Id = [long]$id; Verdict = $verdict; Commit = $commit
+                Login = $comment['user']['login']
+                App = $(if ($comment['performed_via_github_app'] -is [System.Collections.IDictionary]) { $comment['performed_via_github_app']['slug'] } else { $null })
+            })
+    }
+    if ($records.Count -eq 0) { return [ordered]@{ found = $false } }
+    $onHead = @($records | Where-Object { $_.Commit -ceq $HeadCommit })
+    if ($onHead.Count) {
+        if (@($onHead | ForEach-Object Verdict | Sort-Object -Unique -CaseSensitive).Count -ne 1) { return $null }
+        $chosen = $onHead | Sort-Object Id | Select-Object -Last 1
+    }
+    else {
+        $chosen = $records | Sort-Object Id | Select-Object -Last 1
+    }
+    [ordered]@{
+        found   = $true
+        verdict = $chosen.Verdict
+        commit  = $chosen.Commit
+        source  = [ordered]@{ kind = $Kind; login = $chosen.Login; performedViaGitHubApp = $(if ($chosen.App) { $chosen.App } else { $null }) }
+    }
+}
+
+function New-SfMergeProof {
+    <#
+    .SYNOPSIS
+        The merge proof (schemas/merge-proof.schema.json, version 2) from the
+        answers Read-SfMergeProofAnswer read, as an ordered hashtable.
+    .DESCRIPTION
+        Each field is a fact GitHub gave, or null when the read it needs
+        failed. The settings are main's at mainHeadCommit; a pull request
+        that changes .factory/settings.json is judged by them. A pull request
+        that goes to a branch other than the default branch gets null for
+        every proof about main: the factory merges only into main.
+
+        The pause, the release stop, the item's version and the decider's
+        layer-2 answer have no home on GitHub yet: they are null, and the
+        guard refuses as Not known until SF-MERGE-PROOF-2.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers)
+
+    $pull = $Answers['pull']
+    $prNumber = Get-SfMergeProofValue -Object $pull -Keys 'number'
+    $pullRequest = if (($prNumber -is [int] -or $prNumber -is [long]) -and $prNumber -ge 1) { $prNumber } else { $null }
+    $headSha = Get-SfMergeProofValue -Object $pull -Keys 'head', 'sha'
+    $head = if (Test-SfMergeProofCommit $headSha) { $headSha } else { $null }
+    $baseRef = Get-SfMergeProofValue -Object $pull -Keys 'base', 'ref'
+    $defaultBranch = Get-SfMergeProofValue -Object $pull -Keys 'base', 'repo', 'default_branch'
+    $toMain = ($baseRef -is [string]) -and ($defaultBranch -is [string]) -and $baseRef -and ($baseRef -ceq $defaultBranch)
+
+    # ---- main: its head, the merge base, its CI result runs ----
+    $mainHead = $null
+    if ($toMain) {
+        $mainSha = Get-SfMergeProofValue -Object $Answers['mainBranch'] -Keys 'commit', 'sha'
+        if (Test-SfMergeProofCommit $mainSha) { $mainHead = $mainSha }
+    }
+    $mergeBase = $null
+    if ($mainHead -and $head) {
+        $baseSha = Get-SfMergeProofValue -Object $Answers['compare'] -Keys 'merge_base_commit', 'sha'
+        if (Test-SfMergeProofCommit $baseSha) { $mergeBase = $baseSha }
+    }
+
+    # ---- the settings on main, at mainHeadCommit ----
+    $settings = $null
+    $trustedSources = $null
+    if ($mainHead) {
+        $file = $Answers['settingsFile']
+        if ($file -is [System.Collections.IDictionary] -and $file['found'] -eq $true -and $file['text'] -is [string]) {
+            $text = $file['text']
+            # One field name two times: ConvertFrom-Json keeps the last value
+            # with no error, so nobody could read the settings whole.
+            if (-not (Test-SfJsonDuplicateName -Json $text)) {
+                try {
+                    $doc = ConvertFrom-Json -InputObject $text -AsHashtable -NoEnumerate -Depth 64 -ErrorAction Stop
+                    if ($doc -is [System.Collections.IDictionary]) { $settings = $doc }
+                }
+                catch { $settings = $null }
+            }
+            if ($null -ne $settings) {
+                # The trusted sources come from the factory's one settings
+                # reader. Settings it refuses trust nobody: the records are
+                # Not known, and the guard refuses the settings by itself.
+                try { $trustedSources = @((Read-SfTargetSettings -Json $text).trustedSources) }
+                catch { $trustedSources = $null }
+            }
+        }
+    }
+
+    # ---- the CI workflow on main, and its CI result job at the head ----
+    $ciWorkflowPath = if ($mainHead) { Get-SfMergeProofCiWorkflowPath -WorkflowFiles $Answers['mainWorkflowFiles'] } else { $null }
+    $ciResultJob = $null
+    if ($ciWorkflowPath -and $head -and $Answers['headWorkflowFiles'] -is [System.Collections.IDictionary]) {
+        $ciResultJob = Get-SfMergeProofCiResultJob -File $Answers['headWorkflowFiles'][$ciWorkflowPath] -Path $ciWorkflowPath
+    }
+
+    # ---- the records on the job ticket ----
+    $records = @{ reviewer = $null; securityReviewer = $null; layer2ScanRecord = $null }
+    if ($head -and $null -ne $trustedSources) {
+        foreach ($kind in @($records.Keys)) {
+            $records[$kind] = Get-SfMergeProofRecord -Comments $Answers['comments'] -TrustedSources $trustedSources -Kind $kind -HeadCommit $head
+        }
+    }
+
+    # ---- the labels of the job ticket ----
+    $labels = $null
+    if ($Answers['labels'] -is [System.Collections.IList]) {
+        $names = [System.Collections.Generic.List[string]]::new()
+        foreach ($label in $Answers['labels']) {
+            if ($label -isnot [System.Collections.IDictionary] -or $label['name'] -isnot [string]) { $names = $null; break }
+            $names.Add($label['name'])
+        }
+        if ($null -ne $names) { $labels = $names.ToArray() }
+    }
+
+    [ordered]@{
+        schemaVersion            = 2
+        pullRequest              = $pullRequest
+        headCommit               = $head
+        ciResult                 = $(if ($head) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['headCheckRuns'] -WorkflowRuns $Answers['headWorkflowRuns'] } else { $null })
+        review                   = $records['reviewer']
+        changedFiles             = ConvertTo-SfMergeProofChangedFile -Files $Answers['files'] -ExpectedCount (Get-SfMergeProofValue -Object $pull -Keys 'changed_files')
+        securityPass             = $records['securityReviewer']
+        layer2ScanNeeded         = $null
+        layer2Scan               = $records['layer2ScanRecord']
+        mainHeadCommit           = $mainHead
+        mergeBaseCommit          = $mergeBase
+        mainCiResult             = $(if ($mainHead) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['mainCheckRuns'] -WorkflowRuns $Answers['mainWorkflowRuns'] } else { $null })
+        ciWorkflowPath           = $ciWorkflowPath
+        ciResultJob              = $ciResultJob
+        labels                   = $labels
+        factoryPaused            = $null
+        version                  = $null
+        mergingStoppedForRelease = $null
+        settings                 = $settings
+    }
+}
