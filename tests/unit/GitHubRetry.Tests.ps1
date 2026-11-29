@@ -196,8 +196,8 @@ Describe 'an answer that is not a rate limit, a 5xx or no answer is not retried'
 
 Describe 'the wait before a retry follows GitHub''s rate limit headers' {
 
-    It 'HTTP <Status> with retry-after 5 waits 5 seconds, then retries' -ForEach @(@{ Status = 403 }, @{ Status = 429 }, @{ Status = 503 }) {
-        Set-SfTestGitHub @((New-SfTestFail $Status -Headers @{ 'retry-after' = '5' } -Message 'You have exceeded a secondary rate limit'), (New-SfTestOk))
+    It 'HTTP <Status> with Retry-After 5 (gh writes header names in mixed case) waits 5 seconds, then retries' -ForEach @(@{ Status = 403 }, @{ Status = 429 }, @{ Status = 503 }) {
+        Set-SfTestGitHub @((New-SfTestFail $Status -Headers @{ 'Retry-After' = '5' } -Message 'You have exceeded a secondary rate limit'), (New-SfTestOk))
         (Invoke-SfTestRest GET 'repos/contoso/app').ok | Should -BeTrue
         @($script:waits) | Should -Be @(5)
         $script:ghCalls.Count | Should -Be 2
@@ -205,7 +205,7 @@ Describe 'the wait before a retry follows GitHub''s rate limit headers' {
 
     It 'x-ratelimit-remaining 0 waits until 1 second after x-ratelimit-reset (<Status>)' -ForEach @(@{ Status = 403 }, @{ Status = 429 }) {
         $reset = $script:start.ToUnixTimeSeconds() + 30
-        Set-SfTestGitHub @((New-SfTestFail $Status -Headers @{ 'x-ratelimit-remaining' = '0'; 'x-ratelimit-reset' = "$reset" } -Message 'API rate limit exceeded'), (New-SfTestOk))
+        Set-SfTestGitHub @((New-SfTestFail $Status -Headers @{ 'X-Ratelimit-Remaining' = '0'; 'X-Ratelimit-Reset' = "$reset" } -Message 'API rate limit exceeded'), (New-SfTestOk))
         (Invoke-SfTestRest GET 'repos/contoso/app').ok | Should -BeTrue
         @($script:waits) | Should -Be @(31)
     }
