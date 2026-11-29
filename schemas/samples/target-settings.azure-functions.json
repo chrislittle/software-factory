@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "risk": {
+    "securityPassPaths": [
+      ".github/**",
+      "src/**/external/**"
+    ],
+    "layer2ScanPaths": [
+      "infra/**"
+    ]
+  },
+  "paidTests": [],
+  "ciRunners": [
+    "ubuntu-latest",
+    "windows-latest"
+  ],
+  "release": {
+    "workflow": "release.yml",
+    "publicRepository": null,
+    "laterSteps": []
+  },
+  "laterVersionBuilderShare": 0,
+  "factoryMergesByItself": true,
+  "spendLimits": {
+    "azureUsdPerMonth": 10,
+    "claudeApiUsdPerMonth": 0,
+    "paidReviewsPerMonth": 20,
+    "routineRunsPerHour": 0,
+    "paidTestUsdPerMonth": 0
+  },
+  "mergeCall": "azure-functions",
+  "trustedSources": [
+    {
+      "kind": "coordinator",
+      "login": "contoso-factory[bot]",
+      "performedViaGitHubApp": "contoso-factory"
+    },
+    {
+      "kind": "reviewer",
+      "login": "contoso-reviewer",
+      "performedViaGitHubApp": null
+    }
+  ],
+  "coordinator": {
+    "azureRegion": "eastus2"
+  }
+}

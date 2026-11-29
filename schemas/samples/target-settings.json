@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "risk": {
+    "securityPassPaths": [
+      ".github/**",
+      ".factory/**",
+      "src/**/external/**"
+    ],
+    "layer2ScanPaths": [
+      "infra/**",
+      ".github/workflows/release*.yml"
+    ]
+  },
+  "versionLimits": {
+    "patch": {
+      "mustItems": 15,
+      "paidTestItems": 1,
+      "securityPassItems": 4,
+      "mustItemsInOneArea": 3
+    },
+    "minor": {
+      "mustItems": 30,
+      "paidTestItems": 1,
+      "securityPassItems": 4,
+      "mustItemsInOneArea": 3
+    }
+  },
+  "paidTests": [
+    {
+      "name": "paid-service-check",
+      "what": "A test that calls one paid service once and spends part of the paid test budget."
+    }
+  ],
+  "ciRunners": [
+    "ubuntu-latest"
+  ],
+  "release": {
+    "workflow": "release.yml",
+    "publicRepository": "contoso/factory-sandbox-public",
+    "laterSteps": [
+      {
+        "what": "A workflow copies the tag into the public repository and opens a pull request there.",
+        "workflow": "publish-copy.yml",
+        "repository": "target",
+        "startedBy": "factory"
+      },
+      {
+        "what": "The public repository's CI runs on that pull request.",
+        "workflow": null,
+        "repository": "public",
+        "startedBy": "event"
+      },
+      {
+        "what": "The owner merges that pull request.",
+        "workflow": null,
+        "repository": "public",
+        "startedBy": "owner"
+      },
+      {
+        "what": "A workflow tags and publishes the public release.",
+        "workflow": "publish-release.yml",
+        "repository": "public",
+        "startedBy": "event"
+      }
+    ]
+  },
+  "laterVersionBuilderShare": 1,
+  "factoryMergesByItself": false,
+  "spendLimits": {
+    "azureUsdPerMonth": 0,
+    "claudeApiUsdPerMonth": 20,
+    "paidReviewsPerMonth": 0,
+    "routineRunsPerHour": 20,
+    "paidTestUsdPerMonth": 5
+  },
+  "mergeCall": "not-decided",
+  "trustedSources": [
+    {
+      "kind": "coordinator",
+      "login": "contoso-owner",
+      "performedViaGitHubApp": "claude"
+    },
+    {
+      "kind": "reviewer",
+      "login": "contoso-owner",
+      "performedViaGitHubApp": "claude"
+    },
+    {
+      "kind": "securityReviewer",
+      "login": "contoso-owner",
+      "performedViaGitHubApp": "claude"
+    },
+    {
+      "kind": "layer2ScanRecord",
+      "login": "contoso-owner",
+      "performedViaGitHubApp": null
+    }
+  ],
+  "coordinator": {
+    "lockIssue": 1
+  }
+}
