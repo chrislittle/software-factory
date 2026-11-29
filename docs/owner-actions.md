@@ -67,35 +67,25 @@ and what waits for it.
    - The same scan applies to branch `feat/sf-merge-proof-1` (it changes what the guard refuses).
    - What waits: nothing; a finding becomes its own work item.
 
-6. **Choose a licence, and whether the factory's repository goes public**
-   (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
-   - What was found: the repository is private, with no licence, no
-     `SECURITY.md` and no `CONTRIBUTING.md`. Nobody else can use the factory
-     today.
-   - Do this: name a licence, and say public or private. Answer in the build
-     session, or in a comment on the factory's pull request for
-     SF-SHARING-FILES-1.
-   - What waits: SF-SHARING-FILES-1, and sharing the factory with any other
-     team.
+6. **Choose a licence** (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
+   - The repository is public since 2026-11-29 (your choice). It has no
+     licence, no `SECURITY.md` and no `CONTRIBUTING.md`. Without a licence,
+     people can read the factory but have no right to use it.
+   - Do this: name a licence. Answer in the build session.
+   - What waits: SF-SHARING-FILES-1, and use of the factory by any other team.
 
-7. **Decide how `main` gets branch protection** (SF-ARCH-REVIEW-1, finding Q1.2).
-   - What was measured: GitHub refused branch protection on the private
-     repository with HTTP 403 ("Upgrade to GitHub Pro or make this repository
-     public"). GitHub's plans page lists protected branches for private
-     repositories under Pro and Team, not Free.
-   - So any account with write access can push to `main` or merge outside the
-     guard. Today only the factory's own rules stop it.
-   - Choice A: make the repository public (action 6). Branch protection then
-     costs nothing.
-   - Choice B: move to GitHub Pro or Team. This costs money.
-   - Choice C: keep it as it is. The guard stays the only gate.
-   - Do this: choose A, B or C, and answer in the build session. For A, the
-     build session makes the repository public only after action 6. For B,
-     change the plan in GitHub's billing settings yourself.
-   - The same holds for each target repository.
-   - What waits: a merge with no person present on a private repository
-     (design section 14.5), and probe 4 of SF-ACTIONS-HOST-1, which needs an
-     environment secret. The owner's merge command works meanwhile.
+7. **Decide which sandbox stays after version 1, and whether it is public**
+   (SF-ACTIONS-HOST-1).
+   - The three sandbox repositories are private, and their CI uses your
+     GitHub Actions minutes. About 90 percent of the month's minutes were used
+     on 2026-11-29.
+   - All three histories are clean: no real email address, no secret, and no
+     word of another project (checked 2026-11-29).
+   - Do this: name the one sandbox to keep, and say public or private. The
+     others are archived after version 1.
+   - What waits: probe 4 of SF-ACTIONS-HOST-1 (a merge with no person present
+     needs an environment secret, which a private repository on GitHub Free
+     cannot have), and branch protection in the sandbox.
 
 8. **Make a PowerShell Gallery account and an API key** (SF-GALLERY-PUBLISH-1).
    - Why: the one install method is `Install-PSResource SoftwareFactory`
@@ -131,23 +121,17 @@ and what waits for it.
       SF-INSTALL-CLEAN-PC-1 records whether it shows.
     - What waits: nothing. Each decision stands until you reverse it.
 
-11. **Let the Claude GitHub App read the software-factory repository**
-    (SF-COORDINATOR-1).
-    - What was measured on 2026-11-29: the build session could not make the
-      coordinator cloud scheduled task for `factory-sandbox`. claude.ai answered HTTP 403
-      "You don't have access to a repository this scheduled task uses."
-      The cloud scheduled task needs two repositories: the target and software-factory,
-      whose code it runs. The Claude GitHub App is installed on the sandbox
-      repositories only.
-    - Do this: on GitHub, open Settings, Applications, the Claude app,
-      Configure, and add the software-factory repository. Or make the
-      repository public (action 6).
-    - What waits: the coordinator's runs in `factory-sandbox` (two events at
-      once, a label write from a cloud scheduled task). The GitHub Actions host
-      (SF-ACTIONS-HOST-1) does not wait: it puts a pinned copy of the factory
-      in the target.
-
 ## Done
+
+- 2026-11-29: the owner made software-factory public. Measured after: the
+  coordinator cloud scheduled task could be made and cloned both
+  repositories (before, claude.ai answered HTTP 403). This closes the old
+  action to let the Claude GitHub App read software-factory.
+- 2026-11-29: the owner set fork pull request workflows to "Require approval
+  for all external contributors" and made the ruleset "protect main" (active:
+  a pull request and a passing `CI result` are required; no approval needed;
+  no force push; no deletion). The next merge (pull request 41) worked under
+  it.
 
 - 2026-11-29: the owner switched off "Require approval for workflow runs" for
   the Copilot cloud agent (formerly Copilot coding agent) in `factory-sandbox`, and approved the waiting runs

@@ -1,8 +1,8 @@
 # SF-COORDINATOR-1: the coordinator routine moves each job one step, under a lock, and never makes a merge the guard did not allow at that moment
 
-**OPEN.** Filed 2026-11-29 by SF-ROUTINE-PROBES-1. Kind: code and sandbox run.
+**DONE 2026-11-29.** PR: feat/sf-coordinator-1 (code), docs/coordinator-live-proof (the live runs).
 
-> **Open board** | Stage 1: pieces | 26 | **SF-COORDINATOR-1** | **No coordinator yet moves a job from one step to the next by itself** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-COORDINATOR-1** | 2026-11-29. **The coordinator moves a job one step under a comment lock; two runs at once acted once in factory-sandbox** |
 
 ## What it is
 
@@ -264,3 +264,31 @@ the owner; today the run only says Not known and writes nothing).
 **Still to prove in `factory-sandbox`** (What it must prove, above): two
 events at once act once, ten times; an event while the lock is held; a
 routine writes a label; the `git/matching-refs` read from a routine.
+
+## Done (2026-11-29)
+
+The live runs in factory-sandbox.
+
+The code merged in pull request 28. After software-factory became public,
+the coordinating session made the coordinator cloud scheduled task (formerly
+a routine) for `factory-sandbox` with the prompt in `src/routines/` and no
+connectors, and measured:
+
+- The task cloned both repositories. Before the repository went public,
+  claude.ai had refused to make it (HTTP 403).
+- First pair of runs, 22:05 UTC, job ticket 41 at Ready with no work type
+  label: one run could not get PowerShell (the "latest release" page answered
+  HTTP 403 through the cloud proxy; fixed by SF-ROUTINE-PWSH-1). The other run
+  claimed the lock, found no work type label, made the job wait for the owner
+  with "Not known: the job ticket has no work type label.", and released the
+  lock. That is the step table's rule: routing is not built yet, so the
+  session added the work type label by hand for the next test.
+- Second pair of runs, 22:31 UTC, started at the same moment, with the pinned
+  PowerShell prompt: two claims 4 seconds apart. The lower claim won. It moved
+  job 41 from Ready to Building, wrote the labels (factory:building, round:1)
+  and posted one start record, then released the lock. The other run answered
+  "another coordinator run holds the lock. It did nothing." and wrote nothing.
+  So two events at once acted once, and a cloud scheduled task wrote labels.
+
+Not measured here, filed as SF-COORDINATOR-LIVE-1: the same test ten times in
+a row, and an event that arrives while the lock is held.
