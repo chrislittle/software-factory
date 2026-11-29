@@ -61,7 +61,7 @@ function ConvertFrom-SfWorkTypeRegistry {
     # field by field (schemas-and-contracts skill).
     $version = $doc['schemaVersion']
     if ($null -eq $version) { return (& $notKnown 'the work-type registry has no schema version.') }
-    if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the work-type registry has a schema version that is not a number.') }
+    if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the work-type registry has a schema version that is not a whole number.') }
     if ($version -ne 1) { return (& $notKnown "the work-type registry has schema version $version. This factory reads version 1.") }
 
     $schemaText = Get-SfWorkTypeSchemaText
@@ -115,7 +115,28 @@ function ConvertFrom-SfWorkTypeRegistry {
         }
     }
 
+    # The mark says this reader accepted the document. Routing and the checks
+    # below refuse a registry without it: a hand-built @{} would otherwise
+    # read as "no work type can take the job", an answer nothing measured
+    # (SF-REGISTRY-1 review). A copy (Clone) loses the mark, on purpose.
+    $doc.PSObject.TypeNames.Insert(0, (Get-SfWorkTypeRegistryMark))
     [pscustomobject]@{ Result = 'ok'; Registry = $doc; Reason = $null }
+}
+
+function Get-SfWorkTypeRegistryMark {
+    <# The type name the reader puts on a registry it accepted. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'SoftwareFactory.WorkTypeRegistry'
+}
+
+function Test-SfWorkTypeRegistryMark {
+    <# True when the registry came from ConvertFrom-SfWorkTypeRegistry. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][AllowNull()][object]$Registry)
+    ($null -ne $Registry) -and ($Registry.PSObject.TypeNames -contains (Get-SfWorkTypeRegistryMark))
 }
 
 function Test-SfWorkTypeUsable {
@@ -134,8 +155,13 @@ function Join-SfWorkTypeName {
     <# The names of some entries as one plain list: "A", "A or B", "A, B or C". #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Entries, [string]$Word = 'or')
-    $names = @($Entries | ForEach-Object { $_['name'] })
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Entries, [string]$Word = 'or', [switch]$Article)
+    # With -Article each name gets "the" in front ("the Claude Code builder on
+    # the PC"), unless the name already starts with "The".
+    $names = @($Entries | ForEach-Object {
+            $entryName = [string]$_['name']
+            if ($Article -and $entryName -notmatch '^The ') { "the $entryName" } else { $entryName }
+        })
     if ($names.Count -le 1) { return ($names -join '') }
     (($names[0..($names.Count - 2)]) -join ', ') + " $Word " + $names[-1]
 }

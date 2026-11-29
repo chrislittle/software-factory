@@ -71,8 +71,9 @@ target is the owner's choice at cut-over (section 10).
 
 ## 3a. Roles and the tools that can fill them
 
-Each role except the app and the layer-2 scan has more than one tool. The registry (section 7) and the settings
-file (section 9) say which tool fills each role for a target. The bootstrap
+Each role except the app and the layer-2 scan has more than one tool. The
+registry (section 7) is the one place that says which tool fills each role
+for a target (decided 2026-11-29, SF-ROLE-CHOICE-1). The bootstrap
 (section 13) sets each choice to off when the owner does not have its tool.
 Every choice is proven in the sandbox (section 10) before a real target uses
 it. "To prove" means that no probe has measured that choice yet.
@@ -413,7 +414,9 @@ has, a local suite run or a risky path → a PC builder that is on; size S or M 
 risky path → the Copilot coding agent, then the Claude cloud builder; anything
 else → a PC builder. These rules come from the entries' data: the first
 builder in the routing order that is on and can take the job gets it. A type
-that is to prove is skipped, unless the owner set it on knowingly. If the
+that is to prove is skipped, unless the owner set it on knowingly. If only
+types that are on but to prove can take a job, it waits for the owner. If
+only types that are off can take it, it waits until one is set on. If the
 chosen type is at its limit, the job waits and does not go to a later type.
 The running jobs of a type that is off still count against its limit. Jobs
 that only a PC builder can take wait while the PC is

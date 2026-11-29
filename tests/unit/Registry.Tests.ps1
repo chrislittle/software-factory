@@ -108,7 +108,8 @@ Describe 'work-type registry: the reader' {
         @{ What = 'text that is not JSON'; Edit = { param($d) $null }; Raw = '{"schemaVersion":'; Want = '*not valid JSON*' }
         @{ What = 'a JSON array'; Edit = { param($d) $null }; Raw = '[1,2]'; Want = '*not one JSON object*' }
         @{ What = 'no schema version'; Edit = { param($d) $d.Remove('schemaVersion') }; Want = '*has no schema version*' }
-        @{ What = 'a schema version that is text'; Edit = { param($d) $d['schemaVersion'] = '1' }; Want = '*not a number*' }
+        @{ What = 'a schema version that is text'; Edit = { param($d) $d['schemaVersion'] = '1' }; Want = '*not a whole number*' }
+        @{ What = 'a schema version that is 1.0'; Edit = { param($d) $null }; Raw = '{"schemaVersion":1.0,"workTypes":[]}'; Want = '*not a whole number*' }
         @{ What = 'an unknown schema version'; Edit = { param($d) $d['schemaVersion'] = 2 }; Want = '*schema version 2. This factory reads version 1.*' }
         @{ What = 'no workTypes list'; Edit = { param($d) $d.Remove('workTypes') }; Want = "*has no field 'workTypes'*" }
         @{ What = 'an entry with no key'; Edit = { param($d) $d.workTypes[0].Remove('key') }; Want = "*work type 1 has no field 'key'*" }
@@ -190,14 +191,35 @@ Describe 'work-type registry: routing (design section 7)' {
             $r.WorkType | Should -Be $script:pcCopilot
         }
 
-        It 'when every PC builder is off, the job waits and says why; it never goes to a cloud type' {
-            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:cloud = $script:accept }
+        It 'when every PC builder is off, the job waits without the owner, names them, and never goes to a cloud type' {
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:pcCopilot = @{ on = $false }; $script:cloud = $script:accept }
             $r = Select-SfType $reg (New-SfJob -Size 'S' -Risky $true)
             $r.Result | Should -Be 'waits'
             $r.WorkType | Should -BeNullOrEmpty
-            $r.Reason | Should -BeLike '*Claude Code builder on the PC*'
-            $r.Reason | Should -BeLike '*GitHub Copilot CLI builder on the PC*'
-            $r.Reason | Should -BeLike '*off or not proven*'
+            $r.NeedsOwner | Should -BeFalse -Because 'a type that is off needs only to be set on again'
+            $r.Reason | Should -BeExactly 'The job waits. Only the Claude Code builder on the PC or the GitHub Copilot CLI builder on the PC can take it, and each is off. Set one of them on to start the job.'
+        }
+
+        It 'when the only PC builders that can take it are on but not proven, the job waits for the owner (<What>, an owner with only GitHub Copilot)' -ForEach @(
+            @{ What = 'a size L job'; Job = @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false } }
+            @{ What = 'a size S job on a risky path'; Job = @{ size = 'S'; riskyPath = $true; needsPcTool = $false; needsLocalSuite = $false } }
+        ) {
+            # The second sample: the Claude Code builder on the PC is off, and
+            # the Copilot CLI builder on the PC is on and to prove.
+            $reg = New-SfRegistry -Text $script:copilotOnlyText
+            $r = Select-SfType $reg $Job
+            $r.Result | Should -Be 'waits'
+            $r.WorkType | Should -BeNullOrEmpty
+            $r.NeedsOwner | Should -BeTrue -Because 'only the owner can accept an unproven type'
+            $r.Reason | Should -BeExactly 'The job waits for the owner. Only the GitHub Copilot CLI builder on the PC can take it, and it is on but not proven. The owner can accept it, or its probe must pass. Also the Claude Code builder on the PC can take it, but is off.'
+        }
+
+        It 'two unproven types and none off: the reason names both and says nothing is off' {
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'to-prove' } }
+            $r = Select-SfType $reg (New-SfJob -Size 'L')
+            $r.NeedsOwner | Should -BeTrue
+            $r.Reason | Should -BeLike '*Only the Claude Code builder on the PC or the GitHub Copilot CLI builder on the PC can take it, and each is on but not proven.*'
+            $r.Reason | Should -Not -BeLike '*off*'
         }
 
         It 'the routing order in each entry decides between two PC builders, not their place in the file' {
@@ -248,11 +270,11 @@ Describe 'work-type registry: routing (design section 7)' {
         }
 
         It 'when every PC builder is off, a size L job waits and names the types that can take it' {
-            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:cloud = $script:accept }
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:pcCopilot = @{ on = $false }; $script:cloud = $script:accept }
             $r = Select-SfType $reg (New-SfJob -Size 'L')
             $r.Result | Should -Be 'waits'
-            $r.NeedsOwner | Should -BeFalse -Because 'the job waits for a PC builder, not for a decision'
-            $r.Reason | Should -BeLike 'The job waits.*Claude Code builder on the PC*'
+            $r.NeedsOwner | Should -BeFalse -Because 'the job waits for a PC builder that is off, not for a decision'
+            $r.Reason | Should -BeLike 'The job waits. Only the Claude Code builder on the PC or the GitHub Copilot CLI builder on the PC can take it, and each is off.*'
         }
 
         It 'when no entry in the registry can take the job at all, it waits for the owner' {
@@ -415,7 +437,7 @@ Describe 'work-type registry: a type turned off' {
         $changes[0].WorkType | Should -Be $script:cloud
         $changes[0].Running | Should -Be 2
         $changes[0].Stop | Should -BeFalse
-        $changes[0].Reason | Should -BeLike 'Claude cloud builder is off. It gets no new job. Its 2 running jobs finish.'
+        $changes[0].Reason | Should -BeLike 'The Claude cloud builder is off. It gets no new job. Its 2 running jobs finish.'
     }
 
     It 'a type taken out of the registry: its running jobs finish too' {
@@ -426,7 +448,7 @@ Describe 'work-type registry: a type turned off' {
         $c = @(Compare-SfRegistries $before $after @{ $script:cloud = 1 })
         $c.Count | Should -Be 1
         $c[0].Stop | Should -BeFalse
-        $c[0].Reason | Should -BeLike 'Claude cloud builder is no longer in the registry. It gets no new job. Its 1 running job finishes.'
+        $c[0].Reason | Should -BeLike 'The Claude cloud builder is no longer in the registry. It gets no new job. Its 1 running job finishes.'
     }
 
     It 'a running count that could not be read is said as not known, never as none' {
@@ -517,5 +539,34 @@ Describe 'work-type registry: every role has a choice (the bootstrap check, desi
         $r.Complete | Should -BeFalse
         @($r.MissingRoles | Sort-Object) | Should -Be @('coordinator', 'decider', 'release-security-scan', 'reviewer')
         @($r.WaitingRoles | Sort-Object) | Should -Be @('layer-2-scan', 'security-reviewer')
+    }
+}
+
+Describe 'work-type registry: only a registry the reader accepted is read' {
+
+    It 'routing gives not-known, never "no work type can take it", for <What>' -ForEach @(
+        @{ What = 'an empty hashtable'; Make = { @{} } }
+        @{ What = 'a hand-built registry with no entries'; Make = { @{ schemaVersion = 1; workTypes = @() } } }
+        @{ What = 'a copy of a registry the reader accepted'; Make = { (New-SfRegistry).Clone() } }
+    ) {
+        $r = Select-SfType (& $Make) (New-SfJob -Size 'L')
+        $r.Result | Should -Be 'not-known'
+        $r.WorkType | Should -BeNullOrEmpty
+        $r.NeedsOwner | Should -BeTrue
+        $r.Reason | Should -BeLike 'Not known: the work-type registry did not come through its reader.*'
+    }
+
+    It 'the role check refuses to answer for a registry that did not come through the reader' {
+        { Test-SfRoles @{ schemaVersion = 1; workTypes = @() } } | Should -Throw '*did not come through its reader*'
+    }
+
+    It 'the comparison refuses a registry that did not come through the reader, before or after' {
+        $good = New-SfRegistry
+        { Compare-SfRegistries @{ workTypes = @() } $good @{} } | Should -Throw '*did not come through its reader*'
+        { Compare-SfRegistries $good @{ workTypes = @() } @{} } | Should -Throw '*did not come through its reader*'
+    }
+
+    It 'a registry the reader accepted is read' {
+        (Select-SfType (New-SfRegistry) (New-SfJob -Size 'L')).Result | Should -Be 'chosen'
     }
 }

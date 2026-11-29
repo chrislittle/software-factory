@@ -42,6 +42,12 @@ function Test-SfRegistryRoles {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Registry)
 
+    # A registry that did not come through its reader is not read: an empty
+    # one would name every role as missing, an answer nothing measured.
+    if (-not (Test-SfWorkTypeRegistryMark -Registry $Registry)) {
+        throw 'Not known: the work-type registry did not come through its reader. The role check did not run.'
+    }
+
     $entries = @($Registry['workTypes'])
     $missing = [System.Collections.Generic.List[string]]::new()
     $waiting = [System.Collections.Generic.List[string]]::new()
@@ -95,6 +101,10 @@ function Compare-SfWorkTypeRegistry {
         [Parameter()][System.Collections.IDictionary]$Running = @{}
     )
 
+    if (-not (Test-SfWorkTypeRegistryMark -Registry $Before) -or -not (Test-SfWorkTypeRegistryMark -Registry $After)) {
+        throw 'Not known: a work-type registry did not come through its reader. The change was not compared.'
+    }
+
     $afterByKey = @{}
     foreach ($entry in @($After['workTypes'])) { $afterByKey[$entry['key']] = $entry }
 
@@ -103,7 +113,9 @@ function Compare-SfWorkTypeRegistry {
         $new = $afterByKey[$old['key']]
         if ($new -and $new['on'] -eq $true) { continue }
 
-        $first = if ($new) { "$($old['name']) is off. It gets no new job." } else { "$($old['name']) is no longer in the registry. It gets no new job." }
+        $oldName = Join-SfWorkTypeName -Entries @($old) -Article
+        $oldName = $oldName.Substring(0, 1).ToUpperInvariant() + $oldName.Substring(1)
+        $first = if ($new) { "$oldName is off. It gets no new job." } else { "$oldName is no longer in the registry. It gets no new job." }
         $count = if ($Running.Contains($old['key'])) { $Running[$old['key']] } else { 0 }
         $tail = if ($null -eq $count) { 'Its running jobs finish. How many run is not known.' }
         elseif ($count -eq 0) { 'It has no running job.' }

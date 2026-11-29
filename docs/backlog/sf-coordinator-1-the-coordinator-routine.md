@@ -45,6 +45,10 @@ This item builds the coordinator from those facts:
   makes the job wait for the owner.
 - Pester tests that the entry point runs the step table until "wait" and
   starts no worker twice (a kill-resume test at each point, hard rule 3).
+- A Pester test that a failed read of a work type's running jobs (the
+  `worker:<type>` labels) reaches `Select-SfWorkType` as Not known (a `$null`
+  count), never as 0 running, so the PC limit of 4 is never passed
+  (SF-REGISTRY-1 review).
 - In `factory-sandbox`: two events at once for one job act once, ten times
   in a row; an event that arrives while the lock is held is acted on by the
   winner; a routine writes a label.

@@ -2,7 +2,16 @@
 
 **OPEN.** Filed 2026-11-28 by SF-REGISTRY-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 14 | **SF-ROLE-CHOICE-1** | **The registry and the settings file can both say which tool fills a role, and they can disagree** |
+> **Open board** | Stage 1: pieces | 14 | **SF-ROLE-CHOICE-1** | **The registry is the one place that says which tool fills a role; the settings file and design section 9 do not match yet** |
+
+## Decided (2026-11-29)
+
+The coordinating session decided: the work-type registry is the ONE place
+that says which tool fills each role. The settings branch (SF-SETTINGS-1)
+removes its `roles` field. SF-REGISTRY-1 changed design section 3a to say so.
+Design section 9 still lists "which tool fills each role" in the settings
+file; the settings branch changes that line. This item stays open until the
+test below exists.
 
 ## What it is
 
@@ -17,11 +26,9 @@ one thing in two places (AGENTS.md section 1, item 7). Then the settings file
 can say "Claude Security" while the registry has that entry off, and the
 coordinator and the app can read different answers.
 
-Decide which file holds the choice. The recommendation: the registry holds
-on, off and proof for every choice, and the settings file holds only facts
-that are not a choice of tool (the target's CI runners, risky paths, release
-workflows). Change design section 9 and the item that builds the other file
-to match.
+The registry holds on, off and proof for every choice. The settings file
+holds only facts that are not a choice of tool (the target's CI runners,
+risky paths, release workflows).
 
 ## What it must prove
 

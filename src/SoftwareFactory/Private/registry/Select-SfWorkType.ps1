@@ -25,7 +25,8 @@ function Select-SfWorkType {
     .SYNOPSIS
         Chooses the work type for one ready job, or says why the job waits.
     .DESCRIPTION
-        Registry: the document from ConvertFrom-SfWorkTypeRegistry.
+        Registry: the document from ConvertFrom-SfWorkTypeRegistry. Any other
+        (a hand-built hashtable, a copy) gives "not-known".
         Job: size ('S', 'M' or 'L'), riskyPath, needsPcTool and
         needsLocalSuite (each a boolean). A missing or wrong value is not
         known: the job waits for the owner (CLAUDE.md hard rule 13).
@@ -45,6 +46,11 @@ function Select-SfWorkType {
 
     $answer = { param($result, $workType, $needsOwner, $why) [pscustomobject]@{ Result = $result; WorkType = $workType; NeedsOwner = $needsOwner; Reason = $why } }
     $notKnown = { param($why) & $answer 'not-known' $null $true "Not known: $why The job waits for the owner." }
+
+    # ---- only a registry the reader accepted is read (hard rule 13) ----
+    if (-not (Test-SfWorkTypeRegistryMark -Registry $Registry)) {
+        return (& $notKnown 'the work-type registry did not come through its reader.')
+    }
 
     # ---- the job's facts: each one is known, or the answer is not known ----
     $size = $Job['size']
@@ -90,9 +96,25 @@ function Select-SfWorkType {
 
     $usable = @($capable | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
     if (-not $usable.Count) {
-        $names = Join-SfWorkTypeName -Entries $capable
-        $tail = if ($capable.Count -eq 1) { 'and it is off or not proven.' } else { 'and each is off or not proven.' }
-        return (& $answer 'waits' $null $false "The job waits. Only $names can take it, $tail")
+        # Two causes, two answers (SF-REGISTRY-1 review). A type that is on but
+        # not proven needs the owner: he accepts it, or its probe must pass.
+        # A type that is off needs only to be set on again.
+        $unproven = @($capable | Where-Object { $_['on'] -eq $true })
+        $off = @($capable | Where-Object { $_['on'] -ne $true })
+        if ($unproven.Count) {
+            $names = Join-SfWorkTypeName -Entries $unproven -Article
+            $state = if ($unproven.Count -eq 1) { 'it is on but not proven' } else { 'each is on but not proven' }
+            $why = "The job waits for the owner. Only $names can take it, and $state. The owner can accept it, or its probe must pass."
+            if ($off.Count) {
+                $offNames = Join-SfWorkTypeName -Entries $off -Article
+                $offState = if ($off.Count -eq 1) { 'is off' } else { 'are off' }
+                $why += " Also $offNames can take it, but $offState."
+            }
+            return (& $answer 'waits' $null $true $why)
+        }
+        $names = Join-SfWorkTypeName -Entries $off -Article
+        $state = if ($off.Count -eq 1) { 'it is off' } else { 'each is off' }
+        return (& $answer 'waits' $null $false "The job waits. Only $names can take it, and $state. Set one of them on to start the job.")
     }
 
     # ---- first match wins; its limit is never passed ----
@@ -111,8 +133,10 @@ function Select-SfWorkType {
         }
     }
     if ($null -ne $inUse -and $inUse -ge [long]$limit['max']) {
-        return (& $answer 'waits' $null $false ("The job waits for {0}. The limit is {1}, and {2} run. {3}" -f $chosen['name'], $limit['max'], $inUse, $limit['reason']))
+        return (& $answer 'waits' $null $false ("The job waits for {0}. The limit is {1}, and {2} run. {3}" -f (Join-SfWorkTypeName -Entries @($chosen) -Article), $limit['max'], $inUse, $limit['reason']))
     }
 
-    & $answer 'chosen' $chosen['key'] $false ("{0} takes the job. It is the first work type in the routing order that is on and can take this job." -f $chosen['name'])
+    $chosenName = Join-SfWorkTypeName -Entries @($chosen) -Article
+    $chosenName = $chosenName.Substring(0, 1).ToUpperInvariant() + $chosenName.Substring(1)
+    & $answer 'chosen' $chosen['key'] $false ("{0} takes the job. It is the first work type in the routing order that is on and can take this job." -f $chosenName)
 }
