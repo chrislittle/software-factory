@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "App action",
+  "description": "One owner action that the Software Factory app sends to Start-SfApp (design section 11, The local server; SF-APP-LOCAL-1). The page writes it as the body of POST /api/action; the server reads it. The action is a name from a fixed list, and the server maps each name to one GitHub REST call. The document names no issue, label or path: the server takes the control issue from the settings file.",
+  "type": "object",
+  "required": ["schemaVersion", "action"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "action": {
+      "description": "pause adds the label factory:paused to the control issue; resume removes it.",
+      "enum": ["pause", "resume"]
+    }
+  }
+}

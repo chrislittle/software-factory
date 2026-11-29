@@ -841,6 +841,81 @@ and token, the coordinator, the decider, the API credit, and the local tools),
 Settings. Every opened part has Cancel or Close and Escape. Lists sort, filter and
 page so hundreds of rows stay readable.
 
+### The local server: Start-SfApp (SF-APP-LOCAL-1)
+
+The artifact needs a Claude account. `Start-SfApp`, in the SoftwareFactory
+module, serves the same page from the owner's PC. It needs no Azure, no
+Claude account and no page on the web. It needs PowerShell 7, the module, and
+`gh` signed in as the owner. So it works for an owner with only Claude and
+for an owner with only GitHub Copilot.
+
+`Start-SfApp -Repository <owner>/<name> [-Port <n>] [-Minutes 60]`:
+
+- It listens on `http://127.0.0.1:<port>/` only. It never listens on all
+  addresses, or on a name such as `localhost` that can resolve to another
+  address. With no `-Port`, it takes a free port that the system gives.
+- At each start it makes a new random session token (32 bytes). The token is
+  good only while that run lasts. It prints one address:
+  `http://127.0.0.1:<port>/?session=<token>`.
+- A request with the right token in the address gets a cookie (HttpOnly,
+  SameSite=Strict, Path=/) and a redirect to `/`. The token then leaves the
+  address bar. The cookie name holds the port, so two runs do not mix.
+- Every other request needs that cookie. A request with no token, or a wrong
+  one, gets HTTP 403.
+- The Host header must be exactly `127.0.0.1:<port>`. Another Host gets HTTP
+  403. This stops a web page that points its own name at 127.0.0.1.
+- An Origin header, when a request has one, must be exactly
+  `http://127.0.0.1:<port>`. A POST must have one. Another origin gets HTTP 403.
+- It sends no CORS header, so a page from another origin cannot read an answer.
+- It serves a fixed list of files of `src/app`: the page and
+  `external/data.js`. Any other path gets HTTP 404. No path can reach another
+  file.
+- It stops after `-Minutes` (default 60, at most 480), and on Ctrl+C. It runs
+  in the owner's PowerShell window and leaves no process behind.
+
+**Reads.** `GET /api/snapshot` builds the app snapshot (schema `app-snapshot`)
+fresh from GitHub, with the same reads and the same code as
+`tools/Export-SfAppSnapshot.ps1`. The reads live in
+`src/SoftwareFactory/Private/external/` (CLAUDE.md hard rule 2). `gh` holds
+the owner's GitHub sign-in, and the page never gets a token. When
+`Start-SfApp` serves the page, the page reads this source. Otherwise it reads
+the snapshot file, as before. The page shows the source it reads, and Not
+known for a read that failed.
+
+**Owner actions.** `POST /api/action` takes one JSON document (schema
+`app-action`) that names one action from a fixed list. Each action is one
+GitHub REST call, made through `src/SoftwareFactory/Private/external/`.
+Version 1 has two:
+
+| Action | The one GitHub REST call |
+|---|---|
+| `pause` | add the label `factory:paused` to the control issue: POST `issues/<n>/labels` |
+| `resume` | remove the label `factory:paused` from the control issue: DELETE `issues/<n>/labels/factory:paused` |
+
+- Any other action gets HTTP 400, and the server writes nothing.
+- The control issue number comes from the settings file on the default
+  branch, never from the request.
+- Before the write, the server reads the account that `gh` runs as. If that
+  account is not in `owners`, the server refuses and writes nothing.
+- After the write, the server reads the labels and the issue events of the
+  control issue again. It reads the pause by the merge proof's own rule
+  (section 4, The control issue).
+- The answer (schema `app-action-answer`) says done only when that read gives
+  what the owner asked for. Any other read is Not known.
+
+A write through `gh` uses the owner's own GitHub account, with no GitHub App.
+So it counts as the owner's (section 4, The control issue). Measured
+2026-11-29 in `factory-sandbox` (control issue 27): Start-SfApp added and
+then removed `factory:paused` from a browser. Both issue events had the
+owner's login and `performed_via_github_app` null, and the merge proof's
+rule read the pause as on, then off.
+
+**Why a token, and the Host and Origin checks.** Any web page in the owner's
+browser can send a request to 127.0.0.1. The token, the Host check and the
+Origin check stop a page from another site from reading or writing through
+the server. A program that runs as the owner on the PC can already use `gh`
+as the owner, so the server does not defend against such a program.
+
 ## 12. Still the owner's to decide
 
 | Decision | Recommendation |

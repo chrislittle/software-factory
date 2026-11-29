@@ -28,11 +28,16 @@ const MAX_WORDS = 25;
 
 const app = liftAll(PAGE, ['stageOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
   'actionsOf', 'problemsOf', 'activityOf', 'connectionsOf', 'newestStatusWrite', 'fmtTime', 'ageWords', 'windowTitle',
-  'esc', 'href', 'partHTML', 'pickerBody', 'connectionsBody', 'liveHTML', 'jobHTML', 'panelHTML', 'barHTML']);
-for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS']) {
+  'esc', 'href', 'partHTML', 'pickerBody', 'connectionsBody', 'liveHTML', 'jobHTML', 'panelHTML', 'barHTML', 'pauseBody']);
+for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS', 'SOURCE_WORDS']) {
   global[c] = liftConst(PAGE, c);
 }
 global.LIVE = liftConst('src/app/external/data.js', 'LIVE');
+global.SERVER = liftConst('src/app/external/data.js', 'SERVER');
+// The answers Start-SfApp writes (SF-APP-LOCAL-1): the samples, and the
+// sentences of Invoke-SfAppOwnerAction, which the page shows as they are.
+const ANSWERS = ['app-action-answer.json', 'app-action-answer.refused.json']
+  .map(f => JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples', f), 'utf8')));
 
 const rx = w => new RegExp(w.pattern, w.caseSensitive ? '' : 'i');
 const banned = WORDS.productWords.map(w => ({ kind: 'product word', re: rx(w) }))
@@ -85,6 +90,16 @@ function paintedText() {
   const list = { result: 'ok', reason: null, repositories: SAMPLE.repositories.map(r => r.repository) };
   html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'snapshot', list, chosen: 'contoso/target' })));
   html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'live', list: live, chosen: null })));
+  // The page that Start-SfApp serves (SF-APP-LOCAL-1).
+  const entry = SAMPLE.repositories[0];
+  html.push(app.barHTML({ repository: entry.repository, actions: 0, problems: 0, readAt: entry.readAt, sourceKind: 'server' }));
+  html.push(app.partHTML('connections', app.connectionsBody(app.connectionsOf('server', null, entry, Date.parse('2026-11-28T12:30:00Z')))));
+  html.push(app.partHTML('connections', app.connectionsBody(app.connectionsOf('server', { result: 'not-known', reason: global.SERVER.noAnswer, repositories: [] }, null, Date.now()))));
+  html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'server', list, chosen: null, serverOffered: true })));
+  html.push(app.partHTML('pause', app.pauseBody({ state: 'choose', answer: null }), false));
+  html.push(app.partHTML('pause', app.pauseBody({ state: 'sending', answer: null }), true));
+  for (const a of ANSWERS) { html.push(app.partHTML('pause', app.pauseBody({ state: 'answer', answer: a }), true)); }
+  html.push(app.partHTML('pause', app.pauseBody({ state: 'answer', answer: { result: 'not-known', paused: null, lines: [global.SERVER.actionNoAnswer] } }), true));
   return html.flatMap(segments);
 }
 
