@@ -54,3 +54,94 @@ This item builds the coordinator from those facts:
   winner; a routine writes a label.
 - The routine is made with no connectors, and a test of the routine's
   definition fails if it asks for any.
+
+## Built so far (2026-11-29, branch feat/sf-coordinator-1)
+
+The item stays OPEN until the routine runs in `factory-sandbox` (the
+coordinating session makes the routine after the review).
+
+**What was built.**
+
+- `src/routines/coordinator.prompt.md`: the fixed prompt. It holds no job
+  detail, asks for no connector, gets `pwsh` from the PowerShell GitHub
+  release when it is missing, runs `Invoke-SfCoordinatorRun` with the target
+  and the event's issue number (or none), and reports its one line. It
+  never decides a step and never writes to GitHub itself.
+  `src/routines/README.md` says how the routine is made: the triggers, the
+  tools, and no connectors (`clear_mcp_connections: true`).
+- `Invoke-SfCoordinatorRun` (public): reads the settings file and the
+  registry from the default branch; without a lock issue or a coordinator
+  source it writes nothing. It steps the job the event names; an event on a
+  pull request and the hourly run step every open job ticket at Ready,
+  Building, Review or CI (`Select-SfJobsToStep`).
+- `Invoke-SfCoordinatorJob`: claim, a 10 second wait, the lock decision,
+  one takeover of a stale claim; before each step the time limit, the lock
+  again, and a fresh read of the job; the step table until wait; each
+  action through the boundary; a failed action or the step limit makes the
+  job wait for the owner with the reason (`stopReason`, a new optional key
+  of `Get-SfNextStep`); the release, unless the run lost the lock.
+- The lock decision (`Get-SfLockDecision`, `ConvertFrom-SfLockLine`,
+  `New-SfLockLine`): pure code over every page of the lock issue, first
+  lines only, the coordinator's own comments only (login and GitHub App,
+  through the app's existing `Test-SfAppCoordinatorAuthor`).
+- The fixed limits (`Get-SfCoordinatorLimits`): a 10 second claim wait, no
+  step after 7 minutes (cloud commands stop at 10 minutes, design section
+  7), a claim stale after 30 minutes, 5 steps for one job in one run.
+- The boundary (`Private/external/CoordinatorGitHub.ps1`): issue, comments,
+  open issues, the job branch head (`git/matching-refs`, exact name only),
+  comments posted, the status comment edited in place, labels added then
+  removed. `Invoke-SfGitHubRest` takes PATCH for an issue comment and DELETE
+  for an issue label, and refuses every other PATCH and DELETE (and PUT).
+- The label repair (`Get-SfLabelRepair`): a run that stopped between the
+  label add and the label remove leaves two state labels; the next run
+  removes the old one when the status comment still shows it. Never for a
+  move to Merged.
+- The worker start (`New-SfWorkerStartRecord`): one comment on the job
+  ticket whose first line is the record; the lines after it are what the
+  worker reads (item, branch `factory/job-<issue>`, start commit, start
+  script, findings). The start writes no `worker:<type>` label: the job has
+  its label from routing (the step table refuses a Ready job without one),
+  and a second worker label for a reviewer would make the job Not known.
+- The builder room (`Test-SfBuilderRoom`) uses the same limit rule as
+  routing (`Get-SfWorkTypeInUse`, lifted out of `Select-SfWorkType`). A
+  failed read of the running jobs gives `$null` counts, so routing and the
+  room say Not known, never 0 running.
+- The one status comment is found by one rule for the coordinator and the
+  app (`Find-SfCoordinatorStatusComment`, now used by
+  `Select-SfStatusComment` too).
+- `docs/design.md` sections 4 and 5: the job branch, the start record, and
+  the coordinator run.
+
+**What it does not do yet, and why the job waits for the owner.** The
+branch's verdicts and CI result, the pull request and the state of each
+worker are SF-STEP-INPUT-1's reads. Until then each is Not known, so a job
+goes from Ready to Building and then waits for the owner with "Not known:
+the coordinator could not read the state of the workers." The pull request
+is SF-COORDINATOR-2. The merge proof and the merge call are
+SF-COORDINATOR-GUARD-1: the run asks the guard with no proof, the guard
+refuses as Not known, and nothing merges.
+
+**Tests.** `tests/unit/CoordinatorLock.Tests.ps1` (the lock: two claims, a
+late claim after a release, a stale claim and its takeover, a slow winner,
+other accounts, other jobs, two pages, the footer, Not known),
+`tests/unit/Coordinator.Tests.ps1` (the run against a model of GitHub: Ready
+to Building, the lock released, two runs at once, an event while the lock
+is held, a slow winner, a stale takeover, a failed step, the step limit, the
+time limit, failed reads as Not known, the settings, the hourly run, and
+kill-resume at each of the 8 writes of a run, each followed by later runs:
+one end state, one worker start, the lock released),
+`tests/unit/GitHubRest.Tests.ps1` (every PATCH and DELETE pair),
+`tests/unit/CoordinatorRoutine.Tests.ps1` (the prompt and the routine's
+settings), and the stop reason in `tests/unit/StepTable.Tests.ps1`.
+
+**Mutation checks.** MUTATION-RESULTS
+
+**Filed for what is left:** SF-COORDINATOR-2, SF-COORDINATOR-GUARD-1,
+SF-LIMIT-RACE-1, SF-LOCK-SIZE-1, SF-ROUTINE-PWSH-1. Already filed:
+SF-STEP-INPUT-1 (the reads), SF-LOCK-UNKNOWN-1 (a lock read that keeps
+failing), SF-SETTINGS-3 (a refused settings file makes the jobs wait for
+the owner; today the run only says Not known and writes nothing).
+
+**Still to prove in `factory-sandbox`** (What it must prove, above): two
+events at once act once, ten times; an event while the lock is held; a
+routine writes a label; the `git/matching-refs` read from a routine.
