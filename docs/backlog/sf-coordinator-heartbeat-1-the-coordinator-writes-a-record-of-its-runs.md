@@ -20,6 +20,18 @@ for this item to decide in `docs/design.md` first.
 
 It needs SF-COORDINATOR-1 first.
 
+**From the architecture review (2026-11-29, SF-ARCH-REVIEW-1, finding
+Q1.3).** The hourly backstop is the same routine as the coordinator, so it
+stops when the routine stops. A routine belongs to one account, skips runs
+after a lost GitHub connection and then turns off, and drops GitHub events
+over its hourly limit. The review recommends a heartbeat that does not run
+on the coordinator's host: a scheduled GitHub Actions workflow in the target
+that compares the newest coordinator write with the jobs that can move, and
+sets a problem on the control issue when the coordinator is quiet. Design
+rule 3 now allows a GitHub-hosted runner to run such a workflow (design
+section 14.5). The recommended shape in `docs/design.md` (The pictures)
+shows it.
+
 ## What it must prove
 
 - `docs/design.md` sections 5 and 11 name the record, who writes it, and the
@@ -28,3 +40,6 @@ It needs SF-COORDINATOR-1 first.
   that could not be read (Not known, hard rule 13), each with a mutation.
 - In `factory-sandbox`, with the coordinator routine off for more than an
   hour, Connections says that the coordinator is late.
+- With the coordinator routine off and a job that can move, the heartbeat
+  workflow sets the problem on the control issue within its schedule,
+  measured in `factory-sandbox`.

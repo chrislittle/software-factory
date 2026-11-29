@@ -67,6 +67,56 @@ and what waits for it.
    - The same scan applies to branch `feat/sf-merge-proof-1` (it changes what the guard refuses).
    - What waits: nothing; a finding becomes its own work item.
 
+6. **Choose a licence, and whether the factory's repository goes public**
+   (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
+   - What was found: the repository is private, with no licence, no
+     `SECURITY.md` and no `CONTRIBUTING.md`. Nobody else can use the factory
+     today.
+   - Do this: name a licence, and say public or private.
+   - What waits: SF-SHARING-FILES-1, and sharing the factory with any other
+     team.
+
+7. **Decide how `main` gets branch protection** (SF-ARCH-REVIEW-1, finding Q1.2).
+   - What was measured: GitHub refused branch protection on the private
+     repository with HTTP 403 ("Upgrade to GitHub Pro or make this repository
+     public"). GitHub's plans page lists protected branches for private
+     repositories under Pro and Team, not Free.
+   - So any account with write access can push to `main` or merge outside the
+     guard. Today only the factory's own rules stop it.
+   - Choice A: make the repository public (action 6). Branch protection then
+     costs nothing.
+   - Choice B: move to GitHub Pro or Team. This costs money.
+   - Choice C: keep it as it is. The guard stays the only gate.
+   - The same holds for each target repository.
+   - What waits: a merge with no person present on a private repository
+     (design section 14.5). The owner's merge command works meanwhile.
+
+8. **Make a PowerShell Gallery account and an API key** (SF-GALLERY-PUBLISH-1).
+   - Why: the one install method is `Install-PSResource SoftwareFactory`
+     (design section 14.6).
+   - Do this: make the account and the API key yourself. Keep the key in a
+     GitHub secret of the factory's repository. The build session never holds
+     the key.
+   - What waits: SF-GALLERY-PUBLISH-1, then SF-INSTALL-CLEAN-PC-1. Until
+     then, the factory runs from a clone of its repository.
+
+9. **Decide the spend for a Windows CI job** (SF-CI-WINDOWS-1).
+   - What was found: the factory's CI tests on Linux only. The owner and most
+     builders use Windows.
+   - The cost: a Windows runner is $0.010 a minute, and a Linux runner
+     $0.006 (GitHub's billing page, read 2026-11-29 by the review).
+   - Do this: say yes or no to one `windows-latest` job that `CI result`
+     needs.
+   - What waits: SF-CI-WINDOWS-1 only.
+
+10. **Read the decisions of the architecture review** (SF-ARCH-REVIEW-1,
+    design section 14).
+    - The build session made nine decisions on 2026-11-29, by your direction
+      to improve the factory the same day.
+    - Each one is marked "the owner can reverse it". Say which, if any, you
+      reverse.
+    - What waits: nothing. Each decision stands until you reverse it.
+
 ## Done
 
 - 2026-11-29: the owner switched off "Require approval for workflow runs" for

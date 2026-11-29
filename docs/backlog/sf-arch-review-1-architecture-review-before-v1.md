@@ -63,6 +63,35 @@ builds a missing part when the goals need it. Azure stays inside the
 session brief's limit: a test resource group in the owner's Visual Studio
 subscription, deleted after the test.
 
+## The documents part (2026-11-29, branch docs/sf-arch-review-1-design)
+
+The review ran on 2026-11-29. Its report is
+`docs/reviews/2026-11-29-architecture-review.md`, with what happened to each
+finding. This branch changes documents only:
+
+- `docs/design.md`: "How a job moves" and three Mermaid diagrams replace the
+  two claude.ai links; design rule 3 changes; section 14 holds nine
+  decisions, each marked "decided 2026-11-29 from SF-ARCH-REVIEW-1; the
+  owner can reverse it"; sections 3, 3a, 4, 5, 7, 9, 10, 11, 12 and 13 point
+  to them.
+- `docs/owner-actions.md`: actions 6 to 10 (licence and public, branch
+  protection, the PowerShell Gallery account and key, the Windows CI spend,
+  the decisions to read).
+- New items: SF-RETRY-1, SF-READ-WAIT-1, SF-PAUSE-WORKERS-1,
+  SF-WORKER-TIME-LIMIT-1, SF-CONFLICT-NO-CI-1, SF-WAKE-LABEL-1,
+  SF-ACTIONS-HOST-1, SF-COORDINATOR-EVENTS-1, SF-SPEND-LIMIT-1,
+  SF-APP-READ-GROWTH-1, SF-FACTORY-RELEASES-1, SF-CATALOGUE-NEEDS-1,
+  SF-PRODUCT-NAMES-1, SF-CI-WINDOWS-1, SF-SHARING-FILES-1,
+  SF-COORDINATOR-IDENTITY-1, SF-INSTALL-CLEAN-PC-1, SF-GALLERY-PUBLISH-1,
+  SF-QUICK-START-1 and SF-TEST-SPEED-1.
+- Items changed: SF-COORDINATOR-HEARTBEAT-1 (the independent heartbeat),
+  SF-STEP-INPUT-1 (one job reader), SF-APP-ANY-1 (the viewer is decided).
+
+Findings Q1.2 (the protection read), Q5.1, Q5.2 and Q5.3 go to the
+bootstrap's branch, and `Start-SfApp` to the local app server's branch, the
+same day. This item stays OPEN until those branches and the summary page
+are done.
+
 ## What it must prove
 
 - The review report, with each finding and what happened to it.
