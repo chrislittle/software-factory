@@ -138,6 +138,52 @@ function Read-SfCoordinatorMainCompare {
     [pscustomobject]@{ MainBranch = $branch; Compare = $compare }
 }
 
+function Read-SfCoordinatorDefaultBranch {
+    <#
+        The name of the target's default branch, read fresh from GitHub
+        (GET /repos/{owner}/{repo}, default_branch). A failed read, or an
+        answer with no name, throws: the caller opens no pull request.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Repository)
+    $repo = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository"
+    $branch = if ($repo -is [System.Collections.IDictionary] -and $repo['default_branch'] -is [string]) { $repo['default_branch'] } else { '' }
+    if (-not $branch) { throw "Not known: GitHub gave no default branch for $Repository." }
+    $branch
+}
+
+function New-SfCoordinatorPullRequest {
+    <#
+        Opens one pull request from a branch of the target to its base
+        (SF-COORDINATOR-2). POST /repos/{owner}/{repo}/pulls with title,
+        head, base and body (docs.github.com/en/rest/pulls/pulls#create-a-pull-request,
+        read 2026-11-29: head is "The name of the branch where your changes
+        are implemented"; 201 is created, 422 is validation failed). The page
+        names no fine-grained permission for the call.
+
+        The path is exactly repos/<owner>/<repo>/pulls (SF-REST-POST-PATHS-1
+        lists the POST shapes the factory uses). Invoke-SfGitHubCall never
+        retries this POST (Test-SfGitHubCallRetrySafe; design section 14.1):
+        an error after it can come after GitHub opened the pull request, so
+        the caller reads the list of pull requests before it acts again.
+        An answer with no number throws as Not known.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$Branch,
+        [Parameter(Mandatory)][string]$Base,
+        [Parameter(Mandatory)][string]$Title,
+        [Parameter(Mandatory)][string]$Body
+    )
+    $pr = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/pulls" -Body @{ title = $Title; head = $Branch; base = $Base; body = $Body }
+    if ($pr -isnot [System.Collections.IDictionary] -or ($pr['number'] -isnot [long] -and $pr['number'] -isnot [int])) {
+        throw 'Not known: GitHub gave no number for the pull request it opened.'
+    }
+    $pr
+}
+
 function Add-SfCoordinatorComment {
     <# Posts one comment on one issue. Returns the comment as GitHub gives it (its id and time). #>
     [CmdletBinding()]

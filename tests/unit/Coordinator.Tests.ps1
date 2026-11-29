@@ -70,6 +70,15 @@ BeforeAll {
             # A check-runs page whose total_count is more than its items:
             # a read cut short (Get-SfMergeProofList throws).
             checkRunsShort = $false
+            # SF-COORDINATOR-2: the body of each POST of a new pull request;
+            # how many list reads a new pull request stays out of; and the
+            # write whose answer is lost after GitHub took it (the write is
+            # made, then the call throws, and the model stays alive).
+            pullPosts = [System.Collections.Generic.List[object]]::new()
+            pullLagReads = 0
+            pullLag  = @{}
+            loseAnswerAt = 0
+            refuseSecondPull = $true
         }
         Add-SfFakeIssue -Gh $gh -Number 1 -Title 'Coordinator lock' -Labels @()
         Add-SfFakeIssue -Gh $gh -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', "worker:$script:pcBuilder")
@@ -213,9 +222,34 @@ BeforeAll {
                 break
             }
             "^$base/pulls$" {
-                # head=<owner>:<branch>, every state (SF-STEP-INPUT-1).
+                if ($Method -eq 'POST') {
+                    # SF-COORDINATOR-2: a new pull request from a branch of
+                    # this repository (head is the bare branch name) to base.
+                    # The model answers 422 when the head branch is not there,
+                    # and (refuseSecondPull) when an open pull request from
+                    # that head to that base exists, listed late or not:
+                    # measured in factory-sandbox on 2026-11-29 (pull request
+                    # 43, "A pull request already exists for <owner>:<branch>").
+                    $Gh.pullPosts.Add($Body)
+                    $ref = "refs/heads/$([string]$Body.head)"
+                    if (-not $Gh.refs.ContainsKey($ref)) { throw "GitHub answered HTTP 422 for POST $Path." }
+                    if ($Gh.refuseSecondPull -and @($Gh.pulls | Where-Object { $_.state -eq 'open' -and $_.head.ref -ceq [string]$Body.head -and $_.base.ref -ceq [string]$Body.base }).Count) {
+                        throw "GitHub answered HTTP 422 for POST $Path."
+                    }
+                    $Gh.nextId++
+                    $made = Add-SfFakePull -Gh $Gh -Number $Gh.nextId -Head $Gh.refs[$ref] -Branch ([string]$Body.head)
+                    $made['title'] = [string]$Body.title
+                    $made['body'] = [string]$Body.body
+                    if ($Gh.pullLagReads -gt 0) { $Gh.pullLag[[long]$made.number] = $Gh.pullLagReads }
+                    $result = $made
+                    break
+                }
+                # head=<owner>:<branch>, every state (SF-STEP-INPUT-1). A new
+                # pull request stays out of pullLagReads list reads (GitHub
+                # may list it late; not verified).
                 $want = [string]$Query.head
-                $result = @($Gh.pulls | Where-Object { "contoso:$($_.head.ref)" -ceq $want -and ($Query.state -eq 'all' -or $_.state -eq $Query.state) })
+                $result = @($Gh.pulls | Where-Object { "contoso:$($_.head.ref)" -ceq $want -and ($Query.state -eq 'all' -or $_.state -eq $Query.state) -and -not ($Gh.pullLag.ContainsKey([long]$_.number) -and $Gh.pullLag[[long]$_.number] -gt 0) })
+                foreach ($k in @($Gh.pullLag.Keys)) { if ($Gh.pullLag[$k] -gt 0) { $Gh.pullLag[$k]-- } }
                 break
             }
             "^$base/commits/([0-9a-f]{40})/check-runs$" {
@@ -256,6 +290,10 @@ BeforeAll {
                 break
             }
             default { throw "The model of GitHub has no answer for $Method $Path." }
+        }
+        if ($Method -ne 'GET' -and $Gh.loseAnswerAt -and $Gh.writes -eq $Gh.loseAnswerAt) {
+            # GitHub took the write, and its answer did not come back.
+            throw "GitHub did not answer $Method ${Path}: the answer was lost."
         }
         if ($Method -ne 'GET' -and $Gh.afterWrite.ContainsKey($Gh.writes)) {
             $hook = $Gh.afterWrite[$Gh.writes]
@@ -1321,13 +1359,19 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $gh.issues['7'].labels | Should -Not -Contain 'factory:merged'
     }
 
-    It 'a pull request the step table asks for is not opened by this coordinator yet: the job waits for the owner' {
+    It 'a pull request that GitHub refuses (HTTP 422, no branch) is posted once, the list is read again, and the job waits for the owner (SF-COORDINATOR-2)' {
+        # Before SF-COORDINATOR-2 the action threw and nothing was posted.
+        # Now the coordinator posts once, never again in the run, and reads
+        # the list before it says the pull request is not open.
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob { @{ Job = (New-SfCiJob -Pull $null); Repair = @(); StatusCommentId = $null; CommentsRead = $true; StatusKnown = $true } }
         $null = Invoke-SfRun
         (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
-        @($gh.calls | Where-Object { $_ -like '*/pulls*' }).Count | Should -Be 0
+        @($gh.calls | Where-Object { $_ -like 'POST */pulls' }).Count | Should -Be 1
+        $post = [array]::IndexOf($gh.calls.ToArray(), 'POST repos/contoso/target/pulls')
+        @($gh.calls | Select-Object -Skip ($post + 1) | Where-Object { $_ -like 'GET repos/contoso/target/pulls*' }).Count | Should -Be 1 -Because 'the list is read again after the failed POST'
+        $gh.pulls.Count | Should -Be 0
     }
 }
 
@@ -2640,19 +2684,243 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $b | Should -Match ([regex]::Escape($v.html_url))
     }
 
-    It 'Review: a SHIP with no pull request moves the labels to CI, then stops at the pull request (SF-COORDINATOR-2): the job waits for the owner at CI' {
-        # The step writes its labels first (design section 5), so the stop
-        # comes after the move to CI (review note 2 of SF-STEP-INPUT-1).
-        $gh = New-SfFakeGitHub
-        Set-SfJobState $gh 'review'
-        $gh.refs['refs/heads/factory/job-7'] = $script:head1
-        $null = Add-SfVerdict $gh
-        Use-SfFakeGitHub $gh
-        $null = Invoke-SfRun
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
-        (Get-SfStatusDoc $gh).state | Should -BeExactly 'ci'
-        Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,factory:needs-owner,round:1,worker:$script:pcBuilder"
-        @($gh.calls | Where-Object { $_ -like 'POST */pulls*' }).Count | Should -Be 0
+    Context 'the coordinator opens the pull request (SF-COORDINATOR-2)' {
+        # Design section 5: at Review with SHIP and no pull request, the step
+        # writes its labels (to CI), opens the pull request, then writes the
+        # status comment. The POST is made once and never retried (design
+        # section 14.1): after a failed or lost answer the coordinator reads
+        # the list of the branch's pull requests again, and never posts a
+        # second time in the run.
+        BeforeAll {
+            function New-SfShipJob {
+                <# Job 7 at Review with a pushed branch and a SHIP on its head, and no pull request. #>
+                $g = New-SfFakeGitHub
+                Set-SfJobState $g 'review'
+                $g.refs['refs/heads/factory/job-7'] = $script:head1
+                $null = Add-SfVerdict $g
+                $g
+            }
+            function Get-SfPullPosts { param($Gh) @($Gh.calls | Where-Object { $_ -like 'POST */pulls*' }) }
+        }
+
+        It 'Review: a SHIP with no pull request opens one pull request from factory/job-7 to the default branch, and the job waits at CI for the CI result' {
+            $gh = New-SfShipJob
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            Get-SfPullPosts $gh | Should -Be @('POST repos/contoso/target/pulls') -Because 'one POST, to the exact path'
+            $gh.pullPosts.Count | Should -Be 1
+            $sent = $gh.pullPosts[0]
+            @($sent.Keys | Sort-Object) -join ',' | Should -BeExactly 'base,body,head,title'
+            $sent.head | Should -BeExactly 'factory/job-7'
+            $sent.base | Should -BeExactly 'main'
+            $sent.title | Should -BeExactly 'SF-DEMO-1: a demo item'
+            $sent.body | Should -Match '(?m)^Closes #7$'
+            $gh.pulls.Count | Should -Be 1
+            $gh.pulls[0].head.sha | Should -BeExactly $script:head1
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+            $doc = Get-SfStatusDoc $gh
+            $doc.state | Should -BeExactly 'ci'
+            $doc.needsOwner | Should -BeFalse
+            $doc.reason | Should -BeExactly 'CI result: no result yet on the head commit.'
+        }
+
+        It 'the default branch is read fresh from GitHub, and the base is that branch' {
+            $gh = New-SfShipJob
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { 'trunk' }
+            $null = Invoke-SfRun
+            $gh.pullPosts.Count | Should -Be 1
+            $gh.pullPosts[0].base | Should -BeExactly 'trunk'
+        }
+
+        It 'a default branch read that fails posts nothing, and the job waits for the owner' {
+            $gh = New-SfShipJob
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { throw 'GitHub answered HTTP 500 for GET repos/contoso/target.' }
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 0
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        }
+
+        It 'a second run finds the open pull request by its head branch and opens no second one' {
+            $gh = New-SfShipJob
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            $gh.pulls.Count | Should -Be 1
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+        }
+
+        It 'CI with no pull request (a run stopped after the label write) opens the pull request, and the job stays at CI' {
+            $gh = New-SfFakeGitHub
+            Set-SfJobState $gh 'ci'
+            $gh.refs['refs/heads/factory/job-7'] = $script:head1
+            $null = Add-SfVerdict $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            $gh.pulls.Count | Should -Be 1
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'CI result: no result yet on the head commit.'
+        }
+
+        It 'Review: a merged pull request of the branch is not opened again: the job waits for the owner at Review' {
+            $gh = New-SfShipJob
+            $null = Add-SfFakePull -Gh $gh -State 'closed' -MergedAt '2026-11-29T11:00:00Z'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 0
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The review said SHIP. The pull request of the branch is merged, and the job is at Review.'
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:needs-owner,factory:review,round:1,worker:$script:pcBuilder"
+        }
+
+        It 'Review: a closed pull request of the branch is not reopened and no new one opens: the job waits for the owner at Review' {
+            $gh = New-SfShipJob
+            $null = Add-SfFakePull -Gh $gh -State 'closed'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 0
+            @($gh.calls | Where-Object { $_ -like 'PATCH */pulls/*' }).Count | Should -Be 0
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The review said SHIP. The pull request of the branch is closed and not merged.'
+        }
+
+        It 'CI: a closed pull request of the branch is not reopened: the job waits for the owner' {
+            $gh = New-SfFakeGitHub
+            Set-SfJobState $gh 'ci'
+            $gh.refs['refs/heads/factory/job-7'] = $script:head1
+            $null = Add-SfVerdict $gh
+            $null = Add-SfFakePull -Gh $gh -State 'closed'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 0
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The pull request is closed and not merged.'
+        }
+
+        It 'a POST that GitHub refuses is made once: the coordinator reads the list again, finds no pull request, and the job waits for the owner at CI' {
+            $gh = New-SfShipJob
+            $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/pulls' }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1 -Because 'the POST of a new pull request is never retried'
+            $post = [array]::IndexOf($gh.calls.ToArray(), 'POST repos/contoso/target/pulls')
+            @($gh.calls | Select-Object -Skip ($post + 1) -First 1) | Should -Be @('GET repos/contoso/target/pulls (every page)') -Because 'the next call reads the list again'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,factory:needs-owner,round:1,worker:$script:pcBuilder"
+            # The owner clears the wait: the next run reads no pull request and opens one.
+            $gh.failOn = $null
+            $null = $gh.issues['7'].labels.Remove('factory:needs-owner')
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 2
+            $gh.pulls.Count | Should -Be 1
+        }
+
+        It 'a POST that GitHub took but whose answer was lost: the list read again finds the pull request, and the job goes on at CI with one pull request' {
+            $gh = New-SfShipJob
+            Use-SfFakeGitHub $gh
+            # Writes: claim, label add, label remove, then the POST.
+            $gh.loseAnswerAt = 4
+            $null = Invoke-SfRun
+            @($gh.calls | Where-Object { $_ -notlike 'GET *' })[3] | Should -BeExactly 'POST repos/contoso/target/pulls' -Because 'the lost answer is the POST'
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            $gh.pulls.Count | Should -Be 1
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+        }
+
+        It 'a POST with a lost answer and a list read that fails is Not known: no second POST, and the job waits for the owner with that reason' {
+            $gh = New-SfShipJob
+            Use-SfFakeGitHub $gh
+            $gh.loseAnswerAt = 4
+            $script:sawPost = $false
+            $gh.onRead = $null
+            $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/pulls') { $script:sawPost = $true; return $false }; $script:sawPost -and $m -eq 'GET' -and $p -like '*/pulls' }
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read whether GitHub opened the pull request. The step stopped.'
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        }
+
+        It 'a pull request that GitHub lists late, and a later run that does not see it: GitHub refuses the second POST (measured), the list read again finds it, and one pull request stays' {
+            $gh = New-SfShipJob
+            $gh.pullLagReads = 3
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            for ($i = 0; $i -lt 4; $i++) { $gh.clock = $gh.clock.AddMinutes(31); $null = Invoke-SfRun }
+            $gh.pulls.Count | Should -Be 1 -Because 'GitHub opens no second pull request from one head to one base'
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder" -Because 'the refused POST is followed by a list read that finds the open pull request'
+        }
+
+        It 'within one run, a pull request that GitHub does not list yet stops the run for the job: no second POST, even where GitHub would take one' {
+            # refuseSecondPull off: the run's own check, not GitHub's refusal,
+            # keeps the second POST from being made.
+            $gh = New-SfShipJob
+            $gh.pullLagReads = 100
+            $gh.refuseSecondPull = $false
+            Use-SfFakeGitHub $gh
+            $line = (Invoke-SfRun).Summary
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            $gh.pulls.Count | Should -Be 1
+            $line | Should -BeLike '*Not known: GitHub did not list the pull request that this run opened.*'
+        }
+    }
+
+    It 'the pull request text: the title of the job ticket, and a body with one "Closes #<n>" line and nothing a reader takes as a record' {
+        InModuleScope SoftwareFactory {
+            $t = New-SfJobPullRequestText -Issue 7 -Title 'SF-DEMO-1: a demo item'
+            $t.title | Should -BeExactly 'SF-DEMO-1: a demo item'
+            @(Get-SfClosedIssueNumber -Body $t.body) | Should -Be @(7)
+            @(Get-SfPullRequestJobNumber -PullRequest @{ head = @{ ref = 'other' }; body = $t.body }) | Should -Be @(7)
+            $lines = @($t.body -split "`n")
+            @($lines | Where-Object { $_ -cmatch '^Closes #' }).Count | Should -Be 1
+            foreach ($l in $lines) {
+                ConvertFrom-SfWorkerStartRecord -Body $l | Should -BeNullOrEmpty
+                ConvertFrom-SfWorkerEndRecord -Body $l | Should -BeNullOrEmpty
+                ConvertFrom-SfLockLine -Body $l | Should -BeNullOrEmpty
+                $l | Should -Not -Match '^\s*Verdict:'
+            }
+            $t.body | Should -Not -Match '<!--'
+            $t.body | Should -Match 'factory/job-7'
+            # A title with nothing in it gives a plain title for the job.
+            (New-SfJobPullRequestText -Issue 7 -Title '  ').title | Should -BeExactly 'Job #7'
+            (New-SfJobPullRequestText -Issue 7 -Title $null).title | Should -BeExactly 'Job #7'
+            (New-SfJobPullRequestText -Issue 7 -Title '  SF-DEMO-1: x  ').title | Should -BeExactly 'SF-DEMO-1: x'
+        }
+    }
+
+    It 'the boundary: one POST to repos/<owner>/<repo>/pulls with title, head, base and body; the call is never on the retry list; an answer with no number is Not known' {
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubRest { @{ number = 12; html_url = 'https://github.com/contoso/target/pull/12' } }
+        $got = InModuleScope SoftwareFactory { New-SfCoordinatorPullRequest -Repository 'contoso/target' -Branch 'factory/job-7' -Base 'main' -Title 'SF-DEMO-1: x' -Body "Closes #7" }
+        $got.number | Should -Be 12
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubRest -Times 1 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter {
+            $Method -ceq 'POST' -and $Path -ceq 'repos/contoso/target/pulls' -and $Body.head -ceq 'factory/job-7' -and $Body.base -ceq 'main' -and $Body.title -ceq 'SF-DEMO-1: x' -and $Body.body -ceq 'Closes #7' -and $Body.Count -eq 4
+        }
+        InModuleScope SoftwareFactory { Test-SfGitHubCallRetrySafe -Method POST -Path 'repos/contoso/target/pulls' } | Should -BeFalse
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubRest { @{ html_url = 'x' } }
+        { InModuleScope SoftwareFactory { New-SfCoordinatorPullRequest -Repository 'contoso/target' -Branch 'factory/job-7' -Base 'main' -Title 't' -Body 'b' } } | Should -Throw 'Not known: GitHub gave no number*'
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubRest { @{ default_branch = 'main' } }
+        InModuleScope SoftwareFactory { Read-SfCoordinatorDefaultBranch -Repository 'contoso/target' } | Should -BeExactly 'main'
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubRest { @{ default_branch = '' } }
+        { InModuleScope SoftwareFactory { Read-SfCoordinatorDefaultBranch -Repository 'contoso/target' } } | Should -Throw 'Not known*'
+    }
+
+    It 'the list of pull requests a run opened: each must be in the list GitHub gives; a failed read is never "listed"' {
+        InModuleScope SoftwareFactory {
+            Test-SfOpenedPullRequestsListed -Opened @() -Pulls $null | Should -BeTrue
+            Test-SfOpenedPullRequestsListed -Opened @(12) -Pulls $null | Should -BeFalse
+            Test-SfOpenedPullRequestsListed -Opened @(12) -Pulls @(@{ number = 11 }) | Should -BeFalse
+            Test-SfOpenedPullRequestsListed -Opened @(12) -Pulls @(@{ number = 11 }, @{ number = 12 }) | Should -BeTrue
+        }
     }
 
     It 'the pull request read asks for every pull request from the job branch, every page' {
@@ -2845,21 +3113,24 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 <#
                     Job 7 from Ready. The workers act between runs, as they
                     would: once the builder's start record is on the job
-                    ticket, the builder pushes the branch, the owner opens
-                    the pull request (SF-COORDINATOR-2 is not built), CI
-                    passes on the head, and the builder posts its end record;
-                    once the reviewer's start record is there, the reviewer
-                    writes SHIP on the head. Runs are 31 minutes apart (past
-                    the stale limit). The write numbered KillAt (0: none)
-                    fails and every later call of that run fails, as a crash
-                    would stop it. Ends when a run and the workers change
+                    ticket, the builder pushes the branch, CI passes on the
+                    head, and the builder posts its end record; once the
+                    reviewer's start record is there, the reviewer writes
+                    SHIP on the head. The coordinator opens the pull request
+                    itself (SF-COORDINATOR-2). Runs are 31 minutes apart
+                    (past the stale limit). The write numbered KillAt (0:
+                    none) fails and every later call of that run fails, as a
+                    crash would stop it. The write numbered LoseAt (0: none)
+                    is made, and its answer is lost: the call throws, and the
+                    run goes on. Ends when a run and the workers change
                     nothing; at most 12 runs, then it throws.
                 #>
-                param([int]$KillAt = 0, [switch]$NoLock)
+                param([int]$KillAt = 0, [int]$LoseAt = 0, [switch]$NoLock)
                 $g = New-SfFakeGitHub
                 if ($NoLock) { Set-SfFakeActionsHostFlow $g }
                 Use-SfFakeGitHub $g
                 $g.killAt = $KillAt
+                $g.loseAnswerAt = $LoseAt
                 for ($i = 0; $i -lt 12; $i++) {
                     $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.issues['7'].comments.Count
                     if ($NoLock) { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none } else { $null = Invoke-SfRun }
@@ -2870,7 +3141,6 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                     $bodies = @($g.issues['7'].comments | ForEach-Object { [string]$_.body })
                     if (@($bodies | Where-Object { $_.StartsWith("start worker builder round 1 commit none ") }).Count -and -not @($bodies | Where-Object { $_.StartsWith('end worker builder ') }).Count) {
                         $g.refs['refs/heads/factory/job-7'] = $script:head1
-                        $null = Add-SfFakePull -Gh $g
                         Add-SfFakeCheckRun -Gh $g
                         $null = Add-SfFakeComment -Gh $g -Issue 7 -Body 'end worker builder round 1 commit none result finished' -Login 'contoso-owner' -App $null
                     }
@@ -2908,8 +3178,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 #>
                 param($Gh)
                 $status = InModuleScope SoftwareFactory -Parameters @{ b = (Get-SfStatusBody $Gh) } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status | ConvertTo-Json -Depth 5 -Compress }
-                $status = $status -replace 'issuecomment-[0-9]+', 'issuecomment-N' -replace 'runs/[0-9]+/job/[0-9]+', 'runs/N/job/N'
+                $status = $status -replace 'issuecomment-[0-9]+', 'issuecomment-N' -replace 'runs/[0-9]+/job/[0-9]+', 'runs/N/job/N' -replace 'pull/[0-9]+', 'pull/N'
                 [pscustomobject]@{
+                    Pulls  = $Gh.pulls.Count
                     Labels = Get-SfLabelsSorted $Gh
                     Status = $status
                     Starts = (@(Get-SfStarts $Gh | ForEach-Object { $_.body.Split("`n")[0] }) -join ';')
@@ -2925,6 +3196,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         It 'the clean life goes Ready -> Building -> Review -> CI and ends at the guard, with one start of each worker' {
             $end = Get-SfFlowEnd $script:flowClean
             $end.Labels | Should -BeExactly "factory:ci,factory:needs-owner,round:1,worker:$script:pcBuilder"
+            $end.Pulls | Should -Be 1 -Because 'the coordinator opened the pull request'
+            $script:flowClean.pullPosts.Count | Should -Be 1
+            $script:flowClean.pullPosts[0].head | Should -BeExactly 'factory/job-7'
             $end.Starts | Should -BeExactly ("start worker builder round 1 commit none type $script:pcBuilder;start worker reviewer round 1 commit $script:head1 type claude-reviewer")
             $doc = Get-SfStatusDoc $script:flowClean
             $doc.state | Should -BeExactly 'ci'
@@ -2936,8 +3210,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
 
         It 'the clean life has the writes the tests below stop before, in this order' {
             # Each write is a stop point. Run 1: Ready -> Building. Run 2:
-            # Building -> Review. Run 3: Review -> CI, then the guard's
-            # refusal makes the job wait for the owner. Run 4 writes nothing.
+            # Building -> Review. Run 3: Review -> CI with the labels, the
+            # new pull request and the status; then the guard's refusal
+            # makes the job wait for the owner. Run 4 writes nothing.
             $writes = @($script:flowClean.calls | Where-Object { $_ -notlike 'GET *' })
             $want = @(
                 'POST repos/contoso/target/issues/1/comments', 'POST repos/contoso/target/issues/7/labels', 'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
@@ -2945,25 +3220,30 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 'POST repos/contoso/target/issues/1/comments', 'POST repos/contoso/target/issues/7/labels', 'DELETE repos/contoso/target/issues/7/labels/factory%3Abuilding'
                 'POST repos/contoso/target/issues/7/comments', 'PATCH repos/contoso/target/issues/comments/*', 'POST repos/contoso/target/issues/1/comments'
                 'POST repos/contoso/target/issues/1/comments', 'POST repos/contoso/target/issues/7/labels', 'DELETE repos/contoso/target/issues/7/labels/factory%3Areview'
-                'PATCH repos/contoso/target/issues/comments/*', 'POST repos/contoso/target/issues/7/labels', 'PATCH repos/contoso/target/issues/comments/*'
+                'POST repos/contoso/target/pulls', 'PATCH repos/contoso/target/issues/comments/*', 'POST repos/contoso/target/issues/7/labels', 'PATCH repos/contoso/target/issues/comments/*'
                 'POST repos/contoso/target/issues/1/comments'
             )
             $writes.Count | Should -Be $want.Count
             $script:flowCleanWrites | Should -Be $want.Count
             for ($n = 0; $n -lt $want.Count; $n++) { $writes[$n] | Should -BeLike $want[$n] -Because "write $($n + 1)" }
             $noLockWrites = @($script:flowCleanNoLock.calls | Where-Object { $_ -notlike 'GET *' })
-            $noLockWrites.Count | Should -Be 13 -Because 'the same writes with no claim and no release'
+            $noLockWrites.Count | Should -Be 14 -Because 'the same writes with no claim and no release'
             @($noLockWrites | Where-Object { $_ -like '*/issues/1/*' }).Count | Should -Be 0
         }
 
-        It 'a life stopped before write <K> ends in the clean end state: one start of each worker, the lock released' -ForEach @(1..19 | ForEach-Object { @{ K = $_ } }) {
+        It 'a life stopped before write <K> ends in the clean end state: one start of each worker, the lock released' -ForEach @(1..20 | ForEach-Object { @{ K = $_ } }) {
+            # Write 16 is the POST of the new pull request, write 17 the
+            # status write after it: a stop after the POST and before the
+            # status opens no second pull request.
             $w = Invoke-SfFlowLife -KillAt $K
             $want = Get-SfFlowEnd $script:flowClean
             $got = Get-SfFlowEnd $w
+            $got.Pulls | Should -Be 1 -Because 'exactly one pull request, wherever the run stopped'
+            $w.pullPosts.Count | Should -Be 1 -Because 'GitHub took exactly one POST of a new pull request'
             $got.Labels | Should -BeExactly $want.Labels
             $got.Starts | Should -BeExactly $want.Starts -Because 'no worker starts twice'
             $wantStatus = $want.Status
-            if ($K -eq 18) {
+            if ($K -eq 19) {
                 # Known gap (SF-OWNER-WAIT-REASON-1): a run stopped between
                 # the needs-owner label and its status write at the guard
                 # step. The next run sees the label and recomputes the reason
@@ -2973,7 +3253,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', '"reason":"The job waits for the owner."'
             }
             $got.Status | Should -BeExactly $wantStatus
-            if ($K -eq 19) {
+            if ($K -eq 20) {
                 # The stopped write is the last release: the claim stays until
                 # it is stale, and the next run that acts takes it over (design
                 # section 5). The job only waits, so no run claims it again.
@@ -2982,18 +3262,33 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             else { $got.Lock | Should -BeExactly 'release job 7' }
         }
 
-        It 'with no lock (the GitHub Actions host), a life stopped before write <K> ends in the clean end state' -ForEach @(1..13 | ForEach-Object { @{ K = $_ } }) {
+        It 'with no lock (the GitHub Actions host), a life stopped before write <K> ends in the clean end state' -ForEach @(1..14 | ForEach-Object { @{ K = $_ } }) {
             $w = Invoke-SfFlowLife -KillAt $K -NoLock
             $want = Get-SfFlowEnd $script:flowCleanNoLock
             $got = Get-SfFlowEnd $w
+            $got.Pulls | Should -Be 1 -Because 'exactly one pull request, wherever the run stopped'
+            $w.pullPosts.Count | Should -Be 1
             $got.Labels | Should -BeExactly $want.Labels
             $got.Starts | Should -BeExactly $want.Starts -Because 'no worker starts twice'
             $wantStatus = $want.Status
-            # SF-OWNER-WAIT-REASON-1, as above: write 13 is the status write
+            # SF-OWNER-WAIT-REASON-1, as above: write 14 is the status write
             # after the needs-owner label at the guard step.
-            if ($K -eq 13) { $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', '"reason":"The job waits for the owner."' }
+            if ($K -eq 14) { $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', '"reason":"The job waits for the owner."' }
             $got.Status | Should -BeExactly $wantStatus
             $w.issues['1'].comments.Count | Should -Be 0
+        }
+
+        It 'a life whose POST of the pull request GitHub took, with the answer lost (write <K>), ends in the clean end state with one pull request and one POST' -ForEach @(@{ K = 16; NoLock = $false }, @{ K = 11; NoLock = $true }) {
+            # Write 16 (write 11 with no lock) is the POST of the new pull
+            # request. The run reads the list again and finds it.
+            $w = Invoke-SfFlowLife -LoseAt $K -NoLock:$NoLock
+            @($w.calls | Where-Object { $_ -notlike 'GET *' })[$K - 1] | Should -BeExactly 'POST repos/contoso/target/pulls' -Because 'the lost answer is the POST'
+            $want = Get-SfFlowEnd $(if ($NoLock) { $script:flowCleanNoLock } else { $script:flowClean })
+            $got = Get-SfFlowEnd $w
+            $got.Pulls | Should -Be 1
+            $w.pullPosts.Count | Should -Be 1 -Because 'the POST is never made a second time'
+            $got.Labels | Should -BeExactly $want.Labels
+            $got.Status | Should -BeExactly $want.Status
         }
     }
 }

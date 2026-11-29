@@ -104,6 +104,19 @@ function Get-SfSweepOrder {
     @(@($all[$start..($count - 1)]) + @(if ($start -gt 0) { $all[0..($start - 1)] }))
 }
 
+function Get-SfPostedMissingWords {
+    <#
+        The sentence for a read that does not list what this run wrote on
+        GitHub: a pull request it opened (PullMissing, SF-COORDINATOR-2), or
+        a comment it posted on the job ticket.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object]$Read)
+    if ($Read.PSObject.Properties['PullMissing'] -and $Read.PullMissing) { return 'Not known: GitHub did not list the pull request that this run opened.' }
+    'Not known: GitHub did not list a comment that this run posted on the job ticket.'
+}
+
 function Get-SfCoordinatorClaimNeed {
     <#
     .SYNOPSIS
@@ -126,7 +139,7 @@ function Get-SfCoordinatorClaimNeed {
     param([Parameter(Mandatory)][object]$Read, [Parameter()][AllowNull()][object]$Next, [Parameter()][bool]$Counted = $false)
     $skip = { param($line) [pscustomobject]@{ Act = $false; Line = $line } }
     $act = [pscustomobject]@{ Act = $true; Line = $null }
-    if ($Read.PostedMissing) { return (& $skip 'Not known: GitHub did not list a comment that this run posted on the job ticket. It posted no claim.') }
+    if ($Read.PostedMissing) { return (& $skip "$(Get-SfPostedMissingWords -Read $Read) It posted no claim.") }
     if (-not $Read.CommentsRead) {
         return (& $skip 'Not known: the coordinator could not read the comments of the job ticket. It cannot read the count of failed reads, so it wrote nothing for the job. It posted no claim.')
     }
@@ -147,6 +160,47 @@ function Get-SfJobBranchName {
     [OutputType([string])]
     param([Parameter(Mandatory)][long]$Issue)
     "factory/job-$Issue"
+}
+
+function New-SfJobPullRequestText {
+    <#
+        The title and the text of the pull request the coordinator opens for
+        a job (design sections 4 and 5; SF-COORDINATOR-2). The title is the
+        job ticket's title, which starts with the item ID; with no title it
+        is "Job #<issue>". The text is fixed: one "Closes #<issue>" line
+        (Get-SfClosedIssueNumber reads it) and one plain line. It holds no
+        text from the job ticket, and no line that a reader of records takes
+        as one: no verdict, worker, lock or status line, and no HTML comment.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][long]$Issue, [Parameter()][AllowNull()][AllowEmptyString()][string]$Title)
+    $clean = if ($null -ne $Title) { $Title.Trim() } else { '' }
+    if (-not $clean) { $clean = "Job #$Issue" }
+    $branch = Get-SfJobBranchName -Issue $Issue
+    [pscustomobject]@{
+        title = $clean
+        body  = "Closes #$Issue`n`nThe Software Factory coordinator opened this pull request from the branch $branch."
+    }
+}
+
+function Test-SfOpenedPullRequestsListed {
+    <#
+        True when every pull request number the run opened for a job is in
+        the list GitHub gave for the job branch. A list that lacks one is not
+        the job as it is: a step on it could open a second pull request
+        (GitHub may list a new pull request late; not verified). $null (the
+        read failed) is never "listed".
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowEmptyCollection()][long[]]$Opened = @(), [Parameter()][AllowNull()][object[]]$Pulls)
+    $mine = @($Opened | Where-Object { $null -ne $_ })
+    if (-not $mine.Count) { return $true }
+    if ($null -eq $Pulls) { return $false }
+    $numbers = @{}
+    foreach ($pr in @($Pulls)) { if ($pr -is [System.Collections.IDictionary] -and $null -ne $pr['number']) { $numbers[[long]$pr['number']] = $true } }
+    foreach ($n in $mine) { if (-not $numbers.ContainsKey([long]$n)) { return $false } }
+    $true
 }
 
 function Get-SfJobItemId {
@@ -712,8 +766,9 @@ function ConvertTo-SfCoordinatorJob {
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
         Get-SfLabelRepair names), StatusCommentId, CommentsRead ($false when
         the comment list was not read: the count of failed reads cannot be
-        read) and StatusKnown ($false when the one status comment is not
-        known: no comment list, or two status comments).
+        read), StatusKnown ($false when the one status comment is not
+        known: no comment list, or two status comments) and Title (the job
+        ticket's title, or $null).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Read)
@@ -837,5 +892,7 @@ function ConvertTo-SfCoordinatorJob {
         failedReads   = @($failedReads)
     }
     $repair = if ($statusKnown) { @(Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) } else { @() }
-    [pscustomobject]@{ Job = $job; Repair = $repair; StatusCommentId = $statusId; CommentsRead = ($null -ne $Read['comments']); StatusKnown = $statusKnown }
+    # Title: the job ticket's title, for the pull request the coordinator
+    # opens (New-SfJobPullRequestText; SF-COORDINATOR-2).
+    [pscustomobject]@{ Job = $job; Repair = $repair; StatusCommentId = $statusId; CommentsRead = ($null -ne $Read['comments']); StatusKnown = $statusKnown; Title = $title }
 }
