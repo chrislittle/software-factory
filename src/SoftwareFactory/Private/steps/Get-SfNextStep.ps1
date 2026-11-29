@@ -329,7 +329,9 @@ function Get-SfNextStep {
                 Actions = @($inner.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $inner.Status
             }
         }
-        if (($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) -or -not $ctx.canWriteStatus) {
+        # A status that already shows this wait is not written again: the
+        # write is skipped when the text is the same (Build-SfNextStepResult).
+        if (-not $ctx.canWriteStatus) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'; Actions = @(); Status = $null }
         }
         $byHand = Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The job waits for the owner.'

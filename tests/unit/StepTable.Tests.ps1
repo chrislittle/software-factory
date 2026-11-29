@@ -781,6 +781,17 @@ Describe 'the step table: unknown is its own answer' {
         @((Get-SfStep $job).Actions).Count | Should -Be 0
     }
 
+    It 'the label is still set, the status shows an older owner reason, and the step is no longer an owner wait: the status says the job waits for the owner' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')); readErrors = @('the CI result runs') }
+        $job.statusComment = Write-SfBody (Get-SfStep $job).Status
+        (Read-SfBody $job.statusComment).Status.needsOwner | Should -BeTrue
+        $job.readErrors = @()
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $out = Get-SfStep $job
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $out.Status.reason | Should -Be 'The job waits for the owner.'
+    }
+
     It 'the owner flag is not a second state label' {
         $out = Get-SfStep (New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner'); workers = @((New-SfWorker -State 'running')) })
         $out.Reason | Should -Not -BeLike 'Not known*'
