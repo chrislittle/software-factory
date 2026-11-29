@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Target settings",
+  "description": "What is special to one target repository (design section 9, design rule 10). The bootstrap writes it as .factory/settings.json in the target (design section 13); the owner changes it through the app. The coordinator, the guard and the decider read it with Read-SfTargetSettings. A field with a default is one the design names a default for; every other field is required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources"],
+  "properties": {
+    "schemaVersion": {
+      "description": "The version of this schema. A reader refuses a version it does not know.",
+      "const": 1
+    },
+    "risk": {
+      "description": "The risky paths. Each entry is a path pattern from the root of the repository: ** is any number of folders, * is any characters in one folder or file name, ? is one character. Case is ignored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["securityPassPaths", "layer2ScanPaths"],
+      "properties": {
+        "securityPassPaths": {
+          "description": "A job that changes a path here needs the security pass (design section 5).",
+          "$ref": "#/$defs/globs"
+        },
+        "layer2ScanPaths": {
+          "description": "A job that changes a path here needs the owner's layer-2 scan, and the security pass too.",
+          "$ref": "#/$defs/globs"
+        }
+      }
+    },
+    "versionLimits": {
+      "description": "The limits for each version (design section 8). Each limit not given takes the design's default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "patch": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mustItems": { "description": "Must items in one patch version.", "type": "integer", "minimum": 0, "default": 15 },
+            "paidTestItems": { "description": "Items in one patch version that owe a paid test.", "type": "integer", "minimum": 0, "default": 1 },
+            "securityPassItems": { "description": "Items in one patch version that need a security pass.", "type": "integer", "minimum": 0, "default": 4 },
+            "mustItemsInOneArea": { "description": "Must items of one area in one patch version.", "type": "integer", "minimum": 0, "default": 3 }
+          }
+        },
+        "minor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mustItems": { "description": "Must items in one minor version.", "type": "integer", "minimum": 0, "default": 30 },
+            "paidTestItems": { "description": "Items in one minor version that owe a paid test.", "type": "integer", "minimum": 0, "default": 1 },
+            "securityPassItems": { "description": "Items in one minor version that need a security pass.", "type": "integer", "minimum": 0, "default": 4 },
+            "mustItemsInOneArea": { "description": "Must items of one area in one minor version.", "type": "integer", "minimum": 0, "default": 3 }
+          }
+        }
+      }
+    },
+    "paidTests": {
+      "description": "What a paid test is, for the version limits: each test of the target that costs money. An empty list means the target has none. The reader also refuses two paid tests with one name.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "what"],
+        "properties": {
+          "name": { "description": "The name an item uses for this paid test.", "type": "string", "minLength": 1 },
+          "what": { "description": "One sentence: what the test does and what it costs.", "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "ciRunners": {
+      "description": "The target's CI runners, by the names its workflows use. The work types name these (design section 7).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "release": {
+      "description": "The release steps that apply to the target (design section 9). Steps 1 to 5 are the factory's checks and always apply.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workflow"],
+      "properties": {
+        "workflow": { "description": "Step 6: the target's release workflow, which the owner presses.", "type": "string", "minLength": 1 },
+        "publicRepository": {
+          "description": "The second, public repository, as owner/name, or null for a target with one repository. Step 3 reads its code scanning alerts too.",
+          "type": ["string", "null"],
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+          "default": null
+        },
+        "laterSteps": {
+          "description": "Step 7 and after, in order. A target with one repository names none.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["what", "workflow", "repository", "startedBy"],
+            "properties": {
+              "what": { "description": "One sentence: what the step does.", "type": "string", "minLength": 1 },
+              "workflow": { "description": "The workflow file the step runs, or null when no workflow runs (the owner merges a pull request).", "type": ["string", "null"], "minLength": 1 },
+              "repository": { "description": "The repository the step acts in: the target, or the public repository.", "enum": ["target", "public"] },
+              "startedBy": { "description": "Who starts the step: the owner, the factory, or a GitHub event (a pull request starts CI).", "enum": ["owner", "factory", "event"] }
+            }
+          }
+        }
+      }
+    },
+    "laterVersionBuilderShare": {
+      "description": "Builder slots kept for items of later versions (design section 4b). 0 keeps no slot.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 1
+    },
+    "factoryMergesByItself": {
+      "description": "true: the factory merges after the guard. false: the owner presses merge. The owner's decision (design section 12); no default.",
+      "type": "boolean"
+    },
+    "spendLimits": {
+      "description": "The limits the owner sets for what costs money or a limited allowance (CLAUDE.md hard rule 7). 0 allows none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["azureUsdPerMonth", "claudeApiUsdPerMonth", "paidReviewsPerMonth", "routineRunsPerHour", "paidTestUsdPerMonth"],
+      "properties": {
+        "azureUsdPerMonth": { "description": "US dollars a month for Azure resources (the Azure Functions coordinator).", "type": "number", "minimum": 0 },
+        "claudeApiUsdPerMonth": { "description": "US dollars a month of Claude API credit.", "type": "number", "minimum": 0 },
+        "paidReviewsPerMonth": { "description": "Paid reviews a month (Copilot code review at Max).", "type": "integer", "minimum": 0 },
+        "routineRunsPerHour": { "description": "Claude Code routine runs an hour for this target.", "type": "integer", "minimum": 0 },
+        "paidTestUsdPerMonth": { "description": "US dollars a month for paid tests.", "type": "number", "minimum": 0 }
+      }
+    },
+    "mergeCall": {
+      "description": "Who makes the merge call (design section 5, Who makes the merge call): not decided yet, the coordinator routine, the Azure Functions app, or the owner's merge command. Which tool fills each role is in the work-type registry, not here.",
+      "enum": ["not-decided", "coordinator-routine", "azure-functions", "owner-command"],
+      "default": "not-decided"
+    },
+    "trustedSources": {
+      "description": "The accounts whose comments count as the factory's own: the coordinator (its lock claims), the reviewer and the security reviewer (their verdicts), and the layer-2 scan record. A comment from any other account counts for nothing (design section 5). A routine's comment carries the owner's GitHub user with performed_via_github_app claude (measured).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "login", "performedViaGitHubApp"],
+        "properties": {
+          "kind": { "description": "What a comment from this source counts as.", "enum": ["coordinator", "reviewer", "securityReviewer", "layer2ScanRecord"] },
+          "login": { "description": "The GitHub login the comment carries, or <app>[bot] for a GitHub App.", "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\[bot\\])?$" },
+          "performedViaGitHubApp": { "description": "The GitHub App name in the comment's performed_via_github_app, or null for a comment made with no GitHub App.", "type": ["string", "null"], "minLength": 1, "pattern": "^[a-z0-9-]+$" }
+        }
+      }
+    },
+    "coordinator": {
+      "description": "Settings of the coordinator for this target. The work-type registry chooses the coordinator, so Get-SfCoordinatorSettingsProblem checks these against that choice: the coordinator routine needs lockIssue, and the Azure Functions app needs azureRegion.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lockIssue": { "description": "The number of the issue that holds the coordinator's lock: one lock issue for each target, which holds the claim comments of the lock (design section 5).", "type": "integer", "minimum": 1 },
+        "azureRegion": { "description": "The Azure region of the Azure Functions coordinator (design section 5). Needed when the coordinator, or the merge call, is the Azure Functions app; no default.", "type": "string", "minLength": 1, "pattern": "^[a-z0-9]+$" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["release"],
+        "properties": { "release": { "required": ["laterSteps"], "properties": { "laterSteps": { "contains": { "required": ["repository"], "properties": { "repository": { "const": "public" } } } } } } }
+      },
+      "then": { "properties": { "release": { "required": ["publicRepository"], "properties": { "publicRepository": { "type": "string" } } } } }
+    }
+  ],
+  "$defs": {
+    "globs": {
+      "description": "A list of path patterns that can match a path: folder names with / between them, from the root of the repository. Each name is ** alone, or characters with no /, no backslash, no control character and no **, and is not . or ... No space at either end. A pattern with no * and no ? names a file or a folder, and matches everything under it too.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "pattern": "^(?!\\s)(?!.*\\s$)(?:\\*\\*|(?!\\.{1,2}(?:/|$))(?:[^/\\\\*\\x00-\\x1F\\x7F]|\\*(?!\\*))+)(?:/(?:\\*\\*|(?!\\.{1,2}(?:/|$))(?:[^/\\\\*\\x00-\\x1F\\x7F]|\\*(?!\\*))+))*$" }
+    }
+  }
+}
