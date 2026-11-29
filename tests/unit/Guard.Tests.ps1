@@ -78,15 +78,19 @@ Describe 'the guard: allow' {
         @{ What = 'one CI result run is on the head'
            Change = { param($pr) $pr.ciResult.runs = @($pr.ciResult.runs[0]) } }
         @{ What = 'no changed file is on a risky path, and no security pass exists'
-           Change = { param($pr) $pr.changedFiles = @('tests/unit/Guard.Tests.ps1', 'docs/backlog/x.md'); $pr.securityPass = @{ found = $false } } }
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'tests/unit/Guard.Tests.ps1' }, @{ path = 'docs/backlog/x.md' }); $pr.securityPass = @{ found = $false } } }
         @{ What = 'no changed file is on a risky path, and the security pass is not readable'
-           Change = { param($pr) $pr.changedFiles = @('tests/unit/Guard.Tests.ps1'); $pr.securityPass = $null } }
-        @{ What = 'the pull request changes no file'
-           Change = { param($pr) $pr.changedFiles = @(); $pr.securityPass = $null } }
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'tests/unit/Guard.Tests.ps1' }); $pr.securityPass = $null } }
+        @{ What = 'a file is renamed, and neither path is risky'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'docs/b.md'; previousPath = 'docs/a.md' }); $pr.securityPass = @{ found = $false } } }
+        @{ What = 'a pattern with brackets means the brackets, so a path without them is not risky'
+           Change = { param($pr) $pr.settings.risk.securityPassPaths = @('src/app[1]/**'); $pr.changedFiles = @(@{ path = 'src/app1/x.js' }); $pr.securityPass = @{ found = $false } } }
         @{ What = 'no layer-2 scan is necessary, and the scan record is not readable'
            Change = { param($pr) $pr.layer2ScanNeeded = $false; $pr.layer2Scan = $null } }
-        @{ What = 'a layer-2 scan is necessary, and a CLEAN record is on the head'
-           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2-scan'; account = 'contoso-owner' } } } }
+        @{ What = 'the intake answer needs a layer-2 scan, and a CLEAN record from the trusted source is on the head'
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
+        @{ What = 'a layer-2 scan path changed, and a CLEAN record from the trusted source is on the head'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'infra/main.bicep' }); $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
         @{ What = 'the item has no version'
            Change = { param($pr) $pr.version = @{ hasVersion = $false } } }
         @{ What = 'other labels are on the job ticket'
@@ -140,25 +144,33 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'the review record has no commit'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
            Change = { param($pr) $pr.review.Remove('commit') } }
 
-        # ---- who wrote the verdict ----
-        @{ What = 'a SHIP comes from an account that is not trusted'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
-           Change = { param($pr) $pr.review.source.account = 'contoso-somebody' } }
-        @{ What = 'a SHIP comes from the owner, who is trusted only for the layer-2 scan'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
-           Change = { param($pr) $pr.review.source = @{ kind = 'reviewer'; account = 'contoso-owner' } } }
-        @{ What = 'a SHIP comes from the trusted account as a security reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
-           Change = { param($pr) $pr.review.source.kind = 'security-reviewer' } }
-        @{ What = 'the review account differs in case only'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
-           Change = { param($pr) $pr.review.source.account = 'Contoso-Factory-Reviewer' } }
+        # ---- who wrote the record: kind, login and GitHub App, from the settings ----
+        @{ What = 'a SHIP comes from a login that is not trusted'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source.login = 'contoso-somebody' } }
+        @{ What = 'a SHIP comes from the trusted login with no GitHub App: the owner typed it by hand'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source.performedViaGitHubApp = $null } }
+        @{ What = 'a SHIP comes from the trusted login through another GitHub App'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source.performedViaGitHubApp = 'other-app' } }
+        @{ What = 'a SHIP comes from a trusted security reviewer, not a reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source.kind = 'securityReviewer' } }
+        @{ What = 'the review login differs in case only'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source.login = 'Contoso-Owner' } }
+        @{ What = 'the settings trust no reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources | Where-Object { $_.kind -ne 'reviewer' }) } }
         @{ What = 'the review record has no source'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
            Change = { param($pr) $pr.review.Remove('source') } }
-        @{ What = 'the review source has no account'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
-           Change = { param($pr) $pr.review.source.Remove('account') } }
-        @{ What = 'a CLEAN security pass comes from an account that is not trusted'; Want = 'securityPass:refused'; Text = 'Security pass: the result is not from a trusted security reviewer.'
-           Change = { param($pr) $pr.securityPass.source.account = 'contoso-somebody' } }
-        @{ What = 'a CLEAN layer-2 scan record comes from a reviewer'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record is not from a trusted layer-2 scan.'
-           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'reviewer'; account = 'contoso-factory-reviewer' } } } }
+        @{ What = 'the review source has no login'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+           Change = { param($pr) $pr.review.source.Remove('login') } }
+        @{ What = 'the review source does not say its GitHub App'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+           Change = { param($pr) $pr.review.source.Remove('performedViaGitHubApp') } }
+        @{ What = 'a CLEAN security pass comes from a login that is not trusted'; Want = 'securityPass:refused'; Text = 'Security pass: the result is not from a trusted security reviewer.'
+           Change = { param($pr) $pr.securityPass.source.login = 'contoso-somebody' } }
+        @{ What = 'a CLEAN layer-2 scan record comes from a reviewer'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } } }
+        @{ What = 'a CLEAN layer-2 scan record comes through a GitHub App the settings do not name for it'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } } }
 
-        # ---- the security pass on a risky path ----
+        # ---- the security pass on a risky path (Test-SfRiskyPath decides) ----
         @{ What = 'a risky path changed and no security pass exists'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
            Change = { param($pr) $pr.securityPass = @{ found = $false } } }
         @{ What = 'the security pass is CLEAN on an older commit'; Want = 'securityPass:refused'; Text = 'Security pass: the CLEAN result is for commit 9a1e5c7, not for the head commit 3f6c1a9.'
@@ -166,30 +178,69 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'the security pass found something to fix'; Want = 'securityPass:refused'; Text = 'Security pass: the result is not CLEAN.'
            Change = { param($pr) $pr.securityPass.verdict = '1 to fix' } }
         @{ What = 'the risky path pattern differs from the file in case only'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
-           Change = { param($pr) $pr.riskyPaths = @('.GitHub/*'); $pr.changedFiles = @('.github/workflows/ci.yml'); $pr.securityPass = @{ found = $false } } }
+           Change = { param($pr) $pr.settings.risk.securityPassPaths = @('.GitHub/**'); $pr.changedFiles = @(@{ path = '.github/workflows/ci.yml' }); $pr.securityPass = @{ found = $false } } }
+        @{ What = 'src/**/external/** and a file straight under src/external'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'src/external/a.ps1' }); $pr.securityPass = @{ found = $false } } }
+        @{ What = 'a changed path starts with ./'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = './src/external/a.ps1' }); $pr.securityPass = @{ found = $false } } }
+        @{ What = 'a changed path has backslashes'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'src\external\a.ps1' }); $pr.securityPass = @{ found = $false } } }
+        @{ What = 'a pattern with brackets and the same path'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+           Change = { param($pr) $pr.settings.risk.securityPassPaths = @('src/app[1]/**'); $pr.changedFiles = @(@{ path = 'src/app[1]/x.js' }); $pr.securityPass = @{ found = $false } } }
         @{ What = 'the last of several changed files is the risky one'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
-           Change = { param($pr) $pr.changedFiles = @('docs/a.md', 'tests/unit/b.Tests.ps1', 'src/SoftwareFactory/Private/external/Invoke-SfGh.ps1'); $pr.securityPass = @{ found = $false } } }
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'docs/a.md' }, @{ path = 'tests/unit/b.Tests.ps1' }, @{ path = 'src/SoftwareFactory/Private/external/Invoke-SfGh.ps1' }); $pr.securityPass = @{ found = $false } } }
+        @{ What = 'a file is renamed out of a risky path'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'docs/old-gh.ps1'; previousPath = 'src/SoftwareFactory/Private/external/Invoke-SfGh.ps1' }); $pr.securityPass = @{ found = $false } } }
+        @{ What = 'a layer-2 scan path changed, which needs the security pass too'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'infra/main.bicep' }); $pr.securityPass = @{ found = $false }; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
         @{ What = 'a risky path changed and the security pass is not readable'; Want = 'securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the security pass.'
            Change = { param($pr) $pr.securityPass = $null } }
-        @{ What = 'the risky paths are not readable'; Want = 'securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the risky paths or the changed files.'
-           Change = { param($pr) $pr.riskyPaths = $null } }
-        @{ What = 'the changed files are not readable'; Want = 'securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the risky paths or the changed files.'
+        @{ What = 'the changed files are not readable'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'
            Change = { param($pr) $pr.changedFiles = $null } }
-        @{ What = 'a risky path pattern is not a valid wildcard'; Want = 'securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the risky paths or the changed files.'
-           Change = { param($pr) $pr.riskyPaths = @('src/[guard'); $pr.securityPass = @{ found = $false } } }
+        @{ What = 'the pull request changes no file: the read can have failed'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'
+           Change = { param($pr) $pr.changedFiles = @() } }
+        @{ What = 'a changed file is a plain text, not a path and an old path'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'
+           Change = { param($pr) $pr.changedFiles = @('src/a.ps1') } }
 
         # ---- the layer-2 scan record ----
         @{ What = 'a layer-2 scan is necessary and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $false } } }
+        @{ What = 'a layer-2 scan path changed and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'infra/main.bicep' }) } }
+        @{ What = 'a file is renamed out of a layer-2 scan path and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'
+           Change = { param($pr) $pr.changedFiles = @(@{ path = 'docs/main.bicep'; previousPath = 'infra/main.bicep' }) } }
         @{ What = 'the layer-2 scan record is for an older commit'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the CLEAN result is for commit 9a1e5c7, not for the head commit 3f6c1a9.'
-           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:older; source = @{ kind = 'layer2-scan'; account = 'contoso-owner' } } } }
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:older; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
         @{ What = 'the layer-2 scan found something to fix'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the result is not CLEAN.'
-           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = '2 to fix'; commit = $script:head; source = @{ kind = 'layer2-scan'; account = 'contoso-owner' } } } }
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = '2 to fix'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
         @{ What = 'a layer-2 scan is necessary and the record is not readable'; Want = 'layer2Scan:notKnown'; Text = 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.'
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = $null } }
         @{ What = 'it is not known if a layer-2 scan is necessary'; Want = 'layer2Scan:notKnown'; Text = 'Layer-2 scan: Not known. The guard could not read if the job needs a layer-2 scan.'
            Change = { param($pr) $pr.layer2ScanNeeded = $null } }
 
+        # ---- the settings document ----
+        @{ What = 'the settings are not readable'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+           Change = { param($pr) $pr.settings = $null } }
+        @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+           Change = { param($pr) $pr.Remove('settings') } }
+        @{ What = 'the settings reader refuses settings version 2'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+           Change = { param($pr) $pr.settings.schemaVersion = 2 } }
+        @{ What = 'the settings reader refuses settings with no trusted sources field'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+           Change = { param($pr) $pr.settings.Remove('trustedSources') } }
+        @{ What = 'the settings are a text'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+           Change = { param($pr) $pr.settings = 'risk: none' } }
+
+        # ---- the pull request number ----
+        @{ What = 'the pull request number is null'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+           Change = { param($pr) $pr.pullRequest = $null } }
+        @{ What = 'the pull request number is missing'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+           Change = { param($pr) $pr.Remove('pullRequest') } }
+        @{ What = 'the pull request number is a text'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+           Change = { param($pr) $pr.pullRequest = '42' } }
+        @{ What = 'the pull request number is 0'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+           Change = { param($pr) $pr.pullRequest = 0 } }
+        @{ What = 'the pull request number is not whole'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+           Change = { param($pr) $pr.pullRequest = 42.5 } }
         # ---- main merged into the branch ----
         @{ What = 'main is not merged into the branch'; Want = 'mainMergedIn:refused'; Text = 'Main merged in: the branch does not contain commit c7d2e8f, the head commit of main.'
            Change = { param($pr) $pr.mergeBaseCommit = $script:oldBase } }
@@ -266,12 +317,13 @@ Describe 'the guard: unknown is its own answer' {
         }
     }
 
-    It 'without the trusted sources, every record it must check is Not known' {
+    It 'without the settings, it gives one Not known for the checks that need them, and still checks the rest' {
         $proof = New-SfTestProof
-        $proof.trustedSources = $null
+        $proof.settings = $null
+        $proof.review.verdict = 'FIX'          # needs the settings: not reported on its own
+        $proof.factoryPaused = $true           # needs no settings: still reported
         $decision = Invoke-SfTestGuard $proof
-        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'review:notKnown, securityPass:notKnown'
-        ($decision.reasons | Where-Object check -EQ 'review').text | Should -BeExactly 'Review: Not known. The guard could not read the trusted sources.'
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'factoryPaused:refused, settings:notKnown'
     }
 
     It 'without the head of main, both main checks are Not known' {
@@ -320,9 +372,13 @@ Describe 'the guard: unknown is its own answer' {
         $decision.reasons[0].text | Should -BeExactly 'Merge proof: Not known. The guard could not read the merge proof.'
     }
 
-    It 'refuses a field it does not know, and still checks the rest' {
+    It 'refuses a field it does not know (<What>), and still checks the rest' -ForEach @(
+        @{ What = 'override'; Key = 'override' }
+        @{ What = 'trusted sources from the proof writer'; Key = 'trustedSources' }
+        @{ What = 'a known name in another case'; Key = 'HeadCommit' }
+    ) {
         $proof = New-SfTestProof
-        $proof['override'] = $true
+        $proof[$Key] = $true
         $decision = Invoke-SfTestGuard $proof
         $decision.decision | Should -Be 'refuse'
         $decision.headCommit | Should -BeExactly $script:head
@@ -350,7 +406,7 @@ Describe 'the guard: every reason, not only the first' {
         $decision.headCommit | Should -BeExactly $script:head
         $decision.pullRequest | Should -Be 43
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@(
-                'ciResult:refused', 'mainGreen:notKnown', 'mainMergedIn:refused', 'review:refused',
+                'ciResult:refused', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:refused', 'review:refused',
                 'securityPass:notKnown', 'waitsForOwner:refused') -join ', ')
     }
 
@@ -365,12 +421,25 @@ Describe 'the guard: every reason, not only the first' {
         (Get-SfTestReasonKey $decision) | Should -Contain 'review:refused'
     }
 
-    It 'copies the pull request number only when it is a whole number above 0' {
+    It 'copies the pull request number only when it can read it' {
         $proof = New-SfTestProof
-        $proof.pullRequest = 'forty-two'
-        (Invoke-SfTestGuard $proof).pullRequest | Should -BeNullOrEmpty
         $proof.pullRequest = 0
-        (Invoke-SfTestGuard $proof).pullRequest | Should -BeNullOrEmpty
+        $decision = Invoke-SfTestGuard $proof
+        $decision.decision | Should -Be 'refuse'
+        $decision.pullRequest | Should -BeNullOrEmpty
+    }
+
+    It 'refuses a proof with one field name two times in one object (<What>), and checks nothing else' -ForEach @(
+        @{ What = 'the head commit at the top'; Find = '"headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",'; Add = ' "headCommit": "9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a",' }
+        @{ What = 'the commit inside the review'; Find = '"verdict": "SHIP", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",'; Add = ' "commit": "9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a",' }
+    ) {
+        $text = [System.IO.File]::ReadAllText((Join-Path $script:samplesDir 'merge-proof.json'))
+        $text.Contains($Find) | Should -BeTrue -Because 'the planted duplicate must apply'
+        $decision = Invoke-SfTestGuard ($text.Replace($Find, $Find + $Add))
+        $decision.decision | Should -Be 'refuse'
+        $decision.headCommit | Should -BeNullOrEmpty
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'proof:notKnown'
+        $decision.reasons[0].text | Should -BeExactly 'Merge proof: Not known. One field name is two times in one object of the proof.'
     }
 }
 
@@ -381,15 +450,17 @@ Describe 'the guard: it never throws' {
         @{ What = 'labels that are a number'; Change = { param($pr) $pr.labels = 5 } }
         @{ What = 'labels that are one text, not a list'; Change = { param($pr) $pr.labels = 'factory:ci' } }
         @{ What = 'a review that is a list'; Change = { param($pr) $pr.review = @('SHIP') } }
-        @{ What = 'changed files with a number in them'; Change = { param($pr) $pr.changedFiles = @('a.ps1', 3) } }
+        @{ What = 'changed files with a number in them'; Change = { param($pr) $pr.changedFiles = @(@{ path = 'a.ps1' }, 3) } }
+        @{ What = 'an old path that is a number'; Change = { param($pr) $pr.changedFiles = @(@{ path = 'a.ps1'; previousPath = 3 }) } }
+        @{ What = 'a changed file with an empty path'; Change = { param($pr) $pr.changedFiles = @(@{ path = '' }) } }
+        @{ What = 'a source GitHub App that is a number'; Change = { param($pr) $pr.review.source.performedViaGitHubApp = 7 } }
         @{ What = 'a version that is text'; Change = { param($pr) $pr.version = '1.1.2' } }
-        @{ What = 'a found field that is text'; Change = { param($pr) $pr.securityPass = @{ found = 'yes'; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'security-reviewer'; account = 'contoso-factory-reviewer' } } } }
+        @{ What = 'a found field that is text'; Change = { param($pr) $pr.securityPass = @{ found = 'yes'; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'securityReviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } } }
         @{ What = 'labels with a number in them'; Change = { param($pr) $pr.labels = @('factory:ci', 7) } }
         @{ What = 'a CI result run with no status'; Change = { param($pr) $pr.ciResult.runs[0].Remove('status') } }
         @{ What = 'a CI result conclusion that is a number'; Change = { param($pr) $pr.ciResult.runs[0].conclusion = 5 } }
         @{ What = 'a hasVersion that is a number'; Change = { param($pr) $pr.version = @{ hasVersion = 0 } } }
-        @{ What = 'trusted sources with a text in them'; Change = { param($pr) $pr.trustedSources += 'contoso-somebody' } }
-        @{ What = 'a trusted source with no account'; Change = { param($pr) $pr.trustedSources = @(@{ kind = 'reviewer' }) } }
+        @{ What = 'settings that are a list'; Change = { param($pr) $pr.settings = @(1, 2) } }
     ) {
         $proof = New-SfTestProof
         & $Change $proof

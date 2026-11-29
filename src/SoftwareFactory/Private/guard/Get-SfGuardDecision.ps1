@@ -3,9 +3,10 @@
 # (schemas/merge-proof.schema.json) and gives one guard decision
 # (schemas/guard-decision.schema.json).
 #
-# GitHub does not enforce branch rules on a personal private repository, so
-# this is the only gate before a merge. Each refusal below has its own test
-# and its own mutation check (tests/unit/Guard.Tests.ps1).
+# The guard is the gate, whatever branch rules the target's GitHub plan
+# enforces. Whether a plan enforces them on a private repository is not
+# verified (docs/design.md section 5). Each refusal below has its own test and
+# its own mutation check (tests/unit/Guard.Tests.ps1).
 #
 # Rules that hold for every check:
 # - Every proof is for the exact head commit. A proof for another commit is
@@ -15,6 +16,9 @@
 # - Every refusal is given, not only the first.
 # - Only the fields named here are read. No field can open the guard: a field
 #   the guard does not know refuses.
+# - What is risky, and whose records count, come from the target's settings
+#   file through Read-SfTargetSettings and Test-SfRiskyPath: one classifier
+#   for the whole factory, never a second matcher here.
 
 function Get-SfGuardDecision {
     <#
@@ -61,12 +65,20 @@ function Get-SfGuardDecision {
         # A field the guard does not know refuses: an "override" or a
         # model's "confidence" must never be the thing that opens a merge
         # (hard rule 12), and a writer that adds a field needs a new version.
-        $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'riskyPaths', 'changedFiles',
+        # Names are compared with their case: ConvertFrom-Json keeps
+        # "HeadCommit" beside "headCommit" (measured, PowerShell 7.6.10).
+        $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'changedFiles',
             'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
-            'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'trustedSources')
-        $unknownFields = @($Proof.Keys | Where-Object { $known -notcontains $_ })
+            'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
+        $unknownFields = @($Proof.Keys | Where-Object { $known -cnotcontains $_ })
         if ($unknownFields.Count) {
             $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The proof has a field that the guard does not know.'))
+        }
+
+        # The merge call names the pull request; a number the guard cannot
+        # read is not the one it checked.
+        if ($null -eq $prNumber) {
+            $reasons.Add((New-SfGuardReason -Check pullRequest -Outcome notKnown -Text 'Pull request: Not known. The guard could not read the pull request number.'))
         }
 
         # ---- 1. CI result passed on the head commit, every run of it ----
@@ -74,40 +86,65 @@ function Get-SfGuardDecision {
             -NotKnownText 'CI result: Not known. The guard could not read the CI result runs.'
         if ($finding) { $reasons.Add($finding) }
 
-        # ---- 2. the review said SHIP on the head commit ----
-        $finding = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $Proof['trustedSources'] -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
-            -NotKnownText 'Review: Not known. The guard could not read the review verdict.' `
-            -NoneText 'Review: no review verdict is on record.' `
-            -NotPassText 'Review: the verdict is not SHIP.' `
-            -NotTrustedText 'Review: the verdict is not from a trusted reviewer.'
-        if ($finding) { $reasons.Add($finding) }
+        # ---- the settings: the risky paths and the trusted sources ----
+        # The review, the security pass and the layer-2 scan all need them.
+        # Without them one reason says so, and those three are not checked.
+        $settings = $null
+        $settingsDoc = $Proof['settings']
+        if ($settingsDoc -is [System.Collections.IDictionary]) {
+            try { $settings = Read-SfTargetSettings -Json (ConvertTo-Json -InputObject $settingsDoc -Depth 64 -Compress) }
+            catch { $settings = $null }
+        }
+        if ($null -eq $settings) {
+            $reasons.Add((New-SfGuardReason -Check settings -Outcome notKnown -Text 'Settings: Not known. The guard could not read the settings file.'))
+        }
+        else {
+            $trustedSources = @($settings.trustedSources)
 
-        # ---- 3. the security pass, when a changed file is on a risky path ----
-        $risky = Test-SfRiskyChange -RiskyPaths $Proof['riskyPaths'] -ChangedFiles $Proof['changedFiles']
-        if ($null -eq $risky) {
-            $reasons.Add((New-SfGuardReason -Check securityPass -Outcome notKnown -Text 'Security pass: Not known. The guard could not read the risky paths or the changed files.'))
-        }
-        elseif ($risky) {
-            $finding = Get-SfRecordFinding -Record $Proof['securityPass'] -TrustedSources $Proof['trustedSources'] -HeadCommit $head -Check securityPass -Label 'Security pass' -SourceKind security-reviewer -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
-                -NotKnownText 'Security pass: Not known. The guard could not read the security pass.' `
-                -NoneText 'Security pass: the branch changes a risky path, and no security pass is on record.' `
-                -NotPassText 'Security pass: the result is not CLEAN.' `
-                -NotTrustedText 'Security pass: the result is not from a trusted security reviewer.'
+            # ---- 2. the review said SHIP on the head commit ----
+            $finding = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trustedSources -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
+                -NotKnownText 'Review: Not known. The guard could not read the review verdict.' `
+                -NoneText 'Review: no review verdict is on record.' `
+                -NotPassText 'Review: the verdict is not SHIP.' `
+                -NotTrustedText 'Review: the verdict is not from a trusted reviewer.'
             if ($finding) { $reasons.Add($finding) }
-        }
 
-        # ---- 4. the layer-2 scan record, when the job needs one ----
-        $scanNeeded = $Proof['layer2ScanNeeded']
-        if ($scanNeeded -isnot [bool]) {
-            $reasons.Add((New-SfGuardReason -Check layer2Scan -Outcome notKnown -Text 'Layer-2 scan: Not known. The guard could not read if the job needs a layer-2 scan.'))
-        }
-        elseif ($scanNeeded) {
-            $finding = Get-SfRecordFinding -Record $Proof['layer2Scan'] -TrustedSources $Proof['trustedSources'] -HeadCommit $head -Check layer2Scan -Label 'Layer-2 scan' -SourceKind layer2-scan -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
-                -NotKnownText 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.' `
-                -NoneText 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.' `
-                -NotPassText 'Layer-2 scan: the result is not CLEAN.' `
-                -NotTrustedText 'Layer-2 scan: the record is not from a trusted layer-2 scan.'
-            if ($finding) { $reasons.Add($finding) }
+            # Each changed path, and the old path of each renamed file.
+            $paths = Get-SfChangedPath -ChangedFiles $Proof['changedFiles']
+
+            # ---- 3. the security pass, when a changed path is risky ----
+            if ($null -eq $paths) {
+                $reasons.Add((New-SfGuardReason -Check securityPass -Outcome notKnown -Text 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'))
+            }
+            elseif (Test-SfRiskyPath -Settings $settings -Path $paths) {
+                $finding = Get-SfRecordFinding -Record $Proof['securityPass'] -TrustedSources $trustedSources -HeadCommit $head -Check securityPass -Label 'Security pass' -SourceKind securityReviewer -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
+                    -NotKnownText 'Security pass: Not known. The guard could not read the security pass.' `
+                    -NoneText 'Security pass: the branch changes a risky path, and no security pass is on record.' `
+                    -NotPassText 'Security pass: the result is not CLEAN.' `
+                    -NotTrustedText 'Security pass: the result is not from a trusted security reviewer.'
+                if ($finding) { $reasons.Add($finding) }
+            }
+
+            # ---- 4. the layer-2 scan record, when the job needs one ----
+            # The intake answer OR a changed path on a layer-2 scan path makes
+            # it necessary. Either one known to be true is enough; otherwise
+            # each must be known to be false.
+            $intakeNeeds = $Proof['layer2ScanNeeded']
+            $pathNeeds = if ($null -eq $paths) { $null } else { Test-SfRiskyPath -Settings $settings -Path $paths -Layer2Scan }
+            if ($intakeNeeds -eq $true -or $pathNeeds -eq $true) {
+                $finding = Get-SfRecordFinding -Record $Proof['layer2Scan'] -TrustedSources $trustedSources -HeadCommit $head -Check layer2Scan -Label 'Layer-2 scan' -SourceKind layer2ScanRecord -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
+                    -NotKnownText 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.' `
+                    -NoneText 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.' `
+                    -NotPassText 'Layer-2 scan: the result is not CLEAN.' `
+                    -NotTrustedText 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'
+                if ($finding) { $reasons.Add($finding) }
+            }
+            elseif ($intakeNeeds -isnot [bool]) {
+                $reasons.Add((New-SfGuardReason -Check layer2Scan -Outcome notKnown -Text 'Layer-2 scan: Not known. The guard could not read if the job needs a layer-2 scan.'))
+            }
+            elseif ($null -eq $pathNeeds) {
+                $reasons.Add((New-SfGuardReason -Check layer2Scan -Outcome notKnown -Text 'Layer-2 scan: Not known. The guard could not read the changed files, or the list is empty.'))
+            }
         }
 
         # ---- 5. main is merged into the branch ----
@@ -173,39 +210,6 @@ function Get-SfGuardDecision {
     }
 
     New-SfGuardDecisionDocument -HeadCommit $head -PullRequest $prNumber -Reasons $reasons
-}
-
-function Test-SfRiskyChange {
-    <#
-        True when a changed file matches a risky-path pattern, false when none
-        does, and $null when either list is not readable or a pattern is not
-        a valid wildcard. A pattern is a PowerShell wildcard (-like): * also
-        matches a slash, and case is ignored, so a doubt leads to a security
-        pass, not past one.
-    #>
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param(
-        [Parameter()][AllowNull()][object]$RiskyPaths,
-        [Parameter()][AllowNull()][object]$ChangedFiles
-    )
-    if (-not (Test-SfGuardList $RiskyPaths) -or -not (Test-SfGuardList $ChangedFiles)) { return $null }
-    foreach ($item in @($RiskyPaths) + @($ChangedFiles)) {
-        if ($item -isnot [string] -or $item.Length -eq 0) { return $null }
-    }
-    $match = $false
-    try {
-        foreach ($pattern in $RiskyPaths) {
-            # Every pattern is tried, so an invalid one is found even after
-            # an earlier match.
-            $wildcard = [System.Management.Automation.WildcardPattern]::new($pattern, [System.Management.Automation.WildcardOptions]::IgnoreCase)
-            foreach ($file in $ChangedFiles) {
-                if ($wildcard.IsMatch($file)) { $match = $true }
-            }
-        }
-    }
-    catch { return $null }
-    $match
 }
 
 function Get-SfVersionFinding {

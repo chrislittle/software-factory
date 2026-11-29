@@ -245,6 +245,16 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   on that commit, with the security pass where needed and the layer-2 scan record
   where needed; main is merged in; nothing waits for the owner; the factory is
   not paused; main itself is green.
+- The guard reads one document, the merge proof (`schemas/merge-proof.schema.json`),
+  which the coordinator writes fresh from GitHub, and the target's settings
+  file. A proof the coordinator could not read is null in that document, and
+  the guard refuses it as Not known. What is risky comes from the settings
+  file through the factory's one classifier, for each changed path and the old
+  path of each renamed file. A review, security pass or scan record counts
+  only from a trusted source of the settings file (its kind, login and GitHub
+  App).
+- The guard runs again on the pull request's head at the moment of the merge
+  call, whoever makes it. It never reuses an earlier decision.
 - The merge call carries that commit id. If anyone pushed after the checks,
   GitHub refuses the merge.
 - One merge at a time; after each, main's CI must pass before the next.

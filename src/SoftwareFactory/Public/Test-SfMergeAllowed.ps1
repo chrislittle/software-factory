@@ -32,5 +32,14 @@ function Test-SfMergeAllowed {
     }
     catch { $proof = $null }
 
+    # One field name two times in one object: ConvertFrom-Json keeps the last
+    # value with no error, so the guard would read a proof nobody can see
+    # whole. It is refused, and nothing else is checked.
+    if ($null -ne $proof -and (Test-SfJsonDuplicateName -Json $ProofJson)) {
+        $reasons = [System.Collections.Generic.List[object]]::new()
+        $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. One field name is two times in one object of the proof.'))
+        return (ConvertTo-Json -InputObject (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $null -Reasons $reasons) -Depth 10 -Compress)
+    }
+
     ConvertTo-Json -InputObject (Get-SfGuardDecision -Proof $proof) -Depth 10 -Compress
 }

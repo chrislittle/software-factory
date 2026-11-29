@@ -17,7 +17,12 @@
     {
       "check": "securityPass",
       "outcome": "notKnown",
-      "text": "Security pass: Not known. The guard could not read the risky paths or the changed files."
+      "text": "Security pass: Not known. The guard could not read the changed files, or the list is empty."
+    },
+    {
+      "check": "layer2Scan",
+      "outcome": "notKnown",
+      "text": "Layer-2 scan: Not known. The guard could not read the changed files, or the list is empty."
     },
     {
       "check": "mainMergedIn",

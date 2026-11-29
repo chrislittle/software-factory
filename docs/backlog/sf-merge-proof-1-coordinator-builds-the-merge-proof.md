@@ -17,8 +17,18 @@ turns what it read into the document:
   from a pull request);
 - the review verdict of the current round, the security pass and the layer-2
   scan record, each with the commit it is for;
-- every changed file of the pull request, every page, and the risky paths
-  from the settings file (SF-SETTINGS-1);
+- every changed file of the pull request, every page, as `{path,
+  previousPath}`: for a renamed file the old path too, from the rename field
+  of GitHub's list of pull request files. That field is not verified from
+  documentation here: a sandbox pull request that renames a file proves it.
+  An empty list is Not known to the guard, so a failed read cannot look like
+  "no file changed";
+- the target's settings file as its JSON document (`settings`), as the target
+  holds it. The guard reads it with `Read-SfTargetSettings`: the risky paths
+  through `Test-SfRiskyPath`, and the trusted sources. The writer never makes
+  its own list of risky paths or trusted sources;
+- for each record, its source as GitHub gives it: the kind, the comment's
+  login and its `performed_via_github_app` (or null);
 - the merge base of the head and main;
 - the labels of the job ticket;
 - where the pause and the release stop live, and how they are read (neither
@@ -38,3 +48,5 @@ stops after one page is not a complete read.
   guard reads it.
 - In the sandbox: a pull request with two `CI result` runs on its head gives
   both runs in the proof.
+- In the sandbox: a pull request that renames a file out of a risky path gives
+  the old path in `previousPath`, and the guard asks for the security pass.

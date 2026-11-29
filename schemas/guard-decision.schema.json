@@ -16,7 +16,7 @@
       ]
     },
     "pullRequest": {
-      "description": "The pull request number from the proof, or null.",
+      "description": "The pull request number from the proof, or null when the guard could not read it (then the decision is refuse).",
       "type": ["integer", "null"],
       "minimum": 1
     },
@@ -31,6 +31,8 @@
             "description": "Which check refused. A code for the readers, never shown to the owner as it is.",
             "enum": [
               "proof",
+              "pullRequest",
+              "settings",
               "ciResult",
               "review",
               "securityPass",
@@ -62,7 +64,8 @@
       "then": {
         "properties": {
           "reasons": { "maxItems": 0 },
-          "headCommit": { "type": "string" }
+          "headCommit": { "type": "string" },
+          "pullRequest": { "type": "integer" }
         }
       },
       "else": { "properties": { "reasons": { "minItems": 1 } } }

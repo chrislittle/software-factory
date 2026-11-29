@@ -45,13 +45,84 @@ function Test-SfGuardList {
 }
 
 function Test-SfGuardSource {
-    <# True when the value is a source: a hashtable with a kind and an account, both text that is not empty. #>
+    <#
+        True when the value is the source of a record, in the shape of a
+        trusted source of the settings file: a kind and a login (text that is
+        not empty), and a performedViaGitHubApp that is given, as text that is
+        not empty or as null. A source that does not say its GitHub App is not
+        readable: "no GitHub App" and "not said" are two answers.
+    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter()][AllowNull()][object]$Value)
-    ($Value -is [System.Collections.IDictionary]) -and
-    ($Value['kind'] -is [string]) -and ($Value['kind'].Length -gt 0) -and
-    ($Value['account'] -is [string]) -and ($Value['account'].Length -gt 0)
+    if ($Value -isnot [System.Collections.IDictionary]) { return $false }
+    if ($Value['kind'] -isnot [string] -or $Value['kind'].Length -eq 0) { return $false }
+    if ($Value['login'] -isnot [string] -or $Value['login'].Length -eq 0) { return $false }
+    if (-not $Value.Contains('performedViaGitHubApp')) { return $false }
+    $app = $Value['performedViaGitHubApp']
+    ($null -eq $app) -or (($app -is [string]) -and $app.Length -gt 0)
+}
+
+function Get-SfChangedPath {
+    <#
+        Every path the pull request changes: each path, and the old path of
+        each renamed file, so a file moved out of a risky path still counts
+        as a change to that path. Gives $null when the list is not readable or
+        is empty: a pull request with no changed file is more likely a failed
+        read than a real change, so it is Not known (SF-GUARD-1 review).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter()][AllowNull()][object]$ChangedFiles)
+    if (-not (Test-SfGuardList $ChangedFiles) -or $ChangedFiles.Count -eq 0) { return $null }
+    $paths = [System.Collections.Generic.List[string]]::new()
+    foreach ($file in $ChangedFiles) {
+        if ($file -isnot [System.Collections.IDictionary]) { return $null }
+        $path = $file['path']
+        if ($path -isnot [string] -or $path.Length -eq 0) { return $null }
+        $paths.Add($path)
+        if ($file.Contains('previousPath')) {
+            $old = $file['previousPath']
+            if ($old -isnot [string] -or $old.Length -eq 0) { return $null }
+            $paths.Add($old)
+        }
+    }
+    , $paths.ToArray()
+}
+
+function Test-SfJsonDuplicateName {
+    <#
+        True when one object anywhere in the JSON text has one field name two
+        times. ConvertFrom-Json keeps only the last value of a name given two
+        times, with no error (measured, PowerShell 7.6.10, 2026-11-28), so a
+        proof with two head commits would be read as the second one. Names are
+        compared exactly, as JSON compares them. Gives $false for text that is
+        not JSON: the caller refuses that text by itself.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Json)
+    try { $document = [System.Text.Json.JsonDocument]::Parse($Json) }
+    catch { return $false }
+    try {
+        $stack = [System.Collections.Generic.Stack[System.Text.Json.JsonElement]]::new()
+        $stack.Push($document.RootElement)
+        while ($stack.Count) {
+            $element = $stack.Pop()
+            if ($element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+                foreach ($property in $element.EnumerateObject()) {
+                    if (-not $names.Add($property.Name)) { return $true }
+                    $stack.Push($property.Value)
+                }
+            }
+            elseif ($element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+                foreach ($item in $element.EnumerateArray()) { $stack.Push($item) }
+            }
+        }
+        $false
+    }
+    finally { $document.Dispose() }
 }
 
 function Get-SfCiRunFinding {
@@ -110,10 +181,12 @@ function Get-SfRecordFinding {
         one reason. A verdict on an older commit is not proof for the head.
 
         A record counts only when its source is trusted: its kind is the kind
-        this check needs, and its kind AND account match one entry of the
-        trusted sources exactly. Words alone ("Verdict: SHIP") from another
-        account, or from a trusted account acting as another kind, are not
-        proof (security pass on another branch, 2026-11-28).
+        this check needs, and its kind, login AND performedViaGitHubApp match
+        one trusted source of the settings file exactly. Words alone
+        ("Verdict: SHIP") from another login, from the trusted login with no
+        GitHub App (the owner by hand), or from a trusted source of another
+        kind, are not proof. The trusted sources come from Read-SfTargetSettings,
+        which checked their shape; never from the proof writer.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -141,10 +214,12 @@ function Get-SfRecordFinding {
     if ($verdict -isnot [string] -or -not (Test-SfCommitId $commit)) { return $notKnown }
     $source = $Record['source']
     if (-not (Test-SfGuardSource $source)) { return $notKnown }
-    if (-not (Test-SfGuardList $TrustedSources) -or @($TrustedSources | Where-Object { -not (Test-SfGuardSource $_) }).Count) {
-        return New-SfGuardReason -Check $Check -Outcome notKnown -Text "${Label}: Not known. The guard could not read the trusted sources."
-    }
-    $trusted = @($TrustedSources | Where-Object { $_['kind'] -ceq $SourceKind -and $_['account'] -ceq $source['account'] })
+    $trusted = @(@($TrustedSources) | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and
+            $_['kind'] -ceq $SourceKind -and
+            $_['login'] -ceq $source['login'] -and
+            $_['performedViaGitHubApp'] -ceq $source['performedViaGitHubApp']
+        })
     if ($source['kind'] -cne $SourceKind -or $trusted.Count -eq 0) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text $NotTrustedText
     }

@@ -29,14 +29,16 @@ name.
 ## merge-proof v1 new (2026-11-28, SF-GUARD-1)
 
 **Change.** New schema `schemas/merge-proof.schema.json`. The coordinator
-writes it from GitHub and the settings file; the guard reads it. It holds the
-head commit and each proof the guard checks: the CI result runs on the head
-and on main, the review, the risky paths and the changed files, the security
-pass, the layer-2 scan, the merge base, the labels, the pause, the version and
-the release stop. A found record (review, security pass, layer-2 scan) names
-its commit and its source: the kind of writer and the GitHub account.
-`trustedSources` lists the sources the settings file trusts. A null value
-means the writer could not read that proof.
+writes it from GitHub; the guard reads it. It holds the pull request number,
+the head commit and each proof the guard checks: the CI result runs on the
+head and on main, the review, the changed files (each path, and the old path
+of a renamed file), the security pass, the layer-2 scan, the merge base, the
+labels, the pause, the version, the release stop, and the target's settings
+file as its document. A found record (review, security pass, layer-2 scan)
+names its commit and its source: the kind, the login and the GitHub App, in
+the shape of a trusted source of `target-settings`. The risky paths and the
+trusted sources come only from that settings document. A null value means the
+writer could not read that proof.
 
 **Why.** CLAUDE.md hard rule 1: the proof crosses from the coordinator to the
 guard. A null for "could not read" and `found: false` for "read, and none
