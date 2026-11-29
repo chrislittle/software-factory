@@ -45,6 +45,13 @@ BeforeAll {
             # design section 5). 0: every comment is listed at once.
             lagReads = 0
             lag      = @{}
+            # A run that never stops (for example with the step limit
+            # removed by a mutation) must fail the test in seconds, never
+            # hang the suite: after this many calls every call throws, and
+            # the AfterEach below fails the test. The longest life a test
+            # here models stays far below it.
+            callLimit = 1000
+            runaway  = $false
         }
         Add-SfFakeIssue -Gh $gh -Number 1 -Title 'Coordinator lock' -Labels @()
         Add-SfFakeIssue -Gh $gh -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', "worker:$script:pcBuilder")
@@ -83,6 +90,11 @@ BeforeAll {
         <# The model's answer to one call of Invoke-SfGitHubRest. #>
         param($Gh, [string]$Method, [string]$Path, $Query, $Body, [switch]$Paginate)
         $Gh.calls.Add("$Method $Path$(if ($Paginate) { ' (every page)' })")
+        if ($Gh.calls.Count -gt $Gh.callLimit) {
+            $Gh.runaway = $true
+            $Gh.dead = $true
+            throw "The model of GitHub reached its call limit of $($Gh.callLimit): the run does not stop."
+        }
         if ($Gh.dead) { throw "GitHub did not answer $Method ${Path}: the run stopped." }
         if ($Method -ne 'GET') {
             $Gh.writes++
@@ -188,6 +200,20 @@ BeforeAll {
         InModuleScope SoftwareFactory -Parameters @{ b = $body } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status }
     }
     function Get-SfLabelsSorted { param($Gh, [long]$Issue = 7) (@($Gh.issues[[string]$Issue].labels | Sort-Object) -join ',') }
+    function Assert-SfFakeGitHubStopped {
+        <# Throws when a run reached the model's call limit: a loop that did not stop. #>
+        param($Gh)
+        if ($null -ne $Gh -and $Gh.runaway) { throw "A coordinator run reached the call limit of the model of GitHub ($($Gh.callLimit) calls): it does not stop." }
+    }
+    function Complete-SfFakeGitHubTest {
+        <#
+            Each Describe's AfterEach: a run that loops fails its test here,
+            even when the run caught the throw of the model and ended with an
+            answer that looks right. Pester has no AfterEach at the root.
+        #>
+        try { Assert-SfFakeGitHubStopped -Gh $script:gh }
+        finally { $script:gh = $null }
+    }
 }
 
 AfterAll {
@@ -195,6 +221,34 @@ AfterAll {
 }
 
 Describe 'the coordinator limits' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    It 'the model of GitHub ends a run that does not stop: past its call limit every call throws, and the test fails' {
+        # The guard of these tests against a hang (a mutation that removes the
+        # step limit once made this file run for hours).
+        $g = New-SfFakeGitHub
+        $g.callLimit = 5
+        foreach ($i in 1..5) { $null = Invoke-SfFakeRest -Gh $g -Method GET -Path "repos/$script:repo" }
+        $g.runaway | Should -BeFalse
+        { Invoke-SfFakeRest -Gh $g -Method GET -Path "repos/$script:repo" } | Should -Throw '*call limit of 5*'
+        $g.runaway | Should -BeTrue
+        $g.dead = $false
+        { Invoke-SfFakeRest -Gh $g -Method GET -Path "repos/$script:repo" } | Should -Throw '*call limit*' -Because 'the limit holds after a test sets the model alive again'
+        { Assert-SfFakeGitHubStopped -Gh $g } | Should -Throw '*does not stop*'
+        { Assert-SfFakeGitHubStopped -Gh (New-SfFakeGitHub) } | Should -Not -Throw
+        { Assert-SfFakeGitHubStopped -Gh $null } | Should -Not -Throw
+    }
+
+    It 'a run with a step table that never answers wait ends at the step limit in far fewer calls than the model''s call limit' {
+        $g = New-SfFakeGitHub
+        Use-SfFakeGitHub $g
+        Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } {
+            [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('size:S'); remove = @() }); Status = $null }
+        }
+        $null = Invoke-SfRun
+        $g.runaway | Should -BeFalse
+        $g.calls.Count | Should -BeLessThan 100
+    }
 
     It 'a run stops well before the cloud command limit, and a claim is stale only after the longest run' {
         $l = InModuleScope SoftwareFactory { Get-SfCoordinatorLimits }
@@ -207,6 +261,7 @@ Describe 'the coordinator limits' {
 }
 
 Describe 'the job parts the coordinator reads (pure)' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     It 'the item ID comes from the job ticket title' {
         InModuleScope SoftwareFactory {
@@ -351,6 +406,7 @@ Describe 'the job parts the coordinator reads (pure)' {
 }
 
 Describe 'the label writes' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     It 'adds first, then removes; a label that is already gone counts as removed, any other failure throws' {
         InModuleScope SoftwareFactory {
@@ -369,6 +425,7 @@ Describe 'the label writes' {
 }
 
 Describe 'the label repair after a run stopped inside a label change' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     It 'repairs <What>' -ForEach @(
         @{ What = 'Ready to Building with no status comment yet'; Labels = @('factory:ready', 'factory:building', 'round:1'); Status = $null; Want = @('factory:ready') }
@@ -422,6 +479,7 @@ Describe 'the label repair after a run stopped inside a label change' {
 }
 
 Describe 'Invoke-SfCoordinatorRun: one event for one job' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     It 'takes the lock, moves the job from Ready to Building, and releases the lock' {
         $gh = New-SfFakeGitHub
@@ -613,6 +671,7 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
 }
 
 Describe 'Invoke-SfCoordinatorRun: settings, registry and which jobs' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     It 'with no settings file the run takes no lock and writes nothing' {
         $gh = New-SfFakeGitHub
@@ -721,6 +780,7 @@ Describe 'Invoke-SfCoordinatorRun: settings, registry and which jobs' {
 }
 
 Describe 'Invoke-SfCoordinatorRun: two runs at once, a slow winner, a stale claim' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     It 'two events at once: the run with the lower claim acts, the other writes only its claim' {
         $gh = New-SfFakeGitHub
@@ -792,6 +852,7 @@ Describe 'Invoke-SfCoordinatorRun: two runs at once, a slow winner, a stale clai
 }
 
 Describe 'Invoke-SfCoordinatorRun: a failed step, the step limit, the time limit' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     It 'a failed step stops the run, the job waits for the owner with the reason, and the lock is released' {
         $gh = New-SfFakeGitHub
@@ -861,6 +922,7 @@ Describe 'Invoke-SfCoordinatorRun: a failed step, the step limit, the time limit
 }
 
 Describe 'Invoke-SfCoordinatorRun: review round 1 findings' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     It 'a comment list that shows new comments late starts the worker once and writes one status comment (finding 1)' {
         $gh = New-SfFakeGitHub
@@ -941,6 +1003,7 @@ Describe 'Invoke-SfCoordinatorRun: review round 1 findings' {
     }
 }
 Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge call' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     BeforeAll {
         function New-SfCiJob {
@@ -1003,6 +1066,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
 }
 
 Describe 'Invoke-SfCoordinatorRun: kill and resume (hard rule 3)' {
+    AfterEach { Complete-SfFakeGitHubTest }
 
     BeforeAll {
         function Invoke-SfLife {
@@ -1024,7 +1088,7 @@ Describe 'Invoke-SfCoordinatorRun: kill and resume (hard rule 3)' {
                 $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
                 $null = Invoke-SfRun
                 $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
-                if ($before -eq $after) { return $g }
+                if ($before -eq $after) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
             }
             throw "the job did not settle after the stop at write $KillAt"
         }
