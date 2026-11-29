@@ -184,10 +184,39 @@ function ConvertTo-SfMergeProofChangedFile {
 
 function Get-SfMergeProofRecord {
     <#
+        One record of the merge proof (review, securityPass or layer2Scan),
+        in the schema's shape: found, verdict, commit and source. The record
+        comes from Get-SfJobRecord, the one reader of record comments, which
+        the coordinator's job reader also uses (SF-STEP-INPUT-1). $null when
+        that reader gives $null.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object]$Comments,
+        [Parameter()][AllowNull()][object]$TrustedSources,
+        [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer', 'layer2ScanRecord')][string]$Kind,
+        [Parameter(Mandatory)][string]$HeadCommit
+    )
+    $chosen = Get-SfJobRecord -Comments $Comments -TrustedSources $TrustedSources -Kind $Kind -HeadCommit $HeadCommit
+    if ($null -eq $chosen) { return $null }
+    if (-not $chosen['found']) { return [ordered]@{ found = $false } }
+    [ordered]@{
+        found   = $true
+        verdict = $chosen['verdict']
+        commit  = $chosen['commit']
+        source  = [ordered]@{ kind = $Kind; login = $chosen['login']; performedViaGitHubApp = $(if ($chosen['app']) { $chosen['app'] } else { $null }) }
+    }
+}
+
+function Get-SfJobRecord {
+    <#
         One record (a review, a security pass or a layer-2 scan record) from
         the job ticket's comments, in the form design section 5 gives: the
         first line is "Verdict: <verdict>", and one line is
         <!-- software-factory:record kind=<kind> commit=<commit id> -->.
+        The one reader of record comments: the merge proof
+        (Get-SfMergeProofRecord) and the coordinator's job reader
+        (Get-SfJobVerdicts, SF-STEP-INPUT-1) both read through it.
 
         Only comments whose login and GitHub App match a trusted source of
         this kind in main's settings are read (Test-SfTrustedCommentAuthor).
@@ -201,6 +230,8 @@ function Get-SfMergeProofRecord {
           commit: the guard refuses it for that commit;
         - with none at all, found false.
         $null when the comments or the settings are not readable.
+        A found record gives found, verdict, commit, login, app (the GitHub
+        App or $null), id and link (the comment's html_url, or $null).
     #>
     [CmdletBinding()]
     param(
@@ -241,6 +272,7 @@ function Get-SfMergeProofRecord {
                 Id = [long]$id; Verdict = $verdict; Commit = $commit
                 Login = $comment['user']['login']
                 App = $(if ($comment['performed_via_github_app'] -is [System.Collections.IDictionary]) { $comment['performed_via_github_app']['slug'] } else { $null })
+                Link = $(if ($comment['html_url'] -is [string] -and $comment['html_url']) { $comment['html_url'] } else { $null })
             })
     }
     if ($records.Count -eq 0) { return [ordered]@{ found = $false } }
@@ -256,7 +288,10 @@ function Get-SfMergeProofRecord {
         found   = $true
         verdict = $chosen.Verdict
         commit  = $chosen.Commit
-        source  = [ordered]@{ kind = $Kind; login = $chosen.Login; performedViaGitHubApp = $(if ($chosen.App) { $chosen.App } else { $null }) }
+        login   = $chosen.Login
+        app     = $(if ($chosen.App) { $chosen.App } else { $null })
+        id      = $chosen.Id
+        link    = $chosen.Link
     }
 }
 

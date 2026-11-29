@@ -59,6 +59,17 @@ BeforeAll {
             # comment has the owner's login and the GitHub App claude; a
             # workflow's has github-actions[bot] (SF-ACTIONS-HOST-1).
             poster   = @{ login = 'contoso-owner'; app = 'claude' }
+            # SF-STEP-INPUT-1: the pull requests of the target (items of
+            # GET pulls, in GitHub's shape), the check runs of each commit
+            # (GET commits/{sha}/check-runs), main's head, and whether a
+            # head commit holds main (the compare's merge base).
+            pulls    = [System.Collections.Generic.List[object]]::new()
+            checkRuns = @{}
+            mainSha  = 'c' * 40
+            mainMerged = $true
+            # A check-runs page whose total_count is more than its items:
+            # a read cut short (Get-SfMergeProofList throws).
+            checkRunsShort = $false
         }
         Add-SfFakeIssue -Gh $gh -Number 1 -Title 'Coordinator lock' -Labels @()
         Add-SfFakeIssue -Gh $gh -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', "worker:$script:pcBuilder")
@@ -102,10 +113,34 @@ BeforeAll {
             user                     = [ordered]@{ login = $Login }
             performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
             created_at               = $Gh.clock.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
+            # GitHub gives updated_at as created_at until an edit (the
+            # merge proof's record rule reads both; SF-MERGE-PROOF-1).
+            updated_at               = $Gh.clock.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
             html_url                 = "https://github.com/contoso/target/issues/$Issue#issuecomment-$($Gh.nextId)"
         }
         $Gh.issues[[string]$Issue].comments.Add($c)
         $c
+    }
+    function Add-SfFakePull {
+        <# One pull request of the model, in the shape of an item of GET repos/{owner}/{repo}/pulls. #>
+        param($Gh, [long]$Number = 11, [string]$Head = ('b' * 40), [string]$State = 'open', [AllowNull()][string]$MergedAt = $null, [string]$Branch = 'factory/job-7')
+        $pr = [ordered]@{
+            number    = $Number
+            state     = $State
+            merged_at = $MergedAt
+            html_url  = "https://github.com/contoso/target/pull/$Number"
+            head      = [ordered]@{ ref = $Branch; sha = $Head; repo = [ordered]@{ full_name = $script:repo } }
+            base      = [ordered]@{ ref = 'main'; repo = [ordered]@{ full_name = $script:repo; default_branch = 'main' } }
+        }
+        $Gh.pulls.Add($pr)
+        $pr
+    }
+    function Add-SfFakeCheckRun {
+        <# One check run named CI result on a commit, made by GitHub Actions unless another app is given. #>
+        param($Gh, [string]$Commit = ('b' * 40), [string]$Status = 'completed', [AllowNull()][string]$Conclusion = 'success', [string]$App = 'github-actions')
+        if (-not $Gh.checkRuns.ContainsKey($Commit)) { $Gh.checkRuns[$Commit] = [System.Collections.Generic.List[object]]::new() }
+        $Gh.nextId++
+        $Gh.checkRuns[$Commit].Add([ordered]@{ id = $Gh.nextId; name = 'CI result'; head_sha = $Commit; status = $Status; conclusion = $Conclusion; html_url = "https://github.com/contoso/target/actions/runs/$($Gh.nextId)/job/$($Gh.nextId)"; app = [ordered]@{ slug = $App } })
     }
     function ConvertTo-SfFakeIssue {
         param($Issue)
@@ -173,7 +208,28 @@ BeforeAll {
                 $c = @(foreach ($i in $Gh.issues.Values) { $i.comments | Where-Object { $_.id -eq $id } })[0]
                 if (-not $c) { throw "GitHub answered HTTP 404 for PATCH $Path." }
                 $c.body = [string]$Body.body
+                $c.updated_at = $Gh.clock.AddSeconds(1).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
                 $result = $c
+                break
+            }
+            "^$base/pulls$" {
+                # head=<owner>:<branch>, every state (SF-STEP-INPUT-1).
+                $want = [string]$Query.head
+                $result = @($Gh.pulls | Where-Object { "contoso:$($_.head.ref)" -ceq $want -and ($Query.state -eq 'all' -or $_.state -eq $Query.state) })
+                break
+            }
+            "^$base/commits/([0-9a-f]{40})/check-runs$" {
+                $mine = @(if ($Gh.checkRuns.ContainsKey($Matches[1])) { $Gh.checkRuns[$Matches[1]] | Where-Object { $_.name -ceq [string]$Query.check_name } })
+                $total = $mine.Count + $(if ($Gh.checkRunsShort) { 1 } else { 0 })
+                $result = @(, [ordered]@{ total_count = $total; check_runs = $mine })
+                break
+            }
+            "^$base/branches/(.+)$" {
+                $result = [ordered]@{ name = [uri]::UnescapeDataString($Matches[1]); commit = [ordered]@{ sha = $Gh.mainSha } }
+                break
+            }
+            "^$base/compare/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$" {
+                $result = [ordered]@{ merge_base_commit = [ordered]@{ sha = $(if ($Gh.mainMerged) { $Matches[1] } else { 'f' * 40 }) } }
                 break
             }
             "^$base/issues/(\d+)/events$" {
@@ -554,20 +610,25 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         $starts[0].body | Should -Match ([regex]::Escape(".factory/work-types/$script:pcBuilder/start.ps1"))
     }
 
-    It 'a run ends the job''s steps after a worker start; the next run makes the job wait for the owner, because the state of a worker is not read yet (SF-STEP-INPUT-1)' {
+    It 'a run ends the job''s steps after a worker start; the next run reads the builder as running and waits, with no owner flag (SF-STEP-INPUT-1)' {
+        # Changed on purpose by SF-STEP-INPUT-1: before it, the coordinator
+        # could not read the state of a worker, and the next run made the job
+        # wait for the owner. Now a start record with no end record is a
+        # builder that runs.
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner' -Because 'the run stops after the worker start'
         (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator started the builder for round 1 of 3.'
         $null = Invoke-SfRun
-        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
         $doc = Get-SfStatusDoc $gh
         $doc.state | Should -BeExactly 'building'
-        $doc.needsOwner | Should -BeTrue
-        $doc.reason | Should -BeExactly 'Not known: the coordinator could not read the state of the workers.'
+        $doc.needsOwner | Should -BeFalse
+        $doc.reason | Should -BeExactly 'The builder runs for round 1 of 3.'
         $doc.item | Should -BeExactly 'SF-DEMO-1'
         $doc.workType | Should -BeExactly $script:pcBuilder
+        @(Get-SfStarts $gh).Count | Should -Be 1
     }
 
     It 'claims, waits 10 seconds, then reads every page of the lock issue''s comments' {
@@ -597,6 +658,9 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
+        # Changed on purpose by SF-STEP-INPUT-1: a running builder no longer
+        # makes the job wait for the owner. A builder that ends failed does.
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body 'end worker builder round 1 commit none result failed' -Login 'contoso-owner' -App $null
         $null = Invoke-SfRun
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         $before = Get-SfLabelsSorted $gh
@@ -678,14 +742,20 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         (Get-SfStatusDoc $gh).state | Should -BeExactly 'building'
     }
 
-    It 'a job whose branch has a commit waits for the owner: the verdicts and CI result are not read yet' {
+    It 'a job at Ready whose branch has a commit starts the builder from that commit, after a read of its CI result (SF-STEP-INPUT-1)' {
+        # Changed on purpose by SF-STEP-INPUT-1: before it, the verdicts and
+        # the CI result were not read, and the job waited for the owner.
         $gh = New-SfFakeGitHub
         $gh.refs['refs/heads/factory/job-7'] = 'b' * 40
         $gh.refs['refs/heads/factory/job-70'] = 'c' * 40
+        Add-SfFakeCheckRun -Gh $gh -Commit ('b' * 40) -Conclusion 'failure'
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
-        @(Get-SfStarts $gh).Count | Should -Be 0
-        (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the review verdicts*'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $start = @(Get-SfStarts $gh)[0].body
+        $start.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit $('b' * 40) type $script:pcBuilder"
+        $start | Should -Match ([regex]::Escape(@($gh.checkRuns['b' * 40])[0].html_url)) -Because 'the builder starts with the failed CI result of the head'
+        @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/commits/$('b' * 40)/check-runs (every page)" }).Count | Should -BeGreaterThan 0
     }
 
     It 'a branch whose name only starts the same (factory/job-70 for job 7) is not the job''s branch' {
@@ -697,14 +767,17 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -Match ' commit none '
     }
 
-    It 'a job at Review waits for the owner: the pull request is not read yet' {
+    It 'a job at Review with no branch commit and no pull request waits for the owner: the branch has no commit (SF-STEP-INPUT-1)' {
+        # Changed on purpose by SF-STEP-INPUT-1: the pull request is read now,
+        # so the reason is the branch, not a read the coordinator lacks.
         $gh = New-SfFakeGitHub
         $gh.issues['7'].labels.Clear()
         foreach ($l in 'factory:review', 'round:1', "worker:$script:pcBuilder") { $gh.issues['7'].labels.Add($l) }
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the pull request.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the branch has no commit.'
         @(Get-SfStarts $gh).Count | Should -Be 0
+        @($gh.calls | Where-Object { $_ -eq 'GET repos/contoso/target/pulls (every page)' }).Count | Should -BeGreaterThan 0
     }
 
     It 'a branch read that fails is Not known, never "not pushed"' {
@@ -898,7 +971,11 @@ Describe 'Invoke-SfCoordinatorRun: two runs at once, a slow winner, a stale clai
         $null = Invoke-SfRun
         $script:third.Summary | Should -Match 'another coordinator run holds the lock'
         @(Get-SfStarts $gh).Count | Should -Be 1
-        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        # Changed on purpose by SF-STEP-INPUT-1: the winner's second round
+        # reads the builder as running and waits; before, it made the job
+        # wait for the owner.
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The builder runs for round 1 of 3.'
         # The third run's claim is before the winner's release, so it does not block the next run.
         $gh.calls.Clear()
         $next = Invoke-SfRun
@@ -1416,15 +1493,17 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         $r.Summary | Should -Match 'Job 7'
     }
 
-    It 'reads its own status comment back as the coordinator''s: the next run makes the job wait for the owner, as on the routine' {
+    It 'reads its own status comment and start record back as the coordinator''s: the next run reads the builder as running, as on the routine' {
+        # Changed on purpose by SF-STEP-INPUT-1: the state of a worker is
+        # read now, so the next run waits for the builder, not for the owner.
         $gh = New-SfFakeGitHub
         Set-SfFakeActionsHost $gh
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRunNoLock
         $null = Invoke-SfRunNoLock
-        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
         Get-SfStatusBody $gh | Should -Not -BeNullOrEmpty -Because 'there is exactly one status comment: the second run edited the first'
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the state of the workers.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The builder runs for round 1 of 3.'
         @(Get-SfStarts $gh).Count | Should -Be 1
     }
 
@@ -2169,6 +2248,9 @@ Describe 'Invoke-SfCoordinatorRun: an event steps only its own job, the claim co
             $gh = New-SfFakeGitHub
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
+            # SF-STEP-INPUT-1: a builder that ends failed makes the job wait
+            # for the owner (a running builder no longer does).
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body 'end worker builder round 1 commit none result failed' -Login 'contoso-owner' -App $null
             $null = Invoke-SfRun
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
             $lockBefore = $gh.issues['1'].comments.Count
@@ -2386,17 +2468,19 @@ Describe 'Invoke-SfCoordinatorRun: an event steps only its own job, the claim co
             }
         }
 
-        It 'the clean life has six writes, all for job 7, and ends with a run that writes nothing' {
+        It 'the clean life has nine writes, all for job 7, and ends with a run that writes nothing' {
             $g = Invoke-SfPullLife
             @(Get-SfStarts $g).Count | Should -Be 1
-            $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            # Changed on purpose by SF-STEP-INPUT-1: run 2 reads the builder
+            # as running, so the job waits for the builder, not the owner.
+            $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
             Get-SfLabelsSorted $g -Issue 8 | Should -BeExactly "factory:ready,worker:$script:pcBuilder"
             # Run 1: claim, label add, label remove, start, status, release.
-            # Run 2: claim, needs-owner label, status, release. Run 3: nothing.
-            $g.writes | Should -Be 10
+            # Run 2: claim, status ("The builder runs"), release. Run 3: nothing.
+            $g.writes | Should -Be 9
         }
 
-        It 'a pull request event stopped before write <K> ends in the clean state: one worker start, job 8 untouched, the lock released' -ForEach @(1..10 | ForEach-Object { @{ K = $_ } }) {
+        It 'a pull request event stopped before write <K> ends in the clean state: one worker start, job 8 untouched, the lock released' -ForEach @(1..9 | ForEach-Object { @{ K = $_ } }) {
             $clean = Invoke-SfPullLife
             $w = Invoke-SfPullLife -KillAt $K
             Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $clean)
@@ -2407,6 +2491,463 @@ Describe 'Invoke-SfCoordinatorRun: an event steps only its own job, the claim co
             Get-SfLabelsSorted $w -Issue 8 | Should -BeExactly "factory:ready,worker:$script:pcBuilder"
             @(Get-SfLockLines $w -Job 8).Count | Should -Be 0
             (Get-SfLockLines $w)[-1] | Should -BeExactly 'release job 7'
+        }
+    }
+}
+Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review -> CI (SF-STEP-INPUT-1)' {
+    # Design section 5, How the coordinator reads a job. The builder ends with
+    # an end record; the reviewer's verdict is the merge proof's record; the
+    # pull request, the CI result and main merged in come from GitHub.
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:head1 = 'b' * 40
+        $script:reviewerEnd = 'end worker reviewer round 1 commit {0} result finished'
+        function Set-SfJobState {
+            <# Puts job 7 at a state, with round 1 and its work type. #>
+            param($Gh, [string]$State, [string[]]$More = @())
+            $Gh.issues['7'].labels.Clear()
+            foreach ($l in @("factory:$State", 'round:1', "worker:$script:pcBuilder") + $More) { $Gh.issues['7'].labels.Add($l) }
+        }
+        function Add-SfBuilderDone {
+            <# The coordinator's start record of round 1 from no commit, the builder's push, and its end record (by an owner, with gh: no GitHub App). #>
+            param($Gh, [string]$Result = 'finished', [string]$Login = 'contoso-owner', [switch]$NoPush)
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "start worker builder round 1 commit none type $script:pcBuilder"
+            if (-not $NoPush) { $Gh.refs['refs/heads/factory/job-7'] = $script:head1 }
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "end worker builder round 1 commit none result $Result`n`nThe builder pushed the branch." -Login $Login -App $null
+        }
+        function Add-SfVerdict {
+            <# A reviewer's record on the job ticket, by the sample's trusted reviewer source. #>
+            param($Gh, [string]$Verdict = 'SHIP', [string]$Commit = ('b' * 40), [string]$Kind = 'reviewer', [string]$Login = 'contoso-owner', [AllowNull()][object]$App = 'claude')
+            Add-SfFakeComment -Gh $Gh -Issue 7 -Body "Verdict: $Verdict`n`nFindings: none.`n<!-- software-factory:record kind=$Kind commit=$Commit -->" -Login $Login -App $App
+        }
+    }
+
+    It 'Building: the builder''s end record and a pushed branch start the reviewer on the head commit, and the job goes to Review' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building'
+        Add-SfBuilderDone $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:review,round:1,worker:$script:pcBuilder"
+        $starts = @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker reviewer ') })
+        $starts.Count | Should -Be 1
+        $starts[0].body.Split("`n")[0] | Should -BeExactly "start worker reviewer round 1 commit $script:head1 type claude-reviewer"
+        $starts[0].body | Should -Match ([regex]::Escape(($script:reviewerEnd -f $script:head1)))
+        $doc = Get-SfStatusDoc $gh
+        $doc.state | Should -BeExactly 'review'
+        $doc.reason | Should -BeExactly 'The coordinator started the reviewer.'
+        $doc.needsOwner | Should -BeFalse
+    }
+
+    It 'Building on a risky path: the reviewer and the security reviewer start' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building' -More @('risk:github')
+        Add-SfBuilderDone $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | ForEach-Object { $_.body.Split("`n")[0].Split(' ')[2] }) | Should -Be @('builder', 'reviewer', 'security-reviewer')
+    }
+
+    It 'Building: an end record by an account that is not an owner counts for nothing, and the builder still runs' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building'
+        Add-SfBuilderDone $gh -Login 'contoso-visitor'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,round:1,worker:$script:pcBuilder"
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The builder runs for round 1 of 3.'
+    }
+
+    It 'Building: a builder that ends failed makes the job wait for the owner, and nothing starts' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building'
+        Add-SfBuilderDone $gh -Result 'failed' -NoPush
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The builder stopped with an error.'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'Building: an end record that was edited is Not known, and the job waits for the owner' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building'
+        Add-SfBuilderDone $gh
+        $gh.issues['7'].comments[-1].updated_at = $gh.clock.AddMinutes(3).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the state of the workers.'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'Review: a trusted SHIP on the head with an open pull request moves the job to CI, and the status shows the verdict' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'review'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body "start worker reviewer round 1 commit $script:head1 type claude-reviewer"
+        $v = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+        $doc = Get-SfStatusDoc $gh
+        $doc.reason | Should -BeExactly 'CI result: no result yet on the head commit.' -Because 'the run steps on to CI and waits there for the CI result'
+        $doc.review.verdict | Should -BeExactly 'ship'
+        $doc.review.commit | Should -BeExactly $script:head1
+        $doc.review.link | Should -BeExactly $v.html_url
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'Review: a SHIP that the reviewer source did not write counts for nothing: the reviewer still runs' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'review'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body "start worker reviewer round 1 commit $script:head1 type claude-reviewer"
+        $null = Add-SfVerdict $gh -Login 'contoso-visitor' -App $null
+        $null = Add-SfFakePull -Gh $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:review,round:1,worker:$script:pcBuilder"
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The reviewer runs on the head commit.'
+    }
+
+    It 'Review: a SHIP on an older commit does not count on the head' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'review'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body "start worker reviewer round 1 commit $script:head1 type claude-reviewer"
+        $null = Add-SfVerdict $gh -Commit ('e' * 40)
+        $null = Add-SfFakePull -Gh $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:review,round:1,worker:$script:pcBuilder"
+    }
+
+    It 'Review: FIX FIRST sends the job back to the builder for round 2, with the verdict''s link' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'review'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body "start worker reviewer round 1 commit $script:head1 type claude-reviewer"
+        $v = Add-SfVerdict $gh -Verdict 'FIX FIRST'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,round:2,worker:$script:pcBuilder"
+        $b = @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker builder ') })[-1].body
+        $b.Split("`n")[0] | Should -BeExactly "start worker builder round 2 commit $script:head1 type $script:pcBuilder"
+        $b | Should -Match ([regex]::Escape($v.html_url))
+    }
+
+    It 'Review: a SHIP with no pull request stops at the pull request, which this coordinator does not open yet (SF-COORDINATOR-2)' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'review'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfVerdict $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        @($gh.calls | Where-Object { $_ -like 'POST */pulls*' }).Count | Should -Be 0
+    }
+
+    It 'the pull request read asks for every pull request from the job branch, every page' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'review'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubRest -ParameterFilter { $Method -eq 'GET' -and $Path -eq 'repos/contoso/target/pulls' -and $Paginate -and $Query.head -ceq 'contoso:factory/job-7' -and $Query.state -ceq 'all' }
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubRest -ParameterFilter { $Path -eq 'repos/contoso/target/pulls' -and -not $Paginate } -Times 0 -Exactly
+    }
+
+    It 'Review: two open pull requests of the branch are Not known, and the job waits for the owner' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'review'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh -Number 11
+        $null = Add-SfFakePull -Gh $gh -Number 12
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the pull request.'
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:needs-owner,factory:review,round:1,worker:$script:pcBuilder"
+    }
+
+    It 'CI: a passed CI result with main merged in sends the coordinator to the guard (with no merge proof yet, the guard refuses as Not known)' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'ci'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh
+        Add-SfFakeCheckRun -Gh $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubRest -ParameterFilter { $Path -eq "repos/contoso/target/compare/$('c' * 40)...$script:head1" }
+        $doc = Get-SfStatusDoc $gh
+        $doc.reason | Should -BeLike 'The guard refused the merge.*'
+        $doc.ciResult.result | Should -BeExactly 'passed'
+        $doc.ciResult.link | Should -BeExactly @($gh.checkRuns[$script:head1])[0].html_url
+        $doc.review.verdict | Should -BeExactly 'ship'
+    }
+
+    It 'CI: main not merged into the branch makes the job wait for the owner, also with no CI result' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'ci'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh
+        $gh.mainMerged = $false
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Main is not merged into the branch.'
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+    }
+
+    It 'CI: a failed CI result sends the job back to the builder with the failing run''s link, in the same round' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'ci'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh
+        Add-SfFakeCheckRun -Gh $gh -Conclusion 'failure'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,round:1,worker:$script:pcBuilder"
+        $b = @(Get-SfStarts $gh)[-1].body
+        $b.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit $script:head1 type $script:pcBuilder"
+        $b | Should -Match ([regex]::Escape(@($gh.checkRuns[$script:head1])[0].html_url))
+    }
+
+    It 'CI: a failed CI result from another GitHub App does not count: the job waits for the CI result' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'ci'
+        $gh.refs['refs/heads/factory/job-7'] = $script:head1
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh
+        Add-SfFakeCheckRun -Gh $gh -Conclusion 'failure' -App 'contoso-checks'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'CI result: no result yet on the head commit.'
+    }
+
+    It 'a merged job whose branch was deleted takes the head from the pull request, and the merge is recorded' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'ci'
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh -State 'closed' -MergedAt '2026-11-29T11:00:00Z'
+        Add-SfFakeCheckRun -Gh $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:merged,round:1,worker:$script:pcBuilder"
+        $doc = Get-SfStatusDoc $gh
+        $doc.state | Should -BeExactly 'merged'
+        $doc.merge.commit | Should -BeExactly $script:head1
+    }
+
+    It 'a failed read of <What> is a failed read: no label moves, no worker starts, and the count is 1' -ForEach @(
+        @{ What = 'the pull requests'; State = 'review'; Fail = '*/pulls'; Want = 'the pull request' }
+        @{ What = 'the CI result runs'; State = 'building'; Fail = '*/check-runs'; Want = 'the CI result' }
+        @{ What = 'main''s head'; State = 'ci'; Fail = '*/branches/*'; Want = 'whether main is merged into the branch' }
+        @{ What = 'the compare'; State = 'ci'; Fail = '*/compare/*'; Want = 'whether main is merged into the branch' }
+    ) {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh $State
+        Add-SfBuilderDone $gh
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh
+        $script:failGlob = $Fail
+        $gh.failOn = { param($m, $pa) $m -eq 'GET' -and $pa -like $script:failGlob }
+        $before = Get-SfLabelsSorted $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly $before
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $doc = Get-SfStatusDoc $gh
+        $doc.failedReadRuns | Should -Be 1
+        $doc.reason | Should -BeExactly "Not known: the coordinator could not read $Want. This is run 1 of 3 in a row with a failed read. The job waits for the next run."
+    }
+
+    It 'a CI result list that GitHub gives cut short (fewer runs than its total) is a failed read, never a complete list' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building'
+        Add-SfBuilderDone $gh
+        $gh.checkRunsShort = $true
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,round:1,worker:$script:pcBuilder"
+        (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the CI result. This is run 1 of 3*'
+    }
+
+    It 'a worker the run started is in the next read of the same run: the run starts it once and then stops for that job' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building'
+        Add-SfBuilderDone $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker reviewer ') }).Count | Should -Be 1
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker reviewer ') }).Count | Should -Be 1 -Because 'the next run reads the reviewer as running'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The reviewer runs on the head commit.'
+    }
+
+    Context 'kill and resume from Building to CI (hard rule 3)' {
+        BeforeAll {
+            function Invoke-SfFlowLife {
+                <#
+                    Job 7 from Ready. The workers act between runs, as they
+                    would: once the builder's start record is on the job
+                    ticket, the builder pushes the branch, the owner opens
+                    the pull request (SF-COORDINATOR-2 is not built), CI
+                    passes on the head, and the builder posts its end record;
+                    once the reviewer's start record is there, the reviewer
+                    writes SHIP on the head. Runs are 31 minutes apart (past
+                    the stale limit). The write numbered KillAt (0: none)
+                    fails and every later call of that run fails, as a crash
+                    would stop it. Ends when a run and the workers change
+                    nothing; at most 12 runs, then it throws.
+                #>
+                param([int]$KillAt = 0, [switch]$NoLock)
+                $g = New-SfFakeGitHub
+                if ($NoLock) { Set-SfFakeActionsHostFlow $g }
+                Use-SfFakeGitHub $g
+                $g.killAt = $KillAt
+                for ($i = 0; $i -lt 12; $i++) {
+                    $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.issues['7'].comments.Count
+                    if ($NoLock) { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none } else { $null = Invoke-SfRun }
+                    # The stopped run never counts as the run that settles.
+                    $wasStopped = $g.dead
+                    $g.dead = $false
+                    $g.clock = $g.clock.AddMinutes(31)
+                    $bodies = @($g.issues['7'].comments | ForEach-Object { [string]$_.body })
+                    if (@($bodies | Where-Object { $_.StartsWith("start worker builder round 1 commit none ") }).Count -and -not @($bodies | Where-Object { $_.StartsWith('end worker builder ') }).Count) {
+                        $g.refs['refs/heads/factory/job-7'] = $script:head1
+                        $null = Add-SfFakePull -Gh $g
+                        Add-SfFakeCheckRun -Gh $g
+                        $null = Add-SfFakeComment -Gh $g -Issue 7 -Body 'end worker builder round 1 commit none result finished' -Login 'contoso-owner' -App $null
+                    }
+                    if (@($bodies | Where-Object { $_.StartsWith("start worker reviewer round 1 commit $script:head1 ") }).Count -and -not @($bodies | Where-Object { $_.StartsWith('Verdict: ') }).Count) {
+                        $null = Add-SfVerdict $g
+                    }
+                    $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.issues['7'].comments.Count
+                    if ($before -eq $after -and -not $wasStopped) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
+                }
+                throw "the job did not settle after the stop at write $KillAt"
+            }
+            function Set-SfFakeActionsHostFlow {
+                <# The GitHub Actions host (no lock): the settings trust github-actions[bot] as the coordinator, the registry has that host on. #>
+                param($Gh)
+                $catalog = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json'))
+                $Gh.poster = @{ login = 'github-actions[bot]'; app = 'github-actions' }
+                $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
+                $settings.trustedSources = @(@($settings.trustedSources | Where-Object { $_.kind -ne 'coordinator' }) + @(@{ kind = 'coordinator'; login = 'github-actions[bot]'; performedViaGitHubApp = 'github-actions' }))
+                $settings.Remove('coordinator')
+                $Gh.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+                $reg = $script:registryText | ConvertFrom-Json -AsHashtable
+                $entry = @(($catalog | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -eq 'github-actions-coordinator' })[0]
+                $entry.on = $true
+                $entry.ownerAcceptsUnproven = $true
+                foreach ($e in $reg.workTypes) { if ($e.key -eq 'routines-coordinator') { $e.on = $false } }
+                $reg.workTypes = @(@($reg.workTypes | Where-Object { $_.key -ne 'github-actions-coordinator' }) + @($entry))
+                $Gh.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 10
+            }
+            function Get-SfFlowEnd {
+                <#
+                    The end state a life is compared on: labels, the status
+                    document, the starts by kind, the lock's last line. A
+                    comment id in a link depends on when a worker acted, so
+                    each link compares with its id left out.
+                #>
+                param($Gh)
+                $status = InModuleScope SoftwareFactory -Parameters @{ b = (Get-SfStatusBody $Gh) } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status | ConvertTo-Json -Depth 5 -Compress }
+                $status = $status -replace 'issuecomment-[0-9]+', 'issuecomment-N' -replace 'runs/[0-9]+/job/[0-9]+', 'runs/N/job/N'
+                [pscustomobject]@{
+                    Labels = Get-SfLabelsSorted $Gh
+                    Status = $status
+                    Starts = (@(Get-SfStarts $Gh | ForEach-Object { $_.body.Split("`n")[0] }) -join ';')
+                    Lock   = @(Get-SfLockLines $Gh)[-1]
+                }
+            }
+            $script:flowClean = Invoke-SfFlowLife
+            $script:flowCleanWrites = $script:flowClean.writes
+            $script:flowCleanNoLock = Invoke-SfFlowLife -NoLock
+            $script:flowCleanNoLockWrites = $script:flowCleanNoLock.writes
+        }
+
+        It 'the clean life goes Ready -> Building -> Review -> CI and ends at the guard, with one start of each worker' {
+            $end = Get-SfFlowEnd $script:flowClean
+            $end.Labels | Should -BeExactly "factory:ci,factory:needs-owner,round:1,worker:$script:pcBuilder"
+            $end.Starts | Should -BeExactly ("start worker builder round 1 commit none type $script:pcBuilder;start worker reviewer round 1 commit $script:head1 type claude-reviewer")
+            $doc = Get-SfStatusDoc $script:flowClean
+            $doc.state | Should -BeExactly 'ci'
+            $doc.review.verdict | Should -BeExactly 'ship'
+            $doc.ciResult.result | Should -BeExactly 'passed'
+            $doc.reason | Should -BeLike 'The guard refused the merge.*' -Because 'the guard has no merge proof until SF-COORDINATOR-GUARD-1'
+            $end.Lock | Should -BeExactly 'release job 7'
+        }
+
+        It 'the clean life has the writes the tests below stop before, in this order' {
+            # Each write is a stop point. Run 1: Ready -> Building. Run 2:
+            # Building -> Review. Run 3: Review -> CI, then the guard's
+            # refusal makes the job wait for the owner. Run 4 writes nothing.
+            $writes = @($script:flowClean.calls | Where-Object { $_ -notlike 'GET *' })
+            $want = @(
+                'POST repos/contoso/target/issues/1/comments', 'POST repos/contoso/target/issues/7/labels', 'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
+                'POST repos/contoso/target/issues/7/comments', 'POST repos/contoso/target/issues/7/comments', 'POST repos/contoso/target/issues/1/comments'
+                'POST repos/contoso/target/issues/1/comments', 'POST repos/contoso/target/issues/7/labels', 'DELETE repos/contoso/target/issues/7/labels/factory%3Abuilding'
+                'POST repos/contoso/target/issues/7/comments', 'PATCH repos/contoso/target/issues/comments/*', 'POST repos/contoso/target/issues/1/comments'
+                'POST repos/contoso/target/issues/1/comments', 'POST repos/contoso/target/issues/7/labels', 'DELETE repos/contoso/target/issues/7/labels/factory%3Areview'
+                'PATCH repos/contoso/target/issues/comments/*', 'POST repos/contoso/target/issues/7/labels', 'PATCH repos/contoso/target/issues/comments/*'
+                'POST repos/contoso/target/issues/1/comments'
+            )
+            $writes.Count | Should -Be $want.Count
+            $script:flowCleanWrites | Should -Be $want.Count
+            for ($n = 0; $n -lt $want.Count; $n++) { $writes[$n] | Should -BeLike $want[$n] -Because "write $($n + 1)" }
+            $noLockWrites = @($script:flowCleanNoLock.calls | Where-Object { $_ -notlike 'GET *' })
+            $noLockWrites.Count | Should -Be 13 -Because 'the same writes with no claim and no release'
+            @($noLockWrites | Where-Object { $_ -like '*/issues/1/*' }).Count | Should -Be 0
+        }
+
+        It 'a life stopped before write <K> ends in the clean end state: one start of each worker, the lock released' -ForEach @(1..19 | ForEach-Object { @{ K = $_ } }) {
+            $w = Invoke-SfFlowLife -KillAt $K
+            $want = Get-SfFlowEnd $script:flowClean
+            $got = Get-SfFlowEnd $w
+            $got.Labels | Should -BeExactly $want.Labels
+            $got.Starts | Should -BeExactly $want.Starts -Because 'no worker starts twice'
+            $wantStatus = $want.Status
+            if ($K -eq 18) {
+                # Known gap (SF-OWNER-WAIT-REASON-1): a run stopped between
+                # the needs-owner label and its status write at the guard
+                # step. The next run sees the label and recomputes the reason
+                # without the guard, so the owner reads "The job waits for the
+                # owner." in place of the guard's reason. Every other field
+                # is the clean one.
+                $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', '"reason":"The job waits for the owner."'
+            }
+            $got.Status | Should -BeExactly $wantStatus
+            if ($K -eq 19) {
+                # The stopped write is the last release: the claim stays until
+                # it is stale, and the next run that acts takes it over (design
+                # section 5). The job only waits, so no run claims it again.
+                $got.Lock | Should -BeLike 'claim job 7 token *'
+            }
+            else { $got.Lock | Should -BeExactly 'release job 7' }
+        }
+
+        It 'with no lock (the GitHub Actions host), a life stopped before write <K> ends in the clean end state' -ForEach @(1..13 | ForEach-Object { @{ K = $_ } }) {
+            $w = Invoke-SfFlowLife -KillAt $K -NoLock
+            $want = Get-SfFlowEnd $script:flowCleanNoLock
+            $got = Get-SfFlowEnd $w
+            $got.Labels | Should -BeExactly $want.Labels
+            $got.Starts | Should -BeExactly $want.Starts -Because 'no worker starts twice'
+            $wantStatus = $want.Status
+            # SF-OWNER-WAIT-REASON-1, as above: write 13 is the status write
+            # after the needs-owner label at the guard step.
+            if ($K -eq 13) { $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', '"reason":"The job waits for the owner."' }
+            $got.Status | Should -BeExactly $wantStatus
+            $w.issues['1'].comments.Count | Should -Be 0
         }
     }
 }

@@ -96,6 +96,10 @@ function Invoke-SfCoordinatorRun {
         ControlIssue = $settings.controlIssue
         Owners     = [string[]]@($settings.owners)
         Sources    = $sources
+        # Every trusted source of the settings file: whose verdict records
+        # and end records count (design section 5, How the coordinator reads
+        # a job; SF-STEP-INPUT-1).
+        TrustedSources = @($settings.trustedSources)
         Registry   = $registry
         MergeCall  = Get-SfCoordinatorMergeCall -MergeCallSetting ([string]$settings.mergeCall)
         Limits     = $limits

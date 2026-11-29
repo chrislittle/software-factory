@@ -3,20 +3,24 @@
 # process. Read-SfCoordinatorJob (CoordinatorRun.ps1) gathers what GitHub
 # gives through the boundary and passes it here.
 #
-# WHAT THIS ITEM READS, AND WHAT IT DOES NOT (hard rule 13). The step table
-# needs the branch, the pull request, the CI result runs, the review verdicts
-# and the state of each worker. SF-STEP-INPUT-1 builds those reads. Until
-# then, a part the step table needs and the coordinator cannot read is a
-# readErrors entry, so the job waits for the owner with a true "Not known".
-# A read that GitHub did not answer is a failedReads entry instead: the job
+# WHAT THE READER READS (design section 5, How the coordinator reads a job;
+# SF-STEP-INPUT-1; hard rule 13). The step table needs the branch, the pull
+# request, the CI result runs, the review verdicts and the state of each
+# worker. A read that GitHub did not answer is a failedReads entry: the job
 # waits for the next run, and for the owner after 3 runs in a row (design
-# section 14.1; SF-READ-WAIT-1).
-# A part the step table does not read for the job's state is not read, and
-# that is safe only because the step table's answer cannot depend on it:
-# - at Ready with no branch, the step table reads no pull request, no CI run
-#   and no verdict (a verdict or a CI run counts only on the branch head);
-# - a worker start record with no state read means the state of the workers
-#   is not known.
+# section 14.1; SF-READ-WAIT-1). A document the reader cannot read (two open
+# pull requests, an edited record) is a readErrors entry, and the job waits
+# for the owner at once.
+# A part the step table does not read for the job's state is not read
+# (Get-SfJobReadNeed), and that is safe only because the step table's answer
+# cannot depend on it:
+# - the pull request only at Review, CI, and Merged with no merge recorded;
+# - main merged in only at CI;
+# - the CI result runs and the verdicts only with a head commit (each counts
+#   only on the head).
+# A part that the caller did not give for a state that needs it is a
+# readErrors entry, never "none": a missing list never reads as "no pull
+# request" or "no CI run".
 
 function Get-SfCoordinatorLimits {
     <#
@@ -204,7 +208,292 @@ function New-SfWorkerStartRecord {
         foreach ($f in $found) { $lines.Add("- $f") }
     }
     else { $lines.Add('Findings: none') }
+    # The worker ends with one comment whose first line is this line, with
+    # failed in place of finished when it could not finish (design section 4;
+    # SF-STEP-INPUT-1). The coordinator reads the state of the worker from it.
+    $lines.Add("End record: $(New-SfWorkerEndLine -Kind $Kind -Round $Round -StartCommit $StartCommit -Result finished)")
     ($lines -join "`n") + "`n"
+}
+
+function New-SfWorkerEndLine {
+    <#
+        The first line of a worker's end record (design section 4;
+        SF-STEP-INPUT-1): the kind, the round and the start commit of its
+        start record, and the result, finished or failed.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][ValidateSet('builder', 'reviewer', 'security-reviewer')][string]$Kind,
+        [Parameter(Mandatory)][int]$Round,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$StartCommit,
+        [Parameter(Mandatory)][ValidateSet('finished', 'failed')][string]$Result
+    )
+    $commitWord = if ($StartCommit) { $StartCommit } else { 'none' }
+    "end worker $Kind round $Round commit $commitWord result $Result"
+}
+
+function ConvertFrom-SfWorkerEndRecord {
+    <# Reads the first line of a comment as a worker end record, or gives $null. #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$Body)
+    if (-not $Body) { return $null }
+    $first = (($Body -replace "`r`n", "`n").Split("`n")[0]).Trim()
+    if ($first -cnotmatch '^end worker (builder|reviewer|security-reviewer) round ([1-3]) commit ([0-9a-f]{40}|none) result (finished|failed)$') { return $null }
+    [ordered]@{
+        kind        = $Matches[1]
+        round       = [int]$Matches[2]
+        startCommit = $(if ($Matches[3] -ceq 'none') { $null } else { $Matches[3] })
+        result      = $Matches[4]
+    }
+}
+
+function Test-SfWorkerEndAuthor {
+    <#
+        Whether an end record's comment comes from an account that may end
+        that kind of worker (design section 5, How the coordinator reads a
+        job): a reviewer's or a security reviewer's from a trusted source of
+        that kind (Test-SfTrustedCommentAuthor); a builder's from an account
+        in owners, with or without a GitHub App. The settings file has no
+        builder source (SF-BUILDER-SOURCE-1). A login compares with its case,
+        as the trusted sources do.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Comment,
+        [Parameter(Mandatory)][string]$Kind,
+        [Parameter()][AllowNull()][object[]]$TrustedSources,
+        [Parameter()][AllowNull()][string[]]$Owners
+    )
+    switch ($Kind) {
+        'reviewer' { return (Test-SfTrustedCommentAuthor -Comment $Comment -Sources $TrustedSources -Kind 'reviewer') }
+        'security-reviewer' { return (Test-SfTrustedCommentAuthor -Comment $Comment -Sources $TrustedSources -Kind 'securityReviewer') }
+        'builder' {
+            $user = $Comment['user']
+            $login = if ($user -is [System.Collections.IDictionary] -and $user['login'] -is [string]) { $user['login'] } else { $null }
+            if (-not $login) { return $false }
+            return [bool](@($Owners) -ccontains $login)
+        }
+    }
+    $false
+}
+
+function Get-SfJobWorkers {
+    <#
+    .SYNOPSIS
+        The workers of a job, with their state, from the start records and
+        the end records on the job ticket (design section 5; SF-STEP-INPUT-1).
+    .DESCRIPTION
+        The comments are taken in the order of their ids. A start record from
+        a coordinator source is a worker that runs. An end record whose
+        author may end that kind of worker (Test-SfWorkerEndAuthor) ends the
+        newest running worker with its kind, its round and its start commit:
+        it is then finished or failed. An end record with no such worker
+        before it counts for nothing, and so does a second end record of one
+        worker. A reviewer or a security reviewer that still runs is
+        finished when a trusted verdict record of its kind is on its start
+        commit (Get-SfJobRecord). Returns Workers (each @{ kind; round;
+        startCommit; state }) and Known: $false when an end record that
+        counts was edited after it was made (updated_at is not created_at,
+        the merge proof's rule), when a verdict record cannot be read, or
+        when a comment has no id. Then the state of the workers is Not known.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object[]]$Comments,
+        [Parameter()][AllowNull()][object[]]$CoordinatorSources,
+        [Parameter()][AllowNull()][object[]]$TrustedSources,
+        [Parameter()][AllowNull()][string[]]$Owners
+    )
+    $unknown = [pscustomobject]@{ Workers = @(); Known = $false }
+    $all = @($Comments | Where-Object { $_ -is [System.Collections.IDictionary] })
+    foreach ($c in $all) { if ($c['id'] -isnot [int] -and $c['id'] -isnot [long]) { return $unknown } }
+    $workers = [System.Collections.Generic.List[System.Collections.Specialized.OrderedDictionary]]::new()
+    foreach ($c in @($all | Sort-Object { [long]$_['id'] })) {
+        $body = [string]$c['body']
+        $start = ConvertFrom-SfWorkerStartRecord -Body $body
+        if ($null -ne $start) {
+            if (Test-SfTrustedCommentAuthor -Comment $c -Sources $CoordinatorSources -Kind coordinator) {
+                $workers.Add([ordered]@{ kind = $start['kind']; round = $start['round']; startCommit = $start['startCommit']; state = 'running' })
+            }
+            continue
+        }
+        $end = ConvertFrom-SfWorkerEndRecord -Body $body
+        if ($null -eq $end -or -not (Test-SfWorkerEndAuthor -Comment $c -Kind $end['kind'] -TrustedSources $TrustedSources -Owners $Owners)) { continue }
+        # An edit keeps the comment's id and login, so a failed end record
+        # edited to finished would read as the worker's own words.
+        $made = $c['created_at']
+        $changed = $c['updated_at']
+        if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) { return $unknown }
+        $mine = @($workers | Where-Object { $_['kind'] -ceq $end['kind'] -and $_['round'] -eq $end['round'] -and $_['startCommit'] -ceq $end['startCommit'] -and $_['state'] -ceq 'running' })
+        if ($mine.Count) { $mine[-1]['state'] = $end['result'] }
+    }
+    # A reviewer's verdict record on its start commit ends the reviewer: the
+    # record is its last word (design section 5). Read by the merge proof's
+    # own reader; a record it cannot read makes the state Not known.
+    $recordKind = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'securityReviewer' }
+    foreach ($w in @($workers | Where-Object { $_['state'] -ceq 'running' -and $recordKind.ContainsKey([string]$_['kind']) -and $_['startCommit'] })) {
+        $rec = Get-SfJobRecord -Comments @($all) -TrustedSources @($TrustedSources) -Kind $recordKind[[string]$w['kind']] -HeadCommit ([string]$w['startCommit'])
+        if ($null -eq $rec) { return $unknown }
+        if ($rec['found'] -and $rec['commit'] -ceq $w['startCommit']) { $w['state'] = 'finished' }
+    }
+    [pscustomobject]@{ Workers = @($workers); Known = $true }
+}
+
+function ConvertTo-SfStepVerdict {
+    <#
+        A record's verdict word in the step table's words, by a fixed rule
+        (design section 5): a review SHIP is ship, a security pass CLEAN is
+        pass, and FIX FIRST is fix for both. Any other word is "other", which
+        the step table never reads as a verdict: a word the guard does not
+        pass never moves a job.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer')][string]$Kind, [Parameter()][AllowNull()][object]$Word)
+    if ($Word -ceq 'FIX FIRST') { return 'fix' }
+    if ($Kind -ceq 'reviewer' -and $Word -ceq 'SHIP') { return 'ship' }
+    if ($Kind -ceq 'securityReviewer' -and $Word -ceq 'CLEAN') { return 'pass' }
+    'other'
+}
+
+function Get-SfJobVerdicts {
+    <#
+        The review verdicts of a job for the step table, from the record
+        comments the merge proof reads (Get-SfJobRecord, the one reader;
+        design section 5). Each verdict: @{ kind = reviewer or
+        security-reviewer; verdict; commit; link; trusted = $true } (the
+        reader reads only trusted comments). Returns Verdicts and Known
+        ($false when a record of either kind is not readable). With no head
+        commit, no verdict counts and none is read.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object[]]$Comments, [Parameter()][AllowNull()][object[]]$TrustedSources, [Parameter()][AllowNull()][string]$HeadCommit)
+    if (-not $HeadCommit) { return [pscustomobject]@{ Verdicts = @(); Known = $true } }
+    $out = [System.Collections.Generic.List[object]]::new()
+    foreach ($pair in @(@('reviewer', 'reviewer'), @('securityReviewer', 'security-reviewer'))) {
+        $rec = Get-SfJobRecord -Comments @($Comments) -TrustedSources @($TrustedSources) -Kind $pair[0] -HeadCommit $HeadCommit
+        if ($null -eq $rec) { return [pscustomobject]@{ Verdicts = @(); Known = $false } }
+        if (-not $rec['found']) { continue }
+        $out.Add([ordered]@{ kind = $pair[1]; verdict = (ConvertTo-SfStepVerdict -Kind $pair[0] -Word $rec['verdict']); commit = $rec['commit']; link = $rec['link']; trusted = $true })
+    }
+    [pscustomobject]@{ Verdicts = @($out); Known = $true }
+}
+
+function Select-SfJobPullRequest {
+    <#
+    .SYNOPSIS
+        The pull request of a job branch, from GitHub's list of the pull
+        requests from that branch (design section 5).
+    .DESCRIPTION
+        Only a pull request from -Branch to the default branch counts. One
+        open pull request is the job's. Two open are Not known. With none
+        open, the newest merged one (by number), then the newest closed one.
+        A state is open, merged (closed with merged_at) or closed. Returns
+        Result (none, one or not-known) and PullRequest in the step table's
+        shape: @{ number; state; head; base; mainMergedIn = $null; link }.
+        A list, or an item of it, that is not in GitHub's shape is Not known.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Pulls, [Parameter(Mandatory)][string]$Branch)
+    $notKnown = [pscustomobject]@{ Result = 'not-known'; PullRequest = $null }
+    if ($Pulls -isnot [System.Collections.IList]) { return $notKnown }
+    $mine = [System.Collections.Generic.List[object]]::new()
+    foreach ($p0 in $Pulls) {
+        if ($p0 -isnot [System.Collections.IDictionary]) { return $notKnown }
+        $headRef = Get-SfMergeProofValue -Object $p0 -Keys 'head', 'ref'
+        $baseRef = Get-SfMergeProofValue -Object $p0 -Keys 'base', 'ref'
+        $default = Get-SfMergeProofValue -Object $p0 -Keys 'base', 'repo', 'default_branch'
+        if ($headRef -cne $Branch -or $baseRef -isnot [string] -or $default -isnot [string] -or $baseRef -cne $default) { continue }
+        $number = $p0['number']
+        $sha = Get-SfMergeProofValue -Object $p0 -Keys 'head', 'sha'
+        if (($number -isnot [int] -and $number -isnot [long]) -or -not (Test-SfMergeProofCommit $sha)) { return $notKnown }
+        $state = switch ($p0['state']) {
+            'open' { 'open' }
+            # ConvertFrom-Json reads GitHub's time as a DateTime, so any value
+            # that is not null or empty is a merge time.
+            'closed' { if ($null -ne $p0['merged_at'] -and [string]$p0['merged_at'] -ne '') { 'merged' } else { 'closed' } }
+            default { $null }
+        }
+        if (-not $state) { return $notKnown }
+        $link = if ($p0['html_url'] -is [string] -and $p0['html_url']) { $p0['html_url'] } else { $null }
+        $mine.Add([ordered]@{ number = [long]$number; state = $state; head = $sha; base = $baseRef; mainMergedIn = $null; link = $link })
+    }
+    $open = @($mine | Where-Object { $_['state'] -ceq 'open' })
+    if ($open.Count -gt 1) { return $notKnown }
+    $chosen = $null
+    if ($open.Count -eq 1) { $chosen = $open[0] }
+    else {
+        foreach ($want in 'merged', 'closed') {
+            $some = @($mine | Where-Object { $_['state'] -ceq $want } | Sort-Object { $_['number'] })
+            if ($some.Count) { $chosen = $some[-1]; break }
+        }
+    }
+    if ($null -eq $chosen) { return [pscustomobject]@{ Result = 'none'; PullRequest = $null } }
+    [pscustomobject]@{ Result = 'one'; PullRequest = $chosen }
+}
+
+function ConvertTo-SfJobCiRun {
+    <#
+        The CI result runs of the head commit in the step table's shape, from
+        GitHub's check runs of that commit: each check run named CI result
+        that GitHub Actions made (its GitHub App is github-actions, the
+        guard's first rule; design section 5), as @{ name; event; commit;
+        status; conclusion; link }. The check run gives no event, so event is
+        $null. $null when the list, or a check run of that name and GitHub
+        App, is not in GitHub's shape.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$CheckRuns)
+    if ($CheckRuns -isnot [System.Collections.IList]) { return $null }
+    $runs = [System.Collections.Generic.List[object]]::new()
+    foreach ($check in $CheckRuns) {
+        if ($check -isnot [System.Collections.IDictionary]) { return $null }
+        if ($check['name'] -cne 'CI result') { continue }
+        if ((Get-SfMergeProofValue -Object $check -Keys 'app', 'slug') -cne 'github-actions') { continue }
+        $commit = $check['head_sha']
+        if (-not (Test-SfMergeProofCommit $commit)) { return $null }
+        if ($check['status'] -isnot [string] -or -not $check['status']) { return $null }
+        if ($null -ne $check['conclusion'] -and $check['conclusion'] -isnot [string]) { return $null }
+        $link = if ($check['html_url'] -is [string] -and $check['html_url']) { $check['html_url'] } else { $null }
+        $runs.Add([ordered]@{ name = 'CI result'; event = $null; commit = $commit; status = $check['status']; conclusion = $check['conclusion']; link = $link })
+    }
+    , $runs.ToArray()
+}
+
+function Get-SfMainMergedIn {
+    <#
+        Whether main is merged into the head commit, by the guard's rule
+        (design section 5): GitHub's compare of main's head commit and the
+        head commit gives main's head as the merge base. $true, $false, or
+        $null when either answer is not in GitHub's shape.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$MainBranch, [Parameter()][AllowNull()][object]$Compare)
+    $main = Get-SfMergeProofValue -Object $MainBranch -Keys 'commit', 'sha'
+    $base = Get-SfMergeProofValue -Object $Compare -Keys 'merge_base_commit', 'sha'
+    if (-not (Test-SfMergeProofCommit $main) -or -not (Test-SfMergeProofCommit $base)) { return $null }
+    $base -ceq $main
+}
+
+function Get-SfJobReadNeed {
+    <#
+        Which parts the job reader reads for a state (design section 5, How
+        the coordinator reads a job): the pull request at Review, at CI, and
+        at Merged while the status comment does not show the merge; main
+        merged in at CI; the CI result runs at every state the step table
+        moves and at Merged with no merge recorded (each only with a head
+        commit). One rule for the reader and for ConvertTo-SfCoordinatorJob.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$State, [Parameter()][bool]$StatusMerged = $false)
+    $mergeOpen = ($State -ceq 'merged' -and -not $StatusMerged)
+    [pscustomobject]@{
+        PullRequest  = ($State -in 'review', 'ci') -or $mergeOpen
+        MainMergedIn = ($State -ceq 'ci')
+        CiResult     = ($State -in 'ready', 'building', 'review', 'ci') -or $mergeOpen
+    }
 }
 
 function ConvertFrom-SfWorkerStartRecord {
@@ -239,6 +528,21 @@ function Find-SfCoordinatorStatusComment {
     if (-not $mine.Count) { return [pscustomobject]@{ Result = 'none'; Comment = $null; Count = 0 } }
     if ($mine.Count -gt 1) { return [pscustomobject]@{ Result = 'not-known'; Comment = $null; Count = $mine.Count } }
     [pscustomobject]@{ Result = 'one'; Comment = $mine[0]; Count = 1 }
+}
+
+function Test-SfStatusShowsMerge {
+    <#
+        True when the status comment shows the job merged (its state is
+        merged). A job at Merged whose status comment does not show it is a
+        run that stopped after the Merged label: the reader then reads the
+        pull request, so the step table can record the merge.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$StatusBody)
+    if (-not $StatusBody) { return $false }
+    $st = ConvertFrom-SfStatusComment -Body $StatusBody
+    ($st.Result -eq 'ok' -and $st.Status['state'] -ceq 'merged')
 }
 
 function Get-SfLabelRepair {
@@ -396,13 +700,20 @@ function ConvertTo-SfCoordinatorJob {
         when the read failed), comments (or $null), branchHead and
         branchError, running (the running builder counts, from
         Get-SfRunningBuilderCount) and runningError, paused and pauseError
-        (the pause on the control issue, Read-SfCoordinatorPause), and the
-        context: sources, registry and mergeCall. Returns Job (every key
-        Get-SfNextStep reads), Repair (the labels Get-SfLabelRepair names),
-        StatusCommentId, CommentsRead ($false when the comment list was not
-        read: the count of failed reads cannot be read) and StatusKnown
-        ($false when the one status comment is not known: no comment list,
-        or two status comments).
+        (the pause on the control issue, Read-SfCoordinatorPause), pulls
+        (GitHub's list of the branch's pull requests) and pullsError,
+        checkRuns (the check runs named CI result of the head commit) and
+        ciError, mainBranch and compare (main's head and GitHub's compare)
+        and mergedInError, and the context: sources (the coordinator's),
+        trustedSources (every trusted source of the settings file), owners,
+        registry and mergeCall (design section 5, How the coordinator reads
+        a job; SF-STEP-INPUT-1). A part that a state needs
+        (Get-SfJobReadNeed) and that -Read does not hold is Not known.
+        Returns Job (every key Get-SfNextStep reads), Repair (the labels
+        Get-SfLabelRepair names), StatusCommentId, CommentsRead ($false when
+        the comment list was not read: the count of failed reads cannot be
+        read) and StatusKnown ($false when the one status comment is not
+        known: no comment list, or two status comments).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Read)
@@ -422,7 +733,8 @@ function ConvertTo-SfCoordinatorJob {
     $statusBody = $null
     $statusId = $null
     $statusKnown = $false
-    $records = @()
+    $workers = @()
+    $verdictComments = $null
     if ($null -eq $Read['comments']) { $failedReads.Add('the comments of the job ticket') }
     else {
         $found = Find-SfCoordinatorStatusComment -Comments $Read['comments'] -Sources $Read['sources']
@@ -431,8 +743,12 @@ function ConvertTo-SfCoordinatorJob {
             $statusKnown = $true
             if ($found.Result -eq 'one') { $statusBody = [string]$found.Comment['body']; $statusId = $found.Comment['id'] }
         }
-        $records = @(@($Read['comments']) | Where-Object { $_ -is [System.Collections.IDictionary] -and (Test-SfTrustedCommentAuthor -Comment $_ -Sources $Read['sources'] -Kind coordinator) } |
-                ForEach-Object { ConvertFrom-SfWorkerStartRecord -Body ([string]$_['body']) } | Where-Object { $null -ne $_ })
+        # The workers: start records from the coordinator, end records from
+        # the account that may end each kind (design section 5).
+        $owners = if ($Read.Contains('owners')) { [string[]]@($Read['owners']) } else { $null }
+        $workerRead = Get-SfJobWorkers -Comments @($Read['comments']) -CoordinatorSources @($Read['sources']) -TrustedSources @($Read['trustedSources']) -Owners $owners
+        if ($workerRead.Known) { $workers = @($workerRead.Workers) } else { $readErrors.Add('the state of the workers') }
+        $verdictComments = @($Read['comments'])
     }
 
     # A title with no item ID gives no item: the job-status schema then
@@ -443,21 +759,52 @@ function ConvertTo-SfCoordinatorJob {
     $labelState = Get-SfJobLabelState -Labels $labels
     $state = $labelState.State
     $head = $null
-    if ($Read['branchError']) { $failedReads.Add('the branch') }
+    $branchFailed = [bool]$Read['branchError']
+    if ($branchFailed) { $failedReads.Add('the branch') }
     else { $head = $Read['branchHead'] }
     if ($Read['runningError']) { $failedReads.Add('the open job tickets') }
     if ($Read['pauseError']) { $failedReads.Add('the pause on the control issue') }
 
-    # The parts SF-STEP-INPUT-1 reads. A verdict and a CI run count only on
-    # the branch head, so with no head there is nothing to read.
-    if ($head) { $readErrors.Add('the review verdicts'); $readErrors.Add('the CI result') }
-    $statusMerged = $false
-    if ($statusBody) {
-        $st = ConvertFrom-SfStatusComment -Body $statusBody
-        $statusMerged = ($st.Result -eq 'ok' -and $st.Status['state'] -ceq 'merged')
+    $need = Get-SfJobReadNeed -State $state -StatusMerged (Test-SfStatusShowsMerge -StatusBody $statusBody)
+
+    # The pull request of the branch: a failed read is a failed read, a list
+    # the reader cannot read is Not known, and a list it was not given for a
+    # state that needs it is Not known too, never "no pull request".
+    $pullRequest = $null
+    if ($need.PullRequest) {
+        if ($Read['pullsError']) { $failedReads.Add('the pull request') }
+        elseif (-not $Read.Contains('pulls')) { $readErrors.Add('the pull request') }
+        else {
+            $chosen = Select-SfJobPullRequest -Pulls $Read['pulls'] -Branch (Get-SfJobBranchName -Issue $number)
+            if ($chosen.Result -eq 'not-known') { $readErrors.Add('the pull request') }
+            elseif ($chosen.Result -eq 'one') { $pullRequest = $chosen.PullRequest }
+        }
     }
-    if ($state -in 'review', 'ci' -or ($state -eq 'merged' -and -not $statusMerged)) { $readErrors.Add('the pull request') }
-    if ($records.Count) { $readErrors.Add('the state of the workers') }
+    # A deleted head branch: the head of an open or merged pull request
+    # (a merged job whose branch was deleted is not "no commit").
+    if (-not $branchFailed -and -not $head -and $null -ne $pullRequest -and $pullRequest['state'] -in 'open', 'merged') { $head = $pullRequest['head'] }
+
+    # Main merged in, for an open pull request at CI.
+    if ($need.MainMergedIn -and $null -ne $pullRequest -and $pullRequest['state'] -ceq 'open' -and $head) {
+        if ($Read['mergedInError']) { $failedReads.Add('whether main is merged into the branch') }
+        else { $pullRequest['mainMergedIn'] = Get-SfMainMergedIn -MainBranch $Read['mainBranch'] -Compare $Read['compare'] }
+    }
+
+    # The CI result runs and the verdicts count only on the head commit.
+    $ciRuns = @()
+    $verdicts = @()
+    if ($head -and $need.CiResult) {
+        if ($Read['ciError']) { $failedReads.Add('the CI result') }
+        elseif (-not $Read.Contains('checkRuns')) { $readErrors.Add('the CI result') }
+        else {
+            $runs = ConvertTo-SfJobCiRun -CheckRuns $Read['checkRuns']
+            if ($null -eq $runs) { $readErrors.Add('the CI result') } else { $ciRuns = @($runs) }
+        }
+    }
+    if ($head -and $null -ne $verdictComments) {
+        $v = Get-SfJobVerdicts -Comments $verdictComments -TrustedSources @($Read['trustedSources']) -HeadCommit $head
+        if ($v.Known) { $verdicts = @($v.Verdicts) } else { $readErrors.Add('the review verdicts') }
+    }
 
     $workerLabels = @($labels | Where-Object { $_ -clike 'worker:*' })
     $builderRoom = $null
@@ -471,10 +818,10 @@ function ConvertTo-SfCoordinatorJob {
         labels        = $labels
         statusComment = $statusBody
         branch        = @{ head = $head }
-        pullRequest   = $null
-        ciRuns        = @()
-        verdicts      = @()
-        workers       = @()
+        pullRequest   = $pullRequest
+        ciRuns        = $ciRuns
+        verdicts      = $verdicts
+        workers       = $workers
         builderRoom   = $builderRoom
         ciRunners     = $null
         lock          = 'held'

@@ -20,6 +20,9 @@ ticket names the item file in `docs/backlog/`. The item file is the spec.
    and a `## Done (<date>)` section says what changed and how it was tested.
 6. Write each gap you do not fix as its own new item file.
 7. Commit and push the branch. Do not open a pull request, and never merge.
+8. Post the end record as one comment on the job ticket. The start record
+   gives its first line, after "End record:". Write `failed` in place of
+   `finished` when you could not finish.
 
 ## Never
 

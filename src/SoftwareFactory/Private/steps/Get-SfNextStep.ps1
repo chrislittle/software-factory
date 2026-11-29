@@ -276,8 +276,10 @@ function Get-SfNextStep {
                          allow|refuse; headCommit; reasons = objects with
                          check, outcome = refused|notKnown, and text
           readErrors     plain names of the parts the coordinator cannot read:
-                         a part it does not read yet (SF-STEP-INPUT-1), or a
-                         document it cannot read. The job waits for the owner.
+                         a document it cannot read (two status comments, an
+                         edited record, two open pull requests), or a part
+                         it was not given (SF-STEP-INPUT-1). The job waits
+                         for the owner.
           mergeCall      allowed (this coordinator makes the merge call),
                          not-allowed (another part makes it: the owner or the
                          Azure Functions app), or not-known
@@ -400,8 +402,8 @@ function Get-SfNextStep {
         }
     }
 
-    # A part the coordinator cannot read (not read yet, SF-STEP-INPUT-1; or a
-    # document it cannot read, such as two status comments) makes the job
+    # A part the coordinator cannot read (a document it cannot read, such as
+    # two status comments, or a part it was not given, SF-STEP-INPUT-1) makes the job
     # wait for the owner at once, before a failed read: the count of failed
     # reads cannot live in a status comment that is not known, so a read wait
     # would count nothing in every run (design section 14.1; review finding 1).
