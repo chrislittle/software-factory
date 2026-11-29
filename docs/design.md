@@ -289,10 +289,19 @@ seconds and reads every page of the lock issue's comments. It counts only
 comments the coordinator wrote (the coordinator's account and
 `performed_via_github_app`): on a public repository anybody can comment. After
 the last `release job N`, the claim with the lowest comment id wins, and every
-other run does nothing for job N. A claim with no release after a time limit
-is stale, and the next run takes the lock. The winner reads the job again and
-runs the step table until it answers "wait", then posts `release job N`, so
-an event that arrives while it holds the lock is not lost. Tested code
+other run does nothing for job N. The winner reads the job again and runs
+the step table until it answers "wait", at most a fixed number of steps in
+one run, then posts `release job N`, so an event that arrives while it holds
+the lock is not lost. A step that fails stops the run, and the job waits for
+the owner.
+
+A claim with no release after a time limit is stale. The limit is longer than
+the longest run the coordinator allows itself, and a run stops before it
+reaches it. A run takes over a stale claim by posting
+`release job N stale <claim id>`, then claims as usual. Before each step, the
+winner reads the lock issue again: if a release after its own claim exists,
+it stops at once and does nothing more. So a slow winner never acts after a
+takeover. Tested code
 decides all of this from the comments' first lines (Claude Code adds a
 footer to each comment it posts), never a model. Not verified: that GitHub
 gives comment ids in creation order and lists every comment after 10 seconds;
@@ -313,8 +322,8 @@ for the merge call. The ways the owner can choose:
   routine makes it;
 - the Azure Functions app makes it with the factory's GitHub App;
 - the owner runs the factory's merge command on a PC, which runs the guard
-  and merges at the commit it names (GitHub's merge button names no commit,
-  so it is not one of the ways).
+  and merges at the commit it names (to build: SF-MERGE-COMMAND-1; GitHub's
+  merge button names no commit, so it is not one of the ways).
 
 Probes 1, 2, 4b and 5 passed; probe 3 failed at the merge call; probe 6
 (limits) is measured on the first batch. By the rule above, the coordinator
@@ -540,6 +549,7 @@ page so hundreds of rows stay readable.
 | Decision | Recommendation |
 |---|---|
 | Who presses merge | the factory, after the guard; or the owner for the first batch |
+| Who makes the merge call (section 5) | the coordinator routine, once the owner allows the one call in its settings |
 | The Azure Functions coordinator | only if a routine probe fails |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |

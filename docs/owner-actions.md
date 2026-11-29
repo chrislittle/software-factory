@@ -18,7 +18,8 @@ and what waits for it.
      for the sandbox repositories. Then the build session runs probe 3 again.
    - Choice B: the Azure Functions coordinator makes the merge with the
      factory's GitHub App (about $2.50 to $10 a month, design section 5).
-   - Choice C: you run the factory's merge command on your PC for each merge.
+   - Choice C: you run the factory's merge command on your PC for each merge
+     (not built yet: SF-MERGE-COMMAND-1).
    - What waits: the factory's own merges in the sandbox. Until you choose, a
      job the guard allows waits at `factory:ci`. Everything else goes on.
 
