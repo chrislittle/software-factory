@@ -22,6 +22,12 @@ in `docs/design.md` first. The owner decides any spend it needs.
 
 It needs SF-APP-1 first.
 
+**Decided 2026-11-29 from SF-ARCH-REVIEW-1** (`docs/design.md` section
+14.6; the owner can reverse it): the viewer is the page that `Start-SfApp`
+serves on 127.0.0.1 from the factory's PowerShell Gallery module. `gh` holds
+the owner's sign-in, and the page gets no token. The local app server's
+branch builds it and writes its design subsection.
+
 ## What it must prove
 
 - `docs/design.md` sections 3a and 11 name the viewer, where it runs, and how

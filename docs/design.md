@@ -2,12 +2,100 @@
 
 Status: agreed design, 2026-11-28; revised 2026-11-29 (the factory names no
 target, any set of tools, and a bootstrap: design rule 10, section 3a and
-section 13).
+section 13); revised again 2026-11-29 with the decisions of the architecture
+review (section 14, SF-ARCH-REVIEW-1).
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
 
-The plan page with the flows drawn: https://claude.ai/artifact/JeXst1jZqct9FACeU99tmN
-The app mock-up: https://claude.ai/artifact/4X5URAtvgVRyXTvgLT646R
+## How a job moves
+
+1. The owner writes a backlog item file in the target's `docs/backlog`.
+2. Intake makes a job ticket (a GitHub issue) for the item, and the decider sorts it.
+3. The coordinator starts a builder of the work type that the routing rules choose.
+4. The builder builds the item on the job's own branch and pushes it.
+5. The coordinator starts the reviewer, and the security reviewer on a risky path.
+6. A fix verdict sends the job back to the builder, for at most 3 rounds.
+7. After a SHIP verdict, the coordinator opens the pull request.
+8. The target's CI runs. Its last job, `CI result`, gives one answer.
+9. The guard reads the proof for the exact head commit.
+10. If every proof passes, the merge call names that commit, and GitHub merges.
+11. The merge closes the job ticket and marks the item DONE.
+12. The owner watches each step in the app and acts only in Your actions.
+
+## The pictures
+
+A solid line is built on `main` (2026-11-29). A dotted line is on an open
+branch, or is not built yet.
+
+**The system map, as built.**
+
+```mermaid
+flowchart LR
+  owner([Owner])
+  github[("GitHub: job tickets, labels, comments, pull requests")]
+  coordinator["Coordinator: a Claude Code routine"]
+  guard["Guard: tested code"]
+  workers["Builders and reviewers"]
+  ci["The target's CI: CI result"]
+  merge["Merge command on the owner's PC"]
+  snapshot["Snapshot file, from Export-SfAppSnapshot"]
+  app["App: a Claude artifact"]
+  owner -->|labels on the control issue| github
+  owner --> merge
+  merge --> guard
+  merge -->|merge at the checked commit| github
+  github -.->|events and the hourly run| coordinator
+  coordinator -.->|labels, status comment, start record| github
+  coordinator -.-> guard
+  workers -->|branch and verdict comment| github
+  ci -->|CI result| github
+  snapshot -->|reads with gh| github
+  app -->|reads| snapshot
+```
+
+**The job flow, as built.** The step table (`Get-SfNextStep`) gives every
+move below. The decider has no code yet. The coordinator that runs the step
+table is on an open branch and moves a job from Ready to Building only. The
+owner's merge command makes the merge call.
+
+```mermaid
+flowchart LR
+  sort["To sort"] -.->|decider| ready["Ready"]
+  ready -->|a builder starts| building["Building"]
+  building -->|branch pushed| review["Review"]
+  review -->|SHIP| ci["CI"]
+  review -->|fix: round + 1| building
+  ci -->|CI result failed| building
+  ci -->|guard allows: merge call| merged["Merged"]
+  review -->|fix in round 3| owner{{"Waits for the owner"}}
+```
+
+**The shape the review recommends** (section 14). This picture has its own
+legend: none of it is built yet, so every line is dotted. The owner opens
+the app on his own PC. The coordinator host is a choice in the registry.
+Every worker ends with a wake label. A heartbeat workflow tells the owner
+when the coordinator is quiet.
+
+```mermaid
+flowchart LR
+  owner([Owner])
+  local["App page on 127.0.0.1, from Start-SfApp"]
+  github[("GitHub")]
+  host["Coordinator host, a registry choice: routine, GitHub Actions workflow or Azure Functions app"]
+  guard["Guard"]
+  workers["Workers: each ends with one wake label"]
+  ci["The target's CI: CI result"]
+  heartbeat["Heartbeat workflow"]
+  owner -.-> local
+  local -.->|gh as the owner, fixed REST paths| github
+  github -.->|events, wake labels, schedule| host
+  host -.->|reads the pause first, retries safe calls| github
+  host -.-> guard
+  guard -.->|merge at the checked commit| github
+  workers -.-> github
+  ci -.-> github
+  heartbeat -.->|a problem on the control issue when quiet| github
+```
 
 ## 1. What it is
 
@@ -32,8 +120,19 @@ target is the owner's choice at cut-over (section 10).
    holds only the app. This is a long-term goal, not a rule: a work type that
    proves better on the PC stays on the PC, and its jobs wait while the PC is
    off.
-3. **The CI runners are for CI only.** No coordinator, decider or worker runs on
-   them.
+3. **The target's own CI runners run only CI.** A GitHub-hosted runner may
+   run these, each in its own workflow (decided 2026-11-29 from
+   SF-ARCH-REVIEW-1; the owner can reverse it; section 14.5):
+   - the coordinator;
+   - the heartbeat workflow (SF-COORDINATOR-HEARTBEAT-1);
+   - a worker whose work type says it runs on a GitHub-hosted runner, for
+     example the Copilot coding agent (section 7).
+
+   A decider on a GitHub-hosted runner is not decided: section 6 says where
+   the decider runs. The old rule was: "The CI runners are for CI only. No
+   coordinator, decider or worker runs on them." Its reason was that the
+   first target used no GitHub-hosted runners. That reason names one
+   target, so it does not bind the factory.
 4. **State lives on GitHub and in the repository,** never in a session, a memory
    file or the app. A lost session or a closed app costs a restart, not work.
 5. **A merge is decided by rules, never by a model.** The guard checks proof for
@@ -63,12 +162,12 @@ target is the owner's choice at cut-over (section 10).
 |---|---|---|
 | Backlog item files | The spec and the record, one file per item (`docs/backlog` in the target) | The target repository |
 | Job tickets | One GitHub issue per job; labels hold the state; one status comment | GitHub, the target repository |
-| Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | First choice Claude Code routines; fallback an Azure Functions app, which needs no Claude (sections 3a and 5) |
+| Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | A choice in the registry: a Claude Code routine, a GitHub Actions workflow in the target (to prove), or an Azure Functions app (sections 3a, 5 and 14.5) |
 | Guard | Tested code that refuses any move without its proof | With the coordinator |
 | Decider | Answers the judgement questions (section 6) | A Claude Code routine, the Claude API, or GitHub Copilot CLI (section 3a) |
 | Workers | Builders and reviewers, by work type (section 7) | Their own places (section 7) |
 | CI runners | The runners the target's CI uses, named in its settings file | GitHub-hosted, or the target's own |
-| Software Factory app | The control panel (section 11); a Claude desktop artifact in version 1 | The owner's PC |
+| Software Factory app | The control panel (section 11): a page that `Start-SfApp` serves on 127.0.0.1, and a Claude artifact as a second home (section 14.6) | The owner's PC |
 
 ## 3a. Roles and the tools that can fill them
 
@@ -81,19 +180,20 @@ it. "To prove" means that no probe has measured that choice yet.
 
 | Role | Choices | What version 1 proves |
 |---|---|---|
-| Coordinator | Claude Code routines; the Azure Functions app, which needs no Claude (section 5) | Routines, by six probes. If a probe fails, the Azure Functions app. |
+| Coordinator | Claude Code routines; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Routines, by six probes. The GitHub Actions workflow: to prove, by five probes (SF-ACTIONS-HOST-1). The Azure Functions app: not built. |
 | Decider | A Claude Code routine; the Claude API; GitHub Copilot CLI (section 6) | The routine and the Claude API first. Copilot CLI: to prove, in the decider probes. |
 | Builders | The four builder work types of section 7 | As section 7 says for each |
 | Reviewer | The Claude reviewer; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude reviewer first. Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
 | Security reviewer (risky paths) | The Claude security reviewer; a Copilot CLI reviewer with the security-review skill | The Claude security reviewer. The Copilot CLI security reviewer: to prove, in the review bake-off. |
 | Layer-2 scan (the owner's branch scan) | Claude Security | Only this choice. |
 | Release security scan | Claude Security; the target's own code scanning (a setting) | Claude Security. Code scanning as the only scan: to prove. |
-| App | A Claude desktop artifact (section 11) | Only this choice. The factory runs the same without the app (design rule 1). A viewer that needs no Claude is a later item (SF-APP-ANY-1). |
+| App | A page that `Start-SfApp` serves on 127.0.0.1, which needs no Claude (section 14.6); a Claude artifact (section 11) | The Claude artifact first, because it is built. The local page: decided 2026-11-29, to build. The factory runs the same without the app (design rule 1). |
 
 An owner with only GitHub Copilot has these limits in version 1:
 
-- The coordinator is the Azure Functions app. Version 1 builds it only if a
-  routine probe fails; otherwise, for this owner, it is to prove.
+- The coordinator is a GitHub Actions workflow in the target, which is to
+  prove (section 14.5) and needs no Azure, or the Azure Functions app, which
+  is not built.
 - The decider is Copilot CLI after its probe passes. Until then, every item
   at intake waits for the owner.
 - The reviewers are Copilot code review and the Copilot CLI reviewer, after
@@ -103,8 +203,8 @@ An owner with only GitHub Copilot has these limits in version 1:
 - No security reviewer and no layer-2 scan is proven without Claude. So a
   job on a risky path waits for the owner, and a job that needs a layer-2
   scan waits for the owner.
-- The app needs Claude, so the owner works from GitHub until SF-APP-ANY-1 is
-  done.
+- The Claude artifact needs Claude. Until the page of `Start-SfApp` is built
+  (section 14.6), this owner works from GitHub.
 
 ## 4. A job ticket
 
@@ -132,7 +232,8 @@ file. It is not a job ticket. It can be the lock issue (section 5), but it
 does not have to be: an Azure Functions coordinator has no lock issue.
 
 - `factory:paused`: the owner paused the factory. The guard refuses every
-  merge.
+  merge. The coordinator starts no new worker (decided 2026-11-29 from
+  SF-ARCH-REVIEW-1; the owner can reverse it; section 14.2).
 - `factory:release-stop`: merging stopped between the release security scan
   and the Release press (section 9).
 
@@ -426,7 +527,13 @@ needs it, never an empty answer.
   `layer2ScanPaths` pattern of main's settings (`Test-SfRiskyPath
   -Layer2Scan`). With no settings, or no list of changed files, it is null.
 
-### Where it runs: routines first, Azure Functions as fallback
+### Where it runs: a choice of three hosts
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1 (the owner can reverse it): the
+coordinator host is a choice in the registry, of three. A GitHub Actions
+workflow in the target is the third choice, to prove. Section 14.5 holds the
+three choices, their locks and the GitHub Actions facts. The text below
+describes the routine and the Azure Functions app.
 
 From the Claude Code documentation, checked 2026-11-28
 (https://code.claude.com/docs/en/routines.md,
@@ -443,7 +550,7 @@ https://code.claude.com/docs/en/cloud-environments.md), and the probes in
 | Merge | GitHub merges at a named commit and refuses when the head moved (HTTP 409); but the routine's auto mode safety check refused the merge call before it reached GitHub | measured: blocked by default; the owner's decision (below) |
 | Two events at once | each event starts its own run, and runs overlap; in one trial of two runs, a lock made of claim comments let exactly one act | measured once; proven under load in SF-FLOWS-1 |
 | Speed | each run clones the repository: about 20 seconds for a small step | measured |
-| Limits | 100 runs an hour per account, 30 an hour per routine for API fires; GitHub event caps not published; every label the coordinator writes is itself an event | measure on the first batch (SF-FLOWS-1) |
+| Limits | 100 runs an hour per account, 30 an hour per routine for API fires; GitHub events have an hourly cap for each routine and each account, and events over it are dropped (routines page, read again 2026-11-29); the page gives no value for the caps; every label the coordinator writes is itself an event | measure on the first batch (SF-FLOWS-1) |
 | Connectors | a routine made with no connector list gets every connector of the account | measured: the factory makes every routine with none |
 | Stability | research preview | may change |
 
@@ -457,7 +564,9 @@ other run does nothing for job N. The winner reads the job again and runs
 the step table until it answers "wait", at most a fixed number of steps in
 one run, then posts `release job N`, so an event that arrives while it holds
 the lock is not lost. A step that fails stops the run, and the job waits for
-the owner.
+the owner. A read that fails is different (decided 2026-11-29 from
+SF-ARCH-REVIEW-1; the owner can reverse it; section 14.1): the job waits for
+the next run, and it waits for the owner only after 3 runs in a row.
 
 A claim with no release after a time limit is stale. The limit is longer than
 the longest run the coordinator allows itself, and a run stops before it
@@ -540,8 +649,10 @@ on a PC. The run is the owner's decision, so nothing asks a question.
 - It does not take the coordinator's lock yet (SF-MERGE-COMMAND-LOCK-1).
 
 Rejected as coordinator:
-- A Claude Code GitHub Action: needs a runner, and CI runners are for CI only
-  (design rule 3).
+- A Claude Code GitHub Action: the coordinator is tested code and needs no
+  model. Before 2026-11-29 the reason was design rule 3 (no coordinator on a
+  runner). That rule changed: a GitHub Actions workflow that runs the
+  module, with no model, is now a coordinator choice (section 14.5).
 - A script on the PC with Windows Task Scheduler: rejected by the owner; the PC
   must not be needed.
 - Claude Managed Agents alone: cannot receive GitHub events.
@@ -584,7 +695,9 @@ The judgement steps all have a fixed set of answers:
 One registry. Each entry: key, name, product, model, where it runs, what it can
 do, its CI runners, its limit and the reason, what pays for it, on or off, and
 three scripts (start, status, stop). Each entry also names the roles it fills
-(section 3a) and says whether it is proven or to prove. A builder entry also
+(section 3a) and says whether it is proven, to prove or not built (section
+14.7). Each entry has a time limit for one worker run: a worker past it reads
+as failed (section 14.3). A builder entry also
 says what jobs it can take and its place in the routing order. The registry
 is `.factory/work-types.json` in the target (schema `work-types`). To add a
 type: one entry and its scripts. To stop one: set it to off; its new jobs go
@@ -740,7 +853,10 @@ holds:
   (section 4, The control issue);
 - the control issue: the issue whose labels pause the factory and stop
   merging for a release, or null until the owner names one (section 4);
-- the version in work, x.y.z, or null when no version is in work (section 8).
+- the version in work, x.y.z, or null when no version is in work (section 8);
+- the factory version, `factoryVersion`: the release tag of the factory that
+  every coordinator host runs for this target (section 14.8; not in the
+  schema yet, SF-FACTORY-RELEASES-1).
 
 Which tool fills each role is not in this file. The work-type registry holds
 each role choice (section 7). The reader does not know the coordinator, so a
@@ -789,7 +905,9 @@ Stages, each passing before the next:
    - the review bake-off: the routine reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the routine finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
    - assigning an issue starts the Copilot coding agent;
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;
-   - the app reads GitHub and the coordinator health.
+   - the app reads GitHub and the coordinator health;
+   - a GitHub Actions workflow as coordinator (to prove, the five probes of section 14.5, SF-ACTIONS-HOST-1);
+   - the PowerShell Gallery module installs on a clean Windows 11 PC, a Mac and an Ubuntu PC after PowerShell 7 and `gh`, and the probe records every dialog, the PowerShell Gallery's untrusted repository prompt too (section 14.6, SF-INSTALL-CLEAN-PC-1).
 2. **Flows, end to end:** intake to merged; a feature of 4 children from design to feature review (section 4a); sent back by review; CI fails; 3 rounds then waits; main red stops merging; pause; two events at once; a day with the PC off; a version fills and overflows; a full release to `factory-sandbox-public`.
 3. **The decider measured** on a read-only copy of a real repository's done items whose outcome is known.
 4. **The app** pointed at the sandbox through its repository picker.
@@ -803,14 +921,20 @@ and none is past its limits; one release went through the Releases screen.
 
 ## 11. The Software Factory app
 
-An artifact installed as a desktop app from the Claude desktop app. Window title:
-"Software Factory · <repository>". It reads GitHub and the coordinator, writes the
-owner's actions to GitHub (approve, decide, pause, set a version, send back), and
-shows notifications.
+Decided 2026-11-29 from SF-ARCH-REVIEW-1 (the owner can reverse it; section
+14.6): the app's first home is a page on the owner's PC. `Start-SfApp`, from
+the factory's PowerShell Gallery module, serves `src/app` on 127.0.0.1 only.
+The Claude artifact stays a second home. Both show the same page from the
+same code.
 
-In version 1 the app is a Claude desktop artifact, so it needs Claude. The
-factory runs the same without it (design rule 1): the owner can act on GitHub
-directly. A viewer that needs no Claude is a later item (SF-APP-ANY-1).
+Window title: "Software Factory · <repository>". The app reads GitHub and the
+coordinator, writes the owner's actions to GitHub (approve, decide, pause,
+set a version, send back), and shows notifications.
+
+Today the app is a Claude artifact, so it needs Claude. That an artifact
+installs as a desktop app is not verified (SF-ARCH-REVIEW-1). The factory
+runs the same without the app (design rule 1): the owner can act on GitHub
+directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
 
 **How the app reads (SF-APP-1).** The app reads through one data interface
 in `src/app/external/`, and the rest of the app is plain functions. The
@@ -854,10 +978,14 @@ page so hundreds of rows stay readable.
 | Decision | Recommendation |
 |---|---|
 | Who presses merge | the factory, after the guard; or the owner for the first batch |
-| Who makes the merge call (section 5) | the owner's merge command (SF-MERGE-COMMAND-1) until the owner chooses the Azure Functions app; the routine way was measured not to work (2026-11-29) |
-| The Azure Functions coordinator | only if a routine probe fails |
+| Who makes the merge call (section 5) | the owner's merge command (SF-MERGE-COMMAND-1) until the owner chooses the Azure Functions app, or the GitHub Actions workflow after its probe 4 passes (section 14.5); the routine way was measured not to work (2026-11-29) |
+| The coordinator host for each target (section 14.5): a routine, a GitHub Actions workflow or the Azure Functions app | a routine for an owner with Claude, with the owner's merge command as the merge call; the GitHub Actions workflow when its five probes pass; the Azure Functions app only if the owner wants merges with no person and the GitHub Actions workflow cannot make them safely (a private repository on GitHub Free, section 14.5) |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
+| A licence, and whether the factory's repository goes public (section 14.6) | the owner's choice; a public repository also gets branch protection with no paid plan |
+| A PowerShell Gallery account and its API key (section 14.6) | the owner makes them and publishes from his own PC, with the key in his own keeping, never in a repository secret; the build session never holds it |
+| A Windows CI job for the factory (SF-CI-WINDOWS-1) | one `windows-latest` job that `CI result` needs |
+| Any decision of section 14 | each one stands until the owner reverses it |
 
 ## 13. The bootstrap: putting the factory into a repository
 
@@ -866,6 +994,11 @@ command from the factory repository:
 `tools/Install-SfFactory.ps1 -Repository <owner>/<name>`. It is safe to run
 again: it reads what is there, adds only what is missing, and never deletes or
 rewrites the target's own files.
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1 (the owner can reverse it; section
+14.6): the one install method is the factory's PowerShell Gallery module.
+The bootstrap becomes a command of that module. The bootstrap's own branch
+writes how the command changes.
 
 The steps:
 
@@ -962,3 +1095,374 @@ labels. The owner approves both. The target's own files stay as they are.
 **What it never does:** push to `main`, store a secret, hold a private key,
 or start a worker. The coordinator starts work only after the bootstrap pull
 request is merged.
+
+## 14. Decisions from the architecture review
+
+An independent architecture review read the whole factory on 2026-11-29
+(SF-ARCH-REVIEW-1). The report is `docs/reviews/2026-11-29-architecture-review.md`.
+The owner's direction of 2026-11-29: the build session improves the factory
+from the findings the same day, and builds a missing part when the goals need
+it. So the build session made the decisions below. Each one is marked
+"decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it". Each
+fact about GitHub, Microsoft, Apple or Claude below names its page. The
+build session read each GitHub and Claude page again on 2026-11-29. The
+Microsoft and Apple pages were read by the review on 2026-11-29. A fact with
+no page says "not verified".
+
+### 14.1 The boundary retries safe calls, and a failed read is a wait
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+**Retry.** The boundary's GitHub REST call retries only a call that is safe
+to make twice:
+
+- It retries a GET, a label add, a label remove and a comment edit.
+- It retries at most 3 times, so it makes at most 4 calls.
+- Before each retry, it waits the time that the `retry-after` header gives.
+  If `x-ratelimit-remaining` is 0, it waits until the time in
+  `x-ratelimit-reset`. For a rate limit with neither header, it waits at
+  least one minute, then longer for each retry, as GitHub's page says. For
+  no answer or a 5xx status, it waits 2, then 4, then 8 seconds;
+  SF-RETRY-1 checks this choice against the page before it builds.
+- It retries when GitHub gives no answer, a 5xx status, a 429 status, or a
+  403 status for a rate limit. It does not retry any other answer, for
+  example 404, 409 or 422.
+- It never retries a new comment (POST), a new pull request (POST) or the
+  merge call (PUT). An error after such a call can come after GitHub
+  accepted it. The result is Not known, and the next run reads before it
+  acts (section 5, The merge command).
+- It waits at least 1 second between two writes.
+- The merge command's own `gh` calls move behind this one call.
+
+Why: today the boundary makes one `gh` call and throws on a failure. One
+failed call makes a job wait for the owner, and the wait stays after the
+cause is gone. GitHub's best practices for the REST interface
+(https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api,
+read 2026-11-29) say: wait the time that `retry-after` gives; with
+`x-ratelimit-remaining` at 0, wait until `x-ratelimit-reset`; with neither,
+wait at least one minute and back off exponentially; stop after a set
+number of retries; and wait at least 1 second between writes.
+SF-RETRY-1 builds it.
+
+**A failed read.** A read that fails after its retries gives Not known. Then:
+
+- The job waits for the next run. It does not get the owner flag.
+- If a read for one job fails in 3 runs in a row, the job waits for the
+  owner, with the read that failed as the reason.
+- One good read starts the count again.
+- The count lives on GitHub, never in a session (design rule 4).
+  SF-READ-WAIT-1 decides where.
+
+Why: a short GitHub outage must not ask the owner. A read that keeps
+failing must still reach the owner (CLAUDE.md hard rule 13).
+SF-LOCK-UNKNOWN-1 is the same rule for the lock read. A step whose write
+fails still stops the run, and the job waits for the owner (section 5).
+
+### 14.2 The pause stops new workers
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+- Before any worker start, the coordinator reads `factory:paused` from the
+  control issue. It uses the owner-only rule of section 4, the same rule as
+  the merge proof.
+- If the pause is true, the coordinator starts no worker. The job keeps its
+  state.
+- If the pause is Not known, the coordinator starts nothing. The rule of
+  section 14.1 for a failed read applies.
+- The pause does not stop a worker that already runs. Its result waits, and
+  the guard refuses every merge while the pause is on.
+
+Why: before this decision, only the merge proof and the guard read the
+pause. A paused factory still started builders and spent their runs.
+SF-PAUSE-WORKERS-1 builds it, with a kill-resume test.
+
+### 14.3 Each work type has a time limit
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+- Each entry in the work-type registry has a time limit for one worker run.
+- The time starts at the worker's start record.
+- A worker that runs past the limit reads as failed. The step table then
+  handles it as a failed worker.
+
+Why: today "The builder runs" is a wait with no end. Also, GitHub does not
+run a `pull_request` workflow while the pull request has a merge conflict
+(https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
+read 2026-11-29). Then no `CI result` comes, and the job waits with no
+reason. SF-WORKER-TIME-LIMIT-1 builds the limit, and SF-CONFLICT-NO-CI-1 the
+answer for a pull request with no CI result.
+
+### 14.4 Every worker ends with a wake label
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+- Every worker ends with one label write on its job ticket: `wake:<kind>`,
+  for example `wake:builder` or `wake:reviewer`.
+- A `wake:` label is not a `factory:` label, so it is not a state label
+  (section 11). The step table never reads it.
+- The label event starts a coordinator run. A label event starts a routine
+  in about 12 seconds (measured, section 5).
+- The coordinator removes the wake label in the run that the label started.
+  If the remove fails, a later run removes it.
+- The wake label is never proof. The run reads the job fresh from GitHub.
+  Anybody with write access can set the label, and that only starts a run
+  that finds nothing to do.
+
+Why: a routine has GitHub triggers for pull requests, releases and issues,
+and a schedule of once an hour at most
+(https://code.claude.com/docs/en/routines.md, read 2026-11-29). A builder's
+push and a reviewer's verdict comment start nothing. So each hand-off waits
+for the hourly run. The remove of the wake label is itself a label event,
+so it starts one more run, which finds nothing to do; the spend limit counts
+it (SF-SPEND-LIMIT-1). SF-WAKE-LABEL-1 builds it.
+
+### 14.5 The coordinator host is a choice in the registry
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+The registry holds three coordinator choices. Each runs the same module and
+the same step table:
+
+| Host | The lock | Needs | State |
+|---|---|---|---|
+| A Claude Code routine | the comment lock of section 5 | a Claude plan | built on an open branch (SF-COORDINATOR-1) |
+| A GitHub Actions workflow in the target | the workflow's concurrency group | GitHub only: no Azure and no model | to prove (SF-ACTIONS-HOST-1) |
+| The Azure Functions app | as SF-FUNCTION-FALLBACK-1 decides | Azure | not built |
+
+Claude's page now says "scheduled tasks, formerly routines"
+(https://code.claude.com/docs/en/routines.md, read 2026-11-29 by the
+review). The factory says "routine" until SF-PRODUCT-NAMES-1.
+
+Design rule 3 changed with this decision: the target's own CI runners run
+only CI, and a GitHub-hosted runner may run the coordinator, in its own
+workflow. The GitHub Actions host suits a team with only Microsoft tools,
+and a team with only Anthropic tools that wants no Azure.
+
+Why: the review traced most coordinator defects to the routine host. The
+first three facts come from https://code.claude.com/docs/en/routines.md
+(read 2026-11-29):
+
+- A routine belongs to one account and is not shared with teammates.
+- After a lost GitHub connection, a routine skips runs for up to 72 hours,
+  then turns off.
+- GitHub events over the hourly cap of the routine or the account are
+  dropped.
+- The safety check refused the merge call (measured, section 5).
+- The comment lock rests on two facts that are not verified (section 5).
+
+**The GitHub Actions facts.** The build session read each page on
+2026-11-29. None is measured in the sandbox yet.
+
+- An `issues`, `issue_comment` or `workflow_run` event, and a `schedule`,
+  starts a workflow only when the workflow file is on the default branch,
+  and the run uses the default branch
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
+  So a job branch cannot change the coordinator.
+- A `schedule` runs at most every 5 minutes, and a run can start late under
+  high load. In a public repository with no activity for 60 days, GitHub
+  disables the schedule (same page).
+- A concurrency group lets one run go and keeps one more run pending. A
+  newer pending run replaces the older one. `queue: max` keeps up to 100
+  pending runs. GitHub does not promise their order
+  (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+  So a replaced run loses no work only when each run reads every job that
+  can move.
+- An event that a workflow makes with `GITHUB_TOKEN` starts no new run,
+  except `workflow_dispatch`, `repository_dispatch`, and a pull request it
+  opens (that pull request's runs wait for approval, next bullet)
+  (https://docs.github.com/en/actions/concepts/security/github_token). So
+  the coordinator's own label writes do not start it again.
+- **The App-token trap.** A pull request that a workflow opens with
+  `GITHUB_TOKEN` gets workflow runs that wait until a person with write
+  access approves them (same page). A commit or a merge pushed with
+  `GITHUB_TOKEN` starts no workflow (the `GITHUB_TOKEN` page above; also
+  https://code.claude.com/docs/en/github-actions.md, read 2026-11-29). So
+  the coordinator uses a GitHub App installation token, or it starts the CI
+  by a dispatch. GitHub's page for the App token in a workflow says to keep
+  the App's private key in a secret
+  (https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/making-authenticated-api-requests-with-a-github-app-in-a-github-actions-workflow).
+- Any user with write access to a repository can read every secret of that
+  repository (https://docs.github.com/en/actions/reference/security/secure-use).
+  Required reviewers protect an environment secret: a job gets it only after
+  a reviewer approves (same page).
+- On GitHub Free, environment secrets work only in a public repository. On
+  GitHub Pro and Team, a private repository has environment secrets and
+  deployment branch and tag rules, but required reviewers only in a public
+  repository
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+- **So an unattended merge on a private repository on GitHub Free is not
+  safe by this path.** The App's key would sit in a repository secret, and
+  any account with write access could take it and merge outside the guard.
+  For that case, the owner's merge command stays the merge call (section 5).
+- Whether `gh` is installed on GitHub-hosted runners is not verified. The
+  runners page does not say; it links to the software list of each runner
+  image (https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- Cost: standard GitHub-hosted runners are free for a public repository. A
+  private repository on GitHub Free includes $12 of use each month; a Linux
+  2-core runner costs $0.006 a minute, and a Windows 2-core runner $0.010
+  (https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+- `GITHUB_TOKEN` has 1,000 requests an hour for each repository. A GitHub
+  App installation has at least 5,000
+  (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+- A Copilot cloud agent assignment needs a user token. An installation token
+  does not work
+  (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api).
+- Copilot CLI runs in GitHub Actions with the `copilot-requests: write`
+  permission, when the organization's policy allows it
+  (https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli-in-actions).
+- The Claude Code GitHub Action signs in with `CLAUDE_CODE_OAUTH_TOKEN` or an
+  API key (https://code.claude.com/docs/en/github-actions.md).
+
+**The five probes** (SF-ACTIONS-HOST-1), in `factory-sandbox`:
+
+1. Each event (a label, a comment, a finished CI run, the schedule) starts
+   the workflow from the default branch.
+2. Two events at once run one after the other, never together.
+3. The coordinator's own writes start no run.
+4. A merge at a named commit with the App token from an environment secret
+   works; a moved head is refused; CI starts on `main` after the merge.
+   A private repository on GitHub Free cannot have an environment secret.
+   Every sandbox repository is private (read 2026-11-29, `factory-sandbox-public`
+   too). So this probe waits for the owner: a public sandbox repository, or
+   GitHub Pro or Team (docs/owner-actions.md, action 7). The App's merge key
+   needs no required reviewer, unlike the PowerShell Gallery key (14.6): an
+   unattended merge cannot wait for a person. A leaked merge key lets its
+   holder merge outside the guard, but only in the target repositories the
+   App is installed on; the deployment branch and tag rules limit which
+   workflow gets the key. A leaked Gallery key reaches every person who
+   installs the factory. Probe 4 records whether this risk is acceptable;
+   the owner decides.
+5. The minutes that one job uses, from Ready to Merged.
+
+### 14.6 One install: the PowerShell Gallery module, and the app on 127.0.0.1
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+**The decision.** The one install method is one PowerShell Gallery module:
+`Install-PSResource SoftwareFactory`. It gives:
+
+- the bootstrap (section 13);
+- a readiness check, `Test-SfFactoryReady`, which says for each thing the
+  factory needs: passed, missing or Not known;
+- the merge command (section 5);
+- the coordinator entry point (section 5);
+- `Start-SfApp`, which serves `src/app` on 127.0.0.1 only.
+
+The Claude artifact stays a second home of the app. The bootstrap's branch
+and the local app server's branch each add their own subsection.
+
+**The owner's limits** (2026-11-29, in SF-ARCH-REVIEW-1):
+
+1. Security comes first. The app is never on a public web page.
+2. The app needs no Azure.
+3. A team with only Anthropic tools, and a team with only Microsoft tools,
+   can each run it.
+4. One simple method is better than several install types.
+5. The install shows no security warning on the PC.
+
+**Why this method meets them:**
+
+- The page is on 127.0.0.1 on the owner's PC. Nothing is on a public web
+  page (limit 1). A private GitHub Pages site needs GitHub Enterprise Cloud
+  (https://docs.github.com/en/pages/getting-started-with-github-pages/changing-the-visibility-of-your-github-pages-site,
+  read 2026-11-29), and Azure Static Web Apps needs Azure, so the review
+  refused both.
+- The module needs PowerShell 7 and `gh`. It needs no Azure, no Claude and
+  no Copilot (limits 2 and 3).
+- Limit 4: the owner first installs PowerShell 7 and `gh`, each by the PC's
+  own package manager. Then one command installs every factory tool.
+- Limit 5 is to prove (SF-INSTALL-CLEAN-PC-1). The factory ships no program
+  file, so the review expects that no code signing is needed. If a file from
+  the PowerShell Gallery carries the mark of the internet zone, the
+  `RemoteSigned` policy needs signed scripts. Then signed scripts, or
+  another choice of the owner, are the fallback. Windows SmartScreen warns on a program file with no signature, and on a
+  signed one until it has a reputation
+  (https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+  A signing certificate costs about $9.99 a month to $400 a year or more
+  (https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options).
+  macOS needs a notarized app by default, with a Developer ID at 99 USD a
+  year (https://support.apple.com/en-us/102445).
+- `Install-PSResource` installs for one user with no elevation
+  (https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.psresourceget/install-psresource).
+  The policy `RemoteSigned` asks no signature for a local script that did
+  not come from the internet; macOS and Linux run with `Unrestricted`
+  (https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies).
+- Not verified: whether a file from the PowerShell Gallery carries the mark
+  of the internet zone, and whether Smart App Control on Windows 11 blocks a
+  module's scripts. SF-INSTALL-CLEAN-PC-1 measures both on a clean Windows
+  11 PC, a Mac and an Ubuntu PC. If a warning shows, signing is the owner's
+  decision, and the build session never holds a signing key.
+- `Install-PSResource` can ask whether to trust the PowerShell Gallery
+  (the untrusted repository prompt; `-TrustRepository` skips it).
+  SF-INSTALL-CLEAN-PC-1 records whether it shows. Whether that prompt meets
+  limit 5 is the owner's decision (docs/owner-actions.md, action 10).
+
+**The PowerShell Gallery API key.** The threat: a person or a workflow that
+gets the key can publish a bad module, and every owner who installs or
+updates the factory then runs it. Any user with write access can read a
+repository secret (section 14.5). So:
+
+- The key is never a repository secret.
+- The owner publishes from his own PC, with the key in his own keeping. This
+  works on a private repository on GitHub Free, and it is the rule today.
+- Later, a release workflow may publish with the key in an environment
+  secret. That needs required reviewers (only in a public repository) and a
+  tag rule (a public repository, or GitHub Pro or Team), section 14.5. The
+  owner decides that change.
+- The build session never holds the key.
+
+**The local server's security design.** `Start-SfApp`:
+
+- listens on 127.0.0.1 only, never on another address;
+- takes a random free port for each start;
+- makes a one-time session token and opens the page with it. A request with
+  no token, or with another token, gets nothing;
+- refuses a request whose `Host` header is not `127.0.0.1:<port>`, and a
+  request whose `Origin` header is present and is not the page's own;
+- gives the page no GitHub token. `gh` holds the owner's sign-in, and the
+  server calls `gh`;
+- has a fixed list of reads and owner actions. Each one maps to one allowed
+  GitHub REST path. Any other request is refused;
+- stops after a time limit.
+
+**Owner actions count as the owner's.** The server makes each owner action
+with `gh`, as the owner's own account. The review expects such a label to
+have no `performed_via_github_app`, so that it counts as the owner's by the
+rule of section 4. This is not measured: the local app server's branch
+measures it in `factory-sandbox`. A label that a Claude connector sets
+counts as another account's (section 4).
+
+### 14.7 A third proof value: not built
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+The work-type registry gets a third proof value, `not-built`, beside
+`proven` and `to-prove`. An entry that is not built has no code to run. No
+owner can accept it: the bootstrap stops and names the role.
+
+Why: today the bootstrap accepts the Azure Functions coordinator for an
+owner with only GitHub Copilot, though that app has no code. The
+bootstrap's builder changes the schema, with the `schemaVersion` bump.
+
+### 14.8 Releases of the factory
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+- The factory has releases, each with a tag `v<x.y.z>` and a change log.
+- The settings file of each target names `factoryVersion`, the factory
+  release that the target runs.
+- Each coordinator host runs that release, not the newest commit of `main`.
+- The PowerShell Gallery module has the same version.
+
+Why: today each routine run clones the factory's default branch, so every
+target runs the newest commit. A change to `main` reaches every target at
+once, with no way back for one target. SF-FACTORY-RELEASES-1 builds it.
+
+### 14.9 Pictures in this document
+
+Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+The pictures are Mermaid diagrams at the top of this document, with the
+"How a job moves" list. They replace two links to private claude.ai pages.
+Those pages were out of date, and one named a real target, against design
+rule 10.
