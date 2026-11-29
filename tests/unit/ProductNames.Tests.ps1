@@ -124,6 +124,8 @@ Describe 'product names: the documents' {
     It 'each renamed document says the old name once, in brackets' -ForEach @(
         @{ Rel = 'CLAUDE.md'; Old = 'formerly routines' }
         @{ Rel = 'AGENTS.md'; Old = 'formerly routine' }
+        @{ Rel = 'README.md'; Old = 'formerly routine' }
+        @{ Rel = 'README.md'; Old = 'formerly Copilot coding agent' }
         @{ Rel = 'docs/design.md'; Old = 'formerly a routine' }
         @{ Rel = 'docs/design.md'; Old = 'formerly Copilot coding agent' }
         @{ Rel = 'docs/owner-actions.md'; Old = 'formerly routine' }

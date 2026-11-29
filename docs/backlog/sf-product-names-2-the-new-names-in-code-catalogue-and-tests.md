@@ -7,7 +7,8 @@
 ## What it is
 
 SF-PRODUCT-NAMES-1 changed the words of the documents: CLAUDE.md, AGENTS.md,
-`docs/design.md`, `docs/owner-actions.md`, the skills and the saved agents.
+`README.md`, `docs/design.md`, `docs/owner-actions.md`, the skills and the
+saved agents.
 Claude now writes "cloud scheduled task (formerly routine)", and GitHub writes
 "Copilot cloud agent (formerly Copilot coding agent)". The sources and their
 dates are in `docs/design.md` section 14.5.
@@ -25,8 +26,6 @@ These places still show the old names to the owner:
 - the schema `description` texts in `schemas/work-types.schema.json` and
   `schemas/target-settings.schema.json`;
 - `src/routines/README.md` and `src/routines/coordinator.prompt.md`;
-- `README.md`, after SF-QUICK-START-1 merges (its coordinator section says
-  "Claude Code routine" and "Copilot coding agent");
 - the Open board lines and titles of open items, for example
   SF-COPILOT-AGENT-1 and SF-BOOTSTRAP-COPILOT-DETECT-1;
 - the tests that match these texts (Registry, Bootstrap, InstallNovice and
@@ -40,7 +39,7 @@ schemas-and-contracts skill before you build.
 ## What it must prove
 
 - `tests/unit/ProductNames.Tests.ps1` reads the catalogue, the schema samples,
-  `src/routines/`, `src/SoftwareFactory/` and `README.md` as well, and passes.
+  `src/routines/` and `src/SoftwareFactory/` as well, and passes.
 - The tests that matched the old messages match the new ones, and a mutation
   of each new message makes its test fail.
 - The registry reader still reads a registry with the old display values: a
