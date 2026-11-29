@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/software-factory/schemas/job-status.schema.json",
+  "title": "Job ticket status",
+  "description": "The one status comment on a job ticket, as data (design section 4). The coordinator writes it at each step from the step table's output; the coordinator, the guard and the app read it. It sits in the comment body as one fenced json block between the markers <!-- software-factory:job-status --> and <!-- /software-factory:job-status -->. The labels hold the state; this document mirrors them and keeps the results and the links.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "reason", "merge"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "issue": { "description": "The job ticket: the issue number in the target repository.", "type": "integer", "minimum": 1 },
+    "item": { "description": "The backlog item ID that the job builds.", "type": "string", "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$" },
+    "state": {
+      "description": "The job's state label without its factory: prefix. factory:needs-owner is not a state: it is the needsOwner flag beside the state.",
+      "enum": ["to-sort", "ready", "building", "review", "ci", "merged", "stopped"]
+    },
+    "round": { "description": "The build round, from the round:<n> label. Round 4 never starts.", "type": "integer", "minimum": 1, "maximum": 3 },
+    "workType": { "description": "The work type key, from the worker:<type> label, or null when the job has none yet.", "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "ciRunners": { "description": "The CI runners of the work type (design section 7), or null when not known.", "enum": ["fixed", "on-demand", null] },
+    "review": {
+      "description": "The independent reviewer's verdict on the head commit of the branch, or none. not-known is two verdicts on the head that do not agree, or a word outside the fixed set.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "commit", "link"],
+      "properties": {
+        "verdict": { "enum": ["ship", "fix", "none", "not-known"] },
+        "commit": { "$ref": "#/$defs/commitOrNull" },
+        "link": { "$ref": "#/$defs/linkOrNull" }
+      }
+    },
+    "security": {
+      "description": "The security reviewer's verdict on the head commit. needed is true when the job has a risk:<path> label.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["needed", "verdict", "commit", "link"],
+      "properties": {
+        "needed": { "type": "boolean" },
+        "verdict": { "enum": ["pass", "fix", "none", "not-known"] },
+        "commit": { "$ref": "#/$defs/commitOrNull" },
+        "link": { "$ref": "#/$defs/linkOrNull" }
+      }
+    },
+    "ciResult": {
+      "description": "The CI result runs on the head commit, as one answer. not-known is a conclusion that is not success or failure.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result", "commit", "link"],
+      "properties": {
+        "result": { "enum": ["passed", "failed", "running", "none", "not-known"] },
+        "commit": { "$ref": "#/$defs/commitOrNull" },
+        "link": { "$ref": "#/$defs/linkOrNull" }
+      }
+    },
+    "needsOwner": { "description": "True when the job ticket has the factory:needs-owner label, or the step adds it.", "type": "boolean" },
+    "reason": { "description": "Plain ASD-STE100 sentences for the owner: what the coordinator did, or why the job waits.", "type": "string", "minLength": 1, "maxLength": 1000 },
+    "merge": {
+      "description": "For a merge: the commit checked, and the links to the review and the CI run. Null before the merge.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["commit", "reviewLink", "ciRunLink"],
+          "properties": {
+            "commit": { "$ref": "#/$defs/commit" },
+            "reviewLink": { "$ref": "#/$defs/link" },
+            "ciRunLink": { "$ref": "#/$defs/link" }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "merged" } }, "required": ["state"] },
+      "then": { "properties": { "merge": { "type": "object" } } },
+      "else": { "properties": { "merge": { "type": "null" } } }
+    }
+  ],
+  "$defs": {
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "commitOrNull": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+    "link": { "type": "string", "pattern": "^https://[^\\s]+$" },
+    "linkOrNull": { "type": ["string", "null"], "pattern": "^https://[^\\s]+$" }
+  }
+}

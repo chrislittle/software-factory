@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "decision": "refuse",
+  "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
+  "pullRequest": 43,
+  "reasons": [
+    {
+      "check": "ciResult",
+      "outcome": "refused",
+      "text": "CI result: 1 of 2 runs on commit 3f6c1a9 did not pass."
+    },
+    {
+      "check": "review",
+      "outcome": "refused",
+      "text": "Review: the SHIP verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9."
+    },
+    {
+      "check": "securityPass",
+      "outcome": "notKnown",
+      "text": "Security pass: Not known. The guard could not read the risky paths or the changed files."
+    },
+    {
+      "check": "mainMergedIn",
+      "outcome": "refused",
+      "text": "Main merged in: the branch does not contain commit c7d2e8f, the head commit of main."
+    },
+    {
+      "check": "waitsForOwner",
+      "outcome": "refused",
+      "text": "The job waits for the owner."
+    },
+    {
+      "check": "mainGreen",
+      "outcome": "notKnown",
+      "text": "CI result on main: Not known. The guard could not read the CI result runs on main."
+    }
+  ]
+}

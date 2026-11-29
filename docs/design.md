@@ -224,6 +224,43 @@ apply. Every change of priority shows in Activity with who made it.
 Every step is safe to run again: the coordinator reads the state fresh each
 time, and does not start a worker that is already running for a job.
 
+**How a step stays safe to run again** (SF-STEP-TABLE-1,
+`Get-SfNextStep`):
+
+- Each step writes its labels first. Then it starts its worker or opens its
+  pull request. Then it writes the status comment.
+- The merge call goes before the Merged label. The label never says Merged
+  for a pull request that is not merged.
+- A worker start is keyed by its kind, its round and the commit it starts
+  from. If a run stopped after the label write, the next run starts the
+  worker. If it stopped after the start, the next run sees the worker and
+  waits.
+- The coordinator never starts a builder while any worker runs for the job.
+- A run that does not hold the lock does nothing.
+
+**Rounds.** A review fix adds a round. A CI failure keeps the round. A fix in
+round 3 makes the job wait for the owner, and round 4 never starts. The
+builder starts with every finding on the head commit: each fix verdict, then
+the failed CI result.
+
+**Waits for the owner.** `factory:needs-owner` is a flag beside the state
+label, not a state. The job keeps its state. While the flag is set, the step
+table moves nothing. A status comment that shows the wait is not written
+again, so it keeps the reason the owner was asked for. If the comment does
+not show the wait, the step table writes it with the reason of the owner
+wait, or "The job waits for the owner." when there is none.
+
+**The guard's answer.** An allow counts only for the head commit, in the same
+run. A refusal of checks that the guard read makes the job wait. A refusal
+with a check the guard could not read (notKnown), or with no head commit,
+makes the job wait for the owner.
+
+**The status comment** holds one fenced json block (schema `job-status`)
+between `<!-- software-factory:job-status -->` and
+`<!-- /software-factory:job-status -->`, under plain lines for the owner.
+Nothing after the end marker is read: Claude Code adds a footer to each
+comment it posts.
+
 **A reviewer that reads only a pull request** (Copilot code review). This
 whole path is to prove, in the review bake-off (section 10, stage 1):
 
