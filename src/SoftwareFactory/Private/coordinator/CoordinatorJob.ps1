@@ -744,11 +744,16 @@ function ConvertTo-SfCoordinatorJob {
             if ($found.Result -eq 'one') { $statusBody = [string]$found.Comment['body']; $statusId = $found.Comment['id'] }
         }
         # The workers: start records from the coordinator, end records from
-        # the account that may end each kind (design section 5).
-        $owners = if ($Read.Contains('owners')) { [string[]]@($Read['owners']) } else { $null }
-        $workerRead = Get-SfJobWorkers -Comments @($Read['comments']) -CoordinatorSources @($Read['sources']) -TrustedSources @($Read['trustedSources']) -Owners $owners
-        if ($workerRead.Known) { $workers = @($workerRead.Workers) } else { $readErrors.Add('the state of the workers') }
-        $verdictComments = @($Read['comments'])
+        # the account that may end each kind (design section 5). With no
+        # trusted sources or no owners, whose records count is Not known,
+        # never "nobody is trusted" (review of SF-STEP-INPUT-1).
+        if ($null -eq $Read['trustedSources'] -or $null -eq $Read['owners']) { $readErrors.Add('the trusted sources and the owners of the settings file') }
+        else {
+            $owners = [string[]]@($Read['owners'])
+            $workerRead = Get-SfJobWorkers -Comments @($Read['comments']) -CoordinatorSources @($Read['sources']) -TrustedSources @($Read['trustedSources']) -Owners $owners
+            if ($workerRead.Known) { $workers = @($workerRead.Workers) } else { $readErrors.Add('the state of the workers') }
+            $verdictComments = @($Read['comments'])
+        }
     }
 
     # A title with no item ID gives no item: the job-status schema then

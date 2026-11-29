@@ -116,8 +116,11 @@ function Read-SfCoordinatorJob {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job)
     $repo = $Context.Repository
-    $trusted = if ($Context.Contains('TrustedSources')) { @($Context.TrustedSources) } else { @() }
-    $owners = if ($Context.Contains('Owners')) { [string[]]@($Context.Owners) } else { @() }
+    # A context with no trusted sources or no owners does not say whose
+    # records count: $null, which ConvertTo-SfCoordinatorJob reads as Not
+    # known, never as "nobody is trusted" (review of SF-STEP-INPUT-1).
+    $trusted = if ($Context.Contains('TrustedSources') -and $null -ne $Context.TrustedSources) { @($Context.TrustedSources) } else { $null }
+    $owners = if ($Context.Contains('Owners') -and $null -ne $Context.Owners) { [string[]]@($Context.Owners) } else { $null }
     $read = @{ number = $Job; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
         branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $false
         pullsError = $false; ciError = $false; mergedInError = $false }

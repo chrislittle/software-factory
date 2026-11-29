@@ -734,12 +734,15 @@ job (CLAUDE.md hard rule 3).
 
 So the coordinator moves a job from Ready to Building, from Building to
 Review when the builder's end record says finished, and from Review to CI
-when the review says SHIP and the pull request is open. Until SF-COORDINATOR-2
-and SF-COORDINATOR-GUARD-1, the coordinator opens no pull request, gives the
-guard no merge proof, and makes no merge call: a job at Review with no pull
-request, and a job at CI with a passed `CI result`, wait for the owner. The
-merge proof and the app snapshot still read a job with their own reads
-(SF-JOB-READER-1).
+when the review says SHIP and the pull request is open. If the pull request
+of the branch is merged or closed, a job at Review with a SHIP waits for the
+owner with that state, and stays at Review. Until SF-COORDINATOR-2 and
+SF-COORDINATOR-GUARD-1, the coordinator opens no pull request, gives the
+guard no merge proof, and makes no merge call. So a job whose review said
+SHIP with no pull request moves its labels to CI first (the step writes its
+labels first), then waits for the owner at CI. A job at CI with a passed
+`CI result` also waits for the owner. The merge proof and the app snapshot
+still read a job with their own reads (SF-JOB-READER-1).
 
 **Who makes the merge call.** A cloud scheduled task cannot, with default settings: its auto
 mode safety check refused the call. Changing a Claude safety setting is the

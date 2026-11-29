@@ -552,6 +552,29 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         @($built.Job.readErrors) | Should -Contain $Want
     }
 
+    It 'with no <What>, whose records count is Not known, never "nobody is trusted" (SF-STEP-INPUT-1 review)' -ForEach @(
+        @{ What = 'trusted sources'; Key = 'trustedSources'; Remove = $true }
+        @{ What = 'trusted sources ($null)'; Key = 'trustedSources'; Remove = $false }
+        @{ What = 'owners'; Key = 'owners'; Remove = $true }
+        @{ What = 'owners ($null)'; Key = 'owners'; Remove = $false }
+    ) {
+        $rd = New-SfRead -State 'building' -Comments @((New-SfStart -Id 10), (New-SfComment -Id 11 -Body 'end worker builder round 1 commit none result finished'))
+        if ($Remove) { $rd.Remove($Key) } else { $rd[$Key] = $null }
+        $built = ConvertTo-SfJobOf $rd
+        @($built.Job.readErrors) | Should -Contain 'the trusted sources and the owners of the settings file'
+        $next = InModuleScope SoftwareFactory -Parameters @{ j = $built.Job } { param($j) Get-SfNextStep -Job $j }
+        $next.Step | Should -BeExactly 'wait-for-owner'
+        @($next.Actions | Where-Object { $_['do'] -eq 'start-worker' }).Count | Should -Be 0
+    }
+
+    It 'an empty list of owners is a known answer: nobody ends a builder' {
+        $rd = New-SfRead -State 'building' -Comments @((New-SfStart -Id 10), (New-SfComment -Id 11 -Body 'end worker builder round 1 commit none result finished'))
+        $rd.owners = @()
+        $built = ConvertTo-SfJobOf $rd
+        @($built.Job.readErrors).Count | Should -Be 0
+        $built.Job.workers[0].state | Should -BeExactly 'running'
+    }
+
     It 'the open pull request carries main merged in from the compare' {
         $rd = New-SfRead -State 'ci'
         $rd.pulls = @(New-SfPull -Number 11)

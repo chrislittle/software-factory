@@ -104,7 +104,7 @@ Design section 13 holds every rule of the bootstrap.
 Every coordinator runs the same module, so each team has these limits today:
 
 - A job moves from Ready to Building, from Building to Review when the builder posts its end record, and from Review to CI when the review says SHIP (SF-STEP-INPUT-1).
-- The coordinator does not open the pull request of a job yet (SF-COORDINATOR-2). A job at Review with no pull request waits for the owner.
+- The coordinator does not open the pull request of a job yet (SF-COORDINATOR-2). So a job whose review said SHIP goes to CI with no pull request, and waits for the owner there.
 - The coordinator gives the guard no merge proof yet (SF-COORDINATOR-GUARD-1). So the coordinator merges nothing. The owner merges with the merge command.
 
 ### Claude only

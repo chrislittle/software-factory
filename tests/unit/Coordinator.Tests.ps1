@@ -2640,7 +2640,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $b | Should -Match ([regex]::Escape($v.html_url))
     }
 
-    It 'Review: a SHIP with no pull request stops at the pull request, which this coordinator does not open yet (SF-COORDINATOR-2)' {
+    It 'Review: a SHIP with no pull request moves the labels to CI, then stops at the pull request (SF-COORDINATOR-2): the job waits for the owner at CI' {
+        # The step writes its labels first (design section 5), so the stop
+        # comes after the move to CI (review note 2 of SF-STEP-INPUT-1).
         $gh = New-SfFakeGitHub
         Set-SfJobState $gh 'review'
         $gh.refs['refs/heads/factory/job-7'] = $script:head1
@@ -2648,7 +2650,8 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
-        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).state | Should -BeExactly 'ci'
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,factory:needs-owner,round:1,worker:$script:pcBuilder"
         @($gh.calls | Where-Object { $_ -like 'POST */pulls*' }).Count | Should -Be 0
     }
 
@@ -2745,6 +2748,21 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $doc = Get-SfStatusDoc $gh
         $doc.state | Should -BeExactly 'merged'
         $doc.merge.commit | Should -BeExactly $script:head1
+    }
+
+    It 'Read-SfCoordinatorJob with a context that has no <What> gives Not known, never "nobody is trusted" (SF-STEP-INPUT-1 review)' -ForEach @(@{ What = 'TrustedSources' }, @{ What = 'Owners' }) {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building'
+        Add-SfBuilderDone $gh
+        Use-SfFakeGitHub $gh
+        $built = InModuleScope SoftwareFactory -Parameters @{ w = $What } {
+            param($w)
+            $ctx = @{ Repository = 'contoso/target'; Sources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }); Registry = $null; MergeCall = 'not-allowed'
+                TrustedSources = @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }); Owners = @('contoso-owner') }
+            $ctx.Remove($w)
+            Read-SfCoordinatorJob -Context $ctx -Job 7
+        }
+        @($built.Job.readErrors) | Should -Contain 'the trusted sources and the owners of the settings file'
     }
 
     It 'a job at Merged whose status comment shows the merge reads no pull request and no CI result again' {
