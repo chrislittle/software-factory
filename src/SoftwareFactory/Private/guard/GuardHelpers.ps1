@@ -140,6 +140,7 @@ function Get-SfCiRunFinding {
     param(
         [Parameter()][AllowNull()][object]$CiResult,
         [Parameter(Mandatory)][string]$Commit,
+        [Parameter(Mandatory)][string]$WorkflowPath,
         [Parameter(Mandatory)][string]$Check,
         [Parameter(Mandatory)][string]$Label,
         [Parameter(Mandatory)][string]$NotKnownText
@@ -153,12 +154,32 @@ function Get-SfCiRunFinding {
         if (-not (Test-SfCommitId $run['commit'])) { return $notKnown }
         if ($run['status'] -isnot [string]) { return $notKnown }
         if ($null -ne $run['conclusion'] -and $run['conclusion'] -isnot [string]) { return $notKnown }
+        # The GitHub App and the workflow file must be said, as text or as
+        # null: "no GitHub App" and "not said" are two answers.
+        foreach ($field in 'app', 'workflowPath') {
+            if (-not $run.Contains($field)) { return $notKnown }
+            if ($null -ne $run[$field] -and $run[$field] -isnot [string]) { return $notKnown }
+        }
+    }
+    $workflowRuns = $CiResult['workflowRuns']
+    if (-not (Test-SfGuardList $workflowRuns)) { return $notKnown }
+    foreach ($run in $workflowRuns) {
+        if ($run -isnot [System.Collections.IDictionary]) { return $notKnown }
+        if (-not (Test-SfCommitId $run['commit'])) { return $notKnown }
+        if ($run['status'] -isnot [string]) { return $notKnown }
+        if ($null -ne $run['conclusion'] -and $run['conclusion'] -isnot [string]) { return $notKnown }
+        if (-not $run.Contains('workflowPath')) { return $notKnown }
+        if ($null -ne $run['workflowPath'] -and $run['workflowPath'] -isnot [string]) { return $notKnown }
     }
 
+    # Only a run that GitHub Actions made in the CI workflow counts
+    # (SF-MERGE-PROOF-1). Any other run with the name CI result is left out,
+    # whatever it says: anybody with a GitHub App, or a branch with a new
+    # workflow, can make one.
     $short = Get-SfShortCommit $Commit
-    $onCommit = @($runs | Where-Object { $_['commit'] -ceq $Commit })
+    $onCommit = @($runs | Where-Object { $_['commit'] -ceq $Commit -and $_['app'] -ceq 'github-actions' -and $_['workflowPath'] -ceq $WorkflowPath })
     if ($onCommit.Count -eq 0) {
-        return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no run is on commit $short."
+        return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no run of the CI workflow by GitHub Actions is on commit $short."
     }
     # A completed run that did not pass is a fact; it is said before a run
     # that has not finished yet.
@@ -169,6 +190,62 @@ function Get-SfCiRunFinding {
     $unfinished = @($onCommit | Where-Object { $_['status'] -cne 'completed' })
     if ($unfinished.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} runs on commit {3} did not finish.' -f $Label, $unfinished.Count, $onCommit.Count, $short)
+    }
+
+    # Every workflow run of the CI workflow on the commit passed too. A step
+    # can make a check run named CI result through the Checks API with the
+    # workflow's own token (its app is then github-actions), so a passing
+    # check run alone is not proof (SF-MERGE-PROOF-1 review). Whether such a
+    # check run joins the workflow run's check suite is not measured yet
+    # (SF-CI-CHECKRUN-PROBE-1).
+    $ciRuns = @($workflowRuns | Where-Object { $_['commit'] -ceq $Commit -and $_['workflowPath'] -ceq $WorkflowPath })
+    if ($ciRuns.Count -eq 0) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no workflow run of the CI workflow is on commit $short."
+    }
+    $notPassed = @($ciRuns | Where-Object { $_['status'] -ceq 'completed' -and $_['conclusion'] -cne 'success' })
+    if ($notPassed.Count) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} workflow runs of the CI workflow on commit {3} did not pass.' -f $Label, $notPassed.Count, $ciRuns.Count, $short)
+    }
+    $unfinished = @($ciRuns | Where-Object { $_['status'] -cne 'completed' })
+    if ($unfinished.Count) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} workflow runs of the CI workflow on commit {3} did not finish.' -f $Label, $unfinished.Count, $ciRuns.Count, $short)
+    }
+    $null
+}
+
+function Get-SfCiResultJobFinding {
+    <#
+        Checks the CI result job of the CI workflow, as the head commit holds
+        it (SF-CI-RESULT-NEEDS-1). Gives $null when the job is there, needs
+        every other job of its workflow and runs with if: always(); otherwise
+        one reason. A job that CI result does not need can fail while CI
+        result passes, so a pass would not cover the whole CI.
+
+        The names of the jobs not needed go into the sentence, so each one
+        must be a job id as GitHub writes it (letters, digits, _ and -):
+        anything else is not readable, and never put into a sentence.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([Parameter()][AllowNull()][object]$CiResultJob)
+    $notKnown = New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
+    if ($CiResultJob -isnot [System.Collections.IDictionary]) { return $notKnown }
+    $found = $CiResultJob['found']
+    if ($found -isnot [bool]) { return $notKnown }
+    if (-not $found) {
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the CI workflow on the head commit has no CI result job.'
+    }
+    $missing = $CiResultJob['missingNeeds']
+    $hasAlways = $CiResultJob['hasAlways']
+    if (-not (Test-SfGuardList $missing) -or $hasAlways -isnot [bool]) { return $notKnown }
+    foreach ($jobId in $missing) {
+        if ($jobId -isnot [string] -or $jobId -cnotmatch '^[A-Za-z_][A-Za-z0-9_-]*$') { return $notKnown }
+    }
+    if ($missing.Count) {
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit does not need these jobs: {0}.' -f ($missing -join ', '))
+    }
+    if (-not $hasAlways) {
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the CI result job on the head commit has no if: always(), so it does not run when a job it needs fails.'
     }
     $null
 }

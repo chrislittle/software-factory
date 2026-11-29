@@ -9,6 +9,55 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## target-settings v1 -> v2 (2026-11-29, SF-MERGE-PROOF-2)
+
+**Change.** Three new required fields. `owners` lists the GitHub accounts of
+the owner. `controlIssue` is the number of the control issue, or null until
+the owner names one. `versionInWork` is the version being worked on, x.y.z,
+or null when no version is in work. The bootstrap writes version 2: the
+account `gh` runs as is the one owner, and the other two are null, each with
+a line in Your actions. The owner changes the file through the app.
+
+**Why.** The merge proof had no home for the pause, the release stop and the
+version in work, so the guard refused every merge as Not known
+(SF-MERGE-PROOF-1). The pause and the release stop are now labels on the
+control issue. A label counts only when an owner set it, so the file must
+name the owners (design section 4, The control issue; section 8).
+
+**Old documents.** `Read-SfTargetSettings` refuses a version 1 file by name.
+Its sentence says to add `owners`, `controlIssue` and `versionInWork`, and to
+set `schemaVersion` to 2. A refused file makes every proof that needs the
+settings Not known, so the guard refuses the merge and the job waits for the
+owner. The bootstrap stops on a target's own version 1 file, with that
+sentence. `tests/unit/Settings.Tests.ps1` holds the refusal, the new fields
+and the three samples.
+
+## merge-proof v1 -> v2 (2026-11-29, SF-MERGE-PROOF-1)
+
+**Change.** Each CI result run in `ciResult` and `mainCiResult` now says
+the GitHub App that made it (`app`, the check run's app slug) and the
+workflow file of its run (`workflowPath`). Two new fields: `ciWorkflowPath`,
+the one workflow file on main that has the CI result job, and `ciResultJob`,
+that job as the head commit holds it (found, the jobs it does not need, and
+if it runs with `if: always()`). `ciResult` and `mainCiResult` also hold
+`workflowRuns`: every workflow run of the commit, with its workflow file and
+its result. The coordinator writes the proof with
+`Get-SfMergeProofJson`; the guard reads it.
+
+**Why.** A version 1 proof gave no way to tell a CI result run from GitHub
+Actions in the target's own CI from a run that another GitHub App, or a
+workflow the branch added, made with the same name (security pass note on
+SF-GUARD-1). A job added to the CI after the bootstrap could also fail
+outside CI result (SF-CI-RESULT-NEEDS-1). The guard now counts only runs
+that GitHub Actions made in the CI workflow, and refuses when the CI result
+job does not need every other job.
+
+**Old documents.** No writer made version 1: SF-MERGE-PROOF-1 is the first
+writer. The guard refuses a version 1 proof as Not known, by name, and
+checks nothing else. `tests/unit/Guard.Tests.ps1` holds that refusal and the
+two samples; `tests/unit/MergeProof.Tests.ps1` checks every document the
+writer makes against the schema.
+
 ## app-snapshot v1 new (2026-11-29, SF-APP-1)
 
 **Change.** New schema `schemas/app-snapshot.schema.json`: what the

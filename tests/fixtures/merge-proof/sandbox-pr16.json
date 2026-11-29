@@ -1,0 +1,242 @@
+{
+  "description": "Recorded GitHub REST answers (gh api, 2026-11-29) for pull request 16 of the sandbox repository factory-sandbox, merged before this was recorded, and the head of its main branch at that time. Each key is the path and the query of one GET; a paged answer is the list of pages that gh api --paginate --slurp gives. Fields the merge proof does not read are left out; the owner's GitHub handle is replaced (CLAUDE.md hard rule 11). Read by tests/unit/MergeProof.Tests.ps1 (SF-MERGE-PROOF-1).",
+  "repository": "contoso/factory-sandbox",
+  "pullRequest": 16,
+  "jobIssue": 16,
+  "headCommit": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+  "mainHeadCommit": "0e5057e5c7a3304dbd888fc23cd5e1b049712e53",
+  "answers": {
+    "repos/contoso/factory-sandbox/pulls/16": {
+      "number": 16,
+      "state": "closed",
+      "title": "SB-DURATION-FRACTION-1: Format-SbDuration refuses a fraction of a second",
+      "merged": true,
+      "changed_files": 3,
+      "head": {
+        "ref": "feat/sb-duration-fraction-1",
+        "sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8"
+      },
+      "base": {
+        "ref": "main",
+        "sha": "6de99064f74e1b8acc7e0ff3dfc86a2a2a4961df",
+        "repo": {
+          "name": "factory-sandbox",
+          "full_name": "contoso/factory-sandbox",
+          "default_branch": "main"
+        }
+      }
+    },
+    "repos/contoso/factory-sandbox/pulls/16/files?per_page=100": [
+      [
+        {
+          "sha": "e22dad83eb1b8162d0708b8a95328a75b105bf57",
+          "filename": "docs/backlog/sb-duration-fraction-1-duration-refuses-fractions.md",
+          "status": "modified",
+          "additions": 22,
+          "deletions": 2,
+          "changes": 24
+        },
+        {
+          "sha": "f05755c305b3938a4e80c01abe0ddff825341e5c",
+          "filename": "src/Sandbox/Public/Format-SbDuration.ps1",
+          "status": "modified",
+          "additions": 10,
+          "deletions": 6,
+          "changes": 16
+        },
+        {
+          "sha": "a0f6294d531ca1af2fdaf14f98e237334244a459",
+          "filename": "tests/unit/Format-SbDuration.Tests.ps1",
+          "status": "modified",
+          "additions": 11,
+          "deletions": 0,
+          "changes": 11
+        }
+      ]
+    ],
+    "repos/contoso/factory-sandbox/branches/main": {
+      "name": "main",
+      "commit": {
+        "sha": "0e5057e5c7a3304dbd888fc23cd5e1b049712e53"
+      }
+    },
+    "repos/contoso/factory-sandbox/compare/0e5057e5c7a3304dbd888fc23cd5e1b049712e53...c2f35dbde76b8d73c810bb0040af2304945d6cb8": {
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 3,
+      "merge_base_commit": {
+        "sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8"
+      }
+    },
+    "repos/contoso/factory-sandbox/commits/c2f35dbde76b8d73c810bb0040af2304945d6cb8/check-runs?check_name=CI result&per_page=100": [
+      {
+        "total_count": 2,
+        "check_runs": [
+          {
+            "id": 141215224242,
+            "name": "CI result",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "status": "completed",
+            "conclusion": "success",
+            "started_at": "2026-11-29T03:33:52Z",
+            "completed_at": "2026-11-29T03:33:56Z",
+            "check_suite": {
+              "id": 125032798124
+            },
+            "app": {
+              "slug": "github-actions",
+              "name": "GitHub Actions"
+            }
+          },
+          {
+            "id": 141215198871,
+            "name": "CI result",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "status": "completed",
+            "conclusion": "success",
+            "started_at": "2026-11-29T03:33:46Z",
+            "completed_at": "2026-11-29T03:33:50Z",
+            "check_suite": {
+              "id": 125032786160
+            },
+            "app": {
+              "slug": "github-actions",
+              "name": "GitHub Actions"
+            }
+          }
+        ]
+      }
+    ],
+    "repos/contoso/factory-sandbox/actions/runs?head_sha=c2f35dbde76b8d73c810bb0040af2304945d6cb8&per_page=100": [
+      {
+        "total_count": 2,
+        "workflow_runs": [
+          {
+            "id": 46220881008,
+            "name": "CI",
+            "path": ".github/workflows/ci.yml",
+            "event": "pull_request",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "head_branch": "feat/sb-duration-fraction-1",
+            "check_suite_id": 125032798124,
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          },
+          {
+            "id": 46220876406,
+            "name": "CI",
+            "path": ".github/workflows/ci.yml",
+            "event": "push",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "head_branch": "feat/sb-duration-fraction-1",
+            "check_suite_id": 125032786160,
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ],
+    "repos/contoso/factory-sandbox/commits/0e5057e5c7a3304dbd888fc23cd5e1b049712e53/check-runs?check_name=CI result&per_page=100": [
+      {
+        "total_count": 1,
+        "check_runs": [
+          {
+            "id": 141254982271,
+            "name": "CI result",
+            "head_sha": "0e5057e5c7a3304dbd888fc23cd5e1b049712e53",
+            "status": "completed",
+            "conclusion": "success",
+            "started_at": "2026-11-29T06:29:41Z",
+            "completed_at": "2026-11-29T06:29:49Z",
+            "check_suite": {
+              "id": 125066997440
+            },
+            "app": {
+              "slug": "github-actions",
+              "name": "GitHub Actions"
+            }
+          }
+        ]
+      }
+    ],
+    "repos/contoso/factory-sandbox/actions/runs?head_sha=0e5057e5c7a3304dbd888fc23cd5e1b049712e53&per_page=100": [
+      {
+        "total_count": 1,
+        "workflow_runs": [
+          {
+            "id": 46233650999,
+            "name": "CI",
+            "path": ".github/workflows/ci.yml",
+            "event": "push",
+            "head_sha": "0e5057e5c7a3304dbd888fc23cd5e1b049712e53",
+            "head_branch": "main",
+            "check_suite_id": 125066997440,
+            "status": "completed",
+            "conclusion": "success",
+            "run_attempt": 1
+          }
+        ]
+      }
+    ],
+    "repos/contoso/factory-sandbox/issues/16/comments?per_page=100": [
+      [
+        {
+          "id": 7250116153,
+          "created_at": "2026-11-29T03:33:07Z",
+          "updated_at": "2026-11-29T03:33:07Z",
+          "author_association": "OWNER",
+          "user": {
+            "login": "contoso-owner",
+            "type": "User"
+          },
+          "body": "Fix round 2 pushed: c2f35dbde76b8d73c810bb0040af2304945d6cb8\n\nChanged only the Done-section sentence in docs/backlog/sb-duration-fraction-1-duration-refuses-fractions.md: it now says the suite ran with `tools/Invoke-SbTests.ps1 -TestsOnly` (122 passed) and that the CI job `Lint` runs PSScriptAnalyzer, which could not be installed in this environment.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+          "performed_via_github_app": {
+            "slug": "claude",
+            "name": "Claude"
+          }
+        }
+      ]
+    ],
+    "repos/contoso/factory-sandbox/issues/16/labels?per_page=100": [
+      []
+    ],
+    "repos/contoso/factory-sandbox/contents/.factory/settings.json?ref=0e5057e5c7a3304dbd888fc23cd5e1b049712e53": {
+      "name": "settings.json",
+      "path": ".factory/settings.json",
+      "sha": "5dd688b741911dc8524311be897b3ebf9f118d06",
+      "size": 481,
+      "type": "file",
+      "encoding": "base64",
+      "content": "ewogICJzY2hlbWFWZXJzaW9uIjogMSwKICAicmlzayI6IHsKICAgICJzZWN1\ncml0eVBhc3NQYXRocyI6IFsKICAgICAgIi5naXRodWIvKioiLAogICAgICAi\nLmZhY3RvcnkvKioiCiAgICBdLAogICAgImxheWVyMlNjYW5QYXRocyI6IFtd\nCiAgfSwKICAicGFpZFRlc3RzIjogW10sCiAgImNpUnVubmVycyI6IFsKICAg\nICJ1YnVudHUtbGF0ZXN0IgogIF0sCiAgInJlbGVhc2UiOiB7CiAgICAid29y\na2Zsb3ciOiAicmVsZWFzZS55bWwiCiAgfSwKICAiZmFjdG9yeU1lcmdlc0J5\nSXRzZWxmIjogZmFsc2UsCiAgInNwZW5kTGltaXRzIjogewogICAgImF6dXJl\nVXNkUGVyTW9udGgiOiAwLAogICAgImNsYXVkZUFwaVVzZFBlck1vbnRoIjog\nMCwKICAgICJwYWlkUmV2aWV3c1Blck1vbnRoIjogMCwKICAgICJyb3V0aW5l\nUnVuc1BlckhvdXIiOiAwLAogICAgInBhaWRUZXN0VXNkUGVyTW9udGgiOiAw\nCiAgfSwKICAidHJ1c3RlZFNvdXJjZXMiOiBbXQp9Cg==\n"
+    },
+    "repos/contoso/factory-sandbox/contents/.github/workflows?ref=0e5057e5c7a3304dbd888fc23cd5e1b049712e53": [
+      {
+        "name": "ci.yml",
+        "path": ".github/workflows/ci.yml",
+        "sha": "e8fcbdd555e18cd53542a86ec1f7aaccf88db355",
+        "size": 3190,
+        "type": "file"
+      }
+    ],
+    "repos/contoso/factory-sandbox/contents/.github/workflows/ci.yml?ref=0e5057e5c7a3304dbd888fc23cd5e1b049712e53": {
+      "name": "ci.yml",
+      "path": ".github/workflows/ci.yml",
+      "sha": "e8fcbdd555e18cd53542a86ec1f7aaccf88db355",
+      "size": 3190,
+      "type": "file",
+      "encoding": "base64",
+      "content": "bmFtZTogQ0kKCiMgUnVucyBvbiBldmVyeSBwdXNoIHRvIGFueSBicmFuY2gg\nYW5kIG9uIGV2ZXJ5IHB1bGwgcmVxdWVzdC4gSXRzIGxhc3Qgam9iIGlzCiMg\nbmFtZWQgZXhhY3RseSAiQ0kgcmVzdWx0IiBhbmQgcGFzc2VzIG9ubHkgd2hl\nbiBldmVyeSBvdGhlciBqb2IgcGFzc2VkOiBhCiMgcHVsbCByZXF1ZXN0IGlz\nIGdyZWVuIG9ubHkgd2hlbiAiQ0kgcmVzdWx0IiBwYXNzZWQgb24gaXRzIGhl\nYWQgY29tbWl0LgpvbjoKICBwdXNoOgogIHB1bGxfcmVxdWVzdDoKCnBlcm1p\nc3Npb25zOgogIGNvbnRlbnRzOiByZWFkCgojIEEgbmV3ZXIgcHVzaCB0byBh\nIGJyYW5jaCByZXBsYWNlcyBpdHMgb2xkZXIgcnVuLiBBIHB1c2ggdG8gbWFp\nbiBpcyBuZXZlcgojIGNhbmNlbGxlZDogbWFpbidzIGhpc3RvcnkgaXMgd2hh\ndCBldmVyeXRoaW5nIGVsc2UgaXMganVkZ2VkIGFnYWluc3QuCmNvbmN1cnJl\nbmN5OgogIGdyb3VwOiBjaS0ke3sgZ2l0aHViLndvcmtmbG93IH19LSR7eyBn\naXRodWIuZXZlbnRfbmFtZSB9fS0ke3sgZ2l0aHViLnJlZiB9fQogIGNhbmNl\nbC1pbi1wcm9ncmVzczogJHt7IGdpdGh1Yi5yZWYgIT0gJ3JlZnMvaGVhZHMv\nbWFpbicgfX0KCmpvYnM6CiAgdGVzdHM6CiAgICBuYW1lOiBQZXN0ZXIgdGVz\ndHMKICAgIHJ1bnMtb246IHVidW50dS1sYXRlc3QKICAgIHRpbWVvdXQtbWlu\ndXRlczogMTAKICAgIHN0ZXBzOgogICAgICAtIHVzZXM6IGFjdGlvbnMvY2hl\nY2tvdXRAM2QzYzQyZTVhYWM1YmE4MDU4MjVkYTc2NDEwYzE4MTI3M2JhOTBi\nMSAjIHY3LjAuMQoKICAgICAgIyBUaGUgdmVyc2lvbiB0b29scy9JbnZva2Ut\nU2JUZXN0cy5wczEgcGlucy4gQ2hhbmdlIGJvdGggdG9nZXRoZXIuCiAgICAg\nIC0gbmFtZTogSW5zdGFsbCBQZXN0ZXIgYXQgdGhlIHBpbm5lZCB2ZXJzaW9u\nCiAgICAgICAgc2hlbGw6IHB3c2gKICAgICAgICBydW46IHwKICAgICAgICAg\nICRFcnJvckFjdGlvblByZWZlcmVuY2UgPSAnU3RvcCcKICAgICAgICAgIGlm\nICgtbm90IChHZXQtTW9kdWxlIFBlc3RlciAtTGlzdEF2YWlsYWJsZSB8IFdo\nZXJlLU9iamVjdCB7ICRfLlZlcnNpb24gLWVxIFt2ZXJzaW9uXSc1LjkuMScg\nfSkpIHsKICAgICAgICAgICAgU2V0LVBTUmVwb3NpdG9yeSBQU0dhbGxlcnkg\nLUluc3RhbGxhdGlvblBvbGljeSBUcnVzdGVkCiAgICAgICAgICAgIEluc3Rh\nbGwtTW9kdWxlIFBlc3RlciAtUmVxdWlyZWRWZXJzaW9uIDUuOS4xIC1Gb3Jj\nZSAtU2NvcGUgQ3VycmVudFVzZXIgLVNraXBQdWJsaXNoZXJDaGVjawogICAg\nICAgICAgfQoKICAgICAgLSBuYW1lOiBQZXN0ZXIgdGVzdHMKICAgICAgICBz\naGVsbDogcHdzaAogICAgICAgIHJ1bjogLi90b29scy9JbnZva2UtU2JUZXN0\ncy5wczEgLVRlc3RzT25seQoKICBsaW50OgogICAgbmFtZTogTGludAogICAg\ncnVucy1vbjogdWJ1bnR1LWxhdGVzdAogICAgdGltZW91dC1taW51dGVzOiAx\nMAogICAgc3RlcHM6CiAgICAgIC0gdXNlczogYWN0aW9ucy9jaGVja291dEAz\nZDNjNDJlNWFhYzViYTgwNTgyNWRhNzY0MTBjMTgxMjczYmE5MGIxICMgdjcu\nMC4xCgogICAgICAjIFRoZSB2ZXJzaW9uIHRvb2xzL0ludm9rZS1TYlRlc3Rz\nLnBzMSBwaW5zLiBDaGFuZ2UgYm90aCB0b2dldGhlci4KICAgICAgLSBuYW1l\nOiBJbnN0YWxsIFBTU2NyaXB0QW5hbHl6ZXIgYXQgdGhlIHBpbm5lZCB2ZXJz\naW9uCiAgICAgICAgc2hlbGw6IHB3c2gKICAgICAgICBydW46IHwKICAgICAg\nICAgICRFcnJvckFjdGlvblByZWZlcmVuY2UgPSAnU3RvcCcKICAgICAgICAg\nIGlmICgtbm90IChHZXQtTW9kdWxlIFBTU2NyaXB0QW5hbHl6ZXIgLUxpc3RB\ndmFpbGFibGUgfCBXaGVyZS1PYmplY3QgeyAkXy5WZXJzaW9uIC1lcSBbdmVy\nc2lvbl0nMS4yNS4wJyB9KSkgewogICAgICAgICAgICBTZXQtUFNSZXBvc2l0\nb3J5IFBTR2FsbGVyeSAtSW5zdGFsbGF0aW9uUG9saWN5IFRydXN0ZWQKICAg\nICAgICAgICAgSW5zdGFsbC1Nb2R1bGUgUFNTY3JpcHRBbmFseXplciAtUmVx\ndWlyZWRWZXJzaW9uIDEuMjUuMCAtRm9yY2UgLVNjb3BlIEN1cnJlbnRVc2Vy\nCiAgICAgICAgICB9CgogICAgICAtIG5hbWU6IFBTU2NyaXB0QW5hbHl6ZXIK\nICAgICAgICBzaGVsbDogcHdzaAogICAgICAgIHJ1bjogLi90b29scy9JbnZv\na2UtU2JUZXN0cy5wczEgLUxpbnRPbmx5CgogIGNpLXJlc3VsdDoKICAgIG5h\nbWU6IENJIHJlc3VsdAogICAgbmVlZHM6IFt0ZXN0cywgbGludF0KICAgIGlm\nOiAke3sgYWx3YXlzKCkgfX0KICAgIHJ1bnMtb246IHVidW50dS1sYXRlc3QK\nICAgIHRpbWVvdXQtbWludXRlczogNQogICAgc3RlcHM6CiAgICAgICMgRXZl\ncnkgcmVzdWx0IGV4Y2VwdCBzdWNjZXNzIGZhaWxzOiBmYWlsdXJlLCBjYW5j\nZWxsZWQsIHNraXBwZWQsIGFuZCBubwogICAgICAjIHJlc3VsdCBhdCBhbGwu\nIEEgam9iIHRoYXQgZGlkIG5vdCBydW4gcHJvdmVkIG5vdGhpbmcuCiAgICAg\nIC0gbmFtZTogRXZlcnkgam9iIHBhc3NlZAogICAgICAgIHNoZWxsOiBwd3No\nCiAgICAgICAgZW52OgogICAgICAgICAgU0JfTkVFRFM6ICR7eyB0b0pTT04o\nbmVlZHMpIH19CiAgICAgICAgcnVuOiB8CiAgICAgICAgICAkbmVlZHMgPSAk\nZW52OlNCX05FRURTIHwgQ29udmVydEZyb20tSnNvbiAtQXNIYXNodGFibGUK\nICAgICAgICAgIGlmICgtbm90ICRuZWVkcyAtb3IgJG5lZWRzLkNvdW50IC1l\ncSAwKSB7CiAgICAgICAgICAgIFdyaXRlLUhvc3QgJzo6ZXJyb3I6Ok5vIGpv\nYiByZXN1bHRzIGNhbWUgdG8gdGhpcyBqb2IuJwogICAgICAgICAgICBleGl0\nIDEKICAgICAgICAgIH0KICAgICAgICAgICRmYWlsZWQgPSBAKCkKICAgICAg\nICAgIGZvcmVhY2ggKCRqb2IgaW4gQCgkbmVlZHMuS2V5cyB8IFNvcnQtT2Jq\nZWN0KSkgewogICAgICAgICAgICAkcmVzdWx0ID0gW3N0cmluZ10kbmVlZHNb\nJGpvYl0ucmVzdWx0CiAgICAgICAgICAgIFdyaXRlLUhvc3QgIiR7am9ifTog\nJHJlc3VsdCIKICAgICAgICAgICAgaWYgKCRyZXN1bHQgLW5lICdzdWNjZXNz\nJykgeyAkZmFpbGVkICs9ICRqb2IgfQogICAgICAgICAgfQogICAgICAgICAg\naWYgKCRmYWlsZWQuQ291bnQpIHsKICAgICAgICAgICAgV3JpdGUtSG9zdCAi\nOjplcnJvcjo6VGhlc2Ugam9icyBkaWQgbm90IHBhc3M6ICQoJGZhaWxlZCAt\nam9pbiAnLCAnKS4iCiAgICAgICAgICAgIGV4aXQgMQogICAgICAgICAgfQog\nICAgICAgICAgV3JpdGUtSG9zdCAnRXZlcnkgam9iIHBhc3NlZC4nCg==\n"
+    },
+    "repos/contoso/factory-sandbox/contents/.github/workflows/ci.yml?ref=c2f35dbde76b8d73c810bb0040af2304945d6cb8": {
+      "name": "ci.yml",
+      "path": ".github/workflows/ci.yml",
+      "sha": "e8fcbdd555e18cd53542a86ec1f7aaccf88db355",
+      "size": 3190,
+      "type": "file",
+      "encoding": "base64",
+      "content": "bmFtZTogQ0kKCiMgUnVucyBvbiBldmVyeSBwdXNoIHRvIGFueSBicmFuY2gg\nYW5kIG9uIGV2ZXJ5IHB1bGwgcmVxdWVzdC4gSXRzIGxhc3Qgam9iIGlzCiMg\nbmFtZWQgZXhhY3RseSAiQ0kgcmVzdWx0IiBhbmQgcGFzc2VzIG9ubHkgd2hl\nbiBldmVyeSBvdGhlciBqb2IgcGFzc2VkOiBhCiMgcHVsbCByZXF1ZXN0IGlz\nIGdyZWVuIG9ubHkgd2hlbiAiQ0kgcmVzdWx0IiBwYXNzZWQgb24gaXRzIGhl\nYWQgY29tbWl0LgpvbjoKICBwdXNoOgogIHB1bGxfcmVxdWVzdDoKCnBlcm1p\nc3Npb25zOgogIGNvbnRlbnRzOiByZWFkCgojIEEgbmV3ZXIgcHVzaCB0byBh\nIGJyYW5jaCByZXBsYWNlcyBpdHMgb2xkZXIgcnVuLiBBIHB1c2ggdG8gbWFp\nbiBpcyBuZXZlcgojIGNhbmNlbGxlZDogbWFpbidzIGhpc3RvcnkgaXMgd2hh\ndCBldmVyeXRoaW5nIGVsc2UgaXMganVkZ2VkIGFnYWluc3QuCmNvbmN1cnJl\nbmN5OgogIGdyb3VwOiBjaS0ke3sgZ2l0aHViLndvcmtmbG93IH19LSR7eyBn\naXRodWIuZXZlbnRfbmFtZSB9fS0ke3sgZ2l0aHViLnJlZiB9fQogIGNhbmNl\nbC1pbi1wcm9ncmVzczogJHt7IGdpdGh1Yi5yZWYgIT0gJ3JlZnMvaGVhZHMv\nbWFpbicgfX0KCmpvYnM6CiAgdGVzdHM6CiAgICBuYW1lOiBQZXN0ZXIgdGVz\ndHMKICAgIHJ1bnMtb246IHVidW50dS1sYXRlc3QKICAgIHRpbWVvdXQtbWlu\ndXRlczogMTAKICAgIHN0ZXBzOgogICAgICAtIHVzZXM6IGFjdGlvbnMvY2hl\nY2tvdXRAM2QzYzQyZTVhYWM1YmE4MDU4MjVkYTc2NDEwYzE4MTI3M2JhOTBi\nMSAjIHY3LjAuMQoKICAgICAgIyBUaGUgdmVyc2lvbiB0b29scy9JbnZva2Ut\nU2JUZXN0cy5wczEgcGlucy4gQ2hhbmdlIGJvdGggdG9nZXRoZXIuCiAgICAg\nIC0gbmFtZTogSW5zdGFsbCBQZXN0ZXIgYXQgdGhlIHBpbm5lZCB2ZXJzaW9u\nCiAgICAgICAgc2hlbGw6IHB3c2gKICAgICAgICBydW46IHwKICAgICAgICAg\nICRFcnJvckFjdGlvblByZWZlcmVuY2UgPSAnU3RvcCcKICAgICAgICAgIGlm\nICgtbm90IChHZXQtTW9kdWxlIFBlc3RlciAtTGlzdEF2YWlsYWJsZSB8IFdo\nZXJlLU9iamVjdCB7ICRfLlZlcnNpb24gLWVxIFt2ZXJzaW9uXSc1LjkuMScg\nfSkpIHsKICAgICAgICAgICAgU2V0LVBTUmVwb3NpdG9yeSBQU0dhbGxlcnkg\nLUluc3RhbGxhdGlvblBvbGljeSBUcnVzdGVkCiAgICAgICAgICAgIEluc3Rh\nbGwtTW9kdWxlIFBlc3RlciAtUmVxdWlyZWRWZXJzaW9uIDUuOS4xIC1Gb3Jj\nZSAtU2NvcGUgQ3VycmVudFVzZXIgLVNraXBQdWJsaXNoZXJDaGVjawogICAg\nICAgICAgfQoKICAgICAgLSBuYW1lOiBQZXN0ZXIgdGVzdHMKICAgICAgICBz\naGVsbDogcHdzaAogICAgICAgIHJ1bjogLi90b29scy9JbnZva2UtU2JUZXN0\ncy5wczEgLVRlc3RzT25seQoKICBsaW50OgogICAgbmFtZTogTGludAogICAg\ncnVucy1vbjogdWJ1bnR1LWxhdGVzdAogICAgdGltZW91dC1taW51dGVzOiAx\nMAogICAgc3RlcHM6CiAgICAgIC0gdXNlczogYWN0aW9ucy9jaGVja291dEAz\nZDNjNDJlNWFhYzViYTgwNTgyNWRhNzY0MTBjMTgxMjczYmE5MGIxICMgdjcu\nMC4xCgogICAgICAjIFRoZSB2ZXJzaW9uIHRvb2xzL0ludm9rZS1TYlRlc3Rz\nLnBzMSBwaW5zLiBDaGFuZ2UgYm90aCB0b2dldGhlci4KICAgICAgLSBuYW1l\nOiBJbnN0YWxsIFBTU2NyaXB0QW5hbHl6ZXIgYXQgdGhlIHBpbm5lZCB2ZXJz\naW9uCiAgICAgICAgc2hlbGw6IHB3c2gKICAgICAgICBydW46IHwKICAgICAg\nICAgICRFcnJvckFjdGlvblByZWZlcmVuY2UgPSAnU3RvcCcKICAgICAgICAg\nIGlmICgtbm90IChHZXQtTW9kdWxlIFBTU2NyaXB0QW5hbHl6ZXIgLUxpc3RB\ndmFpbGFibGUgfCBXaGVyZS1PYmplY3QgeyAkXy5WZXJzaW9uIC1lcSBbdmVy\nc2lvbl0nMS4yNS4wJyB9KSkgewogICAgICAgICAgICBTZXQtUFNSZXBvc2l0\nb3J5IFBTR2FsbGVyeSAtSW5zdGFsbGF0aW9uUG9saWN5IFRydXN0ZWQKICAg\nICAgICAgICAgSW5zdGFsbC1Nb2R1bGUgUFNTY3JpcHRBbmFseXplciAtUmVx\ndWlyZWRWZXJzaW9uIDEuMjUuMCAtRm9yY2UgLVNjb3BlIEN1cnJlbnRVc2Vy\nCiAgICAgICAgICB9CgogICAgICAtIG5hbWU6IFBTU2NyaXB0QW5hbHl6ZXIK\nICAgICAgICBzaGVsbDogcHdzaAogICAgICAgIHJ1bjogLi90b29scy9JbnZv\na2UtU2JUZXN0cy5wczEgLUxpbnRPbmx5CgogIGNpLXJlc3VsdDoKICAgIG5h\nbWU6IENJIHJlc3VsdAogICAgbmVlZHM6IFt0ZXN0cywgbGludF0KICAgIGlm\nOiAke3sgYWx3YXlzKCkgfX0KICAgIHJ1bnMtb246IHVidW50dS1sYXRlc3QK\nICAgIHRpbWVvdXQtbWludXRlczogNQogICAgc3RlcHM6CiAgICAgICMgRXZl\ncnkgcmVzdWx0IGV4Y2VwdCBzdWNjZXNzIGZhaWxzOiBmYWlsdXJlLCBjYW5j\nZWxsZWQsIHNraXBwZWQsIGFuZCBubwogICAgICAjIHJlc3VsdCBhdCBhbGwu\nIEEgam9iIHRoYXQgZGlkIG5vdCBydW4gcHJvdmVkIG5vdGhpbmcuCiAgICAg\nIC0gbmFtZTogRXZlcnkgam9iIHBhc3NlZAogICAgICAgIHNoZWxsOiBwd3No\nCiAgICAgICAgZW52OgogICAgICAgICAgU0JfTkVFRFM6ICR7eyB0b0pTT04o\nbmVlZHMpIH19CiAgICAgICAgcnVuOiB8CiAgICAgICAgICAkbmVlZHMgPSAk\nZW52OlNCX05FRURTIHwgQ29udmVydEZyb20tSnNvbiAtQXNIYXNodGFibGUK\nICAgICAgICAgIGlmICgtbm90ICRuZWVkcyAtb3IgJG5lZWRzLkNvdW50IC1l\ncSAwKSB7CiAgICAgICAgICAgIFdyaXRlLUhvc3QgJzo6ZXJyb3I6Ok5vIGpv\nYiByZXN1bHRzIGNhbWUgdG8gdGhpcyBqb2IuJwogICAgICAgICAgICBleGl0\nIDEKICAgICAgICAgIH0KICAgICAgICAgICRmYWlsZWQgPSBAKCkKICAgICAg\nICAgIGZvcmVhY2ggKCRqb2IgaW4gQCgkbmVlZHMuS2V5cyB8IFNvcnQtT2Jq\nZWN0KSkgewogICAgICAgICAgICAkcmVzdWx0ID0gW3N0cmluZ10kbmVlZHNb\nJGpvYl0ucmVzdWx0CiAgICAgICAgICAgIFdyaXRlLUhvc3QgIiR7am9ifTog\nJHJlc3VsdCIKICAgICAgICAgICAgaWYgKCRyZXN1bHQgLW5lICdzdWNjZXNz\nJykgeyAkZmFpbGVkICs9ICRqb2IgfQogICAgICAgICAgfQogICAgICAgICAg\naWYgKCRmYWlsZWQuQ291bnQpIHsKICAgICAgICAgICAgV3JpdGUtSG9zdCAi\nOjplcnJvcjo6VGhlc2Ugam9icyBkaWQgbm90IHBhc3M6ICQoJGZhaWxlZCAt\nam9pbiAnLCAnKS4iCiAgICAgICAgICAgIGV4aXQgMQogICAgICAgICAgfQog\nICAgICAgICAgV3JpdGUtSG9zdCAnRXZlcnkgam9iIHBhc3NlZC4nCg==\n"
+    }
+  }
+}

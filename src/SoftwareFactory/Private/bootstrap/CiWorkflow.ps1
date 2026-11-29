@@ -222,6 +222,10 @@ function Read-SfWorkflowJobs {
                 'name' { $job.Name = ConvertFrom-SfYamlScalar $value }
                 'runs-on' { $job.RunsOn = ConvertFrom-SfYamlScalar $value }
                 'if' { $job.HasAlways = $value -match 'always\(\)'; $job.If = ConvertFrom-SfYamlScalar $value }
+                # A flow list written over more than one line ([a,
+                # b]) is not read whole: its jobs read as not needed. That
+                # is safe: the bootstrap and the guard then say a job is
+                # missing, never that every job is needed.
                 'needs' { $job.Needs = @(Get-SfYamlListValue -Lines $lines -At $i -Value $value -End $block.End) }
             }
         }
@@ -254,8 +258,11 @@ function Read-SfWorkflowJobs {
 function Get-SfCiResultJobState {
     <#
         What the bootstrap says about a job named "CI result" that is already
-        there: Complete (it needs every other job and runs with if: always())
-        and one plain Sentence. It never changes the job.
+        there: Complete (it needs every other job and runs with if: always()),
+        Missing (the ids of the other jobs it does not need), HasAlways, and
+        one plain Sentence. It never changes the job. The merge proof reads
+        Missing and HasAlways too (SF-CI-RESULT-NEEDS-1): one rule for the
+        bootstrap and the guard.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read, [Parameter(Mandatory)]$Job)
@@ -265,7 +272,12 @@ function Get-SfCiResultJobState {
     if ($missing.Count) { $sentences.Add("The job CI result in $Path does not need these jobs: $($missing -join ', ').") }
     else { $sentences.Add("The job CI result in $Path needs every other job.") }
     if (-not $Job.HasAlways) { $sentences.Add('It has no if: always(), so it does not run when a job it needs fails.') }
-    [pscustomobject]@{ Complete = (-not $missing.Count -and $Job.HasAlways); Sentence = ($sentences -join ' ') }
+    [pscustomobject]@{
+        Complete  = (-not $missing.Count -and $Job.HasAlways)
+        Missing   = [string[]]$missing
+        HasAlways = [bool]$Job.HasAlways
+        Sentence  = ($sentences -join ' ')
+    }
 }
 
 function Add-SfCiResultJob {

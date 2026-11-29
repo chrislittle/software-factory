@@ -4,11 +4,11 @@
   "description": "What is special to one target repository (design section 9, design rule 10). The bootstrap writes it as .factory/settings.json in the target (design section 13); the owner changes it through the app. The coordinator, the guard and the decider read it with Read-SfTargetSettings. A field with a default is one the design names a default for; every other field is required.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources"],
+  "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources", "owners", "controlIssue", "versionInWork"],
   "properties": {
     "schemaVersion": {
       "description": "The version of this schema. A reader refuses a version it does not know.",
-      "const": 1
+      "const": 2
     },
     "risk": {
       "description": "The risky paths. Each entry is a path pattern from the root of the repository: ** is any number of folders, * is any characters in one folder or file name, ? is one character. Case is ignored.",
@@ -145,6 +145,23 @@
           "performedViaGitHubApp": { "description": "The GitHub App name in the comment's performed_via_github_app, or null for a comment made with no GitHub App.", "type": ["string", "null"], "minLength": 1, "pattern": "^[a-z0-9-]+$" }
         }
       }
+    },
+    "owners": {
+      "description": "The GitHub accounts of the owner. A factory:paused or factory:release-stop label on the control issue counts only when one of these accounts set it (design section 4, The control issue). Logins compare with their case.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$" }
+    },
+    "controlIssue": {
+      "description": "The number of the control issue: its labels factory:paused and factory:release-stop pause the factory and stop merging for a release (design section 4). It can be the lock issue. null until the owner names one: the guard then refuses every merge as Not known.",
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "versionInWork": {
+      "description": "The version being worked on, x.y.z in digits, or null when no version is in work (design section 8). Only items of this version, and items with no version, may merge.",
+      "type": ["string", "null"],
+      "minLength": 1,
+      "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$"
     },
     "coordinator": {
       "description": "Settings of the coordinator for this target. The work-type registry chooses the coordinator, so Get-SfCoordinatorSettingsProblem checks these against that choice: the coordinator routine needs lockIssue, and the Azure Functions app needs azureRegion.",

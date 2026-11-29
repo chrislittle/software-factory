@@ -1,11 +1,15 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "pullRequest": 43,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
+    "workflowRuns": [
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" },
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "failure" }
+    ],
     "runs": [
-      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success" },
-      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "failure" }
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" },
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "failure", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" }
     ]
   },
   "review": { "found": true, "verdict": "SHIP", "commit": "9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a", "source": { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" } },
@@ -16,12 +20,14 @@
   "mainHeadCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
   "mergeBaseCommit": "5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b",
   "mainCiResult": null,
+  "ciWorkflowPath": ".github/workflows/ci.yml",
+  "ciResultJob": { "found": true, "missingNeeds": [ "lint" ], "hasAlways": true },
   "labels": [ "factory:ci", "factory:needs-owner" ],
   "factoryPaused": false,
   "version": { "hasVersion": false },
   "mergingStoppedForRelease": false,
   "settings": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "risk": {
       "securityPassPaths": [ ".github/**", "src/**/external/**", "src/**/guard/**" ],
       "layer2ScanPaths": [ "infra/**" ]
@@ -42,5 +48,8 @@
       { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
       { "kind": "securityReviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
       { "kind": "layer2ScanRecord", "login": "contoso-owner", "performedViaGitHubApp": null }
-    ]
+    ],
+    "owners": [ "contoso-owner" ],
+    "controlIssue": 1,
+    "versionInWork": "1.1.2"
   }}

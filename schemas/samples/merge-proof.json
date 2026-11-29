@@ -1,11 +1,15 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "pullRequest": 42,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
+    "workflowRuns": [
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" },
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" }
+    ],
     "runs": [
-      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success" },
-      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success" }
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" },
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" }
     ]
   },
   "review": { "found": true, "verdict": "SHIP", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "source": { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" } },
@@ -19,16 +23,21 @@
   "mainHeadCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
   "mergeBaseCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
   "mainCiResult": {
+    "workflowRuns": [
+      { "commit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" }
+    ],
     "runs": [
-      { "commit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7", "status": "completed", "conclusion": "success" }
+      { "commit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7", "status": "completed", "conclusion": "success", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" }
     ]
   },
+  "ciWorkflowPath": ".github/workflows/ci.yml",
+  "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true },
   "labels": [ "factory:ci", "worker:pc-claude", "size:S" ],
   "factoryPaused": false,
   "version": { "hasVersion": true, "itemVersion": "1.1.2", "versionInWork": "1.1.2" },
   "mergingStoppedForRelease": false,
   "settings": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "risk": {
       "securityPassPaths": [ ".github/**", "src/**/external/**", "src/**/guard/**" ],
       "layer2ScanPaths": [ "infra/**" ]
@@ -49,5 +58,8 @@
       { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
       { "kind": "securityReviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
       { "kind": "layer2ScanRecord", "login": "contoso-owner", "performedViaGitHubApp": null }
-    ]
+    ],
+    "owners": [ "contoso-owner" ],
+    "controlIssue": 1,
+    "versionInWork": "1.1.2"
   }}

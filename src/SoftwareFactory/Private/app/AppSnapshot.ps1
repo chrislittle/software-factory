@@ -132,16 +132,8 @@ function Test-SfAppCoordinatorAuthor {
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Comment, [Parameter()][AllowNull()][object[]]$Sources)
-    $user = $Comment['user']
-    $login = if ($user -is [System.Collections.IDictionary]) { [string]$user['login'] } else { $null }
-    if (-not $login) { return $false }
-    $via = $Comment['performed_via_github_app']
-    $app = if ($via -is [System.Collections.IDictionary]) { [string]$via['slug'] } else { $null }
-    if ($app -eq '') { $app = $null }
-    [bool]@(@($Sources) | Where-Object {
-            $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'coordinator' -and
-            $_['login'] -ceq $login -and $_['performedViaGitHubApp'] -ceq $app
-        }).Count
+    # One rule for every reader of the factory's comments (SF-MERGE-PROOF-1).
+    Test-SfTrustedCommentAuthor -Comment $Comment -Sources $Sources -Kind coordinator
 }
 
 function Select-SfStatusComment {

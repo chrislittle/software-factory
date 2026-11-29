@@ -5,6 +5,23 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## 2026-11-29
 
+- The bootstrap ran into both sandboxes: `factory-sandbox` (an existing
+  project: its own code and CI kept) and `factory-sandbox-new` (empty, after
+  a README). A second run changed nothing; Claude-only and Copilot-only runs
+  turned on only their own tools. Both bootstrap pull requests passed CI and
+  merged.
+- Merged: SF-STEP-TABLE-1 (the step table), SF-APP-1 first slice (the app
+  reads a snapshot of the target; measured in a browser), SF-BOOTSTRAP-1,
+  SF-MERGE-PROOF-1 (the guard checks the CI workflow itself; edited records
+  do not count), SF-MERGE-PROOF-2 (the pause, release stop, version and
+  layer-2 need have a home; your pause cannot be lifted by anyone else or by
+  a routine).
+- Proven on the sandbox: the label `factory:paused` on the control issue made
+  the guard refuse with "The factory is paused."
+- In progress: SF-COORDINATOR-1, the coordinator routine and its lock.
+### Before that
+
+
 - Stage 1 probes, all run in the sandbox:
   - The GitHub Copilot coding agent: assigning a job ticket starts it; it
     built an item in 3.5 minutes, and the work passed review. Its CI waits for

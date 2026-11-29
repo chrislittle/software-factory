@@ -28,6 +28,19 @@ function Test-SfSettingsNumber {
     ($Value -is [System.Numerics.BigInteger]) -or ($Value -is [single]) -or ($Value -is [int16]) -or ($Value -is [byte])
 }
 
+function Test-SfSettingsPattern {
+    <#
+        True when a text matches a pattern of the field table as JSON Schema
+        reads it. In .NET, $ also matches before a last line break, so
+        "1.2.0" plus a line break would pass a pattern the schema refuses
+        (SF-MERGE-PROOF-2): a text that ends in a line break never matches.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()]$Value, [Parameter(Mandatory)][string]$Pattern)
+    ($Value -is [string]) -and -not $Value.EndsWith([char]10) -and ($Value -cmatch $Pattern)
+}
+
 function ConvertTo-SfSettingsWhole {
     <#
         The whole number a JSON number holds, as a long, or $null when it is
@@ -139,7 +152,7 @@ function Read-SfSettingsValue {
         }
         'string' {
             if ($Value -isnot [string] -or $Value.Length -eq 0) { $Refusals.Add("$mustBe a text."); return $null }
-            if ($Field.Pattern -and $Value -cnotmatch $Field.Pattern) { $Refusals.Add("$mustBe a text of the form $($Field.Form)."); return $null }
+            if ($Field.Pattern -and -not (Test-SfSettingsPattern -Value $Value -Pattern $Field.Pattern)) { $Refusals.Add("$mustBe a text of the form $($Field.Form)."); return $null }
             return $Value
         }
         'enum' {
@@ -153,6 +166,18 @@ function Read-SfSettingsValue {
                 $entries = if ($Field.MinItems -eq 1) { 'entry' } else { 'entries' }
                 $Refusals.Add("$mustBe a list of texts with at least $($Field.MinItems) $entries.")
                 return $null
+            }
+            if ($Field.Pattern) {
+                # Each text that is not of the form is named (the owners,
+                # SF-MERGE-PROOF-2).
+                $bad = 0
+                for ($i = 0; $i -lt $Value.Count; $i++) {
+                    if (-not (Test-SfSettingsPattern -Value $Value[$i] -Pattern $Field.Pattern)) {
+                        $Refusals.Add("The value of $($Field.Words) ($FieldPath[$i]) must be a text of the form $($Field.Form).")
+                        $bad++
+                    }
+                }
+                if ($bad) { return $null }
             }
             return , [string[]]@($Value)
         }

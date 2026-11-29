@@ -170,11 +170,12 @@ Describe 'the bootstrap plan: a new repository' {
     It 'makes every factory label of design section 4, and a worker label for each builder that is on' {
         $names = @($script:plan.Labels | ForEach-Object name)
         foreach ($n in 'factory:to-sort', 'factory:ready', 'factory:building', 'factory:review', 'factory:ci', 'factory:needs-owner', 'factory:merged', 'factory:stopped',
+            'factory:paused', 'factory:release-stop',
             'size:S', 'size:M', 'size:L', 'priority:top', 'priority:high', 'priority:normal', 'priority:low',
             'worker:claude-code-pc-builder', 'worker:claude-cloud-builder') {
             $names | Should -Contain $n
         }
-        $names.Count | Should -Be 17
+        $names.Count | Should -Be 19
         $names | Should -Not -Contain 'worker:copilot-coding-agent'
     }
 
@@ -199,6 +200,55 @@ Describe 'the bootstrap plan: a new repository' {
         $settings.factoryMergesByItself | Should -BeFalse
         $settings.spendLimits.claudeApiUsdPerMonth | Should -Be 0
         $settings.mergeCall | Should -Be 'not-decided'
+    }
+
+    It 'writes settings version 2: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
+        $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
+        $settings = Read-SfTargetSettings -Json $text
+        $settings.schemaVersion | Should -Be 2
+        @($settings.owners) | Should -BeExactly @('contoso-owner')
+        $settings.controlIssue | Should -BeNullOrEmpty
+        $settings.versionInWork | Should -BeNullOrEmpty
+        # null, never left out: the reader needs each field.
+        $doc = ConvertFrom-Json -InputObject $text -AsHashtable
+        foreach ($name in 'controlIssue', 'versionInWork') { $doc.Contains($name) | Should -BeTrue -Because $name }
+    }
+
+    It 'names the owner from the account gh runs as, not a fixed account' {
+        $target = New-SfTestTarget
+        $target.ghLogin = 'contoso-deputy'
+        $settings = Read-SfTargetSettings -Json (Get-SfPlanFile (Get-SfPlan $target) '.factory/settings.json').text
+        @($settings.owners) | Should -BeExactly @('contoso-deputy')
+    }
+
+    It 'lists the control issue and the version in work in Your actions' {
+        $all = $script:plan.YourActions -join "`n"
+        $all | Should -Match 'controlIssue'
+        $all | Should -Match 'factory:paused'
+        $all | Should -Match 'versionInWork'
+    }
+
+    It 'stops, and writes no settings file, when the account gh runs as is not known' {
+        $target = New-SfTestTarget
+        $target.ghLogin = ''
+        $plan = Get-SfPlan $target
+        $plan.Stop | Should -BeTrue
+        $plan.Files | Should -BeNullOrEmpty
+        ($plan.StopReasons -join ' ') | Should -Match 'could not read the account gh runs as'
+    }
+
+    It 'lists no control issue action when the target has its own settings file that names one' {
+        $own = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = $own })
+        $plan.Stop | Should -BeFalse
+        ($plan.YourActions -join "`n") | Should -Not -Match 'controlIssue'
+        ($plan.YourActions -join "`n") | Should -Not -Match 'versionInWork'
+    }
+
+    It 'lists the control issue action when the target has its own settings file that names none' {
+        $own = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.minimal.json'))
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = $own })
+        ($plan.YourActions -join "`n") | Should -Match 'controlIssue'
     }
 
     It 'writes a settings file and a registry the schemas accept' {
@@ -267,7 +317,7 @@ Describe 'the bootstrap plan: an existing repository with CI and its own backlog
         $names | Should -Not -Contain 'factory:ready'
         $names | Should -Not -Contain 'factory:building'
         $names | Should -Contain 'factory:to-sort'
-        $names.Count | Should -Be 15
+        $names.Count | Should -Be 17
     }
 
     It 'adds a CI result job to the existing workflow that needs every job, and keeps every line it had' {
@@ -610,7 +660,10 @@ Describe 'the bootstrap plan: a second run plans nothing' {
     It 'vouches for no open bootstrap pull request when the gh account and the author are both not known' {
         $pr = New-SfOwnPullRequest (Get-SfPlan (New-SfTestTarget))
         $pr.author = ''
-        $target = New-SfTestTarget -OpenPullRequest $pr
+        # The target has its own settings file, so the plan needs no owner
+        # account to write one (SF-MERGE-PROOF-2) and reaches the pull request.
+        $own = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.minimal.json'))
+        $target = New-SfTestTarget -OpenPullRequest $pr -Files @{ 'README.md' = "# App`n"; '.factory/settings.json' = $own }
         $target.ghLogin = ''
         $plan = Get-SfPlan $target
         $plan.Stop | Should -BeTrue
@@ -760,6 +813,7 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
         $plan.Stop | Should -BeTrue
         ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
+        ($plan.StopReasons -join ' ') | Should -Match 'Add owners, controlIssue and versionInWork'
     }
 }
 

@@ -193,14 +193,17 @@
       "settings": {
         "result": "ok",
         "document": {
-          "schemaVersion": 1,
+          "schemaVersion": 2,
           "risk": { "securityPassPaths": [".github/**"], "layer2ScanPaths": [] },
           "paidTests": [],
           "ciRunners": ["ubuntu-latest"],
           "release": { "workflow": "release.yml" },
           "factoryMergesByItself": false,
           "spendLimits": { "azureUsdPerMonth": 0, "claudeApiUsdPerMonth": 0, "paidReviewsPerMonth": 0, "routineRunsPerHour": 10, "paidTestUsdPerMonth": 0 },
-          "trustedSources": [ { "kind": "coordinator", "login": "contoso-owner", "performedViaGitHubApp": "claude" } ]
+          "trustedSources": [ { "kind": "coordinator", "login": "contoso-owner", "performedViaGitHubApp": "claude" } ],
+          "owners": ["contoso-owner"],
+          "controlIssue": null,
+          "versionInWork": null
         },
         "reason": null
       },
