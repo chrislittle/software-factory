@@ -23,6 +23,16 @@ and what waits for it.
    - What waits: the factory's own merges in the sandbox. Until you choose, a
      job the guard allows waits at `factory:ci`. Everything else goes on.
 
+2. **Let CI run on the Copilot coding agent's pull requests in `factory-sandbox`**
+   (SF-COPILOT-AGENT-1).
+   - What was measured: assigning a job ticket started the agent; it built the
+     item in 3.5 minutes. Its CI runs wait with `action_required`.
+   - Do this: in `factory-sandbox` Settings, Copilot, Cloud, switch off
+     "Require approval for workflow runs" (your answer of 2026-11-28 said to
+     switch it off when testing starts). The build session's own safety check
+     refused to change it. Or approve the two waiting runs on pull request 12.
+   - What waits: CI on every Copilot coding agent pull request in the sandbox.
+
 ## Done
 
 - 2026-11-29: `factory-sandbox-new` made (private, empty), with the owner's
