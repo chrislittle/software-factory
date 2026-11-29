@@ -35,7 +35,17 @@ BeforeAll {
             if (-not $samples.Count) { "${name}: no sample in schemas/samples"; continue }
             foreach ($s in $samples) {
                 $json = [System.IO.File]::ReadAllText($s.FullName)
-                if (-not (Test-Json -Json $json -Schema $text -ErrorAction SilentlyContinue)) { "${name}: sample $($s.Name) is refused by its schema" }
+                # Test-Json answers False both for a sample the schema refuses
+                # and for a schema that cannot load (a $ref it cannot resolve).
+                # Its error says which (measured, PowerShell 7.6, 2026-11-29):
+                # "The JSON is not valid with the schema: ..." is a refusal;
+                # anything else is a broken schema (SF-MODULE-1 review).
+                $tjErrors = $null
+                if (-not (Test-Json -Json $json -Schema $text -ErrorAction SilentlyContinue -ErrorVariable tjErrors)) {
+                    $why = @($tjErrors | ForEach-Object { $_.Exception.Message }) -join ' '
+                    if ($why -like 'The JSON is not valid with the schema*') { "${name}: sample $($s.Name) is refused by its schema: $why" }
+                    else { "${name}: the schema cannot be loaded: $why" }
+                }
             }
         }
         foreach ($s in Get-ChildItem -LiteralPath $samplesDir -Filter '*.json' -File -ErrorAction SilentlyContinue) {
@@ -78,6 +88,7 @@ Describe 'schemas: the checker finds what it must' {
         @{ What = 'another draft';               Schema = '{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","required":["schemaVersion"],"properties":{"schemaVersion":{"const":1}}}'; Sample = '{"schemaVersion":1}'; Want = '*not draft 2020-12*' }
         @{ What = 'no schemaVersion const';      Schema = '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["schemaVersion"],"properties":{"schemaVersion":{"type":"integer"}}}'; Sample = '{"schemaVersion":1}'; Want = '*no schemaVersion property with a const*' }
         @{ What = 'schemaVersion not required';  Schema = '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"schemaVersion":{"const":1}}}'; Sample = '{"schemaVersion":1}'; Want = '*schemaVersion is not required*' }
+        @{ What = 'a schema that cannot load';   Schema = '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["schemaVersion"],"properties":{"schemaVersion":{"const":1},"x":{"$ref":"#/$defs/missing"}}}'; Sample = '{"schemaVersion":1,"x":1}'; Want = '*cannot be loaded*' }
         @{ What = 'invalid JSON';                Schema = '{"$schema":'; Sample = '{}'; Want = '*not valid JSON*' }
     ) {
         $files = @{ 'schemas/job.schema.json' = ($Schema ?? $script:goodSchema) }

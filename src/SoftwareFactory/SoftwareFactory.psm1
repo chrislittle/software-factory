@@ -6,22 +6,45 @@
 # Private/guard/, Private/steps/ and the other folders = pure logic.
 #
 # A new part adds files only; it never edits this file. Two builders working
-# at once therefore never meet here.
+# at once therefore never meet here - except by giving two functions one name,
+# which the loader refuses below.
 
 $private = @(Get-ChildItem -Path (Join-Path $PSScriptRoot 'Private') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue)
 $public = @(Get-ChildItem -Path (Join-Path $PSScriptRoot 'Public') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue)
+
+# Read every file's top-level functions through the parser BEFORE loading any.
+# Top-level statements only: a helper nested in a function body is not a
+# module function. The exported names come from the code, not the file names.
+$defined = foreach ($file in @($private + $public)) {
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
+    foreach ($fn in @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] })) {
+        [pscustomobject]@{
+            Name     = $fn.Name
+            File     = [System.IO.Path]::GetRelativePath($PSScriptRoot, $file.FullName)
+            IsPublic = ($public.FullName -contains $file.FullName)
+        }
+    }
+}
+$defined = @($defined)
+
+# One name in two places: the definition loaded last would replace the other
+# with no error, and its callers would run the wrong code (found by the
+# SF-MODULE-1 review). Function names ignore case, so this check does too.
+$twice = @($defined | Group-Object { $_.Name.ToLowerInvariant() } | Where-Object Count -gt 1)
+if ($twice.Count) {
+    $where = foreach ($g in $twice) { '{0} ({1})' -f $g.Group[0].Name, (($g.Group.File) -join ', ') }
+    throw ('SoftwareFactory: one function name is defined more than once. Rename one: ' + ($where -join '; '))
+}
+
+# CLAUDE.md hard rule 8: an exported cmdlet is Verb-SfNoun, in this case.
+$publicNames = @($defined | Where-Object IsPublic | ForEach-Object Name)
+$badNames = @($publicNames | Where-Object { $_ -cnotmatch '^[A-Z][a-z]+-Sf[A-Z][A-Za-z0-9]*$' })
+if ($badNames.Count) {
+    throw ('SoftwareFactory: an exported function must be named Verb-SfNoun (CLAUDE.md hard rule 8): ' + ($badNames -join ', '))
+}
 
 foreach ($file in @($private + $public | Sort-Object FullName)) {
     . $file.FullName
 }
 
-# Export by what Public/ DEFINES, read through the parser, not by file name:
-# a file named after one function that defines another must not export a name
-# that does not exist.
-$exported = foreach ($file in $public) {
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
-    # Top-level statements only: a helper nested in a function body is not a
-    # module function and cannot be exported.
-    @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }).Name
-}
-Export-ModuleMember -Function @($exported)
+Export-ModuleMember -Function $publicNames

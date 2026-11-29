@@ -1,12 +1,13 @@
 # Progress log
 
 What the build session did, newest first. The owner reads this in the
-morning. Each line: the time (UTC), the item, and what happened.
+morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## 2026-11-29
 
-- SF-MODULE-1 started: the module skeleton and the schema checker, so four
-  parts can be built at the same time.
+- SF-MODULE-1 built: the module skeleton and the schema checker, so four
+  parts can be built at the same time. Its review found that two parts could
+  define one function name with no error; the loader now refuses that.
 - SF-SCAFFOLD-1 merged (pull request 1). The independent review found 3
   defects in the gates (a `git push` with an option before it passed both git
   checks; the identifier gate read only one GitHub URL form; the item's Done

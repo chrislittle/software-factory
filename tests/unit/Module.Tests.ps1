@@ -4,6 +4,7 @@
 # TestDrive, with planted files, so the test does not depend on which parts
 # exist yet.
 BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     $script:moduleDir = Join-Path $script:repoRoot 'src/SoftwareFactory'
 
@@ -21,7 +22,10 @@ BeforeAll {
         }
         Join-Path $mod 'SoftwareFactory.psd1'
     }
+    Block-SfExternalCalls
 }
+
+AfterAll { Unblock-SfExternalCalls }
 
 Describe 'the module loader' {
 
@@ -54,9 +58,30 @@ Describe 'the module loader' {
         { Import-Module (Join-Path $script:moduleDir 'SoftwareFactory.psd1') -Force -ErrorAction Stop } | Should -Not -Throw
     }
 
-    It 'every exported function has the Sf noun prefix (CLAUDE.md hard rule 8)' {
-        $m = Import-Module (Join-Path $script:moduleDir 'SoftwareFactory.psd1') -PassThru -Force
-        $bad = @($m.ExportedFunctions.Keys | Where-Object { $_ -notmatch '^[A-Z][a-z]+-Sf[A-Z]' })
-        $bad -join ', ' | Should -BeNullOrEmpty
+    It 'refuses to load a public function named <Name> (CLAUDE.md hard rule 8)' -ForEach @(
+        @{ Name = 'Get-Job' }, @{ Name = 'get-sfjob' }, @{ Name = 'Get-SFJOB' }, @{ Name = 'Get-Sfoo' }, @{ Name = 'GetSfJob' }
+    ) {
+        # The first version of this test read the real module's exports, which
+        # are empty until the parts land, so it could not fail (SF-MODULE-1
+        # review). The rule now lives in the loader and is proven on planted
+        # names; -cnotmatch, because -notmatch ignores case.
+        $psd = New-SfPlantedModule @{ "Public/$Name.ps1" = "function $Name { 1 }" }
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage "*Verb-SfNoun*$Name*"
+    }
+
+    It 'loads a public function named Verb-SfNoun' {
+        $psd = New-SfPlantedModule @{ 'Public/Get-SfJobState.ps1' = 'function Get-SfJobState { 1 }' }
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Not -Throw
+    }
+
+    It 'refuses to load when two files define one function name: <Case>' -ForEach @(
+        @{ Case = 'two private parts';  A = 'Private/guard/Get-SfX.ps1'; B = 'Private/steps/Get-SfX.ps1'; NameB = 'Get-SfX' }
+        @{ Case = 'public and private'; A = 'Public/Get-SfX.ps1';        B = 'Private/steps/Other.ps1';   NameB = 'Get-SfX' }
+        @{ Case = 'names in two cases'; A = 'Private/guard/A.ps1';       B = 'Private/steps/B.ps1';       NameB = 'get-sfx' }
+    ) {
+        # Without the check the file loaded last silently replaced the other
+        # (measured by the SF-MODULE-1 review).
+        $psd = New-SfPlantedModule @{ $A = 'function Get-SfX { ''a'' }'; $B = "function $NameB { 'b' }" }
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*defined more than once*'
     }
 }

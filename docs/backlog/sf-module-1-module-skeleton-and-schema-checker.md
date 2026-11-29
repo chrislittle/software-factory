@@ -1,8 +1,8 @@
 # SF-MODULE-1: the module skeleton and the schema checker, so parts can be built at the same time
 
-**DONE 2026-11-28.** PR: chore/module-skeleton.
+**DONE 2026-11-29.** PR: chore/module-skeleton.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-MODULE-1** | 2026-11-28. **The module loads every part from its own files, and one test checks every schema against its sample.** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-MODULE-1** | 2026-11-29. **The module loads every part from its own files, and one test checks every schema against its sample.** |
 
 ## What it is
 
@@ -12,27 +12,36 @@ first of them made the module, the others would wait for it or edit the same
 file. This item makes the module first, with a loader that never needs an
 edit, and one contract test for every schema.
 
-## Done (2026-11-28)
+## Done (2026-11-29)
 
 **Built.**
 
-- `src/SoftwareFactory/SoftwareFactory.psd1` and `.psm1`: the loader
-  dot-sources every `.ps1` under `Private/` and `Public/`, and exports the
-  top-level functions that `Public/` defines, read through the parser. A new
-  part adds files only.
+- `src/SoftwareFactory/SoftwareFactory.psd1` and `.psm1`: the loader reads
+  every `.ps1` under `Private/` and `Public/` through the parser, refuses to
+  load when one function name is defined in two files (in any case) or when an
+  exported name is not Verb-SfNoun, then dot-sources the files and exports the
+  top-level functions that `Public/` defines. A new part adds files only.
 - `tests/unit/Module.Tests.ps1`: on a copy of the real loader with planted
   files, only what `Public/` defines is exported, the name comes from the
   code and not the file name, a nested helper is not exported, the real
-  module loads, and every exported name has the `Sf` noun prefix.
+  module loads, five bad public names are refused and a good one loads, and
+  one name in two files is refused (two private parts, public and private,
+  two cases).
 - `tests/unit/Schemas.Tests.ps1`: every `schemas/*.schema.json` is draft
   2020-12, has a required `schemaVersion` with a `const`, has a sample named
   `<schema>.json` or `<schema>.<case>.json` that it accepts, and every sample
-  has a schema. `Test-Json` in PowerShell 7.6 reads draft 2020-12 (`$defs`,
-  `enum`, `const`; measured on this PC, 2026-11-28).
+  has a schema. A schema that cannot load (a `$ref` it cannot resolve) is
+  reported as a broken schema, not as a refused sample. `Test-Json` in
+  PowerShell 7.6 reads draft 2020-12 (`$defs`, `enum`, `const`; measured on
+  this PC, 2026-11-28). CI's PowerShell version is not pinned; the CI run of
+  this pull request is the measurement there.
 - `docs/progress.md` (the log the owner reads) and `docs/owner-actions.md`
-  (what only the owner can do).
+  (what only the owner can do). They are here because the build session works
+  while the owner is away, and the parallel parts that start after this item
+  each add lines to them; the session brief asks for both before that work
+  starts.
 
-**Tests.** Module 5, Schemas 10 (planted cases first, because `schemas/` is
+**Tests.** Module 13, Schemas 11 (planted cases first, because `schemas/` is
 empty until the parts land).
 
 **Mutation checks: 9 applied, 8 caught, 1 equivalent.**
@@ -43,3 +52,19 @@ empty until the parts land).
 | 2 | The loader also reads functions nested in a function body | equivalent: PowerShell cannot export a function that exists only inside another, so nothing changes; the loader now reads top-level statements only |
 | 3 | The loader exports by file name | caught |
 | 4-9 | The schema checker forgets: the draft check, the const check, the required check, the sample check, a refused sample, a sample with no schema | caught |
+**Independent review: FIX FIRST, 3 must fix, all fixed.**
+
+1. The Sf-prefix test read the real module's exports, which are empty, so it
+   could not fail; and `-notmatch` ignores case. Fixed: the rule is in the
+   loader, case-sensitive, and five planted bad names are refused.
+2. Two parts could define one function name, and the file loaded last
+   replaced the other with no error. Fixed: the loader refuses, with both file
+   names.
+3. The two new docs files had no reason in this section. Fixed above.
+
+Its notes, also fixed: the log's heading and wording; the file title "Owner
+actions" (the app's panel is "Your actions"); the external-call guard in
+`Module.Tests.ps1`; a broken schema reported as broken. Not fixed, and no item
+needed: a top-level `Write-Error` in a part file does not stop the import;
+the first part with a top-level statement other than a function is a review
+finding.

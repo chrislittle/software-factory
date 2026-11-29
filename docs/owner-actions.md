@@ -1,4 +1,4 @@
-# Your actions
+# Owner actions
 
 What only the owner can do. The build session adds a line here instead of
 stopping to ask, and moves to other work. Each line says what to do, where,
