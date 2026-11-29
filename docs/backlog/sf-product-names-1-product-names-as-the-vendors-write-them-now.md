@@ -98,6 +98,24 @@ text back and show the test fails on it.
 - M9 README.md loses its bracket: caught.
 - M10 an old name back in README.md: caught.
 
+**Review round (sf-reviewer, SHIP with 4 notes, each fixed):**
+
+1. The matcher let a hyphenated old name through ("per-routine"). Now a
+   hyphen in front no longer protects a token. A token is an identifier
+   only when the old name follows `_ / .`, or when `- _ / .` and a letter
+   or digit follow it. A planted text was added. M11 and M12: caught.
+2. A "formerly" within 40 characters let a second old name through. Now
+   only the old name straight after "formerly" (with "known as" or "a") is
+   allowed. Two planted texts were added. M13 and M14: caught.
+3. README.md said "that page", which could mean the README. It now says
+   "the claude.ai page".
+4. `docs/owner-actions.md` said "cloud scheduled task environment". The
+   vendor's term is "cloud environment" (routines.md, "Edit cloud
+   environment", read 2026-11-29). It now says "cloud environment".
+
+Mutations after the review: 14 applied, 14 caught. The test file has 35
+tests.
+
 **Gates run:** ProductNames, FactoryWords, NoLiveIdentifiers, SourceHygiene,
 Ledger, CopilotInstructions, ReadmeQuickStart, the node tests, and the full
 suite.
