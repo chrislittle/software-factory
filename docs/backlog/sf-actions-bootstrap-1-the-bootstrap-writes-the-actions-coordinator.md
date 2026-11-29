@@ -190,3 +190,58 @@ accepts the reviewer and the release security scan by hand),
 SF-ACTIONS-WORKFLOW-UPDATE-1 (a newer template never reaches a target that
 has the workflow). SF-ONE-COORDINATOR-1 stays open for the role check, the
 app and the order of a host change; its file says what this item did.
+**Review round 1** (independent review of 1ac5f8d: FIX FIRST, 3 to fix, 3
+notes). Each fix has tests first and a mutation check (20 applied, 20 caught, each in a child pwsh against its own test file, each file restored, `git status` clean).
+
+1. MUST FIX: Your actions said that every spend limit is 0, so nothing that
+   costs money runs, while the same pull request added a workflow with an
+   hourly schedule; the CI workflow uses GitHub Actions minutes too. Fixed:
+   the session decided (design section 14.5, No schedule by default) that
+   the bootstrap writes the coordinator workflow with no schedule;
+   `Get-SfCoordinatorWorkflowText -Schedule` adds it. The settings line no
+   longer claims that nothing costs; a new line says the spend limits do not
+   cover GitHub Actions minutes, which the CI uses. When the GitHub Actions
+   coordinator is on, Your actions says that it uses minutes on each event,
+   that they count against the plan's included minutes on a private
+   repository, how to add the backstop, and that it starts about 720 short
+   runs a month. Filed SF-ACTIONS-SPEND-1 for a spend limit field (hard rule
+   7). Tests: the default text has no schedule; `-Schedule` adds exactly the
+   three schedule lines; the planned workflow has no schedule; the minutes
+   lines, with the coordinator on and off.
+2. MUST FIX: an update was decided by "different", not "newer". Fixed:
+   `Get-SfFactoryCommitRelation` (`git merge-base --is-ancestor` both ways)
+   gives older, newer, sibling or not known; only an older copy is updated.
+   Also `Get-SfFactoryMainState`: the copied commit must be on the factory's
+   main branch as the clone knows it (`origin/HEAD`, else `origin/main`); a
+   commit off main, or no main branch known, is Not known and nothing is
+   copied. The plan's note names the commit and `origin/main`. Tests:
+   older, newer, sibling and not known in the plan and at the boundary; on
+   main, not on main, the `origin/main` fallback, git that cannot tell, no
+   main branch known; the reader reads no file off main.
+   Measured with the real clone: this branch's commit is "not on
+   origin/main", 8d0c2e3 is on it, and the relation of the two is older one
+   way and newer the other. So the copy in `factory-sandbox-new` (commit
+   1b71b10 of this branch) would now be refused; it becomes a commit of main
+   when this branch merges.
+3. MUST FIX: design section 14.5 still said the one-request tree was not
+   measured. Fixed: it is measured (pull request 5, 87 files); the
+   `renamed` question stays not measured. The probe 1 record of
+   SF-ACTIONS-HOST-1 now also names the `pull_request_target` and
+   `workflow_run` runs this sandbox run saw.
+4. NOTE (a): the identity line told the owner to keep off the host that
+   `-Tools copilot` turns on. Rewritten in four sentences of 20 words or
+   fewer: the coordinator trusts `github-actions[bot]`; any workflow can
+   write as it; before a builder starts, stop builders from pushing
+   workflow files; if you cannot, use the routine coordinator until the
+   factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1). Test: the exact
+   line, and each sentence 20 words or fewer.
+5. NOTE (b): the reader refuses to read when the module runs from a
+   target's `.factory/module` copy (both path separators). Test: refused,
+   no git call; a clone in a folder named `module` alone is not refused.
+6. NOTE (c): the short race between the plan's read and the pull request's
+   base read is filed as SF-BOOTSTRAP-BASE-RACE-1.
+After the fixes, a `-PlanOnly` run on `factory-sandbox-new` from this branch
+planned 0 files. It no longer says the workflow differs: the sandbox copy,
+with its schedule removed by hand, is now the default template. It says
+"Module copy: Not known" with the reason that commit 7e94e44 is not on
+origin/main, and shows the minutes lines and the new identity line.
