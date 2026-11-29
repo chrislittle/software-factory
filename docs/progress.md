@@ -5,6 +5,31 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## 2026-11-29
 
+- Stage 1 probes, all run in the sandbox:
+  - The GitHub Copilot coding agent: assigning a job ticket starts it; it
+    built an item in 3.5 minutes, and the work passed review. Its CI waits for
+    a setting only you can change (docs/owner-actions.md).
+  - GitHub Copilot CLI on this PC built an item in 11 minutes (12.83 AI
+    credits); it passed review and CI and merged.
+  - A Claude cloud builder (a routine) built an item to a pull request with
+    the PC doing nothing; it passed CI, went back once from review for an
+    untrue sentence, fixed it in a minute, and merged.
+  - The decider: a routine and Copilot CLI both answered five items right on
+    size and version kind, and both refused to propose a major version.
+  - The review bake-off: a routine reviewer found all 12 planted defects the
+    PC reviewer found, and invented none. It could not run the tests in the
+    cloud.
+  - Measured on the way: a routine run right after its instructions change
+    can run the old ones, so job details live on GitHub, never in a routine;
+    the cloud network refuses the PowerShell Gallery.
+- Merged: SF-SETTINGS-1 (the settings file and the one risky-path check),
+  SF-REGISTRY-1 (the work-type registry, the one place for role choices),
+  SF-GUARD-1 (the guard: 137 tests, every refusal mutation-checked, security
+  pass clean; your branch scan is in docs/owner-actions.md).
+- In progress: SF-STEP-TABLE-1 (re-review), SF-BOOTSTRAP-1 (being built).
+### Earlier on 2026-11-29
+
+
 - SF-ROUTINE-PROBES-1, probes 4 and 5: two events at once acted once with a
   lock made of claim comments (a git reference lock is refused by the cloud
   proxy); an hourly run found work no event had reached. SF-COORDINATOR-1
@@ -39,7 +64,7 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## Next
 
-- SF-WORDS-1 merges, then SF-SETTINGS-1 and SF-REGISTRY-1 start.
-- SF-GUARD-1 and SF-STEP-TABLE-1 are reviewed and merged.
-- Routine probe 6 (one version of 15 items inside the run limits) on the
-  first batch.
+- SF-STEP-TABLE-1 merges; SF-BOOTSTRAP-1 is reviewed, then run into
+  `factory-sandbox` (an existing project) and `factory-sandbox-new` (empty).
+- SF-COORDINATOR-1: the coordinator routine with the comment lock.
+- Stage 2: the end-to-end flows on the bootstrapped sandbox.

@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Merge proof",
+  "description": "What the guard reads before a merge (design section 5, Merging). The coordinator writes it from GitHub and the settings file; the guard (Test-SfMergeAllowed) reads it. A null value means the writer could not read that proof: the guard reads it as Not known and refuses (CLAUDE.md hard rule 13). Every commit id is the full 40-character id in lower case.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "pullRequest",
+    "headCommit",
+    "ciResult",
+    "review",
+    "changedFiles",
+    "securityPass",
+    "layer2ScanNeeded",
+    "layer2Scan",
+    "mainHeadCommit",
+    "mergeBaseCommit",
+    "mainCiResult",
+    "labels",
+    "factoryPaused",
+    "version",
+    "mergingStoppedForRelease",
+    "settings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "pullRequest": {
+      "description": "The pull request number the merge call is for, or null when it could not be read. A null or a value that is not a whole number above 0 is Not known, and the guard refuses.",
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "headCommit": {
+      "description": "The head commit of the pull request. Every proof must be for this commit, and the merge call carries it.",
+      "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ]
+    },
+    "ciResult": {
+      "description": "Every check run named CI result on the head commit. A commit can have more than one (one from a push, one from a pull request); every one must be completed with success.",
+      "oneOf": [ { "$ref": "#/$defs/ciRuns" }, { "type": "null" } ]
+    },
+    "review": {
+      "description": "The verdict of the independent review for the job's current round.",
+      "oneOf": [ { "$ref": "#/$defs/record" }, { "type": "null" } ]
+    },
+    "changedFiles": {
+      "description": "Every file the pull request changes: its path, and for a renamed file its old path too. The guard asks Test-SfRiskyPath about both paths, so a file moved out of a risky path still needs the security pass. An empty list is Not known: the read can have failed.",
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["path"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "previousPath": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "securityPass": {
+      "description": "The security reviewer's result. It is necessary only when Test-SfRiskyPath says a changed path is risky.",
+      "oneOf": [ { "$ref": "#/$defs/record" }, { "type": "null" } ]
+    },
+    "layer2ScanNeeded": {
+      "description": "True when the decider's intake answer says the job needs the owner's layer-2 scan. The guard also asks Test-SfRiskyPath -Layer2Scan about the changed paths: either one makes the scan necessary.",
+      "type": ["boolean", "null"]
+    },
+    "layer2Scan": {
+      "description": "The layer-2 scan record. It is necessary when layer2ScanNeeded is true or a changed path is on a layer-2 scan path of the settings.",
+      "oneOf": [ { "$ref": "#/$defs/record" }, { "type": "null" } ]
+    },
+    "mainHeadCommit": {
+      "description": "The head commit of main.",
+      "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ]
+    },
+    "mergeBaseCommit": {
+      "description": "The merge base of the head commit and main. Main is merged into the branch when it is the head commit of main.",
+      "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ]
+    },
+    "mainCiResult": {
+      "description": "Every check run named CI result on the head commit of main.",
+      "oneOf": [ { "$ref": "#/$defs/ciRuns" }, { "type": "null" } ]
+    },
+    "labels": {
+      "description": "Every label on the job ticket.",
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "factoryPaused": {
+      "description": "True when the owner paused the factory.",
+      "type": ["boolean", "null"]
+    },
+    "version": {
+      "description": "The item's target version and the version being worked on (design section 8). An item with no version line may merge.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["hasVersion"],
+          "additionalProperties": false,
+          "properties": { "hasVersion": { "const": false } }
+        },
+        {
+          "type": "object",
+          "required": ["hasVersion", "itemVersion", "versionInWork"],
+          "additionalProperties": false,
+          "properties": {
+            "hasVersion": { "const": true },
+            "itemVersion": { "type": "string", "minLength": 1 },
+            "versionInWork": { "type": ["string", "null"], "minLength": 1 }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "mergingStoppedForRelease": {
+      "description": "True between the release security scan and the Release press (design section 5).",
+      "type": ["boolean", "null"]
+    },
+    "settings": {
+      "description": "The target settings document (schemas/target-settings.schema.json), read from the target's main branch at mainHeadCommit, never from the pull request's branch: a pull request that edits the settings file is judged by main's settings. The guard reads it with Read-SfTargetSettings: the risky paths through Test-SfRiskyPath, and the trusted sources. A document the reader refuses is Not known.",
+      "type": ["object", "null"]
+    }
+  },
+  "$defs": {
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "ciRuns": {
+      "type": "object",
+      "required": ["runs"],
+      "additionalProperties": false,
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["commit", "status", "conclusion"],
+            "additionalProperties": false,
+            "properties": {
+              "commit": { "$ref": "#/$defs/commit" },
+              "status": { "type": "string", "minLength": 1 },
+              "conclusion": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "source": {
+      "description": "Who wrote a record, in the shape of a trusted source of the settings file: the kind (reviewer, securityReviewer or layer2ScanRecord), the GitHub login the comment carries, and the GitHub App in its performed_via_github_app, or null. A record counts only when all three match one trusted source of the settings exactly.",
+      "type": "object",
+      "required": ["kind", "login", "performedViaGitHubApp"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["reviewer", "securityReviewer", "layer2ScanRecord"] },
+        "login": { "type": "string", "minLength": 1 },
+        "performedViaGitHubApp": { "type": ["string", "null"], "minLength": 1 }
+      }
+    },
+    "record": {
+      "description": "A review, a security pass or a scan record. found false means the writer read GitHub and found none.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["found"],
+          "additionalProperties": false,
+          "properties": { "found": { "const": false } }
+        },
+        {
+          "type": "object",
+          "required": ["found", "verdict", "commit", "source"],
+          "additionalProperties": false,
+          "properties": {
+            "found": { "const": true },
+            "verdict": { "type": "string", "minLength": 1 },
+            "commit": { "$ref": "#/$defs/commit" },
+            "source": { "$ref": "#/$defs/source" }
+          }
+        }
+      ]
+    }
+  }
+}

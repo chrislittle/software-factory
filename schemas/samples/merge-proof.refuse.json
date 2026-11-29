@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "pullRequest": 43,
+  "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
+  "ciResult": {
+    "runs": [
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success" },
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "failure" }
+    ]
+  },
+  "review": { "found": true, "verdict": "SHIP", "commit": "9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a", "source": { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" } },
+  "changedFiles": null,
+  "securityPass": { "found": false },
+  "layer2ScanNeeded": false,
+  "layer2Scan": { "found": false },
+  "mainHeadCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
+  "mergeBaseCommit": "5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b",
+  "mainCiResult": null,
+  "labels": [ "factory:ci", "factory:needs-owner" ],
+  "factoryPaused": false,
+  "version": { "hasVersion": false },
+  "mergingStoppedForRelease": false,
+  "settings": {
+    "schemaVersion": 1,
+    "risk": {
+      "securityPassPaths": [ ".github/**", "src/**/external/**", "src/**/guard/**" ],
+      "layer2ScanPaths": [ "infra/**" ]
+    },
+    "paidTests": [],
+    "ciRunners": [ "ubuntu-latest" ],
+    "release": { "workflow": "release.yml" },
+    "factoryMergesByItself": false,
+    "spendLimits": {
+      "azureUsdPerMonth": 0,
+      "claudeApiUsdPerMonth": 0,
+      "paidReviewsPerMonth": 0,
+      "routineRunsPerHour": 10,
+      "paidTestUsdPerMonth": 0
+    },
+    "trustedSources": [
+      { "kind": "coordinator", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
+      { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
+      { "kind": "securityReviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
+      { "kind": "layer2ScanRecord", "login": "contoso-owner", "performedViaGitHubApp": null }
+    ]
+  }}

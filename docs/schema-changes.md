@@ -5,9 +5,50 @@ in the schemas-and-contracts skill: a heading `## <schema> v1 new (<date>,
 <ITEM-ID>)` or `## <schema> vN -> vM (<date>, <ITEM-ID>)`, then the paragraphs
 **Change.**, **Why.** and **Old documents.**
 
-The first schemas come with SF-GUARD-1 (`guard-decision`), SF-STEP-TABLE-1
-(`job-status`), SF-SETTINGS-1 (`target-settings`) and SF-REGISTRY-1
-(`work-types`).
+The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
+and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
+and SF-REGISTRY-1 (`work-types`).
+
+## guard-decision v1 new (2026-11-28, SF-GUARD-1)
+
+**Change.** New schema `schemas/guard-decision.schema.json`. The guard
+(`Test-SfMergeAllowed`) writes it for each merge proof: `allow` or `refuse`,
+the exact head commit, the pull request number, and every reason. A reason has
+a check code, an outcome (`refused` or `notKnown`) and a plain sentence.
+
+**Why.** CLAUDE.md hard rule 1: the guard's answer crosses from the guard to
+the coordinator, the status comment and the app. The schema holds the rules
+that every reader trusts: `allow` has no reason and names a commit; `refuse`
+has at least one reason; Not known is its own outcome (hard rule 13).
+
+**Old documents.** No earlier version exists. `tests/unit/Guard.Tests.ps1` checks
+every decision the guard writes against the schema, and checks that the guard
+answers each merge proof sample with the guard decision sample of the same
+name.
+
+## merge-proof v1 new (2026-11-28, SF-GUARD-1)
+
+**Change.** New schema `schemas/merge-proof.schema.json`. The coordinator
+writes it from GitHub; the guard reads it. It holds the pull request number,
+the head commit and each proof the guard checks: the CI result runs on the
+head and on main, the review, the changed files (each path, and the old path
+of a renamed file), the security pass, the layer-2 scan, the merge base, the
+labels, the pause, the version, the release stop, and the target's settings
+file as its document. A found record (review, security pass, layer-2 scan)
+names its commit and its source: the kind, the login and the GitHub App, in
+the shape of a trusted source of `target-settings`. The risky paths and the
+trusted sources come only from that settings document. A null value means the
+writer could not read that proof.
+
+**Why.** CLAUDE.md hard rule 1: the proof crosses from the coordinator to the
+guard. A null for "could not read" and `found: false` for "read, and none
+exists" keep Not known apart from a refusal (hard rule 13). The source and the
+trusted list stop a comment with the same words from another account, or for
+another commit, from counting as a verdict.
+
+**Old documents.** No earlier version exists. The guard refuses a proof of any
+other `schemaVersion` as Not known, and refuses a field it does not know.
+`tests/unit/Guard.Tests.ps1` checks the samples against the schema.
 
 ## job-status v1 new (2026-11-28, SF-STEP-TABLE-1)
 

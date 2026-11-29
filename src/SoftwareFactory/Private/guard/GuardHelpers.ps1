@@ -1,0 +1,231 @@
+# Small pure helpers of the guard (SF-GUARD-1). No external call: the guard
+# reads only the merge proof document it is given (CLAUDE.md hard rule 2).
+
+function Test-SfCommitId {
+    <#
+        True when the value is a full commit id: 40 characters, 0-9 and a-f
+        in lower case, as merge-proof.schema.json says. Anything else is not
+        readable, and a check that needs it is Not known.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Value)
+    ($Value -is [string]) -and ($Value -cmatch '^[0-9a-f]{40}$')
+}
+
+function Get-SfShortCommit {
+    <# The first 7 characters of a commit id, for a sentence the owner reads. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Commit)
+    $Commit.Substring(0, 7)
+}
+
+function New-SfGuardReason {
+    <# One reason of a guard decision, in the shape guard-decision.schema.json gives. #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter(Mandatory)][string]$Check,
+        [Parameter(Mandatory)][ValidateSet('refused', 'notKnown')][string]$Outcome,
+        [Parameter(Mandatory)][string]$Text
+    )
+    [ordered]@{ check = $Check; outcome = $Outcome; text = $Text }
+}
+
+function Test-SfGuardList {
+    <#
+        True when the value is a list (a JSON array). A string is not a list,
+        and neither is a hashtable.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Value)
+    ($Value -is [System.Collections.IList]) -and ($Value -isnot [string])
+}
+
+function Test-SfGuardSource {
+    <#
+        True when the value is the source of a record, in the shape of a
+        trusted source of the settings file: a kind and a login (text that is
+        not empty), and a performedViaGitHubApp that is given, as text that is
+        not empty or as null. A source that does not say its GitHub App is not
+        readable: "no GitHub App" and "not said" are two answers.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Value)
+    if ($Value -isnot [System.Collections.IDictionary]) { return $false }
+    if ($Value['kind'] -isnot [string] -or $Value['kind'].Length -eq 0) { return $false }
+    if ($Value['login'] -isnot [string] -or $Value['login'].Length -eq 0) { return $false }
+    if (-not $Value.Contains('performedViaGitHubApp')) { return $false }
+    $app = $Value['performedViaGitHubApp']
+    ($null -eq $app) -or (($app -is [string]) -and $app.Length -gt 0)
+}
+
+function Get-SfChangedPath {
+    <#
+        Every path the pull request changes: each path, and the old path of
+        each renamed file, so a file moved out of a risky path still counts
+        as a change to that path. Gives $null when the list is not readable or
+        is empty: a pull request with no changed file is more likely a failed
+        read than a real change, so it is Not known (SF-GUARD-1 review).
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter()][AllowNull()][object]$ChangedFiles)
+    if (-not (Test-SfGuardList $ChangedFiles) -or $ChangedFiles.Count -eq 0) { return $null }
+    $paths = [System.Collections.Generic.List[string]]::new()
+    foreach ($file in $ChangedFiles) {
+        if ($file -isnot [System.Collections.IDictionary]) { return $null }
+        $path = $file['path']
+        if ($path -isnot [string] -or $path.Length -eq 0) { return $null }
+        $paths.Add($path)
+        if ($file.Contains('previousPath')) {
+            $old = $file['previousPath']
+            if ($old -isnot [string] -or $old.Length -eq 0) { return $null }
+            $paths.Add($old)
+        }
+    }
+    , $paths.ToArray()
+}
+
+function Test-SfJsonDuplicateName {
+    <#
+        True when one object anywhere in the JSON text has one field name two
+        times. ConvertFrom-Json keeps only the last value of a name given two
+        times, with no error (measured, PowerShell 7.6.10, 2026-11-28), so a
+        proof with two head commits would be read as the second one. Names are
+        compared exactly, as JSON compares them. Gives $false for text that is
+        not JSON: the caller refuses that text by itself.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Json)
+    try { $document = [System.Text.Json.JsonDocument]::Parse($Json) }
+    catch { return $false }
+    try {
+        $stack = [System.Collections.Generic.Stack[System.Text.Json.JsonElement]]::new()
+        $stack.Push($document.RootElement)
+        while ($stack.Count) {
+            $element = $stack.Pop()
+            if ($element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+                foreach ($property in $element.EnumerateObject()) {
+                    if (-not $names.Add($property.Name)) { return $true }
+                    $stack.Push($property.Value)
+                }
+            }
+            elseif ($element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+                foreach ($item in $element.EnumerateArray()) { $stack.Push($item) }
+            }
+        }
+        $false
+    }
+    finally { $document.Dispose() }
+}
+
+function Get-SfCiRunFinding {
+    <#
+        Checks the CI result runs for ONE commit. Gives $null when every run
+        on that commit is completed with success, or one reason.
+
+        A commit can have more than one CI result run (one from a push, one
+        from a pull request: measured in factory-sandbox). Every run on the
+        commit must pass; a run on another commit is not proof for this one
+        and is left out. No run on the commit refuses.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter()][AllowNull()][object]$CiResult,
+        [Parameter(Mandatory)][string]$Commit,
+        [Parameter(Mandatory)][string]$Check,
+        [Parameter(Mandatory)][string]$Label,
+        [Parameter(Mandatory)][string]$NotKnownText
+    )
+    $notKnown = New-SfGuardReason -Check $Check -Outcome notKnown -Text $NotKnownText
+    if ($CiResult -isnot [System.Collections.IDictionary]) { return $notKnown }
+    $runs = $CiResult['runs']
+    if (-not (Test-SfGuardList $runs)) { return $notKnown }
+    foreach ($run in $runs) {
+        if ($run -isnot [System.Collections.IDictionary]) { return $notKnown }
+        if (-not (Test-SfCommitId $run['commit'])) { return $notKnown }
+        if ($run['status'] -isnot [string]) { return $notKnown }
+        if ($null -ne $run['conclusion'] -and $run['conclusion'] -isnot [string]) { return $notKnown }
+    }
+
+    $short = Get-SfShortCommit $Commit
+    $onCommit = @($runs | Where-Object { $_['commit'] -ceq $Commit })
+    if ($onCommit.Count -eq 0) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no run is on commit $short."
+    }
+    # A completed run that did not pass is a fact; it is said before a run
+    # that has not finished yet.
+    $notPassed = @($onCommit | Where-Object { $_['status'] -ceq 'completed' -and $_['conclusion'] -cne 'success' })
+    if ($notPassed.Count) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} runs on commit {3} did not pass.' -f $Label, $notPassed.Count, $onCommit.Count, $short)
+    }
+    $unfinished = @($onCommit | Where-Object { $_['status'] -cne 'completed' })
+    if ($unfinished.Count) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} runs on commit {3} did not finish.' -f $Label, $unfinished.Count, $onCommit.Count, $short)
+    }
+    $null
+}
+
+function Get-SfRecordFinding {
+    <#
+        Checks a review, a security pass or a layer-2 scan record against the
+        head commit. Gives $null when the record is found, its verdict is
+        exactly the passing verdict, and it is for the head commit; otherwise
+        one reason. A verdict on an older commit is not proof for the head.
+
+        A record counts only when its source is trusted: its kind is the kind
+        this check needs, and its kind, login AND performedViaGitHubApp match
+        one trusted source of the settings file exactly. Words alone
+        ("Verdict: SHIP") from another login, from the trusted login with no
+        GitHub App (the owner by hand), or from a trusted source of another
+        kind, are not proof. The trusted sources come from Read-SfTargetSettings,
+        which checked their shape; never from the proof writer.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter()][AllowNull()][object]$Record,
+        [Parameter()][AllowNull()][object]$TrustedSources,
+        [Parameter(Mandatory)][string]$HeadCommit,
+        [Parameter(Mandatory)][string]$Check,
+        [Parameter(Mandatory)][string]$Label,
+        [Parameter(Mandatory)][string]$SourceKind,
+        [Parameter(Mandatory)][string]$PassVerdict,
+        [Parameter(Mandatory)][string]$NotKnownText,
+        [Parameter(Mandatory)][string]$NoneText,
+        [Parameter(Mandatory)][string]$NotPassText,
+        [Parameter(Mandatory)][string]$NotTrustedText,
+        [Parameter(Mandatory)][string]$PassName
+    )
+    $notKnown = New-SfGuardReason -Check $Check -Outcome notKnown -Text $NotKnownText
+    if ($Record -isnot [System.Collections.IDictionary]) { return $notKnown }
+    $found = $Record['found']
+    if ($found -isnot [bool]) { return $notKnown }
+    if (-not $found) { return New-SfGuardReason -Check $Check -Outcome refused -Text $NoneText }
+    $verdict = $Record['verdict']
+    $commit = $Record['commit']
+    if ($verdict -isnot [string] -or -not (Test-SfCommitId $commit)) { return $notKnown }
+    $source = $Record['source']
+    if (-not (Test-SfGuardSource $source)) { return $notKnown }
+    $trusted = @(@($TrustedSources) | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and
+            $_['kind'] -ceq $SourceKind -and
+            $_['login'] -ceq $source['login'] -and
+            $_['performedViaGitHubApp'] -ceq $source['performedViaGitHubApp']
+        })
+    if ($source['kind'] -cne $SourceKind -or $trusted.Count -eq 0) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text $NotTrustedText
+    }
+    if ($verdict -cne $PassVerdict) { return New-SfGuardReason -Check $Check -Outcome refused -Text $NotPassText }
+    if ($commit -cne $HeadCommit) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: the {1} is for commit {2}, not for the head commit {3}.' -f $Label, $PassName, (Get-SfShortCommit $commit), (Get-SfShortCommit $HeadCommit))
+    }
+    $null
+}

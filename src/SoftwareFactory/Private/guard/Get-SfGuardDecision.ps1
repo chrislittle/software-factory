@@ -1,0 +1,264 @@
+# The guard (SF-GUARD-1; design section 5, Merging; CLAUDE.md hard rules 12
+# and 13). Plain tested code with no external call: it reads one merge proof
+# (schemas/merge-proof.schema.json) and gives one guard decision
+# (schemas/guard-decision.schema.json).
+#
+# The guard is the gate, whatever branch rules the target's GitHub plan
+# enforces. Whether a plan enforces them on a private repository is not
+# verified (docs/design.md section 5). Each refusal below has its own test and
+# its own mutation check (tests/unit/Guard.Tests.ps1).
+#
+# Rules that hold for every check:
+# - Every proof is for the exact head commit. A proof for another commit is
+#   no proof.
+# - A proof that is missing, null or of the wrong type is Not known, and Not
+#   known refuses (hard rule 13). It is never read as a pass or a fail.
+# - Every refusal is given, not only the first.
+# - Only the fields named here are read. No field can open the guard: a field
+#   the guard does not know refuses.
+# - What is risky, and whose records count, come from the target's settings
+#   file through Read-SfTargetSettings and Test-SfRiskyPath: one classifier
+#   for the whole factory, never a second matcher here.
+
+function Get-SfGuardDecision {
+    <#
+        .SYNOPSIS
+            The guard's decision for one merge proof, as an ordered hashtable
+            in the shape of guard-decision.schema.json.
+        .PARAMETER Proof
+            The merge proof as a hashtable (ConvertFrom-Json -AsHashtable).
+            Anything else is refused as Not known.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([Parameter()][AllowNull()][object]$Proof)
+
+    $reasons = [System.Collections.Generic.List[object]]::new()
+    $head = $null
+    $prNumber = $null
+
+    try {
+        if ($Proof -isnot [System.Collections.IDictionary]) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard could not read the merge proof.'))
+            return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $null -Reasons $reasons)
+        }
+
+        $pr = $Proof['pullRequest']
+        if (($pr -is [int] -or $pr -is [long]) -and $pr -ge 1) { $prNumber = [long]$pr }
+
+        # The version of the proof first: a document of a version the guard
+        # does not know is never guessed at (the schemas-and-contracts skill).
+        $version = $Proof['schemaVersion']
+        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 1)) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 1.'))
+            return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
+        }
+
+        # Every other proof is keyed by the head commit. Without it the guard
+        # cannot say what any proof is for, so it checks nothing else.
+        if (-not (Test-SfCommitId $Proof['headCommit'])) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'))
+            return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
+        }
+        $head = $Proof['headCommit']
+
+        # A field the guard does not know refuses: an "override" or a
+        # model's "confidence" must never be the thing that opens a merge
+        # (hard rule 12), and a writer that adds a field needs a new version.
+        # Names are compared with their case: ConvertFrom-Json keeps
+        # "HeadCommit" beside "headCommit" (measured, PowerShell 7.6.10).
+        $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'changedFiles',
+            'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
+            'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
+        $unknownFields = @($Proof.Keys | Where-Object { $known -cnotcontains $_ })
+        if ($unknownFields.Count) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The proof has a field that the guard does not know.'))
+        }
+
+        # The merge call names the pull request; a number the guard cannot
+        # read is not the one it checked.
+        if ($null -eq $prNumber) {
+            $reasons.Add((New-SfGuardReason -Check pullRequest -Outcome notKnown -Text 'Pull request: Not known. The guard could not read the pull request number.'))
+        }
+
+        # ---- 1. CI result passed on the head commit, every run of it ----
+        $finding = Get-SfCiRunFinding -CiResult $Proof['ciResult'] -Commit $head -Check ciResult -Label 'CI result' `
+            -NotKnownText 'CI result: Not known. The guard could not read the CI result runs.'
+        if ($finding) { $reasons.Add($finding) }
+
+        # ---- the settings: the risky paths and the trusted sources ----
+        # The review, the security pass and the layer-2 scan all need them.
+        # Without them one reason says so, and those three are not checked.
+        $settings = $null
+        $settingsDoc = $Proof['settings']
+        if ($settingsDoc -is [System.Collections.IDictionary]) {
+            try { $settings = Read-SfTargetSettings -Json (ConvertTo-Json -InputObject $settingsDoc -Depth 64 -Compress) }
+            catch { $settings = $null }
+        }
+        if ($null -eq $settings) {
+            $reasons.Add((New-SfGuardReason -Check settings -Outcome notKnown -Text 'Settings: Not known. The guard could not read the settings file.'))
+        }
+        else {
+            $trustedSources = @($settings.trustedSources)
+
+            # ---- 2. the review said SHIP on the head commit ----
+            $finding = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trustedSources -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
+                -NotKnownText 'Review: Not known. The guard could not read the review verdict.' `
+                -NoneText 'Review: no review verdict is on record.' `
+                -NotPassText 'Review: the verdict is not SHIP.' `
+                -NotTrustedText 'Review: the verdict is not from a trusted reviewer.'
+            if ($finding) { $reasons.Add($finding) }
+
+            # Each changed path, and the old path of each renamed file.
+            $paths = Get-SfChangedPath -ChangedFiles $Proof['changedFiles']
+
+            # ---- 3. the security pass, when a changed path is risky ----
+            if ($null -eq $paths) {
+                $reasons.Add((New-SfGuardReason -Check securityPass -Outcome notKnown -Text 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'))
+            }
+            elseif (Test-SfRiskyPath -Settings $settings -Path $paths) {
+                $finding = Get-SfRecordFinding -Record $Proof['securityPass'] -TrustedSources $trustedSources -HeadCommit $head -Check securityPass -Label 'Security pass' -SourceKind securityReviewer -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
+                    -NotKnownText 'Security pass: Not known. The guard could not read the security pass.' `
+                    -NoneText 'Security pass: the branch changes a risky path, and no security pass is on record.' `
+                    -NotPassText 'Security pass: the result is not CLEAN.' `
+                    -NotTrustedText 'Security pass: the result is not from a trusted security reviewer.'
+                if ($finding) { $reasons.Add($finding) }
+            }
+
+            # ---- 4. the layer-2 scan record, when the job needs one ----
+            # The intake answer OR a changed path on a layer-2 scan path makes
+            # it necessary. Either one known to be true is enough; otherwise
+            # each must be known to be false.
+            $intakeNeeds = $Proof['layer2ScanNeeded']
+            $pathNeeds = if ($null -eq $paths) { $null } else { Test-SfRiskyPath -Settings $settings -Path $paths -Layer2Scan }
+            if ($intakeNeeds -eq $true -or $pathNeeds -eq $true) {
+                $finding = Get-SfRecordFinding -Record $Proof['layer2Scan'] -TrustedSources $trustedSources -HeadCommit $head -Check layer2Scan -Label 'Layer-2 scan' -SourceKind layer2ScanRecord -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
+                    -NotKnownText 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.' `
+                    -NoneText 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.' `
+                    -NotPassText 'Layer-2 scan: the result is not CLEAN.' `
+                    -NotTrustedText 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'
+                if ($finding) { $reasons.Add($finding) }
+            }
+            elseif ($intakeNeeds -isnot [bool]) {
+                $reasons.Add((New-SfGuardReason -Check layer2Scan -Outcome notKnown -Text 'Layer-2 scan: Not known. The guard could not read if the job needs a layer-2 scan.'))
+            }
+            elseif ($null -eq $pathNeeds) {
+                $reasons.Add((New-SfGuardReason -Check layer2Scan -Outcome notKnown -Text 'Layer-2 scan: Not known. The guard could not read the changed files, or the list is empty.'))
+            }
+        }
+
+        # ---- 5. main is merged into the branch ----
+        # Main is merged in when the merge base of the head and main IS the
+        # head commit of main.
+        $mainHead = $Proof['mainHeadCommit']
+        $mainHeadKnown = Test-SfCommitId $mainHead
+        $mergeBase = $Proof['mergeBaseCommit']
+        if (-not $mainHeadKnown -or -not (Test-SfCommitId $mergeBase)) {
+            $reasons.Add((New-SfGuardReason -Check mainMergedIn -Outcome notKnown -Text 'Main merged in: Not known. The guard could not read the head commit of main or the merge base.'))
+        }
+        elseif ($mergeBase -cne $mainHead) {
+            $reasons.Add((New-SfGuardReason -Check mainMergedIn -Outcome refused -Text ('Main merged in: the branch does not contain commit {0}, the head commit of main.' -f (Get-SfShortCommit $mainHead))))
+        }
+
+        # ---- 6. nothing on the job waits for the owner ----
+        $labels = $Proof['labels']
+        if (-not (Test-SfGuardList $labels) -or @($labels | Where-Object { $_ -isnot [string] }).Count) {
+            $reasons.Add((New-SfGuardReason -Check waitsForOwner -Outcome notKnown -Text 'Waits for the owner: Not known. The guard could not read the labels of the job ticket.'))
+        }
+        elseif ($labels -contains 'factory:needs-owner') {
+            # -contains ignores case: a label that differs in case only still
+            # refuses. A wrong refusal costs a wait; a wrong allow costs a merge.
+            $reasons.Add((New-SfGuardReason -Check waitsForOwner -Outcome refused -Text 'The job waits for the owner.'))
+        }
+
+        # ---- 7. the factory is not paused ----
+        $paused = $Proof['factoryPaused']
+        if ($paused -isnot [bool]) {
+            $reasons.Add((New-SfGuardReason -Check factoryPaused -Outcome notKnown -Text 'Factory pause: Not known. The guard could not read if the factory is paused.'))
+        }
+        elseif ($paused) {
+            $reasons.Add((New-SfGuardReason -Check factoryPaused -Outcome refused -Text 'The factory is paused.'))
+        }
+
+        # ---- 8. main itself is green ----
+        if (-not $mainHeadKnown) {
+            $reasons.Add((New-SfGuardReason -Check mainGreen -Outcome notKnown -Text 'CI result on main: Not known. The guard could not read the head commit of main.'))
+        }
+        else {
+            $finding = Get-SfCiRunFinding -CiResult $Proof['mainCiResult'] -Commit $mainHead -Check mainGreen -Label 'CI result on main' `
+                -NotKnownText 'CI result on main: Not known. The guard could not read the CI result runs on main.'
+            if ($finding) { $reasons.Add($finding) }
+        }
+
+        # ---- 9. the item is in the version being worked on, or has none ----
+        $finding = Get-SfVersionFinding -Version $Proof['version']
+        if ($finding) { $reasons.Add($finding) }
+
+        # ---- 10. merging is not stopped for a release ----
+        $releaseStop = $Proof['mergingStoppedForRelease']
+        if ($releaseStop -isnot [bool]) {
+            $reasons.Add((New-SfGuardReason -Check releaseStop -Outcome notKnown -Text 'Release stop: Not known. The guard could not read if merging stopped for a release.'))
+        }
+        elseif ($releaseStop) {
+            $reasons.Add((New-SfGuardReason -Check releaseStop -Outcome refused -Text 'Merging stopped for a release. It starts again after the Release press.'))
+        }
+    }
+    catch {
+        # An error the checks above did not foresee is Not known, never an
+        # allow. The error text is not given: it can hold text from the proof.
+        $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard stopped on an error.'))
+    }
+
+    New-SfGuardDecisionDocument -HeadCommit $head -PullRequest $prNumber -Reasons $reasons
+}
+
+function Get-SfVersionFinding {
+    <#
+        Design section 8: only items of the version being worked on, and
+        items with no version, may merge. Gives $null when the item may merge,
+        or one reason. A version is x.y.z in digits; anything else is not
+        readable (and is never put into a sentence).
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([Parameter()][AllowNull()][object]$Version)
+    $notKnown = New-SfGuardReason -Check version -Outcome notKnown -Text 'Version: Not known. The guard could not read the item version or the version in work.'
+    if ($Version -isnot [System.Collections.IDictionary]) { return $notKnown }
+    $hasVersion = $Version['hasVersion']
+    if ($hasVersion -isnot [bool]) { return $notKnown }
+    if (-not $hasVersion) { return $null }
+    $itemVersion = $Version['itemVersion']
+    $inWork = $Version['versionInWork']
+    foreach ($value in @($itemVersion, $inWork)) {
+        if ($value -isnot [string] -or $value -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { return $notKnown }
+    }
+    if ($itemVersion -cne $inWork) {
+        return New-SfGuardReason -Check version -Outcome refused -Text ('Version: the item is for version {0}, and the factory works on version {1}.' -f $itemVersion, $inWork)
+    }
+    $null
+}
+
+function New-SfGuardDecisionDocument {
+    <#
+        The decision document. allow only when there is no reason AND the
+        head commit is known: an empty reason list alone never allows.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter()][AllowNull()][object]$HeadCommit,
+        [Parameter()][AllowNull()][object]$PullRequest,
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$Reasons
+    )
+    $allow = ($Reasons.Count -eq 0) -and (Test-SfCommitId $HeadCommit)
+    if (-not $allow -and $Reasons.Count -eq 0) {
+        $Reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'))
+    }
+    [ordered]@{
+        schemaVersion = 1
+        decision      = if ($allow) { 'allow' } else { 'refuse' }
+        headCommit    = $HeadCommit
+        pullRequest   = $PullRequest
+        reasons       = @($Reasons)
+    }
+}
