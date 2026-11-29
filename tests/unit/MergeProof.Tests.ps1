@@ -1081,6 +1081,12 @@ Describe 'the merge proof: the version of the item (SF-MERGE-PROOF-2)' {
         (ConvertTo-Json (Invoke-SfTestProof $answers).version -Compress) | Should -BeExactly '{"hasVersion":false}'
     }
 
+    It 'reads the item file a sentence names with a full stop after it' {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.jobIssue].body = "The item file is the spec: $script:itemPath."
+        (ConvertTo-Json (Invoke-SfTestProof $answers).version -Compress) | Should -BeExactly '{"hasVersion":false}'
+    }
+
     It 'gives a null version when the item file answer is for another path than the job ticket names' {
         $answers = InModuleScope SoftwareFactory -Parameters @{ rec = (New-SfTestAnswers); k = $script:keys } {
             param($rec, $k)
