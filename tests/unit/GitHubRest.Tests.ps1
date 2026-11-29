@@ -10,6 +10,9 @@ BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
+    # SF-RETRY-1: the boundary waits before a retry and between two writes.
+    # No test here sleeps: the wait is mocked for the whole file.
+    Mock -ModuleName SoftwareFactory Wait-SfGitHubSeconds { }
 }
 
 AfterAll {
