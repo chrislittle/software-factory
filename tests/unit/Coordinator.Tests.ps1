@@ -630,7 +630,8 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:ready,worker:$script:pcBuilder"
         $gh.issues['7'].comments.Count | Should -Be 0
         @($gh.calls | Where-Object { $_ -notlike 'GET *' -and $_ -like '* repos/contoso/target/issues/7*' }).Count | Should -Be 0
-        $r.Summary | Should -Match 'could not read the comments of the job ticket'
+        $r.Summary | Should -Match 'could not read the comments of the job ticket\. It cannot read the count of failed reads, so it wrote nothing for the job\.'
+        $r.Summary | Should -Not -Match 'run 1 of 3' -Because 'no count was written'
         (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
     }
 

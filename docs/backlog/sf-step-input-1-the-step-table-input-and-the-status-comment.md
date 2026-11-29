@@ -17,7 +17,8 @@ boundary reads and writes the entry point needs, in
   comment. The boundary edits it in place, and makes it only when the job has
   none. It writes the body that `ConvertTo-SfStatusComment` gives.
 - Every `CI result` run on the branch, every comment and every label is read
-  to its last page, or the read is a `readErrors` entry.
+  to its last page, or the read is a `failedReads` entry (design section
+  14.1, SF-READ-WAIT-1).
 - The review verdicts carry their commit, their source and `trusted`
   (SF-VERDICT-SOURCE-1 decides how `trusted` is proven).
 - The workers come from each work type's status script, keyed by kind, round
@@ -58,6 +59,7 @@ not count against the primary rate limit).
   every key the step table needs, from real-shaped GitHub answers.
 - A status comment by another account that holds the marker is not read as
   the status comment.
-- A paged list is read to its last page, or the read is a `readErrors` entry.
-- A read that fails gives a `readErrors` entry, never an empty list.
+- A paged list is read to its last page, or the read is a `failedReads`
+  entry (design section 14.1).
+- A read that fails gives a `failedReads` entry, never an empty list.
 - A sandbox run in `factory-sandbox` reads one real job into the document.

@@ -171,7 +171,7 @@ function Build-SfNextStepResult {
             return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason 'The factory is paused. The coordinator starts no worker.')
         }
         return (Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' `
-                -Reason 'Pause: Not known. Only a label change by an owner on the control issue counts. The coordinator starts no worker.')
+                -Reason 'Pause: Not known. The pause counts only from a label change by an owner, on the control issue that the settings file names. The coordinator starts no worker.')
     }
     $readWait = ($Step -ceq 'read-wait')
     $owner = ($Step -eq 'wait-for-owner') -or $OwnerFlag
