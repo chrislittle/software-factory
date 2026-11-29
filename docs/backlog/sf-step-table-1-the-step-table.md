@@ -126,7 +126,9 @@ status comment does not show it.
 - SF-STEP-INPUT-1: the boundary reads into the step table's input, and the
   one status comment. The entry point that runs the step table under the
   lock is SF-COORDINATOR-1, filed by SF-ROUTINE-PROBES-1.
-- SF-VERDICT-SOURCE-1: how a verdict is proven trusted.
+- SF-VERDICT-SOURCE-1: how a verdict is proven trusted. SF-GUARD-1 filed the
+  same gap under this ID, and this branch's copy was removed when main was
+  merged in.
 - SF-STEP-DRAFT-PR-1: the draft pull request path.
 - SF-STEP-GUARD-JOIN-1: remove the guard fixture after SF-GUARD-1 merges.
 - SF-CI-FAIL-LIMIT-1: no limit on CI failures.
