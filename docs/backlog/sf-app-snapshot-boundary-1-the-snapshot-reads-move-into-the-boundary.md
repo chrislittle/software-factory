@@ -20,11 +20,12 @@ result check runs of a commit, and a file from the default branch. Use the
 boundary's own way to call `gh` and to read a failed call, if the bootstrap
 built one (reuse, AGENTS.md section 2).
 
-Two facts the first sandbox run measures, then records here:
+Measured 2026-11-29 in `factory-sandbox` (issue 17): a routine's comment has
+`performed_via_github_app.slug` = `claude`, and `user.login` is the owner's
+account. `Test-SfAppCoordinatorAuthor` reads the slug.
 
-- Which field of a comment's `performed_via_github_app` holds the GitHub App
-  name that the settings file trusts (`slug` or `name`).
-  `Test-SfAppCoordinatorAuthor` reads `slug`; this is not verified.
+One fact the first sandbox run of the tool measures, then records here:
+
 - That `gh api --paginate --slurp` gives the check runs of a commit as an
   array of page objects, each with a `check_runs` field, as the tool reads it.
 
@@ -32,7 +33,7 @@ Two facts the first sandbox run measures, then records here:
 
 - The tool calls no `gh` itself: each read is a boundary function, and the
   tool's tests mock those functions, not `gh`.
-- The two facts above are measured in `factory-sandbox` and written here and
+- The fact above is measured in `factory-sandbox` and written here and
   in the code comments, with the date.
 - The snapshot of `factory-sandbox` is valid against `app-snapshot`, and each
   status comment the coordinator wrote reads as ok.

@@ -26,7 +26,7 @@ const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-s
 const WORDS = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/factory-words.json'), 'utf8'));
 const MAX_WORDS = 25;
 
-const app = liftAll(PAGE, ['stageOf', 'roundOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
+const app = liftAll(PAGE, ['stageOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
   'actionsOf', 'problemsOf', 'activityOf', 'connectionsOf', 'newestStatusWrite', 'fmtTime', 'ageWords', 'windowTitle',
   'esc', 'href', 'partHTML', 'pickerBody', 'connectionsBody', 'liveHTML', 'jobHTML', 'panelHTML', 'barHTML']);
 for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS']) {

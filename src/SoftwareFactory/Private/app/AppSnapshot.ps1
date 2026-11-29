@@ -125,10 +125,9 @@ function Test-SfAppCoordinatorAuthor {
     <#
         True when a comment carries the login and the GitHub App of one
         coordinator source of the settings file (design section 5). The
-        comment's GitHub App is its performed_via_github_app slug; a routine's
-        comment carries "claude" there (measured, SF-ROUTINE-PROBES-1). Whether
-        the slug or the name holds that word is not verified:
-        SF-APP-SNAPSHOT-BOUNDARY-1 measures it in factory-sandbox.
+        comment's GitHub App is its performed_via_github_app slug. Measured
+        2026-11-29 on a routine's comment in factory-sandbox (issue 17): the
+        slug is "claude", and user.login is the owner's account.
     #>
     [CmdletBinding()]
     [OutputType([bool])]

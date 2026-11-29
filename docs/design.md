@@ -648,9 +648,18 @@ interface has two sources:
 
 The first slice writes nothing. The owner's actions come in SF-APP-ACTIONS-1.
 
-In the Live view, a job is at the stage of its one state label (section 4).
-A job with no state label, or with two, is in a Not known column. A job that
-waits for the owner stays at its stage, and the app marks it (section 5).
+In the Live view, the app reads the labels by the step table's own rule. One
+fixture holds both readers to it (`tests/fixtures/job-labels.json`):
+
+- Every `factory:` label except `factory:needs-owner` is a state label. A job
+  with no state label, two, or one the step table does not know is in a Not
+  known column.
+- The round comes from the one `round:<n>` label, from 1 to 3. With no round
+  label, the round is 1 at To sort, Ready, Merged and Stopped. At any other
+  stage, or with another round label, the job is Not known.
+- A job that waits for the owner stays at its stage, and the app marks it
+  (section 5).
+
 The coordinator's health in Connections is the time of the newest status
 comment. A record of the coordinator's own runs is SF-COORDINATOR-HEARTBEAT-1.
 

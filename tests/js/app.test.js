@@ -23,7 +23,7 @@ const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-s
 const JOB_STATUS = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/job-status.json'), 'utf8'));
 const JOB_MERGED = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/job-status.merged.json'), 'utf8'));
 
-const NAMES = ['stageOf', 'roundOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
+const NAMES = ['stageOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
   'actionsOf', 'problemsOf', 'activityOf', 'connectionsOf', 'newestStatusWrite', 'fmtTime', 'ageWords', 'windowTitle',
   'esc', 'href', 'keyAction', 'wireParts', 'partHTML', 'pickerBody', 'connectionsBody', 'liveHTML', 'jobHTML', 'panelHTML'];
 const app = liftAll(PAGE, NAMES.concat([]));
@@ -65,22 +65,39 @@ test('labels that could not be read are Not known', () => {
 });
 
 test('factory:needs-owner marks the job and keeps its stage', () => {
-  const s = app.stageOf(['factory:ci', 'factory:needs-owner']);
+  const s = app.stageOf(['factory:ci', 'factory:needs-owner', 'round:2']);
   eq(s.stage, 'ci', 'stage');
   eq(s.needsOwner, true, 'needsOwner');
-  eq(app.stageOf(['factory:ci']).needsOwner, false, 'no flag, no wait');
+  eq(app.stageOf(['factory:ci', 'round:2']).needsOwner, false, 'no flag, no wait');
 });
 
 test('a label that only starts like a state label is not one', () => {
   eq(app.stageOf(['factory:ready-later']).stage, 'not-known', 'factory:ready-later');
   eq(app.stageOf(['Factory:Ready']).stage, 'not-known', 'another case');
+  eq(app.stageOf(['factory:ready', 'factory:paused']).why,
+    'The job ticket has 2 state labels, and the step table does not know one of them.', 'an unknown factory label');
 });
 
-test('the round comes from one round label; two are Not known', () => {
-  eq(app.roundOf(['round:2']), 2, 'one label');
-  eq(app.roundOf(['round:1', 'round:2']), null, 'two labels');
-  eq(app.roundOf([]), null, 'none');
-  eq(app.roundOf(['round:x']), null, 'not a number');
+test('the labels give the same answer as the step table, case by case', () => {
+  // tests/fixtures/job-labels.json: tests/unit/StepTable.Tests.ps1 holds
+  // Get-SfJobLabelState to the same cases.
+  const cases = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-labels.json'), 'utf8')).cases;
+  ok(cases.length > 15, 'the fixture has its cases');
+  let checked = 0;
+  for (const c of cases) {
+    const s = app.stageOf(c.labels);
+    eq(s.stage !== 'not-known', c.known, c.name + ': known');
+    eq(s.needsOwner, c.needsOwner, c.name + ': needsOwner');
+    if (c.known) {
+      eq(s.stage, c.state, c.name + ': state');
+      eq(s.round, c.round, c.name + ': round');
+    } else {
+      eq(s.round, null, c.name + ': no round is guessed');
+      ok(s.why, c.name + ': says why');
+    }
+    checked++;
+  }
+  eq(checked, cases.length, 'every case');
 });
 
 // ---- the status comment ------------------------------------------------------
@@ -249,6 +266,17 @@ test('a source that read nothing is a problem; no repository chosen yet is not',
   eq(app.problemsOf(app.boardOf(null, why), null), [{ text: why, link: null }], 'a read that failed');
   eq(app.problemsOf(app.boardOf(null), null), [], 'nothing chosen');
   eq(app.boardOf(null).why, 'No repository is chosen.', 'the Live view still says why it is empty');
+});
+
+test('the tab counts say Not known when the jobs could not be read', () => {
+  const lists = { known: false, actions: [], problems: [{ text: 'x', link: null }], activity: [] };
+  const html = app.panelHTML(lists, 'actions');
+  ok(html.includes('Your actions <span class="n">Not known</span>'), 'Your actions count');
+  ok(html.includes('Activity <span class="n">Not known</span>'), 'Activity count');
+  ok(html.includes('Problems <span class="n">1</span>'), 'Problems are counted from what was read');
+  ok(!html.includes('>0<'), 'no count of 0 is guessed');
+  const known = app.panelHTML({ known: true, actions: [], problems: [], activity: [] }, 'actions');
+  ok(known.includes('Your actions <span class="n">0</span>'), 'a read with no action counts 0');
 });
 
 test('Activity lists the status writes and merges, newest first', () => {

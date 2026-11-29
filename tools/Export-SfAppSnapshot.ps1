@@ -15,7 +15,8 @@
     - every pull request (all pages), and keeps each one that says
       "Closes #<issue>" for a job ticket;
     - the CI result check runs on the head commit of each such pull request;
-    - .factory/settings.json and .factory/work-types.json.
+    - .factory/settings.json and .factory/work-types.json, from the default
+      branch that the repository names.
 
     A read that fails is Not known in the snapshot, with GitHub's answer as
     the reason: the tool still writes the rest. The file can hold several
@@ -90,10 +91,19 @@ function ConvertTo-SfListRead {
 }
 
 function Read-SfFactoryFile {
-    <# One file from the default branch: ok with its text, none when GitHub says 404, or failed. #>
-    param([string]$FilePath)
+    <#
+        One file from the default branch, named by ref: the settings file and
+        the registry count from main, the default branch (design section 9),
+        never from another branch. Ok with its text, none when GitHub says
+        404, or failed. With no default branch name, the read fails.
+    #>
+    param([string]$FilePath, [AllowNull()][string]$Branch, [AllowNull()][string]$BranchReason)
     $readAt = Get-SfNowText
-    $answer = Invoke-SfSnapshotRead -Path "repos/${Repository}/contents/${FilePath}"
+    if (-not $Branch) {
+        return @{ result = 'failed'; readAt = $readAt; reason = "The tool did not read $FilePath, because the default branch is not known. $BranchReason".Trim(); text = $null }
+    }
+    $ref = [uri]::EscapeDataString($Branch)
+    $answer = Invoke-SfSnapshotRead -Path "repos/${Repository}/contents/${FilePath}?ref=${ref}"
     if (-not $answer.Ok) {
         if ($answer.NotFound) { return @{ result = 'none'; readAt = $readAt; reason = $null; text = $null } }
         return @{ result = 'failed'; readAt = $readAt; reason = $answer.Reason; text = $null }
@@ -111,9 +121,13 @@ Write-Host "Reading $Repository from GitHub..." -ForegroundColor Cyan
 $reads = @{ repository = $Repository; readAt = (Get-SfNowText) }
 
 # The settings file first: it names the coordinator account, which tells the
-# status comment from other comments.
-$reads.settings = Read-SfFactoryFile -FilePath '.factory/settings.json'
-$reads.registry = Read-SfFactoryFile -FilePath '.factory/work-types.json'
+# status comment from other comments. Both are read from the default branch,
+# whose name the repository itself gives (default_branch).
+$repoAnswer = Invoke-SfSnapshotRead -Path "repos/${Repository}"
+$branch = if ($repoAnswer.Ok -and $repoAnswer.Data -is [System.Collections.IDictionary] -and $repoAnswer.Data['default_branch'] -is [string]) { $repoAnswer.Data['default_branch'] } else { $null }
+$branchReason = if ($repoAnswer.Ok) { 'GitHub did not name the default branch.' } else { $repoAnswer.Reason }
+$reads.settings = Read-SfFactoryFile -FilePath '.factory/settings.json' -Branch $branch -BranchReason $branchReason
+$reads.registry = Read-SfFactoryFile -FilePath '.factory/work-types.json' -Branch $branch -BranchReason $branchReason
 
 $readAt = Get-SfNowText
 $reads.issues = ConvertTo-SfListRead -Answer (Invoke-SfSnapshotRead -Path "repos/${Repository}/issues?state=all&per_page=100" -Paginate) -ReadAt $readAt

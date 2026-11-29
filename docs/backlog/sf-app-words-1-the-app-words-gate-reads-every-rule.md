@@ -21,12 +21,17 @@ It does not check:
 - active voice, and -ing words used as nouns or adjectives;
 - a reason text from GitHub data (a status reason, a reader's reason) that
   the coordinator or a reader wrote: those come from the module, whose own
-  words need their own gate.
+  words need their own gate;
+- a string literal in the page's script that no painted screen reaches: the
+  gate reads only what it paints. A scan of every string literal in the
+  script would read those too.
 
 ## What it must prove
 
 - The gate fails on a planted instruction of 21 words, a planted passive
   sentence and a planted -ing noun, each with its own test.
+- The gate reads every string literal of the page's script, and fails on a
+  planted literal that no screen paints.
 - The gate reads the reasons the module writes (the status comment reasons,
   the readers' reasons), or a separate gate does.
 - Each new rule has a mutation check.

@@ -355,8 +355,11 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
             'repos/contoso/target/issues/43/comments?per_page=100'         = @{ code = 1; err = 'gh: Server Error (HTTP 502)' }
             'repos/contoso/target/pulls?state=all&per_page=100'            = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @(@{ number = 50; title = 't'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $true; merged_at = $null; body = 'Closes #42'; head = @{ sha = $sha } }))) }
             "repos/contoso/target/commits/$sha/check-runs?check_name=CI%20result&per_page=100" = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@{ total_count = 1; check_runs = @(@{ name = 'CI result'; head_sha = $sha; status = 'in_progress'; conclusion = $null; html_url = 'https://github.com/contoso/target/runs/5' }) })) }
-            'repos/contoso/target/contents/.factory/settings.json'         = @{ code = 0; out = (@{ encoding = 'base64'; content = (& $b64 $script:settingsText) } | ConvertTo-Json) }
-            'repos/contoso/target/contents/.factory/work-types.json'       = @{ code = 1; err = 'gh: Not Found (HTTP 404)' }
+            # The default branch is not named main here, so a tool that reads
+            # another branch, or none, finds no answer.
+            'repos/contoso/target'                                         = @{ code = 0; out = (@{ full_name = 'contoso/target'; default_branch = 'trunk' } | ConvertTo-Json) }
+            'repos/contoso/target/contents/.factory/settings.json?ref=trunk' = @{ code = 0; out = (@{ encoding = 'base64'; content = (& $b64 $script:settingsText) } | ConvertTo-Json) }
+            'repos/contoso/target/contents/.factory/work-types.json?ref=trunk' = @{ code = 1; err = 'gh: Not Found (HTTP 404)' }
         }
         $global:SfFakeGhAnswers = $script:answers
         $global:SfFakeGhAsked = [System.Collections.Generic.List[string]]::new()
@@ -394,6 +397,24 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
     It 'reads only GitHub: every call is gh api with a GET' {
         @($global:SfFakeGhAsked | Where-Object { $_ -notlike 'api *' }) | Should -BeNullOrEmpty
         @($global:SfFakeGhAsked | Where-Object { $_ -match '(?i)-X|--method|-f |--field|--input' }) | Should -BeNullOrEmpty
+    }
+
+    It 'reads the settings file and the registry from the default branch the repository names' {
+        @($global:SfFakeGhAsked | Where-Object { $_ -like '*contents/.factory/*' }) | Should -Be @(
+            'api -H Accept: application/vnd.github+json repos/contoso/target/contents/.factory/settings.json?ref=trunk',
+            'api -H Accept: application/vnd.github+json repos/contoso/target/contents/.factory/work-types.json?ref=trunk')
+    }
+
+    It 'with no default branch name, the files are a failed read, never a guess' {
+        $global:SfFakeGhAnswers = $script:answers.Clone()
+        $global:SfFakeGhAnswers['repos/contoso/target'] = @{ code = 1; err = 'gh: Server Error (HTTP 502)' }
+        $other = Join-Path $TestDrive 'no-branch.json'
+        try { & $script:tool -Repository 'contoso/target' -OutFile $other }
+        finally { $global:SfFakeGhAnswers = $script:answers }
+        $doc = [System.IO.File]::ReadAllText($other) | ConvertFrom-Json -AsHashtable
+        $doc.repositories[0].reads.settings.result | Should -Be 'failed'
+        $doc.repositories[0].reads.settings.reason | Should -BeLike '*default branch is not known*HTTP 502*'
+        $doc.repositories[0].settings.result | Should -Be 'not-known'
     }
 
     It 'turns a failed gh call into Not known with its reason' {

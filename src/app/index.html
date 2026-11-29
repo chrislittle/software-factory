@@ -245,27 +245,48 @@ function ageWords(fromIso, toMs) {
   return days + ' days';
 }
 
-/* The stage of a job from its labels (design section 4). Exactly one state
- * label gives the stage. None, or two, is Not known. factory:needs-owner is a
- * flag beside the state, never a state (design section 5). */
+/* The stage and round of a job from its labels (design section 4), by the
+ * step table's own rule (Get-SfJobLabelState). Both readers are held to one
+ * fixture, tests/fixtures/job-labels.json: change both together.
+ * - Every factory: label except factory:needs-owner is a state label. None,
+ *   two, or one the step table does not know: Not known.
+ * - The round comes from the one round:<n> label, n from 1 to 3. No round
+ *   label is round 1 at To sort, Ready, Merged and Stopped, and Not known at
+ *   any other stage.
+ * - Two worker:<type> labels: Not known.
+ * factory:needs-owner is a flag beside the state, never a state (design
+ * section 5). */
 function stageOf(labels) {
   if (!Array.isArray(labels)) {
-    return { stage: 'not-known', needsOwner: false, why: 'The labels of the job ticket could not be read.' };
+    return { stage: 'not-known', round: null, needsOwner: false, why: 'The labels of the job ticket could not be read.' };
   }
-  const states = STAGE_ORDER.filter(s => labels.includes('factory:' + s));
-  const needsOwner = labels.includes('factory:needs-owner');
-  if (states.length === 1) { return { stage: states[0], needsOwner, why: null }; }
-  if (states.length === 0) { return { stage: 'not-known', needsOwner, why: 'The job ticket has no state label.' }; }
-  return {
-    stage: 'not-known', needsOwner,
-    why: 'The job ticket has ' + states.length + ' state labels: ' + states.map(s => STATE_WORDS[s]).join(' and ') + '.'
-  };
-}
-
-/* The round from the one round:<n> label, or null when it is not known. */
-function roundOf(labels) {
-  const rounds = (Array.isArray(labels) ? labels : []).map(l => /^round:([1-9][0-9]*)$/.exec(l)).filter(Boolean);
-  return rounds.length === 1 ? Number(rounds[0][1]) : null;
+  const all = labels.map(l => String(l));
+  const needsOwner = all.includes('factory:needs-owner');
+  const notKnown = why => ({ stage: 'not-known', round: null, needsOwner, why });
+  const stateLabels = all.filter(l => l.startsWith('factory:') && l !== 'factory:needs-owner');
+  const names = stateLabels.map(l => l.slice('factory:'.length));
+  if (names.length === 0) { return notKnown('The job ticket has no state label.'); }
+  if (names.length > 1) {
+    return notKnown(names.every(n => STAGE_ORDER.includes(n))
+      ? 'The job ticket has ' + names.length + ' state labels: ' + names.map(n => STATE_WORDS[n]).join(' and ') + '.'
+      : 'The job ticket has ' + names.length + ' state labels, and the step table does not know one of them.');
+  }
+  const stage = names[0];
+  if (!STAGE_ORDER.includes(stage)) { return notKnown('The job ticket has a state label that the step table does not know.'); }
+  const rounds = all.filter(l => l.startsWith('round:'));
+  let round;
+  if (rounds.length > 1) { return notKnown('The job ticket has more than one round label.'); }
+  if (rounds.length === 1) {
+    const m = /^round:([1-3])$/.exec(rounds[0]);
+    if (!m) { return notKnown('The round label is not round 1, 2 or 3.'); }
+    round = Number(m[1]);
+  } else if (['to-sort', 'ready', 'merged', 'stopped'].includes(stage)) {
+    round = 1;
+  } else {
+    return notKnown('The job ticket has no round label.');
+  }
+  if (all.filter(l => l.startsWith('worker:')).length > 1) { return notKnown('The job ticket has more than one work type label.'); }
+  return { stage, round, needsOwner, why: null };
 }
 
 /* The work type from the one worker:<type> label, then from the status. */
@@ -325,7 +346,7 @@ function jobView(job, pulls) {
     stage: st.stage,
     stageWhy: st.why,
     needsOwner: st.needsOwner,
-    round: roundOf(labels),
+    round: st.round,
     workType: workTypeOf(labels, doc),
     risky: !!labels && labels.some(l => typeof l === 'string' && l.startsWith('risk:')),
     item: doc ? doc.item : null,
@@ -545,7 +566,7 @@ function panelHTML(lists, tab) {
   const known = lists.known !== false;
   const tabs = [['actions', 'Your actions', lists.actions], ['problems', 'Problems', lists.problems], ['activity', 'Activity', lists.activity]];
   const head = '<div class="tabs" role="tablist">' + tabs.map(([key, name, items]) => {
-    const count = key === 'problems' || known ? String(items.length) : '?';
+    const count = key === 'problems' || known ? String(items.length) : 'Not known';
     return '<button type="button" role="tab" id="tab-' + key + '" data-tab="' + key + '" aria-selected="' + (tab === key ? 'true' : 'false') + '" aria-controls="tabpanel">' +
       esc(name) + ' <span class="n">' + count + '</span></button>';
   }).join('') + '</div>';
@@ -716,10 +737,16 @@ async function showRepository(source, list, name) {
 }
 
 async function pickSource(source) {
-  ui.pending.source = source;
-  ui.pending.list = await source.listRepositories();
-  const names = ui.pending.list.repositories;
-  ui.pending.chosen = names.includes(ui.pending.chosen) ? ui.pending.chosen : (names.length === 1 ? names[0] : null);
+  // The picker can close (Cancel or Escape) while the list is read: then the
+  // choice is gone, and nothing is painted.
+  const pending = ui.pending;
+  if (!pending) { return; }
+  const list = await source.listRepositories();
+  if (ui.pending !== pending) { return; }
+  pending.source = source;
+  pending.list = list;
+  const names = list.repositories;
+  pending.chosen = names.includes(pending.chosen) ? pending.chosen : (names.length === 1 ? names[0] : null);
   paintParts();
 }
 

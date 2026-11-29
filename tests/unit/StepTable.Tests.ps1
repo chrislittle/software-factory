@@ -1115,3 +1115,39 @@ Describe 'the step table: kill and resume (hard rule 3)' {
         @($b.Actions).Count | Should -Be 0
     }
 }
+
+Describe 'step table: the labels, one rule with the app (SF-APP-1 review)' {
+
+    BeforeAll {
+        $script:labelCases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+    }
+
+    It 'reads the fixture' {
+        $script:labelCases.Count | Should -BeGreaterThan 15
+    }
+
+    It 'Get-SfJobLabelState gives each fixture case its answer' {
+        $checked = 0
+        foreach ($case in $script:labelCases) {
+            $got = InModuleScope SoftwareFactory -Parameters @{ l = $case['labels'] } { param($l) Get-SfJobLabelState -Labels $l }
+            ($null -eq $got.Problem) | Should -Be $case['known'] -Because $case['name']
+            $got.NeedsOwner | Should -Be $case['needsOwner'] -Because $case['name']
+            if ($case['known']) {
+                $got.State | Should -BeExactly $case['state'] -Because $case['name']
+                $got.Round | Should -Be $case['round'] -Because $case['name']
+            }
+            $checked++
+        }
+        $checked | Should -Be $script:labelCases.Count
+    }
+
+    It 'Get-SfNextStep reads the labels through Get-SfJobLabelState' {
+        # Two state labels, one of them unknown to the step table: the job
+        # waits for the owner, as the fixture says.
+        $job = New-SfJob
+        $job.labels = @('factory:ready', 'factory:paused')
+        $r = Get-SfStep $job
+        $r.NeedsOwner | Should -BeTrue
+        $r.Reason | Should -BeLike 'Not known: *more than one state label*'
+    }
+}

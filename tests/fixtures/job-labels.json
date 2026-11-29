@@ -1,0 +1,24 @@
+{
+  "about": "One rule, two readers (AGENTS.md section 1, item 7): the labels of a job ticket give its state, round and owner flag. tests/unit/StepTable.Tests.ps1 drives Get-SfJobLabelState with each case, and tests/js/app.test.js drives the app's stageOf. known false means the state is Not known; state and round are then not compared.",
+  "cases": [
+    { "name": "one state label and a round", "labels": ["factory:review", "round:2", "worker:pc-claude"], "known": true, "state": "review", "round": 2, "needsOwner": false },
+    { "name": "every state label alone, with round 1", "labels": ["factory:building", "round:1"], "known": true, "state": "building", "round": 1, "needsOwner": false },
+    { "name": "ci with round 3", "labels": ["factory:ci", "round:3"], "known": true, "state": "ci", "round": 3, "needsOwner": false },
+    { "name": "two state labels", "labels": ["factory:ready", "factory:building", "round:1"], "known": false, "needsOwner": false },
+    { "name": "a state label and an unknown factory label", "labels": ["factory:ready", "factory:paused"], "known": false, "needsOwner": false },
+    { "name": "only an unknown factory label", "labels": ["factory:paused", "round:1"], "known": false, "needsOwner": false },
+    { "name": "no state label", "labels": ["size:S", "round:1"], "known": false, "needsOwner": false },
+    { "name": "only the owner flag", "labels": ["factory:needs-owner"], "known": false, "needsOwner": true },
+    { "name": "the owner flag beside a state", "labels": ["factory:ci", "factory:needs-owner", "round:2"], "known": true, "state": "ci", "round": 2, "needsOwner": true },
+    { "name": "to-sort with no round", "labels": ["factory:to-sort"], "known": true, "state": "to-sort", "round": 1, "needsOwner": false },
+    { "name": "ready with no round", "labels": ["factory:ready"], "known": true, "state": "ready", "round": 1, "needsOwner": false },
+    { "name": "merged with no round", "labels": ["factory:merged"], "known": true, "state": "merged", "round": 1, "needsOwner": false },
+    { "name": "stopped with no round", "labels": ["factory:stopped"], "known": true, "state": "stopped", "round": 1, "needsOwner": false },
+    { "name": "building with no round", "labels": ["factory:building", "worker:pc-claude"], "known": false, "needsOwner": false },
+    { "name": "round 7", "labels": ["factory:review", "round:7"], "known": false, "needsOwner": false },
+    { "name": "round 0", "labels": ["factory:review", "round:0"], "known": false, "needsOwner": false },
+    { "name": "two round labels", "labels": ["factory:review", "round:1", "round:2"], "known": false, "needsOwner": false },
+    { "name": "two worker labels", "labels": ["factory:building", "round:1", "worker:a", "worker:b"], "known": false, "needsOwner": false },
+    { "name": "a state label in another case", "labels": ["Factory:Ready"], "known": false, "needsOwner": false }
+  ]
+}
