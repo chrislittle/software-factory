@@ -202,3 +202,35 @@ The samples also pass `tests/unit/Schemas.Tests.ps1`.
 | F11 schemaVersion 1.0 read | caught |
 
 Registry tests: 90.
+
+**Re-review, round 2: FIX FIRST (1 must fix). It was fixed.**
+
+- MUST FIX: when the only type that could take a job was off and to prove,
+  the reason said "set it on to start the job". But once on, the job would
+  still wait for the owner. Now the reason comes from each capable type's two
+  facts, on or off and proven (or accepted) or not:
+  - It names each type's state: off; off and not proven; on but not proven.
+  - It says what each type needs: to be set on, the owner's acceptance (or
+    its probe), or both.
+  - The job waits for the owner when any capable type needs acceptance.
+  - "Only" is used for one type alone, never in the list of several types.
+  - Tests: one type off and proven; off and not proven; off, not proven and
+    accepted; on and not proven; the mixed copilot-only sample (two jobs);
+    two types off.
+- The Done note on the Copilot CLI builder is corrected: its sandbox build is
+  recorded in SF-COPILOT-CLI-1. It stays to prove because its place in the
+  shared PC limit is not proven yet.
+- Design section 7 says when the job waits for the owner.
+
+**Mutation checks for round 2: 6 applied, 6 caught.**
+
+| Mutation | Result |
+|---|---|
+| G01 the owner is never needed | caught |
+| G02 the owner's acceptance ignored in the reason | caught |
+| G03 off and not proven said as off | caught |
+| G04 off and not proven needs only to be set on | caught |
+| G05 one type said as a list | caught |
+| G06 the actions joined with "and" | caught |
+
+Registry tests: 93.
