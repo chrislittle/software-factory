@@ -15,6 +15,7 @@ schema in `/schemas`. Never pass live PowerShell objects across a boundary.
 | Job ticket status (the one status comment on each issue, as data) | the coordinator | the coordinator, the guard, the app |
 | Per-target settings file | the owner, through the app | the coordinator, the guard, the decider |
 | Work-type registry | the owner, through the app | the coordinator, the app |
+| Merge proof (the proof for one merge, with the settings file in it) | the coordinator | the guard |
 | Guard decision | the guard | the coordinator, the status comment, the app |
 
 Each has `schemas/<name>.schema.json` (draft 2020-12) and a valid sample in
