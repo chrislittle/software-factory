@@ -118,7 +118,7 @@ Every coordinator runs the same module, so each team has these limits today:
   It has the limits in [What no coordinator does yet](#what-no-coordinator-does-yet).
 - The Claude Code builder on the PC, the Claude reviewer and the Claude security reviewer are proven.
 - The bootstrap does not make the cloud scheduled task. Make it on claude.ai, as `src/routines/README.md` says.
-  In some accounts, that page shows the old label `Routines`
+  In some accounts, the claude.ai page shows the old label `Routines`
   (https://code.claude.com/docs/en/routines.md, read 2026-11-29).
 - Use the prompt `src/routines/coordinator.prompt.md`. Remove every connector from the cloud scheduled task.
 - The cloud scheduled task reads two repositories: this repository and the target.

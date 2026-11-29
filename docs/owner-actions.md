@@ -38,10 +38,10 @@ and what waits for it.
    - What waits: the factory's own merges in the sandbox. Until you choose, a
      job the guard allows waits at `factory:ci`. Everything else goes on.
 
-3. **Allow the PowerShell Gallery in the cloud scheduled task environment** (SF-CLOUD-BUILDER-1).
+3. **Allow the PowerShell Gallery in the cloud environment** (SF-CLOUD-BUILDER-1).
    - What was measured: the cloud builder could not install the analyzer, because
      the environment's network refuses `www.powershellgallery.com`.
-   - Do this: in claude.ai, the cloud scheduled task environment "Default", network
+   - Do this: in claude.ai, the cloud environment "Default", network
      settings: allow `www.powershellgallery.com` (and its download host
      `psg-prod-eastus.azureedge.net`, not verified). This changes a network
      security setting, so it is your decision.

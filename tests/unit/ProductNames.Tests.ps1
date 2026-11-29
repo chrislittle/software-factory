@@ -28,19 +28,27 @@ BeforeAll {
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
 
-    # A token where the old name touches - _ / . is an identifier, a path or
-    # a web address; an upper-case SF- token is an item ID.
-    $script:protect = '(`[^`\r\n]*`|https?://[^\s)>\]]+|[A-Za-z0-9]*[-_/.][A-Za-z0-9_/.-]*[Rr]outine[A-Za-z0-9_/.-]*|[Rr]outines?[-_/.][A-Za-z0-9_/.-]+|SF-[A-Z0-9-]+)'
+    # Protected: a code span, a web address, an upper-case SF- item ID, and a
+    # token where the old name follows _ / . (src/routines, code/routines) or
+    # is followed by - _ / . and a letter or digit (routines-coordinator,
+    # routines.md, sf-routine-probes-1). A hyphen IN FRONT alone does not
+    # protect: "per-routine" is prose, and the review found the first matcher
+    # let it through (SF-PRODUCT-NAMES-1 review, note 1).
+    $script:protect = '(`[^`\r\n]*`|https?://[^\s)>\]]+|SF-[A-Z0-9-]+|[A-Za-z0-9_/.-]*[_/.][Rr]outines?[A-Za-z0-9_/.-]*|[A-Za-z0-9_/.-]*[Rr]outines?[-_/.][A-Za-z0-9][A-Za-z0-9_/.-]*)'
     $script:oldNames = @(
-        '(?i)(?<![A-Za-z-])routines?(?![A-Za-z-])',
-        '(?i)(?<![A-Za-z-])Copilot\s+coding\s+agent(?![A-Za-z-])'
+        '(?i)(?<![A-Za-z])routines?(?![A-Za-z])',
+        '(?i)(?<![A-Za-z])Copilot\s+coding\s+agent(?![A-Za-z])'
     )
+    # Only the old name straight after "formerly" is allowed ("formerly a
+    # routine", "formerly known as Copilot coding agent"). A "formerly" a few
+    # words before must not let a second old name through (review, note 2).
+    $script:formerly = '(?i)formerly(\s+known\s+as)?(\s+an?)?\s+$'
 
     function Find-SfOldProductName {
         <#
             Each old name in each file, as 'path:line name', outside the
-            protected spans. A match is allowed when "formerly" stands in the
-            40 characters before it.
+            protected spans. A match is allowed only straight after
+            "formerly".
         #>
         param([Parameter(Mandatory)][object[]]$Files)
         foreach ($f in $Files) {
@@ -51,7 +59,7 @@ BeforeAll {
                 foreach ($m in [regex]::Matches($text, $pattern)) {
                     $start = [Math]::Max(0, $m.Index - 40)
                     $before = $text.Substring($start, $m.Index - $start)
-                    if ($before -match '(?i)formerly') { continue }
+                    if ($before -match $script:formerly) { continue }
                     $lineNo = ($text.Substring(0, $m.Index) -split "`n").Count
                     "$($f.Rel):$lineNo $($m.Value -replace '\s+', ' ')"
                 }
@@ -91,6 +99,9 @@ Describe 'product names: the scan reads something' {
         @{ Text = 'assigning an issue starts the Copilot coding agent;' }
         @{ Text = "the target has the Copilot coding`n  agent in its assignees" }
         @{ Text = 'a routine''s comment keeps its login' }
+        @{ Text = 'GitHub events have an hourly cap per-routine.' }
+        @{ Text = 'cloud scheduled tasks (formerly routines) or a routine' }
+        @{ Text = 'scheduled tasks, formerly a dashboard; the routine runs' }
     ) {
         @(Find-SfOldProductName -Files @([pscustomobject]@{ Rel = 'x.md'; Text = $Text })).Count | Should -Be 1
     }
@@ -105,6 +116,8 @@ Describe 'product names: the scan reads something' {
         @{ Text = '(https://code.claude.com/docs/en/routines.md, read 2026-11-29)' }
         @{ Text = 'Make it at claude.ai/code/routines or with the `/routines` command.' }
         @{ Text = 'routinely, a subroutine' }
+        @{ Text = 'Copilot cloud agent (formerly known as Copilot coding agent)' }
+        @{ Text = 'see sf-routine-probes-1 and the file routines.md' }
     ) {
         @(Find-SfOldProductName -Files @([pscustomobject]@{ Rel = 'x.md'; Text = $Text })) | Should -BeNullOrEmpty
     }
