@@ -166,15 +166,22 @@ function New-SfJobPullRequestText {
     <#
         The title and the text of the pull request the coordinator opens for
         a job (design sections 4 and 5; SF-COORDINATOR-2). The title is the
-        job ticket's title, which starts with the item ID; with no title it
-        is "Job #<issue>". The text is fixed: one "Closes #<issue>" line
-        (Get-SfClosedIssueNumber reads it) and one plain line. It holds no
-        text from the job ticket, and no line that a reader of records takes
-        as one: no verdict, worker, lock or status line, and no HTML comment.
+        job ticket's title, which starts with the item ID, as one clean line
+        of at most 200 characters; with no title it is "Job #<issue>". The
+        text is fixed: one "Closes #<issue>" line (Get-SfClosedIssueNumber
+        reads it) and one plain line. It holds no text from the job ticket,
+        and no line that a reader of records takes as one: no verdict,
+        worker, lock or status line, and no HTML comment.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][long]$Issue, [Parameter()][AllowNull()][AllowEmptyString()][string]$Title)
-    $clean = if ($null -ne $Title) { $Title.Trim() } else { '' }
+    # Anybody with write access can edit the job ticket's title. It goes
+    # into the title only, as one line: each control character (a line
+    # break among them) becomes a space, each run of white space one space,
+    # and the title is cut to 200 characters, a limit of the factory's own
+    # (review of SF-COORDINATOR-2; GitHub's limit is not verified).
+    $clean = if ($null -ne $Title) { ($Title -replace '\p{Cc}', ' ' -replace '\s+', ' ').Trim() } else { '' }
+    if ($clean.Length -gt 200) { $clean = $clean.Substring(0, 200).TrimEnd() }
     if (-not $clean) { $clean = "Job #$Issue" }
     $branch = Get-SfJobBranchName -Issue $Issue
     [pscustomobject]@{
@@ -441,7 +448,8 @@ function Select-SfJobPullRequest {
         The pull request of a job branch, from GitHub's list of the pull
         requests from that branch (design section 5).
     .DESCRIPTION
-        Only a pull request from -Branch to the default branch counts. One
+        Only a pull request from -Branch to the default branch counts. An
+        open pull request from -Branch to another base is Not known. One
         open pull request is the job's. Two open are Not known. With none
         open, the newest merged one (by number), then the newest closed one.
         A state is open, merged (closed with merged_at) or closed. Returns
@@ -459,7 +467,15 @@ function Select-SfJobPullRequest {
         $headRef = Get-SfMergeProofValue -Object $p0 -Keys 'head', 'ref'
         $baseRef = Get-SfMergeProofValue -Object $p0 -Keys 'base', 'ref'
         $default = Get-SfMergeProofValue -Object $p0 -Keys 'base', 'repo', 'default_branch'
-        if ($headRef -cne $Branch -or $baseRef -isnot [string] -or $default -isnot [string] -or $baseRef -cne $default) { continue }
+        if ($headRef -cne $Branch) { continue }
+        if ($baseRef -isnot [string] -or $default -isnot [string] -or $baseRef -cne $default) {
+            # An open pull request from the job branch to another base is
+            # Not known, never "no pull request": the coordinator would open a
+            # second one beside it (review of SF-COORDINATOR-2). A merged or
+            # closed one to another base is not the job's and is left out.
+            if ($p0['state'] -ceq 'open') { return $notKnown }
+            continue
+        }
         $number = $p0['number']
         $sha = Get-SfMergeProofValue -Object $p0 -Keys 'head', 'sha'
         if (($number -isnot [int] -and $number -isnot [long]) -or -not (Test-SfMergeProofCommit $sha)) { return $notKnown }

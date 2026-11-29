@@ -45,11 +45,14 @@ function Get-SfCoordinatorActionWords {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Action, [Parameter()][AllowNull()][AllowEmptyString()][string]$Failure)
-    # A pull request POST with no answer and a list read that failed:
-    # GitHub may have opened it, so the words say Not known, never "could
-    # not open" (SF-COORDINATOR-2; hard rule 13).
-    if ([string]$Action['do'] -ceq 'open-pull-request' -and $Failure -and $Failure.StartsWith('Not known: the coordinator could not read whether GitHub opened the pull request.')) {
-        return 'Not known: the coordinator could not read whether GitHub opened the pull request. The step stopped.'
+    # A pull request POST with no clear answer, then a list read that failed
+    # or does not show it: GitHub may have opened it, so the words say Not
+    # known, never "could not open" (SF-COORDINATOR-2; hard rule 13).
+    if ([string]$Action['do'] -ceq 'open-pull-request' -and $Failure) {
+        foreach ($sentence in 'Not known: the coordinator could not read whether GitHub opened the pull request.',
+            'Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet.') {
+            if ($Failure.StartsWith($sentence)) { return "$sentence The step stopped." }
+        }
     }
     $what = switch ([string]$Action['do']) {
         'labels' { 'change the labels' }
@@ -287,7 +290,15 @@ function Invoke-SfCoordinatorAction {
                 try { $again = Select-SfJobPullRequest -Pulls (Read-SfCoordinatorBranchPullRequests -Repository $repo -Branch $branch) -Branch $branch }
                 catch { throw "Not known: the coordinator could not read whether GitHub opened the pull request. $postError" }
                 if ($again.Result -eq 'not-known') { throw "Not known: the coordinator could not read whether GitHub opened the pull request. $postError" }
-                if ($again.Result -ne 'one' -or $again.PullRequest['state'] -cne 'open') { throw "GitHub did not open the pull request. $postError" }
+                if ($again.Result -ne 'one' -or $again.PullRequest['state'] -cne 'open') {
+                    # Only a 4xx answer is a refusal (Invoke-SfGitHubRest says
+                    # "GitHub answered HTTP <code>"). After no answer, a 5xx or
+                    # an answer with no number, GitHub may have opened the
+                    # pull request and list it late: Not known (review of
+                    # SF-COORDINATOR-2; hard rule 13).
+                    if ($postError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw "GitHub did not open the pull request. $postError" }
+                    throw "Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. $postError"
+                }
                 $opened = @{ number = $again.PullRequest['number'] }
             }
             Add-SfOpenedPullRequest -Context $Context -Job $Job -Number ([long]$opened['number'])

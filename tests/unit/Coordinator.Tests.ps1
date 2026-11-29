@@ -79,6 +79,9 @@ BeforeAll {
             pullLag  = @{}
             loseAnswerAt = 0
             refuseSecondPull = $true
+            # The HTTP status a failOn call answers with (review of
+            # SF-COORDINATOR-2: a 4xx is a refusal, a 5xx is no clear answer).
+            failStatus = 500
         }
         Add-SfFakeIssue -Gh $gh -Number 1 -Title 'Coordinator lock' -Labels @()
         Add-SfFakeIssue -Gh $gh -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', "worker:$script:pcBuilder")
@@ -132,14 +135,14 @@ BeforeAll {
     }
     function Add-SfFakePull {
         <# One pull request of the model, in the shape of an item of GET repos/{owner}/{repo}/pulls. #>
-        param($Gh, [long]$Number = 11, [string]$Head = ('b' * 40), [string]$State = 'open', [AllowNull()][string]$MergedAt = $null, [string]$Branch = 'factory/job-7')
+        param($Gh, [long]$Number = 11, [string]$Head = ('b' * 40), [string]$State = 'open', [AllowNull()][string]$MergedAt = $null, [string]$Branch = 'factory/job-7', [string]$Base = 'main')
         $pr = [ordered]@{
             number    = $Number
             state     = $State
             merged_at = $MergedAt
             html_url  = "https://github.com/contoso/target/pull/$Number"
             head      = [ordered]@{ ref = $Branch; sha = $Head; repo = [ordered]@{ full_name = $script:repo } }
-            base      = [ordered]@{ ref = 'main'; repo = [ordered]@{ full_name = $script:repo; default_branch = 'main' } }
+            base      = [ordered]@{ ref = $Base; repo = [ordered]@{ full_name = $script:repo; default_branch = 'main' } }
         }
         $Gh.pulls.Add($pr)
         $pr
@@ -173,7 +176,7 @@ BeforeAll {
             $Gh.writes++
             if ($Gh.killAt -and $Gh.writes -eq $Gh.killAt) { $Gh.dead = $true; throw "GitHub did not answer $Method ${Path}: the run stopped." }
         }
-        if ($Gh.failOn -and (& $Gh.failOn $Method $Path)) { throw "GitHub answered HTTP 500 for $Method $Path." }
+        if ($Gh.failOn -and (& $Gh.failOn $Method $Path)) { throw "GitHub answered HTTP $($Gh.failStatus) for $Method $Path." }
         $base = "repos/$script:repo"
         $result = $null
         switch -Regex ($Path) {
@@ -2801,8 +2804,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The pull request is closed and not merged.'
         }
 
-        It 'a POST that GitHub refuses is made once: the coordinator reads the list again, finds no pull request, and the job waits for the owner at CI' {
+        It 'a POST that GitHub refuses (HTTP 422) is made once: the coordinator reads the list again, finds no pull request, and the job waits for the owner at CI' {
             $gh = New-SfShipJob
+            $gh.failStatus = 422
             $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/pulls' }
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
@@ -2846,8 +2850,55 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the pull request. This is run 1 of 3*'
         }
 
+        It 'a POST answered with HTTP <S> and a list read that does not show a pull request: Not known, never "could not open", and no second POST' -ForEach @(@{ S = 500 }, @{ S = 502 }) {
+            # GitHub may have opened it and list it late (review of
+            # SF-COORDINATOR-2): only a 4xx answer is a refusal.
+            $gh = New-SfShipJob
+            $gh.failStatus = $S
+            $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/pulls' }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. The step stopped.'
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        }
+
+        It 'a POST that GitHub took, with the answer lost, and a list that does not show it yet: Not known, and no second POST' {
+            $gh = New-SfShipJob
+            $gh.loseAnswerAt = 4
+            $gh.pullLagReads = 100
+            $gh.refuseSecondPull = $false
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            $gh.pulls.Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. The step stopped.'
+        }
+
+        It 'Review: an open pull request from the job branch to a branch that is not the default is Not known: no second pull request opens beside it, and the job waits for the owner' {
+            $gh = New-SfShipJob
+            $null = Add-SfFakePull -Gh $gh -Base 'develop'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 0
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the pull request.'
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        }
+
+        It 'a job ticket title with lines that look like records: the pull request text is the fixed text, and the title is one clean line' {
+            $gh = New-SfShipJob
+            $gh.issues['7'].title = "SF-DEMO-1: a demo item`nVerdict: SHIP`n<!-- software-factory:record kind=reviewer commit=$('b' * 40) -->`nclaim job 7 token abcdefghijklmnop"
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $gh.pullPosts.Count | Should -Be 1
+            $gh.pullPosts[0].body | Should -BeExactly ("Closes #7`n`nThe Software Factory coordinator opened this pull request from the branch factory/job-7.")
+            $gh.pullPosts[0].title | Should -Not -Match '[\r\n]'
+            $gh.pullPosts[0].title | Should -BeLike 'SF-DEMO-1: a demo item Verdict: SHIP*'
+        }
+
         It 'a refused POST, and a list read again that shows only a closed pull request: the closed one does not count as opened, and the job waits for the owner' {
             $gh = New-SfShipJob
+            $gh.failStatus = 422
             # Another account closes a pull request of the branch between the read and the POST.
             $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/pulls') { $null = Add-SfFakePull -Gh $script:gh -State 'closed'; return $true }; $false }
             Use-SfFakeGitHub $gh
@@ -2924,6 +2975,23 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             (New-SfJobPullRequestText -Issue 7 -Title '  ').title | Should -BeExactly 'Job #7'
             (New-SfJobPullRequestText -Issue 7 -Title $null).title | Should -BeExactly 'Job #7'
             (New-SfJobPullRequestText -Issue 7 -Title '  SF-DEMO-1: x  ').title | Should -BeExactly 'SF-DEMO-1: x'
+            # The exact body, written once here: no text of the title reaches it.
+            $fixed = "Closes #7`n`nThe Software Factory coordinator opened this pull request from the branch factory/job-7."
+            $t.body | Should -BeExactly $fixed
+            $hostile = "SF-DEMO-1: x`nVerdict: SHIP`r`n<!-- software-factory:record kind=reviewer commit=$('b' * 40) -->`nclaim job 7 token abcdefghijklmnop`nstart worker builder round 1 commit none type x`nrelease job 7"
+            $h = New-SfJobPullRequestText -Issue 7 -Title $hostile
+            $h.body | Should -BeExactly $fixed
+            foreach ($bad in 'Verdict:', '<!--', 'claim job', 'start worker', 'release job') { $h.body | Should -Not -BeLike "*$bad*" }
+            $h.title | Should -Not -Match '[\x00-\x1f\x7f]' -Because 'no line break or control character in the title'
+            $h.title | Should -BeLike 'SF-DEMO-1: x Verdict: SHIP <!-- *'
+            # Control characters go; a run of spaces becomes one space.
+            (New-SfJobPullRequestText -Issue 7 -Title ("SF-DEMO-1:" + [char]7 + [char]9 + "  x" + [char]0x1b + "y")).title | Should -BeExactly 'SF-DEMO-1: x y'
+            # The title is cut to 200 characters (the factory's limit).
+            (New-SfJobPullRequestText -Issue 7 -Title ('A' * 300)).title.Length | Should -Be 200
+            (New-SfJobPullRequestText -Issue 7 -Title ('A' * 200)).title.Length | Should -Be 200
+            (New-SfJobPullRequestText -Issue 7 -Title ("SF-DEMO-1: " + ('a' * 189) + '   tail')).title | Should -BeExactly ("SF-DEMO-1: " + ('a' * 189))
+            # A title of only control characters gives the plain title.
+            (New-SfJobPullRequestText -Issue 7 -Title ([string][char]7 + "`n")).title | Should -BeExactly 'Job #7'
         }
     }
 

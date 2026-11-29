@@ -721,8 +721,10 @@ job wait for the owner at once.
 - At Review, at CI, and at Merged while the status comment does not show the
   merge, the pull request of the branch: the pull requests from
   `factory/job-<n>` to the default branch, open or not. One open pull
-  request is the job's. Two open pull requests are Not known. With none
-  open, the newest merged one counts, then the newest closed one.
+  request is the job's. Two open pull requests are Not known. An open pull
+  request from `factory/job-<n>` to another base is Not known
+  (SF-COORDINATOR-2 review). With none open, the newest merged one counts,
+  then the newest closed one.
 - If the branch has no commit and the pull request is open or merged, the
   branch head is the pull request's head commit. A merged job whose branch
   was deleted does not read as "no commit".
@@ -759,17 +761,29 @@ the CI label first, then opens the pull request, then writes the status
 comment. The job then waits at CI for the `CI result`.
 
 - One POST to `repos/<owner>/<repo>/pulls`: head `factory/job-<n>`, base the
-  default branch (read fresh from GitHub), the job ticket's title, and a
-  fixed text. The text is a `Closes #<n>` line and one plain line. It holds
-  no text from the job ticket and no line that reads as a record (no
-  verdict, worker, lock or status line, no HTML comment).
+  default branch (read fresh from GitHub), a title, and a fixed text. The
+  title is the job ticket's title as one line: control characters and line
+  breaks become spaces, and it is cut to 200 characters (the factory's own
+  limit). The text is a `Closes #<n>` line and one plain line. It holds no
+  text from the job ticket and no line that reads as a record (no verdict,
+  worker, lock or status line, no HTML comment).
 - The POST is never retried (section 14.1). An error after it can come
   after GitHub opened the pull request. So the coordinator reads the list of
   the branch's pull requests again, and never posts a second time in that
-  run. An open pull request in that list counts as opened. No open pull
-  request makes the job wait for the owner ("The coordinator could not open
-  the pull request."). A list read that fails is Not known: the job waits
-  for the owner, and the next run reads the list before it acts.
+  run. An open pull request in that list counts as opened. If none is open:
+  - after a 4xx answer (a refusal), the job waits for the owner ("The
+    coordinator could not open the pull request.");
+  - after no answer, a 5xx or an answer with no number, GitHub may list the
+    pull request late, so it is Not known, and the job waits for the owner.
+  A list read that fails is Not known too. The next run reads the list
+  before it acts.
+- An open pull request from `factory/job-<n>` to a branch that is not the
+  default is Not known: the job waits for the owner, and no second pull
+  request opens beside it.
+- A job ticket at CI opens its pull request with no check of a SHIP: the
+  step table trusts the CI label, which only the coordinator sets in normal
+  work. A person who sets `factory:ci` by hand gets a pull request; the
+  guard still checks the review before any merge.
 - A pull request of the branch that is merged or closed is never reopened,
   and no new one opens beside it: the job waits for the owner with that
   state. The owner decides: reopen it, or close the job.
