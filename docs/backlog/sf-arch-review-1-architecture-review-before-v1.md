@@ -45,6 +45,14 @@ The review covers nine questions:
      simple. One method that meets many needs (for example one desktop app
      that installs, bootstraps and shows the control panel) is better than
      several different install types.
+   - The install must not show a security warning on the PC. The review finds
+     out, from the vendors' documentation with the date read, what that needs
+     on each platform (for example code signing on Windows, and signing and
+     notarization on macOS), what it costs, and what the owner must do. A
+     signing certificate and its key are the owner's: the build session never
+     holds the key, and a paid certificate is the owner's decision. The review
+     also says which install methods need no signing (for example a script or
+     a package from a trusted package manager).
    - A change to where the app lives is an architecture decision: it goes
      into docs/design.md first, with the reasons, and gets the security pass.
 
