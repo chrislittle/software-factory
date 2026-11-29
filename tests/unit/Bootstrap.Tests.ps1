@@ -285,6 +285,21 @@ Describe 'the bootstrap plan: an existing repository with CI and its own backlog
         @($settings.ciRunners | Sort-Object) | Should -Be @('ubuntu-22.04', 'windows-latest')
     }
 
+    It 'gives each builder in the registry the target''s CI runners' {
+        $reg = Get-SfRegistryOf $script:plan
+        foreach ($e in @($reg.workTypes | Where-Object { $_.roles -contains 'builder' })) {
+            @($e.ciRunners | Sort-Object) | Should -Be @('ubuntu-22.04', 'windows-latest') -Because $e.key
+        }
+    }
+
+    It 'names the release workflow it found, or asks the owner for it' {
+        ($script:plan.YourActions -join "`n") | Should -Match 'has no release workflow'
+        $files = @{ '.github/workflows/ci.yml' = $script:existingCi; '.github/workflows/release-app.yml' = "on: workflow_dispatch`njobs:`n  r:`n    runs-on: ubuntu-latest`n" }
+        $plan = Get-SfPlan (New-SfTestTarget -Files $files)
+        (Read-SfTargetSettings -Json (Get-SfPlanFile $plan '.factory/settings.json').text).release.workflow | Should -Be 'release-app.yml'
+        ($plan.YourActions -join "`n") | Should -Not -Match 'has no release workflow'
+    }
+
     It 'adds no backlog README, because the target has a backlog folder' {
         Get-SfPlanFile $script:plan 'docs/backlog/README.md' | Should -BeNullOrEmpty
     }
@@ -319,6 +334,16 @@ Describe 'the bootstrap plan: a CI result job is already there' {
         $plan.CiResult.Sentence | Should -Match 'always'
         Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
         ($plan.YourActions -join "`n") | Should -Match 'CI result'
+    }
+
+    It 'counts a CI result job as complete only with every need AND if: always(): <Case>' -ForEach @(
+        @{ Case = 'every need, no always()'; Needs = '[build, test]'; If = ''; Expect = 'present-incomplete' }
+        @{ Case = 'always(), a need missing'; Needs = '[build]'; If = "`n    if: always()"; Expect = 'present-incomplete' }
+        @{ Case = 'both'; Needs = '[build, test]'; If = "`n    if: always()"; Expect = 'present-complete' }
+    ) {
+        $ci = $script:existingCi.TrimEnd() + "`n  r:`n    name: CI result`n    needs: $Needs$If`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be $Expect
     }
 
     It 'reads needs written as one name' {
