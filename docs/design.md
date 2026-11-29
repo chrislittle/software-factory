@@ -518,6 +518,14 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   then writes the coordinator's status comment, in that order. Everything it
   writes after the merge is built before the merge call: if the status
   comment cannot be built, it does not merge.
+- It edits the status comment in place. Measured 2026-11-29 in
+  `factory-sandbox` (SF-MERGE-COMMAND-EDIT-PROBE-1): after an edit from the
+  owner's PC, a routine's comment keeps its login and
+  `performed_via_github_app: claude`, so it is still the coordinator's.
+- Measured 2026-11-29 in `factory-sandbox` (SF-MERGE-COMMAND-1): it merged a
+  job at the commit the guard allowed, and refused a job after a later push,
+  through the guard's run at merge time. The HTTP 409 path through the tool
+  is to measure (SF-MERGE-COMMAND-409-1).
 - If the job ticket has no status comment from the coordinator, it writes
   none: the app reads only the coordinator's, and the coordinator's
   record-merge step writes it on its next run.
