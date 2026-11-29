@@ -604,7 +604,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             Mock Invoke-SfGitBytes {
                 $joined = $Arguments -join ' '
                 $utf8 = [Text.UTF8Encoding]::new($false)
-                if ($joined -match 'rev-parse') { if ($script:tbrk -eq 'head') { return @{ ExitCode = 128; Bytes = @() } }; return @{ ExitCode = 0; Bytes = $utf8.GetBytes("$script:thead`n") } }
+                if ($joined -match 'rev-parse') { if ($script:tbrk -eq 'head') { return @{ ExitCode = 128; Bytes = $utf8.GetBytes("$script:thead`n") } }; return @{ ExitCode = 0; Bytes = $utf8.GetBytes("$script:thead`n") } }
                 if ($joined -match 'ls-tree') {
                     if ($script:tbrk -eq 'empty') { return @{ ExitCode = 0; Bytes = @() } }
                     $mode = if ($script:tbrk -eq 'link') { '120000' } else { '100644' }
@@ -675,7 +675,10 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                 return @{ ExitCode = 0; Bytes = $utf8.GetBytes('x') }
             }
             $s = Read-SfFactoryModuleSource -RecordedCommit '--output=/tmp/x'
+            # The read itself works; only the recorded value is left out.
+            $s.State | Should -Be 'ok'
             $s.Recorded | Should -BeNullOrEmpty
+            Should -Invoke Invoke-SfGitBytes -Times 0 -Exactly -ParameterFilter { ($Arguments -join ' ') -match 'cat-file -e' }
         }
     }
 
