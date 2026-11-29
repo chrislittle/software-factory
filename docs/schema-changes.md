@@ -9,6 +9,33 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## work-types v1 -> v2 (2026-11-29, SF-INSTALL-NOVICE-1)
+
+**Change.** The proof field takes a third value, `not-built`: the factory
+has no code for that choice, so no owner can accept it and routing and the
+role check never use it. Three new optional fields on each entry: `needs`
+(what the owner must have for the entry to be on), `agentFile` (the agent
+definition the bootstrap writes, its path and role) and `measuredBy` (the
+probe items that measured a to-prove entry in a sandbox). The bootstrap's
+catalogue and the two samples are version 2. The catalogue marks the Azure
+Functions app coordinator `not-built` until SF-FUNCTION-FALLBACK-1 builds
+it. The bootstrap writes version 2 registries.
+
+**Why.** The bootstrap accepted a coordinator with no code: an owner with only
+GitHub Copilot who accepted the Azure Functions app got a plan with no stop,
+and the fixed list in the code gave that app the need "none". Adding a work
+type needed code in two fixed lists of the bootstrap. The `-Tools` choice
+needs to know which to-prove choices a sandbox measured (architecture review
+SF-ARCH-REVIEW-1, Q5.1, Q5.3, Q6.3).
+
+**Old documents.** `ConvertFrom-SfWorkTypeRegistry` still reads version 1: a
+version 1 document has none of the new fields and no `not-built`, and it is
+checked against the version 2 schema with its version read as 2. A version 1
+document that has a version 2 field, and any other version, is Not known,
+by name. A registry the bootstrap wrote before this change stays as it is.
+`tests/unit/InstallNovice.Tests.ps1` holds the version 1 reads and refusals
+and the catalogue; `tests/unit/Registry.Tests.ps1` holds the unknown version.
+
 ## target-settings v1 -> v2 (2026-11-29, SF-MERGE-PROOF-2)
 
 **Change.** Three new required fields. `owners` lists the GitHub accounts of

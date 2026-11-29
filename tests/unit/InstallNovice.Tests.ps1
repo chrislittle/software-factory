@@ -1,0 +1,595 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-INSTALL-NOVICE-1: the install a novice can run (design section 13).
+# - -Tools claude|copilot|both: only those tools are on, and the choices a
+#   sandbox probe measured are accepted and named as not proven.
+# - The proof not-built (work-types v2): no owner can accept it.
+# - One Your actions line for the branch protection of the default branch.
+# - The control issue: found by its title and an owner author, or made by the
+#   pull request step, with its number in the settings file it proposes; a
+#   version 1 settings file moves to version 2; default trusted sources.
+# - The catalogue's needs and agentFile replace fixed lists in the code.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    $script:noTools = @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' }
+    $script:allTools = @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'found' }
+
+    function New-SfTestTarget {
+        param([hashtable]$Files = @{ 'README.md' = "# App`n" }, [object[]]$Issues = @(), [string[]]$Labels = @(), $Protection = $null, $OpenPullRequest = $null)
+        $t = @{
+            repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($Files.Keys); files = $Files
+            labels = $Labels; issues = $Issues; openBootstrapPullRequest = $OpenPullRequest; bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
+        }
+        if ($Protection) { $t['branchProtection'] = $Protection }
+        $t
+    }
+
+    function Get-SfPlan {
+        param($Target, $Tools = $script:noTools, [string]$Choice, [string[]]$Accept = @())
+        InModuleScope SoftwareFactory -Parameters @{ t = $Target; tl = $Tools; c = $Choice; a = $Accept } {
+            param($t, $tl, $c, $a) New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{ acceptUnproven = @($a); tools = $c }
+        }
+    }
+
+    function Get-SfPlanFile {
+        param($Plan, [string]$Path)
+        $found = @($Plan.Files | Where-Object { $_.path -ceq $Path })
+        if ($found.Count -ne 1) { return $null }
+        $found[0]
+    }
+
+    function Get-SfRegistryDoc {
+        param($Plan)
+        (Get-SfPlanFile $Plan '.factory/work-types.json').text | ConvertFrom-Json -AsHashtable
+    }
+
+    function Get-SfEntry {
+        param($Doc, [string]$Key)
+        @($Doc.workTypes | Where-Object { $_.key -ceq $Key })[0]
+    }
+
+    function Read-SfRegistryText {
+        param([string]$Json)
+        InModuleScope SoftwareFactory -Parameters @{ j = $Json } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j }
+    }
+
+    $script:catalogText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json'))
+    $script:copilotNeeds = @('copilot-cli', 'copilot-coding-agent', 'copilot-plan', 'azure')
+    $script:v1Settings = @'
+{
+  "schemaVersion": 1,
+  "risk": { "securityPassPaths": [".github/**", ".factory/**"], "layer2ScanPaths": [] },
+  "paidTests": [],
+  "ciRunners": ["ubuntu-latest"],
+  "release": { "workflow": "release.yml" },
+  "factoryMergesByItself": false,
+  "spendLimits": { "azureUsdPerMonth": 0, "claudeApiUsdPerMonth": 0, "paidReviewsPerMonth": 0, "routineRunsPerHour": 7, "paidTestUsdPerMonth": 0 },
+  "trustedSources": []
+}
+'@
+}
+
+AfterAll {
+    Unblock-SfExternalCalls
+}
+
+Describe '-Tools: the owner names his tools, not work type keys' {
+
+    It 'with -Tools claude and no tool found on this PC, plans with no stop, and only Claude work types are on' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude'
+        $plan.Stop | Should -BeFalse
+        $doc = Get-SfRegistryDoc $plan
+        $on = @($doc.workTypes | Where-Object on)
+        $on.Count | Should -BeGreaterThan 3
+        foreach ($e in $on) { $e.needs | Should -BeIn @('claude', 'none') -Because $e.key }
+        foreach ($k in 'copilot-cli-pc-builder', 'copilot-coding-agent', 'copilot-cli-decider', 'copilot-code-review') { (Get-SfEntry $doc $k).on | Should -BeFalse -Because $k }
+    }
+
+    It 'with -Tools claude, accepts the measured to-prove choices and names each one as not proven' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude'
+        $doc = Get-SfRegistryDoc $plan
+        foreach ($k in 'routines-coordinator', 'routine-decider', 'claude-cloud-builder') {
+            (Get-SfEntry $doc $k).ownerAcceptsUnproven | Should -BeTrue -Because $k
+        }
+        $notes = $plan.Notes -join "`n"
+        foreach ($name in 'Claude Code routines coordinator', 'Claude Code routine decider', 'Claude cloud builder') {
+            $notes | Should -Match ('You chose -Tools claude, so the bootstrap set the ' + [regex]::Escape($name) + ' on\. It is not proven\.')
+        }
+    }
+
+    It 'with -Tools claude, accepts no choice that no sandbox probe measured' {
+        $doc = Get-SfRegistryDoc (Get-SfPlan (New-SfTestTarget) -Choice 'claude')
+        (Get-SfEntry $doc 'claude-api-decider').ownerAcceptsUnproven | Should -BeFalse
+    }
+
+    It 'with -Tools both, plans with no stop, and the measured Copilot choices are on too' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'both'
+        $plan.Stop | Should -BeFalse
+        $doc = Get-SfRegistryDoc $plan
+        (Get-SfEntry $doc 'copilot-cli-decider').on | Should -BeTrue
+        (Get-SfEntry $doc 'copilot-cli-decider').ownerAcceptsUnproven | Should -BeTrue
+        (Get-SfEntry $doc 'routines-coordinator').ownerAcceptsUnproven | Should -BeTrue
+    }
+
+    It 'with -Tools copilot, turns on only GitHub Copilot work types' {
+        $made = InModuleScope SoftwareFactory -Parameters @{ tl = $script:allTools } { param($tl) New-SfBootstrapRegistryText -Tools $tl -CiRunners @('ubuntu-latest') -ToolChoice 'copilot' }
+        $doc = $made.Text | ConvertFrom-Json -AsHashtable
+        $on = @($doc.workTypes | Where-Object on)
+        $on.Count | Should -BeGreaterThan 2
+        foreach ($e in $on) { $e.needs | Should -BeIn ($script:copilotNeeds + 'none') -Because $e.key }
+        foreach ($k in 'claude-code-pc-builder', 'routines-coordinator', 'claude-reviewer') { (Get-SfEntry $doc $k).on | Should -BeFalse -Because $k }
+    }
+
+    It 'with -Tools copilot, stops and names the coordinator, which has no built choice for GitHub Copilot' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:allTools -Choice 'copilot'
+        $plan.Stop | Should -BeTrue
+        $why = $plan.StopReasons -join ' '
+        $why | Should -Match 'No choice is on for the coordinator'
+        $why | Should -Match 'The Azure Functions app coordinator is not built'
+        $why | Should -Not -Match 'the decider'
+        $why | Should -Not -Match 'a builder'
+    }
+
+    It 'stops on a -Tools choice it does not know' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'gemini'
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match "does not know the tools 'gemini'"
+    }
+
+    It 'Invoke-SfBootstrap gives -Tools to the plan' {
+        InModuleScope SoftwareFactory {
+            Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $false; copilotCli = $false } }
+            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @(); files = @{}; labels = @(); issues = @(); ghLogin = 'contoso-owner' } }
+            Mock Get-SfCopilotCodingAgentState { 'not-found' }
+            Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
+            Mock New-SfBootstrapPlan { New-SfBootstrapStop -Repository 'contoso/app' -Reason 'r' }
+            $null = Invoke-SfBootstrap -Repository 'contoso/app' -Tools claude -PlanOnly
+            Should -Invoke New-SfBootstrapPlan -Times 1 -Exactly -ParameterFilter { $Owner['tools'] -eq 'claude' }
+        }
+    }
+
+    It 'tools/Install-SfFactory.ps1 hands -Tools to the bootstrap' {
+        $text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tools/Install-SfFactory.ps1'))
+        $text | Should -Match "\`$bootstrapArgs\['Tools'\] = \`$Tools"
+        $text | Should -Match 'Invoke-SfBootstrap @bootstrapArgs'
+    }
+}
+
+Describe 'the proof not-built: no owner can accept it' {
+
+    It 'the catalogue marks the Azure Functions app coordinator not-built, and off' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -Be 2
+        $azure = Get-SfEntry $doc 'azure-functions-coordinator'
+        $azure.proof | Should -Be 'not-built'
+        $azure.on | Should -BeFalse
+        (Read-SfRegistryText $script:catalogText).Result | Should -Be 'ok'
+    }
+
+    It 'accepting it stops the plan and names the role, even when its tool is there' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:allTools -Accept @('azure-functions-coordinator', 'routines-coordinator', 'routine-decider')
+        $plan.Stop | Should -BeTrue
+        $why = $plan.StopReasons -join ' '
+        $why | Should -Match 'You accepted the Azure Functions app coordinator for the coordinator\. It is not built, so no owner can accept it\.'
+        $plan.Files | Should -BeNullOrEmpty
+        $plan.Labels | Should -BeNullOrEmpty
+    }
+
+    It 'gives the Azure Functions app the need azure, which the bootstrap never finds' {
+        InModuleScope SoftwareFactory {
+            Get-SfBootstrapToolNeed -Key 'azure-functions-coordinator' | Should -Be 'azure'
+            Test-SfBootstrapToolPresent -Need 'azure' -Tools @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'found' } | Should -BeFalse
+            Test-SfBootstrapToolPresent -Need 'azure' -Tools @{} -ToolChoice 'copilot' | Should -BeFalse
+        }
+    }
+
+    It 'a not-built entry is never usable, even on and accepted' {
+        InModuleScope SoftwareFactory {
+            Test-SfWorkTypeUsable -Entry @{ on = $true; proof = 'not-built'; ownerAcceptsUnproven = $true } | Should -BeFalse
+            Test-SfWorkTypeUsable -Entry @{ on = $true; proof = 'to-prove'; ownerAcceptsUnproven = $true } | Should -BeTrue
+            Test-SfWorkTypeUsable -Entry @{ on = $true; proof = 'proven'; ownerAcceptsUnproven = $false } | Should -BeTrue
+        }
+    }
+
+    It 'the role check does not count a not-built coordinator set on by hand, and says it is not built' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        foreach ($e in $doc.workTypes) { if ($e.key -eq 'routines-coordinator') { $e.on = $false } }
+        $azure = Get-SfEntry $doc 'azure-functions-coordinator'; $azure.on = $true; $azure.ownerAcceptsUnproven = $true
+        foreach ($k in 'routine-decider') { (Get-SfEntry $doc $k).ownerAcceptsUnproven = $true }
+        $read = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
+        $read.Result | Should -Be 'ok'
+        $roles = InModuleScope SoftwareFactory -Parameters @{ r = $read.Registry } { param($r) Test-SfRegistryRoles -Registry $r }
+        $roles.MissingRoles | Should -Contain 'coordinator'
+        ($roles.Reasons -join ' ') | Should -Match 'The Azure Functions app coordinator is not built\. No owner can accept it\.'
+    }
+
+    It 'routing never gives a job to a not-built builder, and says it is not built' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        foreach ($e in @($doc.workTypes | Where-Object { @($_.roles) -contains 'builder' })) { $e.on = $false }
+        $b = Get-SfEntry $doc 'claude-cloud-builder'; $b.proof = 'not-built'; $b.on = $true; $b.ownerAcceptsUnproven = $true
+        $b.Remove('measuredBy')
+        $read = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
+        $read.Result | Should -Be 'ok'
+        $answer = InModuleScope SoftwareFactory -Parameters @{ r = $read.Registry } { param($r) Select-SfWorkType -Registry $r -Job @{ size = 'S'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false } }
+        $answer.WorkType | Should -BeNullOrEmpty
+        $answer.Reason | Should -Match 'Claude cloud builder \(not built\)|Claude cloud builder can take it, and it is not built'
+        $answer.Reason | Should -Match 'the factory builds'
+    }
+}
+
+Describe 'the work-type registry reads versions 1 and 2' {
+
+    BeforeAll {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion = 1
+        foreach ($e in $doc.workTypes) {
+            foreach ($f in 'needs', 'agentFile', 'measuredBy') { $e.Remove($f) }
+            if ($e.proof -eq 'not-built') { $e.proof = 'to-prove' }
+        }
+        $script:v1Doc = $doc
+    }
+
+    It 'reads a version 1 registry, which has none of the version 2 fields' {
+        (Read-SfRegistryText ($script:v1Doc | ConvertTo-Json -Depth 10)).Result | Should -Be 'ok'
+    }
+
+    It 'refuses a version 1 registry with the version 2 field <_>' -ForEach @('needs', 'agentFile', 'measuredBy') {
+        $field = $_
+        $doc = ($script:v1Doc | ConvertTo-Json -Depth 10) | ConvertFrom-Json -AsHashtable
+        $value = switch ($field) { 'needs' { 'claude' } 'agentFile' { @{ path = '.claude/agents/factory-builder.md'; role = 'builder' } } 'measuredBy' { @('SF-DECIDER-1') } }
+        $doc.workTypes[0][$field] = $value
+        $r = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
+        $r.Result | Should -Be 'not-known'
+        $r.Reason | Should -Match "schema version 1, and claude-code-pc-builder has the field '$field'"
+    }
+
+    It 'refuses a version 1 registry with the proof not-built' {
+        $doc = ($script:v1Doc | ConvertTo-Json -Depth 10) | ConvertFrom-Json -AsHashtable
+        (Get-SfEntry $doc 'azure-functions-coordinator').proof = 'not-built'
+        (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Reason | Should -Match 'has the proof not-built of version 2'
+    }
+
+    It 'refuses version 3 by name' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion = 3
+        (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Reason | Should -Match 'schema version 3\. This factory reads versions 1 and 2\.'
+    }
+
+    It 'refuses a version 2 agentFile path outside the agent folders' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $doc.workTypes[0].agentFile.path = '.github/workflows/ci.yml'
+        (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Result | Should -Be 'not-known'
+    }
+
+    It 'gives every catalogue entry a need' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $doc.workTypes.Count | Should -BeGreaterThan 10
+        foreach ($e in $doc.workTypes) { $e.needs | Should -Not -BeNullOrEmpty -Because $e.key }
+    }
+}
+
+Describe 'branch protection: one true line in Your actions' {
+
+    It 'reads <Status> "<Message>" as <State>' -ForEach @(
+        @{ Status = 200; Message = ''; State = 'protected' }
+        @{ Status = 403; Message = 'Upgrade to GitHub Pro or make this repository public to enable this feature.'; State = 'not-protected' }
+        @{ Status = 404; Message = 'Branch not protected'; State = 'not-protected' }
+        @{ Status = 403; Message = 'Resource not accessible by integration'; State = 'not-known' }
+        @{ Status = 404; Message = 'Not Found'; State = 'not-known' }
+        @{ Status = 502; Message = ''; State = 'not-known' }
+        @{ Status = 0; Message = ''; State = 'not-known' }
+    ) {
+        $r = InModuleScope SoftwareFactory -Parameters @{ s = $Status; m = $Message } { param($s, $m) ConvertTo-SfBranchProtectionState -Status $s -Message $m }
+        $r.State | Should -Be $State
+    }
+
+    It 'the boundary reads <Case>' -ForEach @(
+        @{ Case = 'a rule as protected'; Exit = 0; Out = '{"url":"x"}'; Err = ''; State = 'protected' }
+        @{ Case = 'the plan answer (measured in factory-sandbox) as not protected'; Exit = 1; Out = '{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}'; Err = 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)'; State = 'not-protected' }
+        @{ Case = 'another 403 as not known'; Exit = 1; Out = '{"message":"Must have admin rights to Repository.","status":"403"}'; Err = 'gh: Must have admin rights to Repository. (HTTP 403)'; State = 'not-known' }
+        @{ Case = 'no answer as not known'; Exit = 1; Out = ''; Err = 'error connecting to api.github.com'; State = 'not-known' }
+    ) {
+        $case = $_
+        InModuleScope SoftwareFactory -Parameters @{ c = $case } {
+            param($c)
+            $script:case = $c
+            Mock gh {
+                $script:ghArgs = $args
+                $global:LASTEXITCODE = $script:case.Exit
+                if ($script:case.Err) { Write-Error $script:case.Err -ErrorAction Continue }
+                $script:case.Out
+            }
+            $r = Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main'
+            $r.State | Should -Be $c.State
+            $script:ghArgs | Should -Contain 'repos/contoso/app/branches/main/protection'
+            ($script:ghArgs -join ' ') | Should -Match '--method GET'
+        }
+    }
+
+    It 'the boundary reads a gh that throws as not known' {
+        InModuleScope SoftwareFactory {
+            Mock gh { throw 'gh is not there' }
+            (Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main').State | Should -Be 'not-known'
+        }
+    }
+
+    It 'writes "<Says>" for <State>' -ForEach @(
+        @{ State = 'protected'; Says = 'main is protected\. GitHub has a branch protection rule for it\.' }
+        @{ State = 'not-protected'; Says = 'main is not protected\. Any account with write access can push to it\. Branch protection needs GitHub Pro or Team, or a public repository\.' }
+        @{ State = 'not-known'; Says = 'Branch protection of main: Not known\. GitHub answered HTTP 502\.' }
+    ) {
+        $plan = Get-SfPlan (New-SfTestTarget -Protection @{ State = $State; Reason = 'GitHub answered HTTP 502.' }) -Choice 'claude'
+        $lines = @($plan.YourActions | Where-Object { $_ -match 'protect' })
+        $lines.Count | Should -Be 1
+        $lines[0] | Should -Match $Says
+    }
+
+    It 'says Not known when nothing was read' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude'
+        ($plan.YourActions -join "`n") | Should -Match 'Branch protection of main: Not known\. The bootstrap did not read it\.'
+    }
+
+    It 'Invoke-SfBootstrap reads the protection of the default branch and gives it to the plan' {
+        InModuleScope SoftwareFactory {
+            Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $false; copilotCli = $false } }
+            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'trunk'; hasCommits = $true; paths = @(); files = @{}; labels = @(); issues = @(); ghLogin = 'contoso-owner' } }
+            Mock Get-SfCopilotCodingAgentState { 'not-found' }
+            Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -Tools claude -PlanOnly
+            Should -Invoke Get-SfBranchProtectionState -Times 1 -Exactly -ParameterFilter { $Branch -eq 'trunk' -and $Repository -eq 'contoso/app' }
+            ($r.Report -join "`n") | Should -Match 'trunk is not protected'
+        }
+    }
+}
+
+Describe 'the control issue and the settings the bootstrap proposes' {
+
+    It 'plans to make the control issue for a new settings file, and names no control issue action' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude'
+        $plan.ControlIssue.Make | Should -BeTrue
+        $plan.ControlIssue.Title | Should -BeExactly 'Factory control'
+        ($plan.YourActions -join "`n") | Should -Not -Match 'Make one issue'
+        ($plan.PullRequest.body) | Should -Match "made the issue 'Factory control'"
+    }
+
+    It 'takes an open control issue that the gh account made, and writes its number' {
+        $issues = @(@{ number = 12; title = 'Factory control'; author = 'contoso-owner'; labels = @() })
+        $plan = Get-SfPlan (New-SfTestTarget -Issues $issues) -Choice 'claude'
+        $plan.ControlIssue.Make | Should -BeFalse
+        $plan.ControlIssue.Number | Should -Be 12
+        (Read-SfTargetSettings -Json (Get-SfPlanFile $plan '.factory/settings.json').text).controlIssue | Should -Be 12
+        $plan.Import | Should -BeNullOrEmpty
+    }
+
+    It 'never takes <Case>' -ForEach @(
+        @{ Case = 'an issue another account made'; Issue = @{ number = 12; title = 'Factory control'; author = 'someone-else'; labels = @() } }
+        @{ Case = 'an issue with another title'; Issue = @{ number = 12; title = 'factory control'; author = 'contoso-owner'; labels = @() } }
+        @{ Case = 'an issue with no author'; Issue = @{ number = 12; title = 'Factory control'; labels = @() } }
+    ) {
+        $plan = Get-SfPlan (New-SfTestTarget -Issues @($Issue)) -Choice 'claude'
+        $plan.ControlIssue.Make | Should -BeTrue
+        (Read-SfTargetSettings -Json (Get-SfPlanFile $plan '.factory/settings.json').text).controlIssue | Should -BeNullOrEmpty
+    }
+
+    It 'takes the lowest number when an owner made two' {
+        $issues = @(@{ number = 30; title = 'Factory control'; author = 'contoso-owner' }, @{ number = 21; title = 'Factory control'; author = 'contoso-owner' })
+        (Get-SfPlan (New-SfTestTarget -Issues $issues) -Choice 'claude').ControlIssue.Number | Should -Be 21
+    }
+
+    It 'writes the default trusted sources of -Tools claude, and the schema accepts them' {
+        $text = (Get-SfPlanFile (Get-SfPlan (New-SfTestTarget) -Choice 'claude') '.factory/settings.json').text
+        $s = Read-SfTargetSettings -Json $text
+        @($s.trustedSources).Count | Should -Be 4
+        foreach ($kind in 'coordinator', 'reviewer', 'securityReviewer') {
+            $src = @($s.trustedSources | Where-Object { $_.kind -eq $kind })
+            $src.Count | Should -Be 1 -Because $kind
+            $src[0].login | Should -BeExactly 'contoso-owner'
+            $src[0].performedViaGitHubApp | Should -BeExactly 'claude'
+        }
+        $l2 = @($s.trustedSources | Where-Object { $_.kind -eq 'layer2ScanRecord' })
+        $l2[0].login | Should -BeExactly 'contoso-owner'
+        $l2[0].performedViaGitHubApp | Should -BeNullOrEmpty
+        $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json'))
+        Test-Json -Json $text -Schema $schema -ErrorAction SilentlyContinue | Should -BeTrue
+    }
+
+    It 'writes no trusted source with <Case>, and keeps the action' -ForEach @(
+        @{ Case = '-Tools copilot (no Copilot source is measured)'; Choice = 'copilot' }
+        @{ Case = 'no -Tools'; Choice = '' }
+    ) {
+        $doc = InModuleScope SoftwareFactory -Parameters @{ c = $Choice } { param($c) @(Get-SfDefaultTrustedSource -ToolChoice $c -Login 'contoso-owner') }
+        @($doc).Count | Should -Be 0
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Accept @('routines-coordinator', 'routine-decider')
+        ($plan.YourActions -join "`n") | Should -Match 'Add the trusted sources'
+    }
+
+    It 'moves a version 1 settings file to version 2 and keeps every field the owner wrote' {
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = $script:v1Settings }) -Choice 'claude'
+        $plan.Stop | Should -BeFalse
+        $f = Get-SfPlanFile $plan '.factory/settings.json'
+        $f.change | Should -Be 'change'
+        $s = Read-SfTargetSettings -Json $f.text
+        $s.schemaVersion | Should -Be 2
+        @($s.owners) | Should -BeExactly @('contoso-owner')
+        $s.versionInWork | Should -BeNullOrEmpty
+        $s.spendLimits.routineRunsPerHour | Should -Be 7
+        @($s.trustedSources).Count | Should -Be 4
+        $plan.ControlIssue.Make | Should -BeTrue
+        ($plan.Notes -join "`n") | Should -Match 'has schema version 1\. The pull request moves it to version 2\.'
+    }
+
+    It 'while a bootstrap branch is in the way, says the next pull request moves the file and makes the issue, and claims no write' {
+        $t = New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = $script:v1Settings }
+        $t.bootstrapBranchExists = $true
+        $plan = Get-SfPlan $t -Choice 'claude'
+        $plan.Files | Should -BeNullOrEmpty
+        $plan.ControlIssue.Make | Should -BeFalse
+        $plan.ControlIssue.Later | Should -BeTrue
+        $all = $plan.YourActions -join "`n"
+        $all | Should -Not -Match 'Make one issue'
+        $all | Should -Not -Match 'The bootstrap wrote'
+        ($plan.Notes -join "`n") | Should -Match 'The next bootstrap pull request moves it to version 2'
+        $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
+        ($lines -join "`n") | Should -Match "Control issue: none yet\. The bootstrap makes the issue 'Factory control' with its next pull request\."
+    }
+
+    It 'stops when a version 1 settings file stays refused after the move, and says so' {
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' }) -Choice 'claude'
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 2, but the reader refuses the result'
+    }
+
+    It 'never changes a version 2 settings file that names no control issue; it names the issue it found' {
+        $own = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.minimal.json'))
+        $issues = @(@{ number = 12; title = 'Factory control'; author = 'contoso-owner' })
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = $own } -Issues $issues) -Choice 'claude'
+        Get-SfPlanFile $plan '.factory/settings.json' | Should -BeNullOrEmpty
+        $plan.ControlIssue.Make | Should -BeFalse
+        ($plan.YourActions -join "`n") | Should -Match "Write 12 as controlIssue in \.factory/settings\.json\. Issue #12, 'Factory control', is the control issue\."
+    }
+
+    It 'leaves the control issue and the lock issue out of the backlog import' {
+        $own = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
+        $s = Read-SfTargetSettings -Json $own
+        $issues = @(
+            @{ number = [long]$s.controlIssue; title = 'Control'; author = 'contoso-owner'; labels = @() }
+            @{ number = 999; title = 'A real backlog issue'; author = 'contoso-owner'; labels = @() })
+        if ($s.coordinator.lockIssue) { $issues += @{ number = [long]$s.coordinator.lockIssue; title = 'Locks'; author = 'contoso-owner'; labels = @() } }
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = $own } -Issues $issues) -Choice 'claude'
+        @($plan.Import | ForEach-Object source) | Should -Be @('#999')
+    }
+
+    It 'writes the number into the settings text exactly as a second run plans it' {
+        $first = Get-SfPlan (New-SfTestTarget) -Choice 'claude'
+        $planned = (Get-SfPlanFile $first '.factory/settings.json').text
+        $set = InModuleScope SoftwareFactory -Parameters @{ t = $planned } { param($t) Set-SfSettingsControlIssue -Text $t -Number 42 }
+        $again = Get-SfPlan (New-SfTestTarget -Issues @(@{ number = 42; title = 'Factory control'; author = 'contoso-owner' })) -Choice 'claude'
+        $set | Should -BeExactly (Get-SfPlanFile $again '.factory/settings.json').text
+    }
+
+    It 'vouches for its own open pull request after it made the control issue (a run killed after the pull request)' {
+        $first = Get-SfPlan (New-SfTestTarget) -Choice 'claude'
+        $files = @(foreach ($f in $first.Files) {
+                $text = if ($f.path -eq '.factory/settings.json') { InModuleScope SoftwareFactory -Parameters @{ t = $f.text } { param($t) Set-SfSettingsControlIssue -Text $t -Number 42 } } else { $f.text }
+                @{ path = $f.path; status = 'added'; text = $text }
+            })
+        $open = @{ number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; commitCount = 1; parentInDefault = $true; files = $files }
+        $issues = @(@{ number = 42; title = 'Factory control'; author = 'contoso-owner' })
+        $plan = Get-SfPlan (New-SfTestTarget -Issues $issues -OpenPullRequest $open) -Choice 'claude'
+        $plan.Stop | Should -BeFalse
+        $plan.ControlIssue.Make | Should -BeFalse
+        $plan.Files | Should -BeNullOrEmpty
+    }
+
+    It 'makes no second control issue when a run stopped after it made one (kill-resume)' {
+        # Run 1 made issue 42, then the branch write failed. Run 2 reads the
+        # target with that issue: it plans no new issue and uses 42.
+        $issues = @(@{ number = 42; title = 'Factory control'; author = 'contoso-owner' })
+        $plan = Get-SfPlan (New-SfTestTarget -Issues $issues) -Choice 'claude'
+        $plan.ControlIssue.Make | Should -BeFalse
+        (Read-SfTargetSettings -Json (Get-SfPlanFile $plan '.factory/settings.json').text).controlIssue | Should -Be 42
+    }
+
+    It 'the pull request step makes the issue first, then writes its number into the settings file it commits' {
+        InModuleScope SoftwareFactory {
+            $script:calls = [System.Collections.Generic.List[string]]::new()
+            $script:treeBody = $null
+            Mock Invoke-SfGitHubRest {
+                $script:calls.Add("$Method $Path")
+                if ($Method -eq 'POST' -and $Path -eq 'repos/contoso/app/issues') { return @{ number = 42 } }
+                if ($Path -like '*/git/ref/heads/*') { return @{ object = @{ sha = 'base1' } } }
+                if ($Path -like '*/git/commits/base1') { return @{ tree = @{ sha = 'tree0' } } }
+                if ($Path -like '*/git/trees') { $script:treeBody = $Body; return @{ sha = 'tree1' } }
+                if ($Path -like '*/git/commits') { return @{ sha = 'commit1' } }
+                if ($Path -like '*/git/refs') { return @{} }
+                if ($Path -like '*/pulls') { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
+                throw "No answer for $Method $Path"
+            }
+            $settings = (New-SfBootstrapSettingsText -CiRunners @('ubuntu-latest') -ReleaseWorkflow 'release.yml' -Owner 'contoso-owner')
+            $files = @([pscustomobject]@{ path = '.factory/settings.json'; text = $settings; change = 'add' })
+            $progress = @{}
+            $pr = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files $files -Title 'T' -Body 'B' -Progress $progress -ControlIssue @{ title = 'Factory control'; body = 'b' }
+            $script:calls[0] | Should -Be 'POST repos/contoso/app/issues'
+            $progress['ControlIssueNumber'] | Should -Be 42
+            $pr.controlIssue | Should -Be 42
+            $sent = @($script:treeBody['tree'] | Where-Object { $_.path -eq '.factory/settings.json' })[0].content
+            (Read-SfTargetSettings -Json $sent).controlIssue | Should -Be 42
+        }
+    }
+
+    It 'the pull request step makes no issue when none is asked' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest {
+                if ($Path -like '*/git/ref/heads/*') { return @{ object = @{ sha = 'base1' } } }
+                if ($Path -like '*/git/commits/base1') { return @{ tree = @{ sha = 'tree0' } } }
+                if ($Path -like '*/git/trees') { return @{ sha = 'tree1' } }
+                if ($Path -like '*/git/commits') { return @{ sha = 'commit1' } }
+                if ($Path -like '*/pulls') { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
+                @{}
+            }
+            $null = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b'; change = 'add' }) -Title 'T' -Body 'B'
+            Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly -ParameterFilter { $Path -like '*/issues' }
+        }
+    }
+
+    It 'Invoke-SfBootstrap asks the pull request step for the control issue, and the report names the issue it made' {
+        InModuleScope SoftwareFactory {
+            Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $false; copilotCli = $false } }
+            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner'; bootstrapBranchExists = $false } }
+            Mock Get-SfCopilotCodingAgentState { 'not-found' }
+            Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
+            Mock New-SfGitHubLabel { }
+            Mock New-SfBootstrapPullRequest { $Progress['ControlIssueNumber'] = 42; [pscustomobject]@{ number = 5; url = 'https://example.com/pull/5'; controlIssue = 42 } }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -Tools claude
+            $r.Applied | Should -BeTrue
+            Should -Invoke New-SfBootstrapPullRequest -Times 1 -Exactly -ParameterFilter { $ControlIssue -and $ControlIssue['title'] -eq 'Factory control' }
+            $r.Made.ControlIssueNumber | Should -Be 42
+            ($r.Report -join "`n") | Should -Match "Control issue: the bootstrap made issue #42, 'Factory control'"
+        }
+    }
+
+    It 'when the issue write fails, the report says the issue may be there and a second run finds it' {
+        InModuleScope SoftwareFactory {
+            $plan = New-SfBootstrapStop -Repository 'contoso/app' -Reason 'x'
+            $plan.Stop = $false
+            $lines = ConvertTo-SfBootstrapReport -Plan $plan -Applied $false -Made @{ Error = 'timeout'; Step = 'make the control issue'; Kind = 'write'; Labels = @() }
+            ($lines -join "`n") | Should -Match 'The control issue may now be in contoso/app.*It finds the issue by its title'
+        }
+    }
+}
+
+Describe 'the catalogue says what each work type needs: a new entry needs no code' {
+
+    It 'a new catalogue entry is on, gets its worker label and its agent file, with no change to the code' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $new = ($doc.workTypes | Where-Object key -eq 'claude-cloud-builder' | ConvertTo-Json -Depth 10) | ConvertFrom-Json -AsHashtable
+        $new.key = 'contoso-builder'; $new.name = 'Contoso builder'; $new.order = 99; $new.proof = 'proven'; $new.on = $true
+        $new.Remove('measuredBy')
+        $new.agentFile = @{ path = '.claude/agents/factory-contoso-builder.md'; role = 'builder' }
+        $doc.workTypes = @($doc.workTypes) + $new
+        $catalog = $doc | ConvertTo-Json -Depth 10
+        $plan = InModuleScope SoftwareFactory -Parameters @{ c = $catalog } {
+            param($c)
+            $script:planted = $c
+            Mock Get-SfBootstrapTemplateText -ParameterFilter { $Name -eq 'work-types.catalog.json' } { $script:planted }
+            Get-SfBootstrapToolNeed -Key 'contoso-builder' | Should -Be 'claude'
+            $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+            New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider') }
+        }
+        $plan.Stop | Should -BeFalse
+        (Get-SfEntry (Get-SfRegistryDoc $plan) 'contoso-builder').on | Should -BeTrue
+        @($plan.Labels | ForEach-Object name) | Should -Contain 'worker:contoso-builder'
+        @($plan.Files | ForEach-Object path) | Should -Contain '.claude/agents/factory-contoso-builder.md'
+    }
+
+    It 'has no fixed list of work type keys in the bootstrap plan code' {
+        . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
+        $code = Get-SfCodeOnly -Path (Join-Path $script:repoRoot 'src/SoftwareFactory/Private/bootstrap/BootstrapPlan.ps1')
+        foreach ($k in 'claude-code-pc-builder', 'copilot-cli-reviewer', 'claude-security-release-scan', 'code-scanning-release-scan') {
+            $code | Should -Not -Match ([regex]::Escape("'$k'")) -Because $k
+        }
+    }
+}

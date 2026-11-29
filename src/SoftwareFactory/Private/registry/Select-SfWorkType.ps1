@@ -104,16 +104,20 @@ function Select-SfWorkType {
         # on" alone for a type that would still wait is false.
         $typeFacts = foreach ($entry in $capable) {
             $isOn = ($entry['on'] -eq $true)
-            $needsAccept = -not ($entry['proof'] -eq 'proven' -or $entry['ownerAcceptsUnproven'] -eq $true)
-            $state = if (-not $isOn -and $needsAccept) { 'off and not proven' } elseif (-not $isOn) { 'off' } else { 'on but not proven' }
-            [pscustomobject]@{ Entry = $entry; IsOn = $isOn; NeedsAccept = $needsAccept; State = $state }
+            # A not-built type needs its code, not the owner's acceptance
+            # (SF-INSTALL-NOVICE-1): it reads as not proven, and the owner's
+            # knowing choice does not count for it.
+            $needsAccept = -not ($entry['proof'] -eq 'proven' -or ($entry['proof'] -eq 'to-prove' -and $entry['ownerAcceptsUnproven'] -eq $true))
+            $state = if ($entry['proof'] -eq 'not-built') { 'not built' } elseif (-not $isOn -and $needsAccept) { 'off and not proven' } elseif (-not $isOn) { 'off' } else { 'on but not proven' }
+            [pscustomobject]@{ Entry = $entry; IsOn = $isOn; NeedsAccept = $needsAccept; NotBuilt = ($entry['proof'] -eq 'not-built'); State = $state }
         }
         $typeFacts = @($typeFacts)
         $needsOwner = @($typeFacts | Where-Object NeedsAccept).Count -gt 0
         $first = if ($needsOwner) { 'The job waits for the owner.' } else { 'The job waits.' }
         $actionFor = {
             param($fact, [string]$who)
-            if (-not $fact.IsOn -and $fact.NeedsAccept) { "set $who on, and the owner accepts it or its probe passes" }
+            if ($fact.NotBuilt) { "the factory builds $who" }
+            elseif (-not $fact.IsOn -and $fact.NeedsAccept) { "set $who on, and the owner accepts it or its probe passes" }
             elseif (-not $fact.IsOn) { "set $who on" }
             else { "the owner accepts $who, or its probe passes" }
         }

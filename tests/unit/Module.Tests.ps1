@@ -14,7 +14,15 @@ BeforeAll {
         $mod = Join-Path $dir 'SoftwareFactory'
         New-Item -ItemType Directory -Path $mod -Force | Out-Null
         Copy-Item (Join-Path $script:moduleDir 'SoftwareFactory.psm1') $mod
-        Copy-Item (Join-Path $script:moduleDir 'SoftwareFactory.psd1') $mod
+        # The real manifest names the real Public functions (FunctionsToExport,
+        # SF-INSTALL-NOVICE-1), which would hide the planted ones. These tests
+        # prove the loader in the .psm1, so the planted manifest exports every
+        # function the loader exports. tests/unit/ModulePackage.Tests.ps1
+        # holds the real list.
+        $manifest = [System.IO.File]::ReadAllText((Join-Path $script:moduleDir 'SoftwareFactory.psd1'))
+        $open = [regex]::Replace($manifest, '(?s)FunctionsToExport\s*=\s*@\(.*?\)', "FunctionsToExport = '*'")
+        if ($open -ceq $manifest) { throw 'The planted manifest could not open FunctionsToExport.' }
+        [System.IO.File]::WriteAllText((Join-Path $mod 'SoftwareFactory.psd1'), $open)
         foreach ($rel in $Files.Keys) {
             $path = Join-Path $mod $rel
             New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null

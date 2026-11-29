@@ -34,6 +34,10 @@ function ConvertTo-SfBootstrapReport {
         $labelsMade = @($Made['Labels'])
         $out.Add("It made $($labelsMade.Count) of $(@($Plan.Labels).Count) labels.")
         foreach ($l in $labelsMade) { $out.Add("- $l") }
+        if ($null -ne $Made['ControlIssueNumber']) { $out.Add("It made the control issue #$($Made['ControlIssueNumber']).") }
+        elseif ([string]$Made['Step'] -eq 'make the control issue') {
+            $out.Add("The control issue may now be in $($Plan.Repository): GitHub can make it and still give an error. Run the bootstrap again. It finds the issue by its title.")
+        }
         $branch = if ($Plan.PullRequest) { $Plan.PullRequest.branch } else { 'factory/bootstrap' }
         if ($Made['PullRequestMade']) { $out.Add('It opened the pull request.') }
         elseif ($Made['BranchMade']) {
@@ -67,6 +71,17 @@ function ConvertTo-SfBootstrapReport {
         else { $out.Add('Files: the bootstrap adds no file.') }
 
         if ($Plan.CiResult) { $out.Add(''); $out.Add("CI result: $($Plan.CiResult.Sentence)") }
+
+        # The control issue (SF-INSTALL-NOVICE-1).
+        $control = $Plan.ControlIssue
+        if ($control) {
+            $out.Add('')
+            if ($control.Make -and $null -ne $Made['ControlIssueNumber']) { $out.Add("Control issue: the bootstrap made issue #$($Made['ControlIssueNumber']), '$($control.Title)'. Its number is controlIssue in the settings file of the pull request.") }
+            elseif ($control.Make) { $out.Add("Control issue: the bootstrap makes the issue '$($control.Title)' and writes its number as controlIssue in the settings file.") }
+            elseif ($null -ne $control.Number) { $out.Add("Control issue: #$($control.Number).") }
+            elseif ($control.Later) { $out.Add("Control issue: none yet. The bootstrap makes the issue '$($control.Title)' with its next pull request.") }
+            else { $out.Add('Control issue: none. Your actions says what to do.') }
+        }
 
         if (@($Plan.Import).Count) {
             $out.Add('')
