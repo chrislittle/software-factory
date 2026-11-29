@@ -40,7 +40,7 @@ only one tool reads (`.github/copilot-instructions.md`, `.github/instructions/`,
 
 ## 1. The things that break a repository like this most often
 
-Each of these broke the target repository, most of them more than once.
+Each of these broke an earlier project, most of them more than once.
 
 1. **Naming a real person, tenant, subscription, GitHub handle or App id in a
    tracked file.** CLAUDE.md hard rule 11. `tests/unit/NoLiveIdentifiers.Tests.ps1`
@@ -164,7 +164,7 @@ Each of these broke the target repository, most of them more than once.
   why. Where a thing runs belongs in the work items.
 - **Contract-first** (hard rule 1): every document that crosses a boundary has
   a schema in `schemas/` and a sample in `schemas/samples/`. A new or changed
-  schema gets an entry in `docs/schema-migrations.md` (the
+  schema gets an entry in `docs/schema-changes.md` (the
   schemas-and-contracts skill).
 - **Every external call lives in the boundary folder** (hard rule 2). Read
   `gh <command> --help` or `az <command> --help` before you write the call;

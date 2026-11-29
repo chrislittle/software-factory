@@ -67,7 +67,7 @@ PERMISSIONS
 
 ## Kinds found
 
-Kinds of defect from the security scans of the target repository, written as
+Kinds of defect from the security scans of an earlier project, written as
 kinds so they apply here:
 
 - An id from a request that can name something the product keeps for itself,

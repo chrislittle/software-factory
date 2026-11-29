@@ -9,7 +9,7 @@
 Design section 8. Every OPEN item of the target has a `> **Version** | x.y.z |`
 line, proposed by the decider with a reason and approved by the owner. The kind
 (patch, minor, major, none), Must or May, and the limits for each version
-(Must items, items that owe a paid lab test, items that need a security pass,
+(Must items, items that owe a paid test, items that need a security pass,
 Must items in one area). Overflow goes to the next version of the same kind,
 in priority order, and intake says why. Major is never proposed. The limits
 come from the settings file (SF-SETTINGS-1).

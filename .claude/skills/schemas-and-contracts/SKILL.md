@@ -1,6 +1,6 @@
 ---
 name: schemas-and-contracts
-description: How a document that crosses a part boundary is defined and changed - the JSON schemas in schemas/ (job ticket status, per-target settings file, work-type registry, guard decision), their samples, the schemaVersion bump, and the entry in docs/schema-migrations.md. Use when you add or change a schema in schemas/, a sample in schemas/samples, a document the coordinator, the guard, a worker, a routine or the app writes or reads, or docs/schema-migrations.md.
+description: How a document that crosses a part boundary is defined and changed - the JSON schemas in schemas/ (job ticket status, per-target settings file, work-type registry, guard decision), their samples, the schemaVersion bump, and the entry in docs/schema-changes.md. Use when you add or change a schema in schemas/, a sample in schemas/samples, a document the coordinator, the guard, a worker, a routine or the app writes or reads, or docs/schema-changes.md.
 ---
 
 # Schemas and contracts
@@ -25,7 +25,7 @@ boundary gets a schema before it has a writer.
 
 - Every schema has a `schemaVersion` property with a `const`. Any change to a
   schema bumps it and ships with a test and an entry in
-  `docs/schema-migrations.md`, in the same pull request.
+  `docs/schema-changes.md`, in the same pull request.
 - A reader refuses a document whose `schemaVersion` it does not know, by
   name, and the job waits for the owner. It never guesses at a field.
 - Two open branches can take the same next version: before you take one, look
@@ -36,7 +36,7 @@ boundary gets a schema before it has a writer.
 - A rule needed in the module and in the app reads one fixture in
   `tests/fixtures/` from both test suites.
 
-## The entry in docs/schema-migrations.md
+## The entry in docs/schema-changes.md
 
 The newest entry goes at the top, under the file's title. Its heading is one
 of:
@@ -50,5 +50,5 @@ Then three paragraphs, in this order, each starting with its bold word:
 
 - `**Change.**` what changed in the schema and who writes it.
 - `**Why.**` the defect or the need.
-- `**Migrating.**` what happens to a document of the old version, and the
+- `**Old documents.**` what happens to a document of the old version, and the
   tests.

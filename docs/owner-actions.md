@@ -6,10 +6,27 @@ and what waits for it.
 
 ## Open
 
-- None yet.
+1. **Decide who makes the merge call** (SF-ROUTINE-PROBES-1, probe 3).
+   - What was measured: GitHub merges a pull request at a named commit, and
+     refuses when the head moved. A Claude Code routine could not make that
+     call: its auto mode safety check refused it before it reached GitHub.
+   - The build session does not change a Claude safety setting.
+   - Every choice runs the guard again on the head at merge time, and the
+     merge carries the commit id the guard allowed.
+   - Choice A (recommended): in the coordinator routine's settings on
+     claude.ai, allow the one call `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge`
+     for the sandbox repositories. Then the build session runs probe 3 again.
+   - Choice B: the Azure Functions coordinator makes the merge with the
+     factory's GitHub App (about $2.50 to $10 a month, design section 5).
+   - Choice C: you run the factory's merge command on your PC for each merge
+     (not built yet: SF-MERGE-COMMAND-1).
+   - What waits: the factory's own merges in the sandbox. Until you choose, a
+     job the guard allows waits at `factory:ci`. Everything else goes on.
 
 ## Done
 
+- 2026-11-29: `factory-sandbox-new` made (private, empty), with the owner's
+  approval in the conversation, for the bootstrap's new-project test.
 - 2026-11-28: the Claude GitHub App is installed on `factory-sandbox` and
   `factory-sandbox-public`.
 - 2026-11-28: the GitHub App for the sandbox is made, with no private key.

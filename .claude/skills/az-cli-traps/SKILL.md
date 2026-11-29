@@ -1,6 +1,6 @@
 ---
 name: az-cli-traps
-description: Azure CLI, GitHub CLI and shell traps that gave wrong results in the target repository with no error - Git Bash path mangling, `[?...]` and `&` eaten by cmd through az.cmd, commands with no `--ids`, Azure Policy `modify` that reports success, and GitHub tokens refused by SAML organizations. Use when you write or review an `az` or `gh` call, an Azure or GitHub probe, or the Azure Functions fallback's deploy scripts, or run az yourself.
+description: Azure CLI, GitHub CLI and shell traps that gave wrong results in an earlier project with no error - Git Bash path mangling, `[?...]` and `&` eaten by cmd through az.cmd, commands with no `--ids`, Azure Policy `modify` that reports success, and GitHub tokens refused by SAML organizations. Use when you write or review an `az` or `gh` call, an Azure or GitHub probe, or the Azure Functions fallback's deploy scripts, or run az yourself.
 ---
 
 # Azure CLI and GitHub CLI traps
@@ -9,7 +9,7 @@ Every `az` and `gh` call in the product lives in the boundary folder
 (CLAUDE.md hard rule 2). A probe or a deployment in Azure needs the owner's
 go-ahead (hard rule 7).
 
-## Measured in the target repository
+## Measured in an earlier project
 
 - **Read `az <command> --help` (or `gh <command> --help`) before you write the
   call, every time.** Three defects in two days came from a command that was
@@ -34,11 +34,12 @@ go-ahead (hard rule 7).
   READ IT BACK.
 - `az rest --body @file` from Git Bash gave "Dataset invalid" for a body that
   works from pwsh: use pwsh for those calls.
-- **A GitHub token of an account in an organization with SAML single sign-on
-  gets 403 on that organization's repositories, even the public ones.** Never
-  ask the owner to authorize a token for that organization. Read public
-  release facts with no token and a generic User-Agent, and pin an action by
-  its full commit SHA.
+- **An organization with SAML single sign-on refuses a token that is not
+  authorized for it: GitHub answers 403, even on the organization's public
+  repositories** (measured in an earlier project). A token is authorized for
+  one organization by its owner, so never ask the owner to authorize a token
+  for an organization that is not his. Read public release facts with no
+  token and a generic User-Agent, and pin an action by its full commit SHA.
 - **Before you build on an Azure capability, run the cheapest real probe** (a
   validate of a one-resource template, or one resource created and deleted at
   once), on the owner's go. A quota or a validate can say yes when the create
