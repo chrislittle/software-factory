@@ -1,0 +1,214 @@
+# The bootstrap's reads and writes (design section 13; SF-BOOTSTRAP-1; CLAUDE.md
+# hard rule 2). Every GitHub call goes through Invoke-SfGitHubRest.
+#
+# Sources, read 2026-11-28:
+# - Create a tree: an entry takes "content" instead of "sha"; base_tree keeps
+#   every other file (https://docs.github.com/en/rest/git/trees#create-a-tree).
+# - Create a reference: ref (refs/heads/...) and sha
+#   (https://docs.github.com/en/rest/git/refs#create-a-reference).
+# Not verified until the sandbox run: what GitHub answers for the tree of a
+# repository with no commit (this code reads HTTP 409 as "no commit"), and
+# whether the Copilot coding agent shows in the assignees list.
+#
+# The bootstrap never pushes to the default branch: it makes ONE new branch,
+# factory/bootstrap, with ONE commit, and opens ONE pull request. It never
+# changes or deletes a reference (Invoke-SfGitHubRest takes only GET and POST).
+
+function ConvertTo-SfRestPath {
+    <# A repository path with each folder name escaped for a URL. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+    ($Path -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
+}
+
+function Get-SfLocalTools {
+    <# Which of gh, Claude Code and GitHub Copilot CLI are on PATH on this PC. #>
+    [CmdletBinding()]
+    param()
+    @{
+        gh         = [bool](Get-Command -Name 'gh' -CommandType Application -ErrorAction SilentlyContinue)
+        claudeCode = [bool](Get-Command -Name 'claude' -CommandType Application -ErrorAction SilentlyContinue)
+        copilotCli = [bool](Get-Command -Name 'copilot' -CommandType Application -ErrorAction SilentlyContinue)
+    }
+}
+
+function Get-SfCopilotCodingAgentState {
+    <#
+        found, not-found or not-known: whether the assignees of the target
+        list the Copilot coding agent. To prove (design section 13, step 2):
+        SF-COPILOT-AGENT-1 measured that an assignment answer lists the agent
+        as Copilot; that the assignees list shows it is not measured yet.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Repository)
+    try { $assignees = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/assignees" -Paginate) }
+    catch { return 'not-known' }
+    $logins = @($assignees | ForEach-Object { [string]$_['login'] })
+    if (@($logins | Where-Object { $_ -in 'Copilot', 'copilot-swe-agent', 'copilot-swe-agent[bot]' }).Count) { return 'found' }
+    'not-found'
+}
+
+function Read-SfBootstrapTarget {
+    <#
+    .SYNOPSIS
+        Reads what the bootstrap plan needs from the target, through the REST interface.
+    .DESCRIPTION
+        Returns repository, defaultBranch, hasCommits, paths (every file),
+        files (the text of the workflows, the factory files and the backlog
+        files), labels, issues (open, not pull requests), and
+        openBootstrapPullRequest (with its author, commits, parent and files),
+        bootstrapBranchExists and ghLogin (the account gh runs as). A failed read
+        throws: a failed read is never an empty target (hard rule 13).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository)
+    $owner = $Repository.Split('/')[0]
+    $repo = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository"
+    $branch = [string]$repo['default_branch']
+    if (-not $branch) { throw "Not known: GitHub gave no default branch for $Repository." }
+
+    $hasCommits = $true
+    $paths = @()
+    try { $tree = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/trees/$(ConvertTo-SfRestPath $branch)" -Query @{ recursive = '1' } }
+    catch {
+        if ($_.Exception.Message -notmatch 'HTTP 409') { throw }
+        $hasCommits = $false
+        $tree = $null
+    }
+    if ($tree) {
+        if ($tree['truncated'] -eq $true) { throw "Not known: GitHub cut short the file list of $Repository. The bootstrap does not plan from part of the files." }
+        $paths = @($tree['tree'] | Where-Object { $_['type'] -eq 'blob' } | ForEach-Object { [string]$_['path'] })
+    }
+
+    $files = @{}
+    $wanted = @($paths | Where-Object {
+            $_ -match '^\.github/workflows/[^/]+\.ya?ml$' -or $_ -in '.factory/settings.json', '.factory/work-types.json' -or $_ -match '^docs/backlog/[^/]+\.md$'
+        })
+    foreach ($path in $wanted) {
+        $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $branch }
+        $base64 = ([string]$content['content']) -replace '\s', ''
+        $files[$path] = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))
+    }
+
+    $labels = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/labels" -Paginate | ForEach-Object { [string]$_['name'] })
+    $issues = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/issues" -Query @{ state = 'open' } -Paginate |
+            Where-Object { -not $_.ContainsKey('pull_request') } |
+            ForEach-Object { @{ number = $_['number']; title = [string]$_['title']; url = [string]$_['html_url']; labels = @($_['labels'] | ForEach-Object { [string]$_['name'] }) } })
+    $pulls = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:factory/bootstrap" } -Paginate)
+    # The account gh runs as, and, for an open bootstrap pull request, what
+    # the plan needs to say whether the bootstrap made it unchanged: its
+    # author, its commits, whether its one commit starts from the default
+    # branch, and its files with their text at its head (security pass).
+    $me = Invoke-SfGitHubRest -Method GET -Path 'user'
+    # No login is not known: the plan then vouches for no pull request.
+    $login = if ($me -is [System.Collections.IDictionary]) { [string]$me['login'] } else { '' }
+    $open = $null
+    if ($pulls.Count) {
+        $number = $pulls[0]['number']
+        $headSha = [string]$pulls[0]['head']['sha']
+        $commits = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls/$number/commits" -Paginate)
+        $parentInDefault = $false
+        if ($commits.Count -eq 1 -and @($commits[0]['parents']).Count -eq 1) {
+            $parentSha = [string]@($commits[0]['parents'])[0]['sha']
+            # base...head: "ahead" or "identical" is read as "the default
+            # branch holds the parent". Not verified; the sandbox run proves it.
+            $compare = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/compare/$parentSha...$(ConvertTo-SfRestPath $branch)"
+            $parentInDefault = [string]$compare['status'] -in 'ahead', 'identical'
+        }
+        $prFiles = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls/$number/files" -Paginate)
+        $fileFacts = @(foreach ($pf in $prFiles) {
+                $path = [string]$pf['filename']
+                $status = [string]$pf['status']
+                $text = $null
+                if ($status -in 'added', 'modified') {
+                    $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $headSha }
+                    $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((([string]$content['content']) -replace '\s', '')))
+                }
+                @{ path = $path; status = $status; text = $text }
+            })
+        $open = @{
+            number          = $number
+            url             = [string]$pulls[0]['html_url']
+            author          = [string]$pulls[0]['user']['login']
+            commitCount     = $commits.Count
+            parentInDefault = $parentInDefault
+            files           = $fileFacts
+        }
+    }
+
+    $branchExists = $false
+    if ($hasCommits) {
+        try { $null = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/factory/bootstrap"; $branchExists = $true }
+        catch { if ($_.Exception.Message -notmatch 'HTTP 404') { throw } }
+    }
+
+    @{
+        repository               = $Repository
+        defaultBranch            = $branch
+        hasCommits               = $hasCommits
+        paths                    = $paths
+        files                    = $files
+        labels                   = $labels
+        issues                   = $issues
+        openBootstrapPullRequest = $open
+        bootstrapBranchExists    = $branchExists
+        ghLogin                  = $login
+    }
+}
+
+function New-SfGitHubLabel {
+    <# Makes one label. It never changes or deletes a label. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][System.Collections.IDictionary]$Label)
+    $null = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/labels" -Body @{ name = $Label['name']; color = $Label['color']; description = $Label['description'] }
+}
+
+function New-SfBootstrapPullRequest {
+    <#
+    .SYNOPSIS
+        Puts the files into ONE commit on a NEW branch from the head of the
+        default branch, and opens ONE pull request.
+    .DESCRIPTION
+        It refuses a branch that is the default branch, or empty: the
+        bootstrap never pushes to the default branch (design section 13). The
+        new reference is made with POST, which GitHub refuses when the branch
+        is already there; nothing here moves a reference.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$Base,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Branch,
+        [Parameter(Mandatory)][object[]]$Files,
+        [Parameter(Mandatory)][string]$Title,
+        [Parameter(Mandatory)][string]$Body,
+        # Filled as the calls go: Step (the call in progress, in plain words),
+        # Kind (read or write), BranchMade, PullRequestMade. After a throw
+        # the caller reads how far it got (SF-BOOTSTRAP-1 review).
+        [System.Collections.IDictionary]$Progress = @{}
+    )
+    $bare = $Branch -replace '^refs/heads/', ''
+    if (-not $bare -or $bare -ceq $Base) { throw "The bootstrap never writes to the default branch. It refused the branch '$Branch'." }
+    $Progress['BranchMade'] = $false
+    $Progress['PullRequestMade'] = $false
+
+    $Progress['Step'] = "read the head of $Base"; $Progress['Kind'] = 'read'
+    $baseRef = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/$(ConvertTo-SfRestPath $Base)"
+    $baseSha = [string]$baseRef['object']['sha']
+    $Progress['Step'] = "read the head commit of $Base"; $Progress['Kind'] = 'read'
+    $baseCommit = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/commits/$baseSha"
+    $entries = @(foreach ($f in $Files) { @{ path = $f.path; mode = '100644'; type = 'blob'; content = $f.text } })
+    $Progress['Step'] = 'write the files'; $Progress['Kind'] = 'write'
+    $tree = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/trees" -Body @{ base_tree = [string]$baseCommit['tree']['sha']; tree = $entries }
+    $Progress['Step'] = 'write the commit'; $Progress['Kind'] = 'write'
+    $commit = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/commits" -Body @{ message = $Title; tree = [string]$tree['sha']; parents = @($baseSha) }
+    $Progress['Step'] = "make the branch $bare"; $Progress['Kind'] = 'write'
+    $null = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/refs" -Body @{ ref = "refs/heads/$bare"; sha = [string]$commit['sha'] }
+    $Progress['BranchMade'] = $true
+    $Progress['Step'] = 'open the pull request'; $Progress['Kind'] = 'write'
+    $pr = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/pulls" -Body @{ title = $Title; head = $bare; base = $Base; body = $Body }
+    $Progress['PullRequestMade'] = $true
+    [pscustomobject]@{ number = $pr['number']; url = [string]$pr['html_url'] }
+}

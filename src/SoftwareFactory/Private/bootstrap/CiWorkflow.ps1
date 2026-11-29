@@ -1,0 +1,377 @@
+# The target's CI workflows, as the bootstrap reads and changes them (design
+# section 13, step 5, and "An existing CI"; SF-BOOTSTRAP-1).
+#
+# The bootstrap adds ONE job named "CI result" to the target's CI: it needs
+# every other job, runs with if: always(), and passes only when every result
+# is success (AGENTS.md section 3, design section 5). If a job by that name is
+# already there, the bootstrap reads it and says whether it needs every other
+# job. It never writes over it.
+#
+# This is a reader of the YAML shapes a GitHub workflow uses, not a YAML
+# parser: no YAML module is part of the factory, and the change must keep
+# every line of the target's own file as it is. A shape it does not know
+# (flow style jobs: {}, a tab) is "not known", never a guess (hard rule 13),
+# and the bootstrap then changes nothing in that file.
+#
+# Pure: the text comes in, text goes out. The boundary reads the files.
+
+function Split-SfWorkflowLine {
+    <# The lines of a text, and the line ending it uses (CRLF when any line ends so). #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $newLine = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    [pscustomobject]@{ Lines = @($Text -split "`r?`n"); NewLine = $newLine }
+}
+
+function Get-SfYamlIndent {
+    <# The count of spaces at the start of a line. #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Line)
+    $Line.Length - $Line.TrimStart(' ').Length
+}
+
+function Test-SfYamlContent {
+    <# True for a line that holds a key or a value: not blank, not only a comment. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Line)
+    $t = $Line.Trim()
+    [bool]($t -and -not $t.StartsWith('#'))
+}
+
+function ConvertFrom-SfYamlScalar {
+    <# One plain YAML value: the comment after it removed, then its quotes. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Value)
+    $v = ($Value -replace '\s+#.*$', '').Trim()
+    if ($v.Length -ge 2 -and (($v[0] -eq '"' -and $v[-1] -eq '"') -or ($v[0] -eq "'" -and $v[-1] -eq "'"))) {
+        $v = $v.Substring(1, $v.Length - 2)
+    }
+    $v
+}
+
+function ConvertFrom-SfYamlList {
+    <# The values of a flow list "[a, b]", or of one scalar "a". #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Value)
+    $v = ($Value -replace '\s+#.*$', '').Trim()
+    if ($v.StartsWith('[') -and $v.EndsWith(']')) {
+        return @($v.Substring(1, $v.Length - 2) -split ',' | ForEach-Object { ConvertFrom-SfYamlScalar $_ } | Where-Object { $_ })
+    }
+    @(ConvertFrom-SfYamlScalar $v | Where-Object { $_ })
+}
+
+function Get-SfYamlBlock {
+    <#
+        The lines under the key at line $At, up to the next line with content
+        at the key's indent or less. Returns Start, End (exclusive) and the
+        indent of the first line with content (0 when the block is empty).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string[]]$Lines, [Parameter(Mandatory)][int]$At)
+    $keyIndent = Get-SfYamlIndent $Lines[$At]
+    $end = $Lines.Count
+    $childIndent = 0
+    for ($i = $At + 1; $i -lt $Lines.Count; $i++) {
+        if (-not (Test-SfYamlContent $Lines[$i])) { continue }
+        $ind = Get-SfYamlIndent $Lines[$i]
+        if ($ind -le $keyIndent) { $end = $i; break }
+        if (-not $childIndent) { $childIndent = $ind }
+    }
+    [pscustomobject]@{ Start = $At + 1; End = $end; ChildIndent = $childIndent }
+}
+
+function Get-SfYamlListValue {
+    <#
+        The values of the key at line $At: a flow list or a scalar on the
+        same line ($Value), or the "- item" lines under it, up to $End.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string[]]$Lines, [Parameter(Mandatory)][int]$At, [Parameter(Mandatory)][AllowEmptyString()][string]$Value, [Parameter(Mandatory)][int]$End)
+    if (($Value -replace '\s+#.*$', '').Trim()) { return @(ConvertFrom-SfYamlList $Value) }
+    $keyIndent = Get-SfYamlIndent $Lines[$At]
+    @(for ($j = $At + 1; $j -lt $End; $j++) {
+            if (-not (Test-SfYamlContent $Lines[$j])) { continue }
+            if ((Get-SfYamlIndent $Lines[$j]) -le $keyIndent) { break }
+            $t = $Lines[$j].Trim()
+            if ($t.StartsWith('- ')) { ConvertFrom-SfYamlScalar $t.Substring(2) }
+        })
+}
+
+function Read-SfWorkflowJobs {
+    <#
+    .SYNOPSIS
+        Reads the trigger and the jobs of one GitHub workflow text.
+    .DESCRIPTION
+        Returns Readable (false when a shape is not known, with Reason),
+        OnPullRequest (the workflow runs on pull_request), PullRequestFilters
+        (the filters that keep some pull requests from a run),
+        DefaultsWorkingDirectory (the top-level defaults set one), Jobs (Id,
+        Name, Needs, HasAlways, If, RunsOn, Line), JobIndent, Unit (the indent step of
+        the file), InsertAt (the line after the last line of the last job)
+        and the Lines and NewLine of the text.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+
+    $split = Split-SfWorkflowLine $Text
+    $lines = $split.Lines
+    $notKnown = {
+        param($why)
+        [pscustomobject]@{ Readable = $false; Reason = $why; OnPullRequest = $false; PullRequestFilters = @(); TriggerNotRead = $null; DefaultsWorkingDirectory = $false; Jobs = @(); JobIndent = 0; Unit = 2; InsertAt = -1; Lines = $lines; NewLine = $split.NewLine }
+    }
+    if (@($lines | Where-Object { $_ -match '^\s*\t' }).Count) { return (& $notKnown 'it has a tab at the start of a line') }
+
+    $topKey = '^(?<k>"[^"]*"|''[^'']*''|[^\s:#''"][^:#]*?)\s*:(?:\s+(?<rest>.*)|\s*)$'
+    $onAt = -1; $jobsAt = -1; $defaultsAt = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if (-not (Test-SfYamlContent $lines[$i]) -or (Get-SfYamlIndent $lines[$i]) -ne 0) { continue }
+        if ($lines[$i] -notmatch $topKey) { continue }
+        $k = ConvertFrom-SfYamlScalar $Matches['k']
+        # YAML 1.1 reads a bare on as true; GitHub's own files write on.
+        if ($k -in 'on', 'true') { $onAt = $i }
+        if ($k -eq 'jobs') { $jobsAt = $i }
+        if ($k -eq 'defaults') { $defaultsAt = $i }
+    }
+
+    # A working directory in the top-level defaults applies to every run
+    # step, also the CI result step, which has no checkout to start in.
+    $defaultsWorkingDirectory = $false
+    if ($defaultsAt -ge 0) {
+        $block = Get-SfYamlBlock -Lines $lines -At $defaultsAt
+        for ($i = $block.Start; $i -lt $block.End; $i++) {
+            if ($lines[$i] -match '^\s*working-directory\s*:') { $defaultsWorkingDirectory = $true }
+        }
+    }
+
+    # The trigger: on: pull_request, on: [push, pull_request], or a block
+    # whose keys or list items name pull_request. In the block form, a filter
+    # under pull_request (branches, paths, their -ignore forms, or types
+    # without the default three) means some pull requests start no run.
+    $pullRequestFilters = [System.Collections.Generic.List[string]]::new()
+    $triggerNotRead = $null
+    $onPullRequest = $false
+    if ($onAt -ge 0) {
+        $null = $lines[$onAt] -match $topKey
+        $rest = $Matches['rest']
+        if ($rest -and ($rest -replace '\s+#.*$', '').Trim()) {
+            # A flow mapping on the on: line ({pull_request: {...}}) can hold
+            # filters this reader does not parse: not known (review round 2).
+            if (($rest -replace '\s+#.*$', '').Trim().StartsWith('{')) { $triggerNotRead = 'its on: trigger is written on one line in braces' }
+            else { $onPullRequest = @(ConvertFrom-SfYamlList $rest) -contains 'pull_request' }
+        }
+        else {
+            $block = Get-SfYamlBlock -Lines $lines -At $onAt
+            for ($i = $block.Start; $i -lt $block.End; $i++) {
+                if (-not (Test-SfYamlContent $lines[$i]) -or (Get-SfYamlIndent $lines[$i]) -ne $block.ChildIndent) { continue }
+                $t = $lines[$i].Trim()
+                $name = if ($t.StartsWith('- ')) { ConvertFrom-SfYamlScalar $t.Substring(2) } else { ConvertFrom-SfYamlScalar ($t -replace ':.*$', '') }
+                if ($name -ne 'pull_request') { continue }
+                $onPullRequest = $true
+                if ($t.StartsWith('- ')) { continue }
+                # Anything after "pull_request:" but a comment is a flow form
+                # ({ paths: [...] }) this reader does not parse: not known.
+                if (((($t -replace '^[^:]*:', '') -replace '(^|\s+)#.*$', '')).Trim()) { $triggerNotRead = 'its pull_request trigger is written on one line' }
+                $sub = Get-SfYamlBlock -Lines $lines -At $i
+                for ($j = $sub.Start; $j -lt $sub.End; $j++) {
+                    if (-not (Test-SfYamlContent $lines[$j]) -or (Get-SfYamlIndent $lines[$j]) -ne $sub.ChildIndent) { continue }
+                    if ($lines[$j] -notmatch '^\s*(?<k>[A-Za-z_-]+)\s*:\s*(?<v>.*)$') { continue }
+                    $filter = $Matches['k']; $value = $Matches['v']
+                    if ($filter -in 'branches', 'branches-ignore', 'paths', 'paths-ignore') { $pullRequestFilters.Add($filter) }
+                    if ($filter -eq 'types') {
+                        $types = Get-SfYamlListValue -Lines $lines -At $j -Value $value -End $sub.End
+                        if (@('opened', 'synchronize', 'reopened' | Where-Object { $types -cnotcontains $_ }).Count) { $pullRequestFilters.Add('types') }
+                    }
+                }
+            }
+        }
+    }
+
+    if ($jobsAt -lt 0) { return (& $notKnown 'it has no jobs') }
+    $null = $lines[$jobsAt] -match $topKey
+    if ($Matches['rest'] -and ($Matches['rest'] -replace '\s+#.*$', '').Trim()) { return (& $notKnown 'its jobs are not written as a block') }
+    $jobsBlock = Get-SfYamlBlock -Lines $lines -At $jobsAt
+    $jobIndent = $jobsBlock.ChildIndent
+    if (-not $jobIndent) { return (& $notKnown 'it has no jobs') }
+
+    $jobStarts = [System.Collections.Generic.List[int]]::new()
+    for ($i = $jobsBlock.Start; $i -lt $jobsBlock.End; $i++) {
+        if (-not (Test-SfYamlContent $lines[$i])) { continue }
+        $ind = Get-SfYamlIndent $lines[$i]
+        if ($ind -lt $jobIndent) { return (& $notKnown "line $($i + 1) is not indented as a job") }
+        if ($ind -eq $jobIndent) {
+            if ($lines[$i] -notmatch '^\s*[A-Za-z_][A-Za-z0-9_-]*\s*:\s*(#.*)?$') { return (& $notKnown "line $($i + 1) is not a job id") }
+            $jobStarts.Add($i)
+        }
+    }
+
+    $jobs = [System.Collections.Generic.List[object]]::new()
+    $unit = 0
+    foreach ($start in $jobStarts) {
+        $id = ($lines[$start].Trim() -replace '\s*:.*$', '')
+        $block = Get-SfYamlBlock -Lines $lines -At $start
+        if (-not $unit -and $block.ChildIndent) { $unit = $block.ChildIndent - $jobIndent }
+        $job = [ordered]@{ Id = $id; Name = $null; Needs = @(); HasAlways = $false; If = $null; RunsOn = $null; Line = $start }
+        for ($i = $block.Start; $i -lt $block.End; $i++) {
+            if (-not (Test-SfYamlContent $lines[$i]) -or (Get-SfYamlIndent $lines[$i]) -ne $block.ChildIndent) { continue }
+            if ($lines[$i] -notmatch '^\s*(?<k>[A-Za-z_-]+)\s*:\s*(?<v>.*)$') { continue }
+            $key = $Matches['k']; $value = $Matches['v']
+            switch ($key) {
+                'name' { $job.Name = ConvertFrom-SfYamlScalar $value }
+                'runs-on' { $job.RunsOn = ConvertFrom-SfYamlScalar $value }
+                'if' { $job.HasAlways = $value -match 'always\(\)'; $job.If = ConvertFrom-SfYamlScalar $value }
+                'needs' { $job.Needs = @(Get-SfYamlListValue -Lines $lines -At $i -Value $value -End $block.End) }
+            }
+        }
+        $jobs.Add([pscustomobject]$job)
+    }
+
+    # The new job goes after the last line of the last job that is indented
+    # under it, so a comment that ends a run script stays in that script.
+    $insertAt = $jobsBlock.Start
+    for ($i = $jobsBlock.Start; $i -lt $jobsBlock.End; $i++) {
+        if ($lines[$i].Trim() -and (Get-SfYamlIndent $lines[$i]) -ge $jobIndent) { $insertAt = $i + 1 }
+    }
+
+    [pscustomobject]@{
+        Readable                 = $true
+        Reason                   = $null
+        OnPullRequest            = $onPullRequest
+        PullRequestFilters       = $pullRequestFilters.ToArray()
+        TriggerNotRead           = $triggerNotRead
+        DefaultsWorkingDirectory = $defaultsWorkingDirectory
+        Jobs          = $jobs.ToArray()
+        JobIndent     = $jobIndent
+        Unit          = $(if ($unit -gt 0) { $unit } else { 2 })
+        InsertAt      = $insertAt
+        Lines         = $lines
+        NewLine       = $split.NewLine
+    }
+}
+
+function Get-SfCiResultJobState {
+    <#
+        What the bootstrap says about a job named "CI result" that is already
+        there: Complete (it needs every other job and runs with if: always())
+        and one plain Sentence. It never changes the job.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read, [Parameter(Mandatory)]$Job)
+    $others = @($Read.Jobs | Where-Object { $_.Id -cne $Job.Id } | ForEach-Object Id)
+    $missing = @($others | Where-Object { @($Job.Needs) -cnotcontains $_ })
+    $sentences = [System.Collections.Generic.List[string]]::new()
+    if ($missing.Count) { $sentences.Add("The job CI result in $Path does not need these jobs: $($missing -join ', ').") }
+    else { $sentences.Add("The job CI result in $Path needs every other job.") }
+    if (-not $Job.HasAlways) { $sentences.Add('It has no if: always(), so it does not run when a job it needs fails.') }
+    [pscustomobject]@{ Complete = (-not $missing.Count -and $Job.HasAlways); Sentence = ($sentences -join ' ') }
+}
+
+function Add-SfCiResultJob {
+    <#
+    .SYNOPSIS
+        Adds the CI result job to one workflow text, after its last job.
+    .DESCRIPTION
+        The job needs every other job, runs with if: always(), and runs the
+        script in Templates/bootstrap/ci-result-step.txt: the same script as
+        the factory's own CI result job (a test holds the two to one text).
+        Every line of the workflow stays as it was, and its line ending and
+        indent are kept. The job id is ci-result, or factory-ci-result when
+        ci-result is taken.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)]$Read)
+
+    if (-not $Read.Readable) { throw "The workflow cannot be read: $($Read.Reason)." }
+    $ids = @($Read.Jobs | ForEach-Object Id)
+    $jobId = if ($ids -ccontains 'ci-result') { 'factory-ci-result' } else { 'ci-result' }
+    $j = ' ' * $Read.JobIndent
+    $u = ' ' * $Read.Unit
+    $stepItem = $j + $u + $u
+    $stepProp = $stepItem + '  '
+    $scriptIndent = $stepProp + $u
+    $script = (Get-SfBootstrapTemplateText -Name 'ci-result-step.txt').TrimEnd() -split "`r?`n"
+
+    $block = @(
+        "$j${jobId}:"
+        "$j${u}name: CI result"
+        "$j${u}needs: [$($ids -join ', ')]"
+        "$j${u}if: `${{ always() }}"
+        "$j${u}runs-on: ubuntu-latest"
+        "$j${u}timeout-minutes: 5"
+        "$j${u}steps:"
+        "$stepItem# Every result except success fails: failure, cancelled, skipped,"
+        "$stepItem# and no result at all. A job that did not run proved nothing."
+        "$stepItem- name: Every job passed"
+        "${stepProp}shell: pwsh"
+        "${stepProp}env:"
+        "$stepProp${u}SF_NEEDS: `${{ toJSON(needs) }}"
+        "${stepProp}run: |"
+    ) + @($script | ForEach-Object { if ($_) { "$scriptIndent$_" } else { '' } })
+
+    $lines = $Read.Lines
+    $before = if ($Read.InsertAt -gt 0) { @($lines[0..($Read.InsertAt - 1)]) } else { @() }
+    $after = if ($Read.InsertAt -lt $lines.Count) { @($lines[$Read.InsertAt..($lines.Count - 1)]) } else { @() }
+    $all = $before + $block + $after
+    # A text that ended with a line break still ends with one.
+    if ($after.Count -eq 0) { $all += '' }
+    $all -join $Read.NewLine
+}
+
+function New-SfCiWorkflowText {
+    <#
+        The small CI workflow for a target that has no CI on pull requests:
+        one job that checks the factory files are valid JSON, and the CI
+        result job that needs it. The target's own tests go in as more jobs;
+        Your actions says so.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$DefaultBranch)
+    $branch = "'" + ($DefaultBranch -replace "'", "''") + "'"
+    $checkout = Get-SfCheckoutPin
+    $text = @(
+        'name: CI'
+        ''
+        '# Made by the Software Factory bootstrap. Its last job is named exactly'
+        '# "CI result" and passes only when every other job passed. Add the'
+        "# repository's tests as more jobs; CI result must need each one."
+        'on:'
+        '  pull_request:'
+        '  push:'
+        "    branches: [$branch]"
+        ''
+        'permissions:'
+        '  contents: read'
+        ''
+        'jobs:'
+        '  factory-files:'
+        '    name: Factory files'
+        '    runs-on: ubuntu-latest'
+        '    timeout-minutes: 5'
+        '    steps:'
+        "      - uses: $checkout"
+        '      - name: The factory files are valid JSON'
+        '        shell: pwsh'
+        '        run: |'
+        "          foreach (`$file in '.factory/settings.json', '.factory/work-types.json') {"
+        '            Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -ErrorAction Stop | Out-Null'
+        '            Write-Host "$file is valid JSON."'
+        '          }'
+        ''
+    ) -join "`n"
+    Add-SfCiResultJob -Read (Read-SfWorkflowJobs -Text $text)
+}
+
+function Get-SfCheckoutPin {
+    <#
+        actions/checkout, pinned by its full commit SHA (AGENTS.md section 3).
+        The same pin as the factory's own CI; a test holds the two together.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1'
+}

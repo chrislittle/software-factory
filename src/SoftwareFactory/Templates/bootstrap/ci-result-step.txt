@@ -1,0 +1,16 @@
+$needs = $env:SF_NEEDS | ConvertFrom-Json -AsHashtable
+if (-not $needs -or $needs.Count -eq 0) {
+  Write-Host '::error::No job results came to this job.'
+  exit 1
+}
+$failed = @()
+foreach ($job in @($needs.Keys | Sort-Object)) {
+  $result = [string]$needs[$job].result
+  Write-Host "${job}: $result"
+  if ($result -ne 'success') { $failed += $job }
+}
+if ($failed.Count) {
+  Write-Host "::error::These jobs did not pass: $($failed -join ', ')."
+  exit 1
+}
+Write-Host 'Every job passed.'

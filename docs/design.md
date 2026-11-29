@@ -695,11 +695,15 @@ The steps:
 1. **Read.** The bootstrap reads the target: its default branch, its CI
    workflows, a backlog if one exists (a folder of files or a set of issues),
    and the factory files if a run already put them there. A new project has
-   none of these.
+   none of these. A repository with no commit stops the bootstrap: a pull
+   request needs a commit on the default branch, so the owner makes a first
+   commit and runs it again.
 2. **Tools.** The bootstrap reads the tools on the PC it runs on: `gh`
    (required), Claude Code and GitHub Copilot CLI. It asks GitHub whether the
    target has the Copilot coding agent, and whether a Claude routine can reach
-   the target. How it reads these two from GitHub is to prove (SF-BOOTSTRAP-1).
+   the target. It reads the Copilot coding agent from the target's assignees
+   list; that this read is right is to prove (SF-BOOTSTRAP-1). Whether a
+   routine can reach the target is not read yet (SF-BOOTSTRAP-ROUTINE-1).
 3. **Roles.** Each work type whose product is missing is off in the target's
    registry. The PC that runs the bootstrap is not always the builder PC, so
    the owner confirms the PC work types in Your actions. Every role must have
@@ -709,7 +713,10 @@ The steps:
    A "to prove" choice does not count as on until its probe passed. The owner
    can set one on knowingly; the bootstrap then says that it is unproven.
    A missing security reviewer or layer-2 scan does not stop the bootstrap:
-   each job that needs one waits for the owner (section 3a).
+   each job that needs one waits for the owner (section 3a). The owner
+   accepts a "to prove" choice with a parameter of the command
+   (`-AcceptUnproven <key>`), never at a keyboard prompt. A choice whose
+   product is missing stays off, even when the owner accepts it.
 4. **Labels.** The bootstrap makes each factory label (section 4) that is
    missing, through the GitHub REST interface. It never deletes or renames a
    label.
@@ -719,12 +726,24 @@ The steps:
      and the defaults;
    - `.factory/work-types.json` (schema `work-types`), from steps 2 and 3;
    - `docs/backlog/README.md` with the item format, when the target has no
-     backlog;
+     `docs/backlog` folder (no backlog, or a backlog of issues);
    - the builder and reviewer agent definitions for the work types that are
      on;
    - a final CI job named `CI result` that needs every other job (section 5,
      and the factory's AGENTS.md section 3), added to the target's CI, or a
-     small CI workflow when the target has none.
+     small CI workflow when the target has none. When more than one workflow
+     runs on pull requests, or a workflow cannot be read, the bootstrap
+     changes no workflow and says so in Your actions. The bootstrap stops,
+     as Not known, where an added `CI result` job would fail on every pull
+     request or not run on some: a job with its own `if:` condition, a
+     `pull_request` trigger with a branch, path or type filter, or a working
+     directory in the workflow's top-level defaults. It names each one, and
+     the owner adds the job by hand or changes the workflow. A job added
+     later is the guard's to check (SF-CI-RESULT-NEEDS-1).
+
+   The pull request comes from one new branch, `factory/bootstrap`, with one
+   commit. While that pull request is open, or that branch is there, the
+   bootstrap opens no second one.
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5). The
@@ -734,8 +753,11 @@ The steps:
      (section 10, stage 1) measures it. Merging waits until the App is
      installed.
    - When a Claude choice is on: install the Claude GitHub App, and approve
-     the routine's connection to GitHub. The exact steps are to prove
-     (SF-BOOTSTRAP-1).
+     the routine's connection to GitHub. The Claude Code documentation
+     (https://code.claude.com/docs/en/github-actions, read 2026-11-28)
+     installs the App with `/install-github-app` in Claude Code, or at
+     https://github.com/apps/claude. That these steps are enough for a
+     routine is to prove (SF-BOOTSTRAP-1).
    - Confirm the PC work types (step 3).
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
