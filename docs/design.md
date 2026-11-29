@@ -483,7 +483,9 @@ the guard allows stays at `factory:ci` and its status comment says it waits
 for the merge call. The ways the owner can choose:
 
 - allow the one merge call in the coordinator routine's settings, so the
-  routine makes it;
+  routine makes it. Measured 2026-11-29: a narrow `permissions.allow` rule in
+  the target's `.claude/settings.json` did not stop the refusal, and claude.ai
+  has no documented control for it, so this way does not work today;
 - the Azure Functions app makes it with the factory's GitHub App;
 - the owner runs the factory's merge command on a PC, which runs the guard
   and merges at the commit it names (SF-MERGE-COMMAND-1, below; GitHub's
@@ -844,7 +846,7 @@ page so hundreds of rows stay readable.
 | Decision | Recommendation |
 |---|---|
 | Who presses merge | the factory, after the guard; or the owner for the first batch |
-| Who makes the merge call (section 5) | the coordinator routine, once the owner allows the one call in its settings |
+| Who makes the merge call (section 5) | the owner's merge command (SF-MERGE-COMMAND-1) until the owner chooses the Azure Functions app; the routine way was measured not to work (2026-11-29) |
 | The Azure Functions coordinator | only if a routine probe fails |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |

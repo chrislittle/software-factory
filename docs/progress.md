@@ -5,6 +5,17 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## 2026-11-29
 
+- The merge call, choice A: you merged the allow rule in `factory-sandbox`.
+  The merge probe routine then ran the exact allowed command. Claude's auto
+  mode check still refused it, and GitHub got no request. Choice A does not
+  work today. The build session builds the merge command (choice C,
+  SF-MERGE-COMMAND-1) and removes the allow rule.
+- Copilot: you approved the waiting runs on pull request 12 and switched off
+  the approval setting. `CI result` passed on its head commit.
+- SF-COORDINATOR-1: the independent review found 5 defects (a worker could
+  start twice when GitHub lists a comment late, a closed job ticket got a
+  builder, a late event could wait an hour, the control issue was stepped as
+  a job, missing mutation results). The builder is fixing each with a test.
 - The bootstrap ran into both sandboxes: `factory-sandbox` (an existing
   project: its own code and CI kept) and `factory-sandbox-new` (empty, after
   a README). A second run changed nothing; Claude-only and Copilot-only runs

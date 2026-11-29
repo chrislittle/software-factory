@@ -1,0 +1,72 @@
+# SF-ARCH-REVIEW-1: an independent architecture review of the whole factory before v1, with every finding fixed or filed
+
+**OPEN.** Filed 2026-11-29 at the owner's request. Kind: review and code.
+
+> **Open board** | Open work | 70 | **SF-ARCH-REVIEW-1** | **Nobody has reviewed the factory as one system before v1** |
+
+## What it is
+
+The owner asked for an architecture review of the whole factory at the end
+of the build, run by a separate agent on Fable 5.2 at x-high effort. The
+review looks at the factory as its owner, its maintainer and its architect,
+who wants to share it with people who have different skills and different
+tools (some use Claude, some use only GitHub Copilot).
+
+The review covers nine questions:
+
+1. Fragility: does one failed task or script stop the whole factory?
+2. Flows: does the factory poll where an event or webhook would tell it of a
+   change? Would one store of record, fed by events, be simpler than many
+   separate reads?
+3. A flow diagram and a system map: can a novice follow them? How could they
+   be simpler for others?
+4. Reliability of each part: retry, queue (where needed) and cache.
+5. Setup: how easy is it for a novice to install and bootstrap the factory?
+6. Operational excellence: is it easy to maintain, extend and change? Do CI
+   and the delivery practices follow good practice?
+7. Sharing: can people with only some of the tools use it?
+8. Portability: can a team that has only Microsoft services (GitHub Copilot
+   coding agent, Copilot code review, Copilot CLI, GitHub Actions, Azure) and
+   no Anthropic service run every layer: the coordinator, the builder, the
+   reviewers, the decider, the merge call and the app? For each layer, the
+   review names the Microsoft-only path, whether it is built and measured,
+   and what is missing.
+9. The install flow and the app's home: can a person install and run the
+   factory on any PC with no Claude desktop app? The app is a claude.ai
+   artifact today. Does the factory need a real desktop app (or a page that
+   GitHub Pages or Azure Static Web Apps hosts) so that the control panel
+   works for a person with no Claude account? The review compares the
+   choices and recommends one. The owner's limits (2026-11-29), which bind
+   the choice:
+   - Security comes first. The app is never on a public web page.
+   - The app needs no Azure. A team that uses only Anthropic must be able to
+     run it, and so must a team that uses only Microsoft.
+   - More than one install type is allowed, but each must be clean, easy and
+     simple. One method that meets many needs (for example one desktop app
+     that installs, bootstraps and shows the control panel) is better than
+     several different install types.
+   - The install must not show a security warning on the PC. The review finds
+     out, from the vendors' documentation with the date read, what that needs
+     on each platform (for example code signing on Windows, and signing and
+     notarization on macOS), what it costs, and what the owner must do. A
+     signing certificate and its key are the owner's: the build session never
+     holds the key, and a paid certificate is the owner's decision. The review
+     also says which install methods need no signing (for example a script or
+     a package from a trusted package manager).
+   - A change to where the app lives is an architecture decision: it goes
+     into docs/design.md first, with the reasons, and gets the security pass.
+
+Each finding is fixed and tested, or filed as its own item. A design change
+goes into docs/design.md first. The owner's direction (2026-11-29): the build
+session improves the factory itself from the findings the same day, and
+builds a missing part when the goals need it. Azure stays inside the
+session brief's limit: a test resource group in the owner's Visual Studio
+subscription, deleted after the test.
+
+## What it must prove
+
+- The review report, with each finding and what happened to it.
+- Each fix has its test and mutation check, like any other change.
+- A summary page (an HTML artifact) for the owner: architecture, key
+  decisions, findings, tests and diagrams, and a table of each layer with
+  its Anthropic path and its Microsoft-only path.
