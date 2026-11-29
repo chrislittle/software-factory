@@ -7,7 +7,7 @@
 ## What it is
 
 Before any part of the factory is built, the repository needs the rules every
-agent works under, adapted from the target repository's rules: the standing
+agent works under, adapted from an earlier project's rules: the standing
 brief, how work is done, the topic skills, the saved builder and reviewer
 agents, the test runner, the gates, CI, and one work item for each build area
 of `docs/design.md` section 10, stages 1 and 2.
@@ -103,9 +103,9 @@ found the lookbehind dropped `www.github.com/<account>`; fixed with a test.
 
 | Left out | Why |
 |---|---|
-| Every product fact (virtual machines, disks, sizes, guest scripts, networking, quota, the dashboard, the web service, lab drills) and their skills | They do not apply to the factory. |
+| The target's own product rules and their skills | The factory builds software; it does not use what the target builds. |
 | Bundle mode | One item per pull request until the factory proves otherwise. |
-| Release note lines, the lab-test list, the release skill, the public-copy export check | This repository has no operators and no public release. |
+| Release note lines, the release skill, the release export check | The factory repository has no release yet. |
 | The manual check in review, screenshots | There is no manual. |
 | The plain-language gate tool, the UX strings gate | No screen yet; SF-APP-1 adds a gate when the app has text. |
 | The inert-test detector, parallel Pester shards | Small suite; added when needed. |

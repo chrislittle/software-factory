@@ -4,7 +4,7 @@
     Prints the open board, built from the Open board line of each work item in
     docs/backlog. Writes no file.
 .DESCRIPTION
-    The board is SHOWN, never stored. In the target repository the board was
+    The board is SHOWN, never stored. In an earlier project the board was
     generated and then committed, so every pull request that opened or closed
     an item rewrote the same block, and any two pull requests in flight
     collided over it. A row lives with its item, as one line anywhere in the

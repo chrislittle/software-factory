@@ -1,7 +1,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
 # The "CI result" job is what a person, the coordinator and the guard read to
-# know whether a commit passed (AGENTS.md section 3). In the target repository
-# an aggregate job proven only on all-green runs was a defect kind
+# know whether a commit passed (AGENTS.md section 3). In an earlier project an
+# aggregate job proven only on all-green runs was a defect kind
 # (review-traps: everything except success fails). So its own script is lifted
 # out of ci.yml and RUN with each result GitHub can give.
 BeforeAll {

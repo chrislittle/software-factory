@@ -1,7 +1,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
 # CLAUDE.md hard rule 11: NOBODY REAL IS NAMED IN THIS REPOSITORY.
 #
-# In the target repository a real subscription id sat in 14 tracked files, a
+# In an earlier project a real subscription id sat in 14 tracked files, a
 # personal email address sat in a test written hours earlier as sample data for
 # an audit record, and an employer's tenant name sat in seven files. None of it
 # was a credential. All of it turns "here is our tool" into "here is who runs it

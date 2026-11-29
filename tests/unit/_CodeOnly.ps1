@@ -1,6 +1,6 @@
 # A file's CODE, with its comments removed.
 #
-# THE TRAP, four times in the target repository. A check reads a whole file and
+# THE TRAP, four times in an earlier project. A check reads a whole file and
 # asserts that a string is present or absent:
 #
 #   $code | Should -Not -Match 'gh pr merge'
@@ -90,16 +90,16 @@ function Get-SfCodeOnly {
     # CStyle and Shell. The scanner tracks whether a marker is inside a string,
     # and whether a slash opens a regular expression rather than a comment: a
     # regex that holds a quote (an HTML escaper, /[&<>"']/g) opened a string
-    # that never closed in the target repository, and every comment after it
+    # that never closed in an earlier project, and every comment after it
     # came back unstripped.
     $sb = [System.Text.StringBuilder]::new($Text.Length)
     $i = 0
     $n = $Text.Length
     $quote = $null
     # The last character that was neither whitespace nor comment, and the last
-    # complete word. A slash after a VALUE is division; after an operator, an
-    # opening bracket, a statement end or one of the keywords below, it opens a
-    # regex.
+    # complete word. A slash after a VALUE is division; after a sign such as
+    # = or +, an opening bracket, a statement end or one of the keywords
+    # below, it opens a regex.
     $prevSig = [char]0
     $word = ''
     $lastWord = ''

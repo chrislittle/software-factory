@@ -1,6 +1,6 @@
 ---
 name: powershell-traps
-description: PowerShell 7 traps that broke the target repository with no clear error - read-only automatic variables, `?` after a variable in a string, `$p` beside Invoke-Pester, names that ignore case, scriptblock scope, .NET file calls with a relative path, and backtick escapes. Use when you write or review any .ps1 or .psm1 file (src/SoftwareFactory, tools, tests) or a script that edits files.
+description: PowerShell 7 traps that broke an earlier project with no clear error - read-only automatic variables, `?` after a variable in a string, `$p` beside Invoke-Pester, names that ignore case, scriptblock scope, .NET file calls with a relative path, and backtick escapes. Use when you write or review any .ps1 or .psm1 file (src/SoftwareFactory, tools, tests) or a script that edits files.
 ---
 
 # PowerShell traps
