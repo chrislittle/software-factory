@@ -131,6 +131,33 @@ function Test-SfGuardDecisionShape {
     $true
 }
 
+function Get-SfGuardRefusalWords {
+    <#
+        The status comment's reason for a refusal of the guard
+        (SF-COORDINATOR-GUARD-1; design section 5, How the coordinator asks
+        the guard): "The guard refused the merge." and the text of each reason
+        of the guard, in its order. A Not known reason stays as the guard
+        wrote it. The reason field of job-status holds at most -Limit
+        characters; when the texts do not fit, the words keep the whole
+        reasons that fit, then say how many more the guard gave. A cut reason
+        would say something the guard did not say.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowEmptyCollection()][string[]]$Texts = @(), [int]$Limit = 1000)
+    $words = 'The guard refused the merge.'
+    $all = @($Texts | Where-Object { $_ })
+    $whole = (@($words) + $all) -join ' '
+    if ($whole.Length -le $Limit) { return $whole }
+    for ($kept = $all.Count - 1; $kept -ge 0; $kept--) {
+        $more = $all.Count - $kept
+        $tail = if ($more -eq 1) { 'The guard gave 1 more reason.' } else { "The guard gave $more more reasons." }
+        $text = (@($words) + @($all | Select-Object -First $kept) + @($tail)) -join ' '
+        if ($text.Length -le $Limit) { return $text }
+    }
+    $words
+}
+
 function Build-SfNextStepResult {
     <#
         Builds the step table's answer: the step, its reason, its ordered
@@ -280,9 +307,15 @@ function Get-SfNextStep {
                          edited record, two open pull requests), or a part
                          it was not given (SF-STEP-INPUT-1). The job waits
                          for the owner.
-          mergeCall      allowed (this coordinator makes the merge call),
-                         not-allowed (another part makes it: the owner or the
-                         Azure Functions app), or not-known
+          mergeCall      who makes the merge call, from the settings file
+                         (Get-SfCoordinatorMergeCall; SF-COORDINATOR-GUARD-1):
+                         owner-command (the owner, with the merge command:
+                         the reason names it), not-allowed (the Azure
+                         Functions app), refused (the settings name the
+                         coordinator, which does not make the call: the job
+                         waits for the owner), allowed (the part that runs
+                         this step makes the call: the coordinator never
+                         gives it), or not-known
           paused         the pause on the control issue by the owner-only
                          rule (Get-SfControlLabelState): $true, $false, or
                          $null when not known. A step that would start a
@@ -292,7 +325,10 @@ function Get-SfNextStep {
                          the owner after 3 runs in a row (SF-READ-WAIT-1).
         One key may be added: stopReason, a plain sentence from the
         coordinator when it stopped the run (a failed step, the step limit).
-        The answer is then wait-for-owner with that reason.
+        The answer is then wait-for-owner with that reason. Another key may
+        be added: repository (<owner>/<name>), for the merge command that
+        the reason names with mergeCall owner-command; without it, that
+        answer is Not known.
         Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
         Actions (in the order the coordinator does them) and Status (the
         job-status document, or $null when it may not be written).
@@ -649,10 +685,10 @@ function Get-SfNextStep {
             if ($null -ne $guard -and -not (Test-SfGuardDecisionShape -Decision $guard)) {
                 return (& $notKnown 'Not known: the guard decision does not match the guard-decision schema.')
             }
-            $guardText = if ($null -ne $guard) { (@($guard['reasons'] | ForEach-Object { [string]$_['text'] }) -join ' ') } else { '' }
+            $refusedWords = if ($null -ne $guard) { Get-SfGuardRefusalWords -Texts @($guard['reasons'] | ForEach-Object { [string]$_['text'] }) } else { '' }
             if ($null -ne $guard -and $null -eq $guard['headCommit']) {
                 # The guard could not read the commit: asking again would loop.
-                return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ("The guard refused the merge. $guardText").Trim())
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $refusedWords)
             }
             if ($null -eq $guard -or $guard['headCommit'] -cne $branchHead) {
                 return (Build-SfNextStepResult -Context $ctx -Step 'ask-guard' -Reason 'CI result passed on the head commit. The coordinator asks the guard.' `
@@ -662,7 +698,7 @@ function Get-SfNextStep {
                 # A check the guard could not read is unknown (hard rule 13):
                 # the job waits for the owner. A plain refusal only waits.
                 $refuseStep = if (@($guard['reasons'] | Where-Object { $_['outcome'] -ceq 'notKnown' }).Count) { 'wait-for-owner' } else { 'wait' }
-                return (Build-SfNextStepResult -Context $ctx -Step $refuseStep -Reason ("The guard refused the merge. $guardText").Trim())
+                return (Build-SfNextStepResult -Context $ctx -Step $refuseStep -Reason $refusedWords)
             }
             if ($guard['decision'] -cne 'allow') { return (& $notKnown 'Not known: the guard decision is not allow or refuse.') }
 
@@ -674,9 +710,35 @@ function Get-SfNextStep {
             # guard runs again on the head at that moment and the merge call
             # carries that commit. A push in between changes the head, and CI
             # starts again on it.
-            if ($Job['mergeCall'] -cnotin 'allowed', 'not-allowed') { return (& $notKnown 'Not known: the settings do not say who makes the merge call.') }
+            if ($Job['mergeCall'] -cnotin 'allowed', 'not-allowed', 'owner-command', 'refused') { return (& $notKnown 'Not known: the settings do not say who makes the merge call.') }
             if ($Job['mergeCall'] -ceq 'not-allowed') {
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason "The guard allowed the merge at commit $short. The job waits for the merge call.")
+            }
+            if ($Job['mergeCall'] -ceq 'owner-command') {
+                # SF-COORDINATOR-GUARD-1 (design section 5, How the coordinator
+                # asks the guard): the owner makes the merge call with the
+                # merge command. The job waits at CI with NO needs-owner
+                # label: the guard refuses a job with that label, so the
+                # label would make the merge command refuse. The reason names
+                # the commit the guard allowed and the exact command.
+                $repoName = if ($Job.Contains('repository')) { [string]$Job['repository'] } else { '' }
+                $prNumber = $pr['number']
+                if ($repoName -cnotmatch '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$' -or ($prNumber -isnot [int] -and $prNumber -isnot [long]) -or $prNumber -lt 1) {
+                    return (& $notKnown 'Not known: the coordinator could not name the repository and the pull request for the merge command.')
+                }
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait' `
+                        -Reason ("The guard allowed the merge at commit $branchHead. The owner makes the merge call with the merge command. " +
+                            "Run: tools/Merge-SfJob.ps1 -Repository $repoName -Job $($Job['issue']) -PullRequest $prNumber"))
+            }
+            if ($Job['mergeCall'] -ceq 'refused') {
+                # The settings say the coordinator makes the merge call. It
+                # does not: a cloud scheduled task's safety check refused the
+                # call, and the coordinator's trusted identity is shared with
+                # other cloud scheduled tasks until SF-COORDINATOR-SOURCE-1 and
+                # SF-VERDICT-SOURCE-1 close (design section 5).
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' `
+                        -Reason ("The guard allowed the merge at commit $short. The settings file says that the coordinator makes the merge call. " +
+                            'The coordinator does not make the merge call. Set mergeCall in the settings file to owner-command.'))
             }
             return (Build-SfNextStepResult -Context $ctx -Step 'merge' -State 'merged' -Reason $mergedReason `
                     -Actions @([ordered]@{ do = 'merge'; commit = $branchHead }, $toMerged) `

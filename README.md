@@ -108,7 +108,7 @@ Every coordinator runs the same module, so each team has these limits today:
 - If the pull request of the branch is merged or closed, the coordinator opens no new one. The job waits for the owner.
 - That a cloud scheduled task can open a pull request is not measured (SF-PR-OPEN-ROUTINE-1).
 - The GitHub Actions coordinator workflow has read access to pull requests only. So GitHub can refuse its pull request, and the job then waits for the owner (not measured; SF-ACTIONS-HOST-PR-1).
-- The coordinator gives the guard no merge proof yet (SF-COORDINATOR-GUARD-1). So the coordinator merges nothing. The owner merges with the merge command.
+- At CI, the coordinator builds the merge proof and asks the guard (SF-COORDINATOR-GUARD-1). The coordinator merges nothing. If the guard allows the merge, the status comment names the merge command and the commit. The owner runs the merge command.
 
 ### Claude only
 

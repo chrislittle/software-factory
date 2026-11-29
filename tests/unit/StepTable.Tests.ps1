@@ -322,6 +322,68 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
+    # SF-COORDINATOR-GUARD-1 (design section 5, How the coordinator asks the
+    # guard): with mergeCall owner-command or not-decided, the owner makes
+    # the merge call with the merge command. The job waits at CI with no
+    # needs-owner label (the guard refuses a job with that label, so the
+    # merge command would refuse), and the reason names the full commit the
+    # guard allowed and the exact command.
+    It 'the guard allows the head, and the owner makes the merge call: waits at CI with no owner label, and the reason names the command and the commit' {
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'owner-command'; repository = 'contoso/target'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -BeExactly 'wait'
+        $out.NeedsOwner | Should -BeFalse
+        $out.Reason | Should -BeExactly ("The guard allowed the merge at commit $script:C. The owner makes the merge call with the merge command. " +
+            'Run: tools/Merge-SfJob.ps1 -Repository contoso/target -Job 7 -PullRequest 11')
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0 -Because 'a needs-owner label would make the guard of the merge command refuse'
+        $out.Status.state | Should -BeExactly 'ci'
+        $out.Status.needsOwner | Should -BeFalse
+        $out.Status.merge | Should -BeNullOrEmpty
+    }
+
+    It 'the owner makes the merge call, and the command cannot be named (<What>): Not known, no merge call' -ForEach @(
+        @{ What = 'no repository'; Change = @{} }
+        @{ What = 'a repository with a space'; Change = @{ repository = 'contoso/target x' } }
+        @{ What = 'a repository with no owner'; Change = @{ repository = 'target' } }
+        @{ What = 'no pull request number'; Change = @{ repository = 'contoso/target'; prNumber = $null } }
+    ) {
+        $job = New-SfCiJob @{ mergeCall = 'owner-command'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        foreach ($k in $Change.Keys) { if ($k -eq 'prNumber') { $job.pullRequest.number = $Change[$k] } else { $job[$k] = $Change[$k] } }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not name the repository and the pull request for the merge command.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'the guard allows the head, and the settings say the coordinator makes the merge call: it does not, and the job waits for the owner' {
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'refused'; repository = 'contoso/target'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly ('The guard allowed the merge at commit ccccccc. The settings file says that the coordinator makes the merge call. ' +
+            'The coordinator does not make the merge call. Set mergeCall in the settings file to owner-command.')
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
+        $out.Status.state | Should -BeExactly 'ci'
+    }
+
+    It 'a refusal whose reasons are longer than the status comment holds: the whole reasons that fit, then how many more' {
+        $texts = @(1..20 | ForEach-Object { "CI result on main: Not known. Reason number $_ of twenty, with words so that the text is long enough to count." })
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons $texts -Outcome 'notKnown') })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason.Length | Should -BeLessOrEqual 1000
+        $out.Reason | Should -BeLike 'The guard refused the merge. CI result on main: Not known. Reason number 1 of twenty,*'
+        $kept = ([regex]::Matches($out.Reason, 'Reason number [0-9]+ of twenty')).Count
+        $kept | Should -BeGreaterThan 0
+        $out.Reason | Should -BeLike "* The guard gave $(20 - $kept) more reasons."
+        $out.Reason | Should -Not -Match "Reason number $($kept + 1) of"
+        $out.Status | Should -Not -BeNullOrEmpty -Because 'the status comment can be written'
+        (Get-SfDo $out 'write-status').Count | Should -Be 1
+    }
+
+    It 'a refusal whose reasons fit: every reason, with no count' {
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.', 'The factory is paused.')) })
+        $out.Reason | Should -BeExactly 'The guard refused the merge. Main is not green. The factory is paused.'
+    }
+
     It 'the head moved after an allow (a push while the job waits for the merge call): no merge call, CI starts again' {
         $job = New-SfCiJob @{ mergeCall = 'allowed'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
         $job.branch = @{ head = $script:A }
@@ -420,14 +482,28 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
-    It 'a guard reason too long for the status comment: waits for the owner, writes no status, does not merge' {
+    # Rewritten by SF-COORDINATOR-GUARD-1: before it, a reason too long for
+    # the status comment made the job wait for the owner with no status
+    # written. The coordinator now gives the guard a real merge proof, and a
+    # real refusal can have more text than the reason field holds, so the
+    # words keep the whole reasons that fit and count the rest
+    # (Get-SfGuardRefusalWords). The refusal stays a plain refusal.
+    It 'a guard reason too long for the status comment: the whole reasons that fit and a count, the status written, no merge' {
         $long = @(1..80 | ForEach-Object { 'The guard refused this one.' })
         $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons $long) })
-        $out.Step | Should -Be 'wait-for-owner'
-        (Get-SfDo $out 'write-status').Count | Should -Be 0
+        $out.Step | Should -Be 'wait'
+        $out.Reason.Length | Should -BeLessOrEqual 1000
+        $out.Reason | Should -Match ' The guard gave [0-9]+ more reasons\.$'
+        (Get-SfDo $out 'write-status').Count | Should -Be 1
         (Get-SfDo $out 'merge').Count | Should -Be 0
-        Get-SfDoOrder $out | Should -Be 'labels' -Because 'only the needs-owner label is left'
-        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    It 'the refusal words: one reason left out says reason, not reasons, and a reason is never cut' {
+        $words = InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Texts @('aaaa', 'bbbb', ('c' * 40)) -Limit 70 }
+        $words | Should -BeExactly 'The guard refused the merge. aaaa bbbb The guard gave 1 more reason.'
+        InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Texts @('aaaa', 'bbbb', 'cccc') -Limit 43 } | Should -BeExactly 'The guard refused the merge. aaaa bbbb cccc'
+        InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Texts @() } | Should -BeExactly 'The guard refused the merge.'
     }
 }
 

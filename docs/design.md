@@ -392,7 +392,7 @@ apply. Every change of priority shows in Activity with who made it.
 | Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
 | Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
-| CI | `CI result` passed on the head, main merged in | the guard checks, then merge → Merged |
+| CI | `CI result` passed on the head, main merged in | the coordinator builds the merge proof and asks the guard; on its allow, the part that makes the merge call merges → Merged (SF-COORDINATOR-GUARD-1, below) |
 | CI | `CI result` failed | back to the builder with the failing test |
 | CI | no `CI result` on the head, and main is not merged in | the same answer as for a passed `CI result` with main not merged in: Waits for the owner (SF-CONFLICT-NO-CI-1, section 14.3) |
 
@@ -747,11 +747,65 @@ So the coordinator moves a job from Ready to Building, from Building to
 Review when the builder's end record says finished, and from Review to CI
 when the review says SHIP. With no pull request, it opens one (below). If the
 pull request of the branch is merged or closed, a job at Review with a SHIP
-waits for the owner with that state, and stays at Review. Until
-SF-COORDINATOR-GUARD-1, the coordinator gives the guard no merge proof and
-makes no merge call. So a job at CI with a passed `CI result` waits for the
-owner. The merge proof and the app snapshot still read a job with their own
+waits for the owner with that state, and stays at Review. At CI with a
+passed `CI result`, the coordinator asks the guard (below) and makes no merge
+call. The merge proof and the app snapshot still read a job with their own
 reads (SF-JOB-READER-1).
+
+**How the coordinator asks the guard** (SF-COORDINATOR-GUARD-1,
+`Resolve-SfCoordinatorGuardStep`, `Get-SfCoordinatorGuardDecision`). The step
+table asks for the guard at CI when `CI result` passed on the head, main is
+merged in, the review said SHIP on the head, and it has no guard decision for
+the head commit.
+
+- The coordinator builds the merge proof with the merge proof writer
+  (`Get-SfMergeProofJson`: How the coordinator builds the merge proof,
+  above), for the job's pull request and the job ticket. There is no second
+  proof builder. The pull request is the one the job read chose, from
+  `factory/job-<n>`, so the labels and the records in the proof are those of
+  the job ticket that the pull request belongs to.
+- It gives the proof to the guard as JSON (`Test-SfMergeAllowed`), and runs
+  the step table again with the guard's decision. The guard is not changed:
+  each refusal is the guard's own.
+- The decision counts only in the same run. It is not stored: each run asks
+  the guard again, and never reuses an earlier decision.
+- If the guard's head commit is not the head commit of the job read, the head
+  moved while the coordinator built the proof. The old decision is stale. The
+  coordinator writes nothing for the job, and the next run decides again. A
+  push starts CI on the new head, and its `CI result` wakes the next run.
+- The coordinator asks the guard before it claims the lock too. The guard
+  only reads, so the read before the claim can ask it. A job whose status
+  comment already shows the guard's answer gets no lock comment in each
+  hourly run. After a claim, the coordinator asks the guard again on its
+  fresh read.
+- The status comment records the decision as the reason. A refusal is "The
+  guard refused the merge." and the text of each reason of the guard, in its
+  order. A reason that is Not known stays Not known. The reason field holds
+  at most 1000 characters: when the texts do not fit, the status comment
+  keeps the whole reasons that fit, then says how many more the guard gave.
+- A refusal with a Not known check makes the job wait for the owner. A
+  refusal of checks the guard read makes the job wait at CI (The guard's
+  answer, above).
+- On an allow, the job stays at CI, and the coordinator makes no merge call,
+  whatever the settings say:
+  - `mergeCall` `owner-command` or `not-decided`: the job waits at CI with no
+    `factory:needs-owner` label. The guard refuses any job with that label,
+    so the label would make the merge command refuse. The reason names the
+    commit the guard allowed and the exact merge command:
+    `tools/Merge-SfJob.ps1 -Repository <owner>/<name> -Job <n> -PullRequest <p>`.
+    The app's Your actions lists only jobs with `factory:needs-owner`, so it
+    does not show this job yet (SF-READY-TO-MERGE-1).
+  - `mergeCall` `azure-functions`: the job waits at CI for the merge call of
+    the Azure Functions app.
+  - `mergeCall` `coordinator-routine`: the job waits for the owner. The
+    coordinator does not make the merge call: a cloud scheduled task's auto
+    mode safety check refused it (SF-ROUTINE-PROBES-1, probe 3), and the
+    coordinator's trusted identity is shared with other cloud scheduled tasks
+    until SF-COORDINATOR-SOURCE-1 and SF-VERDICT-SOURCE-1 close. The reason
+    tells the owner to set `mergeCall` to `owner-command`.
+- No code path in the coordinator makes a PUT. The merge action of the step
+  table still throws in the coordinator, and only the merge command calls
+  `Invoke-SfGitHubMergeCall`.
 
 **How the coordinator opens the pull request** (SF-COORDINATOR-2,
 `Invoke-SfCoordinatorAction`, `New-SfCoordinatorPullRequest`). The step
@@ -807,9 +861,10 @@ mode safety check refused the call. Changing a Claude safety setting is the
 owner's decision (docs/owner-actions.md). Whoever makes the call, the merge
 path is the same: the guard runs again on the pull request's head at that
 moment, and the merge call carries the commit id the guard allowed, so GitHub
-refuses it if anyone pushed after the check. Until the owner decides, a job
-the guard allows stays at `factory:ci` and its status comment says it waits
-for the merge call. The ways the owner can choose:
+refuses it if anyone pushed after the check. A job the guard allows stays at
+`factory:ci`, and its status comment names the merge command and the commit
+the guard allowed (How the coordinator asks the guard, above). The ways the
+owner can choose:
 
 - allow the one merge call in the coordinator cloud scheduled task's settings, so the
   cloud scheduled task makes it. Measured 2026-11-29: a narrow `permissions.allow` rule in

@@ -31,8 +31,9 @@ writes only GitHub, through `gh api` in the factory's own code.
 
 Why a merge needs the owner first: the routine's auto mode safety check
 refused the merge call (SF-ROUTINE-PROBES-1, probe 3). Who makes the merge
-call is the owner's decision (`docs/owner-actions.md`). Until then, a job the
-guard allows waits at CI.
+call is the owner's decision (`docs/owner-actions.md`). A job the guard
+allows waits at CI, and its status comment names the merge command
+(SF-COORDINATOR-GUARD-1). The coordinator makes no merge call.
 
 Why no push notification: in two runs on 2026-11-29, the coordinator cloud
 scheduled task (formerly a routine) sent a push notification to the owner's

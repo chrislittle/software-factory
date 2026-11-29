@@ -324,6 +324,21 @@ BeforeAll {
 
     function Invoke-SfRun { param([string]$Issue = '7') Invoke-SfCoordinatorRun -Repository $script:repo -Issue $Issue }
 
+    # SF-COORDINATOR-GUARD-1: a merge proof the guard allows, for one head
+    # commit and one pull request. It is the schema's own sample
+    # (schemas/samples/merge-proof.json, an allow for its head) with every use
+    # of the sample's head commit changed to the head given, so the real guard
+    # reads a real document. -Change edits it to make one refusal.
+    $script:sampleProofText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/merge-proof.json'))
+    $script:sampleHead = (ConvertFrom-Json -InputObject $script:sampleProofText -AsHashtable).headCommit
+    function New-SfProofJson {
+        param([string]$Head = ('d' * 40), [long]$Pull = 11, [scriptblock]$Change = $null)
+        $proof = ConvertFrom-Json -InputObject ($script:sampleProofText.Replace($script:sampleHead, $Head)) -AsHashtable
+        $proof.pullRequest = $Pull
+        if ($Change) { & $Change $proof }
+        ConvertTo-Json -InputObject $proof -Depth 30
+    }
+
     function Get-SfLockLines { param($Gh, [long]$Job = 7) @($Gh.issues['1'].comments | ForEach-Object { ([string]$_.body).Split("`n")[0] } | Where-Object { $_ -match " job $Job( |$)" }) }
     function Get-SfStarts { param($Gh, [long]$Issue = 7) @($Gh.issues[[string]$Issue].comments | Where-Object { ([string]$_.body).StartsWith('start worker ') }) }
     function Get-SfStatusBody {
@@ -527,11 +542,19 @@ Describe 'the job parts the coordinator reads (pure)' {
         }
     }
 
-    It 'who makes the merge call: allowed only when the settings name the coordinator routine' -ForEach @(
-        @{ Setting = 'not-decided'; Want = 'not-allowed' }
-        @{ Setting = 'coordinator-routine'; Want = 'allowed' }
+    # SF-COORDINATOR-GUARD-1: the coordinator never makes the merge call, so
+    # no setting maps to allowed. owner-command and not-decided name the merge
+    # command; coordinator-routine is refused (the routine merge call was
+    # refused by Claude's safety check, and the trusted identity is shared
+    # until SF-COORDINATOR-SOURCE-1 and SF-VERDICT-SOURCE-1 close); the Azure
+    # Functions app makes its own merge call; anything else is Not known.
+    It 'who makes the merge call: the setting <Setting> is <Want> for the step table, and never allowed' -ForEach @(
+        @{ Setting = 'not-decided'; Want = 'owner-command' }
+        @{ Setting = 'owner-command'; Want = 'owner-command' }
+        @{ Setting = 'coordinator-routine'; Want = 'refused' }
         @{ Setting = 'azure-functions'; Want = 'not-allowed' }
-        @{ Setting = 'owner-command'; Want = 'not-allowed' }
+        @{ Setting = 'Owner-Command'; Want = 'not-known' }
+        @{ Setting = ''; Want = 'not-known' }
     ) {
         InModuleScope SoftwareFactory -Parameters @{ s = $Setting; w = $Want } {
             param($s, $w)
@@ -1315,20 +1338,221 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
     BeforeAll {
         function New-SfCiJob {
             <# A job at CI with every proof the step table reads, as the reader of SF-STEP-INPUT-1 will give it. #>
-            param([string]$MergeCall = 'not-allowed', $Guard = $null, $Pull = 'open')
+            param([string]$MergeCall = 'not-allowed', $Guard = $null, $Pull = 'open', [AllowNull()][string]$StatusBody = $null, [string]$Repository = 'contoso/target')
             $head = 'd' * 40
             [ordered]@{
-                issue = 7; item = 'SF-DEMO-1'; labels = @('factory:ci', 'round:1', "worker:$script:pcBuilder"); statusComment = $null
+                issue = 7; item = 'SF-DEMO-1'; labels = @('factory:ci', 'round:1', "worker:$script:pcBuilder"); statusComment = $(if ($StatusBody) { $StatusBody } else { $null })
                 branch = @{ head = $head }
                 pullRequest = $(if ($Pull) { @{ number = 11; state = $Pull; head = $head; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' } } else { $null })
                 ciRuns = @(@{ name = 'CI result'; event = 'pull_request'; commit = $head; status = 'completed'; conclusion = 'success'; link = 'https://github.com/contoso/target/actions/runs/1' })
                 verdicts = @(@{ kind = 'reviewer'; verdict = 'ship'; commit = $head; link = 'https://github.com/contoso/target/issues/7#issuecomment-1'; trusted = $true })
                 workers = @(); builderRoom = $true; ciRunners = $null; lock = 'held'; guardDecision = $Guard; readErrors = @(); mergeCall = $MergeCall; paused = $false; failedReads = @()
+                repository = $Repository
+            }
+        }
+        function Get-SfGuardTexts {
+            <# The guard's own reason texts for a proof, in its order: the words the status comment must carry. #>
+            param([string]$ProofJson)
+            $d = InModuleScope SoftwareFactory -Parameters @{ j = $ProofJson } { param($j) Test-SfMergeAllowed -ProofJson $j } | ConvertFrom-Json -AsHashtable
+            , @($d.reasons | ForEach-Object { [string]$_.text })
+        }
+        # A read mock that gives the status comment the model holds, so a
+        # second run reads what the first one wrote.
+        function Use-SfCiJobRead {
+            param([string]$MergeCall = 'owner-command')
+            $script:ciMergeCall = $MergeCall
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob {
+                $s = @($script:gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })
+                $body = if ($s.Count -eq 1) { [string]$s[0].body } else { $null }
+                $id = if ($s.Count -eq 1) { $s[0].id } else { $null }
+                $labels = @($script:gh.issues['7'].labels)
+                $j = New-SfCiJob -MergeCall $script:ciMergeCall -StatusBody $body
+                $j.labels = @(@($j.labels) + @($labels | Where-Object { $_ -ceq 'factory:needs-owner' }))
+                [pscustomobject]@{ Job = $j; Repair = @(); StatusCommentId = $id; CommentsRead = $true; StatusKnown = $true; PostedMissing = $false; Title = 'SF-DEMO-1: a demo item' }
             }
         }
     }
 
-    It 'the coordinator asks the guard; with no merge proof yet the guard refuses as Not known and the job waits for the owner' {
+    It 'the coordinator builds the merge proof for the job''s pull request with the merge proof writer, and the guard reads it' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson }
+        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { $script:guardInput = $ProofJson; '{"schemaVersion":1,"decision":"refuse","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[{"check":"mainGreen","outcome":"refused","text":"CI result on main: failed."}]}' }
+        $null = Invoke-SfRun
+        # Two questions: one before the claim, one on the fresh read after it
+        # (the refusal is new, so the run claims to write the status).
+        Should -Invoke -ModuleName SoftwareFactory Get-SfMergeProofJson -ParameterFilter { $Repository -ceq 'contoso/target' -and $PullRequest -eq 11 -and $JobIssue -eq 7 } -Times 2 -Exactly -Scope It
+        Should -Invoke -ModuleName SoftwareFactory Get-SfMergeProofJson -Times 2 -Exactly -Scope It
+        $script:guardInput | Should -BeExactly (New-SfProofJson) -Because 'the guard reads the writer''s document as it is'
+    }
+
+    It 'a job the guard allows, with mergeCall owner-command: waits at CI with no owner label; the status names the merge command and the commit; no merge call' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead -MergeCall 'owner-command'
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson }
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall { throw 'the coordinator made the merge call' }
+        $line = Invoke-SfRun
+        $doc = Get-SfStatusDoc $gh
+        $doc.state | Should -BeExactly 'ci'
+        $doc.reason | Should -BeExactly ("The guard allowed the merge at commit $('d' * 40). The owner makes the merge call with the merge command. " +
+            'Run: tools/Merge-SfJob.ps1 -Repository contoso/target -Job 7 -PullRequest 11')
+        $doc.needsOwner | Should -BeFalse
+        $doc.merge | Should -BeNullOrEmpty
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:merged'
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall -Times 0 -Exactly -Scope It
+        @($gh.calls | Where-Object { $_ -like 'PUT *' -or $_ -like '*/merge*' }).Count | Should -Be 0
+        $line | Should -BeLike '*The job waits: The guard allowed the merge at commit*'
+    }
+
+    It 'the guard''s refusal reaches the status comment in the guard''s own words (<What>), and the job <Wait>' -ForEach @(
+        @{ What = 'CI result failed on main'; Owner = $false; Wait = 'waits at CI'; Has = 'CI result on main*'; Change = { param($p) foreach ($r in $p.mainCiResult.runs) { $r.conclusion = 'failure' }; foreach ($r in $p.mainCiResult.workflowRuns) { $r.conclusion = 'failure' } } }
+        @{ What = 'main not merged in'; Owner = $false; Wait = 'waits at CI'; Has = 'Main merged in: the branch does not contain*'; Change = { param($p) $p.mergeBaseCommit = ('9' * 40) } }
+        @{ What = 'the factory paused'; Owner = $false; Wait = 'waits at CI'; Has = 'The factory is paused.'; Change = { param($p) $p.factoryPaused = $true } }
+        @{ What = 'merging stopped for a release'; Owner = $false; Wait = 'waits at CI'; Has = 'Merging stopped for a release*'; Change = { param($p) $p.mergingStoppedForRelease = $true } }
+        @{ What = 'the review not SHIP'; Owner = $false; Wait = 'waits at CI'; Has = 'Review: the verdict is not SHIP.'; Change = { param($p) $p.review.verdict = 'FIX FIRST' } }
+        @{ What = 'the review Not known'; Owner = $true; Wait = 'waits for the owner'; Has = 'Review: Not known.*'; Change = { param($p) $p.review = $null } }
+        @{ What = 'the settings Not known'; Owner = $true; Wait = 'waits for the owner'; Has = 'Settings: Not known.*'; Change = { param($p) $p.settings = $null } }
+        @{ What = 'the pause Not known'; Owner = $true; Wait = 'waits for the owner'; Has = 'Factory pause: Not known.*'; Change = { param($p) $p.factoryPaused = $null } }
+    ) {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead
+        $script:proofChange = $Change
+        $proofJson = New-SfProofJson -Change $Change
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Change $script:proofChange }
+        $texts = Get-SfGuardTexts $proofJson
+        @($texts | Where-Object { $_ -like $Has }).Count | Should -Be 1 -Because 'the proof change makes this refusal'
+        $null = Invoke-SfRun
+        $doc = Get-SfStatusDoc $gh
+        $doc.state | Should -BeExactly 'ci'
+        $doc.reason | Should -BeExactly ('The guard refused the merge. ' + ($texts -join ' '))
+        $doc.needsOwner | Should -Be $Owner
+        if ($Owner) { $gh.issues['7'].labels | Should -Contain 'factory:needs-owner' } else { $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner' }
+        @($gh.calls | Where-Object { $_ -like 'PUT *' }).Count | Should -Be 0
+    }
+
+    It 'no merge proof at all (the writer gives no document): the guard refuses as Not known, and the job waits for the owner' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { '' }
+        $null = Invoke-SfRun
+        $doc = Get-SfStatusDoc $gh
+        $doc.reason | Should -BeExactly 'The guard refused the merge. Merge proof: Not known. The guard could not read the merge proof.'
+        $doc.needsOwner | Should -BeTrue
+    }
+
+    It 'a head that moved after the decision makes it stale: nothing is written, no claim, and the next run decides again' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead
+        # The writer read the pull request after a push: its head is e, the
+        # job read's head is d. The guard allows e.
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Head ('e' * 40) }
+        $line = Invoke-SfRun
+        Get-SfStatusBody $gh | Should -BeNullOrEmpty -Because 'an allow for another commit is never recorded'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        @(Get-SfLockLines $gh).Count | Should -Be 0 -Because 'a stale decision writes nothing, so the run posts no claim'
+        $line | Should -BeLike '*The head commit moved while the coordinator asked the guard. The next run asks the guard again.*'
+        # The next run: the writer now reads d again, and the guard decides on it.
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson }
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $gh).reason | Should -BeLike "The guard allowed the merge at commit $('d' * 40).*"
+    }
+
+    It 'a head that moves between the claim and the guard after the claim: nothing is written, and the claim is released' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead
+        $script:proofCalls = 0
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson {
+            $script:proofCalls++
+            if ($script:proofCalls -gt 3) { throw 'the merge proof writer was called more than 3 times' }
+            if ($script:proofCalls -eq 1) { New-SfProofJson } else { New-SfProofJson -Head ('e' * 40) }
+        }
+        $line = Invoke-SfRun
+        Get-SfStatusBody $gh | Should -BeNullOrEmpty
+        $script:proofCalls | Should -Be 2 -Because 'one question before the claim, one after'
+        @(Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+        $line | Should -BeLike '*The head commit moved while the coordinator asked the guard. The next run asks the guard again.*'
+    }
+
+    It 'a job whose status comment already shows the guard''s allow gets no claim in the next run (the guard is asked before the claim)' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson }
+        $null = Invoke-SfRun
+        $locks = @(Get-SfLockLines $gh).Count
+        $locks | Should -Be 2 -Because 'the first run claimed and released to write the status'
+        $writes = $gh.writes
+        $line = Invoke-SfRun
+        @(Get-SfLockLines $gh).Count | Should -Be $locks -Because 'the second run had nothing to write'
+        $gh.writes | Should -Be $writes
+        $line | Should -BeLike '*It posted no claim.*'
+        Should -Invoke -ModuleName SoftwareFactory Get-SfMergeProofJson -Times 3 -Exactly -Scope It -Because 'each run asks the guard again: run 1 before and after its claim, run 2 before'
+    }
+
+    It 'a merge proof writer that throws stops the step: the job waits for the owner, and nothing merges' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { throw 'no answer' }
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not ask the guard. The step stopped.'
+        @($gh.calls | Where-Object { $_ -like 'PUT *' }).Count | Should -Be 0
+    }
+
+    It 'the settings say the coordinator makes the merge call: the coordinator refuses it, says so, and makes no merge call' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead -MergeCall 'refused'
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson }
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall { throw 'the coordinator made the merge call' }
+        $null = Invoke-SfRun
+        $doc = Get-SfStatusDoc $gh
+        $doc.reason | Should -BeLike 'The guard allowed the merge at commit ddddddd. The settings file says that the coordinator makes the merge call. The coordinator does not make the merge call.*'
+        $doc.needsOwner | Should -BeTrue
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall -Times 0 -Exactly -Scope It
+    }
+
+    It 'the job read names the repository, for the merge command the status comment names' {
+        $gh = New-SfFakeGitHub
+        $gh.issues['7'].labels.Clear()
+        foreach ($l in 'factory:ci', 'round:1', "worker:$script:pcBuilder") { $gh.issues['7'].labels.Add($l) }
+        Use-SfFakeGitHub $gh
+        $built = InModuleScope SoftwareFactory {
+            $ctx = @{ Repository = 'contoso/target'; Sources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }); Registry = $null; MergeCall = 'owner-command'
+                TrustedSources = @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }); Owners = @('contoso-owner') }
+            Read-SfCoordinatorJob -Context $ctx -Job 7
+        }
+        $built.Job.repository | Should -BeExactly 'contoso/target'
+        $built.Job.mergeCall | Should -BeExactly 'owner-command'
+    }
+
+    It 'no code in the coordinator calls the merge call or sends a PUT: only the merge command does' {
+        . (Join-Path $script:repoRoot 'tests/unit/_CodeOnly.ps1')
+        $files = @('src/SoftwareFactory/Private/coordinator/CoordinatorRun.ps1', 'src/SoftwareFactory/Private/coordinator/CoordinatorJob.ps1',
+            'src/SoftwareFactory/Private/coordinator/CoordinatorLock.ps1', 'src/SoftwareFactory/Private/coordinator/CoordinatorHost.ps1',
+            'src/SoftwareFactory/Private/external/CoordinatorGitHub.ps1', 'src/SoftwareFactory/Public/Invoke-SfCoordinatorRun.ps1',
+            'src/SoftwareFactory/Private/steps/Get-SfNextStep.ps1')
+        foreach ($f in $files) {
+            $code = Get-SfCodeOnly -Path (Join-Path $script:repoRoot $f)
+            $code.Length | Should -BeGreaterThan 100 -Because "$f must be read"
+            $code | Should -Not -Match 'Invoke-SfGitHubMergeCall' -Because "$f must not make the merge call"
+            $code | Should -Not -Match '(?i)\bPUT\b' -Because "$f must not send a PUT"
+        }
+        # The matcher finds a planted call.
+        'Invoke-SfGitHubMergeCall -Repository x' | Should -Match 'Invoke-SfGitHubMergeCall'
+        "Invoke-SfGitHubRest -Method 'PUT'" | Should -Match '(?i)\bPUT\b'
+        # The merge command is the one caller.
+        Get-SfCodeOnly -Path (Join-Path $script:repoRoot 'src/SoftwareFactory/Public/Invoke-SfJobMerge.ps1') | Should -Match 'Invoke-SfGitHubMergeCall'
+    }
+
+    It 'the coordinator asks the guard; GitHub gives no merge proof (the writer''s reads fail), so the guard refuses as Not known and the job waits for the owner' {
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob { @{ Job = (New-SfCiJob); Repair = @(); StatusCommentId = $null; CommentsRead = $true; StatusKnown = $true } }
@@ -3054,7 +3278,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:needs-owner,factory:review,round:1,worker:$script:pcBuilder"
     }
 
-    It 'CI: a passed CI result with main merged in sends the coordinator to the guard (with no merge proof yet, the guard refuses as Not known)' {
+    It 'CI: a passed CI result with main merged in sends the coordinator to the guard (the model holds no merge proof, so the guard refuses as Not known)' {
         $gh = New-SfFakeGitHub
         Set-SfJobState $gh 'ci'
         $gh.refs['refs/heads/factory/job-7'] = $script:head1
@@ -3233,7 +3457,12 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                     run goes on. Ends when a run and the workers change
                     nothing; at most 12 runs, then it throws.
                 #>
-                param([int]$KillAt = 0, [int]$LoseAt = 0, [switch]$NoLock)
+                param([int]$KillAt = 0, [int]$LoseAt = 0, [switch]$NoLock, [switch]$ProofAllows)
+                # -ProofAllows (SF-COORDINATOR-GUARD-1): the merge proof writer
+                # gives a proof the guard allows for the head commit and the
+                # pull request asked; without it the real writer reads the
+                # model, which holds no proof, and the guard says Not known.
+                $script:proofAllows = [bool]$ProofAllows
                 $g = New-SfFakeGitHub
                 if ($NoLock) { Set-SfFakeActionsHostFlow $g }
                 Use-SfFakeGitHub $g
@@ -3295,10 +3524,62 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                     Lock   = @(Get-SfLockLines $Gh)[-1]
                 }
             }
+            Mock -ModuleName SoftwareFactory Get-SfMergeProofJson -ParameterFilter { $script:proofAllows } { New-SfProofJson -Head $script:head1 -Pull $PullRequest }
             $script:flowClean = Invoke-SfFlowLife
             $script:flowCleanWrites = $script:flowClean.writes
             $script:flowCleanNoLock = Invoke-SfFlowLife -NoLock
             $script:flowCleanNoLockWrites = $script:flowCleanNoLock.writes
+            $script:flowAllow = Invoke-SfFlowLife -ProofAllows
+            $script:flowAllowNoLock = Invoke-SfFlowLife -ProofAllows -NoLock
+        }
+
+        # SF-COORDINATOR-GUARD-1: a life whose guard allows the head. The job
+        # ends at CI with no owner label, and the status names the merge
+        # command; nothing merges.
+        It 'the clean life with a proof the guard allows ends at CI, waits for the merge command with no owner label, and makes no merge call' {
+            $end = Get-SfFlowEnd $script:flowAllow
+            $end.Labels | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+            $end.Pulls | Should -Be 1
+            $doc = Get-SfStatusDoc $script:flowAllow
+            $doc.state | Should -BeExactly 'ci'
+            $doc.needsOwner | Should -BeFalse
+            $pull = [long]$script:flowAllow.pulls[0].number
+            $doc.reason | Should -BeExactly ("The guard allowed the merge at commit $script:head1. The owner makes the merge call with the merge command. " +
+                "Run: tools/Merge-SfJob.ps1 -Repository contoso/target -Job 7 -PullRequest $pull")
+            @($script:flowAllow.calls | Where-Object { $_ -like 'PUT *' -or $_ -like '*/merge*' }).Count | Should -Be 0
+            $end.Lock | Should -BeExactly 'release job 7'
+            # The last write of the life is the release; the one before it is
+            # the status write with the guard's allow.
+            $writes = @($script:flowAllow.calls | Where-Object { $_ -notlike 'GET *' })
+            $writes[-2] | Should -BeLike 'PATCH repos/contoso/target/issues/comments/*'
+            $writes[-1] | Should -BeExactly 'POST repos/contoso/target/issues/1/comments'
+        }
+
+        It 'a life with a proof the guard allows, stopped before write <K>, ends in the same state: no owner label, the same status, no merge call' -ForEach @(1..19 | ForEach-Object { @{ K = $_ } }) {
+            $script:flowAllow.writes | Should -Be 19 -Because 'the life with an allow has 19 writes: the guard step writes the status only'
+            $w = Invoke-SfFlowLife -KillAt $K -ProofAllows
+            $want = Get-SfFlowEnd $script:flowAllow
+            $got = Get-SfFlowEnd $w
+            $got.Pulls | Should -Be 1
+            $got.Labels | Should -BeExactly $want.Labels
+            $got.Starts | Should -BeExactly $want.Starts
+            # The pull request number comes from the model's id counter, which
+            # a stopped run moves; each life names its own pull request.
+            ($got.Status -replace '-PullRequest [0-9]+', '-PullRequest N') | Should -BeExactly ($want.Status -replace '-PullRequest [0-9]+', '-PullRequest N')
+            $got.Status | Should -BeLike "*-PullRequest $([long]$w.pulls[0].number)*"
+            @($w.calls | Where-Object { $_ -like 'PUT *' -or $_ -like '*/merge*' }).Count | Should -Be 0
+            if ($K -eq 19) { $got.Lock | Should -BeLike 'claim job 7 token *' } else { $got.Lock | Should -BeExactly 'release job 7' }
+        }
+
+        It 'with no lock, a life with a proof the guard allows, stopped before write <K>, ends in the same state' -ForEach @(1..13 | ForEach-Object { @{ K = $_ } }) {
+            $script:flowAllowNoLock.writes | Should -Be 13
+            $w = Invoke-SfFlowLife -KillAt $K -ProofAllows -NoLock
+            $want = Get-SfFlowEnd $script:flowAllowNoLock
+            $got = Get-SfFlowEnd $w
+            $got.Labels | Should -BeExactly $want.Labels
+            ($got.Status -replace '-PullRequest [0-9]+', '-PullRequest N') | Should -BeExactly ($want.Status -replace '-PullRequest [0-9]+', '-PullRequest N')
+            $got.Status | Should -BeLike "*-PullRequest $([long]$w.pulls[0].number)*"
+            @($w.calls | Where-Object { $_ -like 'PUT *' -or $_ -like '*/merge*' }).Count | Should -Be 0
         }
 
         It 'the clean life goes Ready -> Building -> Review -> CI and ends at the guard, with one start of each worker' {
@@ -3312,7 +3593,11 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $doc.state | Should -BeExactly 'ci'
             $doc.review.verdict | Should -BeExactly 'ship'
             $doc.ciResult.result | Should -BeExactly 'passed'
-            $doc.reason | Should -BeLike 'The guard refused the merge.*' -Because 'the guard has no merge proof until SF-COORDINATOR-GUARD-1'
+            # SF-COORDINATOR-GUARD-1: the real merge proof writer reads the
+            # model, which holds no proof (no settings at main's head commit
+            # through the writer's reads, no workflow files), so the guard
+            # refuses with Not known checks.
+            $doc.reason | Should -BeLike 'The guard refused the merge.*Not known*'
             $end.Lock | Should -BeExactly 'release job 7'
         }
 
