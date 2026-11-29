@@ -1,8 +1,8 @@
 # SF-MERGE-COMMAND-1: the owner can merge a job from a PC, and the command runs the guard and merges at the commit it allowed
 
-**OPEN.** Filed 2026-11-29 by SF-ROUTINE-PROBES-1. Kind: code.
+**DONE 2026-11-29.** PR: fix/sf-merge-command-1-sandbox-proof.
 
-> **Open board** | Stage 1: pieces | 27 | **SF-MERGE-COMMAND-1** | **The merge command is built; it has not yet merged a job in the sandbox, or met a push after the check there** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-MERGE-COMMAND-1** | 2026-11-29. **The owner's merge command merged a sandbox job at the commit the guard allowed, and refused a job after a later push** |
 
 ## What it is
 
@@ -109,7 +109,7 @@ verdict is on record." and "Version: Not known. The guard could not read the
 item version or the version in work." It printed both, merged nothing, and
 exited 1. The pull request is still open.
 
-**What is left: the sandbox merge.** An allow in the sandbox needs a review
+**What was left after the first round: the sandbox merge** (done below). An allow in the sandbox needs a review
 record on the head commit from a trusted reviewer source: in
 `factory-sandbox` that is a routine (the owner's login with GitHub App
 `claude`). A comment from a PC has no GitHub App, so it does not count, on
@@ -149,3 +149,79 @@ Found on the way, each filed: SF-MERGE-COMMAND-LOCK-1 (the coordinator's
 lock), SF-MERGE-COMMAND-WRITERS-1 (one label and status writer),
 SF-MERGE-COMMAND-EDIT-PROBE-1 (an edit from a PC keeps the routine as the
 comment's GitHub App: not measured).
+
+## Done (2026-11-29)
+
+The sandbox proof ran in `factory-sandbox` on 2026-11-29, with branch
+`fix/sf-merge-command-1-sandbox-proof` (main after pull request 25, plus the
+fix below). The trusted review records came from a review probe routine,
+made and run by the coordinating session; it posts as the owner's login with
+GitHub App `claude`, the reviewer source the sandbox's settings trust. The
+routine stays disabled. No sandbox setting and no safety setting changed.
+
+**A defect found by the sandbox, fixed with a test.** The first run on job a
+gave "Version: Not known". The cause: when a pull request changes exactly one
+file, `New-SfMergeProof` passed that one file to the version reader through a
+`$( )` subexpression, which unrolled the list of one to the file itself. The
+reader then read "the pull request does not change the item file". Every
+pull request that changes one file got a Not known version, and the guard
+refused it. The fix keeps the list as a list
+(`src/SoftwareFactory/Private/mergeproof/New-SfMergeProof.ps1`). A new test
+in `tests/unit/MergeProof.Tests.ps1` (a pull request that changes only the
+item file gives the version, and the guard allows) failed before the fix and
+passes after. Mutation P1, the old subexpression put back: caught (1 failed).
+No other place in `src/` passes a list through `$( )`. Two places pass one
+string that way (BootstrapPlan.ps1 and Invoke-SfJobMerge.ps1); a string
+cannot be unrolled, so neither is a defect.
+
+**Job a: merged at the guard's commit.** Job ticket 35 (SB-LOCALE-1, at CI,
+round 1), pull request 34 (one added note line in the item file the job
+ticket names), `CI result` passed, the routine's SHIP record on d8a3582 and
+the routine's status comment (State: CI).
+
+- The tool printed: "The guard allowed the merge at commit d8a3582.",
+  "GitHub merged pull request #34 at commit d8a3582.", "The job ticket is at
+  Merged.", "The status comment says Merged." It exited 0.
+- GitHub: pull request 34 merged, head d8a35824. Merge commit ae825699, with
+  parents f3e245b (main before) and d8a3582 (the allowed head). Main is
+  ae825699.
+- Labels after: `factory:merged`, `round:1`, `probe:review-me`;
+  `factory:ci` is gone.
+- The status comment now reads "State: Merged. Round 1 of 3.", with the merge
+  record: commit d8a3582, the link to the SHIP record, the link to the CI run.
+- A second run printed "Pull request #34 is merged at commit d8a3582. The
+  merge command makes no merge call." and "The job is at Merged. Nothing
+  changed." It exited 0.
+- The edit from the PC kept the comment's author: `user.login` the owner,
+  `performed_via_github_app` `claude` (created 13:25:48Z, edited 13:26:56Z).
+  That closes SF-MERGE-COMMAND-EDIT-PROBE-1.
+
+**Job b: a push after the check, refused, nothing merged.** Job ticket 37
+(SB-PS72-FLOOR-1), pull request 36, main merged into its branch, two added
+lines in its item file, `CI result` passed, the routine's SHIP record on
+e0734c6.
+
+- Read only, before the push: the merge proof and `Test-SfMergeAllowed` gave
+  `allow` for head e0734c6, pull request 36, with no reason.
+- Then one more commit was pushed (head 26c76ab), and the tool ran. It
+  printed "The guard refused the merge.", "CI result: no run of the CI
+  workflow by GitHub Actions is on commit 26c76ab.", "Review: the SHIP verdict
+  is for commit e0734c6, not for the head commit 26c76ab.", "Nothing
+  changed." It exited 1.
+- GitHub: pull request 36 open, not merged; labels unchanged (`factory:ci`,
+  `round:1`, `probe:review-me`); main still ae825699.
+- So the refusal came from the guard, which runs again at the moment of the
+  merge call. GitHub's HTTP 409 for a push between the guard's check and the
+  merge call was not reached: the tool checks and merges in one run, a few
+  seconds apart. It is measured for a bare merge call (SF-ROUTINE-PROBES-1)
+  and tested with the boundary mocked; SF-MERGE-COMMAND-409-1 measures it
+  through the tool.
+
+**Probe objects left in `factory-sandbox`:** job tickets 32, 35 and 37, pull
+requests 33 and 36 (open, not to merge), the label `probe:review-me`, and
+the disabled review probe routine.
+
+**Mutation checks, all rounds: 42 applied, 42 caught** (36 in the build, 5
+in the review round, P1 here).
+
+New item filed: SF-MERGE-COMMAND-409-1.

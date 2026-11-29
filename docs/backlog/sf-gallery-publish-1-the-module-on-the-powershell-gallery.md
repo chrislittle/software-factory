@@ -1,0 +1,45 @@
+# SF-GALLERY-PUBLISH-1: the owner publishes the module to the PowerShell Gallery from his own PC
+
+**OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: tools. Waits for the owner's PowerShell Gallery account.
+
+> **Open board** | Waiting on the owner | 12 | **SF-GALLERY-PUBLISH-1** | **The module is not on the PowerShell Gallery, so the one install method does not work yet** |
+
+## What it is
+
+Design section 14.6. The one install method is
+`Install-PSResource SoftwareFactory`. The module is published at each
+release tag (SF-FACTORY-RELEASES-1).
+
+**The threat.** A person or a workflow that gets the API key can publish a
+bad module, and every owner who installs or updates the factory then runs
+it. Any user with write access to a repository can read every repository
+secret (https://docs.github.com/en/actions/reference/security/secure-use,
+read 2026-11-29).
+
+**The rule** (design section 14.6):
+
+- The key is never a repository secret.
+- The owner publishes from his own PC, with the key in his own keeping
+  (docs/owner-actions.md, action 8). This item builds a tool,
+  `tools/Publish-SfModule.ps1`, that checks the tag, the manifest version
+  and a passed `CI result` on the tag's commit, then publishes. The key
+  comes from an environment variable that the owner sets in his own
+  session, never from a file. The publish call lives in the boundary folder
+  (CLAUDE.md hard rule 2). The tool never prints, stores or logs the key.
+- A release workflow with the key in an environment secret is a later
+  change, and the owner's decision. It needs required reviewers (only in a
+  public repository) and a tag rule (a public repository, or GitHub Pro or
+  Team).
+- The build session never holds the key.
+- Whether the name `SoftwareFactory` is free on the PowerShell Gallery is
+  not verified; this item reads it first.
+
+## What it must prove
+
+- `Install-PSResource SoftwareFactory` on a PC installs the version of the
+  newest tag.
+- Pester tests of the tool with the publish call mocked: a version that is
+  not the tag's is refused; a tag whose `CI result` did not pass is refused;
+  the key is never in the tool's output.
+- No file in the repository names a PowerShell Gallery key or a repository
+  secret for it: a search of `.github/` finds none.
