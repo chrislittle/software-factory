@@ -13,6 +13,7 @@
 # The bootstrap never pushes to the default branch: it makes ONE new branch,
 # factory/bootstrap, with ONE commit, and opens ONE pull request. It never
 # changes or deletes a reference (Invoke-SfGitHubRest refuses PATCH and DELETE on a reference).
+# It makes at most one issue: the control issue (SF-INSTALL-NOVICE-1).
 
 function ConvertTo-SfRestPath {
     <# A repository path with each folder name escaped for a URL. #>
@@ -95,7 +96,12 @@ function Read-SfBootstrapTarget {
     $labels = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/labels" -Paginate | ForEach-Object { [string]$_['name'] })
     $issues = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/issues" -Query @{ state = 'open' } -Paginate |
             Where-Object { -not $_.ContainsKey('pull_request') } |
-            ForEach-Object { @{ number = $_['number']; title = [string]$_['title']; url = [string]$_['html_url']; labels = @($_['labels'] | ForEach-Object { [string]$_['name'] }) } })
+            ForEach-Object {
+                # The author lets the plan take a control issue only from an
+                # owner (SF-INSTALL-NOVICE-1).
+                $author = if ($_['user'] -is [System.Collections.IDictionary]) { [string]$_['user']['login'] } else { '' }
+                @{ number = $_['number']; title = [string]$_['title']; url = [string]$_['html_url']; author = $author; labels = @($_['labels'] | ForEach-Object { [string]$_['name'] }) }
+            })
     $pulls = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:factory/bootstrap" } -Paginate)
     # The account gh runs as, and, for an open bootstrap pull request, what
     # the plan needs to say whether the bootstrap made it unchanged: its
@@ -185,14 +191,36 @@ function New-SfBootstrapPullRequest {
         [Parameter(Mandatory)][string]$Title,
         [Parameter(Mandatory)][string]$Body,
         # Filled as the calls go: Step (the call in progress, in plain words),
-        # Kind (read or write), BranchMade, PullRequestMade. After a throw
-        # the caller reads how far it got (SF-BOOTSTRAP-1 review).
-        [System.Collections.IDictionary]$Progress = @{}
+        # Kind (read or write), BranchMade, PullRequestMade and
+        # ControlIssueNumber. After a throw the caller reads how far it got
+        # (SF-BOOTSTRAP-1 review).
+        [System.Collections.IDictionary]$Progress = @{},
+        # SF-INSTALL-NOVICE-1: the control issue to make first (title, body),
+        # and the settings file whose controlIssue gets its number. A second
+        # run finds the issue by its title and author, so a timed-out issue
+        # write is never made twice by that run.
+        [System.Collections.IDictionary]$ControlIssue = $null,
+        [string]$SettingsPath = '.factory/settings.json'
     )
     $bare = $Branch -replace '^refs/heads/', ''
     if (-not $bare -or $bare -ceq $Base) { throw "The bootstrap never writes to the default branch. It refused the branch '$Branch'." }
     $Progress['BranchMade'] = $false
     $Progress['PullRequestMade'] = $false
+    $Progress['ControlIssueNumber'] = $null
+
+    if ($ControlIssue) {
+        $settingsFile = @($Files | Where-Object { $_.path -ceq $SettingsPath })
+        if ($settingsFile.Count -ne 1) { throw "The bootstrap makes a control issue only with the settings file $SettingsPath in the pull request." }
+        $Progress['Step'] = 'make the control issue'; $Progress['Kind'] = 'write'
+        $issue = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/issues" -Body @{ title = [string]$ControlIssue['title']; body = [string]$ControlIssue['body'] }
+        $number = [long]$issue['number']
+        if ($number -lt 1) { throw 'GitHub gave no number for the control issue.' }
+        $Progress['ControlIssueNumber'] = $number
+        $Files = @(foreach ($f in $Files) {
+                if ($f.path -ceq $SettingsPath) { [pscustomobject]@{ path = $f.path; text = (Set-SfSettingsControlIssue -Text $f.text -Number $number); change = $f.change } }
+                else { $f }
+            })
+    }
 
     $Progress['Step'] = "read the head of $Base"; $Progress['Kind'] = 'read'
     $baseRef = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/$(ConvertTo-SfRestPath $Base)"
@@ -210,5 +238,5 @@ function New-SfBootstrapPullRequest {
     $Progress['Step'] = 'open the pull request'; $Progress['Kind'] = 'write'
     $pr = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/pulls" -Body @{ title = $Title; head = $bare; base = $Base; body = $Body }
     $Progress['PullRequestMade'] = $true
-    [pscustomobject]@{ number = $pr['number']; url = [string]$pr['html_url'] }
+    [pscustomobject]@{ number = $pr['number']; url = [string]$pr['html_url']; controlIssue = $Progress['ControlIssueNumber'] }
 }

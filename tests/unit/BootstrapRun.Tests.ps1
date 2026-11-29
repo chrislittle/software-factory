@@ -569,6 +569,6 @@ Describe 'tools/Install-SfFactory.ps1' {
 
     It 'takes -Repository, -AcceptUnproven and -PlanOnly' {
         $params = @($script:ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
-        @($params | Sort-Object) | Should -Be @('AcceptUnproven', 'PlanOnly', 'Repository')
+        @($params | Sort-Object) | Should -Be @('AcceptUnproven', 'PlanOnly', 'Repository', 'Tools')
     }
 }

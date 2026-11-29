@@ -1,0 +1,47 @@
+function Test-SfFactoryReady {
+    <#
+    .SYNOPSIS
+        Reads one target repository and says, for each thing the factory
+        needs there, Passed, Missing or Not known.
+    .DESCRIPTION
+        SF-INSTALL-NOVICE-1 (design section 13). The things: the factory
+        labels, the settings file, the work-type registry, the control issue,
+        the CI result job, the branch protection of the default branch, and
+        the coordinator (chosen, built, and its settings).
+
+        It only reads, through the boundary: the same reads as the bootstrap
+        (Read-SfBootstrapTarget), the branch protection, and the control
+        issue the settings name. It writes nothing to GitHub. A read that
+        failed is Not known, never Missing (CLAUDE.md hard rule 13).
+    .OUTPUTS
+        One object for each thing: Check, Result (Passed, Missing or Not
+        known) and Detail (one plain sentence).
+    .EXAMPLE
+        Test-SfFactoryReady -Repository contoso/app
+    #>
+    [CmdletBinding()]
+    [OutputType('SoftwareFactory.ReadyLine')]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository
+    )
+
+    $target = $null
+    $readError = ''
+    try { $target = Read-SfBootstrapTarget -Repository $Repository }
+    catch { $readError = $_.Exception.Message }
+    if (-not $target) { return (Get-SfFactoryReadiness -Target $null -ReadError $readError) }
+
+    $protection = $null
+    try { $protection = Get-SfBranchProtectionState -Repository $Repository -Branch ([string]$target['defaultBranch']) }
+    catch { $protection = @{ State = 'not-known'; Reason = "GitHub did not answer. $($_.Exception.Message)" } }
+
+    # The control issue the settings name, when the settings can be read.
+    $controlState = $null
+    $settingsText = $target['files']['.factory/settings.json']
+    if ($settingsText) {
+        $number = $null
+        try { $number = (Read-SfTargetSettings -Json ([string]$settingsText)).controlIssue } catch { $number = $null }
+        if ($null -ne $number) { $controlState = Get-SfIssueState -Repository $Repository -Number ([long]$number) }
+    }
+    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState
+}
