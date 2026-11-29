@@ -12,7 +12,7 @@ review looks at the factory as its owner, its maintainer and its architect,
 who wants to share it with people who have different skills and different
 tools (some use Claude, some use only GitHub Copilot).
 
-The review covers eight questions:
+The review covers nine questions:
 
 1. Fragility: does one failed task or script stop the whole factory?
 2. Flows: does the factory poll where an event or webhook would tell it of a
@@ -31,6 +31,12 @@ The review covers eight questions:
    reviewers, the decider, the merge call and the app? For each layer, the
    review names the Microsoft-only path, whether it is built and measured,
    and what is missing.
+9. The install flow and the app's home: can a person install and run the
+   factory on any PC with no Claude desktop app? The app is a claude.ai
+   artifact today. Does the factory need a real desktop app (or a page that
+   GitHub Pages or Azure Static Web Apps hosts) so that the control panel
+   works for a person with no Claude account? The review compares the
+   choices and recommends one.
 
 Each finding is fixed and tested, or filed as its own item. A design change
 goes into docs/design.md first. The owner's direction (2026-11-29): the build
