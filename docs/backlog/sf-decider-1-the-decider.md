@@ -10,7 +10,12 @@ Design section 6. The judgement steps, each with a fixed set of answers:
 
 | Step | Answers |
 |---|---|
-| Intake | eligible / eligible, stops for the owner's layer-2 scan / not for the factory |
+| Intake | eligible / not for the factory |
+
+Since SF-MERGE-PROOF-2, the layer-2 scan need is a rule on the changed paths
+(the settings file's `layer2ScanPaths`, through `Test-SfRiskyPath
+-Layer2Scan`), not a decider answer. Design section 6 and the merge proof
+(`layer2ScanNeeded`) say so.
 | Size | one job / a feature that needs a design |
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |

@@ -2,7 +2,7 @@ function Read-SfTargetSettings {
     <#
     .SYNOPSIS
         Reads the JSON text of a target's settings file (schema
-        target-settings v1), or refuses it with every reason, in plain
+        target-settings v2), or refuses it with every reason, in plain
         sentences.
     .DESCRIPTION
         Design section 9 and design rule 10: the settings file holds what is
@@ -15,8 +15,10 @@ function Read-SfTargetSettings {
         It refuses, by throwing one error that starts with "The settings file
         is refused.":
         - an empty text, text that is not JSON, or JSON that is not an object;
-        - no schemaVersion, or a schemaVersion other than 1. Then it names
-          nothing else: the fields of a version it does not know are not read;
+        - no schemaVersion, or a schemaVersion other than 2. Then it names
+          nothing else: the fields of a version it does not know are not read.
+          A version 1 file gets one more sentence: the three fields to add
+          (owners, controlIssue, versionInWork; SF-MERGE-PROOF-2);
         - each required field that is missing or null, each field it does not
           know (names are compared with their case), and each value of the
           wrong kind;
@@ -59,8 +61,13 @@ function Read-SfTargetSettings {
     $docKeys = @($doc.Keys)
     if ($docKeys -cnotcontains 'schemaVersion') { & $refuse 'The settings file does not give its schema version (schemaVersion).' }
     $version = $doc['schemaVersion']
-    if ((ConvertTo-SfSettingsWhole $version) -ne 1 -or $version -is [bool]) {
-        & $refuse "The settings file has schema version $(ConvertTo-Json -InputObject $version -Compress). The factory reads only version 1."
+    $whole = if ($version -is [bool]) { $null } else { ConvertTo-SfSettingsWhole $version }
+    if ($whole -ne 2) {
+        $said = "The settings file has schema version $(ConvertTo-Json -InputObject $version -Compress). The factory reads only version 2."
+        # Version 1 is the form the factory wrote before SF-MERGE-PROOF-2:
+        # the owner adds the three new fields, and nothing is guessed.
+        if ($whole -eq 1) { & $refuse @($said, 'Add owners, controlIssue and versionInWork, and set schemaVersion to 2.') }
+        & $refuse $said
     }
 
     $body = [ordered]@{}
@@ -89,7 +96,7 @@ function Read-SfTargetSettings {
 
     if ($refusals.Count) { & $refuse $refusals.ToArray() }
 
-    $result = [ordered]@{ schemaVersion = 1 }
+    $result = [ordered]@{ schemaVersion = 2 }
     foreach ($key in $values.Keys) { $result[$key] = $values[$key] }
     $settings = [pscustomobject]$result
     $settings.PSObject.TypeNames.Insert(0, 'SoftwareFactory.TargetSettings')

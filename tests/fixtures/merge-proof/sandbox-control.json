@@ -1,0 +1,105 @@
+{
+  "description": "Recorded GitHub REST answers (gh api GET, 2026-11-29) from the sandbox repository factory-sandbox, for SF-MERGE-PROOF-2. controlIssue: the issue events and labels of issue 8 (two labels, each set two times with no unlabeled event between, then closed). jobIssue: issue 15, a job ticket whose text names its item file. itemFile: that item file at the head of main recorded in sandbox-pr16.json. Fields the merge proof does not read are left out; the owner's GitHub handle is replaced (CLAUDE.md hard rule 11). Read by tests/unit/MergeProof.Tests.ps1.",
+  "controlIssue": {
+    "number": 8,
+    "events": [
+      [
+        {
+          "id": 37585449687,
+          "event": "labeled",
+          "actor": {
+            "login": "contoso-owner",
+            "type": "User"
+          },
+          "created_at": "2026-11-29T01:31:10Z",
+          "performed_via_github_app": null,
+          "label": {
+            "name": "probe:lock-a",
+            "color": "cccccc"
+          }
+        },
+        {
+          "id": 37585449705,
+          "event": "labeled",
+          "actor": {
+            "login": "contoso-owner",
+            "type": "User"
+          },
+          "created_at": "2026-11-29T01:31:10Z",
+          "performed_via_github_app": null,
+          "label": {
+            "name": "probe:lock-b",
+            "color": "cccccc"
+          }
+        },
+        {
+          "id": 37585450162,
+          "event": "labeled",
+          "actor": {
+            "login": "contoso-owner",
+            "type": "User"
+          },
+          "created_at": "2026-11-29T01:31:11Z",
+          "performed_via_github_app": null,
+          "label": {
+            "name": "probe:lock-a",
+            "color": "cccccc"
+          }
+        },
+        {
+          "id": 37585450303,
+          "event": "labeled",
+          "actor": {
+            "login": "contoso-owner",
+            "type": "User"
+          },
+          "created_at": "2026-11-29T01:31:11Z",
+          "performed_via_github_app": null,
+          "label": {
+            "name": "probe:lock-b",
+            "color": "cccccc"
+          }
+        },
+        {
+          "id": 37585866233,
+          "event": "closed",
+          "actor": {
+            "login": "contoso-owner",
+            "type": "User"
+          },
+          "created_at": "2026-11-29T01:42:15Z",
+          "performed_via_github_app": null
+        }
+      ]
+    ],
+    "labels": [
+      [
+        {
+          "name": "probe:lock-a",
+          "color": "cccccc"
+        },
+        {
+          "name": "probe:lock-b",
+          "color": "cccccc"
+        }
+      ]
+    ]
+  },
+  "jobIssue": {
+    "number": 15,
+    "state": "closed",
+    "body": "Job ticket for **SB-DURATION-FRACTION-1**. The item file is the spec: `docs/backlog/sb-duration-fraction-1-duration-refuses-fractions.md`. Builder: a Claude Code routine in the cloud (probe SF-CLOUD-BUILDER-1).",
+    "user": {
+      "login": "contoso-owner",
+      "type": "User"
+    },
+    "performed_via_github_app": null
+  },
+  "itemFile": {
+    "name": "sb-duration-fraction-1-duration-refuses-fractions.md",
+    "path": "docs/backlog/sb-duration-fraction-1-duration-refuses-fractions.md",
+    "type": "file",
+    "encoding": "base64",
+    "content": "IyBTQi1EVVJBVElPTi1GUkFDVElPTi0xOiBGb3JtYXQtU2JEdXJhdGlvbiBy\nZWZ1c2VzIGEgZnJhY3Rpb24gb2YgYSBzZWNvbmQKCioqRE9ORSAyMDI2LTEx\nLTI5LioqIFBSOiBmZWF0L3NiLWR1cmF0aW9uLWZyYWN0aW9uLTEuCgo+ICoq\nT3BlbiBib2FyZCoqIHwgQ2xvc2VkIHNpbmNlIHRoaXMgbGlzdCB3YXMgbGFz\ndCBjaGVja2VkIHwgMSB8ICoqU0ItRFVSQVRJT04tRlJBQ1RJT04tMSoqIHwg\nMjAyNi0xMS0yOS4gKipGb3JtYXQtU2JEdXJhdGlvbiB0aHJvd3MgZm9yIGEg\nZnJhY3Rpb24gb2YgYSBzZWNvbmQuKiogfAoKIyMgV2hhdCBpcyB3cm9uZwoK\nYC1TZWNvbmRzYCBpcyBhIGBbbG9uZ11gLiBQb3dlclNoZWxsIHJvdW5kcyBh\nIGZyYWN0aW9uIHRvIHRoZSBuZWFyZXN0IGV2ZW4Kd2hvbGUgbnVtYmVyIHdo\nZW4gaXQgY29udmVydHMgdGhlIHZhbHVlLCBzbyBgMi41YCBnaXZlcyBgMnNg\nIGFuZCBgMy41YCBnaXZlcwpgNHNgLiBUaGUgY2FsbGVyIGdldHMgbm8gbWVz\nc2FnZS4KCiMjIFRoZSBjaGFuZ2UKCkEgdmFsdWUgd2l0aCBhIGZyYWN0aW9u\nIHRocm93czogIlRoZSBudW1iZXIgb2Ygc2Vjb25kcyBtdXN0IGJlIGEgd2hv\nbGUKbnVtYmVyLiIgQSB3aG9sZSBudW1iZXIgaW4gYSBgW2RvdWJsZV1gIChm\nb3IgZXhhbXBsZSBgNS4wYCkgaXMgYWNjZXB0ZWQuCgpGaWxlOiBgc3JjL1Nh\nbmRib3gvUHVibGljL0Zvcm1hdC1TYkR1cmF0aW9uLnBzMWAuCgojIyBXaGF0\nIGl0IG11c3QgcHJvdmUKCi0gYDIuNWAgYW5kIGAwLjFgIHRocm93LCBhbmQg\ndGhlIG1lc3NhZ2Ugc2F5cyAid2hvbGUgbnVtYmVyIi4KLSBgNS4wYCBnaXZl\ncyBgNXNgLgotIEV2ZXJ5IGNhc2UgaW4gYHRlc3RzL3VuaXQvRm9ybWF0LVNi\nRHVyYXRpb24uVGVzdHMucHMxYCBzdGlsbCBwYXNzZXMuCgojIyBEb25lICgy\nMDI2LTExLTI5KQoKYC1TZWNvbmRzYCBpcyBub3cgYSBgW2RvdWJsZV1gLCBz\nbyBQb3dlclNoZWxsIG5vIGxvbmdlciByb3VuZHMgdGhlIHZhbHVlCmJlZm9y\nZSB0aGUgZnVuY3Rpb24gc2VlcyBpdC4gQSB2YWx1ZSB0aGF0IGlzIG5vdCBm\naW5pdGUgb3IgaGFzIGEgZnJhY3Rpb24KdGhyb3dzICJUaGUgbnVtYmVyIG9m\nIHNlY29uZHMgbXVzdCBiZSBhIHdob2xlIG51bWJlcjogPHZhbHVlPi4iIEEg\nd2hvbGUKbnVtYmVyIGluIGEgYFtkb3VibGVdYCAoZm9yIGV4YW1wbGUgYDUu\nMGApIGlzIHR1cm5lZCBpbnRvIGEgYFtsb25nXWAgYW5kCmZvcm1hdHRlZCBh\ncyBiZWZvcmUuIFRoZSBuZWdhdGl2ZSBjaGVjayBzdGlsbCBydW5zIGFmdGVy\nIGl0LgoKQWRkZWQgdGVzdHM6IGAyLjVgIGFuZCBgMC4xYCB0aHJvdyB3aXRo\nIGEgbWVzc2FnZSBsaWtlIGAqd2hvbGUgbnVtYmVyKmAsIGFuZApgNS4wYCBn\naXZlcyBgNXNgLiBCZWZvcmUgdGhlIGNvZGUgY2hhbmdlIGJvdGggZnJhY3Rp\nb24gY2FzZXMgZmFpbGVkIGJlY2F1c2UKbm8gZXhjZXB0aW9uIHdhcyB0aHJv\nd247IHRoZSBgNS4wYCBjYXNlIGFuZCBldmVyeSBleGlzdGluZyBjYXNlIHBh\nc3NlZC4KQWZ0ZXIgdGhlIGNoYW5nZSBhbGwgMTMgZHVyYXRpb24gdGVzdHMg\ncGFzc2VkIHdpdGgKYHRvb2xzL0ludm9rZS1TYlRlc3RzLnBzMSAtVGVzdHNP\nbmx5IC1UZXN0UGF0aCB0ZXN0cy91bml0L0Zvcm1hdC1TYkR1cmF0aW9uLlRl\nc3RzLnBzMWAuClRoZSBmdWxsIHN1aXRlIHJhbiB3aXRoIGB0b29scy9JbnZv\na2UtU2JUZXN0cy5wczEgLVRlc3RzT25seWAgKDEyMiBwYXNzZWQpOwpQU1Nj\ncmlwdEFuYWx5emVyIGNvdWxkIG5vdCBiZSBpbnN0YWxsZWQgaGVyZSwgc28g\ndGhlIENJIGpvYiBgTGludGAgcnVucyBpdC4KCkZvdW5kIG9uIHRoZSB3YXk6\nIGEgYFtkb3VibGVdYCBob2xkcyB3aG9sZSBudW1iZXJzIGV4YWN0bHkgb25s\neSB1cCB0byAyXjUzCnNlY29uZHMgKGFib3V0IDI4NSBtaWxsaW9uIHllYXJz\nKSwgc28gYSBsYXJnZXIgYFtsb25nXWAgbG9zZXMgcHJlY2lzaW9uLgpUaGF0\nIGlzIGZhciBvdXRzaWRlIGFueSByZWFsIGR1cmF0aW9uLCBzbyBubyBuZXcg\naXRlbSB3YXMgZmlsZWQuCg==\n"
+  }
+}

@@ -33,3 +33,7 @@ sandbox pull request for each case. Record the answers into
   sentence that names it.
 - Each recorded answer passes `tests/unit/NoLiveIdentifiers.Tests.ps1`.
 - Two separate runs of the CI workflow on one commit, the older failed or cancelled (for example by a concurrency group): the guard refuses that commit for good, a safe false refusal. Measure whether GitHub's run list shows only the newest attempt of a re-run, and decide whether an older separate run should still count (re-check of SF-MERGE-PROOF-1).
+- SF-MERGE-PROOF-2: an `unlabeled` issue event of the control issue, recorded
+  into `tests/fixtures/merge-proof/`. The tests build it from the shape of a
+  `labeled` event; the recording shows the fields are the same (`actor.login`,
+  `label.name`, `created_at`, `id`).

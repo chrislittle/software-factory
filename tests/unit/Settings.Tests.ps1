@@ -141,7 +141,10 @@ Describe 'target settings: the sample reads' {
 
     It 'reads the sample for the sandbox and gives back its values' {
         $s = Read-SfTargetSettings -Json $script:sampleText
-        $s.schemaVersion | Should -Be 1
+        $s.schemaVersion | Should -Be 2
+        @($s.owners) | Should -Be @('contoso-owner')
+        $s.controlIssue | Should -Be 1
+        $s.versionInWork | Should -BeExactly '1.1.2'
         $s.PSObject.TypeNames | Should -Contain 'SoftwareFactory.TargetSettings'
         @($s.ciRunners) | Should -Be @('ubuntu-latest')
         $s.release.workflow | Should -Be 'release.yml'
@@ -227,6 +230,7 @@ Describe 'target settings: the reader and the schema say the same thing' {
                     if ($types -notcontains 'array') { "${Where}: the schema type is not array" }
                     if ($Node['items']['type'] -ne 'string' -or $Node['items']['minLength'] -ne 1) { "${Where}: the schema items are not texts" }
                     if ($Field.MinItems -ne $Node['minItems']) { "${Where}: minItems is $($Field.MinItems) in the reader and $($Node['minItems']) in the schema" }
+                    if ($Field.Pattern -cne $Node['items']['pattern']) { "${Where}: the pattern of each text is '$($Field.Pattern)' in the reader and '$($Node['items']['pattern'])' in the schema" }
                 }
                 default { "${Where}: the reader has a kind the test does not know: $kind" }
             }
@@ -275,9 +279,9 @@ Describe 'target settings: the reader and the schema say the same thing' {
         ($found -join '; ') | Should -BeLike '*.extra: in the reader, not in the schema*'
     }
 
-    It 'the schema version is const 1, and the reader names the same version' {
-        $script:schema['properties']['schemaVersion']['const'] | Should -Be 1
-        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 1
+    It 'the schema version is const 2, and the reader names the same version' {
+        $script:schema['properties']['schemaVersion']['const'] | Should -Be 2
+        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 2
     }
 
     It 'the schema refuses a field it does not know, at the top and inside' {
@@ -292,11 +296,13 @@ Describe 'target settings: the reader refuses what it cannot read' {
 
     It 'has a case for each required field of the schema' -ForEach @(@{ Cases = $script:requiredCases }) {
         # The cases are made at discovery; they reach the run through -ForEach.
-        # Every required field of the schema but schemaVersion: 7 at the top,
-        # 2 in risk, 2 in a paid test, 1 in release, 4 in a later step, 5 in
-        # spendLimits, 3 in a trusted source. The lock issue is needed only by
-        # a routine coordinator: Get-SfCoordinatorSettingsProblem, below.
-        $Cases.Count | Should -Be 24
+        # Every required field of the schema but schemaVersion: 10 at the top
+        # (owners, controlIssue and versionInWork since version 2), 2 in risk,
+        # 2 in a paid test, 1 in release, 4 in a later step, 5 in spendLimits,
+        # 3 in a trusted source. The lock issue is needed only by a routine
+        # coordinator: Get-SfCoordinatorSettingsProblem, below.
+        $Cases.Count | Should -Be 27
+        foreach ($name in 'owners', 'controlIssue', 'versionInWork') { @($Cases | ForEach-Object { $_.FieldPath }) | Should -Contain $name }
         @($Cases | ForEach-Object { $_.FieldPath }) | Should -Contain 'trustedSources[0].performedViaGitHubApp'
         @($Cases | ForEach-Object { $_.FieldPath }) | Should -Not -Contain 'coordinator.lockIssue'
         @($Cases | ForEach-Object { $_.FieldPath }) | Should -Contain 'release.laterSteps[0].startedBy'
@@ -317,10 +323,11 @@ Describe 'target settings: the reader refuses what it cannot read' {
     }
 
     It 'refuses a file with schema version <Version>' -ForEach @(
-        @{ Version = 2;     Want = '*schema version 2. The factory reads only version 1.*' }
-        @{ Version = 0;     Want = '*schema version 0. The factory reads only version 1.*' }
-        @{ Version = '1';   Want = '*schema version "1". The factory reads only version 1.*' }
-        @{ Version = 1.5;   Want = '*schema version 1.5. The factory reads only version 1.*' }
+        @{ Version = 3;     Want = '*schema version 3. The factory reads only version 2.' }
+        @{ Version = 0;     Want = '*schema version 0. The factory reads only version 2.' }
+        @{ Version = '2';   Want = '*schema version "2". The factory reads only version 2.' }
+        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only version 2.' }
+        @{ Version = '1';   Want = '*schema version "1". The factory reads only version 2.' }
     ) {
         # A text "1" is not the number 1: the schema refuses it too.
         $doc = Set-SfField -Doc (Get-SfSample) -FieldPath 'schemaVersion' -Value $Version
@@ -329,12 +336,23 @@ Describe 'target settings: the reader refuses what it cannot read' {
 
     It 'names nothing but the version when the version is unknown: it never guesses at the other fields' {
         $doc = Get-SfSample
-        $doc['schemaVersion'] = 2
+        $doc['schemaVersion'] = 3
         $doc.Remove('ciRunners')
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeLike '*schema version 2*'
+        $err | Should -BeLike '*schema version 3*'
         $err | Should -Not -BeLike '*ciRunners*'
+    }
+
+    It 'refuses a version 1 file by name, and says in one sentence what to add (SF-MERGE-PROOF-2)' {
+        # A version 1 file is the old form of a file the factory wrote: the
+        # owner adds three fields and the new version. Nothing is guessed.
+        $doc = Get-SfSample
+        $doc['schemaVersion'] = 1
+        foreach ($name in 'owners', 'controlIssue', 'versionInWork') { $doc.Remove($name) }
+        $err = $null
+        try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
+        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only version 2. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
     }
 
     It 'refuses a file with no schema version' {
@@ -398,6 +416,16 @@ Describe 'target settings: the reader refuses what it cannot read' {
         @{ What = 'a trusted source of no kind the factory knows'; FieldPath = 'trustedSources[0].kind'; Value = 'builder'; Want = '*(trustedSources`[0`].kind) must be one of: coordinator, reviewer, securityReviewer, layer2ScanRecord.*' }
         @{ What = 'a login with a space';            FieldPath = 'trustedSources[0].login';          Value = 'contoso owner'; Want = '*(trustedSources`[0`].login) must be a text of the form*' }
         @{ What = 'an app name in upper case';       FieldPath = 'trustedSources[0].performedViaGitHubApp'; Value = 'Claude'; Want = '*(trustedSources`[0`].performedViaGitHubApp) must be a text of the form*' }
+        @{ What = 'no owner';                        FieldPath = 'owners';                           Value = @();        Want = '*the owners (owners) must be a list of texts with at least 1 entry.*' }
+        @{ What = 'one text for the owners';         FieldPath = 'owners';                           Value = 'contoso-owner'; Want = '*the owners (owners) must be a list of texts with at least 1 entry.*' }
+        @{ What = 'an owner with a space';           FieldPath = 'owners';                           Value = @('contoso-owner', 'contoso owner'); Want = '*the owners (owners`[1`]) must be a text of the form <login>*' }
+        @{ What = 'an owner that is a GitHub App';   FieldPath = 'owners';                           Value = @('contoso-factory[bot]'); Want = '*the owners (owners`[0`]) must be a text of the form <login>*' }
+        @{ What = 'null owners';                     FieldPath = 'owners';                           Value = $null;      Want = '*gives no value for the owners (owners).*' }
+        @{ What = 'a control issue of 0';            FieldPath = 'controlIssue';                     Value = 0;          Want = '*the control issue (controlIssue) must be a whole number of 1 or more.*' }
+        @{ What = 'a control issue as a text';       FieldPath = 'controlIssue';                     Value = '7';        Want = '*the control issue (controlIssue) must be a whole number of 1 or more.*' }
+        @{ What = 'a version in work with two parts'; FieldPath = 'versionInWork';                   Value = '1.2';      Want = '*the version in work (versionInWork) must be a text of the form x.y.z*' }
+        @{ What = 'a version in work with a v';      FieldPath = 'versionInWork';                    Value = 'v1.2.0';   Want = '*the version in work (versionInWork) must be a text of the form x.y.z*' }
+        @{ What = 'a version in work as a number';   FieldPath = 'versionInWork';                    Value = 1;          Want = '*the version in work (versionInWork) must be a text.*' }
         @{ What = 'a merge call in another case';   FieldPath = 'mergeCall';                        Value = 'Owner-Command'; Want = '*(mergeCall) must be one of: not-decided, coordinator-routine, azure-functions, owner-command.*' }
         @{ What = 'a merge call no design names';    FieldPath = 'mergeCall';                        Value = 'model';    Want = '*(mergeCall) must be one of: not-decided, coordinator-routine, azure-functions, owner-command.*' }
         @{ What = 'null for a required field';       FieldPath = 'ciRunners';                        Value = $null;      Want = '*gives no value for the CI runners (ciRunners).*' }
@@ -420,6 +448,31 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
         $s.release.publicRepository | Should -BeNullOrEmpty
         $s.release.laterSteps[0].workflow | Should -BeNullOrEmpty
+    }
+
+    It 'accepts null for the control issue and the version in work: none is named yet, and no version is in work' {
+        $s = Read-SfTargetSettings -Json $script:minimalText
+        $s.PSObject.Properties.Name | Should -Contain 'controlIssue'
+        $s.PSObject.Properties.Name | Should -Contain 'versionInWork'
+        $s.controlIssue | Should -BeNullOrEmpty
+        $s.versionInWork | Should -BeNullOrEmpty
+        @($s.owners) | Should -Be @('contoso-owner')
+        Test-SfSchemaAccepts $script:minimalText | Should -BeTrue
+    }
+
+    It 'refuses a <What> that ends in a line break, which a .NET $ lets through' -ForEach @(
+        @{ What = 'version in work'; FieldPath = 'versionInWork'; Value = "1.2.0`n"; Want = '*the version in work (versionInWork) must be a text of the form x.y.z*' }
+        @{ What = 'owner';           FieldPath = 'owners';        Value = @("contoso-owner`n"); Want = '*the owners (owners`[0`]) must be a text of the form <login>*' }
+    ) {
+        # Test-Json lets these through as well (measured here), so this case
+        # is the reader's alone.
+        $doc = Set-SfField -Doc (Get-SfSample) -FieldPath $FieldPath -Value $Value
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage $Want
+    }
+
+    It 'reads two owners in their order, with their case' {
+        $doc = Set-SfField -Doc (Get-SfSample) -FieldPath 'owners' -Value @('contoso-owner', 'Contoso-Deputy')
+        @((Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)).owners) | Should -BeExactly @('contoso-owner', 'Contoso-Deputy')
     }
 
     It 'accepts 1.0 as the whole number 1, as the schema does' {

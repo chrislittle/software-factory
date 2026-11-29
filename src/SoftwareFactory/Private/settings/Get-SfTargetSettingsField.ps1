@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v1, as
+        The fields of the target settings file, schema target-settings v2, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,
@@ -101,6 +101,18 @@ function Get-SfTargetSettingsField {
                 @{ Name = 'performedViaGitHubApp'; Kind = 'string'; Pattern = '^[a-z0-9-]+$'; Form = 'the GitHub App name in lower-case letters, digits and dashes, such as claude'; Nullable = $true; Required = $true; Words = 'the GitHub App of a trusted source' }
             )
         }
+        # SF-MERGE-PROOF-2 (design section 4, The control issue): a pause or
+        # a release stop label counts only when one of these accounts set it.
+        # A person's login only: a GitHub App ([bot]) is not an owner. No
+        # default: the accounts are the target's own.
+        @{ Name = 'owners'; Kind = 'strings'; MinItems = 1; Pattern = '^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$'; Form = '<login>, a GitHub account with no [bot]'; Required = $true; Words = 'the owners' }
+        # The issue whose labels pause the factory and stop merging for a
+        # release. null until the owner names one: the pause and the release
+        # stop are then Not known, and the guard refuses every merge.
+        @{ Name = 'controlIssue'; Kind = 'integer'; Min = 1; Nullable = $true; Required = $true; Words = 'the control issue' }
+        # Design section 8: the version being worked on, or null when no
+        # version is in work (then only items with no version may merge).
+        @{ Name = 'versionInWork'; Kind = 'string'; Pattern = '^[0-9]+[.][0-9]+[.][0-9]+$'; Form = 'x.y.z in digits, such as 1.2.0'; Nullable = $true; Required = $true; Words = 'the version in work' }
         # The coordinator role is chosen in the registry, so the reader cannot
         # tell which of these two the target needs. Get-SfCoordinatorSettingsProblem
         # checks them against the registry's choice. The design names no default.

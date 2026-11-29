@@ -370,7 +370,7 @@ Describe 'Invoke-SfBootstrap: the run' {
     BeforeAll {
         $script:newTarget = @{
             repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# App`n" }
-            labels = @(); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false
+            labels = @(); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
         }
     }
 
