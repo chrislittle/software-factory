@@ -383,8 +383,10 @@ function New-SfBootstrapPlan {
 
     $import = @(Get-SfBacklogImport -Target $Target)
     $workerKeys = @($entries | Where-Object { $_['on'] -eq $true -and @($_['roles']) -contains 'builder' } | ForEach-Object { $_['key'] })
-    $have = @($Target['labels'] | ForEach-Object { ([string]$_).ToLowerInvariant() })
-    $labels = @(Get-SfFactoryLabel -WorkerKeys $workerKeys | Where-Object { $have -notcontains $_.name.ToLowerInvariant() })
+    # -notcontains ignores case: a label the target wrote as Factory:Ready is
+    # the same label to the owner, so the bootstrap makes no second one.
+    $have = @($Target['labels'] | ForEach-Object { [string]$_ })
+    $labels = @(Get-SfFactoryLabel -WorkerKeys $workerKeys | Where-Object { $have -notcontains $_.name })
 
     # One pull request, never a second one while the first is open.
     $open = $Target['openBootstrapPullRequest']

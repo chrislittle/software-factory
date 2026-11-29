@@ -58,3 +58,92 @@ It needs the schemas `target-settings` (SF-SETTINGS-1) and `work-types`
   stops and says which role has no tool.
 - Every later stage of design section 10 runs on the sandbox the bootstrap
   made.
+## Built so far (2026-11-28)
+
+Branch `feat/sf-bootstrap-1-install`. The item stays OPEN until the sandbox
+runs into `factory-sandbox` and `factory-sandbox-new` pass; the coordinating
+session runs them after review. No real repository was touched.
+
+**What was built.**
+
+- The plan, pure (`src/SoftwareFactory/Private/bootstrap/`): from what the
+  target holds and the tools found, `New-SfBootstrapPlan` gives the labels to
+  make (only missing ones, compared without case; never a delete or a
+  rename), the files of ONE pull request, the CI result change, the import
+  list and Your actions. A second run against a target that has everything
+  plans nothing.
+  - `.factory/work-types.json` comes from a catalogue
+    (`src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json`,
+    accepted by the registry reader, with no choice accepted for the owner).
+    A work type whose product is missing is off. The owner sets a to-prove
+    choice on with `-AcceptUnproven <key>`; a choice whose product is missing
+    stays off and a note says so. `Test-SfRegistryRoles` decides the stop: a
+    role with no usable choice stops the plan and names the role and its
+    tools. The target's own registry, when it has one, is read and kept.
+  - `.factory/settings.json` is accepted by `Read-SfTargetSettings`: CI
+    runners from the workflows' `runs-on`, the release workflow when one is
+    named `release*`, and the safe values for the rest (every spend limit 0,
+    the owner presses merge, no trusted source, `.github/**` and
+    `.factory/**` as security-pass paths). Your actions lists each one.
+    The lock issue is asked of the owner through
+    `Get-SfCoordinatorSettingsProblem`; making it stays in SF-SETTINGS-4.
+  - `docs/backlog/README.md` when the target has no `docs/backlog` folder
+    (design section 13 now says so: a backlog of issues has no folder).
+  - Agent definitions (builder, reviewer, security reviewer) for the work
+    types that are on: `.claude/agents/factory-<role>.md` for Claude Code,
+    `.github/agents/factory-<role>.agent.md` for Copilot CLI (to prove,
+    SF-BOOTSTRAP-AGENTS-1). A file the target has is never written over.
+  - The CI result job (`CiWorkflow.ps1`): a reader of the workflow shapes
+    GitHub uses (no YAML module), which keeps every line of the target's file,
+    its line ending and its indent. The job needs every other job, runs with
+    `if: always()`, and runs the same script as the factory's own CI result
+    job (a test holds the two to one text, and the checkout pin to the same
+    commit). A job named `CI result` that is there is read, never changed:
+    complete only with every need and `if: always()`. Two pull request
+    workflows, or a workflow it cannot read, change no workflow
+    (SF-BOOTSTRAP-CI-2). No pull request workflow: a new small workflow.
+  - The import list: files in `docs/backlog` not in the factory's format,
+    and open issues with no `factory:` label, less those an item file names
+    in `> **Imported from** | <source> |`. The import itself is
+    SF-BOOTSTRAP-IMPORT-1.
+  - Stops: no `gh`; a target with no commit (a pull request needs one); a
+    target registry or settings file that its reader refuses; an unknown
+    `-AcceptUnproven` key. A stopped plan makes nothing.
+  - No second pull request while the bootstrap pull request is open, or
+    while the branch `factory/bootstrap` is there.
+- The external part (`src/SoftwareFactory/Private/external/`):
+  `Invoke-SfGitHubRest` (gh api, REST only, GET and POST only, every page
+  with `--paginate --slurp`, a failed call throws with its HTTP status);
+  `Read-SfBootstrapTarget`, `Get-SfCopilotCodingAgentState` (the assignees
+  list: to prove), `Get-SfLocalTools`, `New-SfGitHubLabel`, and
+  `New-SfBootstrapPullRequest` (one commit on a new branch from the head of
+  the default branch through the git data interface, then one pull request;
+  it refuses the default branch as the branch).
+- `Invoke-SfBootstrap` (public) and `tools/Install-SfFactory.ps1
+  -Repository <owner>/<name> [-AcceptUnproven <key>...] [-PlanOnly]`: tools,
+  read, plan, then labels and the pull request; a failed label write opens
+  no pull request and the report says what failed. No keyboard prompt.
+
+**Sources** (read 2026-11-28): registering and installing a GitHub App
+(https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app,
+https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app);
+create a tree takes `content` (https://docs.github.com/en/rest/git/trees#create-a-tree);
+create a reference (https://docs.github.com/en/rest/git/refs#create-a-reference);
+the Claude GitHub App (https://code.claude.com/docs/en/github-actions);
+`gh api --help` (gh 2.98.0). The labels page does not say which App
+permission a label write needs: Issues stays "to prove". Not verified until
+the sandbox run: the answer for the tree of a repository with no commit (read
+as HTTP 409), and the Copilot coding agent in the assignees list.
+
+**Tests.** `tests/unit/Bootstrap.Tests.ps1` (76): a new repository, an
+existing repository with CI and its own backlog, an existing CI result job
+(complete, a need missing, no `always()`), a second run (new and existing),
+an open bootstrap pull request and a branch in the way, only Claude Code,
+only GitHub Copilot (with and without accepted choices), no builder at all,
+the trigger shapes, CRLF and indent, the generated CI result job lifted and
+run with success, failure, cancelled, skipped, an empty result and no
+results, the settings file and registry checked by their readers and
+schemas. `tests/unit/BootstrapRun.Tests.ps1` (30): the calls the boundary
+makes (mocked `gh` and `Invoke-SfGitHubRest`), the run with `-PlanOnly`, a
+stop, no `gh`, a failed read, a failed label write, a second run, and the
+tool's parameters and calls.

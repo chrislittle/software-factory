@@ -576,6 +576,7 @@ Describe 'the bootstrap plan: the tools decide which work types are on' {
     It 'keeps a choice off when the owner accepts it but its product is missing' {
         $plan = Get-SfPlan (New-SfTestTarget) -Accept ($script:claudeAccepts + 'copilot-cli-decider')
         Get-SfEntryOn (Get-SfRegistryOf $plan) 'copilot-cli-decider' | Should -BeFalse
+        @((Get-SfRegistryOf $plan).workTypes | Where-Object key -eq 'copilot-cli-decider')[0].ownerAcceptsUnproven | Should -BeFalse
         ($plan.Notes -join "`n") | Should -Match 'GitHub Copilot CLI decider'
     }
 
