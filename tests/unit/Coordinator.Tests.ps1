@@ -2109,6 +2109,17 @@ Describe 'Invoke-SfCoordinatorRun: an event steps only its own job, the claim co
             @(Get-SfStarts $gh -Issue 7).Count | Should -Be 0
         }
 
+        It 'a named job ticket that GitHub does not give is Not known, never "names no job ticket"' {
+            $gh = New-SfFakeGitHub
+            Add-SfFakeIssue -Gh $gh -Number 8 -Title 'SF-OTHER-2: another item' -Labels @('factory:ready', "worker:$script:pcBuilder")
+            Add-SfFakeIssue -Gh $gh -Number 30 -Title 'A change' -Labels @() -PullRequest -Head 'feature/new-page' -Body 'Closes #8'
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/8' }
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun -Issue '30'
+            $gh.writes | Should -Be 0
+            $r.Summary | Should -BeExactly 'Pull request 30 names no job ticket that the coordinator could read. Not known: the coordinator could not read issue 8. It did nothing.'
+        }
+
         It 'a pull request that GitHub does not give is Not known: the run steps nothing and writes nothing' {
             $gh = New-SfFakeGitHub
             Add-SfFakeIssue -Gh $gh -Number 30 -Title 'x' -Labels @() -PullRequest -Head 'factory/job-7'
