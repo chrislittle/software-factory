@@ -432,6 +432,7 @@ Describe 'the guard: every reason, not only the first' {
     It 'refuses a proof with one field name two times in one object (<What>), and checks nothing else' -ForEach @(
         @{ What = 'the head commit at the top'; Find = '"headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",'; Add = ' "headCommit": "9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a",' }
         @{ What = 'the commit inside the review'; Find = '"verdict": "SHIP", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",'; Add = ' "commit": "9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a",' }
+        @{ What = 'the conclusion inside a CI result run, in a list'; Find = '"status": "completed", "conclusion": "success"'; Add = ', "conclusion": "failure"' }
     ) {
         $text = [System.IO.File]::ReadAllText((Join-Path $script:samplesDir 'merge-proof.json'))
         $text.Contains($Find) | Should -BeTrue -Because 'the planted duplicate must apply'
