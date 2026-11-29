@@ -2747,6 +2747,34 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $doc.merge.commit | Should -BeExactly $script:head1
     }
 
+    It 'a job at Merged whose status comment shows the merge reads no pull request and no CI result again' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'ci'
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh -State 'closed' -MergedAt '2026-11-29T11:00:00Z'
+        Add-SfFakeCheckRun -Gh $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $gh).state | Should -BeExactly 'merged'
+        $gh.calls.Clear()
+        $null = Invoke-SfRun
+        @($gh.calls | Where-Object { $_ -like '* repos/contoso/target/issues/7' }).Count | Should -BeGreaterThan 0 -Because 'the run read the job'
+        @($gh.calls | Where-Object { $_ -like '*/pulls*' -or $_ -like '*/check-runs*' }).Count | Should -Be 0
+    }
+
+    It 'a job at Merged whose status comment does not show the merge reads the pull request, so the merge is recorded' {
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'merged'
+        $null = Add-SfVerdict $gh
+        $null = Add-SfFakePull -Gh $gh -State 'closed' -MergedAt '2026-11-29T11:00:00Z'
+        Add-SfFakeCheckRun -Gh $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $doc = Get-SfStatusDoc $gh
+        $doc.state | Should -BeExactly 'merged'
+        $doc.merge.commit | Should -BeExactly $script:head1
+    }
+
     It 'a failed read of <What> is a failed read: no label moves, no worker starts, and the count is 1' -ForEach @(
         @{ What = 'the pull requests'; State = 'review'; Fail = '*/pulls'; Want = 'the pull request' }
         @{ What = 'the CI result runs'; State = 'building'; Fail = '*/check-runs'; Want = 'the CI result' }
