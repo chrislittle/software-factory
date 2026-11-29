@@ -41,10 +41,10 @@ edit, and one contract test for every schema.
   each add lines to them; the session brief asks for both before that work
   starts.
 
-**Tests.** Module 22, Schemas 12 (planted cases first, because `schemas/` is
+**Tests.** Module 27, Schemas 12 (planted cases first, because `schemas/` is
 empty until the parts land).
 
-**Mutation checks: 23 applied, 22 caught, 1 equivalent.**
+**Mutation checks: 26 applied, 25 caught, 1 equivalent.**
 
 | # | Mutation | Result |
 |---|---|---|
@@ -62,6 +62,8 @@ empty until the parts land).
 | 20-21 | The loader: the verb list not read; the old verb pattern | caught (1, 2 failed) |
 | 22 | The loader keeps the load-time error preference as a module variable | caught (1 failed) |
 | 23 | The schema checker reads Test-Json errors only on a False answer | caught (1 failed) |
+| 24-25 | The loader: owned functions not checked after each file; script blocks not compared | caught (5, 4 failed) |
+| 26 | The loader removes every variable after loading, parts' included | caught (1 failed) |
 
 **Independent review: FIX FIRST, 3 must fix, all fixed.**
 
@@ -93,3 +95,15 @@ a part file loads now stops the import (test).
    top-level block passed the duplicate check. Fixed: scoped definitions and
    function-drive assignments are refused, and a second check while loading
    refuses any name a second file leaves behind; tests for each.
+
+**Second re-check: FIX, 1 must fix, 1 should fix, both fixed.**
+
+1. The loader's own variables (`$file`, `$key`, `$approvedVerbs`) shared the
+   scope the parts load into, and its clean-up removed a part's variable of
+   the same name. Fixed: every loader variable starts with `$sfLoad`, and
+   only those are removed; test.
+2. A later file could still replace or remove a part's function through
+   `Set-Item`, `Invoke-Expression`, a helper dot-sourced from outside `src`,
+   or `Remove-Item`. Fixed: after each file, every function an earlier part
+   left behind must still be there with the same script block; a test for
+   each way.
