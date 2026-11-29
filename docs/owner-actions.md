@@ -6,17 +6,20 @@ and what waits for it.
 
 ## Open
 
-1. **Merge the allow rule for the merge call in `factory-sandbox`** (SF-ROUTINE-PROBES-1, probe 3).
-   - You chose A on 2026-11-29. claude.ai has no documented control for it.
-   - The routine documentation (auto-mode-config.md and settings.md on
-     code.claude.com, read 2026-11-29) says a narrow `permissions.allow` rule in
-     the repository's `.claude/settings.json` takes effect before the auto mode check.
-   - Do this: merge pull request 29 in `factory-sandbox`. It allows only the
-     merge call. It changes a Claude safety check, so the build session does
-     not merge it.
-   - Not verified: that a routine run reads the rule. The build session runs
-     probe 3 again after the merge.
-   - The text below is the decision as it was asked.
+1. **Choose B or C for the merge call: choice A did not work** (SF-ROUTINE-PROBES-1, probe 3).
+   - You chose A on 2026-11-29 and merged the allow rule (`factory-sandbox`
+     pull request 29). claude.ai has no documented control for it.
+   - What was measured on 2026-11-29: the routine ran the exact allowed
+     command form. The auto mode check still refused it ("Destructive or
+     Unwanted Actions"). The request did not reach GitHub (`factory-sandbox`
+     pull request 30, run log of the merge probe routine).
+   - Not known: why the rule did not apply. The documentation does not say
+     whether a routine run reads permission rules from the repository.
+   - The build session removes the allow rule again, because it does nothing.
+   - Meanwhile the build session builds choice C (SF-MERGE-COMMAND-1). It
+     costs nothing and changes no safety setting. Choose B if you want merges
+     with no step from you.
+   - The text below is the decision as it was first asked.
 
    **Decide who makes the merge call.**
    - What was measured: GitHub merges a pull request at a named commit, and
