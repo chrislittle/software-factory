@@ -1,8 +1,8 @@
 # SF-OWNER-LABEL-APP-1: decide whether a label write through a GitHub App on an owner's account counts as the owner's
 
-**OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-2. Kind: decision and code.
+**DONE 2026-11-29.** PR: feat/sf-merge-proof-2. Filed 2026-11-29 by SF-MERGE-PROOF-2. Kind: decision and code.
 
-> **Open board** | Waiting on the owner | 12 | **SF-OWNER-LABEL-APP-1** | **A Claude Code routine that acts with your account can lift the pause or the release stop; decide if that counts** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-OWNER-LABEL-APP-1** | 2026-11-29. **Only the owner's own label write, with no GitHub App, counts for the pause and the release stop.** |
 
 ## What it is
 
@@ -43,3 +43,33 @@ If its writes go through a GitHub App, that rule would refuse them too.
 - For option 1: a Pester test in `tests/unit/MergeProof.Tests.ps1` where an
   owner's login with `performed_via_github_app: claude` removes the release
   stop, and the proof gives null; and a mutation check.
+
+## Done (2026-11-29)
+
+**Decision** (the coordinating session, 2026-11-29): option 1. It is the
+safer of the two choices that work. A label event counts as the owner's only
+when its login is in `owners` and its `performed_via_github_app` is null. An
+event with an owner's login made through a GitHub App counts as another
+account's: after an owner set the label, its removal stays Not known until
+the owner acts directly. Why: a Claude Code routine writes with the owner's
+login, so without this rule a routine, or a model in it, could lift the
+release stop and the factory would merge during a release. A routine can
+still set a label; that reads as Not known, which stops merges. If the
+owner's app later needs to set these labels through a GitHub App, the owner
+decides again. Design section 4 says so.
+
+**Measured** with GET calls on 2026-11-29 in `factory-sandbox`: every issue
+event of issues 8 and 17 carries `performed_via_github_app`, null for the
+owner's own label writes. The shape of an event made through a GitHub App is
+not recorded; the tests use the slug form that comments carry. An event of
+the label with no such field is Not known.
+
+**Built** in `Get-SfControlLabelState`
+(`src/SoftwareFactory/Private/mergeproof/MergeProofOwnerFields.ps1`).
+**Tests** in `tests/unit/MergeProof.Tests.ps1`: a label set by the owner
+through the claude app (Not known); set by the owner and removed through the
+app (Not known); set and removed through the app (false); removed through
+the app, then set and removed directly (false); an event with no field (Not
+known).
+**Mutation checks: 2 applied, 2 caught:** the app is not checked; an event
+with no field is read as no app.

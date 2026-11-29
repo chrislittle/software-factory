@@ -149,7 +149,8 @@ function Get-SfControlLabelState {
         issue, all pages. -Owners: the owners from main's settings. A label
         name compares with no case: a label an owner wrote in capitals still
         stops merges. A login compares with its case, as the trusted sources
-        do.
+        do. An event made through a GitHub App (performed_via_github_app not
+        null) is never an owner's, whatever its login.
 
         The events of this label (labeled and unlabeled) are put in the order
         of their time, then of their id (measured: the events of one second
@@ -195,7 +196,15 @@ function Get-SfControlLabelState {
         if (($id -isnot [int] -and $id -isnot [long]) -or $null -eq $time) { return $null }
         # An event with no actor (a deleted account) is not an owner's.
         $login = if ($issueEvent['actor'] -is [System.Collections.IDictionary] -and $issueEvent['actor']['login'] -is [string]) { $issueEvent['actor']['login'] } else { $null }
-        $mine.Add([pscustomobject]@{ Kind = $kind; Time = $time; Id = [long]$id; ByOwner = ($null -ne $login -and $Owners -ccontains $login) })
+        # Only the owner's own write counts, never one made through a GitHub
+        # App such as a Claude Code routine (SF-OWNER-LABEL-APP-1, option 1).
+        # Measured 2026-11-29 in factory-sandbox (issues 8 and 17): every
+        # issue event carries performed_via_github_app, null for the owner's
+        # own label writes. An event of this label with no such field is not
+        # in the measured shape: Not known.
+        if (-not $issueEvent.Contains('performed_via_github_app')) { return $null }
+        $viaApp = $null -ne $issueEvent['performed_via_github_app']
+        $mine.Add([pscustomobject]@{ Kind = $kind; Time = $time; Id = [long]$id; ByOwner = ($null -ne $login -and $Owners -ccontains $login -and -not $viaApp) })
     }
 
     $eventsOn = $false

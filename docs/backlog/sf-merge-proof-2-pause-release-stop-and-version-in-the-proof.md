@@ -126,8 +126,8 @@ path at a full stop, and two tests were added. Both are caught now.
 **Left out, each its own item:** SF-GUARD-VERSION-NONE-1 (an item with a
 version while no version is in work is Not known, not its own refusal);
 SF-CONTROL-ISSUE-JOBS-1 (the app and the coordinator take the control issue
-for a job ticket); SF-OWNER-LABEL-APP-1 (a write through a GitHub App with
-the owner's login counts; the owner decides); SF-JOB-TICKET-ITEM-PATH-1 (the
+for a job ticket); SF-OWNER-LABEL-APP-1 (since closed in this branch: only
+the owner's own write, with no GitHub App, counts); SF-JOB-TICKET-ITEM-PATH-1 (the
 issue text that names the item file can be edited, and no writer names the
 path yet). The shape of an `unlabeled` event goes to SF-MERGE-PROOF-SANDBOX-1.
 

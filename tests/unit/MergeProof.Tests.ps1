@@ -102,11 +102,15 @@ BeforeAll {
             [Parameter(Mandatory)][string]$Label,
             [Parameter(Mandatory)][long]$Id,
             [string]$Login = 'contoso-owner',
-            [string]$At = '2026-11-29T02:00:00Z'
+            [string]$At = '2026-11-29T02:00:00Z',
+            [string]$App
         )
         $real = (ConvertFrom-Json -InputObject $script:controlText -AsHashtable).controlIssue.events[0][0]
         $real.event = $Kind; $real.label.name = $Label; $real.id = $Id; $real.actor.login = $Login
         $real.created_at = [datetime]::Parse($At, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
+        # A write through a GitHub App: the app's shape on an issue event is
+        # not recorded; the slug form is the one comments carry (measured).
+        if ($App) { $real.performed_via_github_app = @{ slug = $App; name = $App } }
         $real
     }
 
@@ -901,6 +905,34 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
         $settings.owners = @('contoso-deputy', 'contoso-owner')
         Set-SfTestSettings -Answers $answers -Settings $settings
         (Invoke-SfTestProof $answers).factoryPaused | Should -BeExactly $true
+    }
+
+    It 'counts an owner''s write only when no GitHub App made it (SF-OWNER-LABEL-APP-1): <Case>' -ForEach @(
+        @{ Case = 'on, set by the owner through the claude app'; On = $true; Ev = @(@('labeled', 'contoso-owner', 'claude')); Want = $null }
+        @{ Case = 'off, set by the owner, removed by the owner through the claude app'; On = $false; Ev = @(@('labeled', 'contoso-owner', ''), @('unlabeled', 'contoso-owner', 'claude')); Want = $null }
+        @{ Case = 'off, set by the owner through the app, removed by the owner through the app'; On = $false; Ev = @(@('labeled', 'contoso-owner', 'claude'), @('unlabeled', 'contoso-owner', 'claude')); Want = $false }
+        @{ Case = 'off, removed through the app, then set and removed by the owner directly'; On = $false; Ev = @(@('labeled', 'contoso-owner', ''), @('unlabeled', 'contoso-owner', 'claude'), @('labeled', 'contoso-owner', ''), @('unlabeled', 'contoso-owner', '')); Want = $false }
+    ) {
+        $answers = New-SfTestAnswers
+        if ($Ev.Count -and $Ev[0] -is [string]) { $Ev = @(, $Ev) }
+        $events = for ($i = 0; $i -lt $Ev.Count; $i++) {
+            New-SfTestEvent -Kind $Ev[$i][0] -Label 'factory:paused' -Id (50000000000 + $i) -Login $Ev[$i][1] -At ('2026-11-29T02:0{0}:00Z' -f $i) -App $Ev[$i][2]
+        }
+        Set-SfTestControl -Answers $answers -Labels $(if ($On) { @('factory:paused') } else { @() }) -Events @($events)
+        $proof = Invoke-SfTestProof $answers
+        if ($null -eq $Want) { $proof.factoryPaused | Should -BeNullOrEmpty } else { $proof.factoryPaused | Should -BeExactly $Want }
+    }
+
+    It 'gives null when an event of the label has no performed_via_github_app field, which every recorded event has' {
+        $control = ConvertFrom-Json -InputObject $script:controlText -AsHashtable
+        foreach ($e in $control.controlIssue.events[0]) { $e.Contains('performed_via_github_app') | Should -BeTrue }
+        $answers = New-SfTestAnswers
+        $odd = New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001
+        $odd.Remove('performed_via_github_app')
+        Set-SfTestControl -Answers $answers -Labels @('factory:paused') -Events @(, $odd)
+        $proof = Invoke-SfTestProof $answers
+        $proof.factoryPaused | Should -BeNullOrEmpty
+        $proof.mergingStoppedForRelease | Should -BeExactly $false
     }
 
     It 'compares the owner login with its case' {

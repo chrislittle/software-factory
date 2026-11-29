@@ -154,10 +154,19 @@ A label name compares with no case: a label an owner writes in capitals
 still counts. A login compares with its case, as the trusted sources do. A
 Not known pause or release stop makes the guard refuse, and the job waits
 for the owner. To clear it, the owner sets the label again and removes it.
-A write through a GitHub App with an owner's login counts as the owner's.
-A Claude Code routine's comment carries the owner's login (measured,
-section 5). Whether its label write does too is not measured. Whether such a
-write counts is the owner's decision (SF-OWNER-LABEL-APP-1). The app and the
+A label event counts as the owner's only when its login is in `owners` and
+it has no `performed_via_github_app`: the owner made it directly, not
+through a GitHub App (SF-OWNER-LABEL-APP-1, decided 2026-11-29). An event
+with an owner's login made through a GitHub App counts as another account's.
+Why: a Claude Code routine writes with the owner's login and
+`performed_via_github_app: claude` (measured on comments, section 5). A
+routine, or a model in it, must not lift the pause or the release stop. A
+routine can still set a label; the proof then reads it as Not known, which
+stops merges. Measured 2026-11-29 in `factory-sandbox` (issues 8 and 17):
+every issue event carries the field, null for the owner's own label writes.
+An event of the label with no such field is Not known. If the owner's app
+later needs to set these labels through a GitHub App, the owner decides
+again. The app and the
 coordinator do not leave the control issue out of the job tickets yet
 (SF-CONTROL-ISSUE-JOBS-1).
 Measured 2026-11-29 in `factory-sandbox` (issue 8): a label set again while
