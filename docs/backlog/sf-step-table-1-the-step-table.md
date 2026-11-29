@@ -88,7 +88,7 @@ stopped before the last status write left a merged job's status saying "asks
 the guard", for good. The Merged state now writes the merge record when the
 status comment does not show it.
 
-**Tests.** `tests/unit/StepTable.Tests.ps1` has 109 tests:
+**Tests.** `tests/unit/StepTable.Tests.ps1` had 109 tests before the review round:
 - one or more for each row, and for wait;
 - every unknown;
 - the guard's own samples, read from a copy in `tests/fixtures/guard-decision/`
