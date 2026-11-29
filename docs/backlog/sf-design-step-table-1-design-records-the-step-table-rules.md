@@ -26,6 +26,9 @@ it then. The step table follows these rules, and the design must say them
   leaves the job at CI. The status says it waits for the merge call.
 - A run that does not hold the lock does nothing, not even the needs-owner
   label.
+- A guard refusal with a check the guard could not read (outcome
+  notKnown), or with no commit, makes the job wait for the owner. A refusal
+  of checks the guard read only waits.
 
 ## What it must prove
 

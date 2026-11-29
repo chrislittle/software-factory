@@ -1,22 +1,26 @@
-# SF-STEP-GUARD-JOIN-1: the step table reads the guard's decision by the guard-decision schema
+# SF-STEP-GUARD-JOIN-1: the step table's tests read the guard's real schema and samples, and the copy goes
 
 **OPEN.** Filed 2026-11-28 by SF-STEP-TABLE-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 16 | **SF-STEP-GUARD-JOIN-1** | **The step table reads the guard's answer by field names that the guard's schema does not fix yet** |
+> **Open board** | Stage 1: pieces | 16 | **SF-STEP-GUARD-JOIN-1** | **The step table's tests read a copy of the guard's schema, not the merged one** |
 
 ## What it is
 
-SF-STEP-TABLE-1 was built while SF-GUARD-1 was open. The step table takes the
-guard's answer as `@{ decision = allow|refuse; commit; reasons }` and merges
-only on `allow` for the head commit. The guard's schema `guard-decision` is
-SF-GUARD-1's, and its field names may differ. A field the step table reads
-that no writer writes is a defect (review-traps).
+SF-STEP-TABLE-1 was built while SF-GUARD-1 was open. The step table reads the
+guard's answer in the guard-decision v1 shape from the guard branch
+(`headCommit`; reasons as objects with `outcome` and `text`). Its tests build
+every guard answer from a copy of that schema and its two samples, in
+`tests/fixtures/guard-decision/` (commit 1300b80 of the guard branch).
+
+`tests/unit/StepTable.Tests.ps1` reads `schemas/guard-decision.schema.json`
+and `schemas/samples/guard-decision*.json` first, when they exist. A copy can
+drift from the schema the guard really writes.
 
 ## What it must prove
 
-- The step table reads `schemas/samples/guard-decision*.json` through the
-  guard's own writer, or the sample, and a test fails when a field it reads
-  is missing.
-- An allow for another commit still asks the guard again; an unknown answer
-  is still Not known (the tests in `tests/unit/StepTable.Tests.ps1` keep
-  passing on the guard's real document).
+- After SF-GUARD-1 merges: `tests/fixtures/guard-decision/` is removed, and
+  the step table's tests pass on the merged schema and samples.
+- A test fails when the guard-decision schema changes a field the step table
+  reads (headCommit, reasons, outcome, text, decision, schemaVersion).
+- If the guard's schema version changes, `Test-SfGuardDecisionShape` reads
+  the new version by name, or the job waits for the owner.

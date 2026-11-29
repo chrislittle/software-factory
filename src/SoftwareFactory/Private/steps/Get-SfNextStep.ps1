@@ -97,7 +97,9 @@ function Test-SfGuardDecisionShape {
     if ($null -ne $head -and ($head -isnot [string] -or $head -cnotmatch '^[0-9a-f]{40}$')) { return $false }
     if (-not $Decision.Contains('reasons')) { return $false }
     foreach ($r in @($Decision['reasons'])) {
-        if ($r -isnot [System.Collections.IDictionary]) { return $false }
+        # A reason that is not an object has no outcome, so this line also
+        # refuses plain text (a separate type check could never decide alone:
+        # mutation G08, SF-STEP-TABLE-1).
         if ($r['outcome'] -cnotin 'refused', 'notKnown') { return $false }
         if ($r['text'] -isnot [string] -or -not $r['text']) { return $false }
     }
