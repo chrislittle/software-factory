@@ -16,6 +16,9 @@ function Get-SfCoordinatorSettingsProblem {
         Design section 5:
         - the coordinator routine (routines-coordinator) takes a lock on one
           lock issue for each target, so it needs coordinator.lockIssue;
+        - the GitHub Actions workflow (github-actions-coordinator) takes no
+          comment lock: its concurrency group lets one run go at a time
+          (section 14.5), so it needs no lock issue;
         - the Azure Functions app (azure-functions-coordinator) is deployed into an Azure
           region, so it needs coordinator.azureRegion. A target whose
           mergeCall is azure-functions uses that app for the merge call, so it
@@ -32,7 +35,7 @@ function Get-SfCoordinatorSettingsProblem {
     [OutputType([string[]])]
     param(
         [Parameter(Mandatory)][PSTypeName('SoftwareFactory.TargetSettings')]$Settings,
-        [Parameter(Mandatory)][ValidateSet('routines-coordinator', 'azure-functions-coordinator', IgnoreCase = $false)][string]$Coordinator
+        [Parameter(Mandatory)][ValidateSet('routines-coordinator', 'github-actions-coordinator', 'azure-functions-coordinator', IgnoreCase = $false)][string]$Coordinator
     )
 
     $lockIssue = $Settings.coordinator.lockIssue

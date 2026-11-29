@@ -314,6 +314,28 @@
       ]
     },
     {
+      "key": "github-actions-coordinator",
+      "name": "GitHub Actions workflow coordinator",
+      "roles": [
+        "coordinator"
+      ],
+      "product": "A GitHub Actions workflow in the target",
+      "model": "No model: the step table and the guard are plain code",
+      "runsOn": "github-hosted-runner",
+      "canDo": [],
+      "ciRunners": [],
+      "paidBy": "The target's GitHub Actions minutes",
+      "on": false,
+      "proof": "to-prove",
+      "ownerAcceptsUnproven": false,
+      "scripts": {
+        "start": ".factory/work-types/github-actions-coordinator/start.ps1",
+        "status": ".factory/work-types/github-actions-coordinator/status.ps1",
+        "stop": ".factory/work-types/github-actions-coordinator/stop.ps1"
+      },
+      "needs": "none"
+    },
+    {
       "key": "azure-functions-coordinator",
       "name": "Azure Functions app coordinator",
       "roles": [

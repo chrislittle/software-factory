@@ -55,6 +55,10 @@ BeforeAll {
             # Runs after each read, with the method and the path: a test
             # makes another run's claim arrive at a chosen read.
             onRead   = $null
+            # Whose identity the coordinator's posts carry: a routine's
+            # comment has the owner's login and the GitHub App claude; a
+            # workflow's has github-actions[bot] (SF-ACTIONS-HOST-1).
+            poster   = @{ login = 'contoso-owner'; app = 'claude' }
         }
         Add-SfFakeIssue -Gh $gh -Number 1 -Title 'Coordinator lock' -Labels @()
         Add-SfFakeIssue -Gh $gh -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', "worker:$script:pcBuilder")
@@ -127,7 +131,7 @@ BeforeAll {
             "^$base/issues/(\d+)/comments$" {
                 $n = [long]$Matches[1]
                 if ($Method -eq 'POST') {
-                    $result = Add-SfFakeComment -Gh $Gh -Issue $n -Body ([string]$Body.body)
+                    $result = Add-SfFakeComment -Gh $Gh -Issue $n -Body ([string]$Body.body) -Login $Gh.poster.login -App $Gh.poster.app
                     if ($Gh.lagReads -gt 0 -and $n -ne 1) { $Gh.lag[[long]$result.id] = $Gh.lagReads }
                 }
                 else {
@@ -732,13 +736,23 @@ Describe 'Invoke-SfCoordinatorRun: settings, registry and which jobs' {
         $r.Summary | Should -Match 'coordinator source'
     }
 
-    It 'with no registry the free builders are Not known: no builder starts' {
+    # Changed on purpose by SF-ACTIONS-HOST-1 review finding 1. Before, a run
+    # with no registry went on and only the free builders were Not known.
+    # Now the registry also says which coordinator host is on: a registry
+    # that cannot be read means the host is Not known, never "the GitHub
+    # Actions host is off" (hard rule 13), so the run writes nothing at all.
+    It 'with a registry it cannot read (<What>), the run with the comment lock writes nothing, not even a claim' -ForEach @(
+        @{ What = 'no file';          Text = $null }
+        @{ What = 'not JSON';         Text = '{ "schemaVersion": ' }
+        @{ What = 'a refused schema'; Text = '{ "schemaVersion": 9, "workTypes": [] }' }
+    ) {
         $gh = New-SfFakeGitHub
-        $gh.files.Remove('.factory/work-types.json')
+        if ($null -eq $Text) { $gh.files.Remove('.factory/work-types.json') } else { $gh.files['.factory/work-types.json'] = $Text }
         Use-SfFakeGitHub $gh
-        $null = Invoke-SfRun
+        $r = Invoke-SfRun
+        $gh.writes | Should -Be 0
         @(Get-SfStarts $gh).Count | Should -Be 0
-        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $r.Summary | Should -Match 'Not known: the coordinator could not read the work-type registry'
     }
 
     It 'an event on the lock issue does nothing, even when the lock issue has a factory label' {
@@ -1248,5 +1262,194 @@ Describe 'Invoke-SfCoordinatorRun: kill and resume (hard rule 3)' {
         $null = Invoke-SfRun
         $g.writes | Should -Be ($writes + 1) -Because 'the run posts only its claim'
         @(Get-SfStarts $g).Count | Should -Be 0
+    }
+}
+
+Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTIONS-HOST-1)' {
+    # Design section 14.5: the workflow's concurrency group lets one run go at
+    # a time, so the run takes no comment lock. The wrong lock for the host
+    # lets two runs act on one job, so the run first checks that the registry
+    # names the host whose lock it uses.
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:catalogText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json'))
+
+        function Set-SfFakeActionsHost {
+            <#
+                Makes the model a target whose coordinator is the GitHub
+                Actions workflow: the coordinator posts as github-actions[bot],
+                the settings file trusts that login, and the registry has the
+                catalogue's GitHub Actions coordinator on and accepted, with the
+                routine off.
+            #>
+            param($Gh, [switch]$KeepRoutine, [switch]$KeepLockIssue, [bool]$ActionsOn = $true, [bool]$Accepted = $true)
+            $Gh.poster = @{ login = 'github-actions[bot]'; app = 'github-actions' }
+            $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
+            $settings.trustedSources = @(@($settings.trustedSources | Where-Object { $_.kind -ne 'coordinator' }) + @(@{ kind = 'coordinator'; login = 'github-actions[bot]'; performedViaGitHubApp = 'github-actions' }))
+            if (-not $KeepLockIssue) { $settings.Remove('coordinator') }
+            $Gh.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+            # The registry sample with its entry replaced by the catalogue's,
+            # so the entry the bootstrap writes is the one the run reads.
+            $reg = $script:registryText | ConvertFrom-Json -AsHashtable
+            $entry = @(($script:catalogText | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -eq 'github-actions-coordinator' })[0]
+            $entry.on = $ActionsOn
+            $entry.ownerAcceptsUnproven = $Accepted
+            if (-not $KeepRoutine) { foreach ($e in $reg.workTypes) { if ($e.key -eq 'routines-coordinator') { $e.on = $false } } }
+            $reg.workTypes = @(@($reg.workTypes | Where-Object { $_.key -ne 'github-actions-coordinator' }) + @($entry))
+            $Gh.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 10
+        }
+        function Invoke-SfRunNoLock { param([string]$Issue = '7') Invoke-SfCoordinatorRun -Repository $script:repo -Issue $Issue -Lock none }
+    }
+
+    It 'the catalogue has the GitHub Actions coordinator, to prove, on a GitHub-hosted runner, and off until the owner accepts it' {
+        $entry = @(($script:catalogText | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -eq 'github-actions-coordinator' })
+        $entry.Count | Should -Be 1
+        @($entry[0].roles) | Should -Be @('coordinator')
+        $entry[0].runsOn | Should -BeExactly 'github-hosted-runner'
+        $entry[0].proof | Should -BeExactly 'to-prove'
+        $entry[0].on | Should -BeFalse
+        $entry[0].ownerAcceptsUnproven | Should -BeFalse
+        # It needs only GitHub: no Claude, no Copilot and no Azure.
+        $entry[0].needs | Should -BeExactly 'none'
+        # No measuredBy yet: the bootstrap's -Tools choice cannot accept it
+        # until the bootstrap writes the workflow (SF-ACTIONS-BOOTSTRAP-1).
+        $entry[0].Contains('measuredBy') | Should -BeFalse
+    }
+
+    It 'takes no lock: moves the job from Ready to Building, starts the builder once, and writes nothing on the lock issue' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRunNoLock
+        $gh.issues['1'].comments.Count | Should -Be 0 -Because 'no claim and no release'
+        Should -Invoke -ModuleName SoftwareFactory Wait-SfCoordinatorSeconds -Times 0 -Exactly
+        @($gh.calls | Where-Object { $_ -match '/issues/(0|1)/comments' }).Count | Should -Be 0 -Because 'the run never reads a lock issue, not even one numbered 0'
+        $r.Summary | Should -Not -Match 'release|claim|lock'
+        @($gh.calls | Where-Object { $_ -notlike 'GET *' }) | Should -Be @(
+            'POST repos/contoso/target/issues/7/labels'
+            'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
+            'POST repos/contoso/target/issues/7/comments'
+            'POST repos/contoso/target/issues/7/comments'
+        )
+        $gh.issues['7'].labels | Should -Contain 'factory:building'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        @(Get-SfStarts $gh)[0].user.login | Should -BeExactly 'github-actions[bot]'
+        $r.Summary | Should -Match 'Job 7'
+    }
+
+    It 'reads its own status comment back as the coordinator''s: the next run makes the job wait for the owner, as on the routine' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRunNoLock
+        $null = Invoke-SfRunNoLock
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        Get-SfStatusBody $gh | Should -Not -BeNullOrEmpty -Because 'there is exactly one status comment: the second run edited the first'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the state of the workers.'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'a settings file with a lock issue changes nothing: the run still takes no lock' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh -KeepLockIssue
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRunNoLock
+        $gh.issues['1'].comments.Count | Should -Be 0
+        @($gh.calls | Where-Object { $_ -match '/issues/1/comments' }).Count | Should -Be 0 -Because 'no lock read before a step and none before a release'
+        $r.Summary | Should -Not -Match 'release|claim|lock'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'the control issue is still never a job with no lock issue in the settings file' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        $gh.issues['1'].labels.Add('factory:ready')
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRunNoLock -Issue '1'
+        $gh.writes | Should -Be 0
+        $r.Summary | Should -Match 'Nothing to do'
+    }
+
+    It 'writes nothing when the registry does not name this host: <What>' -ForEach @(
+        @{ What = 'the routine is on too';                          Routine = $true;  On = $true;  Accepted = $true;  Want = 'more than one coordinator' }
+        @{ What = 'the GitHub Actions coordinator is off';          Routine = $false; On = $false; Accepted = $true;  Want = 'not the coordinator that is on' }
+        @{ What = 'the GitHub Actions coordinator is not accepted'; Routine = $false; On = $true;  Accepted = $false; Want = 'not the coordinator that is on' }
+    ) {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh -KeepRoutine:$Routine -ActionsOn $On -Accepted $Accepted
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRunNoLock
+        $gh.writes | Should -Be 0
+        $r.Summary | Should -BeLike 'Not known: *'
+        $r.Summary | Should -Match $Want
+    }
+
+    It 'a registry it cannot read is Not known: the run writes nothing' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        $gh.files.Remove('.factory/work-types.json')
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRunNoLock
+        $gh.writes | Should -Be 0
+        $r.Summary | Should -Match 'Not known: the coordinator could not read the work-type registry'
+    }
+
+    It 'with the comment lock, the run writes nothing when the GitHub Actions coordinator is on' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh -KeepRoutine -KeepLockIssue
+        $settings = $gh.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $settings.trustedSources = @($settings.trustedSources) + @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
+        $gh.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        $gh.writes | Should -Be 0 -Because 'not even a claim: that host takes no comment lock'
+        $r.Summary | Should -Match 'GitHub Actions'
+    }
+
+    It 'with the comment lock and the routine alone, the run acts as before (the default is comments)' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh -KeepRoutine -KeepLockIssue -ActionsOn $false
+        $gh.poster = @{ login = 'contoso-owner'; app = 'claude' }
+        $settings = $gh.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $settings.trustedSources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
+        $gh.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'takes only comments or none, with their case: <Bad>' -ForEach @(@{ Bad = 'None' }, @{ Bad = 'lock' }, @{ Bad = '' }, @{ Bad = 'Comments' }) {
+        { Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Bad } | Should -Throw
+    }
+
+    It 'a run stopped before write <K> ends, after later runs, in the clean end state with one worker start (hard rule 3)' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+        $life = {
+            param([int]$KillAt)
+            $g = New-SfFakeGitHub
+            Set-SfFakeActionsHost $g
+            Use-SfFakeGitHub $g
+            $g.killAt = $KillAt
+            $null = Invoke-SfRunNoLock
+            $g.dead = $false
+            $g.killAt = 0
+            for ($i = 0; $i -lt 6; $i++) {
+                $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
+                $null = Invoke-SfRunNoLock
+                $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
+                if ($before -eq $after) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
+            }
+            throw "the job did not settle after the stop at write $KillAt"
+        }
+        $clean = & $life 0
+        $clean.writes | Should -BeGreaterThan 0
+        $w = & $life $K
+        Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $clean)
+        @(Get-SfStarts $w).Count | Should -Be 1 -Because 'no worker starts twice'
+        $want = InModuleScope SoftwareFactory -Parameters @{ b = (Get-SfStatusBody $clean) } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status | ConvertTo-Json -Depth 5 -Compress }
+        $got = InModuleScope SoftwareFactory -Parameters @{ b = (Get-SfStatusBody $w) } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status | ConvertTo-Json -Depth 5 -Compress }
+        $got | Should -BeExactly $want
+        $w.issues['1'].comments.Count | Should -Be 0
     }
 }

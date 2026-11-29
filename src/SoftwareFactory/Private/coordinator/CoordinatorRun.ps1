@@ -12,6 +12,9 @@
 #   4. stop at "wait"; a failed action stops the run and the job waits for
 #      the owner with the reason; the step limit does the same;
 #   5. release the lock, unless the run lost it.
+# With -Lock none (the GitHub Actions host, design section 14.5; SF-ACTIONS-
+# HOST-1) the run leaves out step 1, the lock read of step 2, and step 5: the
+# workflow's concurrency group lets one run go at a time.
 #
 # Every decision is tested code: the step table (Get-SfNextStep), the lock
 # (Get-SfLockDecision), the guard (Test-SfMergeAllowed). Nothing here asks a
@@ -205,24 +208,32 @@ function Invoke-SfCoordinatorJobRound {
         [long]$posted['id']
     }
 
+    # With -Lock none the host lets one run go at a time (design section
+    # 14.5): no claim, no lock read before each step, and no release. The
+    # run checked the registry for that host before it came here.
+    $noLock = ($Context.Contains('Lock') -and $Context.Lock -ceq 'none')
+
     # ---- 1. the lock ----
-    try { $claimId = & $claimOnce }
-    catch { return (& $done 'Not known: the coordinator could not post its claim on the lock issue. It did nothing.' 0 0) }
-    Wait-SfCoordinatorSeconds -Seconds $limits.ClaimWaitSeconds
-    $lock = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
-    if ($lock.Result -eq 'stale') {
-        try {
-            $null = Add-SfCoordinatorComment -Repository $repo -Issue $Context.LockIssue -Body (New-SfLockLine -Release -Job $Job -StaleClaim $lock.Winner)
-            $claimId = & $claimOnce
-        }
-        catch { return (& $done 'Not known: the coordinator could not take over a stale claim. It did nothing.' 0 0) }
+    if ($noLock) { $claimId = [long]0; $lock = [pscustomobject]@{ Result = 'held'; LastClaim = [long]0 } }
+    else {
+        try { $claimId = & $claimOnce }
+        catch { return (& $done 'Not known: the coordinator could not post its claim on the lock issue. It did nothing.' 0 0) }
         Wait-SfCoordinatorSeconds -Seconds $limits.ClaimWaitSeconds
         $lock = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
-    }
-    if ($lock.Result -ne 'held') {
-        # A second stale answer after a takeover is not taken over again.
-        $why = if ($lock.Result -eq 'not-known') { "$($lock.Reason) It did nothing." } else { 'another coordinator run holds the lock. It did nothing.' }
-        return (& $done $why 0 0)
+        if ($lock.Result -eq 'stale') {
+            try {
+                $null = Add-SfCoordinatorComment -Repository $repo -Issue $Context.LockIssue -Body (New-SfLockLine -Release -Job $Job -StaleClaim $lock.Winner)
+                $claimId = & $claimOnce
+            }
+            catch { return (& $done 'Not known: the coordinator could not take over a stale claim. It did nothing.' 0 0) }
+            Wait-SfCoordinatorSeconds -Seconds $limits.ClaimWaitSeconds
+            $lock = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
+        }
+        if ($lock.Result -ne 'held') {
+            # A second stale answer after a takeover is not taken over again.
+            $why = if ($lock.Result -eq 'not-known') { "$($lock.Reason) It did nothing." } else { 'another coordinator run holds the lock. It did nothing.' }
+            return (& $done $why 0 0)
+        }
     }
 
     # ---- 2 to 4. the steps ----
@@ -235,15 +246,17 @@ function Invoke-SfCoordinatorJobRound {
             $outcome = "The run reached its time limit after $steps steps. The next run goes on."
             break
         }
-        $again = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
-        if ($again.Result -ne 'held') {
-            $outcome = if ($again.Result -eq 'not-known') { "$($again.Reason) The run stopped after $steps steps." } else { "A release came after the claim of this run. The run stopped after $steps steps." }
-            break
+        if (-not $noLock) {
+            $again = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
+            if ($again.Result -ne 'held') {
+                $outcome = if ($again.Result -eq 'not-known') { "$($again.Reason) The run stopped after $steps steps." } else { "A release came after the claim of this run. The run stopped after $steps steps." }
+                break
+            }
+            # Every claim seen here came from an event before this read of the
+            # job, so this read covers it. A claim after it is read again
+            # before the lock goes (Invoke-SfCoordinatorJob).
+            $seen = [long]$again.LastClaim
         }
-        # Every claim seen here came from an event before this read of the
-        # job, so this read covers it. A claim after it is read again
-        # before the lock goes (Invoke-SfCoordinatorJob).
-        $seen = [long]$again.LastClaim
         $read = Read-SfCoordinatorJob -Context $Context -Job $Job
         if ($read.PostedMissing) {
             # GitHub did not list a comment this run posted (a start record or
@@ -313,6 +326,9 @@ function Invoke-SfCoordinatorJobRound {
     }
 
     # ---- 5. the release, only while the run still holds the lock ----
+    # With no lock there is nothing to release, and no second round
+    # (Invoke-SfCoordinatorJob stops when Released is 0).
+    if ($noLock) { return (& $done $outcome 0 0) }
     $final = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
     if ($final.Result -ne 'held') {
         # A failed read is Not known, never a release by another run (hard

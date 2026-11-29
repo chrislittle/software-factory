@@ -587,6 +587,15 @@ Describe 'target settings: the coordinator settings for the registry''s choice' 
         @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator routines-coordinator).Count | Should -Be 0
     }
 
+    It 'the GitHub Actions coordinator needs no lock issue and no region (SF-ACTIONS-HOST-1)' {
+        # Design section 14.5: its concurrency group is the lock.
+        $s = Read-SfSettingsWithCoordinator -Coordinator $null
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator github-actions-coordinator).Count | Should -Be 0
+        $s = Read-SfSettingsWithCoordinator -Coordinator $null -MergeCall 'azure-functions'
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator github-actions-coordinator) |
+            Should -Be @('The Azure Functions app makes the merge call. The settings file does not give its Azure region (coordinator.azureRegion).')
+    }
+
     It 'names both problems when both are missing' {
         $s = Read-SfSettingsWithCoordinator -Coordinator $null -MergeCall 'azure-functions'
         @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator routines-coordinator).Count | Should -Be 2
@@ -604,6 +613,41 @@ Describe 'target settings: the coordinator settings for the registry''s choice' 
     It 'the Azure Functions sample has what its coordinator needs' {
         $s = Read-SfTargetSettings -Json ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.azure-functions.json')))
         @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions-coordinator).Count | Should -Be 0
+    }
+}
+
+Describe 'target settings: the GitHub Actions coordinator as a trusted source (SF-ACTIONS-HOST-1)' {
+    # Design section 14.5: a workflow writes with GITHUB_TOKEN as
+    # github-actions[bot]. Probe 3 measured the GitHub App on its comments;
+    # both shapes (with that App, and with none) must read, and the comment
+    # must match the source exactly.
+
+    It 'the schema and the reader take github-actions[bot] as a coordinator source, with the GitHub App <App>' -ForEach @(
+        @{ App = 'github-actions' }
+        @{ App = $null }
+    ) {
+        $doc = Get-SfSample
+        $doc.trustedSources = @([ordered]@{ kind = 'coordinator'; login = 'github-actions[bot]'; performedViaGitHubApp = $App })
+        $json = ConvertTo-SfJsonText $doc
+        Test-SfSchemaAccepts $json | Should -BeTrue
+        $s = Read-SfTargetSettings -Json $json
+        @($s.trustedSources).Count | Should -Be 1
+        $s.trustedSources[0]['login'] | Should -BeExactly 'github-actions[bot]'
+    }
+
+    It 'a comment counts as the coordinator''s only with the exact login and GitHub App: <What>' -ForEach @(
+        @{ What = 'the bot with its App';                Login = 'github-actions[bot]'; App = 'github-actions'; SourceApp = 'github-actions'; Want = $true }
+        @{ What = 'the bot with no App, source no App';  Login = 'github-actions[bot]'; App = $null;            SourceApp = $null;            Want = $true }
+        @{ What = 'the bot with its App, source no App'; Login = 'github-actions[bot]'; App = 'github-actions'; SourceApp = $null;            Want = $false }
+        @{ What = 'the bot with no App, source its App'; Login = 'github-actions[bot]'; App = $null;            SourceApp = 'github-actions'; Want = $false }
+        @{ What = 'a login with no [bot]';               Login = 'github-actions';      App = 'github-actions'; SourceApp = 'github-actions'; Want = $false }
+        @{ What = 'another bot with the same App';       Login = 'contoso-app[bot]';    App = 'github-actions'; SourceApp = 'github-actions'; Want = $false }
+        @{ What = 'the login in other case';             Login = 'GitHub-Actions[bot]'; App = 'github-actions'; SourceApp = 'github-actions'; Want = $false }
+    ) {
+        $sources = @(@{ kind = 'coordinator'; login = 'github-actions[bot]'; performedViaGitHubApp = $SourceApp })
+        $comment = @{ id = 1; body = 'x'; user = @{ login = $Login }; performed_via_github_app = $(if ($null -eq $App) { $null } else { @{ slug = $App } }) }
+        InModuleScope SoftwareFactory -Parameters @{ c = $comment; s = $sources } { param($c, $s) Test-SfTrustedCommentAuthor -Comment $c -Sources $s -Kind coordinator } |
+            Should -Be $Want
     }
 }
 

@@ -1,0 +1,77 @@
+name: Factory coordinator
+
+# The Software Factory coordinator, hosted in GitHub Actions (design section
+# 14.5 of the factory). It runs the factory's module from the pinned copy in
+# .factory/module/ of the default branch. It runs no model.
+#
+# issues, issue_comment, workflow_run, schedule and pull_request_target each
+# run the workflow file of the default branch, so a job branch cannot change
+# this file for those events. workflow_dispatch takes the branch the caller
+# chooses: the job's condition below skips every run that is not on the
+# default branch. A branch that changes this file can remove that condition;
+# design section 14.5 and SF-ACTIONS-HOST-IDENTITY-1 hold that risk.
+on:
+  issues:
+    types: [opened, labeled, unlabeled, closed]
+  issue_comment:
+    types: [created]
+  # pull_request_target, not pull_request: GitHub runs it from the default
+  # branch. The run checks out only the module copy, never the pull request.
+  pull_request_target:
+    types: [opened, synchronize, closed]
+  workflow_run:
+    workflows: ['<ci-workflow-name>']
+    types: [completed]
+  # The hourly backstop: a run that steps every job the step table can move.
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'The issue number, or none'
+        required: false
+        default: 'none'
+
+# Every permission this file does not name is none.
+permissions:
+  issues: write
+  pull-requests: read
+  contents: read
+  actions: read
+
+# The lock: one run at a time for the repository. A run in progress is never
+# cancelled, and up to 100 runs wait in first-in-first-out order.
+concurrency:
+  group: factory-coordinator-${{ github.repository }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  coordinator:
+    name: Coordinator
+    # Only the default branch: its workflow file and its module copy. A
+    # schedule has no event payload, and GitHub runs it only on the default
+    # branch.
+    if: github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the factory module copy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .factory/module
+
+      # Event text reaches the script only through environment variables.
+      # The coordinator takes only an issue number or none.
+      - name: Run the coordinator
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_EVENT_ISSUE: ${{ github.event.issue.number || github.event.pull_request.number || inputs.issue || 'none' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $run = Invoke-SfCoordinatorRun -Repository $env:SF_REPOSITORY -Issue $env:SF_EVENT_ISSUE -Lock none
+          $run.Summary
