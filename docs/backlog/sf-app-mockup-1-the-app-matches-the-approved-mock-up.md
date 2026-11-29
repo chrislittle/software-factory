@@ -194,3 +194,13 @@ the panel's tab too); the runner machines and the sign-ins
 (SF-APP-CONNECTIONS-DATA-1); the counts over time (SF-APP-LIVE-2,
 SF-APP-TRENDS-DATA-1); the owner actions (SF-APP-ACTIONS-1); the mock-up's
 batch chip, which names no factory part, is left out.
+
+**Re-review.** The "Open jobs now" count of the Work types screen, its work
+type panel and the Compute screen still counted closed issues: 2 for one
+work type in `factory-sandbox`, where 1 was open. Both counts now take open
+issues only (`isLive`). The closed-issue test covers both screens, and a
+mutation of each count is caught (2 applied, 2 caught). A search of the page
+for every filter of the jobs found no other count of open jobs that reads
+the labels alone: the station lists filter lists that are already open, and
+the search and the filter bar's total count every job ticket in the read, and
+say so.
