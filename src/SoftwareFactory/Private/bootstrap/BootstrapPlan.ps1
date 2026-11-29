@@ -187,8 +187,13 @@ function New-SfBootstrapRegistryText {
             if (@($entry['roles']) -contains 'builder') { $entry['ciRunners'] = @($CiRunners) }
             continue
         }
-        if ($accepted -and -not $present) {
+        # Two true sentences (review round 1): the owner named the choice
+        # with -AcceptUnproven, or only his -Tools choice took it.
+        if (($Accept -ccontains $entry['key']) -and -not $present) {
             $notes.Add("You accepted the $($entry['name']), but its product is missing. The bootstrap set it off.")
+        }
+        elseif ($chosen -and -not $present) {
+            $notes.Add("You chose -Tools $ToolChoice. The bootstrap did not find the $($entry['name']), so it set it off.")
         }
         if ($accepted -and $present) {
             $entry['on'] = $true
@@ -301,16 +306,20 @@ function Get-SfDefaultTrustedSource {
 
 function Set-SfSettingsControlIssue {
     <#
-        The settings text with controlIssue set to -Number, written the same
-        way the bootstrap writes a settings file, so a second run that finds
-        the issue plans the same text (Test-SfBootstrapPullRequestOwn).
+        The settings text with controlIssue set to -Number. Only the one line
+        "controlIssue": null of the planned text changes, so the order of
+        every other field stays as the plan wrote it, on every PowerShell 7
+        version, and a second run that finds the issue plans the same text
+        (Test-SfBootstrapPullRequestOwn; review round 1). A text with no such
+        line, or more than one, is refused.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][long]$Number)
-    $doc = $Text | ConvertFrom-Json -AsHashtable
-    $doc['controlIssue'] = $Number
-    (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+    $line = [regex]'(?m)^(\s*)"controlIssue": null(,?)$'
+    $found = $line.Matches($Text)
+    if ($found.Count -ne 1) { throw "The settings text has $($found.Count) lines ""controlIssue"": null, not one. The bootstrap does not write the control issue into it." }
+    $line.Replace($Text, ('$1"controlIssue": ' + $Number + '$2'), 1)
 }
 
 function ConvertTo-SfSettingsVersion2 {
@@ -319,19 +328,25 @@ function ConvertTo-SfSettingsVersion2 {
         three fields): owners is the account gh runs as, controlIssue the
         control issue found (or null for the pull request step to fill), and
         versionInWork null. An empty trustedSources list gets the defaults of
-        the -Tools choice. Every other field stays as the owner wrote it. The
+        the -Tools choice; a list with an entry stays as it is. Every other
+        field stays as the owner wrote it, in the order he wrote it. The
         caller reads the result with Read-SfTargetSettings.
+
+        -Text is read as objects, not as a hashtable: an object keeps the
+        order of its fields on every PowerShell 7 version, so two runs write
+        the same text (review round 1).
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
-        [Parameter(Mandatory)][System.Collections.IDictionary]$Document,
+        [Parameter(Mandatory)][string]$Text,
         [Parameter(Mandatory)][string]$Owner,
         [AllowNull()][object]$ControlIssue = $null,
         [object[]]$TrustedSources = @()
     )
+    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
     $doc = [ordered]@{ schemaVersion = 2 }
-    foreach ($key in @($Document.Keys)) { if ($key -cne 'schemaVersion') { $doc[$key] = $Document[$key] } }
+    foreach ($prop in @($read.PSObject.Properties)) { if ($prop.Name -cne 'schemaVersion') { $doc[$prop.Name] = $prop.Value } }
     if (-not $doc.Contains('owners')) { $doc['owners'] = @($Owner) }
     if (-not $doc.Contains('controlIssue') -or $null -eq $doc['controlIssue']) { $doc['controlIssue'] = $ControlIssue }
     if (-not $doc.Contains('versionInWork')) { $doc['versionInWork'] = $null }
@@ -653,7 +668,7 @@ function New-SfBootstrapPlan {
         $settingsText = New-SfBootstrapSettingsText -CiRunners $ci.Runners -ReleaseWorkflow $releaseWorkflow -Owner $ownerLogin -ControlIssue $foundControl -TrustedSources $trusted
     }
     elseif ($isVersion1) {
-        $settingsText = ConvertTo-SfSettingsVersion2 -Document $existingDoc -Owner $ownerLogin -ControlIssue $foundControl -TrustedSources $trusted
+        $settingsText = ConvertTo-SfSettingsVersion2 -Text $settingsText -Owner $ownerLogin -ControlIssue $foundControl -TrustedSources $trusted
         $settingsChange = 'change'
     }
     try { $settings = Read-SfTargetSettings -Json $settingsText }

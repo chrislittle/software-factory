@@ -30,3 +30,41 @@ function ConvertTo-SfBranchProtectionState {
     if ($Status -eq 0) { return (& $answer 'not-known' 'GitHub did not answer.') }
     & $answer 'not-known' "GitHub answered HTTP $Status."
 }
+
+# Review round 1: a branch can be protected by a repository ruleset alone,
+# and the classic endpoint may then answer 404 "Branch not protected" (not
+# measured). So the boundary also reads GET repos/<o>/<r>/rules/branches/<b>,
+# the active rules for the branch. Measured 2026-11-29 on factory-sandbox and
+# factory-sandbox-new: it answers HTTP 403 with the same plan message. The
+# owner reads "not protected" only when both reads say so.
+
+function ConvertTo-SfBranchRulesState {
+    <#
+        What the answer to "get rules for a branch" means: rules (at least one
+        active rule), none (an empty list, or the plan answer: a plan with no
+        rulesets has none), or not-known (any other answer). -RuleCount is
+        the number of rules in a 200 answer, or -1 when it was not a list.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][int]$Status, [AllowEmptyString()][string]$Message = '', [int]$RuleCount = -1)
+    if ($Status -eq 200 -and $RuleCount -gt 0) { return 'rules' }
+    if ($Status -eq 200 -and $RuleCount -eq 0) { return 'none' }
+    if ($Status -eq 403 -and $Message -like 'Upgrade to GitHub Pro*') { return 'none' }
+    'not-known'
+}
+
+function Join-SfBranchProtectionState {
+    <#
+        One answer from the classic rule (-Classic: State and Reason) and the
+        rulesets (-Rules). Either one that protects the branch is protected.
+        Not protected only when the classic read says not protected and the
+        rulesets read says none. Anything else is not known.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Classic, [Parameter(Mandatory)][string]$Rules)
+    if ($Classic['State'] -eq 'protected' -or $Rules -eq 'rules') { return [ordered]@{ State = 'protected'; Reason = $null } }
+    if ($Classic['State'] -eq 'not-protected' -and $Rules -eq 'none') { return [ordered]@{ State = 'not-protected'; Reason = $null } }
+    $why = if ($Classic['State'] -eq 'not-known') { [string]$Classic['Reason'] } else { 'GitHub did not answer the read of the rulesets of the branch.' }
+    [ordered]@{ State = 'not-known'; Reason = $why }
+}

@@ -311,8 +311,9 @@ Describe 'branch protection: one true line in Your actions' {
         InModuleScope SoftwareFactory -Parameters @{ c = $case } {
             param($c)
             $script:case = $c
+            $script:ghArgs = [System.Collections.Generic.List[string]]::new()
             Mock gh {
-                $script:ghArgs = $args
+                foreach ($a in $args) { $script:ghArgs.Add([string]$a) }
                 $global:LASTEXITCODE = $script:case.Exit
                 if ($script:case.Err) { Write-Error $script:case.Err -ErrorAction Continue }
                 $script:case.Out
@@ -605,6 +606,117 @@ Describe 'the catalogue says what each work type needs: a new entry needs no cod
         $code = Get-SfCodeOnly -Path (Join-Path $script:repoRoot 'src/SoftwareFactory/Private/bootstrap/BootstrapPlan.ps1')
         foreach ($k in 'claude-code-pc-builder', 'copilot-cli-reviewer', 'claude-security-release-scan', 'code-scanning-release-scan') {
             $code | Should -Not -Match ([regex]::Escape("'$k'")) -Because $k
+        }
+    }
+}
+
+Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
+
+    It 'keeps a non-empty trustedSources list of a version 1 file as the owner wrote it' {
+        $doc = $script:v1Settings | ConvertFrom-Json -AsHashtable
+        $doc.trustedSources = @(@{ kind = 'reviewer'; login = 'contoso-reviewer'; performedViaGitHubApp = $null })
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = ($doc | ConvertTo-Json -Depth 10) }) -Choice 'claude'
+        $s = Read-SfTargetSettings -Json (Get-SfPlanFile $plan '.factory/settings.json').text
+        @($s.trustedSources).Count | Should -Be 1
+        $s.trustedSources[0].login | Should -BeExactly 'contoso-reviewer'
+        $s.trustedSources[0].kind | Should -BeExactly 'reviewer'
+    }
+
+    It 'keeps the key order of a version 1 file, whatever the order' {
+        $text = '{"trustedSources":[],"schemaVersion":1,"spendLimits":{"azureUsdPerMonth":0,"claudeApiUsdPerMonth":0,"paidReviewsPerMonth":0,"routineRunsPerHour":0,"paidTestUsdPerMonth":0},"risk":{"securityPassPaths":[],"layer2ScanPaths":[]},"paidTests":[],"ciRunners":["ubuntu-latest"],"release":{"workflow":"release.yml"},"factoryMergesByItself":false}'
+        $out = InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) ConvertTo-SfSettingsVersion2 -Text $t -Owner 'contoso-owner' }
+        $keys = @([regex]::Matches($out, '(?m)^  "([A-Za-z]+)":') | ForEach-Object { $_.Groups[1].Value })
+        $keys | Should -Be @('schemaVersion', 'trustedSources', 'spendLimits', 'risk', 'paidTests', 'ciRunners', 'release', 'factoryMergesByItself', 'owners', 'controlIssue', 'versionInWork')
+    }
+
+    It 'writes the control issue number by changing only its own line' {
+        $planned = InModuleScope SoftwareFactory { New-SfBootstrapSettingsText -CiRunners @('ubuntu-latest') -ReleaseWorkflow 'release.yml' -Owner 'contoso-owner' }
+        $set = InModuleScope SoftwareFactory -Parameters @{ t = $planned } { param($t) Set-SfSettingsControlIssue -Text $t -Number 42 }
+        $set | Should -BeExactly ($planned.Replace('"controlIssue": null', '"controlIssue": 42'))
+    }
+
+    It 'refuses to write the number into a text with no null controlIssue line' {
+        { InModuleScope SoftwareFactory { Set-SfSettingsControlIssue -Text '{"controlIssue": 7}' -Number 42 } } | Should -Throw '*controlIssue*'
+    }
+
+    It 'with -Tools <Choice> and no Copilot coding agent found, says the choice set it off, never that the owner accepted it' -ForEach @(
+        @{ Choice = 'copilot' }
+        @{ Choice = 'both' }
+    ) {
+        $tools = @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'not-found' }
+        $made = InModuleScope SoftwareFactory -Parameters @{ tl = $tools; c = $Choice } { param($tl, $c) New-SfBootstrapRegistryText -Tools $tl -CiRunners @('ubuntu-latest') -ToolChoice $c }
+        $notes = $made.Notes -join "`n"
+        $notes | Should -Not -Match 'You accepted the GitHub Copilot coding agent'
+        $notes | Should -Match "You chose -Tools $Choice\. The bootstrap did not find the GitHub Copilot coding agent, so it set it off\."
+    }
+
+    It 'still says the owner accepted a choice he named with -AcceptUnproven whose product is missing' {
+        $made = InModuleScope SoftwareFactory { New-SfBootstrapRegistryText -Tools @{ gh = $true; copilotCodingAgent = 'not-found' } -Accept @('copilot-coding-agent') -CiRunners @('ubuntu-latest') -ToolChoice 'copilot' }
+        ($made.Notes -join "`n") | Should -Match 'You accepted the GitHub Copilot coding agent, but its product is missing'
+    }
+}
+
+Describe 'branch protection reads the rulesets too (review round 1)' {
+
+    It 'reads the rules answer <Status> "<Message>" with <Count> rules as <State>' -ForEach @(
+        @{ Status = 200; Message = ''; Count = 2; State = 'rules' }
+        @{ Status = 200; Message = ''; Count = 0; State = 'none' }
+        @{ Status = 403; Message = 'Upgrade to GitHub Pro or make this repository public to enable this feature.'; Count = 0; State = 'none' }
+        @{ Status = 403; Message = 'Resource not accessible by integration'; Count = 0; State = 'not-known' }
+        @{ Status = 404; Message = 'Not Found'; Count = 0; State = 'not-known' }
+        @{ Status = 0; Message = ''; Count = 0; State = 'not-known' }
+    ) {
+        $r = InModuleScope SoftwareFactory -Parameters @{ s = $Status; m = $Message; n = $Count } { param($s, $m, $n) ConvertTo-SfBranchRulesState -Status $s -Message $m -RuleCount $n }
+        $r | Should -Be $State
+    }
+
+    It 'joins the rule <Classic> and the rulesets <Rules> as <Want>' -ForEach @(
+        @{ Classic = 'protected'; Rules = 'not-known'; Want = 'protected' }
+        @{ Classic = 'not-known'; Rules = 'rules'; Want = 'protected' }
+        @{ Classic = 'not-protected'; Rules = 'rules'; Want = 'protected' }
+        @{ Classic = 'not-protected'; Rules = 'none'; Want = 'not-protected' }
+        @{ Classic = 'not-protected'; Rules = 'not-known'; Want = 'not-known' }
+        @{ Classic = 'not-known'; Rules = 'none'; Want = 'not-known' }
+    ) {
+        $r = InModuleScope SoftwareFactory -Parameters @{ c = $Classic; r = $Rules } { param($c, $r) Join-SfBranchProtectionState -Classic ([ordered]@{ State = $c; Reason = 'GitHub answered HTTP 502.' }) -Rules $r }
+        $r.State | Should -Be $Want
+    }
+
+    It 'the boundary reads both plan answers (measured in factory-sandbox) as not protected' {
+        InModuleScope SoftwareFactory {
+            $script:paths = [System.Collections.Generic.List[string]]::new()
+            Mock gh {
+                foreach ($a in $args) { if ($a -like 'repos/*') { $script:paths.Add($a) } }
+                $global:LASTEXITCODE = 1
+                Write-Error 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' -ErrorAction Continue
+                '{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}'
+            }
+            (Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main').State | Should -Be 'not-protected'
+            @($script:paths) | Should -Be @('repos/contoso/app/branches/main/protection', 'repos/contoso/app/rules/branches/main')
+        }
+    }
+
+    It 'the boundary reads a classic 404 and a ruleset rule as protected' {
+        InModuleScope SoftwareFactory {
+            Mock gh {
+                if ($args -contains 'repos/contoso/app/rules/branches/main') { $global:LASTEXITCODE = 0; return '[{"type":"pull_request"}]' }
+                $global:LASTEXITCODE = 1
+                Write-Error 'gh: Branch not protected (HTTP 404)' -ErrorAction Continue
+                '{"message":"Branch not protected","status":"404"}'
+            }
+            (Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main').State | Should -Be 'protected'
+        }
+    }
+
+    It 'the boundary reads a classic 404 and a failed rulesets read as not known' {
+        InModuleScope SoftwareFactory {
+            Mock gh {
+                $global:LASTEXITCODE = 1
+                if ($args -contains 'repos/contoso/app/rules/branches/main') { Write-Error 'gh: Server Error (HTTP 502)' -ErrorAction Continue; return '' }
+                Write-Error 'gh: Branch not protected (HTTP 404)' -ErrorAction Continue
+                '{"message":"Branch not protected","status":"404"}'
+            }
+            (Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main').State | Should -Be 'not-known'
         }
     }
 }

@@ -1135,13 +1135,14 @@ The owner publishes it with his own key; no build session publishes it
   GitHub App for the coordinator, the reviewer and the security reviewer, and
   the same account with no GitHub App for the layer-2 scan record. These are
   the sources `factory-sandbox` works with. No Copilot source is measured.
-- **Branch protection.** The bootstrap reads the branch protection of the
-  default branch and writes one line in Your actions: protected; not
-  protected ("Any account with write access can push to it"); or Not known.
-  Measured 2026-11-29: a private repository of a GitHub Free account answers
-  HTTP 403 "Upgrade to GitHub Pro or make this repository public to enable
-  this feature." The factory then works without branch protection, and the
-  owner knows it.
+- **Branch protection.** The bootstrap reads the classic branch protection
+  rule of the default branch and the ruleset rules that apply to it. It
+  writes one line in Your actions: protected (either read finds a rule); not
+  protected, only when both reads say so ("Any account with write access can
+  push to it"); or Not known. Measured 2026-11-29: a private repository of a
+  GitHub Free account answers both reads with HTTP 403 "Upgrade to GitHub Pro
+  or make this repository public to enable this feature." The factory then
+  works without branch protection, and the owner knows it.
 - **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection and the
