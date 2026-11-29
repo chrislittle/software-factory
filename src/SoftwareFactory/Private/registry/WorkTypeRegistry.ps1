@@ -62,7 +62,23 @@ function ConvertFrom-SfWorkTypeRegistry {
     $version = $doc['schemaVersion']
     if ($null -eq $version) { return (& $notKnown 'the work-type registry has no schema version.') }
     if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the work-type registry has a schema version that is not a whole number.') }
-    if ($version -ne 1) { return (& $notKnown "the work-type registry has schema version $version. This factory reads version 1.") }
+    # Version 2 (SF-INSTALL-NOVICE-1) added needs, agentFile, measuredBy and
+    # the proof not-built. A version 1 document is still read: it is a version
+    # 2 document without those, so it is checked against the one schema with
+    # its version read as 2, after a check that it holds none of them.
+    if ($version -ne 1 -and $version -ne 2) { return (& $notKnown "the work-type registry has schema version $version. This factory reads versions 1 and 2.") }
+    $schemaJson = $Json
+    if ($version -eq 1) {
+        foreach ($entry in @($doc['workTypes'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
+            foreach ($field in 'needs', 'agentFile', 'measuredBy') {
+                if ($entry.Contains($field)) { return (& $notKnown "the work-type registry has schema version 1, and $($entry['key']) has the field '$field' of version 2.") }
+            }
+            if ($entry['proof'] -eq 'not-built') { return (& $notKnown "the work-type registry has schema version 1, and $($entry['key']) has the proof not-built of version 2.") }
+        }
+        $asTwo = $Json | ConvertFrom-Json -AsHashtable
+        $asTwo['schemaVersion'] = 2
+        $schemaJson = $asTwo | ConvertTo-Json -Depth 20
+    }
 
     $schemaText = Get-SfWorkTypeSchemaText
     $schema = $schemaText | ConvertFrom-Json -AsHashtable
@@ -87,7 +103,7 @@ function ConvertFrom-SfWorkTypeRegistry {
         }
     }
 
-    if (@(Test-SfWorkTypeDocument -Json $Json -SchemaText $schemaText).Count) {
+    if (@(Test-SfWorkTypeDocument -Json $schemaJson -SchemaText $schemaText).Count) {
         return (& $notKnown 'the work-type registry does not match the work-types schema.')
     }
 
@@ -142,13 +158,15 @@ function Test-SfWorkTypeRegistryMark {
 function Test-SfWorkTypeUsable {
     <#
         True when an entry may get new work: it is on, and it is proven or the
-        owner set it on knowingly (design section 13, step 3). The owner's
-        knowing choice never switches on an entry that is off.
+        owner set a to-prove entry on knowingly (design section 13, step 3).
+        The owner's knowing choice never switches on an entry that is off, and
+        never makes a not-built entry usable: the factory has no code for it
+        (SF-INSTALL-NOVICE-1).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Entry)
-    ($Entry['on'] -eq $true) -and ($Entry['proof'] -eq 'proven' -or $Entry['ownerAcceptsUnproven'] -eq $true)
+    ($Entry['on'] -eq $true) -and ($Entry['proof'] -eq 'proven' -or ($Entry['proof'] -eq 'to-prove' -and $Entry['ownerAcceptsUnproven'] -eq $true))
 }
 
 function Join-SfWorkTypeName {

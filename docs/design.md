@@ -193,7 +193,10 @@ An owner with only GitHub Copilot has these limits in version 1:
 
 - The coordinator is a GitHub Actions workflow in the target, which is to
   prove (section 14.5) and needs no Azure, or the Azure Functions app, which
-  is not built.
+  is not built. The registry marks the Azure Functions app `not-built`, and
+  no owner can accept it (section 14.7, SF-INSTALL-NOVICE-1). Until a
+  coordinator for this owner is built, the bootstrap stops and names the
+  coordinator (SF-TOOLS-COPILOT-1).
 - The decider is Copilot CLI after its probe passes. Until then, every item
   at intake waits for the owner.
 - The reviewers are Copilot code review and the Copilot CLI reviewer, after
@@ -1119,10 +1122,11 @@ The steps:
      https://github.com/apps/claude. That these steps are enough for a
      routine is to prove (SF-BOOTSTRAP-1).
    - Confirm the PC work types (step 3).
-   - Name the control issue (section 4) and the version in work (section 8)
-     in the settings file. A new settings file names the account `gh` runs
-     as as the one owner, and gives null for both. Until the control issue is
-     named, the guard refuses every merge as Not known.
+   - Name the version in work (section 8) in the settings file. A new
+     settings file names the account `gh` runs as as the one owner, and
+     gives null for the version in work. The bootstrap makes the control
+     issue itself (below, The install for a new owner).
+   - Read the line about the branch protection of the default branch (below).
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
 
@@ -1146,6 +1150,53 @@ labels. The owner approves both. The target's own files stay as they are.
 or start a worker. The coordinator starts work only after the bootstrap pull
 request is merged.
 
+### The install for a new owner (SF-INSTALL-NOVICE-1)
+
+The install method is one PowerShell Gallery module (section 14.6). Its
+manifest names every exported cmdlet and has the fields the Gallery shows.
+The owner publishes it with his own key; no build session publishes it
+(SF-GALLERY-PUBLISH-1).
+
+- **The tools, not the keys.** `Invoke-SfBootstrap -Tools claude|copilot|both`
+  (and the same parameter of `tools/Install-SfFactory.ps1`) says which tools
+  the owner has. Only the work types of those tools can be on. Each catalogue
+  entry names what it needs (`needs`) and its agent definition (`agentFile`),
+  so a new entry needs no code. The bootstrap accepts each to-prove choice
+  that a sandbox probe measured (`measuredBy`), and the report names each one
+  as not proven. A Copilot-only owner stops on the coordinator (section 3a).
+- **Not built.** The proof value `not-built` (work-types v2) marks a choice
+  with no code. No owner can accept it, not even with `-AcceptUnproven`: the
+  plan stops and names the role. Routing and the role check never use it.
+- **The control issue.** The bootstrap looks for an open issue with the title
+  `Factory control` that the account `gh` runs as, or an owner, made. An issue
+  that another account made never counts. When the settings file in the pull
+  request names no control issue, the pull request step makes that issue
+  first and writes its number into the file. A second run finds the issue
+  and makes no other. The control issue and the lock issue are never backlog
+  entries to import. A version 2 settings file of the target is the owner's:
+  the bootstrap never changes it, and names the issue it found in Your
+  actions.
+- **Settings version 1.** Every reader refuses a version 1 settings file, so
+  the pull request moves it to version 2. It adds the account `gh` runs as as
+  the one owner, the control issue and a null version in work, and keeps
+  every other field.
+- **Trusted sources.** With `-Tools claude` or `both`, a new or moved settings
+  file gets four trusted sources: the account `gh` runs as through the Claude
+  GitHub App for the coordinator, the reviewer and the security reviewer, and
+  the same account with no GitHub App for the layer-2 scan record. These are
+  the sources `factory-sandbox` works with. No Copilot source is measured.
+- **Branch protection.** The bootstrap reads the classic branch protection
+  rule of the default branch and the ruleset rules that apply to it. It
+  writes one line in Your actions: protected (either read finds a rule); not
+  protected, only when both reads say so ("Any account with write access can
+  push to it"); or Not known. Measured 2026-11-29: a private repository of a
+  GitHub Free account answers both reads with HTTP 403 "Upgrade to GitHub Pro
+  or make this repository public to enable this feature." The factory then
+  works without branch protection, and the owner knows it.
+- **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
+  reads the target and writes nothing. For the labels, the settings file, the
+  registry, the control issue, the CI result job, branch protection and the
+  coordinator, it says Passed, Missing or Not known.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29

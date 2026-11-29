@@ -21,7 +21,11 @@ BeforeAll {
     $script:copilotOnly = @{ gh = $true; claudeCode = $false; copilotCli = $true; copilotCodingAgent = 'found' }
     $script:noTools = @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' }
     $script:claudeAccepts = @('routines-coordinator', 'routine-decider')
-    $script:copilotAccepts = @('azure-functions-coordinator', 'copilot-cli-decider', 'copilot-coding-agent', 'copilot-code-review', 'code-scanning-release-scan')
+    # The Azure Functions app is not built (SF-INSTALL-NOVICE-1), so no
+    # GitHub Copilot owner can accept a coordinator: these choices fill every
+    # other role.
+    $script:copilotAccepts = @('copilot-cli-decider', 'copilot-coding-agent', 'copilot-code-review', 'code-scanning-release-scan')
+    $script:bothTools = @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'found' }
 
     $script:existingCi = @'
 name: Build
@@ -221,10 +225,13 @@ Describe 'the bootstrap plan: a new repository' {
         @($settings.owners) | Should -BeExactly @('contoso-deputy')
     }
 
-    It 'lists the control issue and the version in work in Your actions' {
+    It 'makes the control issue itself, and lists the version in work in Your actions' {
+        # Changed on purpose by SF-INSTALL-NOVICE-1: the pull request step
+        # makes the control issue and writes its number, so Your actions no
+        # longer asks the owner to make one.
         $all = $script:plan.YourActions -join "`n"
-        $all | Should -Match 'controlIssue'
-        $all | Should -Match 'factory:paused'
+        $script:plan.ControlIssue.Make | Should -BeTrue
+        $all | Should -Not -Match 'Make one issue'
         $all | Should -Match 'versionInWork'
     }
 
@@ -698,22 +705,29 @@ Describe 'the bootstrap plan: the tools decide which work types are on' {
         }
     }
 
-    It 'with only GitHub Copilot, and the owner''s accepted choices, turns off every Claude work type and fills every role' {
+    It 'with only GitHub Copilot, and the owner''s accepted choices, turns off every Claude work type and fills every role but the coordinator' {
+        # Changed on purpose by SF-INSTALL-NOVICE-1: the Azure Functions app
+        # is not built, so no owner can accept it, and the plan stops on the
+        # coordinator. The registry the plan would write is read alone.
         $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:copilotOnly -Accept $script:copilotAccepts
-        $plan.Stop | Should -BeFalse
-        $reg = Get-SfRegistryOf $plan
-        foreach ($k in 'claude-code-pc-builder', 'claude-cloud-builder', 'claude-reviewer', 'claude-security-reviewer', 'routines-coordinator', 'routine-decider', 'claude-api-decider', 'claude-security-layer-2-scan', 'claude-security-release-scan') {
+        $plan.Stop | Should -BeTrue
+        $why = $plan.StopReasons -join ' '
+        $why | Should -Match 'No choice is on for the coordinator'
+        $why | Should -Not -Match 'the decider|a builder|a reviewer|release security scan'
+        $made = InModuleScope SoftwareFactory -Parameters @{ tl = $script:copilotOnly; a = $script:copilotAccepts } { param($tl, $a) New-SfBootstrapRegistryText -Tools $tl -Accept $a -CiRunners @('ubuntu-latest') }
+        $reg = $made.Text | ConvertFrom-Json -AsHashtable
+        foreach ($k in 'claude-code-pc-builder', 'claude-cloud-builder', 'claude-reviewer', 'claude-security-reviewer', 'routines-coordinator', 'routine-decider', 'claude-api-decider', 'claude-security-layer-2-scan', 'claude-security-release-scan', 'azure-functions-coordinator') {
             Get-SfEntryOn $reg $k | Should -BeFalse -Because $k
         }
         foreach ($k in $script:copilotAccepts) {
             Get-SfEntryOn $reg $k | Should -BeTrue -Because $k
             (@($reg.workTypes | Where-Object key -eq $k)[0]).ownerAcceptsUnproven | Should -BeTrue
         }
-        @($plan.Files | ForEach-Object path) | Should -Not -Contain '.claude/agents/factory-builder.md'
-        @($plan.Files | ForEach-Object path) | Should -Contain '.github/agents/factory-builder.agent.md'
-        ($plan.YourActions -join "`n") | Should -Not -Match 'Claude GitHub App'
-        ($plan.Notes -join "`n") | Should -Match 'not proven'
+        $agents = @(InModuleScope SoftwareFactory -Parameters @{ e = @($reg.workTypes) } { param($e) Get-SfAgentFilePlan -Entries $e } | ForEach-Object path)
+        $agents | Should -Not -Contain '.claude/agents/factory-builder.md'
+        $agents | Should -Contain '.github/agents/factory-builder.agent.md'
     }
+
 
     It 'with only GitHub Copilot and no accepted choice, stops and names the coordinator' {
         $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:copilotOnly -Accept @()
@@ -762,11 +776,13 @@ Describe 'the bootstrap plan: the tools decide which work types are on' {
     }
 
     It 'turns the Copilot coding agent off when GitHub did not answer, and says it is not known' {
-        $tools = $script:copilotOnly.Clone(); $tools.copilotCodingAgent = 'not-known'
-        $plan = Get-SfPlan (New-SfTestTarget) -Tools $tools -Accept ($script:copilotAccepts + 'copilot-cli-pc-builder')
+        # Both tools (SF-INSTALL-NOVICE-1: a Copilot-only plan stops on the
+        # coordinator), so the plan reaches Your actions.
+        $tools = $script:bothTools.Clone(); $tools.copilotCodingAgent = 'not-known'
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $tools -Accept ($script:claudeAccepts + $script:copilotAccepts + 'copilot-cli-pc-builder')
         $plan.Stop | Should -BeFalse
         Get-SfEntryOn (Get-SfRegistryOf $plan) 'copilot-coding-agent' | Should -BeFalse
-        ($plan.YourActions -join "`n") | Should -Match 'Not known'
+        ($plan.YourActions -join "`n") | Should -Match 'Copilot coding agent: Not known'
     }
 
     It 'turns Copilot code review on with only the Copilot coding agent found' {
@@ -810,10 +826,12 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
     }
 
     It 'stops when the target''s settings file is refused' {
+        # Changed on purpose by SF-INSTALL-NOVICE-1: a version 1 file is moved
+        # to version 2; this one stays refused after the move, so it stops.
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
         $plan.Stop | Should -BeTrue
         ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
-        ($plan.StopReasons -join ' ') | Should -Match 'Add owners, controlIssue and versionInWork'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 2, but the reader refuses the result'
     }
 }
 
@@ -871,8 +889,8 @@ Describe 'the bootstrap plan: an existing backlog of issues' {
 Describe 'the bootstrap report' {
 
     It 'uses none of the rejected words, and says Not known for what it could not read' {
-        $tools = $script:copilotOnly.Clone(); $tools.copilotCodingAgent = 'not-known'
-        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $script:existingCi; 'docs/backlog/t.md' = 'x' }) -Tools $tools -Accept ($script:copilotAccepts + 'copilot-cli-pc-builder')
+        $tools = $script:bothTools.Clone(); $tools.copilotCodingAgent = 'not-known'
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $script:existingCi; 'docs/backlog/t.md' = 'x' }) -Tools $tools -Accept ($script:claudeAccepts + $script:copilotAccepts + 'copilot-cli-pc-builder')
         $plan.Stop | Should -BeFalse
         $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
         $text = $lines -join "`n"
