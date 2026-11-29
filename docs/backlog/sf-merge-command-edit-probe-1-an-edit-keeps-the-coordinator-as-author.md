@@ -1,8 +1,8 @@
 # SF-MERGE-COMMAND-EDIT-PROBE-1: measure that an edit from the owner's PC keeps the coordinator as the author of the status comment
 
-**OPEN.** Filed 2026-11-29 by SF-MERGE-COMMAND-1. Kind: probe.
+**DONE 2026-11-29.** PR: fix/sf-merge-command-1-sandbox-proof.
 
-> **Open board** | Stage 2: flows | 14 | **SF-MERGE-COMMAND-EDIT-PROBE-1** | **Not measured: does an edit from the owner's PC keep the routine as the status comment's GitHub App** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-MERGE-COMMAND-EDIT-PROBE-1** | 2026-11-29. **An edit from the owner's PC kept the routine as the status comment's author** |
 
 ## What it is
 
@@ -24,3 +24,15 @@ comment.
   with its date.
 - If GitHub changes the author: the merge command writes no status comment,
   and the coordinator writes the merge record on its next run.
+
+## Done (2026-11-29)
+
+Measured in `factory-sandbox` on 2026-11-29, in the SF-MERGE-COMMAND-1
+sandbox proof (job ticket 35). A routine posted the status comment (id
+7256531482): `user.login` the owner, `performed_via_github_app` `claude`,
+created 13:25:48Z. The merge command, run from a PC, edited it with
+`gh api --method PATCH` at 13:26:56Z. Read back after the edit, the comment
+still had the same `user.login` and `performed_via_github_app` `claude`, and
+the new body. So the app and the coordinator still find it as the
+coordinator's status comment. The fact is in `docs/design.md` section 5 (The
+merge command), with its date. No code changed; no mutation applies.
