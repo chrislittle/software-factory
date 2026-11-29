@@ -12,7 +12,7 @@
 #
 # The bootstrap never pushes to the default branch: it makes ONE new branch,
 # factory/bootstrap, with ONE commit, and opens ONE pull request. It never
-# changes or deletes a reference (Invoke-SfGitHubRest takes only GET and POST).
+# changes or deletes a reference (Invoke-SfGitHubRest refuses PATCH and DELETE on a reference).
 
 function ConvertTo-SfRestPath {
     <# A repository path with each folder name escaped for a URL. #>
