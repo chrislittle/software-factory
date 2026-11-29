@@ -40,6 +40,11 @@ stops after one page is not a complete read.
 
 ## What it must prove
 
+- Each `CI result` run in the proof carries the GitHub App that made it (the check
+  run's app), and the writer counts only runs made by GitHub Actions for the
+  target's own CI workflow on main, so a branch that edits its workflow cannot
+  make a `CI result` that always passes (security pass note on SF-GUARD-1).
+
 - A pull request that edits `.factory/settings.json` (for example, removes a risky
   path or adds a trusted source) is judged by the settings on main at
   `mainHeadCommit`, never by its own branch (test, and a sandbox run).

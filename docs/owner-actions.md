@@ -52,6 +52,15 @@ and what waits for it.
      The build session never handles a key.
    - What waits: only the Claude API decider probe.
 
+5. **Run the Claude Security branch scan on the guard** (SF-GUARD-1).
+   - Why: the branch adds every refusal of the guard, and the rules say you
+     run this scan on such a branch. It merged after its review and security
+     pass, so the scan reads the merged guard.
+   - Do this in your own Claude Code session in the software-factory folder:
+     `/claude-security scan my branch at medium` on branch
+     `feat/sf-guard-1-the-guard`.
+   - What waits: nothing; a finding becomes its own work item.
+
 ## Done
 
 - 2026-11-29: `factory-sandbox-new` made (private, empty), with the owner's
