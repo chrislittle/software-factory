@@ -20,6 +20,8 @@ foreach ($file in @($private + $public | Sort-Object FullName)) {
 # that does not exist.
 $exported = foreach ($file in $public) {
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
-    $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false).Name
+    # Top-level statements only: a helper nested in a function body is not a
+    # module function and cannot be exported.
+    @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] }).Name
 }
 Export-ModuleMember -Function @($exported)

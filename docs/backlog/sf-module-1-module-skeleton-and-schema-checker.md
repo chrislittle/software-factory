@@ -35,4 +35,11 @@ edit, and one contract test for every schema.
 **Tests.** Module 5, Schemas 10 (planted cases first, because `schemas/` is
 empty until the parts land).
 
-**Mutation checks: see the pull request; each recorded there and here.**
+**Mutation checks: 9 applied, 8 caught, 1 equivalent.**
+
+| # | Mutation | Result |
+|---|---|---|
+| 1 | The loader exports Private/ functions too | caught |
+| 2 | The loader also reads functions nested in a function body | equivalent: PowerShell cannot export a function that exists only inside another, so nothing changes; the loader now reads top-level statements only |
+| 3 | The loader exports by file name | caught |
+| 4-9 | The schema checker forgets: the draft check, the const check, the required check, the sample check, a refused sample, a sample with no schema | caught |
