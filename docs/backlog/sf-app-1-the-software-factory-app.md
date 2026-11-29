@@ -160,3 +160,5 @@ was read.
 PowerShell (4) and in JavaScript (5), the step table's use of the reader
 (1), the tab count (1), and the default branch in the tool (2). With the
 first round: 86 applied, 86 caught.
+
+**Measured by the coordinating session (2026-11-29, the Claude desktop app's browser pane, http://localhost served from this branch).** With a snapshot read from `factory-sandbox` by `tools/Export-SfAppSnapshot.ps1` (its first real run, read only: 9 job tickets): the page loads with no script error (one HTTP 404 for a missing page icon); every job with an unknown `factory:` label shows under Not known with the reason; with no snapshot file the page says Not known and why. At 375 pixels wide the page does not scroll sideways (scroll width 375) in light and in dark; the light page draws on rgb(237, 240, 244) with rgb(23, 33, 45) text and the dark page on rgb(13, 18, 24) with rgb(228, 233, 240) text; Connections opens and Escape closes it.
