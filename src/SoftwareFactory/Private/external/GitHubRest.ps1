@@ -24,9 +24,9 @@ function Invoke-SfGitHubRest {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][ValidateSet('GET', 'POST')][string]$Method,
-        # Only a repository path: a caller cannot reach another endpoint
-        # family through this function (SF-BOOTSTRAP-1 review).
-        [Parameter(Mandatory)][ValidatePattern('^repos/[^/]+/[^/]+(/|$)')][string]$Path,
+        # Only a repository path, or user (the account gh runs as): a caller
+        # cannot reach another endpoint family (SF-BOOTSTRAP-1 review).
+        [Parameter(Mandatory)][ValidatePattern('^(repos/[^/]+/[^/]+(/|$)|user$)')][string]$Path,
         [System.Collections.IDictionary]$Query = @{},
         [object]$Body = $null,
         [switch]$Paginate

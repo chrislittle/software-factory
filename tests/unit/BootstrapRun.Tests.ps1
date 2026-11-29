@@ -63,7 +63,7 @@ Describe 'Invoke-SfGitHubRest: the one place the bootstrap calls gh' {
         }
     }
 
-    It 'takes only a repository path: <_>' -ForEach @('user', 'orgs/contoso/repos', 'repos/contoso') {
+    It 'takes only a repository path: <_>' -ForEach @('users/contoso', 'user/repos', 'orgs/contoso/repos', 'repos/contoso') {
         $p0 = $_
         InModuleScope SoftwareFactory -Parameters @{ bad = $p0 } {
             param($bad)
@@ -78,6 +78,7 @@ Describe 'Invoke-SfGitHubRest: the one place the bootstrap calls gh' {
             Mock gh { $global:LASTEXITCODE = 0; '{}' }
             { Invoke-SfGitHubRest -Method GET -Path 'repos/contoso/app' } | Should -Not -Throw
             { Invoke-SfGitHubRest -Method GET -Path 'repos/contoso/app/labels' } | Should -Not -Throw
+            { Invoke-SfGitHubRest -Method GET -Path 'user' } | Should -Not -Throw
         }
     }
     It 'takes only GET and POST: it can never change or delete a reference' {
@@ -103,6 +104,7 @@ Describe 'Read-SfBootstrapTarget' {
                 @{ number = 3; title = 'An issue'; html_url = 'https://example.com/3'; labels = @(@{ name = 'bug' }) }
                 @{ number = 4; title = 'A pull request'; html_url = 'https://example.com/4'; labels = @(); pull_request = @{ url = 'x' } })
             'repos/contoso/app/pulls'                                  = @()
+            'user'                                                     = @{ login = 'contoso-owner' }
         }
     }
 
@@ -129,6 +131,7 @@ Describe 'Read-SfBootstrapTarget' {
         $target.issues[0].labels | Should -Be @('bug')
         $target.openBootstrapPullRequest | Should -BeNullOrEmpty
         $target.bootstrapBranchExists | Should -BeFalse
+        $target.ghLogin | Should -Be 'contoso-owner'
     }
 
     It 'reads every page of the labels, the issues and the pull requests' {
@@ -143,6 +146,30 @@ Describe 'Read-SfBootstrapTarget' {
         }
     }
 
+    It 'reads the parent of the one commit as outside the default branch when <Case>' -ForEach @(
+        @{ Case = 'the compare says diverged'; Commits = @(@{ sha = 'h'; parents = @(@{ sha = 'p1' }) }); Status = 'diverged' }
+        @{ Case = 'there are two commits'; Commits = @(@{ sha = 'h'; parents = @(@{ sha = 'p1' }) }, @{ sha = 'h2'; parents = @(@{ sha = 'h' }) }); Status = 'ahead' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ c = $Commits; s = $Status } {
+            param($c, $s)
+            $script:cm = $c; $script:st = $s
+            Mock Invoke-SfGitHubRest {
+                switch -Wildcard ($Path) {
+                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    '*/git/trees/*' { return @{ truncated = $false; tree = @() } }
+                    '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'h' } } }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'h' } }) }
+                    'user' { return @{ login = 'contoso-owner' } }
+                    'repos/contoso/app/pulls/9/commits' { return $script:cm }
+                    'repos/contoso/app/compare/*' { return @{ status = $script:st } }
+                    default { return @() }
+                }
+            }
+            $t = Read-SfBootstrapTarget -Repository 'contoso/app'
+            $t.openBootstrapPullRequest.parentInDefault | Should -BeFalse
+            $t.openBootstrapPullRequest.commitCount | Should -Be @($c).Count
+        }
+    }
     It 'says the target has no commit when GitHub answers 409 for the tree' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
@@ -195,11 +222,23 @@ Describe 'Read-SfBootstrapTarget' {
                     'repos/contoso/app' { return @{ default_branch = 'main' } }
                     '*/git/trees/*' { return @{ truncated = $false; tree = @() } }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'abc' } } }
-                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9' }) }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'someone' }; head = @{ sha = 'head999' } }) }
+                    'user' { return @{ login = 'contoso-owner' } }
+                    'repos/contoso/app/pulls/9/commits' { return @(@{ sha = 'head999'; parents = @(@{ sha = 'base111' }) }) }
+                    'repos/contoso/app/compare/base111...main' { return @{ status = 'ahead' } }
+                    'repos/contoso/app/pulls/9/files' { return @(@{ filename = '.factory/settings.json'; status = 'added' }, @{ filename = 'old.txt'; status = 'removed' }) }
+                    'repos/contoso/app/contents/.factory/settings.json' { if ($Query.ref -ne 'head999') { throw 'read at the wrong commit' }; return @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{}')) } }
                     default { return @() }
                 }
             }
             $t = Read-SfBootstrapTarget -Repository 'contoso/app'
+            $t.ghLogin | Should -Be 'contoso-owner'
+            $t.openBootstrapPullRequest.author | Should -Be 'someone'
+            $t.openBootstrapPullRequest.commitCount | Should -Be 1
+            $t.openBootstrapPullRequest.parentInDefault | Should -BeTrue
+            @($t.openBootstrapPullRequest.files).Count | Should -Be 2
+            ($t.openBootstrapPullRequest.files | Where-Object path -eq '.factory/settings.json').text | Should -Be '{}'
+            ($t.openBootstrapPullRequest.files | Where-Object path -eq 'old.txt').text | Should -BeNullOrEmpty
             $t.openBootstrapPullRequest.number | Should -Be 9
             $t.bootstrapBranchExists | Should -BeTrue
             Should -Invoke Invoke-SfGitHubRest -ParameterFilter { $Path -eq 'repos/contoso/app/pulls' -and $Query.head -eq 'contoso:factory/bootstrap' -and $Query.state -eq 'open' } -Times 1 -Exactly

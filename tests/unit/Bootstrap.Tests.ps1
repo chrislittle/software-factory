@@ -65,6 +65,16 @@ jobs:
             labels                   = $Labels
             issues                   = $Issues
             openBootstrapPullRequest = $OpenPullRequest
+            ghLogin                  = 'contoso-owner'
+        }
+    }
+
+    function New-SfOwnPullRequest {
+        <# An open bootstrap pull request exactly as the bootstrap made it from this plan. #>
+        param($Plan)
+        @{
+            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; commitCount = 1; parentInDefault = $true
+            files = @($Plan.Files | ForEach-Object { @{ path = $_.path; status = $(if ($_.change -eq 'add') { 'added' } else { 'modified' }); text = $_.text } })
         }
     }
 
@@ -565,14 +575,37 @@ Describe 'the bootstrap plan: a second run plans nothing' {
         $plan2.Files | Should -BeNullOrEmpty
     }
 
-    It 'opens no second pull request while the first one is open' {
-        $pr = @{ number = 7; url = 'https://example.com/pull/7' }
+    It 'opens no second pull request while its own first one is open, and asks for the merge' {
+        $pr = New-SfOwnPullRequest (Get-SfPlan (New-SfTestTarget))
         $plan = Get-SfPlan (New-SfTestTarget -OpenPullRequest $pr)
+        $plan.Stop | Should -BeFalse
         $plan.Files | Should -BeNullOrEmpty
         $plan.PullRequest | Should -BeNullOrEmpty
         ($plan.YourActions -join "`n") | Should -Match 'pull request #7'
     }
 
+    It 'vouches for no open bootstrap pull request when <Case>, and makes nothing' -ForEach @(
+        @{ Case = 'another account opened it'; Change = { param($pr) $pr.author = 'someone-else' }; Says = 'Its author is someone-else, not the account gh runs as \(contoso-owner\)' }
+        @{ Case = 'it has an extra commit'; Change = { param($pr) $pr.commitCount = 2 }; Says = 'It has 2 commits, not one' }
+        @{ Case = 'its commit does not start from the default branch'; Change = { param($pr) $pr.parentInDefault = $false }; Says = 'does not start from a commit of the default branch' }
+        @{ Case = 'it has an extra file'; Change = { param($pr) $pr.files = @($pr.files) + @{ path = 'src/backdoor.ps1'; status = 'added'; text = 'x' } }; Says = 'changes files the bootstrap did not plan: src/backdoor.ps1' }
+        @{ Case = 'it lacks a planned file'; Change = { param($pr) $pr.files = @($pr.files | Where-Object { $_.path -ne 'docs/backlog/README.md' }) }; Says = 'lacks files the bootstrap plans: docs/backlog/README.md' }
+        @{ Case = 'a text changed'; Change = { param($pr) ($pr.files | Where-Object { $_.path -eq '.factory/settings.json' }).text = '{"trustedSources": ["x"]}' }; Says = 'The text of \.factory/settings\.json in it is not the text the bootstrap plans' }
+        @{ Case = 'a planned file was removed'; Change = { param($pr) ($pr.files | Where-Object { $_.path -eq '.factory/settings.json' }).status = 'removed' }; Says = 'The text of \.factory/settings\.json' }
+        @{ Case = 'its files could not be read'; Change = { param($pr) $pr.files = $null }; Says = 'Its files could not be read' }
+    ) {
+        $pr = New-SfOwnPullRequest (Get-SfPlan (New-SfTestTarget))
+        & $Change $pr
+        $plan = Get-SfPlan (New-SfTestTarget -OpenPullRequest $pr)
+        $plan.Stop | Should -BeTrue
+        $why = $plan.StopReasons -join ' '
+        $why | Should -Match 'A pull request from factory/bootstrap is open in contoso/app: #7\. The bootstrap did not make it, or it changed'
+        $why | Should -Match $Says
+        $why | Should -Match 'Check that pull request before any merge'
+        $plan.Labels | Should -BeNullOrEmpty
+        $plan.Files | Should -BeNullOrEmpty
+        ($plan.YourActions -join "`n") | Should -Not -Match 'Merge the bootstrap pull request'
+    }
     It 'does not write over a bootstrap branch that has no open pull request' {
         $target = New-SfTestTarget
         $target.bootstrapBranchExists = $true
@@ -744,6 +777,16 @@ Describe 'the bootstrap plan: an existing backlog of issues' {
         @($plan.Import | ForEach-Object source) | Should -Be @('docs/backlog/other-list.md')
     }
 
+    It 'takes control and format characters out of issue titles and backlog first lines' {
+        $esc = [string][char]27
+        $rlo = [string][char]0x202E
+        $issues = @(@{ number = 3; title = "Fix it$esc[2J now"; url = 'https://example.com/issues/3'; labels = @() })
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'docs/backlog/t.md' = "Do ${rlo}this`n" } -Issues $issues)
+        ($plan.Import | Where-Object source -eq '#3').title | Should -Be 'Fix it[2J now'
+        ($plan.Import | Where-Object source -eq 'docs/backlog/t.md').title | Should -Be 'Do this'
+        $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
+        ($lines -join "`n") | Should -Not -Match '[\p{Cc}\p{Cf}-[\n]]'
+    }
     It 'adds the backlog README when the backlog is issues and there is no backlog folder' {
         $issues = @(@{ number = 3; title = 'Add a dark theme'; url = 'https://example.com/issues/3'; labels = @() })
         $plan = Get-SfPlan (New-SfTestTarget -Issues $issues)

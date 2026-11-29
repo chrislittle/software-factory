@@ -58,7 +58,8 @@ function Read-SfBootstrapTarget {
         Returns repository, defaultBranch, hasCommits, paths (every file),
         files (the text of the workflows, the factory files and the backlog
         files), labels, issues (open, not pull requests), and
-        openBootstrapPullRequest and bootstrapBranchExists. A failed read
+        openBootstrapPullRequest (with its author, commits, parent and files),
+        bootstrapBranchExists and ghLogin (the account gh runs as). A failed read
         throws: a failed read is never an empty target (hard rule 13).
     #>
     [CmdletBinding()]
@@ -96,7 +97,46 @@ function Read-SfBootstrapTarget {
             Where-Object { -not $_.ContainsKey('pull_request') } |
             ForEach-Object { @{ number = $_['number']; title = [string]$_['title']; url = [string]$_['html_url']; labels = @($_['labels'] | ForEach-Object { [string]$_['name'] }) } })
     $pulls = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:factory/bootstrap" } -Paginate)
-    $open = if ($pulls.Count) { @{ number = $pulls[0]['number']; url = [string]$pulls[0]['html_url'] } } else { $null }
+    # The account gh runs as, and, for an open bootstrap pull request, what
+    # the plan needs to say whether the bootstrap made it unchanged: its
+    # author, its commits, whether its one commit starts from the default
+    # branch, and its files with their text at its head (security pass).
+    $me = Invoke-SfGitHubRest -Method GET -Path 'user'
+    # No login is not known: the plan then vouches for no pull request.
+    $login = if ($me -is [System.Collections.IDictionary]) { [string]$me['login'] } else { '' }
+    $open = $null
+    if ($pulls.Count) {
+        $number = $pulls[0]['number']
+        $headSha = [string]$pulls[0]['head']['sha']
+        $commits = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls/$number/commits" -Paginate)
+        $parentInDefault = $false
+        if ($commits.Count -eq 1 -and @($commits[0]['parents']).Count -eq 1) {
+            $parentSha = [string]@($commits[0]['parents'])[0]['sha']
+            # base...head: "ahead" or "identical" is read as "the default
+            # branch holds the parent". Not verified; the sandbox run proves it.
+            $compare = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/compare/$parentSha...$(ConvertTo-SfRestPath $branch)"
+            $parentInDefault = [string]$compare['status'] -in 'ahead', 'identical'
+        }
+        $prFiles = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls/$number/files" -Paginate)
+        $fileFacts = @(foreach ($pf in $prFiles) {
+                $path = [string]$pf['filename']
+                $status = [string]$pf['status']
+                $text = $null
+                if ($status -in 'added', 'modified') {
+                    $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $headSha }
+                    $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((([string]$content['content']) -replace '\s', '')))
+                }
+                @{ path = $path; status = $status; text = $text }
+            })
+        $open = @{
+            number          = $number
+            url             = [string]$pulls[0]['html_url']
+            author          = [string]$pulls[0]['user']['login']
+            commitCount     = $commits.Count
+            parentInDefault = $parentInDefault
+            files           = $fileFacts
+        }
+    }
 
     $branchExists = $false
     if ($hasCommits) {
@@ -114,6 +154,7 @@ function Read-SfBootstrapTarget {
         issues                   = $issues
         openBootstrapPullRequest = $open
         bootstrapBranchExists    = $branchExists
+        ghLogin                  = $login
     }
 }
 

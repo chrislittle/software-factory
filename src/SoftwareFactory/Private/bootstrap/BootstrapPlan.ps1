@@ -180,7 +180,7 @@ function Get-SfBacklogImport {
     foreach ($path in $others) {
         if ($imported.ContainsKey($path)) { continue }
         $firstLine = @(([string]$Target['files'][$path]) -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
-        $title = if ($firstLine.Count) { ($firstLine[0] -replace '^#+\s*', '').Trim() } else { $path }
+        $title = if ($firstLine.Count) { ConvertTo-SfPlainTitle ($firstLine[0] -replace '^#+\s*', '') } else { $path }
         [pscustomobject]@{ kind = 'file'; source = $path; title = $title }
     }
     foreach ($issue in @($Target['issues'])) {
@@ -188,7 +188,7 @@ function Get-SfBacklogImport {
         if (@($issue['labels'] | Where-Object { $_ -like 'factory:*' }).Count) { continue }
         $source = "#$($issue['number'])"
         if ($imported.ContainsKey($source)) { continue }
-        [pscustomobject]@{ kind = 'issue'; source = $source; title = [string]$issue['title'] }
+        [pscustomobject]@{ kind = 'issue'; source = $source; title = (ConvertTo-SfPlainTitle ([string]$issue['title'])) }
     }
 }
 
@@ -424,6 +424,18 @@ function New-SfBootstrapPlan {
     $open = $Target['openBootstrapPullRequest']
     $pullRequest = $null
     $branchInTheWay = (-not $open) -and ($Target['bootstrapBranchExists'] -eq $true)
+    if ($open) {
+        # The bootstrap vouches only for a pull request it made, unchanged:
+        # anyone with write access can open one from factory/bootstrap whose
+        # settings name them as a trusted source (security pass).
+        $own = Test-SfBootstrapPullRequestOwn -Open $open -Login ([string]$Target['ghLogin']) -Files $files.ToArray()
+        if (-not $own.Own) {
+            $stopReasons.Add("A pull request from factory/bootstrap is open in ${repo}: #$($open['number']). The bootstrap did not make it, or it changed after the bootstrap made it.")
+            foreach ($r in $own.Reasons) { $stopReasons.Add($r) }
+            $stopReasons.Add('Check that pull request before any merge. The bootstrap makes nothing while it is open.')
+            return (& $stopped $roleCheck)
+        }
+    }
     if ($open -or $branchInTheWay) {
         $files.Clear()
     }
@@ -516,4 +528,63 @@ function New-SfBootstrapStop {
         Repository = $Repository; Stop = $true; StopReasons = @($Reason); Labels = @(); Files = @(); CiResult = $null
         Import = @(); PullRequest = $null; YourActions = @(); Notes = @(); RoleCheck = $null
     }
+}
+function ConvertTo-SfPlainTitle {
+    <#
+        A title from an issue or a backlog file, with every control and
+        format character taken out, so text anybody can write cannot change
+        the terminal or the report (security pass).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    ($Text -replace '[\p{Cc}\p{Cf}]', '').Trim()
+}
+
+function Test-SfBootstrapPullRequestOwn {
+    <#
+    .SYNOPSIS
+        Says whether an open pull request from factory/bootstrap is the one
+        the bootstrap made, unchanged.
+    .DESCRIPTION
+        Own only when all hold: its author is the account gh runs as
+        (-Login); it has exactly one commit, whose one parent is in the
+        default branch's history; and its files are exactly the planned
+        paths, each added or modified, with exactly the planned text. A fact
+        that could not be read is not a match. Returns Own and Reasons (one
+        plain sentence for each failed check).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Open,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Login,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Files
+    )
+    $reasons = [System.Collections.Generic.List[string]]::new()
+    $author = [string]$Open['author']
+    if (-not $Login -or -not $author -or $author -ne $Login) {
+        $reasons.Add("Its author is $(if ($author) { $author } else { 'not known' }), not the account gh runs as ($(if ($Login) { $Login } else { 'not known' })).")
+    }
+    if ($Open['commitCount'] -ne 1) { $reasons.Add("It has $(if ($null -ne $Open['commitCount']) { $Open['commitCount'] } else { 'a count that is not known of' }) commits, not one.") }
+    elseif ($Open['parentInDefault'] -ne $true) { $reasons.Add('Its commit does not start from a commit of the default branch.') }
+
+    $prFiles = $Open['files']
+    if ($null -eq $prFiles) { $reasons.Add('Its files could not be read.') }
+    else {
+        $byPath = @{}
+        foreach ($pf in @($prFiles)) { $byPath[[string]$pf['path']] = $pf }
+        $planned = @{}
+        foreach ($f in $Files) { $planned[[string]$f.path] = [string]$f.text }
+        $extra = @($byPath.Keys | Where-Object { -not $planned.ContainsKey($_) } | Sort-Object)
+        $missing = @($planned.Keys | Where-Object { -not $byPath.ContainsKey($_) } | Sort-Object)
+        if ($extra.Count) { $reasons.Add("It changes files the bootstrap did not plan: $($extra -join ', ').") }
+        if ($missing.Count) { $reasons.Add("It lacks files the bootstrap plans: $($missing -join ', ').") }
+        foreach ($path in @($planned.Keys | Where-Object { $byPath.ContainsKey($_) } | Sort-Object)) {
+            $pf = $byPath[$path]
+            if ($pf['status'] -notin 'added', 'modified' -or $null -eq $pf['text'] -or [string]$pf['text'] -cne $planned[$path]) {
+                $reasons.Add("The text of $path in it is not the text the bootstrap plans.")
+            }
+        }
+    }
+    [pscustomobject]@{ Own = ($reasons.Count -eq 0); Reasons = $reasons.ToArray() }
 }
