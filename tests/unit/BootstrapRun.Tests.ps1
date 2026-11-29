@@ -81,9 +81,17 @@ Describe 'Invoke-SfGitHubRest: the one place the bootstrap calls gh' {
             { Invoke-SfGitHubRest -Method GET -Path 'user' } | Should -Not -Throw
         }
     }
-    It 'takes only GET and POST: it can never change or delete a reference' {
-        $cmd = InModuleScope SoftwareFactory { Get-Command Invoke-SfGitHubRest }
-        $cmd.Parameters['Method'].Attributes.ValidValues | Sort-Object | Should -Be @('GET', 'POST')
+    It 'can never change or delete a reference' {
+        # Changed on purpose by SF-COORDINATOR-1: PATCH and DELETE are open
+        # for one issue comment and one issue label only
+        # (tests/unit/GitHubRest.Tests.ps1 holds every pair). A reference path
+        # is still refused for both.
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 0; '{}' }
+            { Invoke-SfGitHubRest -Method PATCH -Path 'repos/contoso/app/git/refs/heads/main' } | Should -Throw
+            { Invoke-SfGitHubRest -Method DELETE -Path 'repos/contoso/app/git/refs/heads/factory/bootstrap' } | Should -Throw
+            Should -Invoke gh -Times 0 -Exactly
+        }
     }
 }
 

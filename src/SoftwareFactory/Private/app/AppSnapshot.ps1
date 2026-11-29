@@ -184,14 +184,16 @@ function Select-SfStatusComment {
     if ($null -eq $CoordinatorSources) {
         return (& $notKnown 'the settings file was not read, so the factory cannot tell which comment the coordinator wrote.' $null)
     }
-    $mine = @($withBlock | Where-Object { Test-SfAppCoordinatorAuthor -Comment $_ -Sources $CoordinatorSources })
-    if (-not $mine.Count) {
+    # One rule with the coordinator, which finds the comment it rewrites the
+    # same way (Find-SfCoordinatorStatusComment, SF-COORDINATOR-1).
+    $found = Find-SfCoordinatorStatusComment -Comments $withBlock -Sources $CoordinatorSources
+    if ($found.Result -eq 'none') {
         return (& $notKnown 'no status comment comes from a coordinator account that the settings file trusts.' $null)
     }
-    if ($mine.Count -gt 1) {
-        return (& $notKnown "the job ticket has $($mine.Count) status comments from the coordinator." $null)
+    if ($found.Result -eq 'not-known') {
+        return (& $notKnown "the job ticket has $($found.Count) status comments from the coordinator." $null)
     }
-    $comment = $mine[0]
+    $comment = $found.Comment
     $parsed = ConvertFrom-SfStatusComment -Body ([string]$comment['body'])
     if ($parsed.Result -ne 'ok') { return (& $notKnown ($parsed.Reason -replace '^Not known:\s*', '') $comment) }
     if ($parsed.Status['issue'] -ne $Issue) {

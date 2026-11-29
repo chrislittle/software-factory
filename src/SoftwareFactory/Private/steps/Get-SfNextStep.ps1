@@ -233,6 +233,9 @@ function Get-SfNextStep {
           mergeCall      allowed (this coordinator makes the merge call),
                          not-allowed (another part makes it: the owner or the
                          Azure Functions app), or not-known
+        One key may be added: stopReason, a plain sentence from the
+        coordinator when it stopped the run (a failed step, the step limit).
+        The answer is then wait-for-owner with that reason.
         Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
         Actions (in the order the coordinator does them) and Status (the
         job-status document, or $null when it may not be written).
@@ -290,6 +293,14 @@ function Get-SfNextStep {
         statusComment  = $Job['statusComment']
     }
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why }
+
+    # The coordinator stopped the run (a step failed, or the step limit came
+    # first; SF-COORDINATOR-1): the job waits for the owner with that reason.
+    # The status is written even when the needs-owner label is already set,
+    # so the reason the owner reads is the cause of this stop.
+    if ($Job.Contains('stopReason') -and $Job['stopReason']) {
+        return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ([string]$Job['stopReason']))
+    }
 
     # The job already waits for the owner: nothing moves.
     # - If the status comment shows the wait (needsOwner true), nothing is
