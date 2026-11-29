@@ -606,6 +606,17 @@ Describe 'the bootstrap plan: a second run plans nothing' {
         $plan.Files | Should -BeNullOrEmpty
         ($plan.YourActions -join "`n") | Should -Not -Match 'Merge the bootstrap pull request'
     }
+
+    It 'vouches for no open bootstrap pull request when the gh account and the author are both not known' {
+        $pr = New-SfOwnPullRequest (Get-SfPlan (New-SfTestTarget))
+        $pr.author = ''
+        $target = New-SfTestTarget -OpenPullRequest $pr
+        $target.ghLogin = ''
+        $plan = Get-SfPlan $target
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'Its author is not known, not the account gh runs as \(not known\)'
+    }
+
     It 'does not write over a bootstrap branch that has no open pull request' {
         $target = New-SfTestTarget
         $target.bootstrapBranchExists = $true
