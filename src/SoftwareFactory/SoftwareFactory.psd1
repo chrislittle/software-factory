@@ -20,6 +20,7 @@
         'Invoke-SfCoordinatorRun'
         'Invoke-SfJobMerge'
         'Read-SfTargetSettings'
+        'Start-SfApp'
         'Test-SfFactoryReady'
         'Test-SfMergeAllowed'
         'Test-SfRiskyPath'

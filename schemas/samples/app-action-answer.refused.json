@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "action": null,
+  "result": "refused",
+  "paused": null,
+  "lines": [
+    "Start-SfApp refused the action. It knows only pause and resume. It wrote nothing."
+  ]
+}

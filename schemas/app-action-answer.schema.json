@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "App action answer",
+  "description": "Start-SfApp's answer to one app action (design section 11, The local server; SF-APP-LOCAL-1). The server writes it; the page reads it and shows the lines. done means the server read the control issue again after the write, and the merge proof's own rule gave what the owner asked for. refused means the server wrote nothing. not-known means the write or the read after it did not give an answer.",
+  "type": "object",
+  "required": ["schemaVersion", "action", "result", "paused", "lines"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "action": {
+      "description": "The action the answer is for, or null when the request named none the server knows.",
+      "enum": ["pause", "resume", null]
+    },
+    "result": { "enum": ["done", "refused", "not-known"] },
+    "paused": {
+      "description": "The pause as the merge proof reads it from the control issue after the action: true, false, or null for Not known (also when the server did not read it).",
+      "type": ["boolean", "null"]
+    },
+    "lines": {
+      "description": "Plain sentences for the owner, in order.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

@@ -28,6 +28,13 @@ serves on 127.0.0.1 from the factory's PowerShell Gallery module. `gh` holds
 the owner's sign-in, and the page gets no token. The local app server's
 branch builds it and writes its design subsection.
 
+**SF-APP-LOCAL-1 (2026-11-29) built its first slice.** `Start-SfApp` serves
+the app on 127.0.0.1 from the owner's PC (design section 11, The local
+server). It shows the Live view from a fresh read, and it can pause the
+factory and remove the pause. What is left here: approve, decide and send
+back, the coordinator's answer to them in `factory-sandbox`, and the words of
+design section 3a.
+
 ## What it must prove
 
 - `docs/design.md` sections 3a and 11 name the viewer, where it runs, and how

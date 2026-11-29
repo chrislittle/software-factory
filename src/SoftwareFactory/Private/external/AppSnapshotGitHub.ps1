@@ -1,0 +1,163 @@
+# The reads of the app snapshot (SF-APP-1; design section 11, How the app
+# reads). CLAUDE.md hard rule 2: every call here leaves the process, so it
+# lives in the boundary folder.
+#
+# SF-APP-LOCAL-1 moved these reads here from tools/Export-SfAppSnapshot.ps1,
+# with no change to the calls, because Start-SfApp builds the same snapshot
+# for each GET /api/snapshot. The tool and the server now share one read. The
+# pure part (which issue is a job ticket, the status comment, the document)
+# stays in Private/app/AppSnapshot.ps1.
+#
+# Every call is gh api with a GET. Facts about gh, from `gh api --help` (gh
+# 2.98.0, read 2026-11-28): --paginate follows every page, and --slurp puts
+# the pages in one outer JSON array. A failed call never throws here: its
+# stderr text is the reason, and the snapshot shows the read as Not known
+# (hard rule 13).
+
+function Get-SfAppNowText {
+    <# The time now, UTC, in the form the app-snapshot schema reads. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Invoke-SfAppSnapshotRead {
+    <#
+        One GET through gh api. Gives back Ok, NotFound, Reason and Data.
+        With -Paginate, gh follows every page and --slurp puts the pages in
+        one array; Data is then the items of every page. A failed call never
+        throws: its stderr text is the reason (az-cli-traps: check the exit
+        code of every gh call).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [switch]$Paginate, [string]$PageField)
+    $ghArgs = @('api', '-H', 'Accept: application/vnd.github+json')
+    if ($Paginate) { $ghArgs += @('--paginate', '--slurp') }
+    $ghArgs += $Path
+    $ErrorActionPreference = 'Continue'
+    $lines = @(& gh @ghArgs 2>&1)
+    $code = $LASTEXITCODE
+    $errText = (@($lines | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() }) -join ' ').Trim()
+    $outText = @($lines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { [string]$_ }) -join "`n"
+    if ($code -ne 0) {
+        $why = if ($errText) { $errText } else { "gh ended with exit code $code." }
+        return [pscustomobject]@{ Ok = $false; NotFound = ($errText -match 'HTTP 404'); Reason = "GitHub refused the read: $why"; Data = $null }
+    }
+    try { $data = $outText | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 100 -ErrorAction Stop }
+    catch { return [pscustomobject]@{ Ok = $false; NotFound = $false; Reason = 'GitHub gave an answer that is not JSON.'; Data = $null } }
+    if ($Paginate) {
+        # Each page is an array of items, or an object that holds them in one
+        # field (check runs: check_runs).
+        $items = [System.Collections.Generic.List[object]]::new()
+        foreach ($page in @($data)) {
+            $pageItems = if ($PageField) { $page[$PageField] } else { $page }
+            foreach ($item in @($pageItems)) { if ($null -ne $item) { $items.Add($item) } }
+        }
+        $data = $items.ToArray()
+    }
+    [pscustomobject]@{ Ok = $true; NotFound = $false; Reason = $null; Data = $data }
+}
+
+function ConvertTo-SfAppListRead {
+    <# One list read in the shape of the reads hashtable. #>
+    [CmdletBinding()]
+    param($Answer, [string]$ReadAt)
+    @{ result = if ($Answer.Ok) { 'ok' } else { 'failed' }; readAt = $ReadAt; reason = $Answer.Reason; items = $Answer.Data }
+}
+
+function Read-SfAppFactoryFile {
+    <#
+        One file from the default branch, named by ref: the settings file and
+        the registry count from main, the default branch (design section 9),
+        never from another branch. Ok with its text, none when GitHub says
+        404, or failed. With no default branch name, the read fails.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$FilePath,
+        [AllowNull()][string]$Branch,
+        [AllowNull()][string]$BranchReason,
+        # Who reads, for the reasons the app shows (SF-APP-LOCAL-1 review).
+        [string]$Reader = 'The snapshot tool'
+    )
+    $readAt = Get-SfAppNowText
+    if (-not $Branch) {
+        return @{ result = 'failed'; readAt = $readAt; reason = "$Reader did not read $FilePath, because the default branch is not known. $BranchReason".Trim(); text = $null }
+    }
+    $ref = [uri]::EscapeDataString($Branch)
+    $answer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}/contents/${FilePath}?ref=${ref}"
+    if (-not $answer.Ok) {
+        if ($answer.NotFound) { return @{ result = 'none'; readAt = $readAt; reason = $null; text = $null } }
+        return @{ result = 'failed'; readAt = $readAt; reason = $answer.Reason; text = $null }
+    }
+    $content = $answer.Data
+    if ($content -isnot [System.Collections.IDictionary] -or $content['encoding'] -ne 'base64' -or $content['content'] -isnot [string]) {
+        return @{ result = 'failed'; readAt = $readAt; reason = "GitHub did not give the text of $FilePath."; text = $null }
+    }
+    try { $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($content['content'] -replace '\s', ''))) }
+    catch { return @{ result = 'failed'; readAt = $readAt; reason = "GitHub gave $FilePath in a form that $Reader cannot read."; text = $null } }
+    @{ result = 'ok'; readAt = $readAt; reason = $null; text = $text }
+}
+
+function Read-SfAppSnapshotReads {
+    <#
+    .SYNOPSIS
+        Reads one target from GitHub for the app snapshot, and gives the reads
+        hashtable that ConvertTo-SfAppSnapshotEntry takes.
+    .DESCRIPTION
+        It reads:
+        - the repository, for the name of its default branch;
+        - .factory/settings.json and .factory/work-types.json from that branch;
+        - every issue (all pages), and the comments of each job ticket;
+        - every pull request (all pages), and the CI result check runs on the
+          head commit of each one that says "Closes #<issue>" for a job ticket.
+        A read that fails is a failed read with GitHub's answer as the
+        reason; the other reads go on.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$')][string]$Repository,
+        # Who reads: the snapshot tool, or Start-SfApp. The reasons name it.
+        [string]$Reader = 'The snapshot tool'
+    )
+
+    $reads = @{ repository = $Repository; readAt = (Get-SfAppNowText) }
+
+    # The settings file first: it names the coordinator account, which tells
+    # the status comment from other comments. Both are read from the default
+    # branch, whose name the repository itself gives (default_branch).
+    $repoAnswer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}"
+    $branch = if ($repoAnswer.Ok -and $repoAnswer.Data -is [System.Collections.IDictionary] -and $repoAnswer.Data['default_branch'] -is [string]) { $repoAnswer.Data['default_branch'] } else { $null }
+    $branchReason = if ($repoAnswer.Ok) { 'GitHub did not name the default branch.' } else { $repoAnswer.Reason }
+    $reads.settings = Read-SfAppFactoryFile -Repository $Repository -FilePath '.factory/settings.json' -Branch $branch -BranchReason $branchReason -Reader $Reader
+    $reads.registry = Read-SfAppFactoryFile -Repository $Repository -FilePath '.factory/work-types.json' -Branch $branch -BranchReason $branchReason -Reader $Reader
+
+    $readAt = Get-SfAppNowText
+    $reads.issues = ConvertTo-SfAppListRead -Answer (Invoke-SfAppSnapshotRead -Path "repos/${Repository}/issues?state=all&per_page=100" -Paginate) -ReadAt $readAt
+    $reads.comments = @{}
+    if ($reads.issues.result -eq 'ok') {
+        foreach ($issue in @($reads.issues.items | Where-Object { Test-SfAppJobIssue -Issue $_ })) {
+            $number = [int]$issue['number']
+            $reads.comments[$number] = ConvertTo-SfAppListRead -Answer (Invoke-SfAppSnapshotRead -Path "repos/${Repository}/issues/${number}/comments?per_page=100" -Paginate) -ReadAt (Get-SfAppNowText)
+        }
+    }
+
+    $readAt = Get-SfAppNowText
+    $reads.pulls = ConvertTo-SfAppListRead -Answer (Invoke-SfAppSnapshotRead -Path "repos/${Repository}/pulls?state=all&per_page=100" -Paginate) -ReadAt $readAt
+    $reads.checkRuns = @{ readAt = (Get-SfAppNowText); bySha = @{} }
+    if ($reads.pulls.result -eq 'ok') {
+        $jobNumbers = @($reads.comments.Keys)
+        foreach ($pull in @($reads.pulls.items)) {
+            $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']))
+            if ($reads.issues.result -eq 'ok') { $closes = @($closes | Where-Object { $jobNumbers -contains $_ }) }
+            if (-not $closes.Count) { continue }
+            $sha = [string]$pull['head']['sha']
+            if ($sha -notmatch '^[0-9a-f]{40}$' -or $reads.checkRuns.bySha.ContainsKey($sha)) { continue }
+            $answer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}/commits/${sha}/check-runs?check_name=CI%20result&per_page=100" -Paginate -PageField 'check_runs'
+            $reads.checkRuns.bySha[$sha] = @{ result = if ($answer.Ok) { 'ok' } else { 'failed' }; reason = $answer.Reason; items = $answer.Data }
+        }
+    }
+    $reads
+}
