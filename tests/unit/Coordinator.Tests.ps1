@@ -2836,6 +2836,26 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             (Get-SfPullPosts $gh).Count | Should -Be 1
         }
 
+        It 'a refused POST, and a list read again that shows only a closed pull request: the closed one does not count as opened, and the job waits for the owner' {
+            $gh = New-SfShipJob
+            # Another account closes a pull request of the branch between the read and the POST.
+            $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/pulls') { $null = Add-SfFakePull -Gh $script:gh -State 'closed'; return $true }; $false }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        }
+
+        It 'a refused POST, and a list read again that shows two open pull requests: Not known, and the job waits for the owner with that reason' {
+            $gh = New-SfShipJob
+            $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/pulls') { $null = Add-SfFakePull -Gh $script:gh -Number 21; $null = Add-SfFakePull -Gh $script:gh -Number 22; return $true }; $false }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read whether GitHub opened the pull request. The step stopped.'
+        }
+
         It 'a POST with a lost answer and a list read that fails is Not known: no second POST, and the job waits for the owner with that reason' {
             $gh = New-SfShipJob
             Use-SfFakeGitHub $gh
