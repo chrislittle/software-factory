@@ -6,7 +6,19 @@ and what waits for it.
 
 ## Open
 
-1. **Decide who makes the merge call** (SF-ROUTINE-PROBES-1, probe 3).
+1. **Merge the allow rule for the merge call in `factory-sandbox`** (SF-ROUTINE-PROBES-1, probe 3).
+   - You chose A on 2026-11-29. claude.ai has no documented control for it.
+   - The routine documentation (auto-mode-config.md and settings.md on
+     code.claude.com, read 2026-11-29) says a narrow `permissions.allow` rule in
+     the repository's `.claude/settings.json` takes effect before the auto mode check.
+   - Do this: merge pull request 29 in `factory-sandbox`. It allows only the
+     merge call. It changes a Claude safety check, so the build session does
+     not merge it.
+   - Not verified: that a routine run reads the rule. The build session runs
+     probe 3 again after the merge.
+   - The text below is the decision as it was asked.
+
+   **Decide who makes the merge call.**
    - What was measured: GitHub merges a pull request at a named commit, and
      refuses when the head moved. A Claude Code routine could not make that
      call: its auto mode safety check refused it before it reached GitHub.
@@ -22,16 +34,6 @@ and what waits for it.
      (not built yet: SF-MERGE-COMMAND-1).
    - What waits: the factory's own merges in the sandbox. Until you choose, a
      job the guard allows waits at `factory:ci`. Everything else goes on.
-
-2. **Let CI run on the Copilot coding agent's pull requests in `factory-sandbox`**
-   (SF-COPILOT-AGENT-1).
-   - What was measured: assigning a job ticket started the agent; it built the
-     item in 3.5 minutes. Its CI runs wait with `action_required`.
-   - Do this: in `factory-sandbox` Settings, Copilot, Cloud, switch off
-     "Require approval for workflow runs" (your answer of 2026-11-28 said to
-     switch it off when testing starts). The build session's own safety check
-     refused to change it. Or approve the two waiting runs on pull request 12.
-   - What waits: CI on every Copilot coding agent pull request in the sandbox.
 
 3. **Allow the PowerShell Gallery in the routine environment** (SF-CLOUD-BUILDER-1).
    - What was measured: the cloud builder could not install the analyzer, because
@@ -63,6 +65,13 @@ and what waits for it.
    - What waits: nothing; a finding becomes its own work item.
 
 ## Done
+
+- 2026-11-29: the owner switched off "Require approval for workflow runs" for
+  the Copilot coding agent in `factory-sandbox`, and approved the waiting runs
+  on pull request 12. `CI result` passed on its head commit. A new Copilot job
+  ticket measures that new runs start with no approval.
+- 2026-11-29: the owner chose A for the merge call (allow the one call for the
+  routine). Open item 1 holds the step that is left.
 
 - 2026-11-29: `factory-sandbox-new` made (private, empty), with the owner's
   approval in the conversation, for the bootstrap's new-project test.
