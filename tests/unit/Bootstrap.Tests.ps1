@@ -358,7 +358,7 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
     It 'adds the job to a workflow whose trigger is written as <Name>' -ForEach @(
         @{ Name = 'a list'; On = 'on: [push, pull_request]' }
         @{ Name = 'one word'; On = 'on: pull_request' }
-        @{ Name = 'a quoted key'; On = "`"on`":`n  pull_request:`n    branches: [main]" }
+        @{ Name = 'a quoted key, with the default types'; On = "`"on`":`n  pull_request:`n    types: [opened, synchronize, reopened]" }
         @{ Name = 'a list of keys'; On = "on:`n  - push`n  - pull_request" }
     ) {
         $ci = "$On`njobs:`n  unit:`n    runs-on: ubuntu-latest`n    steps:`n      - run: echo`n"
@@ -367,6 +367,60 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
         $plan.CiResult.Workflow | Should -Be '.github/workflows/build.yml'
     }
 
+    It 'stops with Not known when a job has its own if: condition, and names the job' {
+        $ci = "on: pull_request`njobs:`n  unit:`n    runs-on: ubuntu-latest`n  deploy:`n    if: github.event_name == 'push'`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.Stop | Should -BeTrue
+        $why = $plan.StopReasons -join ' '
+        $why | Should -Match 'Not known'
+        $why | Should -Match 'The job deploy in \.github/workflows/ci\.yml has its own if: condition'
+        $why | Should -Match 'Add the CI result job by hand'
+        $why | Should -Not -Match 'The job unit'
+        $plan.Files | Should -BeNullOrEmpty
+        $plan.Labels | Should -BeNullOrEmpty
+    }
+
+    It 'adds the job when a job runs with if: <_>' -ForEach @('always()', '${{ always() }}') {
+        $ci = "on: pull_request`njobs:`n  unit:`n    if: $_`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.Stop | Should -BeFalse
+        $plan.CiResult.State | Should -Be 'add'
+    }
+
+    It 'stops with Not known when the pull_request trigger has the filter <Filter>' -ForEach @(
+        @{ Filter = 'branches'; Yaml = "    branches: [main]" }
+        @{ Filter = 'branches-ignore'; Yaml = "    branches-ignore:`n      - docs" }
+        @{ Filter = 'paths'; Yaml = "    paths: ['src/**']" }
+        @{ Filter = 'paths-ignore'; Yaml = "    paths-ignore:`n      - '**.md'" }
+        @{ Filter = 'types'; Yaml = "    types: [labeled]" }
+        @{ Filter = 'types'; Yaml = "    types:`n      - opened`n      - reopened" }
+    ) {
+        $ci = "on:`n  pull_request:`n$Yaml`n  push:`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match "has the filter $Filter\. A pull request outside the filter gets no CI result\. Remove the filter"
+        $plan.Files | Should -BeNullOrEmpty
+    }
+
+    It 'stops with Not known when the top-level defaults set a working directory' {
+        $ci = "on: pull_request`ndefaults:`n  run:`n    working-directory: app`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'sets a working directory for every run step'
+    }
+
+    It 'adds the job when the top-level defaults set only a shell' {
+        $ci = "on: pull_request`ndefaults:`n  run:`n    shell: bash`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
+        (Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })).CiResult.State | Should -Be 'add'
+    }
+
+    It 'stops when ci.yml and factory-ci.yml are both taken and no workflow runs on pull requests' {
+        $push = "on: push`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $push; '.github/workflows/factory-ci.yml' = $push })
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'both taken'
+        $plan.Files | Should -BeNullOrEmpty
+    }
     It 'adds a new workflow when no workflow runs on a pull request' {
         $ci = "on:`n  push:`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })

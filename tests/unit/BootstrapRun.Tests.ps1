@@ -63,6 +63,23 @@ Describe 'Invoke-SfGitHubRest: the one place the bootstrap calls gh' {
         }
     }
 
+    It 'takes only a repository path: <_>' -ForEach @('user', 'orgs/contoso/repos', 'repos/contoso') {
+        $p0 = $_
+        InModuleScope SoftwareFactory -Parameters @{ bad = $p0 } {
+            param($bad)
+            Mock gh { $global:LASTEXITCODE = 0; '{}' }
+            { Invoke-SfGitHubRest -Method GET -Path $bad } | Should -Throw
+            Should -Invoke gh -Times 0 -Exactly
+        }
+    }
+
+    It 'takes a repository path with and without more after it' {
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 0; '{}' }
+            { Invoke-SfGitHubRest -Method GET -Path 'repos/contoso/app' } | Should -Not -Throw
+            { Invoke-SfGitHubRest -Method GET -Path 'repos/contoso/app/labels' } | Should -Not -Throw
+        }
+    }
     It 'takes only GET and POST: it can never change or delete a reference' {
         $cmd = InModuleScope SoftwareFactory { Get-Command Invoke-SfGitHubRest }
         $cmd.Parameters['Method'].Attributes.ValidValues | Sort-Object | Should -Be @('GET', 'POST')
@@ -138,6 +155,17 @@ Describe 'Read-SfBootstrapTarget' {
         }
     }
 
+    It 'throws, and never says "no commit", when the tree read answers <_>' -ForEach @('HTTP 404', 'HTTP 502') {
+        InModuleScope SoftwareFactory -Parameters @{ said = $_ } {
+            param($said)
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/trees/*') { throw "GitHub answered $said for GET repos/contoso/app/git/trees/main." }
+                @()
+            }
+            { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw "*$said*"
+        }
+    }
     It 'throws Not known when the tree is cut short' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
@@ -262,6 +290,33 @@ Describe 'New-SfGitHubLabel and New-SfBootstrapPullRequest: the writes' {
         }
     }
 
+    It 'says how far it got when the call to <Fail> fails' -ForEach @(
+        @{ Fail = 'repos/contoso/app/git/trees'; Step = 'write the files'; Kind = 'write'; Branch = $false }
+        @{ Fail = 'repos/contoso/app/git/ref/heads/main'; Step = 'read the head of main'; Kind = 'read'; Branch = $false }
+        @{ Fail = 'repos/contoso/app/git/refs'; Step = 'make the branch factory/bootstrap'; Kind = 'write'; Branch = $false }
+        @{ Fail = 'repos/contoso/app/pulls'; Step = 'open the pull request'; Kind = 'write'; Branch = $true }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ fail = $Fail; step = $Step; kind = $Kind; br = $Branch } {
+            param($fail, $step, $kind, $br)
+            $script:failAt = $fail
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq $script:failAt) { throw "GitHub answered HTTP 422 for $Method $Path." }
+                switch ($Path) {
+                    'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = 'base111' } } }
+                    'repos/contoso/app/git/commits/base111' { return @{ tree = @{ sha = 'tree111' } } }
+                    'repos/contoso/app/git/trees' { return @{ sha = 'tree222' } }
+                    'repos/contoso/app/git/commits' { return @{ sha = 'commit222' } }
+                    default { return @{} }
+                }
+            }
+            $progress = @{}
+            { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' -Progress $progress } | Should -Throw '*422*'
+            $progress.Step | Should -Be $step
+            $progress.Kind | Should -Be $kind
+            $progress.BranchMade | Should -Be $br
+            $progress.PullRequestMade | Should -BeFalse
+        }
+    }
     It 'refuses to write to the default branch: <Branch>' -ForEach @(@{ Branch = 'main' }, @{ Branch = 'refs/heads/main' }, @{ Branch = '' }) {
         InModuleScope SoftwareFactory -Parameters @{ b = $Branch } {
             param($b)
@@ -372,6 +427,63 @@ Describe 'Invoke-SfBootstrap: the run' {
         }
     }
 
+    It 'after the labels, when the pull request POST fails, counts what it made and says the branch is there' {
+        InModuleScope SoftwareFactory {
+            Mock New-SfBootstrapPullRequest {
+                $Progress['Step'] = 'open the pull request'; $Progress['Kind'] = 'write'; $Progress['BranchMade'] = $true; $Progress['PullRequestMade'] = $false
+                throw 'GitHub answered HTTP 422 for POST repos/contoso/app/pulls.'
+            }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r.Applied | Should -BeFalse
+            $count = @($r.Plan.Labels).Count
+            $count | Should -BeGreaterThan 0
+            @($r.Made.Labels).Count | Should -Be $count
+            $r.Made.BranchMade | Should -BeTrue
+            $text = $r.Report -join "`n"
+            $text | Should -Match 'GitHub refused a write at this step: open the pull request'
+            $text | Should -Match "It made $count of $count labels"
+            $text | Should -Match 'It made the branch factory/bootstrap'
+            $text | Should -Not -Match 'It made nothing'
+            $text | Should -Not -Match 'did not make'
+        }
+    }
+
+    It 'when the branch write fails, says the branch may now be there' {
+        InModuleScope SoftwareFactory {
+            Mock New-SfBootstrapPullRequest {
+                $Progress['Step'] = 'make the branch factory/bootstrap'; $Progress['Kind'] = 'write'; $Progress['BranchMade'] = $false
+                throw 'GitHub did not answer POST repos/contoso/app/git/refs: timeout'
+            }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            ($r.Report -join "`n") | Should -Match 'The branch factory/bootstrap may now be in contoso/app'
+        }
+    }
+
+    It 'when a read inside the pull request step fails, says it was a read and that no branch was made' {
+        InModuleScope SoftwareFactory {
+            Mock New-SfBootstrapPullRequest {
+                $Progress['Step'] = 'read the head of main'; $Progress['Kind'] = 'read'; $Progress['BranchMade'] = $false
+                throw 'GitHub answered HTTP 502 for GET.'
+            }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $text = $r.Report -join "`n"
+            $text | Should -Match 'A read from GitHub failed at this step: read the head of main'
+            $text | Should -Match 'It made no branch and opened no pull request'
+        }
+    }
+
+    It 'when the second label write fails, counts one label made' {
+        InModuleScope SoftwareFactory {
+            $script:labelCalls = 0
+            Mock New-SfGitHubLabel { $script:labelCalls++; if ($script:labelCalls -eq 2) { throw 'GitHub answered HTTP 403 for POST.' } }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            @($r.Made.Labels).Count | Should -Be 1
+            $text = $r.Report -join "`n"
+            $text | Should -Match "It made 1 of $(@($r.Plan.Labels).Count) labels"
+            $text | Should -Match ('at this step: make the label ' + [regex]::Escape($r.Plan.Labels[1].name))
+            $text | Should -Match 'It made no branch'
+        }
+    }
     It 'writes nothing on a second run against a target that has everything' {
         InModuleScope SoftwareFactory {
             $first = New-SfBootstrapPlan -Target $script:runTarget -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider') }

@@ -83,14 +83,33 @@ function Get-SfYamlBlock {
     [pscustomobject]@{ Start = $At + 1; End = $end; ChildIndent = $childIndent }
 }
 
+function Get-SfYamlListValue {
+    <#
+        The values of the key at line $At: a flow list or a scalar on the
+        same line ($Value), or the "- item" lines under it, up to $End.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string[]]$Lines, [Parameter(Mandatory)][int]$At, [Parameter(Mandatory)][AllowEmptyString()][string]$Value, [Parameter(Mandatory)][int]$End)
+    if (($Value -replace '\s+#.*$', '').Trim()) { return @(ConvertFrom-SfYamlList $Value) }
+    $keyIndent = Get-SfYamlIndent $Lines[$At]
+    @(for ($j = $At + 1; $j -lt $End; $j++) {
+            if (-not (Test-SfYamlContent $Lines[$j])) { continue }
+            if ((Get-SfYamlIndent $Lines[$j]) -le $keyIndent) { break }
+            $t = $Lines[$j].Trim()
+            if ($t.StartsWith('- ')) { ConvertFrom-SfYamlScalar $t.Substring(2) }
+        })
+}
+
 function Read-SfWorkflowJobs {
     <#
     .SYNOPSIS
         Reads the trigger and the jobs of one GitHub workflow text.
     .DESCRIPTION
         Returns Readable (false when a shape is not known, with Reason),
-        OnPullRequest (the workflow runs on pull_request), Jobs (Id, Name,
-        Needs, HasAlways, RunsOn, Line), JobIndent, Unit (the indent step of
+        OnPullRequest (the workflow runs on pull_request), PullRequestFilters
+        (the filters that keep some pull requests from a run),
+        DefaultsWorkingDirectory (the top-level defaults set one), Jobs (Id,
+        Name, Needs, HasAlways, If, RunsOn, Line), JobIndent, Unit (the indent step of
         the file), InsertAt (the line after the last line of the last job)
         and the Lines and NewLine of the text.
     #>
@@ -101,12 +120,12 @@ function Read-SfWorkflowJobs {
     $lines = $split.Lines
     $notKnown = {
         param($why)
-        [pscustomobject]@{ Readable = $false; Reason = $why; OnPullRequest = $false; Jobs = @(); JobIndent = 0; Unit = 2; InsertAt = -1; Lines = $lines; NewLine = $split.NewLine }
+        [pscustomobject]@{ Readable = $false; Reason = $why; OnPullRequest = $false; PullRequestFilters = @(); DefaultsWorkingDirectory = $false; Jobs = @(); JobIndent = 0; Unit = 2; InsertAt = -1; Lines = $lines; NewLine = $split.NewLine }
     }
     if (@($lines | Where-Object { $_ -match '^\s*\t' }).Count) { return (& $notKnown 'it has a tab at the start of a line') }
 
     $topKey = '^(?<k>"[^"]*"|''[^'']*''|[^\s:#''"][^:#]*?)\s*:(?:\s+(?<rest>.*)|\s*)$'
-    $onAt = -1; $jobsAt = -1
+    $onAt = -1; $jobsAt = -1; $defaultsAt = -1
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if (-not (Test-SfYamlContent $lines[$i]) -or (Get-SfYamlIndent $lines[$i]) -ne 0) { continue }
         if ($lines[$i] -notmatch $topKey) { continue }
@@ -114,10 +133,24 @@ function Read-SfWorkflowJobs {
         # YAML 1.1 reads a bare on as true; GitHub's own files write on.
         if ($k -in 'on', 'true') { $onAt = $i }
         if ($k -eq 'jobs') { $jobsAt = $i }
+        if ($k -eq 'defaults') { $defaultsAt = $i }
+    }
+
+    # A working directory in the top-level defaults applies to every run
+    # step, also the CI result step, which has no checkout to start in.
+    $defaultsWorkingDirectory = $false
+    if ($defaultsAt -ge 0) {
+        $block = Get-SfYamlBlock -Lines $lines -At $defaultsAt
+        for ($i = $block.Start; $i -lt $block.End; $i++) {
+            if ($lines[$i] -match '^\s*working-directory\s*:') { $defaultsWorkingDirectory = $true }
+        }
     }
 
     # The trigger: on: pull_request, on: [push, pull_request], or a block
-    # whose keys or list items name pull_request.
+    # whose keys or list items name pull_request. In the block form, a filter
+    # under pull_request (branches, paths, their -ignore forms, or types
+    # without the default three) means some pull requests start no run.
+    $pullRequestFilters = [System.Collections.Generic.List[string]]::new()
     $onPullRequest = $false
     if ($onAt -ge 0) {
         $null = $lines[$onAt] -match $topKey
@@ -131,7 +164,20 @@ function Read-SfWorkflowJobs {
                 if (-not (Test-SfYamlContent $lines[$i]) -or (Get-SfYamlIndent $lines[$i]) -ne $block.ChildIndent) { continue }
                 $t = $lines[$i].Trim()
                 $name = if ($t.StartsWith('- ')) { ConvertFrom-SfYamlScalar $t.Substring(2) } else { ConvertFrom-SfYamlScalar ($t -replace ':.*$', '') }
-                if ($name -eq 'pull_request') { $onPullRequest = $true }
+                if ($name -ne 'pull_request') { continue }
+                $onPullRequest = $true
+                if ($t.StartsWith('- ')) { continue }
+                $sub = Get-SfYamlBlock -Lines $lines -At $i
+                for ($j = $sub.Start; $j -lt $sub.End; $j++) {
+                    if (-not (Test-SfYamlContent $lines[$j]) -or (Get-SfYamlIndent $lines[$j]) -ne $sub.ChildIndent) { continue }
+                    if ($lines[$j] -notmatch '^\s*(?<k>[A-Za-z_-]+)\s*:\s*(?<v>.*)$') { continue }
+                    $filter = $Matches['k']; $value = $Matches['v']
+                    if ($filter -in 'branches', 'branches-ignore', 'paths', 'paths-ignore') { $pullRequestFilters.Add($filter) }
+                    if ($filter -eq 'types') {
+                        $types = Get-SfYamlListValue -Lines $lines -At $j -Value $value -End $sub.End
+                        if (@('opened', 'synchronize', 'reopened' | Where-Object { $types -cnotcontains $_ }).Count) { $pullRequestFilters.Add('types') }
+                    }
+                }
             }
         }
     }
@@ -160,7 +206,7 @@ function Read-SfWorkflowJobs {
         $id = ($lines[$start].Trim() -replace '\s*:.*$', '')
         $block = Get-SfYamlBlock -Lines $lines -At $start
         if (-not $unit -and $block.ChildIndent) { $unit = $block.ChildIndent - $jobIndent }
-        $job = [ordered]@{ Id = $id; Name = $null; Needs = @(); HasAlways = $false; RunsOn = $null; Line = $start }
+        $job = [ordered]@{ Id = $id; Name = $null; Needs = @(); HasAlways = $false; If = $null; RunsOn = $null; Line = $start }
         for ($i = $block.Start; $i -lt $block.End; $i++) {
             if (-not (Test-SfYamlContent $lines[$i]) -or (Get-SfYamlIndent $lines[$i]) -ne $block.ChildIndent) { continue }
             if ($lines[$i] -notmatch '^\s*(?<k>[A-Za-z_-]+)\s*:\s*(?<v>.*)$') { continue }
@@ -168,19 +214,8 @@ function Read-SfWorkflowJobs {
             switch ($key) {
                 'name' { $job.Name = ConvertFrom-SfYamlScalar $value }
                 'runs-on' { $job.RunsOn = ConvertFrom-SfYamlScalar $value }
-                'if' { $job.HasAlways = $value -match 'always\(\)' }
-                'needs' {
-                    if (($value -replace '\s+#.*$', '').Trim()) { $job.Needs = @(ConvertFrom-SfYamlList $value) }
-                    else {
-                        $items = for ($j = $i + 1; $j -lt $block.End; $j++) {
-                            if (-not (Test-SfYamlContent $lines[$j])) { continue }
-                            if ((Get-SfYamlIndent $lines[$j]) -le $block.ChildIndent) { break }
-                            $t = $lines[$j].Trim()
-                            if ($t.StartsWith('- ')) { ConvertFrom-SfYamlScalar $t.Substring(2) }
-                        }
-                        $job.Needs = @($items)
-                    }
-                }
+                'if' { $job.HasAlways = $value -match 'always\(\)'; $job.If = ConvertFrom-SfYamlScalar $value }
+                'needs' { $job.Needs = @(Get-SfYamlListValue -Lines $lines -At $i -Value $value -End $block.End) }
             }
         }
         $jobs.Add([pscustomobject]$job)
@@ -194,9 +229,11 @@ function Read-SfWorkflowJobs {
     }
 
     [pscustomobject]@{
-        Readable      = $true
-        Reason        = $null
-        OnPullRequest = $onPullRequest
+        Readable                 = $true
+        Reason                   = $null
+        OnPullRequest            = $onPullRequest
+        PullRequestFilters       = $pullRequestFilters.ToArray()
+        DefaultsWorkingDirectory = $defaultsWorkingDirectory
         Jobs          = $jobs.ToArray()
         JobIndent     = $jobIndent
         Unit          = $(if ($unit -gt 0) { $unit } else { 2 })

@@ -142,18 +142,32 @@ function New-SfBootstrapPullRequest {
         [Parameter(Mandatory)][AllowEmptyString()][string]$Branch,
         [Parameter(Mandatory)][object[]]$Files,
         [Parameter(Mandatory)][string]$Title,
-        [Parameter(Mandatory)][string]$Body
+        [Parameter(Mandatory)][string]$Body,
+        # Filled as the calls go: Step (the call in progress, in plain words),
+        # Kind (read or write), BranchMade, PullRequestMade. After a throw
+        # the caller reads how far it got (SF-BOOTSTRAP-1 review).
+        [System.Collections.IDictionary]$Progress = @{}
     )
     $bare = $Branch -replace '^refs/heads/', ''
     if (-not $bare -or $bare -ceq $Base) { throw "The bootstrap never writes to the default branch. It refused the branch '$Branch'." }
+    $Progress['BranchMade'] = $false
+    $Progress['PullRequestMade'] = $false
 
+    $Progress['Step'] = "read the head of $Base"; $Progress['Kind'] = 'read'
     $baseRef = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/$(ConvertTo-SfRestPath $Base)"
     $baseSha = [string]$baseRef['object']['sha']
+    $Progress['Step'] = "read the head commit of $Base"; $Progress['Kind'] = 'read'
     $baseCommit = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/commits/$baseSha"
     $entries = @(foreach ($f in $Files) { @{ path = $f.path; mode = '100644'; type = 'blob'; content = $f.text } })
+    $Progress['Step'] = 'write the files'; $Progress['Kind'] = 'write'
     $tree = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/trees" -Body @{ base_tree = [string]$baseCommit['tree']['sha']; tree = $entries }
+    $Progress['Step'] = 'write the commit'; $Progress['Kind'] = 'write'
     $commit = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/commits" -Body @{ message = $Title; tree = [string]$tree['sha']; parents = @($baseSha) }
+    $Progress['Step'] = "make the branch $bare"; $Progress['Kind'] = 'write'
     $null = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/refs" -Body @{ ref = "refs/heads/$bare"; sha = [string]$commit['sha'] }
+    $Progress['BranchMade'] = $true
+    $Progress['Step'] = 'open the pull request'; $Progress['Kind'] = 'write'
     $pr = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/pulls" -Body @{ title = $Title; head = $bare; base = $Base; body = $Body }
+    $Progress['PullRequestMade'] = $true
     [pscustomobject]@{ number = $pr['number']; url = [string]$pr['html_url'] }
 }

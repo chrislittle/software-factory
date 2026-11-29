@@ -21,7 +21,9 @@ function Invoke-SfBootstrap {
         -AcceptUnproven names the to-prove work types the owner sets on
         knowingly (design section 13, step 3).
     .OUTPUTS
-        Plan, Applied, PullRequestUrl, Error and Report (the lines the owner reads).
+        Plan, Applied, PullRequestUrl, Error, Made (the labels made, the step that
+        failed and whether it was a read or a write, BranchMade, PullRequestMade)
+        and Report (the lines the owner reads).
     .EXAMPLE
         Invoke-SfBootstrap -Repository contoso/app -AcceptUnproven routines-coordinator, routine-decider -PlanOnly
     #>
@@ -51,25 +53,38 @@ function Invoke-SfBootstrap {
         }
     }
 
+    # What each step really made, so a failed write is reported as it is: the
+    # labels made before it, and whether the branch or the pull request may
+    # now be there (SF-BOOTSTRAP-1 review).
+    $made = [ordered]@{ Labels = [System.Collections.Generic.List[string]]::new(); Step = $null; Kind = $null; BranchMade = $false; PullRequestMade = $false; Error = $null }
     $applied = $false
     $url = $null
-    $failure = $null
     if (-not $PlanOnly -and -not $plan.Stop) {
         try {
-            foreach ($label in $plan.Labels) { New-SfGitHubLabel -Repository $Repository -Label $label }
+            foreach ($label in $plan.Labels) {
+                $made.Step = "make the label $($label.name)"; $made.Kind = 'write'
+                New-SfGitHubLabel -Repository $Repository -Label $label
+                $made.Labels.Add($label.name)
+            }
             if ($plan.PullRequest) {
-                $pr = New-SfBootstrapPullRequest -Repository $Repository -Base $plan.PullRequest.base -Branch $plan.PullRequest.branch `
-                    -Files $plan.Files -Title $plan.PullRequest.title -Body $plan.PullRequest.body
-                $url = $pr.url
+                $progress = @{}
+                try {
+                    $pr = New-SfBootstrapPullRequest -Repository $Repository -Base $plan.PullRequest.base -Branch $plan.PullRequest.branch `
+                        -Files $plan.Files -Title $plan.PullRequest.title -Body $plan.PullRequest.body -Progress $progress
+                    $url = $pr.url
+                }
+                finally {
+                    if ($progress['Step']) { $made.Step = $progress['Step']; $made.Kind = $progress['Kind'] }
+                    $made.BranchMade = ($progress['BranchMade'] -eq $true)
+                    $made.PullRequestMade = ($progress['PullRequestMade'] -eq $true)
+                }
             }
             $applied = $true
+            $made.Step = $null; $made.Kind = $null
         }
-        catch { $failure = $_.Exception.Message }
+        catch { $made.Error = $_.Exception.Message }
     }
 
-    $report = @(ConvertTo-SfBootstrapReport -Plan $plan -Applied $applied -PullRequestUrl $url)
-    if ($failure) {
-        $report = @("GitHub refused a write. The bootstrap stopped there and opened no pull request after it. $failure", '') + $report
-    }
-    [pscustomobject]@{ Plan = $plan; Applied = $applied; PullRequestUrl = $url; Error = $failure; Report = $report }
+    $report = @(ConvertTo-SfBootstrapReport -Plan $plan -Applied $applied -PullRequestUrl $url -Made $made)
+    [pscustomobject]@{ Plan = $plan; Applied = $applied; PullRequestUrl = $url; Error = $made.Error; Made = $made; Report = $report }
 }

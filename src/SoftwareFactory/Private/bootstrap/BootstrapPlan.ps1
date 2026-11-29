@@ -232,8 +232,10 @@ function Get-SfCiPlan {
         present-complete, present-incomplete (a CI result job is there; it
         is read, never changed), add (one workflow runs on pull requests and
         gets the job), new-workflow (none does), several-workflows (more than
-        one does; the bootstrap changes none) and not-known (a workflow it
-        cannot read). Also the CI runners its jobs use.
+        one does; the bootstrap changes none), not-known (a workflow it
+        cannot read) and stop (an added job would fail on every pull request
+        or not run on some, or no free name for a new workflow: the plan
+        stops). Also the CI runners its jobs use.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Target)
@@ -264,10 +266,29 @@ function Get-SfCiPlan {
         return (& $result 'several-workflows' $null "These workflows run on pull requests: $names. The bootstrap adds the CI result job to one workflow only, so it changed none." $null)
     }
     if ($onPr.Count -eq 1) {
+        # Shapes where an added CI result job fails on every pull request, or
+        # does not run on some (SF-BOOTSTRAP-1 review). The plan stops; the
+        # owner adds the job by hand or changes the workflow.
+        $wf = $onPr[0]
+        $why = [System.Collections.Generic.List[string]]::new()
+        foreach ($j in @($wf.Read.Jobs | Where-Object { $_.If -and $_.If -notmatch '^\s*(\$\{\{\s*)?always\(\)(\s*\}\})?\s*$' })) {
+            $why.Add("CI: Not known. The job $($j.Id) in $($wf.Path) has its own if: condition. On a pull request where it does not run, CI result fails. Add the CI result job by hand, or remove the condition.")
+        }
+        foreach ($filter in @($wf.Read.PullRequestFilters)) {
+            $why.Add("CI: Not known. The pull_request trigger in $($wf.Path) has the filter $filter. A pull request outside the filter gets no CI result. Remove the filter, or add the CI result job by hand.")
+        }
+        if ($wf.Read.DefaultsWorkingDirectory) {
+            $why.Add("CI: Not known. $($wf.Path) sets a working directory for every run step in its defaults. The CI result job has no checkout, so its step cannot start there. Add the CI result job by hand, or remove that working directory.")
+        }
+        if ($why.Count) { return (& $result 'stop' $wf.Path ($why -join ' ') $null) }
         $text = Add-SfCiResultJob -Read $onPr[0].Read
         return (& $result 'add' $onPr[0].Path "The bootstrap adds the job CI result to $($onPr[0].Path). It needs every other job." ([pscustomobject]@{ path = $onPr[0].Path; text = $text; change = 'change' }))
     }
-    $newPath = if (@($Target['paths']) -contains '.github/workflows/ci.yml') { '.github/workflows/factory-ci.yml' } else { '.github/workflows/ci.yml' }
+    $free = @('.github/workflows/ci.yml', '.github/workflows/factory-ci.yml' | Where-Object { @($Target['paths']) -notcontains $_ })
+    if (-not $free.Count) {
+        return (& $result 'stop' $null 'CI: Not known. No workflow runs on pull requests, and the names ci.yml and factory-ci.yml are both taken in .github/workflows. Add the CI result job by hand, or free one of the names.' $null)
+    }
+    $newPath = $free[0]
     $text = New-SfCiWorkflowText -DefaultBranch $Target['defaultBranch']
     & $result 'new-workflow' $newPath "No workflow runs on pull requests. The bootstrap adds $newPath with the job CI result." ([pscustomobject]@{ path = $newPath; text = $text; change = 'add' })
 }
@@ -324,6 +345,10 @@ function New-SfBootstrapPlan {
     if ($stopReasons.Count) { return (& $stopped $null) }
 
     $ci = Get-SfCiPlan -Target $Target
+    if ($ci.State -eq 'stop') {
+        $stopReasons.Add($ci.Sentence)
+        return (& $stopped $null)
+    }
     $files = [System.Collections.Generic.List[object]]::new()
 
     # The registry: the target's own when it has one, else a new one.
