@@ -97,7 +97,7 @@ pull request. `tests/unit/Settings.Tests.ps1`, `tests/unit/Bootstrap.Tests.ps1`,
 `tests/unit/BootstrapRun.Tests.ps1` and `tests/unit/Guard.Tests.ps1` follow
 version 2.
 
-**Mutation checks: 50 applied, 50 caught in the end.** Each was applied
+**Mutation checks: 50 applied; 49 caught, and 1 changed nothing.** Each was applied
 alone and restored with `git checkout`. The reader: version 1 accepted, no
 sentence for version 1, no owner, an owner of any form, a null control issue
 refused, the control issue optional, a loose version in work, a line break
