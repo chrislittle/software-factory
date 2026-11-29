@@ -146,3 +146,51 @@ the catalogue's display names of SF-PRODUCT-NAMES-2.
 **New items filed:** SF-APP-VERSIONS-DATA-1, SF-APP-TRENDS-DATA-1,
 SF-APP-REPO-DATA-1, SF-APP-BACKLOG-DATA-1, SF-APP-CONNECTIONS-DATA-1,
 SF-APP-FONTS-1. SF-APP-LIVE-2 now says what is left of it.
+
+**Review round 1 (independent review: FIX FIRST).**
+
+- MUST FIX, High: the page showed closed issues as live work. A closed issue
+  keeps its labels, because the coordinator does not read closed issues, and
+  the page decided from the labels only. In `factory-sandbox` it showed 13
+  open jobs, 10 problems and 1 action, while one issue was open. Fixed: the
+  job view carries `open` from the snapshot. A closed issue leaves the Live
+  view, Your actions, Problems and every open count. It shows in History as
+  Closed, with its last labels said as history, and its panel says why the
+  labels are old. A closed issue with a Merged or Stopped label stays merged
+  or stopped. The rule is in `docs/design.md` section 11. After the fix the
+  sandbox shows 1 open job, 0 problems and 0 actions. This was on `main` from
+  SF-APP-1; this branch fixes it.
+- SHOULD FIX: the escaping of four texts from GitHub had no test. One test
+  now paints every screen, both arrangements, the narrow tabs, every job
+  panel tab and the search with a hostile title, item and reason. A mutation
+  of each of the four escapes is caught.
+- NOTE: the message after the pause answer is now a part, with Close and
+  Escape (hard rule 10).
+- NOTE: the job panel said "No pull request closes this job ticket yet". It
+  now says only what was read: "Not known: no pull request read for this job
+  ticket."
+- Gaps from the mock-up that the snapshot can fill, now filled: each Build
+  station says "Running now" and its limit from the registry, with the
+  slots of a shared limit; the CI station says that the runner machines are
+  Not known yet; the filter bar has View, Builder and Version (Version is
+  disabled: Not known yet); the job panel has Where, Builder (with the
+  model) and CI runners, and a Backlog file tab (the item ID; the file is
+  Not known yet); the status bar has the Released, main and Connections
+  chips beside the source.
+- Found on the second sandbox run, fixed with a test: History's summary
+  counted closed issues as stopped.
+
+Tests: `tests/js/app-review-1.test.js` (new, 9 tests). The parts lists of
+`app.test.js` and `app-console.test.js` now hold the message part, rewritten
+on purpose with a comment. The words gate paints the Backlog file tab and a
+closed issue. Mutation checks of this round: 35 applied, 35 caught; the 42 of
+the first round, run again on the new code, 42 caught.
+
+What still differs from the mock-up, and why: Group and saved views of the
+filter bar (SF-APP-SAVED-VIEWS-1, new); the version, released versions and
+the plan (SF-APP-VERSIONS-DATA-1); main's CI result and the worktrees
+(SF-APP-REPO-DATA-1); the item file (SF-APP-BACKLOG-DATA-1, which now names
+the panel's tab too); the runner machines and the sign-ins
+(SF-APP-CONNECTIONS-DATA-1); the counts over time (SF-APP-LIVE-2,
+SF-APP-TRENDS-DATA-1); the owner actions (SF-APP-ACTIONS-1); the mock-up's
+batch chip, which names no factory part, is left out.
