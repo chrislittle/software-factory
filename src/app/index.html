@@ -1086,7 +1086,7 @@ function workTypeRows(entry, board) {
   const reg = registryOf(entry);
   if (!reg.known) { return { known: false, why: reg.why, groups: [] }; }
   const proofWords = { proven: 'Proven', 'to-prove': 'To prove', 'not-built': 'Not built' };
-  const running = key => (board && board.known ? board.jobs.filter(v => v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
+  const running = key => (board && board.known ? board.jobs.filter(v => isLive(v) && v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
   const row = t => ({
     key: String(t.key), name: String(t.name || t.key), product: String(t.product || ''), model: String(t.model || 'Not known'),
     runsOn: RUNS_ON_WORDS[t.runsOn] || 'Not known', ci: Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'None',
@@ -1183,7 +1183,7 @@ function computeRows(entry, board) {
   const s = docOf(entry, 'settings');
   const ciRunners = s.known && Array.isArray(s.doc.ciRunners) ? s.doc.ciRunners.slice() : null;
   if (!reg.known) { return { known: false, why: reg.why, places: [], ciRunners }; }
-  const running = key => (board && board.known ? board.jobs.filter(v => v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
+  const running = key => (board && board.known ? board.jobs.filter(v => isLive(v) && v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
   const places = Object.keys(RUNS_ON_WORDS).map(p => ({
     key: p, label: RUNS_ON_WORDS[p],
     rows: reg.types.filter(t => t.runsOn === p).map(t => ({ key: String(t.key), name: String(t.name || t.key), state: t.on === true ? 'On' : 'Off', running: running(t.key), limit: limitWords(t.limit) }))

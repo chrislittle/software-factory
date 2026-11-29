@@ -87,6 +87,16 @@ test('a closed issue leaves the Live view, Your actions, Problems and every open
   ok(trends.includes('<b>6</b><span>Open job tickets now</span>'), 'Trends: 6 open');
   ok(trends.includes('<b>1</b><span>Waits for you now</span>'), 'Trends: 1 waits');
   ok(app.liveHTML(board, { entry, filter: ALL }).indexOf('data-issue="90"') < 0, 'the Live view paints no token for it');
+  // Re-review: Work types and Compute counted the closed issue as an open job
+  // of claude-code-pc-builder (measured in factory-sandbox: 2 instead of 1).
+  const wt = app.workTypeRows(entry, board).groups.find(g => g.key === 'builder').rows.find(r => r.key === 'claude-code-pc-builder');
+  eq(wt.running, 0, 'Work types: the closed job is not an open job of its work type');
+  const cp = app.computeRows(entry, board).places.find(p => p.key === 'pc').rows.find(r => r.key === 'claude-code-pc-builder');
+  eq(cp.running, 0, 'Compute: the same');
+  entry.jobs.find(j => j.issue === 47).labels = ['factory:building', 'worker:claude-code-pc-builder', 'round:1'];
+  const b2 = app.boardOf(entry);
+  eq(app.workTypeRows(entry, b2).groups.find(g => g.key === 'builder').rows.find(r => r.key === 'claude-code-pc-builder').running, 1, 'Work types: an open job counts');
+  eq(app.computeRows(entry, b2).places.find(p => p.key === 'pc').rows.find(r => r.key === 'claude-code-pc-builder').running, 1, 'Compute: an open job counts');
 });
 
 test('a closed issue is in History, closed, with its last labels as history', () => {
