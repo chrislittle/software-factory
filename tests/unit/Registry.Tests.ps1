@@ -349,6 +349,20 @@ Describe 'work-type registry: routing (design section 7)' {
             (Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 2 }).Result | Should -Be 'waits'
         }
 
+        It 'a shared limit counts only the entries of its own group' {
+            # A second shared group, full, beside the PC group with room.
+            $reg = New-SfRegistry @{
+                $script:agent = @{ limit = @{ scope = 'shared'; group = 'cloud'; max = 1; reason = 'One cloud job at a time for this test.' } }
+                $script:cloud = @{ ownerAcceptsUnproven = $true; limit = @{ scope = 'shared'; group = 'cloud'; max = 1; reason = 'One cloud job at a time for this test.' } }
+            }
+            $r = Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 3; $script:agent = 1 }
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:pcClaude
+            $s = Select-SfType $reg (New-SfJob -Size 'S') @{ $script:pcClaude = 0; $script:cloud = 1 }
+            $s.Result | Should -Be 'waits'
+            $s.Reason | Should -BeLike '*GitHub Copilot coding agent*The limit is 1, and 1 run.*'
+        }
+
         It 'the PC limit does not hold back a job for the Copilot coding agent' {
             $reg = New-SfRegistry
             $r = Select-SfType $reg (New-SfJob -Size 'S') @{ $script:pcClaude = 4; $script:agent = 9 }
