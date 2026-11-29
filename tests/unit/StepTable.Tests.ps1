@@ -39,6 +39,8 @@ BeforeAll {
             guardDecision = $null
             readErrors    = @()
             mergeCall     = 'allowed'
+            paused        = $false
+            failedReads   = @()
         }
         foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
         $job
@@ -91,6 +93,11 @@ BeforeAll {
     function Read-SfBody { param($Body) InModuleScope SoftwareFactory -Parameters @{ b = $Body } { param($b) ConvertFrom-SfStatusComment -Body $b } }
     function Write-SfBody { param($Status) InModuleScope SoftwareFactory -Parameters @{ s = $Status } { param($s) ConvertTo-SfStatusComment -Status $s } }
 
+    function Get-SfJobLabelStateFromTest {
+        <# The state and round the job's labels give, read by the factory's one label reader. #>
+        param($Job)
+        InModuleScope SoftwareFactory -Parameters @{ l = @($Job.labels) } { param($l) Get-SfJobLabelState -Labels $l }
+    }
     # A job in CI with every proof for commit C: two passing CI result runs,
     # SHIP on C, main merged in, an open pull request at C.
     function New-SfCiJob {
@@ -721,9 +728,12 @@ Describe 'the step table: unknown is its own answer' {
     It 'a status comment of an unknown schema version: Not known, not written over' {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
         $body = Write-SfBody $doc
-        $body = $body -replace '"schemaVersion": 1', '"schemaVersion": 2'
-        $out = Get-SfStep (New-SfJob @{ statusComment = $body })
-        $out.Reason | Should -BeLike 'Not known:*schema version 2*'
+        # Version 2 is the version this factory writes (SF-READ-WAIT-1), so the
+        # unknown version is 3.
+        $body2 = $body -replace '"schemaVersion": 2', '"schemaVersion": 3'
+        $body2 | Should -Not -Be $body
+        $out = Get-SfStep (New-SfJob @{ statusComment = $body2 })
+        $out.Reason | Should -BeLike 'Not known:*schema version 3*'
         (Get-SfDo $out 'write-status').Count | Should -Be 0
     }
 
@@ -1182,5 +1192,272 @@ Describe 'step table: the labels, one rule with the app (SF-APP-1 review)' {
         $r = Get-SfStep $job
         $r.NeedsOwner | Should -BeTrue
         $r.Reason | Should -BeLike 'Not known: *more than one state label*'
+    }
+}
+
+Describe 'the step table: the pause stops new workers (SF-PAUSE-WORKERS-1, design section 14.2)' {
+
+    BeforeAll {
+        $script:pausedWords = 'The factory is paused. The coordinator starts no worker.'
+    }
+
+    It 'with no pause, each case starts its worker (<Name>)' -ForEach @(
+        @{ Name = 'Ready: the builder'; Step = 'start-builder'; Job = { New-SfJob } }
+        @{ Name = 'Building: the reviewers'; Step = 'start-reviewers'; Job = { New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }; workers = @((New-SfWorker -StartCommit $script:A)) } } }
+        @{ Name = 'Review: a reviewer'; Step = 'start-reviewers'; Job = { New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B)) } } }
+        @{ Name = 'Review: back to the builder'; Step = 'back-to-builder'; Job = { New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)) } } }
+        @{ Name = 'CI: back to the builder'; Step = 'back-to-builder'; Job = { New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -Conclusion 'failure')) } } }
+    ) {
+        # Proves each case below reaches a worker start: a pause test on a
+        # step that starts nothing would prove nothing.
+        $out = Get-SfStep (& $Job)
+        $out.Step | Should -Be $Step
+        (Get-SfDo $out 'start-worker').Count | Should -BeGreaterThan 0
+    }
+
+    It 'a pause set by an owner starts no worker, writes no label, and the job keeps its state (<Name>)' -ForEach @(
+        @{ Name = 'Ready: the builder'; Job = { New-SfJob } }
+        @{ Name = 'Building: the reviewers'; Job = { New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }; workers = @((New-SfWorker -StartCommit $script:A)) } } }
+        @{ Name = 'Review: a reviewer'; Job = { New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B)) } } }
+        @{ Name = 'Review: back to the builder'; Job = { New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)) } } }
+        @{ Name = 'CI: back to the builder'; Job = { New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -Conclusion 'failure')) } } }
+    ) {
+        $job = & $Job
+        $job.paused = $true
+        $before = Get-SfJobLabelStateFromTest $job
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Wait | Should -BeTrue
+        $out.NeedsOwner | Should -BeFalse
+        $out.Reason | Should -BeExactly $script:pausedWords
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $out.Status.state | Should -Be $before.State
+        $out.Status.round | Should -Be $before.Round
+        $out.Status.reason | Should -BeExactly $script:pausedWords
+        $out.Status.needsOwner | Should -BeFalse
+    }
+
+    It 'a pause that is Not known starts no worker, and the job waits for the owner (<Name>)' -ForEach @(
+        @{ Name = 'Ready: the builder'; Job = { New-SfJob } }
+        @{ Name = 'Review: back to the builder'; Job = { New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)) } } }
+    ) {
+        # Not known with no failed read: a label that an owner did not set
+        # (through a GitHub App), or no control issue. Never read as false.
+        $job = & $Job
+        $job.paused = $null
+        $out = Get-SfStep $job
+        $out.NeedsOwner | Should -BeTrue
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        Get-SfDoOrder $out | Should -Be 'labels,write-status'
+        (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
+        $out.Reason | Should -BeLike 'Pause: Not known.*The coordinator starts no worker.'
+        $out.Status.state | Should -Be (Get-SfJobLabelStateFromTest $job).State
+    }
+
+    It 'a pause value that is not true, false or null is Not known: no worker starts' {
+        $job = New-SfJob
+        $job.paused = 'no'
+        $out = Get-SfStep $job
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        $out.NeedsOwner | Should -BeTrue
+    }
+
+    It 'a job document with no pause is Not known: no worker starts' {
+        $job = New-SfJob
+        $job.Remove('paused')
+        $out = Get-SfStep $job
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        $out.Reason | Should -BeExactly 'Not known: the coordinator did not read every part of the job.'
+    }
+
+    It 'a step that starts no worker still moves while paused: Review to CI' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B)); pullRequest = @{ number = 11; state = 'open'; head = $script:B; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' } }
+        $job.paused = $true
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'open-pull-request'
+        (Get-SfDo $out 'labels')[0].add | Should -Contain 'factory:ci'
+    }
+
+    It 'a wait with no worker start is the same with the pause on: no builder room' {
+        $job = New-SfJob @{ builderRoom = $false }
+        $job.paused = $true
+        (Get-SfStep $job).Reason | Should -BeExactly 'No builder of this work type has room.'
+    }
+
+    It 'the pause off: the builder starts' {
+        $job = New-SfJob
+        $job.paused = $false
+        (Get-SfStep $job).Step | Should -Be 'start-builder'
+    }
+}
+
+Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, design section 14.1)' {
+
+    BeforeAll {
+        # A status comment the step table wrote, with a count of failed reads.
+        function New-SfCountedBody {
+            param([int]$Count, [string[]]$Labels = @('factory:ready', 'worker:pc-claude'), [switch]$NeedsOwner)
+            $doc = (Get-SfStep (New-SfJob @{ labels = $Labels; builderRoom = $false })).Status
+            $doc.failedReadRuns = $Count
+            $doc.needsOwner = [bool]$NeedsOwner
+            Write-SfBody $doc
+        }
+        function Get-SfCount { param($Out) $Out.Status.failedReadRuns }
+    }
+
+    It 'one failed read: the job waits for the next run with no owner flag; the status comment is the one write, with the count 1' {
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch') })
+        $out.Step | Should -Be 'read-wait'
+        $out.Wait | Should -BeTrue
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        Get-SfCount $out | Should -Be 1
+        $out.Status.needsOwner | Should -BeFalse
+        $out.Status.state | Should -Be 'ready'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the branch. This is run 1 of 3 in a row with a failed read. The job waits for the next run.'
+    }
+
+    It 'a second failed read in a row: count 2, still no owner flag' {
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = (New-SfCountedBody 1) })
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        Get-SfCount $out | Should -Be 2
+        $out.Reason | Should -BeLike '*run 2 of 3*'
+    }
+
+    It 'a third failed read in a row: the job waits for the owner, the status comment first, then the label, with the read in the reason' {
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the job ticket', 'the branch'); statusComment = (New-SfCountedBody 2) })
+        $out.Step | Should -Be 'read-wait'
+        $out.NeedsOwner | Should -BeTrue
+        Get-SfDoOrder $out | Should -Be 'write-status,labels'
+        (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
+        Get-SfCount $out | Should -Be 3
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the job ticket and the branch in 3 runs in a row.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a count of 3 that the owner cleared, and one more failed read: the job waits for the owner again, and the count stays 3' {
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = (New-SfCountedBody 3) })
+        $out.NeedsOwner | Should -BeTrue
+        Get-SfCount $out | Should -Be 3
+        (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
+    }
+
+    It 'a good read after two failed reads starts the count again: the step writes 0 and moves the job' {
+        $out = Get-SfStep (New-SfJob @{ statusComment = (New-SfCountedBody 2) })
+        $out.Step | Should -Be 'start-builder'
+        Get-SfCount $out | Should -Be 0
+    }
+
+    It 'a good read writes the count 0 even when the step''s words do not change' {
+        $body = New-SfCountedBody 2
+        $out = Get-SfStep (New-SfJob @{ builderRoom = $false; statusComment = $body })
+        $out.Reason | Should -BeExactly 'No builder of this work type has room.'
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        Get-SfCount $out | Should -Be 0
+    }
+
+    It 'a failed read is never a pass (hard rule 13): no worker starts and no label moves on it' {
+        foreach ($name in 'the job ticket', 'the branch', 'the open job tickets', 'the pause on the control issue') {
+            $out = Get-SfStep (New-SfJob @{ failedReads = @($name) })
+            (Get-SfDo $out 'start-worker').Count | Should -Be 0 -Because $name
+            (Get-SfDo $out 'labels').Count | Should -Be 0 -Because $name
+            $out.Reason | Should -BeLike "*could not read $name.*" -Because $name
+        }
+    }
+
+    It 'a failed read comes before the pause' {
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); paused = $true })
+        $out.Step | Should -Be 'read-wait'
+        $out.Reason | Should -BeLike '*the branch*'
+    }
+
+    It 'a part that cannot be read comes before a failed read: the job waits for the owner at once (review finding 1)' {
+        # Two status comments (readErrors 'the status comment') and a failed
+        # read: the coordinator cannot write the count to a status comment it
+        # does not know, so a read wait would count nothing in every run and
+        # never reach the owner. Design section 14.1: the owner at once.
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the pause on the control issue'); readErrors = @('the status comment') })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the status comment.'
+        $other = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); readErrors = @('the CI result') })
+        $other.Step | Should -Be 'wait-for-owner'
+    }
+
+    It 'a good read writes the count 0 at <State>, a state the step table does not move, and keeps the rest (review finding 2)' -ForEach @(
+        @{ State = 'to-sort' }
+        @{ State = 'stopped' }
+        @{ State = 'merged' }
+    ) {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $(if ($State -eq 'merged') { 'schemas/samples/job-status.merged.json' } else { 'schemas/samples/job-status.json' }))) | ConvertFrom-Json -AsHashtable
+        $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.state = $State; $doc.round = 1; $doc.failedReadRuns = 2
+        $body = Write-SfBody $doc
+        $labels = @("factory:$State", 'worker:pc-claude')
+        $out = Get-SfStep (New-SfJob @{ labels = $labels; statusComment = $body; branch = @{ head = $(if ($State -eq 'merged') { $doc.merge.commit } else { $null }) } })
+        $out.Wait | Should -BeTrue
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $w = (Get-SfDo $out 'write-status')[0].status
+        $w.failedReadRuns | Should -Be 0
+        $w.state | Should -Be $State
+        $w.reason | Should -BeExactly $doc.reason
+        ($w.merge | ConvertTo-Json -Compress) | Should -BeExactly ($doc.merge | ConvertTo-Json -Compress)
+        { Write-SfBody $w } | Should -Not -Throw
+        # With the count already 0, nothing is written.
+        $doc.failedReadRuns = 0
+        @((Get-SfStep (New-SfJob @{ labels = $labels; statusComment = (Write-SfBody $doc); branch = @{ head = $(if ($State -eq 'merged') { $doc.merge.commit } else { $null }) } })).Actions).Count | Should -Be 0
+    }
+
+    It 'labels that could not be read: the count is written from the status comment as it was, and the state is kept' {
+        $body = New-SfCountedBody 1 -Labels @('factory:ready', 'worker:pc-claude')
+        $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = $body })
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        Get-SfCount $out | Should -Be 2
+        $out.Status.state | Should -Be 'ready'
+        $out.Status.schemaVersion | Should -Be 2
+        { Write-SfBody $out.Status } | Should -Not -Throw
+    }
+
+    It 'a version 1 status comment counts as 0: the first failed read writes version 2 with the count 1' {
+        $v1 = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-1.json')) | ConvertFrom-Json -AsHashtable
+        $v1.issue = 7; $v1.item = 'SF-DEMO-1'
+        $body = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($v1 | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
+        (Read-SfBody $body).Result | Should -Be 'ok'
+        $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = $body })
+        Get-SfCount $out | Should -Be 1
+        $out.Status.schemaVersion | Should -Be 2
+    }
+
+    It 'labels that could not be read and no status comment: the count cannot be written, so nothing is written' {
+        $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket') })
+        $out.Step | Should -Be 'read-wait'
+        @($out.Actions).Count | Should -Be 0
+        $out.NeedsOwner | Should -BeFalse
+        $out.Reason | Should -BeLike 'Not known: the coordinator could not read the job ticket.*wrote nothing*'
+    }
+
+    It 'a status comment that cannot be read: the count cannot be read, so nothing is written' {
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = 'no block here' })
+        @($out.Actions).Count | Should -Be 0
+        $out.NeedsOwner | Should -BeFalse
+        $out.Reason | Should -BeLike '*could not read the count*'
+    }
+
+    It 'a job that waits for the owner, with a status that shows it, writes nothing on a failed read' {
+        $body = New-SfCountedBody 1 -NeedsOwner
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude', 'factory:needs-owner'); failedReads = @('the branch'); statusComment = $body })
+        @($out.Actions).Count | Should -Be 0
+    }
+
+    It 'every status the read wait writes is accepted by the writer' {
+        foreach ($c in 0..3) {
+            $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = $(if ($c) { New-SfCountedBody $c } else { $null }) })
+            foreach ($a in (Get-SfDo $out 'write-status')) { { Write-SfBody $a.status } | Should -Not -Throw }
+        }
     }
 }

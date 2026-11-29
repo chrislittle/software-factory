@@ -117,10 +117,13 @@ function Find-SfMergeCommandStatusComment {
 
 function New-SfMergeCommandStatus {
     <#
-        The status document of a merged job (schema job-status v1) and its
+        The status document of a merged job (schema job-status v2) and its
         comment body, or Problem (a "Not known:" sentence) when it cannot be
         built. The reason is the step table's own sentence for a merge, so
-        the coordinator finds nothing to write again.
+        the coordinator finds nothing to write again. The count of failed
+        reads is 0: the merge command read every proof it needed (design
+        section 14.1), as the step table writes 0 after a run with no failed
+        read.
     #>
     [CmdletBinding()]
     param(
@@ -171,7 +174,7 @@ function New-SfMergeCommandStatus {
     }
 
     $doc = [ordered]@{
-        schemaVersion = 1
+        schemaVersion = 2
         issue         = $Issue
         item          = $Existing['item']
         state         = 'merged'
@@ -182,6 +185,7 @@ function New-SfMergeCommandStatus {
         security      = $security
         ciResult      = [ordered]@{ result = 'passed'; commit = $Head; link = $ciLink }
         needsOwner    = [bool]($all -ccontains 'factory:needs-owner')
+        failedReadRuns = 0
         reason        = ('The pull request is merged at commit {0}.' -f (Get-SfShortCommit $Head))
         merge         = [ordered]@{ commit = $Head; reviewLink = $reviewLink; ciRunLink = $ciLink }
     }

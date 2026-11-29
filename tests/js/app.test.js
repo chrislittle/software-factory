@@ -120,9 +120,21 @@ test('a status the reader refused is Not known, with the reader\'s reason', () =
   eq(s.why, 'The status block is not valid JSON.', 'why');
 });
 
+test('a version 1 status comment is still shown: the reader still reads it (SF-READ-WAIT-1)', () => {
+  // The coordinator wrote version 1 before SF-READ-WAIT-1; the factory's
+  // reader accepts it and leaves it as it was, so a snapshot can hold one.
+  const v1 = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-status/version-1.json'), 'utf8'));
+  eq(v1.schemaVersion, 1, 'the fixture is version 1');
+  eq(JOB_STATUS.schemaVersion, 2, 'the sample is version 2');
+  const s = app.statusOf({ result: 'ok', document: v1, reason: null, commentLink: null, updatedAt: null });
+  eq(s.known, true, 'known');
+  eq(s.doc.reason, v1.reason, 'reason');
+});
+
 test('a status with a shape the app does not read is Not known', () => {
   for (const bad of [
-    Object.assign({}, JOB_STATUS, { schemaVersion: 2 }),
+    Object.assign({}, JOB_STATUS, { schemaVersion: 3 }),
+    Object.assign({}, JOB_STATUS, { schemaVersion: 0 }),
     Object.assign({}, JOB_STATUS, { state: 'flying' }),
     Object.assign({}, JOB_STATUS, { needsOwner: 'yes' }),
     null,

@@ -138,10 +138,35 @@ function ConvertFrom-SfStatusComment {
     $version = $doc['schemaVersion']
     if ($null -eq $version) { return (& $notKnown 'the status block has no schema version.') }
     if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the status block has a schema version that is not a number.') }
-    if ($version -ne 1) { return (& $notKnown "the status block has schema version $version. This factory reads version 1.") }
+    if ($version -ne 1 -and $version -ne 2) { return (& $notKnown "the status block has schema version $version. This factory reads versions 1 and 2.") }
 
-    if (@(Test-SfJobStatusDocument -Json $json).Count) {
+    # Version 2 (SF-READ-WAIT-1) added failedReadRuns. A version 1 comment is
+    # still read: it is a version 2 document with the count 0, so it is
+    # checked against the one schema that way, after a check that it holds no
+    # count. The document comes back as it was written, version 1.
+    $schemaJson = $json
+    if ($version -eq 1) {
+        if ($doc.Contains('failedReadRuns')) { return (& $notKnown 'the status block has schema version 1 and the field failedReadRuns of version 2.') }
+        $asTwo = $json | ConvertFrom-Json -AsHashtable
+        $asTwo['schemaVersion'] = 2
+        $asTwo['failedReadRuns'] = 0
+        $schemaJson = $asTwo | ConvertTo-Json -Depth 10
+    }
+    if (@(Test-SfJobStatusDocument -Json $schemaJson).Count) {
         return (& $notKnown 'the status block does not match the job-status schema.')
     }
     [pscustomobject]@{ Result = 'ok'; Status = $doc; Reason = $null }
+}
+
+function Get-SfStatusFailedReadRuns {
+    <#
+        The count of runs in a row with a failed read (design section 14.1)
+        from a status document that ConvertFrom-SfStatusComment accepted: its
+        failedReadRuns, or 0 for a version 1 document, which has none.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Status)
+    if ($Status.Contains('failedReadRuns')) { return [int]$Status['failedReadRuns'] }
+    0
 }

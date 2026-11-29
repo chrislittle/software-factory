@@ -89,12 +89,17 @@ AfterAll {
 
 Describe 'app snapshot: the sample is the real shape' {
 
-    It 'each status document the sample marks ok is a valid job-status' {
+    It 'each status document the sample marks ok is one the factory''s reader accepts, of version 2 or 1' {
+        # The snapshot holds the document as the reader accepted it. The
+        # reader still reads version 1, a comment written before job-status
+        # version 2 (SF-READ-WAIT-1), and leaves it as it was.
         $docs = @(foreach ($r in $script:sample.repositories) { foreach ($j in @($r.jobs)) { if ($j -and $j.status.result -eq 'ok') { $j.status.document } } })
         $docs.Count | Should -Be 3
+        @($docs | ForEach-Object { $_.schemaVersion } | Sort-Object -Unique) | Should -Be @(1, 2)
         foreach ($d in $docs) {
-            $problems = InModuleScope SoftwareFactory -Parameters @{ j = ($d | ConvertTo-Json -Depth 10) } { param($j) Test-SfJobStatusDocument -Json $j }
-            @($problems) | Should -BeNullOrEmpty
+            $body = "$script:start`n" + '```json' + "`n" + ($d | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n$script:end`n"
+            $read = InModuleScope SoftwareFactory -Parameters @{ b = $body } { param($b) ConvertFrom-SfStatusComment -Body $b }
+            $read.Result | Should -Be 'ok' -Because $read.Reason
         }
     }
 

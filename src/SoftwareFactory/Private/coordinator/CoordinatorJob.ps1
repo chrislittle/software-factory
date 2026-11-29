@@ -8,6 +8,9 @@
 # and the state of each worker. SF-STEP-INPUT-1 builds those reads. Until
 # then, a part the step table needs and the coordinator cannot read is a
 # readErrors entry, so the job waits for the owner with a true "Not known".
+# A read that GitHub did not answer is a failedReads entry instead: the job
+# waits for the next run, and for the owner after 3 runs in a row (design
+# section 14.1; SF-READ-WAIT-1).
 # A part the step table does not read for the job's state is not read, and
 # that is safe only because the step table's answer cannot depend on it:
 # - at Ready with no branch, the step table reads no pull request, no CI run
@@ -292,13 +295,20 @@ function ConvertTo-SfCoordinatorJob {
         -Read holds what the boundary gave: issue (the job ticket, or $null
         when the read failed), comments (or $null), branchHead and
         branchError, running (the running builder counts, from
-        Get-SfRunningBuilderCount), and the context: sources, registry and
-        mergeCall. Returns Job (every key Get-SfNextStep reads), Repair (the
-        labels Get-SfLabelRepair names) and StatusCommentId.
+        Get-SfRunningBuilderCount) and runningError, paused and pauseError
+        (the pause on the control issue, Read-SfCoordinatorPause), and the
+        context: sources, registry and mergeCall. Returns Job (every key
+        Get-SfNextStep reads), Repair (the labels Get-SfLabelRepair names),
+        StatusCommentId, CommentsRead ($false when the comment list was not
+        read: the count of failed reads cannot be read) and StatusKnown
+        ($false when the one status comment is not known: no comment list,
+        or two status comments).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Read)
     $readErrors = [System.Collections.Generic.List[string]]::new()
+    # The reads GitHub did not answer (design section 14.1).
+    $failedReads = [System.Collections.Generic.List[string]]::new()
     $number = [long]$Read['number']
     $issue = $Read['issue']
     $labels = @()
@@ -307,13 +317,13 @@ function ConvertTo-SfCoordinatorJob {
         $labels = [string[]](Get-SfAppLabelName -Issue $issue)
         $title = [string]$issue['title']
     }
-    else { $readErrors.Add('the job ticket') }
+    else { $failedReads.Add('the job ticket') }
 
     $statusBody = $null
     $statusId = $null
     $statusKnown = $false
     $records = @()
-    if ($null -eq $Read['comments']) { $readErrors.Add('the comments of the job ticket') }
+    if ($null -eq $Read['comments']) { $failedReads.Add('the comments of the job ticket') }
     else {
         $found = Find-SfCoordinatorStatusComment -Comments $Read['comments'] -Sources $Read['sources']
         if ($found.Result -eq 'not-known') { $readErrors.Add('the status comment') }
@@ -333,8 +343,10 @@ function ConvertTo-SfCoordinatorJob {
     $labelState = Get-SfJobLabelState -Labels $labels
     $state = $labelState.State
     $head = $null
-    if ($Read['branchError']) { $readErrors.Add('the branch') }
+    if ($Read['branchError']) { $failedReads.Add('the branch') }
     else { $head = $Read['branchHead'] }
+    if ($Read['runningError']) { $failedReads.Add('the open job tickets') }
+    if ($Read['pauseError']) { $failedReads.Add('the pause on the control issue') }
 
     # The parts SF-STEP-INPUT-1 reads. A verdict and a CI run count only on
     # the branch head, so with no head there is nothing to read.
@@ -369,7 +381,9 @@ function ConvertTo-SfCoordinatorJob {
         guardDecision = $null
         readErrors    = @($readErrors)
         mergeCall     = [string]$Read['mergeCall']
+        paused        = $Read['paused']
+        failedReads   = @($failedReads)
     }
     $repair = if ($statusKnown) { @(Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) } else { @() }
-    [pscustomobject]@{ Job = $job; Repair = $repair; StatusCommentId = $statusId }
+    [pscustomobject]@{ Job = $job; Repair = $repair; StatusCommentId = $statusId; CommentsRead = ($null -ne $Read['comments']); StatusKnown = $statusKnown }
 }
