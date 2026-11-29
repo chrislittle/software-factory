@@ -781,15 +781,34 @@ Describe 'the step table: unknown is its own answer' {
         @((Get-SfStep $job).Actions).Count | Should -Be 0
     }
 
-    It 'the label is still set, the status shows an older owner reason, and the step is no longer an owner wait: the status says the job waits for the owner' {
+    # A status that shows the wait keeps the reason the owner was asked for,
+    # even when that cause is gone on a later run (second review finding).
+    It 'a read error asked the owner, and on the next run the read works: nothing is written, the reason stays' {
         $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')); readErrors = @('the CI result runs') }
-        $job.statusComment = Write-SfBody (Get-SfStep $job).Status
-        (Read-SfBody $job.statusComment).Status.needsOwner | Should -BeTrue
-        $job.readErrors = @()
+        $first = Get-SfStep $job
+        foreach ($a in $first.Actions) { if ($a.do -eq 'write-status') { $job.statusComment = Write-SfBody $a.status } }
         $job.labels = @($job.labels) + 'factory:needs-owner'
+        $job.readErrors = @()
         $out = Get-SfStep $job
-        Get-SfDoOrder $out | Should -Be 'write-status'
-        $out.Status.reason | Should -Be 'The job waits for the owner.'
+        @($out.Actions).Count | Should -Be 0
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -Be 'Not known: the coordinator could not read the CI result runs.'
+        (Read-SfBody $job.statusComment).Status.reason | Should -Be $out.Reason
+    }
+
+    It 'a guard refusal with a Not known check asked the owner, and the next run has no guard answer: nothing is written, the reason stays' {
+        $refuse = (Get-SfGuardFile 'refuse') | ConvertFrom-Json -AsHashtable
+        $refuse.headCommit = $script:C
+        $job = New-SfCiJob @{ guardDecision = $refuse }
+        $first = Get-SfStep $job
+        $first.Step | Should -Be 'wait-for-owner'
+        foreach ($a in $first.Actions) { if ($a.do -eq 'write-status') { $job.statusComment = Write-SfBody $a.status } }
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $job.guardDecision = $null
+        $out = Get-SfStep $job
+        @($out.Actions).Count | Should -Be 0
+        $out.Reason | Should -Be $first.Reason
+        (Read-SfBody $job.statusComment).Status.reason | Should -BeLike 'The guard refused the merge.*'
     }
 
     It 'the owner flag is not a second state label' {

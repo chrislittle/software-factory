@@ -312,13 +312,18 @@ function Get-SfNextStep {
     }
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why }
 
-    # The job already waits for the owner: nothing moves. A run that stopped
-    # after the needs-owner label and before the status write left a status
-    # that does not show the wait (found by review). So the step is worked out
-    # as if the label were not there. If that step is a wait for the owner, its
-    # status is written, and nothing else. Otherwise (the owner set the label
-    # by hand) the status is written only when it does not show the wait.
+    # The job already waits for the owner: nothing moves.
+    # - If the status comment shows the wait (needsOwner true), nothing is
+    #   written: it keeps the reason the owner was asked for, even when that
+    #   cause is gone on a later run (a guard Not known, a read error).
+    # - If it does not show the wait (a run stopped after the label and before
+    #   the status write, found by review), the status is written: with the
+    #   reason of the owner wait the step table works out without the label,
+    #   else "The job waits for the owner." (the owner set the label by hand).
     if ($hasOwnerLabel) {
+        if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) {
+            return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = [string]$read.Status['reason']; Actions = @(); Status = $null }
+        }
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
@@ -329,8 +334,6 @@ function Get-SfNextStep {
                 Actions = @($inner.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $inner.Status
             }
         }
-        # A status that already shows this wait is not written again: the
-        # write is skipped when the text is the same (Build-SfNextStepResult).
         if (-not $ctx.canWriteStatus) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'; Actions = @(); Status = $null }
         }
