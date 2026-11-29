@@ -131,5 +131,46 @@ status comment does not show it.
 - SF-STEP-GUARD-JOIN-1: remove the guard fixture after SF-GUARD-1 merges.
 - SF-CI-FAIL-LIMIT-1: no limit on CI failures.
 - SF-MAIN-MERGE-1: nothing merges main into a job branch.
-- SF-DESIGN-STEP-TABLE-1: `docs/design.md` belonged to another branch while
-  this was built.
+- SF-LOCK-UNKNOWN-1: a lock read that keeps failing reaches the owner (the
+  step table writes nothing without the lock).
+- SF-DESIGN-STEP-TABLE-1 was filed here and is closed in this branch (review
+  finding 4).
+
+### Review round (2026-11-29): independent review said FIX FIRST
+
+1. **A stop after the needs-owner label left a false status.** The status
+   kept the old reason and `needsOwner: false`. Fixed: with the label set,
+   the step table works out the step as if the label were not there. If that
+   step is a wait for the owner, its status is written, and nothing else.
+   Otherwise the status says "The job waits for the owner.", written once.
+   The flag is also no longer counted as a second state label. The life model
+   has a second life, where every review says fix. It ends at "Waits for the
+   owner" after round 3, and a stop before each of its actions ends in the
+   same state.
+2. **Two fix verdicts kept one link.** Fixed: `findings` is a list, with each
+   fix verdict's link.
+3. **A resumed run chose other findings than the run that did not stop.**
+   Fixed with one rule (`Get-SfFindingsOnCommit`) for every builder start:
+   each fix verdict on the head, then a failed CI result on the head. A rule
+   that reads the head's state needs no record that a stop could lose. The
+   kill-resume tests now compare the worker inputs (findings). The life model
+   has the case "review fix on head H while a CI result on H failed".
+4. **The design did not record the rules.** `docs/design.md` section 5 now
+   says them, and SF-DESIGN-STEP-TABLE-1 is closed.
+
+Notes done:
+- A lock that is not known is filed as SF-LOCK-UNKNOWN-1.
+- A deleted head branch, and a started worker seen in the same run, are
+  added to SF-STEP-INPUT-1.
+- The help text in `JobStatusComment.ps1` that lost its escapes is fixed.
+
+Tests: `tests/unit/StepTable.Tests.ps1` has 118 tests.
+
+Mutation checks in this round: 10 applied, 9 caught.
+- F01 to F09 cover the needs-owner status, the findings rule and the flag
+  label.
+- F03 survived. The shortcut "the status already says needsOwner" could
+  decide only when the reason differed, and the review asked for a rewrite
+  then. The shortcut was removed.
+- The reverse mutation, which adds the shortcut back, is caught by the new
+  test.
