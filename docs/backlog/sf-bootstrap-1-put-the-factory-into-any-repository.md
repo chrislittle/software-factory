@@ -147,3 +147,49 @@ schemas. `tests/unit/BootstrapRun.Tests.ps1` (30): the calls the boundary
 makes (mocked `gh` and `Invoke-SfGitHubRest`), the run with `-PlanOnly`, a
 stop, no `gh`, a failed read, a failed label write, a second run, and the
 tool's parameters and calls.
+(`BootstrapRun.Tests.ps1` now 31, `Bootstrap.Tests.ps1` 77, with the tests
+the mutations below asked for.)
+
+**Mutation checks: 46 applied, 46 caught.** Each mutation broke one rule,
+ran its test file, and the file was put back (`git status` clean after each
+batch). Four survived the first run, and each got a fix:
+
+- labels compared without case: survived as an equivalent mutation
+  (`-notcontains` already ignores case). The code now says so in a comment,
+  and the mutation is `-cnotcontains`: caught.
+- an accepted choice whose product is missing: the test read only `on`. It
+  now reads `ownerAcceptsUnproven` too: caught.
+- a backlog file already imported: no test. One added: caught.
+- a stopped plan writes nothing: a stopped plan carries no labels, so the
+  run's own check had no test. A test with a stopped plan that still lists
+  labels and a pull request added: caught.
+
+| Rule broken | Caught |
+|---|---|
+| Labels: only the missing ones; compared without case; worker labels only for builders that are on | yes (3) |
+| Registry: product missing turns a type off; an accepted type with no product stays off and unaccepted; an accepted to-prove type is marked accepted; builders take the target's CI runners | yes (4) |
+| Stops: a role with no usable choice; no gh; no commit; an unknown accepted type; the target's registry refused; the target's settings refused | yes (6) |
+| Second run: the target's registry and settings are kept | yes (2) |
+| README only with no backlog folder; an agent file is never written over | yes (2) |
+| No second pull request while one is open; the bootstrap branch is not written over | yes (2) |
+| The release workflow found | yes (1) |
+| Import: skip job tickets; skip an issue already imported; skip a file already imported | yes (3) |
+| Item format needs a state | yes (1) |
+| CI: a CI result job is read, not added; complete needs every job; complete needs always(); several pull request workflows change none; an unreadable workflow changes none; the job needs every job; the job has if: always(); pull_request in a list; insert after the last line of the last job; CRLF kept | yes (10) |
+| Write: refuse the default branch as the branch | yes (1) |
+| Read: a cut-short tree is not known; 409 means no commit; issues exclude pull requests; the Copilot coding agent not-known on a failed read, and found only by its login | yes (5) |
+| gh: a failed call throws; every page | yes (2) |
+| Run: -PlanOnly writes nothing; a stopped plan writes nothing; no gh, no read; a failed label write opens no pull request | yes (4) |
+
+**Filed for what is left:** SF-BOOTSTRAP-IMPORT-1 (the import pull
+request), SF-BOOTSTRAP-ROUTINE-1 (read whether a routine can reach the
+target), SF-BOOTSTRAP-CI-2 (two pull request workflows, unknown shapes, own
+runners), SF-BOOTSTRAP-CI-WAKE-1 (the CI result job wakes the coordinator),
+SF-BOOTSTRAP-AGENTS-1 (the agent definitions each tool reads),
+SF-BOOTSTRAP-REMOVE-1 (removal). Still open from before: SF-SETTINGS-4 (the
+lock issue, and the owner's values for spend limits, trusted sources and
+risky paths) and SF-WORKTYPE-SCRIPTS-1 (the start, status and stop scripts;
+the bootstrap does not write them yet).
+
+**Still to do for this item:** the sandbox runs in "What it must prove", by
+the coordinating session after review.
