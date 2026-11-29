@@ -76,8 +76,9 @@ function Get-SfBootstrapToolNeed {
         'copilot-code-review' { return 'copilot-plan' }
         # The Azure Functions app needs no Claude and no Copilot; the target's
         # own code scanning is GitHub's. Both are off in the catalogue until
-        # the owner sets them on.
-        { $_ -in 'azure-functions-coordinator', 'code-scanning-release-scan' } { return 'none' }
+        # the owner sets them on. The GitHub Actions coordinator needs only
+        # GitHub (design section 14.5; SF-ACTIONS-HOST-1).
+        { $_ -in 'azure-functions-coordinator', 'github-actions-coordinator', 'code-scanning-release-scan' } { return 'none' }
     }
     throw "The bootstrap does not know what the work type '$Key' needs."
 }

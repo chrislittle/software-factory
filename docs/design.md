@@ -604,6 +604,10 @@ none for the hourly run, and reports its one line. The run:
 
 - reads the settings file and the registry from the default branch. With no
   lock issue or no coordinator source it takes no lock and writes nothing;
+- takes the comment lock above with `-Lock comments` (the default, for the
+  routine). With `-Lock none` it takes no lock and needs no lock issue: the
+  GitHub Actions host lets one run go at a time. Each choice does nothing
+  when the registry names another host (section 14.5);
 - steps the job the event names, when the issue is open. An event on a pull
   request, and the hourly run, step every open job ticket at Ready,
   Building, Review or CI. The lock issue and the control issue are never
@@ -1276,7 +1280,7 @@ the same step table:
 | Host | The lock | Needs | State |
 |---|---|---|---|
 | A Claude Code routine | the comment lock of section 5 | a Claude plan | built; to prove in factory-sandbox (SF-COORDINATOR-1, SF-FLOWS-1) |
-| A GitHub Actions workflow in the target | the workflow's concurrency group | GitHub only: no Azure and no model | to prove (SF-ACTIONS-HOST-1) |
+| A GitHub Actions workflow in the target | the workflow's concurrency group | GitHub only: no Azure and no model | built (SF-ACTIONS-HOST-1); probes 1, 2, 3 and 5 measured; probe 4 and the merge call wait for the owner (SF-ACTIONS-HOST-MERGE-1) |
 | The Azure Functions app | as SF-FUNCTION-FALLBACK-1 decides | Azure | not built |
 
 Claude's page now says "scheduled tasks, formerly routines"
@@ -1313,10 +1317,17 @@ first three facts come from https://code.claude.com/docs/en/routines.md
   disables the schedule (same page).
 - A concurrency group lets one run go and keeps one more run pending. A
   newer pending run replaces the older one. `queue: max` keeps up to 100
-  pending runs. GitHub does not promise their order
-  (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
-  So a replaced run loses no work only when each run reads every job that
-  can move.
+  pending runs, and GitHub processes them in first-in-first-out order.
+  `queue: max` with `cancel-in-progress: true` is a validation error
+  (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency,
+  read again 2026-11-29 by SF-ACTIONS-HOST-1). So the coordinator workflow
+  uses `queue: max`: no event is replaced while fewer than 100 runs wait.
+- A `pull_request_target` run uses the workflow file of the default branch,
+  and its `GITHUB_SHA` is the last commit on the default branch. A
+  `pull_request` run uses the pull request's merge commit
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
+  read 2026-11-29). Which workflow file a `pull_request` run takes is not on
+  that page; not verified.
 - An event that a workflow makes with `GITHUB_TOKEN` starts no new run,
   except `workflow_dispatch`, `repository_dispatch`, and a pull request it
   opens (that pull request's runs wait for approval, next bullet)
@@ -1344,9 +1355,11 @@ first three facts come from https://code.claude.com/docs/en/routines.md
   safe by this path.** The App's key would sit in a repository secret, and
   any account with write access could take it and merge outside the guard.
   For that case, the owner's merge command stays the merge call (section 5).
-- Whether `gh` is installed on GitHub-hosted runners is not verified. The
-  runners page does not say; it links to the software list of each runner
-  image (https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- The runners page links to the software list of each runner image
+  (https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+  The Ubuntu 24.04 list names GitHub CLI 2.105.0 and PowerShell 7.6.10
+  (https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md,
+  read 2026-11-29). The probe runs of SF-ACTIONS-HOST-1 used both.
 - Cost: standard GitHub-hosted runners are free for a public repository. A
   private repository on GitHub Free includes $12 of use each month; a Linux
   2-core runner costs $0.006 a minute, and a Windows 2-core runner $0.010
@@ -1362,6 +1375,86 @@ first three facts come from https://code.claude.com/docs/en/routines.md
   (https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli-in-actions).
 - The Claude Code GitHub Action signs in with `CLAUDE_CODE_OAUTH_TOKEN` or an
   API key (https://code.claude.com/docs/en/github-actions.md).
+
+**How the workflow gets the factory code** (SF-ACTIONS-HOST-1). The
+factory repository can be private. Measured 2026-11-29: a Claude routine
+could not use the private factory repository as a source (HTTP 403
+`repo_access_denied`). A workflow in the target cannot check out a private
+factory repository with its own `GITHUB_TOKEN`, because that token reaches
+only the target. So the target holds the code itself:
+
+- The bootstrap writes a pinned copy of the module into the target, at
+  `.factory/module/`. The copy keeps the factory's layout
+  (`src/SoftwareFactory/` and `schemas/`), because the module reads its
+  schemas from that place. The file `.factory/module/factory-commit.txt`
+  holds the factory commit the copy came from.
+- Why the copy and not the PowerShell Gallery: the module is not on the
+  PowerShell Gallery yet, and publishing it is an owner action (section
+  14.6). The copy needs no secret, no network call to another repository,
+  and no account outside GitHub. It also matches section 14.8: each target
+  runs the release it names, not the newest commit of `main`.
+- The copy is a factory file: `.factory/**` is a risky path in the default
+  settings, so a job that changes it gets the security pass.
+- Later, when the module is on the PowerShell Gallery, the workflow can
+  install the version of `factoryVersion` instead (SF-ACTIONS-GALLERY-1).
+- The bootstrap does not write the workflow or the copy yet
+  (SF-ACTIONS-BOOTSTRAP-1). The template is
+  `src/SoftwareFactory/Templates/bootstrap/factory-coordinator.yml`.
+
+**The coordinator workflow** (SF-ACTIONS-HOST-1,
+`.github/workflows/factory-coordinator.yml` in the target):
+
+- It starts on: an issue opened, labeled, unlabeled or closed; an issue
+  comment; a pull request opened, synchronized or closed; a finished run of
+  the target's CI workflow (`workflow_run`); an hourly schedule; and
+  `workflow_dispatch`.
+- It uses `pull_request_target`, not `pull_request`. A `pull_request_target`
+  run takes the workflow file of the default branch (above). It never checks
+  out the pull request's code: it checks out only `.factory/module/` from
+  the default branch. So a job branch cannot change the coordinator through
+  a pull request event.
+- One concurrency group for each repository, with `cancel-in-progress:
+  false` and `queue: max`. Two events never run the coordinator together.
+  This group is the lock, so the run takes no comment lock.
+- Its `GITHUB_TOKEN` has `issues: write`, `pull-requests: read`,
+  `contents: read` and `actions: read`, and nothing else. Every permission
+  that the file does not name is `none`
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
+  read 2026-11-29).
+- Each action is pinned by its full commit SHA, with the version as a
+  comment (AGENTS.md section 3).
+- Event text reaches the run only through environment variables, never
+  through `${{ }}` inside the script. The run gives the event's issue or
+  pull request number, or `none`, to the coordinator, which takes only a
+  number or `none`.
+- It runs `Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue
+  <number or none> -Lock none`.
+- A `workflow_dispatch` run uses the workflow file of the branch that the
+  person chooses. Any account with write access can run it on a branch.
+
+**`-Lock none` and the registry.** `-Lock comments` (the default) takes the
+comment lock of section 5; `-Lock none` takes no lock, because the host lets
+only one run go at a time. The wrong lock for the host lets two runs act on
+one job. So the run checks the registry first, and does nothing when the
+registry does not match its lock:
+
+- `-Lock none` runs only when the GitHub Actions coordinator
+  (`github-actions-coordinator`) is the one coordinator that is on and
+  usable. A registry it cannot read is Not known, and it does nothing.
+- `-Lock comments` does nothing when the GitHub Actions coordinator is on
+  and usable: that host takes no comment lock, so the comment lock cannot
+  keep the two apart.
+- `-Lock none` needs no lock issue in the settings file.
+
+**The coordinator's identity on this host.** A comment or a label that the
+workflow writes with `GITHUB_TOKEN` carries the login `github-actions[bot]`
+(measured by probe 3 below). The settings file names it as a trusted source
+of kind `coordinator`. Every workflow in the target can write with that
+identity, including a workflow file that a builder adds in its job branch
+and that runs on `push`. So on this host, a comment from
+`github-actions[bot]` proves less than a routine's comment, whose account is
+the owner's. SF-ACTIONS-HOST-IDENTITY-1 decides what the coordinator trusts
+on this host.
 
 **The five probes** (SF-ACTIONS-HOST-1), in `factory-sandbox`:
 

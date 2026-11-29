@@ -9,10 +9,18 @@ function Invoke-SfCoordinatorRun {
         routine never decides a step.
 
         The run reads the target's settings file and work-type registry from
-        its default branch. It needs, from the settings file, the lock issue
-        (coordinator.lockIssue) and at least one coordinator source
-        (trustedSources, kind coordinator). Without them it takes no lock and
-        writes nothing, and its result says Not known with the reason.
+        its default branch. It needs, from the settings file, at least one
+        coordinator source (trustedSources, kind coordinator), and with
+        -Lock comments the lock issue (coordinator.lockIssue). Without them it
+        takes no lock and writes nothing, and its result says Not known with
+        the reason.
+
+        -Lock comments (the default, for the routine) takes the comment lock
+        of design section 5 for each job. -Lock none takes no lock: the
+        GitHub Actions workflow lets one run go at a time (section 14.5).
+        Before it writes anything, the run checks that the registry names the
+        host of its lock (Get-SfCoordinatorHostProblem); otherwise it does
+        nothing.
 
         -Issue is the number the event names, or none for the hourly run:
         - the lock issue or the control issue: nothing to do;
@@ -24,7 +32,8 @@ function Invoke-SfCoordinatorRun {
         - a job ticket: the run steps that job;
         - none: the run steps every open job ticket at Ready, Building,
           Review or CI (Select-SfJobsToStep).
-        Each job runs under its own lock (Invoke-SfCoordinatorJob). Jobs left
+        With -Lock comments each job runs under its own lock
+        (Invoke-SfCoordinatorJob). Jobs left
         when the run reaches its time limit are left for the next run.
     .OUTPUTS
         An object with Summary (one plain line for the routine to report) and
@@ -35,7 +44,8 @@ function Invoke-SfCoordinatorRun {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
-        [Parameter(Mandatory)][ValidatePattern('^(none|[1-9][0-9]{0,9})$')][string]$Issue
+        [Parameter(Mandatory)][ValidatePattern('^(none|[1-9][0-9]{0,9})$')][string]$Issue,
+        [Parameter()][ValidateSet('comments', 'none', IgnoreCase = $false)][string]$Lock = 'comments'
     )
     $done = { param([string]$text, [string[]]$jobs = @()) [pscustomobject]@{ Summary = $text; Jobs = @($jobs) } }
     $limits = Get-SfCoordinatorLimits
@@ -46,7 +56,8 @@ function Invoke-SfCoordinatorRun {
     catch { return (& $done 'Not known: the coordinator could not read the settings file (.factory/settings.json). It did nothing.') }
     try { $settings = Read-SfTargetSettings -Json $settingsText }
     catch { return (& $done "Not known: $($_.Exception.Message) The coordinator did nothing.") }
-    $problems = @(Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator 'routines-coordinator')
+    $coordinatorKey = if ($Lock -ceq 'none') { 'github-actions-coordinator' } else { 'routines-coordinator' }
+    $problems = @(Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator $coordinatorKey)
     if ($problems.Count) { return (& $done ("Not known: $($problems -join ' ') The coordinator did nothing.")) }
     $sources = @(@($settings.trustedSources) | Where-Object { $_['kind'] -ceq 'coordinator' })
     if (-not $sources.Count) {
@@ -58,13 +69,20 @@ function Invoke-SfCoordinatorRun {
         if ($reg.Result -eq 'ok') { $registry = $reg.Registry }
     }
     catch { $registry = $null }
+    # The lock must match the host the registry names (design section 14.5):
+    # a run with no lock beside a run with the comment lock could act on one
+    # job at once.
+    $hostProblem = Get-SfCoordinatorHostProblem -Registry $registry -Lock $Lock
+    if ($hostProblem) { return (& $done "$hostProblem The coordinator did nothing.") }
 
+    $lockIssue = $settings.coordinator.lockIssue
     $context = @{
         Repository = $Repository
-        LockIssue  = [long]$settings.coordinator.lockIssue
+        Lock       = $Lock
+        LockIssue  = $(if ($null -ne $lockIssue) { [long]$lockIssue } else { [long]0 })
         # Neither the lock issue nor the control issue (it holds the owner's
         # switches, design section 4) is ever a job ticket.
-        SkipIssues = @([long]$settings.coordinator.lockIssue) + @(if ($null -ne $settings.controlIssue) { [long]$settings.controlIssue })
+        SkipIssues = @(if ($null -ne $lockIssue) { [long]$lockIssue }) + @(if ($null -ne $settings.controlIssue) { [long]$settings.controlIssue })
         Posted     = @{}
         Sources    = $sources
         Registry   = $registry
