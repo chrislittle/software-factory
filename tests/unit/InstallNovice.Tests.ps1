@@ -178,6 +178,21 @@ Describe 'the proof not-built: no owner can accept it' {
         $plan.Labels | Should -BeNullOrEmpty
     }
 
+    It 'keeps a not-built entry off and unaccepted even when its tool is there and the owner names it' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $b = Get-SfEntry $doc 'claude-cloud-builder'; $b.proof = 'not-built'; $b.Remove('measuredBy')
+        $catalog = $doc | ConvertTo-Json -Depth 10
+        $made = InModuleScope SoftwareFactory -Parameters @{ c = $catalog } {
+            param($c)
+            $script:planted = $c
+            Mock Get-SfBootstrapTemplateText -ParameterFilter { $Name -eq 'work-types.catalog.json' } { $script:planted }
+            New-SfBootstrapRegistryText -Tools @{ gh = $true; claudeCode = $true } -Accept @('claude-cloud-builder') -CiRunners @('ubuntu-latest') -ToolChoice 'claude'
+        }
+        $entry = Get-SfEntry ($made.Text | ConvertFrom-Json -AsHashtable) 'claude-cloud-builder'
+        $entry.on | Should -BeFalse
+        $entry.ownerAcceptsUnproven | Should -BeFalse
+    }
+
     It 'gives the Azure Functions app the need azure, which the bootstrap never finds' {
         InModuleScope SoftwareFactory {
             Get-SfBootstrapToolNeed -Key 'azure-functions-coordinator' | Should -Be 'azure'
