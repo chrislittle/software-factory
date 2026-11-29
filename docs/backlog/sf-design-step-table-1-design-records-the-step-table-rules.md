@@ -1,8 +1,8 @@
 # SF-DESIGN-STEP-TABLE-1: the design records the rules the step table follows
 
-**OPEN.** Filed 2026-11-29 by SF-STEP-TABLE-1. Kind: docs.
+**DONE 2026-11-29.** PR: feat/sf-step-table-1-the-step-table. Filed 2026-11-29 by SF-STEP-TABLE-1. Kind: docs.
 
-> **Open board** | Open work | 25 | **SF-DESIGN-STEP-TABLE-1** | **The design does not yet say how the status comment is written or how a step stays safe to run again** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-DESIGN-STEP-TABLE-1** | 2026-11-29. **The design now says how a step stays safe to run again, how rounds count, and what the guard's answer does** |
 
 ## What it is
 
@@ -34,3 +34,14 @@ it then. The step table follows these rules, and the design must say them
 
 - `docs/design.md` sections 4 and 5 say each rule above, and agree with
   `src/SoftwareFactory/Private/steps/Get-SfNextStep.ps1` and its tests.
+
+## Done (2026-11-29)
+
+Done in the SF-STEP-TABLE-1 branch, in its fix round. `docs/design.md`
+section 5 now has these paragraphs after the step table: "How a step stays
+safe to run again", "Rounds", "Waits for the owner", "The guard's answer" and
+"The status comment". They agree with
+`src/SoftwareFactory/Private/steps/Get-SfNextStep.ps1` and
+`tests/unit/StepTable.Tests.ps1`. The text sits after the step table rows,
+away from the merge proof wording that the open branch
+feat/sf-guard-1-the-guard changes. Docs only: no tests and no mutations.

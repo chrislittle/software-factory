@@ -64,8 +64,8 @@ function ConvertTo-SfStatusComment {
         compare it with the comment on GitHub and skip a write that changes
         nothing. It throws when the schema refuses the document, or when the
         reason holds a marker: a body with two blocks would read as not known.
-        Inside the block, < and > are written as < and >, so no value
-        can close a marker.
+        Inside the block, each angle bracket is written as its JSON escape
+        (backslash, u, 003c or 003e), so no value can close a marker.
     #>
     [CmdletBinding()]
     [OutputType([string])]

@@ -30,8 +30,16 @@ boundary reads and writes the entry point needs, in
 - A verdict's `trusted` starts from the settings file's `trustedSources`, and
   SF-VERDICT-SOURCE-1 decides what more it needs.
 - "Main merged in" is read for the pull request head, or it is `$null`.
+- If the head branch was deleted while its pull request is open or merged,
+  `branch.head` comes from the pull request's head commit. A merged job
+  whose branch was deleted after the merge must not read as "no commit".
 
 ## What it must prove
+
+- A worker the run started shows in the next read of the same run, so the
+  step table does not start it again before the run ends.
+- A deleted head branch with a pull request gives `branch.head` from the
+  pull request.
 
 - Pester tests with the boundary's GitHub calls mocked: the document has
   every key the step table needs, from real-shaped GitHub answers.

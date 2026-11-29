@@ -185,7 +185,7 @@ Describe 'the step table: one test for each row' {
         $w.kind | Should -Be 'builder'
         $w.round | Should -Be 2
         $w.startCommit | Should -Be $script:B
-        $w.findings | Should -Be "${script:link}5"
+        @($w.findings) | Should -Be @("${script:link}5")
         $out.Status.round | Should -Be 2
         $out.Status.state | Should -Be 'building'
     }
@@ -194,8 +194,27 @@ Describe 'the step table: one test for each row' {
         $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:2', 'risk:guard'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B -Id 5), (New-SfVerdict -Kind 'security-reviewer' -Verdict 'fix' -Commit $script:B -Id 6)); workers = @((New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:B), (New-SfWorker -Kind 'security-reviewer' -Round 2 -StartCommit $script:B)) }
         $out = Get-SfStep $job
         $out.Step | Should -Be 'back-to-builder'
-        (Get-SfDo $out 'start-worker')[0].findings | Should -Be "${script:link}6"
+        @((Get-SfDo $out 'start-worker')[0].findings) | Should -Be @("${script:link}6")
         (Get-SfDo $out 'start-worker')[0].round | Should -Be 3
+    }
+
+    It 'Review, both reviewers say fix: the builder gets both findings' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 5), (New-SfVerdict -Kind 'security-reviewer' -Verdict 'fix' -Commit $script:B -Id 6)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B), (New-SfWorker -Kind 'security-reviewer' -StartCommit $script:B)) }
+        @((Get-SfDo (Get-SfStep $job) 'start-worker')[0].findings) | Should -Be @("${script:link}5", "${script:link}6")
+    }
+
+    It 'Review, fix on the head while a CI result on the head failed: the same findings with or without a stop after the label write' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 5)); ciRuns = @((New-SfRun -Commit $script:B -RunEvent 'push' -Conclusion 'failure' -Id 41)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+        $direct = Get-SfStep $job
+        $direct.Step | Should -Be 'back-to-builder'
+        $want = @("${script:link}5", "${script:runLink}41")
+        @((Get-SfDo $direct 'start-worker')[0].findings) | Should -Be $want
+        # The run stopped after the label write: Building, round 2, no builder.
+        $job.labels = @('factory:building', 'worker:pc-claude', 'round:2')
+        $resumed = Get-SfStep $job
+        $resumed.Step | Should -Be 'start-builder'
+        @((Get-SfDo $resumed 'start-worker')[0].findings) | Should -Be $want
+        (Get-SfDo $resumed 'start-worker')[0].round | Should -Be 2
     }
 
     It 'Review, the verdict is fix in round 3: waits for the owner; round 4 never starts' {
@@ -236,7 +255,7 @@ Describe 'the step table: one test for each row' {
         $w = (Get-SfDo $out 'start-worker')[0]
         $w.round | Should -Be 2
         $w.startCommit | Should -Be $script:C
-        $w.findings | Should -Be "${script:runLink}33"
+        @($w.findings) | Should -Be @("${script:runLink}33")
         $out.Status.ciResult.result | Should -Be 'failed'
     }
 
@@ -606,7 +625,7 @@ Describe 'the step table: Building' {
         $w = (Get-SfDo $out 'start-worker')[0]
         $w.round | Should -Be 2
         $w.startCommit | Should -Be $script:A
-        $w.findings | Should -Be "${script:link}9"
+        @($w.findings) | Should -Be @("${script:link}9")
     }
 
     It 'CI result failed on the head and no builder started from it: starts the builder with the failing test' {
@@ -614,7 +633,7 @@ Describe 'the step table: Building' {
         $out = Get-SfStep $job
         $out.Step | Should -Be 'start-builder'
         (Get-SfDo $out 'start-worker')[0].startCommit | Should -Be $script:B
-        (Get-SfDo $out 'start-worker')[0].findings | Should -Be "${script:runLink}40"
+        @((Get-SfDo $out 'start-worker')[0].findings) | Should -Be @("${script:runLink}40")
     }
 
     It 'never starts a builder while another worker runs for the job' {
@@ -725,11 +744,46 @@ Describe 'the step table: unknown is its own answer' {
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 
-    It 'the job already waits for the owner: no action at all' {
-        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude', 'factory:needs-owner'); readErrors = @('the CI result runs') })
+    # A run that stopped after the needs-owner label and before the status
+    # write left a status that does not show the wait (review finding). The
+    # next run writes that status, and nothing else.
+    It 'the job waits for the owner and its status does not show it: writes the status with the reason, and nothing else' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:3'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -Round 3 -StartCommit $script:B)) }
+        $before = Get-SfStep $job
+        $job.statusComment = Write-SfBody (Get-SfStep (New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:3'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -Round 3 -StartCommit $script:B -State 'running')) })).Status
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.NeedsOwner | Should -BeTrue
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Reason | Should -Be $before.Reason
+        (Write-SfBody $out.Status) | Should -BeExactly (Write-SfBody $before.Status) -Because 'the same status as the run that did not stop'
+    }
+
+    It 'the job waits for the owner and its status shows it: no action at all' {
+        $job = New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude'); readErrors = @('the CI result runs') }
+        $job.statusComment = Write-SfBody (Get-SfStep $job).Status
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $out = Get-SfStep $job
         $out.Step | Should -Be 'wait'
         @($out.Actions).Count | Should -Be 0
+    }
+
+    It 'the owner set the label by hand: the status shows the wait once, then nothing' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner'); workers = @((New-SfWorker -State 'running')) }
+        $out = Get-SfStep $job
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Status.state | Should -Be 'building'
         $out.Reason | Should -Be 'The job waits for the owner.'
+        $job.statusComment = Write-SfBody $out.Status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+    }
+
+    It 'the owner flag is not a second state label' {
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner'); workers = @((New-SfWorker -State 'running')) })
+        $out.Reason | Should -Not -BeLike 'Not known*'
     }
 
     It 'the lock is <Lock>: no action at all' -ForEach @(
@@ -823,7 +877,7 @@ Describe 'the step table: kill and resume (hard rule 3)' {
         # run before its Nth action (counted over the whole life of the job),
         # as a crash would. The next run reads the state fresh.
         function New-SfWorld {
-            param([switch]$Risky)
+            param([switch]$Risky, [ValidateSet('merge', 'owner')][string]$Script = 'merge')
             $labels = [System.Collections.Generic.List[string]]::new()
             foreach ($l in @('factory:ready', 'worker:pc-claude')) { $labels.Add($l) }
             if ($Risky) { $labels.Add('risk:guard') }
@@ -833,7 +887,7 @@ Describe 'the step table: kill and resume (hard rule 3)' {
                 verdicts = [System.Collections.Generic.List[object]]::new()
                 workers = [System.Collections.Generic.List[object]]::new()
                 guard = $null; starts = [System.Collections.Generic.List[string]]::new()
-                merges = 0; commits = 0; reviews = 0; ciRounds = 0; actionCount = 0; writes = 0
+                merges = 0; commits = 0; reviews = 0; ciRounds = 0; actionCount = 0; writes = 0; script = $Script
             }
         }
         function Get-SfWorldJob {
@@ -850,7 +904,7 @@ Describe 'the step table: kill and resume (hard rule 3)' {
             switch ($Action.do) {
                 'labels' { foreach ($r in @($Action.remove)) { [void]$World.labels.Remove($r) }; foreach ($a in @($Action.add)) { if (-not $World.labels.Contains($a)) { $World.labels.Add($a) } } }
                 'start-worker' {
-                    $World.starts.Add(('{0}/{1}/{2}' -f $Action.kind, $Action.round, $Action.startCommit))
+                    $World.starts.Add(('{0}/{1}/{2}/{3}' -f $Action.kind, $Action.round, $Action.startCommit, (@($Action.findings) -join '+')))
                     $World.workers.Add(@{ kind = $Action.kind; round = $Action.round; startCommit = $Action.startCommit; state = 'running' })
                 }
                 'open-pull-request' { $World.pr = @{ state = 'open' } }
@@ -878,7 +932,11 @@ Describe 'the step table: kill and resume (hard rule 3)' {
                 }
                 else {
                     $World.reviews++
-                    $kindVerdict = if ($w.kind -eq 'reviewer') { if ($w.round -eq 1) { 'fix' } else { 'ship' } } else { 'pass' }
+                    # The owner life: the reviewer says fix in every round.
+                    $kindVerdict = if ($w.kind -eq 'reviewer') { if ($w.round -eq 1 -or $World.script -eq 'owner') { 'fix' } else { 'ship' } } else { 'pass' }
+                    # A push CI result on the reviewed commit fails while the round 1
+                    # review runs: the builder must get both findings (review finding).
+                    if ($w.kind -eq 'reviewer' -and $w.round -eq 1) { $World.ciRuns.Add((New-SfRun -Commit $w.startCommit -RunEvent 'push' -Conclusion 'failure' -Id 300)) }
                     $World.verdicts.Add(@{ kind = $w.kind; verdict = $kindVerdict; commit = $w.startCommit; link = "$script:link$($World.reviews)"; source = "$($w.kind) worker"; trusted = $true })
                 }
                 $w.state = 'finished'
@@ -895,8 +953,8 @@ Describe 'the step table: kill and resume (hard rule 3)' {
         }
         function Invoke-SfWorldLife {
             <# Runs the job to its end. Returns the world. #>
-            param([int]$KillAt = 0, [switch]$Risky)
-            $world = New-SfWorld -Risky:$Risky
+            param([int]$KillAt = 0, [switch]$Risky, [string]$Script = 'merge')
+            $world = New-SfWorld -Risky:$Risky -Script $Script
             $killed = $false
             for ($i = 0; $i -lt 300; $i++) {
                 $out = Get-SfStep (Get-SfWorldJob $world)
@@ -908,13 +966,14 @@ Describe 'the step table: kill and resume (hard rule 3)' {
                     }
                     continue
                 }
-                if ($out.Step -ne 'wait' -or $out.NeedsOwner) { throw "the job stopped at $($out.Step): $($out.Reason)" }
+                if ($out.Step -ne 'wait' -or ($out.NeedsOwner -and $Script -ne 'owner')) { throw "the job stopped at $($out.Step): $($out.Reason)" }
                 if (-not (Step-SfWorldEvent $world)) { $world['last'] = $out; return $world }
             }
             throw 'the job did not end in 300 runs'
         }
         $script:clean = Invoke-SfWorldLife -Risky
         $script:cleanActions = $script:clean.actionCount
+        $script:cleanOwner = Invoke-SfWorldLife -Risky -Script 'owner'
     }
 
     It 'a run with no stop ends Merged, with one merge at the head and the expected workers' {
@@ -948,6 +1007,36 @@ Describe 'the step table: kill and resume (hard rule 3)' {
             if ($w.last.Step -ne 'wait') { $problems.Add("stop $k : ended at $($w.last.Step)") }
         }
         $tried | Should -Be $script:cleanActions
+        $problems -join '; ' | Should -BeNullOrEmpty
+    }
+
+    It 'the clean life gives the round 2 builder both findings: the review and the CI result that failed during it' {
+        $round2 = @($script:clean.starts | Where-Object { $_ -like 'builder/2/*' })[0]
+        $round2 | Should -BeLike "*/${script:link}1+${script:runLink}300"
+    }
+
+    It 'a life where every review says fix ends at Waits for the owner after round 3, with a status that shows it' {
+        $o = $script:cleanOwner
+        $o.labels | Should -Contain 'factory:needs-owner'
+        $o.labels | Should -Contain 'factory:review'
+        $o.labels | Should -Contain 'round:3'
+        $o.merges | Should -Be 0
+        @($o.starts | Where-Object { $_ -like 'builder/*' }).Count | Should -Be 3 -Because 'round 4 never starts'
+        $st = (Read-SfBody $o.statusComment).Status
+        $st.needsOwner | Should -BeTrue
+        $st.reason | Should -Be 'The review asked for changes in round 3 of 3. Round 4 does not start.'
+    }
+
+    It 'the owner life stopped before any one action ends in the same state, with the same worker inputs' {
+        $problems = [System.Collections.Generic.List[string]]::new()
+        $total = $script:cleanOwner.actionCount
+        for ($k = 1; $k -le $total; $k++) {
+            $w = Invoke-SfWorldLife -KillAt $k -Risky -Script 'owner'
+            if ((@($w.labels | Sort-Object) -join ',') -ne (@($script:cleanOwner.labels | Sort-Object) -join ',')) { $problems.Add("stop $k : labels $(@($w.labels) -join ',')") }
+            if ((@($w.starts) -join ' ') -ne (@($script:cleanOwner.starts) -join ' ')) { $problems.Add("stop $k : starts $(@($w.starts) -join ' ')") }
+            if ($w.statusComment -cne $script:cleanOwner.statusComment) { $problems.Add("stop $k : another status comment: $((Read-SfBody $w.statusComment).Status.reason)") }
+        }
+        $total | Should -BeGreaterThan 15
         $problems -join '; ' | Should -BeNullOrEmpty
     }
 

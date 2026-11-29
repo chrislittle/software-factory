@@ -78,6 +78,27 @@ function Get-SfCiResultOnCommit {
     [pscustomobject]@{ Result = 'passed'; Link = [string]$first['link']; Conclusion = 'success' }
 }
 
+function Get-SfFindingsOnCommit {
+    <#
+        The findings a builder starts with, from the state of one commit: the
+        link of each fix verdict on it (the reviewer first, then the security
+        reviewer), then the link of a failed CI result on it. One rule for
+        every path, so a run that stopped after the label write gives the
+        builder the same findings as the run that did not stop (found by
+        review: the resumed run took the CI link and dropped the review's).
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object[]]$Verdicts, [AllowNull()][object[]]$Runs, [string[]]$Kinds, [AllowNull()][string]$Commit)
+    $links = [System.Collections.Generic.List[string]]::new()
+    foreach ($k in $Kinds) {
+        $v = Get-SfVerdictOnCommit -Verdicts $Verdicts -Kind $k -Commit $Commit
+        if ($v.Verdict -eq 'fix' -and $v.Link) { $links.Add($v.Link) }
+    }
+    $ci = Get-SfCiResultOnCommit -Runs $Runs -Commit $Commit
+    if ($ci.Result -eq 'failed' -and $ci.Link) { $links.Add($ci.Link) }
+    , @($links)
+}
+
 function Test-SfGuardDecisionShape {
     <#
         True when a guard answer has the fields the step table reads, in the
@@ -217,7 +238,7 @@ function Get-SfNextStep {
         job-status document, or $null when it may not be written).
 
         The actions: labels (add, remove); start-worker (kind, round,
-        startCommit, findings); open-pull-request; ask-guard (commit: the
+        startCommit, findings: a list of links, empty for a reviewer); open-pull-request; ask-guard (commit: the
         coordinator runs the guard for that commit and runs this step again
         with its decision); merge (commit: the merge call carries it);
         write-status (status).
@@ -241,12 +262,11 @@ function Get-SfNextStep {
     }
 
     $labels = @($Job['labels'] | ForEach-Object { [string]$_ })
-    if ($labels -ccontains $ownerLabel) {
-        return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'; Actions = @(); Status = $null }
-    }
+    $hasOwnerLabel = ($labels -ccontains $ownerLabel)
 
     $stateNames = @('to-sort', 'ready', 'building', 'review', 'ci', 'merged', 'stopped')
-    $stateLabels = @($labels | Where-Object { $_ -clike 'factory:*' })
+    # factory:needs-owner is a flag beside the state, not a state.
+    $stateLabels = @($labels | Where-Object { $_ -clike 'factory:*' -and $_ -cne $ownerLabel })
     $roundLabels = @($labels | Where-Object { $_ -clike 'round:*' })
     $workerLabels = @($labels | Where-Object { $_ -clike 'worker:*' })
     $state = $null
@@ -292,6 +312,33 @@ function Get-SfNextStep {
     }
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why }
 
+    # The job already waits for the owner: nothing moves. A run that stopped
+    # after the needs-owner label and before the status write left a status
+    # that does not show the wait (found by review). So the step is worked out
+    # as if the label were not there. If that step is a wait for the owner, its
+    # status is written, and nothing else. Otherwise (the owner set the label
+    # by hand) the status is written only when it does not show the wait.
+    if ($hasOwnerLabel) {
+        $without = [ordered]@{}
+        foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
+        $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
+        $inner = Get-SfNextStep -Job $without
+        if ($inner.Step -eq 'wait-for-owner') {
+            return [pscustomobject]@{
+                Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $inner.Reason
+                Actions = @($inner.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $inner.Status
+            }
+        }
+        if (($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) -or -not $ctx.canWriteStatus) {
+            return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'; Actions = @(); Status = $null }
+        }
+        $byHand = Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The job waits for the owner.'
+        return [pscustomobject]@{
+            Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $byHand.Reason
+            Actions = @($byHand.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $byHand.Status
+        }
+    }
+
     $readErrors = @($Job['readErrors'] | Where-Object { $_ })
     if ($readErrors.Count) { return (& $notKnown ('Not known: the coordinator could not read {0}.' -f ($readErrors -join ' and '))) }
     if ($problem -and -not $state) { return (& $notKnown $problem) }
@@ -329,9 +376,11 @@ function Get-SfNextStep {
     $running = @($workers | Where-Object { $_['state'] -ceq 'running' })
     $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
     $neededKinds = @('reviewer') + @(if ($ctx.securityNeeded) { 'security-reviewer' })
+    # Every builder start takes its findings from one rule (Get-SfFindingsOnCommit).
     $startBuilder = {
-        param($forRound, $findings)
-        [ordered]@{ do = 'start-worker'; kind = 'builder'; round = $forRound; startCommit = $branchHead; findings = $findings }
+        param($forRound)
+        $found = Get-SfFindingsOnCommit -Verdicts $ctx.verdicts -Runs $ctx.ciRuns -Kinds $neededKinds -Commit $branchHead
+        [ordered]@{ do = 'start-worker'; kind = 'builder'; round = $forRound; startCommit = $branchHead; findings = $found }
     }
 
     switch ($state) {
@@ -343,7 +392,7 @@ function Get-SfNextStep {
             $add = @('factory:building') + @(if ($roundMissing) { 'round:1' })
             return (Build-SfNextStepResult -Context $ctx -Step 'start-builder' -State 'building' `
                     -Reason ('The coordinator started the builder for round {0} of 3.' -f $round) `
-                    -Actions @([ordered]@{ do = 'labels'; add = $add; remove = @('factory:ready') }, (& $startBuilder $round $null)))
+                    -Actions @([ordered]@{ do = 'labels'; add = $add; remove = @('factory:ready') }, (& $startBuilder $round)))
         }
 
         'building' {
@@ -363,19 +412,11 @@ function Get-SfNextStep {
                 # The builder of this round has not started (a run stopped after
                 # the label write), or CI failed on the head and no builder
                 # started from it yet.
-                $findings = $null
-                if ($ciHead.Result -eq 'failed') { $findings = $ciHead.Link }
-                else {
-                    foreach ($k in $neededKinds) {
-                        $v = Get-SfVerdictOnCommit -Verdicts $ctx.verdicts -Kind $k -Commit $branchHead
-                        if ($v.Verdict -eq 'fix') { $findings = $v.Link; break }
-                    }
-                }
                 return (Build-SfNextStepResult -Context $ctx -Step 'start-builder' `
                         -Reason ('The coordinator started the builder for round {0} of 3.' -f $round) `
-                        -Actions @(& $startBuilder $round $findings))
+                        -Actions @(& $startBuilder $round))
             }
-            $starts = @($neededKinds | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = $null } })
+            $starts = @($neededKinds | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = @() } })
             $who = if ($ctx.securityNeeded) { 'the reviewer and the security reviewer' } else { 'the reviewer' }
             return (Build-SfNextStepResult -Context $ctx -Step 'start-reviewers' -State 'review' -Reason "The coordinator started $who." `
                     -Actions (@([ordered]@{ do = 'labels'; add = @('factory:review'); remove = @('factory:building') }) + $starts))
@@ -385,13 +426,12 @@ function Get-SfNextStep {
             if (-not $branchHead) { return (& $notKnown 'Not known: the branch has no commit.') }
             $toStart = [System.Collections.Generic.List[string]]::new()
             $runningKinds = [System.Collections.Generic.List[string]]::new()
-            $fixLink = $null
             $haveFix = $false
             foreach ($k in $neededKinds) {
                 $v = Get-SfVerdictOnCommit -Verdicts $ctx.verdicts -Kind $k -Commit $branchHead
                 if ($v.Verdict -eq 'not-known') { return (& $notKnown $v.Why) }
                 if ($v.Verdict -ne 'none') {
-                    if ($v.Verdict -eq 'fix') { $haveFix = $true; if (-not $fixLink) { $fixLink = $v.Link } }
+                    if ($v.Verdict -eq 'fix') { $haveFix = $true }
                     continue
                 }
                 $mine = @($workers | Where-Object { $_['kind'] -ceq $k -and $_['startCommit'] -ceq $branchHead })
@@ -401,7 +441,7 @@ function Get-SfNextStep {
                 else { $toStart.Add($k) }
             }
             if ($toStart.Count) {
-                $starts = @($toStart | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = $null } })
+                $starts = @($toStart | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = @() } })
                 $who = (@($toStart | ForEach-Object { 'the ' + $kindWords[$_] }) -join ' and ')
                 return (Build-SfNextStepResult -Context $ctx -Step 'start-reviewers' -Reason "The coordinator started $who." -Actions $starts)
             }
@@ -418,7 +458,7 @@ function Get-SfNextStep {
                 $next = $round + 1
                 return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' -Round $next `
                         -Reason ('The review asked for changes. The coordinator started the builder for round {0} of 3.' -f $next) `
-                        -Actions @([ordered]@{ do = 'labels'; add = @('factory:building', "round:$next"); remove = @('factory:review', "round:$round") }, (& $startBuilder $next $fixLink)))
+                        -Actions @([ordered]@{ do = 'labels'; add = @('factory:building', "round:$next"); remove = @('factory:review', "round:$round") }, (& $startBuilder $next)))
             }
             $toCi = @([ordered]@{ do = 'labels'; add = @('factory:ci'); remove = @('factory:review') })
             if ($null -eq $Job['pullRequest']) {
@@ -461,7 +501,7 @@ function Get-SfNextStep {
                     if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
                     return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' `
                             -Reason 'CI result failed on the head commit. The coordinator started the builder with the failing test.' `
-                            -Actions @([ordered]@{ do = 'labels'; add = @('factory:building'); remove = @('factory:ci') }, (& $startBuilder $round $ci.Link)))
+                            -Actions @([ordered]@{ do = 'labels'; add = @('factory:building'); remove = @('factory:ci') }, (& $startBuilder $round)))
                 }
             }
 
