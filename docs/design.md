@@ -639,7 +639,8 @@ none for the hourly run, and reports its one line. The run:
   goes round the list from that place until the list ends or the time
   limit comes. So when every hourly run reaches at least 10 jobs, every job
   is reached within (count of jobs / 10, rounded up) hourly runs in a row.
-  A run that reaches fewer jobs says so in its line;
+  A run that reaches fewer jobs says so in its line, and the bound does not
+  hold for the jobs it left (SF-SWEEP-SHORT-RUN-1);
 - reads each job before it claims the lock (the lock, above), and claims
   only when the step table gives an action. With `-Lock none` there is no
   claim, so the run reads the job only once before each step;
