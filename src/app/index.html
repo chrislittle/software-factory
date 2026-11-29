@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software Factory</title>
+<!--
+  The Software Factory app (design section 11; SF-APP-1, the first slice).
+
+  DESIGN RULE 1: the app is only the user interface. It reads state and shows
+  it. Nothing that moves a job runs here, and the factory runs the same with
+  the app closed. This slice writes nothing (SF-APP-ACTIONS-1 adds the owner's
+  actions).
+
+  Every read that leaves the page lives in external/data.js (CLAUDE.md hard
+  rule 2). This page holds the screens and plain functions that the node tests
+  in tests/js lift and run (tests/js/_harness.js): each function that a test
+  lifts starts at the left edge and ends with a brace at the left edge.
+
+  UNKNOWN IS ITS OWN ANSWER (hard rule 13): a state that could not be read
+  shows "Not known" with why, never a guess. Every part that opens has Close
+  or Cancel, and Escape (hard rule 10).
+-->
+<style>
+:root {
+  --bg: #edf0f4; --surface: #ffffff; --surface-2: #f5f7fa; --line: #d4dae3; --line-2: #b4bdca;
+  --fg: #17212d; --muted: #556171;
+  --chrome: #1b2633; --chrome-fg: #e8edf3; --chrome-muted: #a6b2c2; --chrome-line: #34435a;
+  --accent: #1d5fc4; --accent-ink: #ffffff; --accent-soft: #e1ebfb;
+  --ok: #1a7548; --ok-soft: #dcf0e4; --warn: #8a5100; --warn-soft: #faebcf; --bad: #b0251e; --bad-soft: #fae0dd;
+  --unk: #556171; --unk-soft: #e4e8ee; --hatch: rgba(85, 97, 113, .22); --scrim: rgba(14, 20, 30, .44);
+  --shadow: 0 10px 30px rgba(16, 24, 38, .18);
+  --f-body: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-mono: ui-monospace, Consolas, "SF Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1218; --surface: #141b24; --surface-2: #19222d; --line: #273343; --line-2: #3d4c60;
+    --fg: #e4e9f0; --muted: #9ba7b7;
+    --chrome: #090d12; --chrome-fg: #e4e9f0; --chrome-muted: #93a0b1; --chrome-line: #222d3b;
+    --accent: #6fa3f7; --accent-ink: #07111f; --accent-soft: #1a2b47;
+    --ok: #5ac791; --ok-soft: #133424; --warn: #e7aa52; --warn-soft: #382910; --bad: #f1857c; --bad-soft: #3e1b18;
+    --unk: #9ba7b7; --unk-soft: #222c39; --hatch: rgba(155, 167, 183, .25); --scrim: rgba(0, 0, 0, .6);
+    --shadow: 0 10px 30px rgba(0, 0, 0, .55);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1218; --surface: #141b24; --surface-2: #19222d; --line: #273343; --line-2: #3d4c60;
+  --fg: #e4e9f0; --muted: #9ba7b7;
+  --chrome: #090d12; --chrome-fg: #e4e9f0; --chrome-muted: #93a0b1; --chrome-line: #222d3b;
+  --accent: #6fa3f7; --accent-ink: #07111f; --accent-soft: #1a2b47;
+  --ok: #5ac791; --ok-soft: #133424; --warn: #e7aa52; --warn-soft: #382910; --bad: #f1857c; --bad-soft: #3e1b18;
+  --unk: #9ba7b7; --unk-soft: #222c39; --hatch: rgba(155, 167, 183, .25); --scrim: rgba(0, 0, 0, .6);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-body); }
+a { color: var(--accent); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--f-mono); font-size: 12.5px; }
+
+/* The frame: a status bar, then the Live view beside the side panel. */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; background: var(--chrome); color: var(--chrome-fg); border-bottom: 1px solid var(--chrome-line); }
+.bar .brand { font-weight: 600; letter-spacing: .01em; }
+.bar button { background: transparent; border: 1px solid var(--chrome-line); color: var(--chrome-fg); border-radius: 6px; padding: 3px 10px; }
+.bar button:hover { border-color: var(--chrome-muted); }
+.bar .repo { font-family: var(--f-mono); }
+.bar .read { color: var(--chrome-muted); margin-left: auto; font-size: 12.5px; }
+.bar .count-unk { color: var(--chrome-muted); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0; min-height: calc(100vh - 44px); }
+.live { padding: 14px 16px; min-width: 0; }
+.live h2, .side h2 { font-size: 15px; margin: 0 0 10px; }
+.side { border-left: 1px solid var(--line); background: var(--surface); min-width: 0; display: flex; flex-direction: column; }
+.note { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+
+/* The stages, one column each. The flow scrolls inside its own box. */
+.flow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.stage { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.stage > header { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.stage h3 { font-size: 13px; margin: 0; }
+.stage .count { color: var(--muted); font-size: 12px; }
+.stage .waits { display: block; margin-top: 4px; color: var(--accent); font-size: 12px; font-weight: 600; }
+.stage[data-waits="true"] > header { background: var(--accent-soft); }
+.stage[data-stage="not-known"] { background-image: repeating-linear-gradient(135deg, var(--hatch) 0 6px, transparent 6px 12px); }
+.stage ul { list-style: none; margin: 0; padding: 8px; display: grid; gap: 8px; }
+.stage .empty, .stage .more { color: var(--muted); font-size: 12.5px; padding: 8px 10px; margin: 0; }
+.job { border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--surface-2); }
+.job[data-waits="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.job[data-stage="not-known"] { border-style: dashed; }
+.job .job-title { font-weight: 600; text-decoration: none; color: var(--fg); display: block; }
+.job .job-title:hover { text-decoration: underline; }
+.job .job-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.job p { margin: 6px 0 0; font-size: 12.5px; }
+.job .facts { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.badge { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 11.5px; font-weight: 600; margin: 6px 6px 0 0; }
+.badge.owner { background: var(--accent-soft); color: var(--accent); }
+.badge.risk { background: var(--warn-soft); color: var(--warn); }
+.nk { color: var(--unk); font-weight: 600; }
+.nk-block { border: 1px dashed var(--line-2); border-radius: 8px; padding: 14px; background-image: repeating-linear-gradient(135deg, var(--hatch) 0 6px, transparent 6px 12px); background-color: var(--surface); }
+.nk-block p { margin: 0 0 6px; }
+
+/* The side panel: Your actions, Problems, Activity. */
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 10px 6px; color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+.tabs .n { font-family: var(--f-mono); font-size: 12px; }
+.tabpanel { padding: 10px 14px; overflow-y: auto; max-height: calc(100vh - 90px); }
+.tabpanel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.tabpanel li { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.tabpanel li p { margin: 2px 0; }
+.tabpanel .what { color: var(--muted); font-size: 12px; }
+.tabpanel time { color: var(--muted); font-size: 12px; display: block; }
+
+/* Parts that open: a dialog over a scrim. */
+.scrim { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; padding: 16px; z-index: 10; }
+.dialog { background: var(--surface); color: var(--fg); border-radius: 10px; box-shadow: var(--shadow); width: min(640px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.dialog header { padding: 14px 16px 6px; }
+.dialog h2 { margin: 0; font-size: 16px; }
+.dialog-body { padding: 6px 16px 10px; overflow-y: auto; }
+.dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+.dialog footer button { border: 1px solid var(--line-2); background: var(--surface-2); border-radius: 6px; padding: 6px 14px; }
+.dialog footer button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.dialog fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 8px 12px; }
+.dialog legend { font-weight: 600; padding: 0 4px; }
+.dialog label { display: block; padding: 3px 0; }
+.conn { width: 100%; border-collapse: collapse; }
+.conn th, .conn td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+.conn th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.state-ok { color: var(--ok); font-weight: 600; }
+.state-quiet { color: var(--warn); font-weight: 600; }
+.state-nk { color: var(--unk); font-weight: 600; }
+
+/* A phone: one column, the stages one under the other, no page scroll sideways. */
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+  .flow { grid-auto-flow: row; grid-auto-columns: auto; overflow-x: visible; }
+  .tabpanel { max-height: none; }
+  .bar .read { margin-left: 0; width: 100%; }
+  .conn, .conn tbody, .conn tr, .conn td { display: block; width: 100%; }
+  .conn thead { display: none; }
+  .conn tr { border-bottom: 1px solid var(--line); padding: 6px 0; }
+  .conn td { border: 0; padding: 2px 0; }
+}
+</style>
+</head>
+<body>
+<header class="bar" id="bar"><span class="brand">Software Factory</span></header>
+<main>
+  <section class="live" aria-labelledby="live-title">
+    <h2 id="live-title">Live view</h2>
+    <div id="flow"><div class="nk-block"><p class="nk">Not known</p><p>The app reads the snapshot file.</p></div></div>
+    <p class="note">The app shows what GitHub said at the read time. The app writes nothing to GitHub.</p>
+  </section>
+  <aside class="side" id="side" aria-label="Your actions, Problems and Activity"></aside>
+</main>
+<div id="parts"></div>
+<script src="external/data.js"></script>
+<script>
+'use strict';
+
+/* The state labels of design section 4, in the order of the step table. */
+const STAGE_ORDER = [
+  'to-sort', 'ready', 'building', 'review', 'ci', 'merged', 'stopped'
+];
+
+/* The words for each state on screen. A label name never goes into a sentence
+ * as it is (owner-words skill). */
+const STATE_WORDS = {
+  'to-sort': 'To sort', ready: 'Ready', building: 'Building', review: 'Review', ci: 'CI', merged: 'Merged',
+  stopped: 'Stopped', 'not-known': 'Not known'
+};
+
+/* The CI result and review answers of the job-status schema, in words. A
+ * value outside these tables shows Not known. */
+const CI_WORDS = {
+  passed: 'Passed', failed: 'Failed', running: 'Running', none: 'None yet', 'not-known': 'Not known'
+};
+const REVIEW_WORDS = {
+  ship: 'SHIP', fix: 'Fix', none: 'None yet', 'not-known': 'Not known'
+};
+
+/* The status and conclusion words of a GitHub check run. The values are
+ * GitHub's own; this item did not check them against GitHub's documentation,
+ * so a value outside these tables shows Not known, never a pass. */
+const RUN_WORDS = {
+  statuses: { queued: 'Queued', in_progress: 'In progress', waiting: 'Waiting', pending: 'Waiting', requested: 'Waiting' },
+  conclusions: {
+    success: 'Success', failure: 'Failure', cancelled: 'Cancelled', timed_out: 'Timed out', skipped: 'Skipped',
+    neutral: 'Neutral', action_required: 'Action required', stale: 'Stale', startup_failure: 'Startup failure'
+  }
+};
+
+/* The coordinator's backstop runs once an hour (design section 5). A status
+ * comment written in the last hour before the read shows the coordinator ran;
+ * an older one is shown as a fact, not as a fault: a job can wait for a worker
+ * for longer (SF-COORDINATOR-HEARTBEAT-1 gives the app a record it can judge). */
+const LIMITS = {
+  quietSeconds: 3600,
+  shownClosedJobs: 10
+};
+
+/* The parts that open (hard rule 10). Close when the part only shows
+ * information; Cancel when it holds a choice that is not saved. */
+const PARTS = {
+  picker: { title: 'Choose a repository', button: 'Cancel', apply: 'Show this repository' },
+  connections: { title: 'Connections', button: 'Close', apply: null }
+};
+
+function esc(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/* A link from GitHub data, only when it is an https link. */
+function href(url) {
+  return typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(url) ? esc(url) : '';
+}
+
+function windowTitle(repository) {
+  return repository ? 'Software Factory · ' + repository : 'Software Factory';
+}
+
+function fmtTime(iso) {
+  const m = typeof iso === 'string' ? iso.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}Z$/) : null;
+  return m ? m[1] + ' ' + m[2] + ' UTC' : 'Not known';
+}
+
+/* How long from one time to another, in words, or null when either time is
+ * not known or the order is wrong (a clock that is not right). */
+function ageWords(fromIso, toMs) {
+  const from = Date.parse(fromIso);
+  if (Number.isNaN(from) || typeof toMs !== 'number' || toMs < from) { return null; }
+  const minutes = Math.floor((toMs - from) / 60000);
+  if (minutes < 1) { return 'less than a minute'; }
+  if (minutes < 60) { return minutes + (minutes === 1 ? ' minute' : ' minutes'); }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) { return hours + (hours === 1 ? ' hour' : ' hours'); }
+  const days = Math.floor(hours / 24);
+  return days + ' days';
+}
+
+/* The stage and round of a job from its labels (design section 4), by the
+ * step table's own rule (Get-SfJobLabelState). Both readers are held to one
+ * fixture, tests/fixtures/job-labels.json: change both together.
+ * - Every factory: label except factory:needs-owner is a state label. None,
+ *   two, or one the step table does not know: Not known.
+ * - The round comes from the one round:<n> label, n from 1 to 3. No round
+ *   label is round 1 at To sort, Ready, Merged and Stopped, and Not known at
+ *   any other stage.
+ * - Two worker:<type> labels: Not known.
+ * factory:needs-owner is a flag beside the state, never a state (design
+ * section 5). */
+function stageOf(labels) {
+  if (!Array.isArray(labels)) {
+    return { stage: 'not-known', round: null, needsOwner: false, why: 'The labels of the job ticket could not be read.' };
+  }
+  const all = labels.map(l => String(l));
+  const needsOwner = all.includes('factory:needs-owner');
+  const notKnown = why => ({ stage: 'not-known', round: null, needsOwner, why });
+  const stateLabels = all.filter(l => l.startsWith('factory:') && l !== 'factory:needs-owner');
+  const names = stateLabels.map(l => l.slice('factory:'.length));
+  if (names.length === 0) { return notKnown('The job ticket has no state label.'); }
+  if (names.length > 1) {
+    return notKnown(names.every(n => STAGE_ORDER.includes(n))
+      ? 'The job ticket has ' + names.length + ' state labels: ' + names.map(n => STATE_WORDS[n]).join(' and ') + '.'
+      : 'The job ticket has ' + names.length + ' state labels, and the step table does not know one of them.');
+  }
+  const stage = names[0];
+  if (!STAGE_ORDER.includes(stage)) { return notKnown('The job ticket has a state label that the step table does not know.'); }
+  const rounds = all.filter(l => l.startsWith('round:'));
+  let round;
+  if (rounds.length > 1) { return notKnown('The job ticket has more than one round label.'); }
+  if (rounds.length === 1) {
+    const m = /^round:([1-3])$/.exec(rounds[0]);
+    if (!m) { return notKnown('The round label is not round 1, 2 or 3.'); }
+    round = Number(m[1]);
+  } else if (['to-sort', 'ready', 'merged', 'stopped'].includes(stage)) {
+    round = 1;
+  } else {
+    return notKnown('The job ticket has no round label.');
+  }
+  if (all.filter(l => l.startsWith('worker:')).length > 1) { return notKnown('The job ticket has more than one work type label.'); }
+  return { stage, round, needsOwner, why: null };
+}
+
+/* The work type from the one worker:<type> label, then from the status. */
+function workTypeOf(labels, doc) {
+  const workers = (Array.isArray(labels) ? labels : []).map(l => /^worker:(.+)$/.exec(l)).filter(Boolean);
+  if (workers.length === 1) { return workers[0][1]; }
+  if (workers.length > 1) { return null; }
+  return doc && typeof doc.workType === 'string' ? doc.workType : null;
+}
+
+/* A reader's "Not known: the ..." reason as a sentence of its own. */
+function plainReason(reason) {
+  if (typeof reason !== 'string' || !reason.trim()) { return null; }
+  const text = reason.trim().replace(/^Not known:\s*/, '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/* The status comment of a job, as the factory's reader left it in the
+ * snapshot. Only a document the reader accepted, in the shape this app reads,
+ * is shown; anything else is Not known with why. */
+function statusOf(status) {
+  if (!status || typeof status !== 'object') {
+    return { known: false, doc: null, why: 'The status comment could not be read.' };
+  }
+  if (status.result === 'none') { return { known: false, doc: null, why: 'The job ticket has no status comment.' }; }
+  if (status.result !== 'ok') {
+    return { known: false, doc: null, why: plainReason(status.reason) || 'The status comment could not be read.' };
+  }
+  const d = status.document;
+  if (!d || typeof d !== 'object' || d.schemaVersion !== 1 || !STAGE_ORDER.includes(d.state) ||
+      typeof d.reason !== 'string' || typeof d.needsOwner !== 'boolean' || !Number.isInteger(d.round)) {
+    return { known: false, doc: null, why: 'The status comment does not have the shape this app reads.' };
+  }
+  return { known: true, doc: d, why: null };
+}
+
+/* One CI result run in words. The app shows the words and decides nothing
+ * from them: the coordinator's answer is the CI result in the status. */
+function runWords(run) {
+  if (!run || typeof run !== 'object') { return 'Not known'; }
+  if (run.status === 'completed') { return RUN_WORDS.conclusions[run.conclusion] || 'Not known'; }
+  return RUN_WORDS.statuses[run.status] || 'Not known';
+}
+
+/* What the Live view shows for one job ticket. */
+function jobView(job, pulls) {
+  const labels = Array.isArray(job.labels) ? job.labels : null;
+  const st = stageOf(labels);
+  const status = statusOf(job.status);
+  const doc = status.doc;
+  const pullsKnown = Array.isArray(pulls);
+  const mine = (pullsKnown ? pulls : []).filter(p => p && Array.isArray(p.closesIssues) && p.closesIssues.includes(job.issue));
+  return {
+    issue: job.issue,
+    title: String(job.title === undefined || job.title === null ? '' : job.title),
+    link: job.link,
+    stage: st.stage,
+    stageWhy: st.why,
+    needsOwner: st.needsOwner,
+    round: st.round,
+    workType: workTypeOf(labels, doc),
+    risky: !!labels && labels.some(l => typeof l === 'string' && l.startsWith('risk:')),
+    item: doc ? doc.item : null,
+    statusKnown: status.known,
+    statusResult: job.status && typeof job.status === 'object' ? job.status.result : null,
+    statusWhy: status.why,
+    reason: doc ? doc.reason : null,
+    ownerReason: doc && doc.needsOwner ? doc.reason : null,
+    ciResult: doc ? (CI_WORDS[doc.ciResult && doc.ciResult.result] || 'Not known') : 'Not known',
+    review: doc ? (REVIEW_WORDS[doc.review && doc.review.verdict] || 'Not known') : 'Not known',
+    disagree: doc && st.stage !== 'not-known' && doc.state !== st.stage
+      ? 'The status comment says ' + STATE_WORDS[doc.state] + '. The labels say ' + STATE_WORDS[st.stage] + '.'
+      : null,
+    pullsKnown,
+    pulls: mine.map(p => ({
+      number: p.number, link: p.link, state: p.state,
+      runs: Array.isArray(p.ciResultRuns) ? p.ciResultRuns.map(runWords) : null
+    }))
+  };
+}
+
+/* Every job at its stage. A failed issues read is Not known, never an empty
+ * board. The Not known column is there only when a job is Not known. */
+function boardOf(entry, why) {
+  if (!entry) { return { known: false, readFailed: !!why, why: why || 'No repository is chosen.', columns: [], jobs: [] }; }
+  if (!Array.isArray(entry.jobs)) {
+    const read = entry.reads && entry.reads.issues;
+    return { known: false, readFailed: true, why: (read && read.reason) || 'The issues could not be read.', columns: [], jobs: [] };
+  }
+  const jobs = entry.jobs.map(j => jobView(j, entry.pullRequests));
+  const keys = STAGE_ORDER.concat(jobs.some(j => j.stage === 'not-known') ? ['not-known'] : []);
+  const columns = keys.map(key => {
+    const here = jobs.filter(j => j.stage === key)
+      .sort((a, b) => (Number(b.needsOwner) - Number(a.needsOwner)) || (b.issue - a.issue));
+    return { key, label: STATE_WORDS[key], jobs: here, waiting: here.filter(j => j.needsOwner).length };
+  });
+  return { known: true, readFailed: false, why: null, columns, jobs };
+}
+
+/* Your actions: each job that waits for the owner, with the reason from its
+ * status comment, or why the reason is not known. */
+function actionsOf(board) {
+  return board.jobs.filter(j => j.needsOwner).map(j => ({
+    issue: j.issue,
+    title: j.title,
+    link: j.link,
+    stage: STATE_WORDS[j.stage],
+    text: j.ownerReason ||
+      (j.statusKnown
+        ? 'The job waits for the owner. The status comment gives no reason.'
+        : 'The job waits for the owner. The reason is Not known: ' + j.statusWhy.charAt(0).toLowerCase() + j.statusWhy.slice(1))
+  }));
+}
+
+/* Problems: each read that failed, each document a reader refused, and each
+ * job whose state or status is Not known. A missing status comment alone is
+ * not a problem: the coordinator writes it at the first step it takes. */
+function problemsOf(board, entry) {
+  const out = [];
+  if (!entry) {
+    // A read that failed is a problem; no repository chosen yet is not.
+    if (board.readFailed && board.why) { out.push({ text: board.why, link: null }); }
+    return out;
+  }
+  const reads = [['issues', 'Issues'], ['pullRequests', 'Pull requests'], ['ciResultRuns', 'CI result runs'],
+    ['settings', 'Settings file'], ['registry', 'Work-type registry']];
+  for (const [key, name] of reads) {
+    const read = entry.reads && entry.reads[key];
+    if (!read || read.result !== 'ok') {
+      out.push({ text: name + ': Not known. ' + ((read && read.reason) || 'The snapshot does not say if GitHub was read.'), link: null });
+    } else if ((key === 'settings' || key === 'registry') && entry[key] && entry[key].result === 'not-known') {
+      out.push({ text: name + ': Not known. ' + (plainReason(entry[key].reason) || 'The reader refused it.'), link: null });
+    }
+  }
+  for (const j of board.jobs) {
+    if (j.stage === 'not-known') { out.push({ text: 'Job #' + j.issue + ': the state is Not known. ' + j.stageWhy, link: j.link }); }
+    if (j.statusResult !== 'none' && !j.statusKnown) {
+      out.push({ text: 'Job #' + j.issue + ': the status is Not known. ' + j.statusWhy, link: j.link });
+    }
+    if (j.disagree) { out.push({ text: 'Job #' + j.issue + ': ' + j.disagree, link: j.link }); }
+  }
+  return out;
+}
+
+/* Activity: each status comment write and each merge, newest first. */
+function activityOf(entry) {
+  if (!entry) { return []; }
+  const events = [];
+  for (const j of Array.isArray(entry.jobs) ? entry.jobs : []) {
+    const s = j.status;
+    if (s && typeof s.updatedAt === 'string') {
+      const st = statusOf(s);
+      events.push({
+        time: s.updatedAt,
+        link: s.commentLink || j.link,
+        text: st.known ? 'Job #' + j.issue + ': ' + st.doc.reason : 'Job #' + j.issue + ': the status comment changed. Its status is Not known.'
+      });
+    }
+  }
+  for (const p of Array.isArray(entry.pullRequests) ? entry.pullRequests : []) {
+    if (p && typeof p.mergedAt === 'string') {
+      events.push({ time: p.mergedAt, link: p.link, text: 'Pull request #' + p.number + ' is merged.' });
+    }
+  }
+  return events.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0)).slice(0, 40);
+}
+
+/* The newest time the coordinator wrote a status comment, or null. */
+function newestStatusWrite(jobs) {
+  let newest = null;
+  for (const j of Array.isArray(jobs) ? jobs : []) {
+    const t = j && j.status && j.status.updatedAt;
+    if (typeof t === 'string' && !Number.isNaN(Date.parse(t)) && (newest === null || t > newest)) { newest = t; }
+  }
+  return newest;
+}
+
+/* Connections: the source, each read with its time, and the coordinator's
+ * health from the status comments' times. A read that failed is Not known. */
+function connectionsOf(kind, list, entry, now) {
+  const reads = [['issues', 'Issues'], ['pullRequests', 'Pull requests'], ['ciResultRuns', 'CI result runs'],
+    ['settings', 'Settings file'], ['registry', 'Work-type registry']];
+  const rows = [];
+  if (!entry) {
+    const why = (list && list.reason) || 'No repository is chosen.';
+    rows.push({ name: kind === 'live' ? 'GitHub' : 'Snapshot file', state: 'Not known', detail: why });
+    for (const [, name] of reads) { rows.push({ name, state: 'Not known', detail: 'The app has no read of it.' }); }
+    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'No status comment was read.' });
+    return rows;
+  }
+  const age = ageWords(entry.readAt, now);
+  rows.push({
+    name: 'Snapshot file', state: 'Read',
+    detail: 'GitHub was read at ' + fmtTime(entry.readAt) + (age ? ', ' + age + ' ago.' : '.')
+  });
+  for (const [key, name] of reads) {
+    const read = entry.reads && entry.reads[key];
+    if (!read || read.result !== 'ok') {
+      rows.push({ name, state: 'Not known', detail: (read && read.reason) || 'The snapshot does not say if GitHub was read.' });
+      continue;
+    }
+    const doc = (key === 'settings' || key === 'registry') ? entry[key] : null;
+    if (doc && doc.result === 'not-known') {
+      rows.push({ name, state: 'Not known', detail: plainReason(doc.reason) || 'The reader refused it.' });
+    } else if (doc && doc.result === 'none') {
+      rows.push({ name, state: 'Read', detail: 'Read at ' + fmtTime(read.readAt) + '. The file is not in the repository.' });
+    } else {
+      rows.push({ name, state: 'Read', detail: 'Read at ' + fmtTime(read.readAt) + '.' });
+    }
+  }
+  const newest = newestStatusWrite(entry.jobs);
+  if (!newest) {
+    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'No status comment was read.' });
+  } else {
+    const gap = (Date.parse(entry.readAt) - Date.parse(newest)) / 1000;
+    const since = ageWords(newest, Date.parse(entry.readAt));
+    rows.push({
+      name: 'Coordinator',
+      state: gap <= LIMITS.quietSeconds ? 'Wrote in the last hour' : 'No write in the last hour',
+      detail: 'The newest status comment was written at ' + fmtTime(newest) + (since ? ', ' + since + ' before the read.' : '.')
+    });
+  }
+  return rows;
+}
+
+/* One job on the Live view. */
+function jobHTML(v) {
+  const link = href(v.link);
+  const title = link
+    ? '<a class="job-title" href="' + link + '" target="_blank" rel="noopener">' + esc(v.title) + '</a>'
+    : '<span class="job-title">' + esc(v.title) + '</span>';
+  const meta = ['#' + esc(v.issue), v.item ? esc(v.item) : 'Item: Not known',
+    v.round ? 'Round ' + v.round + ' of 3' : 'Round: Not known', v.workType ? esc(v.workType) : 'Work type: Not known'];
+  let pulls;
+  if (!v.pullsKnown) {
+    pulls = '<p>Pull request: <span class="nk">Not known</span>.</p>';
+  } else if (!v.pulls.length) {
+    pulls = '';
+  } else {
+    pulls = v.pulls.map(p => '<p><a href="' + href(p.link) + '" target="_blank" rel="noopener">Pull request #' + esc(p.number) + '</a>. CI result runs: ' +
+      (p.runs === null ? '<span class="nk">Not known</span>' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '.</p>').join('');
+  }
+  return '<li class="job" data-issue="' + esc(v.issue) + '" data-waits="' + (v.needsOwner ? 'true' : 'false') + '" data-stage="' + esc(v.stage) + '">' +
+    title +
+    '<div class="job-meta mono">' + meta.join(' · ') + '</div>' +
+    (v.needsOwner ? '<span class="badge owner">Waits for the owner</span>' : '') +
+    (v.risky ? '<span class="badge risk">Risky path</span>' : '') +
+    (v.stage === 'not-known' ? '<p><span class="nk">State: Not known.</span> ' + esc(v.stageWhy) + '</p>' : '') +
+    (v.statusKnown ? '<p>' + esc(v.reason) + '</p>' : '<p><span class="nk">Status: Not known.</span> ' + esc(v.statusWhy) + '</p>') +
+    (v.disagree ? '<p>' + esc(v.disagree) + '</p>' : '') +
+    '<div class="facts"><span>Review: ' + esc(v.review) + '</span><span>CI result: ' + esc(v.ciResult) + '</span></div>' +
+    pulls +
+    '</li>';
+}
+
+/* The Live view: every stage, each job where it is. */
+function liveHTML(board) {
+  if (!board.known) {
+    return '<div class="nk-block"><p class="nk">Not known</p><p>' + esc(board.why) + '</p></div>';
+  }
+  return '<div class="flow">' + board.columns.map(col => {
+    const closed = col.key === 'merged' || col.key === 'stopped';
+    const shown = closed ? col.jobs.slice(0, LIMITS.shownClosedJobs) : col.jobs;
+    const more = col.jobs.length - shown.length;
+    return '<section class="stage" data-stage="' + esc(col.key) + '" data-waits="' + (col.waiting ? 'true' : 'false') + '" aria-label="' + esc(col.label) + '">' +
+      '<header><h3>' + esc(col.label) + '</h3><span class="count">' + col.jobs.length + (col.jobs.length === 1 ? ' job' : ' jobs') + '</span>' +
+      (col.waiting ? '<span class="waits">' + (col.waiting === 1 ? '1 job waits for the owner' : col.waiting + ' jobs wait for the owner') + '</span>' : '') +
+      '</header>' +
+      (shown.length ? '<ul>' + shown.map(jobHTML).join('') + '</ul>' : '<p class="empty">No job is at this stage.</p>') +
+      (more > 0 ? '<p class="more">The view shows the ' + shown.length + ' newest. ' + more + ' more are on GitHub.</p>' : '') +
+      '</section>';
+  }).join('') + '</div>';
+}
+
+/* The side panel. lists.known false means the jobs could not be read. */
+function panelHTML(lists, tab) {
+  const known = lists.known !== false;
+  const tabs = [['actions', 'Your actions', lists.actions], ['problems', 'Problems', lists.problems], ['activity', 'Activity', lists.activity]];
+  const head = '<div class="tabs" role="tablist">' + tabs.map(([key, name, items]) => {
+    const count = key === 'problems' || known ? String(items.length) : 'Not known';
+    return '<button type="button" role="tab" id="tab-' + key + '" data-tab="' + key + '" aria-selected="' + (tab === key ? 'true' : 'false') + '" aria-controls="tabpanel">' +
+      esc(name) + ' <span class="n">' + count + '</span></button>';
+  }).join('') + '</div>';
+  let body;
+  if (tab === 'problems') {
+    body = lists.problems.length
+      ? '<ul>' + lists.problems.map(p => '<li><p>' + esc(p.text) + '</p>' + (href(p.link) ? '<p><a href="' + href(p.link) + '" target="_blank" rel="noopener">Open the job ticket on GitHub</a></p>' : '') + '</li>').join('') + '</ul>'
+      : '<p>The app found no problem in what it read.</p>';
+  } else if (!known) {
+    body = '<p><span class="nk">Not known.</span> The app could not read the jobs. The Problems tab says why.</p>';
+  } else if (tab === 'actions') {
+    body = lists.actions.length
+      ? '<ul>' + lists.actions.map(a => '<li><p class="what">Job #' + esc(a.issue) + ' · ' + esc(a.stage) + '</p><p><strong>' + esc(a.title) + '</strong></p><p>' + esc(a.text) + '</p>' +
+        (href(a.link) ? '<p><a href="' + href(a.link) + '" target="_blank" rel="noopener">Open the job ticket on GitHub</a></p>' : '') + '</li>').join('') + '</ul>'
+      : '<p>No job waits for the owner.</p>';
+  } else {
+    body = lists.activity.length
+      ? '<ul>' + lists.activity.map(e => '<li><time>' + esc(fmtTime(e.time)) + '</time><p>' + esc(e.text) + '</p>' +
+        (href(e.link) ? '<p><a href="' + href(e.link) + '" target="_blank" rel="noopener">Open it on GitHub</a></p>' : '') + '</li>').join('') + '</ul>'
+      : '<p>The app read no status comment and no merge.</p>';
+  }
+  return head + '<div class="tabpanel" id="tabpanel" role="tabpanel" aria-labelledby="tab-' + esc(tab) + '">' + body + '</div>';
+}
+
+/* The status bar. A count that could not be read shows Not known. */
+function barHTML(model) {
+  const count = n => (typeof n === 'number' ? String(n) : '<span class="count-unk">Not known</span>');
+  return '<span class="brand">Software Factory</span>' +
+    '<button type="button" class="repo" data-open="picker" title="Choose a repository">' + esc(model.repository || 'Choose a repository') + '</button>' +
+    '<button type="button" data-jump="actions">Your actions: ' + count(model.actions) + '</button>' +
+    '<button type="button" data-jump="problems">Problems: ' + count(model.problems) + '</button>' +
+    '<button type="button" data-open="connections">Connections</button>' +
+    '<span class="read">' + (model.readAt ? 'GitHub was read at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
+}
+
+/* One part that opens, with its title and its way back (hard rule 10). */
+function partHTML(id, body) {
+  const part = PARTS[id];
+  return '<div class="scrim" data-part="' + esc(id) + '">' +
+    '<section class="dialog" role="dialog" aria-modal="true" aria-labelledby="part-' + esc(id) + '-title">' +
+    '<header><h2 id="part-' + esc(id) + '-title">' + esc(part.title) + '</h2></header>' +
+    '<div class="dialog-body">' + body + '</div>' +
+    '<footer>' + (part.apply ? '<button type="button" class="primary" data-apply="' + esc(id) + '">' + esc(part.apply) + '</button>' : '') +
+    '<button type="button" data-close="' + esc(id) + '">' + esc(part.button) + '</button></footer>' +
+    '</section></div>';
+}
+
+/* The repository picker: the source, then the repositories it lists. */
+function pickerBody(model) {
+  const radio = (name, value, words, checked) => '<label><input type="radio" name="' + name + '" value="' + esc(value) + '"' + (checked ? ' checked' : '') + '> ' + words + '</label>';
+  let repos;
+  if (model.list && model.list.result === 'ok') {
+    repos = model.list.repositories.length
+      ? model.list.repositories.map(r => radio('repo', r, '<span class="mono">' + esc(r) + '</span>', r === model.chosen)).join('')
+      : '<p>The snapshot file holds no repository.</p>';
+  } else {
+    repos = '<p><span class="nk">Not known.</span> ' + esc((model.list && model.list.reason) || 'The app has not read the list.') + '</p>';
+  }
+  return '<fieldset><legend>Source</legend>' +
+    radio('source', 'snapshot', 'Snapshot file', model.sourceKind !== 'live') +
+    radio('source', 'live', 'GitHub, read by the app', model.sourceKind === 'live') +
+    '<label>Open another snapshot file: <input type="file" accept=".json,application/json" data-snapshot-file></label>' +
+    '</fieldset>' +
+    '<fieldset><legend>Repository</legend>' + repos + '</fieldset>';
+}
+
+/* Connections: one row for each source and read. */
+function connectionsBody(rows) {
+  const cls = s => (s === 'Read' || s === 'Wrote in the last hour' ? 'state-ok' : s === 'Not known' ? 'state-nk' : 'state-quiet');
+  return '<table class="conn"><thead><tr><th>Connection</th><th>State</th><th>What the app knows</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><td>' + esc(r.name) + '</td><td class="' + cls(r.state) + '">' + esc(r.state) + '</td><td>' + esc(r.detail) + '</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+/* Escape closes the part on top. "Esc" is the old name of the key. */
+function keyAction(open, key) {
+  if ((key === 'Escape' || key === 'Esc') && Array.isArray(open) && open.length) { return open[open.length - 1]; }
+  return null;
+}
+
+/* One Escape handler and one click handler for every part that opens. */
+function wireParts(doc, ui, close) {
+  doc.addEventListener('keydown', (ev) => {
+    const id = keyAction(ui.open, ev.key);
+    if (id) {
+      ev.preventDefault();
+      close(id);
+    }
+  });
+  doc.addEventListener('click', (ev) => {
+    const button = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-close]') : null;
+    if (button) { close(button.getAttribute('data-close')); }
+  });
+}
+
+/* ---- The page: state, painting and events. Nothing below writes to GitHub. ---- */
+
+const ui = {
+  snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
+  tab: 'actions', open: [], pending: null, openers: []
+};
+
+function paint() {
+  document.title = windowTitle(ui.repository);
+  const board = boardOf(ui.entry, ui.readWhy);
+  const lists = {
+    known: board.known,
+    actions: board.known ? actionsOf(board) : [],
+    problems: problemsOf(board, ui.entry),
+    activity: board.known ? activityOf(ui.entry) : []
+  };
+  document.getElementById('bar').innerHTML = barHTML({
+    repository: ui.repository,
+    actions: board.known ? lists.actions.length : null,
+    problems: lists.problems.length,
+    readAt: ui.entry ? ui.entry.readAt : null
+  });
+  document.getElementById('flow').innerHTML = liveHTML(board);
+  document.getElementById('side').innerHTML = panelHTML(lists, ui.tab);
+  paintParts();
+}
+
+function paintParts() {
+  document.getElementById('parts').innerHTML = ui.open.map(id => {
+    if (id === 'picker') {
+      const p = ui.pending;
+      return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen }));
+    }
+    return partHTML(id, connectionsBody(connectionsOf(ui.source ? ui.source.kind : 'snapshot', ui.list, ui.entry, Date.now())));
+  }).join('');
+  const top = ui.open[ui.open.length - 1];
+  if (top) {
+    const first = document.querySelector('[data-part="' + top + '"] input, [data-part="' + top + '"] button');
+    if (first) { first.focus(); }
+  }
+}
+
+function openPart(id) {
+  if (ui.open.includes(id)) { return; }
+  ui.openers.push(document.activeElement);
+  if (id === 'picker') { ui.pending = { source: ui.source, list: ui.list, chosen: ui.repository, snapshot: ui.snapshot }; }
+  ui.open.push(id);
+  paintParts();
+}
+
+function closePart(id) {
+  const at = ui.open.indexOf(id);
+  if (at < 0) { return; }
+  ui.open.splice(at, 1);
+  const opener = ui.openers.splice(at, 1)[0];
+  if (id === 'picker') { ui.pending = null; }
+  paintParts();
+  if (opener && typeof opener.focus === 'function' && document.contains(opener)) { opener.focus(); }
+}
+
+async function showRepository(source, list, name) {
+  ui.source = source;
+  ui.list = list;
+  ui.repository = name || null;
+  ui.entry = null;
+  ui.readWhy = list && list.result !== 'ok' ? list.reason : null;
+  if (name) {
+    const read = await source.readRepository(name);
+    ui.entry = read.result === 'ok' ? read.repository : null;
+    ui.readWhy = read.result === 'ok' ? null : read.reason;
+  }
+  paint();
+}
+
+async function pickSource(source) {
+  // The picker can close (Cancel or Escape) while the list is read: then the
+  // choice is gone, and nothing is painted.
+  const pending = ui.pending;
+  if (!pending) { return; }
+  const list = await source.listRepositories();
+  if (ui.pending !== pending) { return; }
+  pending.source = source;
+  pending.list = list;
+  const names = list.repositories;
+  pending.chosen = names.includes(pending.chosen) ? pending.chosen : (names.length === 1 ? names[0] : null);
+  paintParts();
+}
+
+async function onChange(ev) {
+  const t = ev.target;
+  if (!ui.pending || !t) { return; }
+  if (t.name === 'source') {
+    await pickSource(t.value === 'live' ? liveSource() : (ui.pending.snapshot || ui.snapshot));
+  } else if (t.name === 'repo') {
+    ui.pending.chosen = t.value;
+  } else if (t.hasAttribute && t.hasAttribute('data-snapshot-file') && t.files && t.files[0]) {
+    ui.pending.snapshot = await openSnapshotFile(t.files[0]);
+    await pickSource(ui.pending.snapshot);
+  }
+}
+
+async function onClick(ev) {
+  const t = ev.target && typeof ev.target.closest === 'function' ? ev.target : null;
+  if (!t) { return; }
+  const opener = t.closest('[data-open]');
+  if (opener) { openPart(opener.getAttribute('data-open')); return; }
+  const tab = t.closest('[data-tab]');
+  if (tab) { ui.tab = tab.getAttribute('data-tab'); paint(); document.getElementById('tab-' + ui.tab).focus(); return; }
+  const jump = t.closest('[data-jump]');
+  if (jump) { ui.tab = jump.getAttribute('data-jump'); paint(); document.getElementById('tab-' + ui.tab).focus(); return; }
+  const apply = t.closest('[data-apply="picker"]');
+  if (apply && ui.pending) {
+    const p = ui.pending;
+    if (p.snapshot) { ui.snapshot = p.snapshot; }
+    closePart('picker');
+    await showRepository(p.source, p.list, p.chosen);
+  }
+}
+
+async function start() {
+  wireParts(document, ui, closePart);
+  document.addEventListener('click', onClick);
+  document.addEventListener('change', onChange);
+  ui.snapshot = await openSnapshotSource('snapshot.json');
+  const list = await ui.snapshot.listRepositories();
+  if (list.result === 'ok' && list.repositories.length === 1) {
+    await showRepository(ui.snapshot, list, list.repositories[0]);
+  } else {
+    await showRepository(ui.snapshot, list, null);
+    openPart('picker');
+  }
+}
+
+if (typeof document !== 'undefined' && typeof window !== 'undefined') { start(); }
+</script>
+</body>
+</html>

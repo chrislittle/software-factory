@@ -1,0 +1,23 @@
+{
+  "about": "One list for two test suites (AGENTS.md section 1, item 7): tests/unit/FactoryWords.Tests.ps1 scans every tracked file for productWords, and tests/js/app-words.test.js scans the app's page text for productWords and rejectedWords. Each pattern is a regular expression that .NET and JavaScript read the same way. A letter in square brackets keeps the whole word out of this file, so the repository scan does not find the list itself. caseSensitive true means upper and lower case are not the same.",
+  "productWords": [
+    { "pattern": "mig[r]at", "caseSensitive": false, "note": "every form of the word" },
+    { "pattern": "virtual [m]achine", "caseSensitive": false },
+    { "pattern": "\\bV[M]s?\\b", "caseSensitive": true, "note": "upper case only: vN -> vM is a version" },
+    { "pattern": "\\bdi[s]ks?\\b", "caseSensitive": false },
+    { "pattern": "guest [s]cript", "caseSensitive": false },
+    { "pattern": "hyper[v]isor", "caseSensitive": false },
+    { "pattern": "\\bwa[v]es?\\b", "caseSensitive": false },
+    { "pattern": "lift [a]nd shift", "caseSensitive": false },
+    { "pattern": "\\bl[a]b\\b", "caseSensitive": false, "note": "say a paid test" },
+    { "pattern": "\\b(?:the|an?) opera[t]ors?\\b|\\bopera[t]or manual", "caseSensitive": false, "note": "the project phrases only: the -and operator in a code comment passes" },
+    { "pattern": "\\bcusto[m]ers?\\b", "caseSensitive": false, "note": "say the target's users" }
+  ],
+  "rejectedWords": [
+    { "pattern": "\\bbel[t]s?\\b", "caseSensitive": false },
+    { "pattern": "\\binbo[x](?:es)?\\b", "caseSensitive": false },
+    { "pattern": "\\bnumber[s]\\b", "caseSensitive": false },
+    { "pattern": "GitHub [c]loud", "caseSensitive": false },
+    { "pattern": "Delivery [D]esk", "caseSensitive": false }
+  ]
+}

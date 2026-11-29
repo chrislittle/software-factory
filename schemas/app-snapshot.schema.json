@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/software-factory/schemas/app-snapshot.schema.json",
+  "title": "App snapshot",
+  "description": "What the Software Factory app shows, read from GitHub at one time (SF-APP-1). tools/Export-SfAppSnapshot.ps1 writes it; the app's snapshot source (src/app/external/data.js) reads it. One entry for each repository: the job tickets with their labels and their parsed status comment, the pull requests that close a job ticket with the CI result runs on their head commit, the settings file and the work-type registry, and the result and time of each read. A read that failed is null with a reason: the app shows Not known, never a guess (CLAUDE.md hard rule 13).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "repositories"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "repositories": {
+      "description": "One entry for each repository, each repository once. The app's repository picker lists them.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/repository" }
+    }
+  },
+  "$defs": {
+    "time": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "timeOrNull": { "type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "link": { "type": "string", "pattern": "^https://[^\\s]+$" },
+    "linkOrNull": { "type": ["string", "null"], "pattern": "^https://[^\\s]+$" },
+    "read": {
+      "description": "One read from GitHub: ok, or failed with a plain reason.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result", "readAt", "reason"],
+      "properties": {
+        "result": { "enum": ["ok", "failed"] },
+        "readAt": { "$ref": "#/$defs/time" },
+        "reason": { "type": ["string", "null"], "maxLength": 500 }
+      },
+      "if": { "properties": { "result": { "const": "failed" } } },
+      "then": { "properties": { "reason": { "type": "string", "minLength": 1 } } },
+      "else": { "properties": { "reason": { "type": "null" } } }
+    },
+    "documentResult": { "enum": ["ok", "none", "not-known"] },
+    "documentBody": {
+      "description": "The document as the reader accepted it, only when result is ok. Its own schema checks it (job-status, target-settings or work-types).",
+      "type": ["object", "null"],
+      "required": ["schemaVersion"]
+    },
+    "documentReason": { "type": ["string", "null"], "maxLength": 1000 },
+    "document": {
+      "description": "A document the factory reads with its own reader: ok (the reader accepted it), none (the file or comment is not there) or not-known (the reader refused it, or the read failed), with the reader's reason.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result", "document", "reason"],
+      "properties": {
+        "result": { "$ref": "#/$defs/documentResult" },
+        "document": { "$ref": "#/$defs/documentBody" },
+        "reason": { "$ref": "#/$defs/documentReason" }
+      },
+      "allOf": [ { "$ref": "#/$defs/documentRules" } ]
+    },
+    "documentRules": {
+      "allOf": [
+        {
+          "if": { "properties": { "result": { "const": "ok" } } },
+          "then": { "properties": { "document": { "type": "object" }, "reason": { "type": "null" } } },
+          "else": { "properties": { "document": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "result": { "const": "not-known" } } },
+          "then": { "properties": { "reason": { "type": "string", "minLength": 1 } } }
+        }
+      ]
+    },
+    "job": {
+      "description": "One job ticket: an issue with at least one factory: label.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "title", "link", "open", "labels", "updatedAt", "status"],
+      "properties": {
+        "issue": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string", "maxLength": 300 },
+        "link": { "$ref": "#/$defs/link" },
+        "open": { "description": "False when the issue is closed.", "type": "boolean" },
+        "labels": { "description": "Every label name on the issue, as GitHub gives them.", "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "$ref": "#/$defs/time" },
+        "status": {
+          "description": "The status comment (design section 5), parsed by the factory's reader (ConvertFrom-SfStatusComment). commentLink and updatedAt are the comment's own, or null when there is none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "document", "reason", "commentLink", "updatedAt"],
+          "properties": {
+            "result": { "$ref": "#/$defs/documentResult" },
+            "document": { "$ref": "#/$defs/documentBody" },
+            "reason": { "$ref": "#/$defs/documentReason" },
+            "commentLink": { "$ref": "#/$defs/linkOrNull" },
+            "updatedAt": { "$ref": "#/$defs/timeOrNull" }
+          },
+          "allOf": [ { "$ref": "#/$defs/documentRules" } ]
+        }
+      }
+    },
+    "ciResultRun": {
+      "description": "One check run named CI result on the head commit, as GitHub gives it. The app shows the words; it decides nothing from them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "conclusion", "commit", "link"],
+      "properties": {
+        "status": { "type": "string", "minLength": 1 },
+        "conclusion": { "type": ["string", "null"] },
+        "commit": { "$ref": "#/$defs/commit" },
+        "link": { "$ref": "#/$defs/link" }
+      }
+    },
+    "pullRequest": {
+      "description": "One pull request whose text says Closes #<issue> for a job ticket.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "title", "link", "state", "draft", "headCommit", "closesIssues", "mergedAt", "ciResultRuns"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string", "maxLength": 300 },
+        "link": { "$ref": "#/$defs/link" },
+        "state": { "enum": ["open", "closed", "merged"] },
+        "draft": { "type": "boolean" },
+        "headCommit": { "$ref": "#/$defs/commit" },
+        "closesIssues": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1 },
+        "mergedAt": { "$ref": "#/$defs/timeOrNull" },
+        "ciResultRuns": {
+          "description": "The CI result runs on headCommit, or null when that read failed.",
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/ciResultRun" }
+        }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "readAt", "reads", "jobs", "pullRequests", "settings", "registry"],
+      "properties": {
+        "repository": { "description": "<owner>/<name>.", "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$" },
+        "readAt": { "description": "When the read of this repository started.", "$ref": "#/$defs/time" },
+        "reads": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issues", "pullRequests", "ciResultRuns", "settings", "registry"],
+          "properties": {
+            "issues": { "$ref": "#/$defs/read" },
+            "pullRequests": { "$ref": "#/$defs/read" },
+            "ciResultRuns": { "$ref": "#/$defs/read" },
+            "settings": { "$ref": "#/$defs/read" },
+            "registry": { "$ref": "#/$defs/read" }
+          }
+        },
+        "jobs": { "description": "The job tickets, or null when the issues read failed.", "type": ["array", "null"], "items": { "$ref": "#/$defs/job" } },
+        "pullRequests": { "description": "The pull requests that close a job ticket, or null when that read failed.", "type": ["array", "null"], "items": { "$ref": "#/$defs/pullRequest" } },
+        "settings": { "description": "The settings file .factory/settings.json (schema target-settings).", "$ref": "#/$defs/document" },
+        "registry": { "description": "The work-type registry .factory/work-types.json (schema work-types).", "$ref": "#/$defs/document" }
+      }
+    }
+  }
+}

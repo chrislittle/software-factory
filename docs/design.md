@@ -635,6 +635,34 @@ In version 1 the app is a Claude desktop artifact, so it needs Claude. The
 factory runs the same without it (design rule 1): the owner can act on GitHub
 directly. A viewer that needs no Claude is a later item (SF-APP-ANY-1).
 
+**How the app reads (SF-APP-1).** The app reads through one data interface
+in `src/app/external/`, and the rest of the app is plain functions. The
+interface has two sources:
+
+- The snapshot source reads a snapshot file (schema `app-snapshot`). The
+  tool `tools/Export-SfAppSnapshot.ps1` reads the target with `gh` and writes
+  it. A snapshot shows GitHub at its read time, and Connections shows the time
+  of each read.
+- The live source reads GitHub itself. How an installed artifact reads GitHub
+  is to prove (SF-APP-PROBE-1). Until then, the live source shows Not known.
+
+The first slice writes nothing. The owner's actions come in SF-APP-ACTIONS-1.
+
+In the Live view, the app reads the labels by the step table's own rule. One
+fixture holds both readers to it (`tests/fixtures/job-labels.json`):
+
+- Every `factory:` label except `factory:needs-owner` is a state label. A job
+  with no state label, two, or one the step table does not know is in a Not
+  known column.
+- The round comes from the one `round:<n>` label, from 1 to 3. With no round
+  label, the round is 1 at To sort, Ready, Merged and Stopped. At any other
+  stage, or with another round label, the job is Not known.
+- A job that waits for the owner stays at its stage, and the app marks it
+  (section 5).
+
+The coordinator's health in Connections is the time of the newest status
+comment. A record of the coordinator's own runs is SF-COORDINATOR-HEARTBEAT-1.
+
 Screens. Operate: Live view (every stage, each job where it is, return paths
 drawn with counts, the stages that wait for the owner, side panel with Your
 actions / Problems / Activity, one filter bar, arrange by stage or by where it

@@ -1,0 +1,30 @@
+# SF-COORDINATOR-HEARTBEAT-1: the coordinator writes a record of its runs that the app can judge
+
+**OPEN.** Filed 2026-11-29 by SF-APP-1. Kind: design and code.
+
+> **Open board** | Open work | 33 | **SF-COORDINATOR-HEARTBEAT-1** | **The app cannot tell a quiet coordinator from one that stopped** |
+
+## What it is
+
+Design section 11: Connections shows the health of the coordinator. SF-APP-1
+shows the time of the newest status comment, and says "Wrote in the last
+hour" or "No write in the last hour". The coordinator writes a status comment
+only when a job moves, so a quiet hour can mean that no job moved. It does
+not prove that the coordinator stopped.
+
+The coordinator's hourly backstop (design section 5) runs even when no job
+moves. A record of each run, written where the app can read it, lets the app
+judge the coordinator: the lock issue's last release comment is one place,
+already written by each run (design section 5). Which record, and where, is
+for this item to decide in `docs/design.md` first.
+
+It needs SF-COORDINATOR-1 first.
+
+## What it must prove
+
+- `docs/design.md` sections 5 and 11 name the record, who writes it, and the
+  rule the app uses to call the coordinator late.
+- node tests drive the rule with a record on time, a late record and a record
+  that could not be read (Not known, hard rule 13), each with a mutation.
+- In `factory-sandbox`, with the coordinator routine off for more than an
+  hour, Connections says that the coordinator is late.

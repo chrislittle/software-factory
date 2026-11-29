@@ -1,0 +1,410 @@
+/* SF-APP-1: the Software Factory app, first slice (design section 11).
+ *
+ * The app's own functions are lifted out of src/app/index.html and driven with
+ * the app-snapshot sample (schemas/samples/app-snapshot.json), whose status
+ * documents are the job-status samples' shape. A grep of the page would pass
+ * while a function reads the wrong field; these tests run the code.
+ *
+ * What is proven here:
+ * - the stage of each job comes from its state label; no state label, or two,
+ *   is Not known (CLAUDE.md hard rule 13), and factory:needs-owner marks the
+ *   job without changing its stage (design section 5);
+ * - a status comment that is missing or cannot be read shows Not known;
+ * - Your actions, Problems, Activity and Connections come from the records;
+ * - every part that opens closes on its button AND on Escape (hard rule 10).
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { liftAll, liftConst, test, eq, ok, run, REPO } = require('./_harness');
+
+const PAGE = 'src/app/index.html';
+const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8'));
+const JOB_STATUS = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/job-status.json'), 'utf8'));
+const JOB_MERGED = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/job-status.merged.json'), 'utf8'));
+
+const NAMES = ['stageOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
+  'actionsOf', 'problemsOf', 'activityOf', 'connectionsOf', 'newestStatusWrite', 'fmtTime', 'ageWords', 'windowTitle',
+  'esc', 'href', 'keyAction', 'wireParts', 'partHTML', 'pickerBody', 'connectionsBody', 'liveHTML', 'jobHTML', 'panelHTML'];
+const app = liftAll(PAGE, NAMES.concat([]));
+// liftAll gives the functions one scope, but the page's consts are not in it:
+// they are lifted the same way and put on the global object, so the lifted
+// functions read the page's own tables, not copies.
+for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS']) {
+  global[c] = liftConst(PAGE, c);
+}
+
+const repo = () => JSON.parse(JSON.stringify(SAMPLE.repositories[0]));
+const jobOf = (entry, issue) => entry.jobs.find(j => j.issue === issue);
+
+// ---- stage from labels ------------------------------------------------------
+
+test('each state label gives its stage', () => {
+  const want = { 'to-sort': 'to-sort', ready: 'ready', building: 'building', review: 'review', ci: 'ci', merged: 'merged', stopped: 'stopped' };
+  for (const key of Object.keys(want)) {
+    eq(app.stageOf(['worker:pc-claude', 'factory:' + key, 'round:1']).stage, want[key], 'factory:' + key);
+  }
+  eq(global.STAGE_ORDER.length, 7, 'the seven state labels of design section 4');
+});
+
+test('two state labels are Not known, and say which', () => {
+  const s = app.stageOf(['factory:ready', 'factory:building']);
+  eq(s.stage, 'not-known', 'stage');
+  eq(s.why, 'The job ticket has 2 state labels: Ready and Building.', 'why');
+});
+
+test('no state label is Not known', () => {
+  const s = app.stageOf(['factory:needs-owner', 'size:S']);
+  eq(s.stage, 'not-known', 'stage');
+  eq(s.needsOwner, true, 'the owner flag is still read');
+  eq(s.why, 'The job ticket has no state label.', 'why');
+});
+
+test('labels that could not be read are Not known', () => {
+  eq(app.stageOf(null).stage, 'not-known', 'null labels');
+});
+
+test('factory:needs-owner marks the job and keeps its stage', () => {
+  const s = app.stageOf(['factory:ci', 'factory:needs-owner', 'round:2']);
+  eq(s.stage, 'ci', 'stage');
+  eq(s.needsOwner, true, 'needsOwner');
+  eq(app.stageOf(['factory:ci', 'round:2']).needsOwner, false, 'no flag, no wait');
+});
+
+test('a label that only starts like a state label is not one', () => {
+  eq(app.stageOf(['factory:ready-later']).stage, 'not-known', 'factory:ready-later');
+  eq(app.stageOf(['Factory:Ready']).stage, 'not-known', 'another case');
+  eq(app.stageOf(['factory:ready', 'factory:paused']).why,
+    'The job ticket has 2 state labels, and the step table does not know one of them.', 'an unknown factory label');
+});
+
+test('the labels give the same answer as the step table, case by case', () => {
+  // tests/fixtures/job-labels.json: tests/unit/StepTable.Tests.ps1 holds
+  // Get-SfJobLabelState to the same cases.
+  const cases = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-labels.json'), 'utf8')).cases;
+  ok(cases.length > 15, 'the fixture has its cases');
+  let checked = 0;
+  for (const c of cases) {
+    const s = app.stageOf(c.labels);
+    eq(s.stage !== 'not-known', c.known, c.name + ': known');
+    eq(s.needsOwner, c.needsOwner, c.name + ': needsOwner');
+    if (c.known) {
+      eq(s.stage, c.state, c.name + ': state');
+      eq(s.round, c.round, c.name + ': round');
+    } else {
+      eq(s.round, null, c.name + ': no round is guessed');
+      ok(s.why, c.name + ': says why');
+    }
+    checked++;
+  }
+  eq(checked, cases.length, 'every case');
+});
+
+// ---- the status comment ------------------------------------------------------
+
+test('a status the reader accepted is shown', () => {
+  const s = app.statusOf({ result: 'ok', document: JOB_STATUS, reason: null, commentLink: null, updatedAt: null });
+  eq(s.known, true, 'known');
+  eq(s.doc.reason, 'The security reviewer runs on the head commit.', 'reason');
+});
+
+test('a missing status comment is Not known, with why', () => {
+  const s = app.statusOf({ result: 'none', document: null, reason: null });
+  eq(s.known, false, 'known');
+  eq(s.why, 'The job ticket has no status comment.', 'why');
+});
+
+test('a status the reader refused is Not known, with the reader\'s reason', () => {
+  const s = app.statusOf({ result: 'not-known', document: null, reason: 'Not known: the status block is not valid JSON.' });
+  eq(s.known, false, 'known');
+  eq(s.why, 'The status block is not valid JSON.', 'why');
+});
+
+test('a status with a shape the app does not read is Not known', () => {
+  for (const bad of [
+    Object.assign({}, JOB_STATUS, { schemaVersion: 2 }),
+    Object.assign({}, JOB_STATUS, { state: 'flying' }),
+    Object.assign({}, JOB_STATUS, { needsOwner: 'yes' }),
+    null,
+  ]) {
+    eq(app.statusOf({ result: 'ok', document: bad, reason: null }).known, false, JSON.stringify(bad && bad.state));
+  }
+  eq(app.statusOf(undefined).known, false, 'no status object');
+});
+
+// ---- one job -----------------------------------------------------------------
+
+test('a job view shows the job-status merged sample', () => {
+  // The document is the job-status sample itself, on a job ticket with the
+  // same issue and state labels, so the app reads the schema's own shape.
+  const entry = repo();
+  const job = jobOf(entry, 43);
+  job.issue = JOB_MERGED.issue;
+  job.status.document = JSON.parse(JSON.stringify(JOB_MERGED));
+  entry.pullRequests[1].closesIssues = [JOB_MERGED.issue];
+  const v = app.jobView(job, entry.pullRequests);
+  eq(v.stage, 'merged', 'stage');
+  eq(v.item, JOB_MERGED.item, 'item from the status');
+  eq(v.reason, JOB_MERGED.reason, 'reason from the status');
+  eq(v.review, 'SHIP', 'review in words');
+  eq(v.disagree, null, 'labels and status agree');
+  eq(v.ciResult, 'Passed', 'CI result in words');
+  eq(v.pulls.map(p => p.number), [50, 51], 'each pull request that closes the issue');
+  eq(v.pulls[1].runs, ['Success'], 'its CI result runs in words');
+  eq(v.pulls[0].runs, ['In progress'], 'and the other one');
+});
+
+test('a job with no status comment shows Not known for every status field', () => {
+  const entry = repo();
+  const v = app.jobView(jobOf(entry, 45), entry.pullRequests);
+  eq(v.stage, 'ready', 'the labels still give the stage');
+  eq(v.statusKnown, false, 'statusKnown');
+  eq(v.item, null, 'no item ID is guessed');
+  eq(v.ciResult, 'Not known', 'CI result');
+  eq(v.review, 'Not known', 'review');
+});
+
+test('a status that names another state than the label is a problem', () => {
+  const entry = repo();
+  const job = jobOf(entry, 42);
+  job.labels = ['factory:ci', 'round:2'];
+  const v = app.jobView(job, entry.pullRequests);
+  eq(v.stage, 'ci', 'the label holds the state (design section 4)');
+  eq(v.disagree, 'The status comment says Review. The labels say CI.', 'disagree');
+});
+
+test('a work type comes from one worker label, then the status', () => {
+  eq(app.workTypeOf(['worker:pc-claude'], null), 'pc-claude', 'label');
+  eq(app.workTypeOf(['worker:a', 'worker:b'], null), null, 'two labels');
+  eq(app.workTypeOf(['worker:a', 'worker:b'], { workType: 'copilot-agent' }), null, 'two labels are Not known, even with a status');
+  eq(app.workTypeOf([], { workType: 'copilot-agent' }), 'copilot-agent', 'status');
+  eq(app.workTypeOf([], null), null, 'none');
+});
+
+test('a CI result run that is not completed is not a conclusion', () => {
+  eq(app.runWords({ status: 'in_progress', conclusion: null }), 'In progress', 'in progress');
+  eq(app.runWords({ status: 'completed', conclusion: 'cancelled' }), 'Cancelled', 'cancelled');
+  eq(app.runWords({ status: 'completed', conclusion: 'something-new' }), 'Not known', 'a conclusion the app does not know');
+  eq(app.runWords({ status: 'completed', conclusion: 'success' }), 'Success', 'success');
+});
+
+// ---- the Live view -------------------------------------------------------------
+
+test('the board puts each sample job in its stage, and Not known apart', () => {
+  const b = app.boardOf(repo());
+  eq(b.known, true, 'known');
+  const where = {};
+  for (const col of b.columns) { for (const j of col.jobs) { where[j.issue] = col.key; } }
+  eq(where, { 49: 'to-sort', 45: 'ready', 47: 'building', 42: 'review', 44: 'ci', 43: 'merged', 48: 'stopped', 46: 'not-known' }, 'stage of each job');
+  const ci = b.columns.find(c => c.key === 'ci');
+  eq(ci.waiting, 1, 'CI has one job that waits for the owner');
+  eq(b.columns.find(c => c.key === 'review').waiting, 0, 'Review has none');
+});
+
+test('the Not known column is there only when a job is Not known', () => {
+  const entry = repo();
+  entry.jobs = entry.jobs.filter(j => j.issue !== 46);
+  eq(app.boardOf(entry).columns.some(c => c.key === 'not-known'), false, 'no Not known column');
+});
+
+test('a failed issues read is Not known, never an empty board', () => {
+  const b = app.boardOf(SAMPLE.repositories[1]);
+  eq(b.known, false, 'known');
+  eq(b.why, 'GitHub answered HTTP 403 for the issues of contoso/second-target.', 'why');
+  const html = app.liveHTML(b);
+  ok(html.includes('Not known'), 'the Live view says Not known');
+  ok(!html.includes('No job'), 'and never says there is no job');
+});
+
+test('the Live view marks a job that waits for the owner', () => {
+  const html = app.liveHTML(app.boardOf(repo()));
+  ok(/data-issue="44"[^>]*data-waits="true"/.test(html), 'job #44 is marked');
+  ok(/data-issue="42"[^>]*data-waits="false"/.test(html), 'job #42 is not');
+  ok(html.includes('Waits for the owner'), 'the words are on screen');
+});
+
+// ---- the side panel ------------------------------------------------------------
+
+test('Your actions holds exactly the jobs that wait for the owner', () => {
+  const acts = app.actionsOf(app.boardOf(repo()));
+  eq(acts.map(a => a.issue), [44], 'issues');
+  eq(acts[0].text, 'The CI result run on the head commit was cancelled. The job waits for the owner.', 'the reason from the status');
+});
+
+test('a job that waits with no readable status still reaches Your actions', () => {
+  const entry = repo();
+  const job = jobOf(entry, 45);
+  job.labels.push('factory:needs-owner');
+  const acts = app.actionsOf(app.boardOf(entry));
+  const a = acts.find(x => x.issue === 45);
+  ok(a, 'job #45 is in Your actions');
+  eq(a.text, 'The job waits for the owner. The reason is Not known: the job ticket has no status comment.', 'text');
+});
+
+test('Problems lists each Not known and each failed read', () => {
+  const entry = repo();
+  const probs = app.problemsOf(app.boardOf(entry), entry);
+  const texts = probs.map(p => p.text);
+  ok(texts.includes('Job #46: the state is Not known. The job ticket has 2 state labels: Ready and Building.'), 'two state labels');
+  ok(texts.includes('Job #47: the status is Not known. The status block is not valid JSON.'), 'refused status');
+  ok(texts.includes('Work-type registry: Not known. GitHub answered HTTP 502 for the work-type registry.'), 'failed read');
+  eq(probs.length, 3, 'nothing else: a missing status comment alone is not a problem');
+});
+
+test('a failed read is a problem, whatever its document says', () => {
+  // The second sample repository: the issues read failed. Its document part
+  // does not repeat the failure, so only the read can make the problem.
+  const entry = JSON.parse(JSON.stringify(SAMPLE.repositories[1]));
+  const probs = app.problemsOf(app.boardOf(entry), entry);
+  eq(probs.map(p => p.text), ['Issues: Not known. GitHub answered HTTP 403 for the issues of contoso/second-target.'], 'problems');
+  entry.reads.pullRequests = { result: 'failed', readAt: '2026-11-28T12:01:02Z', reason: 'GitHub answered HTTP 500.' };
+  eq(app.problemsOf(app.boardOf(entry), entry).length, 2, 'a second failed read is a second problem');
+});
+
+test('a source that read nothing is a problem; no repository chosen yet is not', () => {
+  const why = 'The app cannot read GitHub yet. SF-APP-PROBE-1 proves how.';
+  eq(app.problemsOf(app.boardOf(null, why), null), [{ text: why, link: null }], 'a read that failed');
+  eq(app.problemsOf(app.boardOf(null), null), [], 'nothing chosen');
+  eq(app.boardOf(null).why, 'No repository is chosen.', 'the Live view still says why it is empty');
+});
+
+test('the tab counts say Not known when the jobs could not be read', () => {
+  const lists = { known: false, actions: [], problems: [{ text: 'x', link: null }], activity: [] };
+  const html = app.panelHTML(lists, 'actions');
+  ok(html.includes('Your actions <span class="n">Not known</span>'), 'Your actions count');
+  ok(html.includes('Activity <span class="n">Not known</span>'), 'Activity count');
+  ok(html.includes('Problems <span class="n">1</span>'), 'Problems are counted from what was read');
+  ok(!html.includes('>0<'), 'no count of 0 is guessed');
+  const known = app.panelHTML({ known: true, actions: [], problems: [], activity: [] }, 'actions');
+  ok(known.includes('Your actions <span class="n">0</span>'), 'a read with no action counts 0');
+});
+
+test('Activity lists the status writes and merges, newest first', () => {
+  const acts = app.activityOf(repo());
+  eq(acts.map(a => a.time), ['2026-11-28T11:40:00Z', '2026-11-28T11:20:00Z', '2026-11-28T10:15:00Z', '2026-11-28T10:14:00Z', '2026-11-28T09:30:00Z'], 'times');
+  eq(acts[3].text, 'Pull request #51 is merged.', 'the merge');
+});
+
+// ---- Connections ----------------------------------------------------------------
+
+test('Connections gives each read its time, and Not known for a failed read', () => {
+  const entry = repo();
+  const rows = app.connectionsOf('snapshot', null, entry, Date.parse('2026-11-28T12:30:00Z'));
+  const by = Object.fromEntries(rows.map(r => [r.name, r]));
+  eq(by['Snapshot file'].state, 'Read', 'snapshot');
+  eq(by['Snapshot file'].detail, 'GitHub was read at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
+  eq(by['Issues'].state, 'Read', 'issues');
+  eq(by['Work-type registry'].state, 'Not known', 'registry');
+  eq(by['Work-type registry'].detail, 'GitHub answered HTTP 502 for the work-type registry.', 'registry detail');
+  eq(by['Coordinator'].state, 'Wrote in the last hour', 'coordinator');
+  eq(by['Coordinator'].detail, 'The newest status comment was written at 2026-11-28 11:40 UTC, 20 minutes before the read.', 'coordinator detail');
+});
+
+test('the coordinator with no write in the last hour says so', () => {
+  const entry = repo();
+  entry.readAt = '2026-11-28T13:40:01Z';
+  const c = app.connectionsOf('snapshot', null, entry, Date.parse('2026-11-28T13:41:00Z')).find(r => r.name === 'Coordinator');
+  eq(c.state, 'No write in the last hour', 'state');
+});
+
+test('the coordinator is Not known when no status comment was read', () => {
+  const entry = repo();
+  for (const j of entry.jobs) { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }
+  const c = app.connectionsOf('snapshot', null, entry, Date.now()).find(r => r.name === 'Coordinator');
+  eq(c.state, 'Not known', 'state');
+  eq(c.detail, 'No status comment was read.', 'detail');
+});
+
+test('the live source shows Not known with why', () => {
+  const live = { result: 'not-known', reason: 'The app cannot read GitHub yet. SF-APP-PROBE-1 proves how.', repositories: [] };
+  const rows = app.connectionsOf('live', live, null, Date.now());
+  eq(rows[0].name, 'GitHub', 'name');
+  eq(rows[0].state, 'Not known', 'state');
+  eq(rows[0].detail, live.reason, 'detail');
+  ok(rows.slice(1).every(r => r.state === 'Not known'), 'every read is Not known');
+});
+
+test('the window title names the repository', () => {
+  eq(app.windowTitle('contoso/target'), 'Software Factory · contoso/target', 'with a repository');
+  eq(app.windowTitle(null), 'Software Factory', 'before a choice');
+});
+
+test('text from GitHub is escaped', () => {
+  const entry = repo();
+  jobOf(entry, 42).title = '<img src=x onerror=alert(1)>';
+  const html = app.liveHTML(app.boardOf(entry));
+  ok(!html.includes('<img'), 'no tag from a title');
+  ok(html.includes('&lt;img'), 'the title is shown as text');
+});
+
+// ---- every part that opens closes (hard rule 10) ----------------------------------
+
+test('each part says Cancel or Close by what it holds', () => {
+  eq(Object.keys(global.PARTS).sort(), ['connections', 'picker'], 'the parts of this slice');
+  eq(global.PARTS.picker.button, 'Cancel', 'the picker holds a choice that is not saved');
+  eq(global.PARTS.connections.button, 'Close', 'Connections only shows information');
+});
+
+test('each part has its visible button', () => {
+  for (const id of Object.keys(global.PARTS)) {
+    const html = app.partHTML(id, '<p>body</p>');
+    const m = html.match(/<button[^>]*data-close="([a-z]+)"[^>]*>([^<]*)<\/button>/);
+    ok(m, id + ' has a close button');
+    eq(m[1], id, id + ' button closes ' + id);
+    eq(m[2], global.PARTS[id].button, id + ' button words');
+  }
+});
+
+function fakeDocument() {
+  const listeners = {};
+  return {
+    listeners,
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    fire(type, ev) { for (const fn of listeners[type] || []) { fn(ev); } },
+  };
+}
+
+test('Escape closes the part on top, and only that part', () => {
+  const doc = fakeDocument();
+  const ui = { open: ['picker', 'connections'] };
+  const closed = [];
+  app.wireParts(doc, ui, id => { closed.push(id); ui.open = ui.open.filter(x => x !== id); });
+  let prevented = false;
+  doc.fire('keydown', { key: 'Escape', preventDefault() { prevented = true; } });
+  eq(closed, ['connections'], 'the top part');
+  eq(prevented, true, 'Escape is taken');
+  doc.fire('keydown', { key: 'Escape', preventDefault() {} });
+  eq(closed, ['connections', 'picker'], 'then the next');
+  doc.fire('keydown', { key: 'Escape', preventDefault() {} });
+  eq(closed.length, 2, 'nothing open, nothing closes');
+});
+
+test('another key closes nothing', () => {
+  const doc = fakeDocument();
+  const ui = { open: ['picker'] };
+  const closed = [];
+  app.wireParts(doc, ui, id => closed.push(id));
+  doc.fire('keydown', { key: 'Enter', preventDefault() {} });
+  eq(closed, [], 'Enter');
+  eq(app.keyAction(['picker'], 'Esc'), 'picker', 'the old Esc name of Escape');
+  eq(app.keyAction([], 'Escape'), null, 'nothing open');
+});
+
+test('the button closes its own part', () => {
+  for (const id of Object.keys(global.PARTS)) {
+    const doc = fakeDocument();
+    const ui = { open: Object.keys(global.PARTS) };
+    const closed = [];
+    app.wireParts(doc, ui, x => closed.push(x));
+    const button = { getAttribute: name => (name === 'data-close' ? id : null) };
+    doc.fire('click', { target: { closest: sel => (sel === '[data-close]' ? button : null) } });
+    eq(closed, [id], 'the ' + id + ' button');
+  }
+  const doc = fakeDocument();
+  const closed = [];
+  app.wireParts(doc, { open: ['picker'] }, x => closed.push(x));
+  doc.fire('click', { target: { closest: () => null } });
+  eq(closed, [], 'a click elsewhere closes nothing');
+});
+
+run('app');

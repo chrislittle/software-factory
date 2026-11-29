@@ -17,6 +17,7 @@ schema in `/schemas`. Never pass live PowerShell objects across a boundary.
 | Work-type registry | the owner, through the app | the coordinator, the app |
 | Merge proof (the proof for one merge, with the settings file in it) | the coordinator | the guard |
 | Guard decision | the guard | the coordinator, the status comment, the app |
+| App snapshot (what the app shows, read from GitHub at one time) | `tools/Export-SfAppSnapshot.ps1` | the app's snapshot source |
 
 Each has `schemas/<name>.schema.json` (draft 2020-12) and a valid sample in
 `schemas/samples/` that the contract tests read. A new document that crosses a

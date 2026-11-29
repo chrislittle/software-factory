@@ -264,35 +264,14 @@ function Get-SfNextStep {
     $labels = @($Job['labels'] | ForEach-Object { [string]$_ })
     $hasOwnerLabel = ($labels -ccontains $ownerLabel)
 
-    $stateNames = @('to-sort', 'ready', 'building', 'review', 'ci', 'merged', 'stopped')
-    # factory:needs-owner is a flag beside the state, not a state.
-    $stateLabels = @($labels | Where-Object { $_ -clike 'factory:*' -and $_ -cne $ownerLabel })
-    $roundLabels = @($labels | Where-Object { $_ -clike 'round:*' })
+    # The labels: one rule, held to tests/fixtures/job-labels.json with the
+    # app's own reader (Get-SfJobLabelState; SF-APP-1 review).
+    $labelState = Get-SfJobLabelState -Labels $labels
     $workerLabels = @($labels | Where-Object { $_ -clike 'worker:*' })
-    $state = $null
-    $problem = $null
-    if ($stateLabels.Count -eq 0) { $problem = 'Not known: the job ticket has no state label.' }
-    elseif ($stateLabels.Count -gt 1) { $problem = 'Not known: the job ticket has more than one state label.' }
-    else {
-        $state = $stateLabels[0].Substring('factory:'.Length)
-        if ($stateNames -cnotcontains $state) { $problem = 'Not known: the job ticket has a state label that the step table does not know.'; $state = $null }
-    }
-
-    # The round: from the round:<n> label. Before the first build it may be
-    # missing, and the step adds round:1. Round 4 never exists.
-    $round = 0
-    $roundMissing = $false
-    if (-not $problem) {
-        if ($roundLabels.Count -gt 1) { $problem = 'Not known: the job ticket has more than one round label.' }
-        elseif ($roundLabels.Count -eq 1) {
-            if ($roundLabels[0] -cmatch '^round:([1-3])$') { $round = [int]$Matches[1] }
-            else { $problem = 'Not known: the round label is not round 1, 2 or 3.' }
-        }
-        elseif ($state -in 'to-sort', 'ready') { $round = 1; $roundMissing = $true }
-        elseif ($state -notin 'merged', 'stopped') { $problem = 'Not known: the job ticket has no round label.' }
-        else { $round = 1 }
-    }
-    if (-not $problem -and $workerLabels.Count -gt 1) { $problem = 'Not known: the job ticket has more than one work type label.' }
+    $state = $labelState.State
+    $round = $labelState.Round
+    $roundMissing = $labelState.RoundMissing
+    $problem = $labelState.Problem
 
     $read = ConvertFrom-SfStatusComment -Body $Job['statusComment']
     $branchHead = if ($Job['branch'] -is [System.Collections.IDictionary]) { $Job['branch']['head'] } else { $null }
