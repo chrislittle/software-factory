@@ -78,7 +78,7 @@ these. `Start-SfApp` and `./tools/Merge-SfJob.ps1` have no `-PlanOnly`, and
 the merge command can merge, so neither was run: the test below checks
 their parameters against the real commands.
 
-**Tests.** `tests/unit/ReadmeQuickStart.Tests.ps1`, 8 tests:
+**Tests.** `tests/unit/ReadmeQuickStart.Tests.ps1`:
 
 - The Quick start section has at most 12 lines with text.
 - Every factory command in a code span or code block of `README.md` is
@@ -91,9 +91,12 @@ their parameters against the real commands.
 - While SF-GALLERY-PUBLISH-1 is open, `README.md` says "not on the
   PowerShell Gallery"; when it is closed, it must not.
 
-Limit of the checker: a code span that starts with a parameter alone (such
-as `-NoBrowser`) has no command, so it is not checked. The full command with
-that parameter is checked where the README shows it.
+- A fragment (a code span that starts with a parameter, such as
+  `-NoBrowser` or `-AcceptUnproven github-actions-coordinator`) is checked
+  against the parameters of the factory commands the README shows, with the
+  same value checks. A choice placeholder such as `<claude|copilot|both>` is
+  checked value by value. The first version skipped fragments (the review
+  round below); the file now has 11 tests.
 
 **Mutation checks: 12 applied, 12 caught.** Each made the named test fail:
 
@@ -110,6 +113,37 @@ that parameter is checked where the README shows it.
 10. The checker skips the catalogue check: the planted defects.
 11. The checker takes an unknown command as fine: the planted defects.
 12. The merge command removed from the README: the test that each command is found.
+
+**Review round 1 (independent review of 4989a05: FIX FIRST).**
+
+- MUST FIX 1, the test skipped fragments: `-AcceptUnproven
+  github-actions-coordinatr`, `-NoBrowsr` and `-Tools all` passed. Fixed:
+  the checker now checks every fragment and every value of a choice
+  placeholder (above). Mutations, 6 applied, 6 caught: R1 the key
+  `github-actions-coordinatr`, R2 `-NoBrowsr`, R3 `-Tools all` in a
+  fragment, R4 `<claude|copilot|all>` in the Quick start command (each fails
+  the README parameter test); R5 the checker skips fragments, R6 the checker
+  does not expand a choice placeholder (each fails the planted tests).
+- MUST FIX 2, a person cannot install a GitHub App on another account's
+  repository. Fixed: the README says that the person installs the Claude
+  GitHub App on the target; for the factory repository, its owner installs
+  it, or the person uses a copy of the factory. GitHub's page on installing
+  an App is cited, read 2026-11-29. Neither way is proven for a second
+  account: filed as SF-ROUTINE-OTHER-ACCOUNT-1. The README also says that
+  the GitHub Actions coordinator does not read the factory repository.
+- SHOULD FIX 1: a new section "What no coordinator does yet" says that a
+  job goes from Ready to Building and then waits for the owner
+  (SF-STEP-INPUT-1), that no pull request opens (SF-COORDINATOR-2), and that
+  the guard gets no merge proof (SF-COORDINATOR-GUARD-1). Source: the Done
+  section of SF-COORDINATOR-1. Both coordinator lines link to it.
+- SHOULD FIX 2: the Quick start chooses the team first, then shows
+  `-Tools <claude|copilot|both>`.
+- SHOULD FIX 3: Install the tools names Claude Code and GitHub Copilot CLI
+  on the builder PC, and says that with `-Tools` the bootstrap does not check
+  them (`Test-SfBootstrapToolPresent`: a `-Tools` choice counts its needs as
+  met).
+- NOTES: the readiness check is a vertical list; the minutes line says "In a
+  private repository".
 
 **Left out, filed as SF-QUICK-START-2.** The Your actions line in the
 bootstrap for the routine coordinator (the prompt file, the triggers, and
