@@ -44,7 +44,7 @@ edit, and one contract test for every schema.
 **Tests.** Module 14, Schemas 11 (planted cases first, because `schemas/` is
 empty until the parts land).
 
-**Mutation checks: 9 applied, 8 caught, 1 equivalent.**
+**Mutation checks: 16 applied, 15 caught, 1 equivalent.**
 
 | # | Mutation | Result |
 |---|---|---|
@@ -52,6 +52,11 @@ empty until the parts land).
 | 2 | The loader also reads functions nested in a function body | equivalent: PowerShell cannot export a function that exists only inside another, so nothing changes; the loader now reads top-level statements only |
 | 3 | The loader exports by file name | caught |
 | 4-9 | The schema checker forgets: the draft check, the const check, the required check, the sample check, a refused sample, a sample with no schema | caught |
+| 10-11 | The loader: no check for one name in two files; that check made case-sensitive | caught (3, 1 failed) |
+| 12-13 | The loader: no Verb-SfNoun rule; the rule made case-insensitive | caught (5, 3 failed) |
+| 14 | The loader: no Stop while part files load | caught (1 failed) |
+| 15 | The loader exports every function it read | caught (2 failed) |
+| 16 | The schema checker calls a broken schema a refused sample | caught (1 failed) |
 **Independent review: FIX FIRST, 3 must fix, all fixed.**
 
 1. The Sf-prefix test read the real module's exports, which are empty, so it
