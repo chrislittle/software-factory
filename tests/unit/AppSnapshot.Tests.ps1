@@ -365,6 +365,11 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $global:SfFakeGhAsked = [System.Collections.Generic.List[string]]::new()
         # The stand-in takes the place of the guard's gh for this block only.
         function global:gh {
+            # A real gh writes its error to stderr, which 2>&1 turns into a
+            # record and never into a stop. The reads now run in the module
+            # (SF-APP-LOCAL-1), where this global function does not see the
+            # caller's Continue, so it says Continue itself, as gh behaves.
+            $ErrorActionPreference = 'Continue'
             $path = [string]$args[-1]
             $global:SfFakeGhAsked.Add((($args | ForEach-Object { [string]$_ }) -join ' '))
             $answer = $global:SfFakeGhAnswers[$path]

@@ -33,7 +33,9 @@ BeforeAll {
         $gitNetworkVerbs = @('push', 'fetch', 'pull', 'clone', 'ls-remote')
         # git options whose value is the next word (git help git).
         $gitValueOptions = @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env')
-        $netTypes = 'HttpClient|WebClient|WebRequest|HttpWebRequest|TcpClient|ClientWebSocket'
+        # A listener opens a port that a browser or another program can reach
+        # (SF-APP-LOCAL-1: Start-SfApp), so it is a network object too.
+        $netTypes = 'HttpClient|WebClient|WebRequest|HttpWebRequest|TcpClient|ClientWebSocket|HttpListener|TcpListener|Socket'
         $jsCalls = @(
             '\bfetch\s*\(', '\bXMLHttpRequest\b', '\bWebSocket\b', '\bEventSource\b', '\bsendBeacon\b',
             'require\(\s*[''"](?:node:)?(?:https?|net|tls|child_process)[''"]\s*\)',
@@ -149,6 +151,9 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'Invoke-Expression gh'; Code = "function Move-SfJob { Invoke-Expression 'gh pr merge 1' }" }
         @{ What = 'HttpClient';        Code = "function Move-SfJob { [System.Net.Http.HttpClient]::new() }" }
         @{ What = 'New-Object WebClient'; Code = "function Move-SfJob { New-Object System.Net.WebClient }" }
+        @{ What = 'HttpListener';      Code = "function Move-SfJob { [System.Net.HttpListener]::new() }" }
+        @{ What = 'TcpListener';       Code = "function Move-SfJob { [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0) }" }
+        @{ What = 'New-Object HttpListener'; Code = "function Move-SfJob { New-Object System.Net.HttpListener }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Move-SfJob.ps1' = $Code }
         @(Find-SfBoundaryViolation -Root $root).Count | Should -Be 1 -Because "$What outside the boundary is a defect"
