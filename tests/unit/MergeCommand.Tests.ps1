@@ -440,6 +440,44 @@ Describe 'the merge command''s plan: the guard''s answer must be for this exact 
     }
 }
 
+Describe 'the merge command''s plan: an answer outside its fixed set is Not known' {
+
+    BeforeAll {
+        function Get-SfMcPlan {
+            <# The plan on the real answers, with a decision and, if given, a mergeCall that the settings reader would refuse. #>
+            param([Parameter(Mandatory)][hashtable]$Decision, [string]$MergeCall)
+            Use-SfMcWorld -World (New-SfMcAnswers)
+            $read = InModuleScope SoftwareFactory { Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7 }
+            $proof = InModuleScope SoftwareFactory -Parameters @{ a = $read } { param($a) New-SfMergeProof -Answers $a }
+            if ($MergeCall) {
+                # The settings reader refuses a value outside its enum, so the
+                # plan's own check is reached only past the reader: the reader's
+                # answer is changed here, after it read the real file.
+                $real = InModuleScope SoftwareFactory -Parameters @{ f = $read['settingsFile'] } { param($f) ConvertFrom-SfMergeProofSettingsFile -File $f }
+                $real.Read.mergeCall = $MergeCall
+                $script:forcedSettings = $real
+                Mock -ModuleName SoftwareFactory ConvertFrom-SfMergeProofSettingsFile { $script:forcedSettings }
+            }
+            InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $Decision } {
+                param($a, $p, $d)
+                Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
+            }
+        }
+    }
+
+    It 'a guard decision that is not allow or refuse merges nothing' {
+        $plan = Get-SfMcPlan -Decision @{ schemaVersion = 1; decision = 'maybe'; headCommit = $script:head; pullRequest = 16; reasons = @() }
+        $plan.Outcome | Should -BeExactly 'not-known'
+        $plan.Lines[0] | Should -BeExactly 'Not known: the guard decision is not allow or refuse.'
+    }
+
+    It 'a mergeCall the plan does not know merges nothing' {
+        $plan = Get-SfMcPlan -Decision @{ schemaVersion = 1; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() } -MergeCall 'model'
+        $plan.Outcome | Should -BeExactly 'not-known'
+        $plan.Lines[0] | Should -BeExactly 'Not known: the settings file on main does not say who makes the merge call.'
+    }
+}
+
 Describe 'the merge command: GitHub refuses a head that moved after the check' {
 
     It 'GitHub answers HTTP 409: the run says a commit came after the check, and writes no label' {
