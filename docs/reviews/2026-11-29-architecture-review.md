@@ -145,7 +145,8 @@ page again on 2026-11-29, and two corrections from that read are marked.
   (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
   This can replace the comment lock.
 - An event made with `GITHUB_TOKEN` starts no new run, except
-  `workflow_dispatch` and `repository_dispatch`
+  `workflow_dispatch`, `repository_dispatch`, and a pull request it opens
+  (that pull request's runs wait for approval)
   (https://docs.github.com/en/actions/concepts/security/github_token).
 - A trap: work done with `GITHUB_TOKEN` does not start CI as usual. Use a
   GitHub App installation token, or start the CI by a dispatch.

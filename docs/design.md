@@ -1268,14 +1268,15 @@ first three facts come from https://code.claude.com/docs/en/routines.md
   So a replaced run loses no work only when each run reads every job that
   can move.
 - An event that a workflow makes with `GITHUB_TOKEN` starts no new run,
-  except `workflow_dispatch` and `repository_dispatch`
+  except `workflow_dispatch`, `repository_dispatch`, and a pull request it
+  opens (that pull request's runs wait for approval, next bullet)
   (https://docs.github.com/en/actions/concepts/security/github_token). So
   the coordinator's own label writes do not start it again.
 - **The App-token trap.** A pull request that a workflow opens with
   `GITHUB_TOKEN` gets workflow runs that wait until a person with write
   access approves them (same page). A commit or a merge pushed with
-  `GITHUB_TOKEN` starts no workflow
-  (https://code.claude.com/docs/en/github-actions.md, read 2026-11-29). So
+  `GITHUB_TOKEN` starts no workflow (the `GITHUB_TOKEN` page above; also
+  https://code.claude.com/docs/en/github-actions.md, read 2026-11-29). So
   the coordinator uses a GitHub App installation token, or it starts the CI
   by a dispatch. GitHub's page for the App token in a workflow says to keep
   the App's private key in a secret
@@ -1323,7 +1324,14 @@ first three facts come from https://code.claude.com/docs/en/routines.md
    A private repository on GitHub Free cannot have an environment secret.
    Every sandbox repository is private (read 2026-11-29, `factory-sandbox-public`
    too). So this probe waits for the owner: a public sandbox repository, or
-   GitHub Pro or Team (docs/owner-actions.md, action 7).
+   GitHub Pro or Team (docs/owner-actions.md, action 7). The App's merge key
+   needs no required reviewer, unlike the PowerShell Gallery key (14.6): an
+   unattended merge cannot wait for a person. A leaked merge key lets its
+   holder merge outside the guard, but only in the target repositories the
+   App is installed on; the deployment branch and tag rules limit which
+   workflow gets the key. A leaked Gallery key reaches every person who
+   installs the factory. Probe 4 records whether this risk is acceptable;
+   the owner decides.
 5. The minutes that one job uses, from Ready to Merged.
 
 ### 14.6 One install: the PowerShell Gallery module, and the app on 127.0.0.1
