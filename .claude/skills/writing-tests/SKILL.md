@@ -90,6 +90,10 @@ Each of these shapes has passed a broken change in an earlier project:
 - A survivor means a missing test, unless the mutation is equivalent (say
   why).
 - Every refusal of the guard has its own mutation (CLAUDE.md hard rule 12).
+- A mutation that removes a loop's limit can make the test hang, not fail
+  (SF-COORDINATOR-1: two mutation runs hung for hours). Give every fake that
+  a loop calls a hard call limit that throws and fails the test, and give
+  each mutation run a time limit. A timeout is NOT a catch.
 
 ## Where tests write
 
