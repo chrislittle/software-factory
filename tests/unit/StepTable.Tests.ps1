@@ -38,6 +38,7 @@ BeforeAll {
             lock          = 'held'
             guardDecision = $null
             readErrors    = @()
+            mergeCall     = 'allowed'
         }
         foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
         $job
@@ -254,6 +255,36 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'labels').Count | Should -Be 0
     }
 
+    # A routine cannot make the merge call with default settings (design
+    # section 5 "Who makes the merge call", branch feat/sf-routine-probes-1).
+    # The job stays at CI; whoever makes the merge call runs this step with
+    # mergeCall = allowed and the guard's answer for the head at that moment.
+    It 'the guard allows the head, and another part makes the merge call: stays at CI, waits for the merge call' {
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'not-allowed'; guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } })
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'The guard allowed the merge at commit ccccccc. The job waits for the merge call.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        $out.Status.state | Should -Be 'ci'
+    }
+
+    It 'who makes the merge call is not known (<Value>): Not known, no merge call' -ForEach @(@{ Value = 'not-known' }, @{ Value = $null }, @{ Value = 'yes' }) {
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = $Value; guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Not known: the settings do not say who makes the merge call.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'the head moved after an allow (a push while the job waits for the merge call): no merge call, CI starts again' {
+        $job = New-SfCiJob @{ mergeCall = 'allowed'; guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } }
+        $job.branch = @{ head = $script:A }
+        $job.pullRequest.head = $script:A
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'CI result: no result yet on the head commit.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
     It 'a guard answer that is not allow or refuse: Not known, waits for the owner' {
         $out = Get-SfStep (New-SfCiJob @{ guardDecision = @{ decision = 'yes'; commit = $script:C; reasons = @() } })
         $out.Step | Should -Be 'wait-for-owner'
@@ -291,6 +322,8 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         $out.Step | Should -Be 'wait-for-owner'
         (Get-SfDo $out 'write-status').Count | Should -Be 0
         (Get-SfDo $out 'merge').Count | Should -Be 0
+        Get-SfDoOrder $out | Should -Be 'labels' -Because 'only the needs-owner label is left'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
     }
 }
 
@@ -563,7 +596,7 @@ Describe 'the step table: unknown is its own answer' {
     }
 
     It 'a field of the job state is missing (<Key>): Not known, starts nothing' -ForEach @(
-        @{ Key = 'workers' }, @{ Key = 'ciRuns' }, @{ Key = 'verdicts' }, @{ Key = 'guardDecision' }, @{ Key = 'labels' }
+        @{ Key = 'workers' }, @{ Key = 'ciRuns' }, @{ Key = 'verdicts' }, @{ Key = 'guardDecision' }, @{ Key = 'labels' }, @{ Key = 'mergeCall' }
     ) {
         $job = New-SfJob
         $job.Remove($Key)
@@ -725,12 +758,12 @@ Describe 'the step table: kill and resume (hard rule 3)' {
             }
         }
         function Get-SfWorldJob {
-            param($World, [string]$Lock = 'held')
+            param($World, [string]$Lock = 'held', [string]$MergeCall = 'allowed')
             New-SfJob @{
                 labels = @($World.labels); statusComment = $World.statusComment; branch = @{ head = $World.head }
                 pullRequest = $(if ($World.pr) { @{ number = 11; state = $World.pr.state; head = $World.head; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' } } else { $null })
                 ciRuns = @($World.ciRuns); verdicts = @($World.verdicts); workers = @($World.workers | ForEach-Object { @{} + $_ })
-                guardDecision = $World.guard; lock = $Lock
+                guardDecision = $World.guard; lock = $Lock; mergeCall = $MergeCall
             }
         }
         function Invoke-SfWorldAction {
@@ -850,6 +883,29 @@ Describe 'the step table: kill and resume (hard rule 3)' {
         $again = Get-SfStep (Get-SfWorldJob $world)
         $again.Step | Should -Be 'start-builder'
         Get-SfDoOrder $again | Should -Be 'start-worker,write-status'
+    }
+
+    It 'a coordinator that may not make the merge call stops at CI after the allow; after the owner merges, the job moves to Merged' {
+        $world = New-SfWorld
+        $merged = $false
+        for ($i = 0; $i -lt 300; $i++) {
+            $out = Get-SfStep (Get-SfWorldJob $world -MergeCall 'not-allowed')
+            if (@($out.Actions).Count) { foreach ($a in $out.Actions) { Invoke-SfWorldAction $world $a }; continue }
+            if (Step-SfWorldEvent $world) { continue }
+            if (-not $merged) {
+                $world.labels | Should -Contain 'factory:ci'
+                $world.merges | Should -Be 0 -Because 'this coordinator never makes the merge call'
+                (Read-SfBody $world.statusComment).Status.reason | Should -BeLike 'The guard allowed the merge at commit*The job waits for the merge call.'
+                $world.pr.state = 'merged'   # the owner presses merge at the commit the guard named
+                $merged = $true
+                continue
+            }
+            break
+        }
+        $merged | Should -BeTrue
+        $world.labels | Should -Contain 'factory:merged'
+        $world.labels | Should -Not -Contain 'factory:ci'
+        (Read-SfBody $world.statusComment).Status.state | Should -Be 'merged'
     }
 
     It 'two coordinator runs at once: only the run that holds the lock acts' {

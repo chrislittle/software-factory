@@ -23,7 +23,7 @@
     "link": "https://github.com/contoso/target/actions/runs/9001"
   },
   "needsOwner": false,
-  "reason": "The guard allowed the merge. The coordinator merged the pull request at commit 3333333.",
+  "reason": "The pull request is merged at commit 3333333.",
   "merge": {
     "commit": "3333333333333333333333333333333333333333",
     "reviewLink": "https://github.com/contoso/target/issues/42#issuecomment-1003",

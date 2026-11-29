@@ -179,6 +179,9 @@ function Get-SfNextStep {
           guardDecision  $null, or the guard's answer for one commit:
                          @{ decision = allow|refuse; commit; reasons }
           readErrors     plain names of what could not be read
+          mergeCall      allowed (this coordinator makes the merge call),
+                         not-allowed (another part makes it: the owner or the
+                         Azure Functions app), or not-known
         Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
         Actions (in the order the coordinator does them) and Status (the
         job-status document, or $null when it may not be written).
@@ -195,7 +198,7 @@ function Get-SfNextStep {
     $ownerLabel = 'factory:needs-owner'
     $noStatus = @{ canWriteStatus = $false }
     $required = @('issue', 'item', 'labels', 'statusComment', 'branch', 'pullRequest', 'ciRuns', 'verdicts', 'workers',
-        'builderRoom', 'ciRunners', 'lock', 'guardDecision', 'readErrors')
+        'builderRoom', 'ciRunners', 'lock', 'guardDecision', 'readErrors', 'mergeCall')
     if (@($required | Where-Object { -not $Job.Contains($_) }).Count) {
         return (Build-SfNextStepResult -Context $noStatus -Step 'wait-for-owner' -Reason 'Not known: the coordinator did not read every part of the job.')
     }
@@ -453,6 +456,19 @@ function Get-SfNextStep {
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason ("The guard refused the merge. $why").Trim())
             }
             if ($guard['decision'] -cne 'allow') { return (& $notKnown 'Not known: the guard decision is not allow or refuse.') }
+
+            # Who makes the merge call (design section 5, branch
+            # feat/sf-routine-probes-1): a routine cannot with default
+            # settings. A coordinator that may not make it leaves the job at CI,
+            # and the status comment says the job waits for the merge call.
+            # Whoever makes it runs this step with mergeCall = allowed, so the
+            # guard runs again on the head at that moment and the merge call
+            # carries that commit. A push in between changes the head, and CI
+            # starts again on it.
+            if ($Job['mergeCall'] -cnotin 'allowed', 'not-allowed') { return (& $notKnown 'Not known: the settings do not say who makes the merge call.') }
+            if ($Job['mergeCall'] -ceq 'not-allowed') {
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason "The guard allowed the merge at commit $short. The job waits for the merge call.")
+            }
             return (Build-SfNextStepResult -Context $ctx -Step 'merge' -State 'merged' -Reason $mergedReason `
                     -Actions @([ordered]@{ do = 'merge'; commit = $branchHead }, $toMerged) `
                     -Merge ([ordered]@{ commit = $branchHead; reviewLink = $rv.Link; ciRunLink = $ci.Link }))
