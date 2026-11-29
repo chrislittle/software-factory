@@ -488,7 +488,7 @@ for the merge call. The ways the owner can choose:
   has no documented control for it, so this way does not work today;
 - the Azure Functions app makes it with the factory's GitHub App;
 - the owner runs the factory's merge command on a PC, which runs the guard
-  and merges at the commit it names (to build: SF-MERGE-COMMAND-1; GitHub's
+  and merges at the commit it names (SF-MERGE-COMMAND-1, below; GitHub's
   merge button names no commit, so it is not one of the ways).
 
 Probes 1, 2, 4b and 5 passed; probe 3 failed at the merge call; probe 6
@@ -501,6 +501,35 @@ merging with the GitHub App. The region is a setting. In the owner's current
 region (westus3), the on-demand rate is $0.000037 per GB-second (Azure retail
 price list, 2026-11-28): about $2.50 to $10 a month, before storage and Key
 Vault. It needs the owner's go. Scripts deploy it from a PC the owner chooses.
+
+**The merge command** (SF-MERGE-COMMAND-1). The owner runs
+`tools/Merge-SfJob.ps1 -Repository <owner>/<name> -Job <issue> -PullRequest <number>`
+on a PC. The run is the owner's decision, so nothing asks a question.
+
+- It merges only when `mergeCall` in main's settings is `owner-command` or
+  `not-decided`. When the coordinator routine or the Azure Functions app
+  makes the merge call, it refuses: two parts would merge one job.
+- It reads the job fresh from GitHub with the merge proof reads, and runs the
+  guard on the pull request's head. The job ticket must be at CI.
+- On the guard's allow, it makes the merge call with that commit id. If a
+  commit came after the check, GitHub refuses (HTTP 409) and nothing changes.
+  On a refusal of the guard, it prints each reason and merges nothing.
+- After the merge call, it adds `factory:merged`, then removes `factory:ci`,
+  then writes the coordinator's status comment, in that order. Everything it
+  writes after the merge is built before the merge call: if the status
+  comment cannot be built, it does not merge.
+- If the job ticket has no status comment from the coordinator, it writes
+  none: the app reads only the coordinator's, and the coordinator's
+  record-merge step writes it on its next run.
+- It is safe to run again. A run that finds the pull request merged makes no
+  merge call. It finishes the labels and the status comment only when the
+  head commit has a SHIP review and a passed `CI result`.
+- A merge call with no answer from GitHub is Not known: the merge can have
+  happened, so the next run reads the pull request before it acts.
+- The merge call is the factory's one PUT, in
+  `src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1`. The general
+  REST call has no PUT.
+- It does not take the coordinator's lock yet (SF-MERGE-COMMAND-LOCK-1).
 
 Rejected as coordinator:
 - A Claude Code GitHub Action: needs a runner, and CI runners are for CI only
