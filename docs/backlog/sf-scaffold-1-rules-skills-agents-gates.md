@@ -43,10 +43,10 @@ of `docs/design.md` section 10, stages 1 and 2.
 - One OPEN item for each build area of design section 10, stages 1 and 2, and
   the Azure Functions fallback as a PARKED item.
 
-**Tests.** Pester 91 passed at the first commit; the review fixes added 22
-test cases (Boundary 6, ExternalGuard 3, NoLiveIdentifiers 13). Node harness 10/10.
+**Tests.** Pester 91 passed at the first commit; the review fixes added 23
+test cases (Boundary 6, ExternalGuard 3, NoLiveIdentifiers 14). Node harness 10/10.
 
-**Mutation checks: 30 applied, 30 caught.**
+**Mutation checks: 31 applied, 31 caught.**
 
 | # | Mutation | Caught |
 |---|---|---|
@@ -62,6 +62,7 @@ test cases (Boundary 6, ExternalGuard 3, NoLiveIdentifiers 13). Node harness 10/
 | 24-26 | Boundary: no git value options; Start-Process not read; Invoke-Expression not read | yes |
 | 27-29 | NoLiveIdentifiers: the old one-form GitHub pattern; no ghcr.io; no onmicrosoft.com or queue host | yes |
 | 30 | NoLiveIdentifiers: `\b` instead of the lookbehind before github.com | yes |
+| 31 | NoLiveIdentifiers: the `www.` form no longer read | yes |
 
 **Independent review (sf-reviewer): FIX FIRST, 3 findings, all fixed.**
 
@@ -83,7 +84,8 @@ test cases (Boundary 6, ExternalGuard 3, NoLiveIdentifiers 13). Node harness 10/
    because a dot is a word boundary. Fixed with a lookbehind, a test of four
    subdomains that must not match, and one expected account for each form.
 
-Its notes and two older gaps went into SF-GATES-2.
+Its notes and two older gaps went into SF-GATES-2. A last check of that commit
+found the lookbehind dropped `www.github.com/<account>`; fixed with a test.
 
 **Found on the way.**
 

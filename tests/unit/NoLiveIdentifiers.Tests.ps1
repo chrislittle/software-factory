@@ -62,7 +62,7 @@ BeforeAll {
     # slash, the SSH remote form, raw and api URLs, and
     # ghcr.io images. The SF-SCAFFOLD-1 review found the first version read
     # only the form with a trailing slash after the account, and missed the rest.
-    $script:githubPattern = '(?i)(?:(?<![a-z0-9.-])github\.com[/:]|raw\.githubusercontent\.com/|api\.github\.com/(?:repos|users|orgs)/|\bghcr\.io/)(?<owner>[a-z0-9][a-z0-9-]*)'
+    $script:githubPattern = '(?i)(?:(?<![a-z0-9.-])(?:www\.)?github\.com[/:]|raw\.githubusercontent\.com/|api\.github\.com/(?:repos|users|orgs)/|\bghcr\.io/)(?<owner>[a-z0-9][a-z0-9-]*)'
     $script:githubPagesPattern = '(?i)\b(?<owner>[a-z0-9][a-z0-9-]*)\.github\.io\b'
     $script:usesPattern = '(?im)^\s*-?\s*uses:\s*(?<owner>[a-z0-9][a-z0-9-]*)/'
 
@@ -97,6 +97,7 @@ Describe 'no live identifiers: the scan reads something' {
 
     It 'finds the account in each form it takes: <Form>' -ForEach @(
         @{ Form = 'profile, no slash'; Text = ('https://github.com/' + 'someone-real');              Rx = 'githubPattern'; Want = 'someone-real' }
+        @{ Form = 'www form';          Text = ('https://www.github.com/' + 'someone-real');          Rx = 'githubPattern'; Want = 'someone-real' }
         @{ Form = 'SSH remote';        Text = ('git@' + 'github.com:' + 'someone-real/repo.git');          Rx = 'githubPattern'; Want = 'someone-real' }
         @{ Form = 'ghcr.io image';     Text = ('ghcr.io/' + 'someone-real/image:1');                  Rx = 'githubPattern'; Want = 'someone-real' }
         @{ Form = 'api users';         Text = ('https://api.github.com/users/' + 'someone-real');     Rx = 'githubPattern'; Want = 'someone-real' }
