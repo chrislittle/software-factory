@@ -1835,7 +1835,7 @@ function drawReturns() {
   const xi = x('intake'), xb = x('build'), xr = x('review'), xc = x('ci');
   const W = Math.round(fr.width), H = 66, yF = 44, yB = 14, o = 18;
   const words = returnsText(returnCounts(boardOf(ui.entry, ui.readWhy)));
-  const lab = (x1, x2, y, long, short) => {
+  const pathLabel = (x1, x2, y, long, short) => {
     const span = x2 - x1 - 24, s = long.length * 6.3 + 18 <= span ? long : short, w = Math.round(s.length * 6.3 + 16), mx = Math.round((x1 + x2) / 2);
     return '<rect x="' + (mx - w / 2) + '" y="' + (y - 10) + '" width="' + w + '" height="20" rx="3"/><text x="' + mx + '" y="' + (y + 4) + '" text-anchor="middle">' + esc(s) + '</text>';
   };
@@ -1846,7 +1846,7 @@ function drawReturns() {
     '<path class="halo" d="M' + (xb + o) + ',' + (yF - 7) + ' V' + (yF + 7) + '"/>' +
     '<path class="back" d="M' + xc + ',' + H + ' V' + yB + ' H' + (xb + o) + ' V' + (H - 9) + '"/><path class="back" d="M' + (xr + o) + ',' + H + ' V' + yB + '"/>' +
     '<polygon class="h-back" points="' + (xb + o - 5) + ',' + (H - 10) + ' ' + (xb + o + 5) + ',' + (H - 10) + ' ' + (xb + o) + ',' + H + '"/>' +
-    lab(xi, xb - o, yF, words.foundShort, 'Found: Not known') + lab(xb + o, xr + o, yB, words.back, words.backShort);
+    pathLabel(xi, xb - o, yF, words.foundShort, 'Found: Not known') + pathLabel(xb + o, xr + o, yB, words.back, words.backShort);
 }
 
 function paintParts() {

@@ -182,6 +182,22 @@ test('the filter bar: by work type, waits for you, problems, sent back, risky pa
   eq(pick({ q: '#52' }), [44], 'the pull request number');
 });
 
+test('sent back counts only jobs that are still open, and a merged job past round 1 is not one', () => {
+  // Mutation survivor (SF-APP-MOCKUP-1): the sample had no closed job past round 1.
+  const entry = repo(true);
+  entry.jobs.find(j => j.issue === 43).labels = ['factory:merged', 'worker:pc-claude', 'round:2'];
+  const views = app.boardOf(entry).jobs;
+  eq(views.filter(v => app.matchJob(v, Object.assign({}, ALL, { show: 'back' }))).map(v => v.issue).sort(), [42, 44], 'the merged job in round 2 is not sent back');
+  eq(app.returnCounts(app.boardOf(entry)).sentBack, 2, 'and the count leaves it out');
+});
+
+test('the Backlog has a Not known tab only when a job is Not known', () => {
+  const entry = repo(true);
+  entry.jobs = entry.jobs.filter(j => j.issue !== 46);
+  eq(app.backlogTabsOf(app.boardOf(entry)).map(t => t.key), ['to-sort', 'ready', 'in-job', 'closed', 'all'], 'no Not known tab');
+  eq(app.backlogTabsOf(app.boardOf(SAMPLE.repositories[1])).map(t => t.count), [null, null, null, null, null], 'a failed read: every count Not known, and no Not known tab');
+});
+
 test('a filter hides jobs from a station and says how many', () => {
   const entry = repo(true);
   const stages = app.liveStages(app.boardOf(entry), entry, Object.assign({}, ALL, { show: 'you' }));
@@ -347,6 +363,11 @@ test('Settings and Version rules come from the settings file; a value not set sa
   const v = app.versionLimitRows(entry);
   eq(v.known, true, 'version limits known');
   eq(v.rows[0][0], 'Must items', 'the first limit');
+  // Mutation survivor (SF-APP-MOCKUP-1): both values of the control issue, each with its words.
+  entry.settings.document.controlIssue = null;
+  eq(Object.fromEntries(app.settingsRows(entry).rows)['Control issue'], 'Not set. The guard refuses every merge as Not known.', 'no control issue');
+  entry.settings.document.controlIssue = 27;
+  eq(Object.fromEntries(app.settingsRows(entry).rows)['Control issue'], '#27', 'a control issue');
   const sampleRepo = repo(true);
   const vs = app.versionLimitRows(sampleRepo);
   eq(vs.rows[0][1], 'Not set. The default of the design applies.', 'the snapshot sample sets no limit');
@@ -444,6 +465,9 @@ test('the rail counts open jobs and failed reads, and says Not known when the jo
   const html = app.navHTML('live', { live: null, connections: 2 });
   ok(/aria-current="page"[^>]*>[\s\S]*Live view/.test(html), 'the current screen');
   eq(html.includes('>0<'), false, 'no 0 for a count that is Not known');
+  ok(/class="n unk"[^>]*><span class="sr">Not known<\/span>/.test(html), 'the count says Not known, with the hatch');
+  eq(/>null<|>undefined</.test(html), false, 'no empty value as a count');
+  ok(app.navHTML('live', { live: 6, connections: 0 }).includes('<span class="n" title="Open jobs">6</span>'), 'a count that was read');
 });
 
 test('a screen the snapshot cannot fill says Not known yet, with what it needs', () => {
