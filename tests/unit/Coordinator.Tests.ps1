@@ -52,6 +52,9 @@ BeforeAll {
             # here models stays far below it.
             callLimit = 1000
             runaway  = $false
+            # Runs after each read, with the method and the path: a test
+            # makes another run's claim arrive at a chosen read.
+            onRead   = $null
         }
         Add-SfFakeIssue -Gh $gh -Number 1 -Title 'Coordinator lock' -Labels @()
         Add-SfFakeIssue -Gh $gh -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', "worker:$script:pcBuilder")
@@ -166,6 +169,7 @@ BeforeAll {
             $Gh.afterWrite.Remove($Gh.writes)
             & $hook
         }
+        if ($Method -eq 'GET' -and $Gh.onRead) { & $Gh.onRead $Method $Path }
         if ($null -eq $result) { return $null }
         if ($result -is [array]) { return @($result | ForEach-Object { Copy-SfFakeValue $_ }) }
         Copy-SfFakeValue $result
@@ -903,6 +907,47 @@ Describe 'Invoke-SfCoordinatorRun: a failed step, the step limit, the time limit
         (Get-SfStatusDoc $gh).reason | Should -BeExactly "The coordinator stopped after $limit steps in one run. The step table did not give a wait."
         (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
         $r.Summary | Should -Match 'step limit'
+    }
+
+    It 'a label repair that never ends stops at the step limit too, and the job waits for the owner' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        $limit = (InModuleScope SoftwareFactory { Get-SfCoordinatorLimits }).MaxSteps
+        # Every read shows the same half-done label change: the repair never
+        # makes it go away.
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob {
+            $job = [ordered]@{
+                issue = 7; item = 'SF-DEMO-1'; labels = @('factory:building', 'round:1', "worker:$script:pcBuilder"); statusComment = $null
+                branch = $null; pullRequest = $null; ciRuns = @(); verdicts = @(); workers = @(); builderRoom = $true; ciRunners = $null
+                lock = 'held'; guardDecision = $null; readErrors = @(); mergeCall = 'not-allowed'
+            }
+            @{ Job = $job; Repair = @('factory:ready'); StatusCommentId = $null }
+        }
+        $r = Invoke-SfRun
+        # The limit's repairs, then one more by the stop before it writes.
+        @($gh.calls | Where-Object { $_ -like 'DELETE repos/contoso/target/issues/7/labels/*' }).Count | Should -Be ($limit + 1)
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly "The coordinator stopped after $limit steps in one run. The step table did not give a wait."
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+        $r.Summary | Should -Match 'step limit'
+    }
+
+    It 'claims that keep coming before each release give at most 3 rounds for one job in one run' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        # After every read of the job's comments, another run posts a claim:
+        # it comes after the winner's read and before its release, so each
+        # round makes the winner claim again, until the round limit.
+        $gh.onRead = {
+            param($method, $path)
+            if ($path -eq 'repos/contoso/target/issues/7/comments') {
+                $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body ('claim job 7 token ' + ('k' * 12) + $script:gh.nextId)
+            }
+        }
+        $r = Invoke-SfRun
+        @(Get-SfLockLines $gh | Where-Object { $_ -ceq 'release job 7' }).Count | Should -Be 3 -Because 'each of the 3 rounds posts its release'
+        @(([string]$r.Jobs[0]) -split 'The coordinator claims the job again\.').Count | Should -Be 3 -Because 'the run claims again twice, and says only what it did'
+        [string]$r.Jobs[0] | Should -BeLike '*the run reached its limit of 3 rounds. The next run steps the job.'
     }
 
     It 'a run that reaches its time limit stops before the next step, releases the lock, and does not stop the job' {

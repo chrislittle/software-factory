@@ -347,7 +347,9 @@ function Invoke-SfCoordinatorJob {
     [OutputType([string])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job)
     $lines = [System.Collections.Generic.List[string]]::new()
-    for ($round = 1; $round -le 3; $round++) {
+    # The round limit is the break at the end of the loop, so the line of the
+    # last round says that no round follows.
+    for ($round = 1; $true; $round++) {
         $r = Invoke-SfCoordinatorJobRound -Context $Context -Job $Job
         $lines.Add($r.Line)
         if ($r.Released -le 0) { break }
@@ -356,6 +358,11 @@ function Invoke-SfCoordinatorJob {
         if (-not (Test-SfLockClaimBetween -Comments $comments -Job $Job -After $r.SeenClaim -Before $r.Released -Sources $Context.Sources)) { break }
         if (((Get-SfCoordinatorClock) - $Context.Started).TotalSeconds -ge $Context.Limits.RunBudgetSeconds) {
             $lines.Add('A claim came before the release, and the run reached its time limit. The next run steps the job.')
+            break
+        }
+        if ($round -ge 3) {
+            # The round limit: the hourly run steps the job.
+            $lines.Add('A claim came before the release, and the run reached its limit of 3 rounds. The next run steps the job.')
             break
         }
         $lines.Add('A claim came before the release. The coordinator claims the job again.')
