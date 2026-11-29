@@ -9,6 +9,30 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## app-snapshot v1 new (2026-11-29, SF-APP-1)
+
+**Change.** New schema `schemas/app-snapshot.schema.json`: what the
+Software Factory app shows, read from GitHub at one time. The tool
+`tools/Export-SfAppSnapshot.ps1` writes it; the app's snapshot source
+(`src/app/external/data.js`) reads it. It holds one entry for each
+repository: the job tickets with their labels and their status comment as
+the factory's reader left it (ok, none or not-known, with the reason), the
+pull requests that close a job ticket with the CI result runs on their head
+commit, the settings file and the work-type registry as their readers left
+them, and the result and time of each read.
+
+**Why.** CLAUDE.md hard rule 1: the snapshot crosses from a tool to the app.
+A read that failed is null with its reason, so the app can show Not known
+and never an empty list (hard rule 13). The status, settings and registry
+documents keep the reader's own answer, so the app never reads a document
+that the factory's reader refused.
+
+**Old documents.** No earlier version exists. The app's snapshot source
+refuses a document of any other `schemaVersion`, by name, and the tool does
+not write over one. `tests/unit/AppSnapshot.Tests.ps1` checks every document
+the writer makes against the schema, and `tests/js/app-data.test.js` reads
+the sample.
+
 ## guard-decision v1 new (2026-11-28, SF-GUARD-1)
 
 **Change.** New schema `schemas/guard-decision.schema.json`. The guard

@@ -30,3 +30,7 @@ Thumbs.db
 .DS_Store
 .vscode/
 .idea/
+
+# The app's snapshot file: tools/Export-SfAppSnapshot.ps1 writes it beside the
+# page for a local preview. It holds a target's data, so it is never committed.
+src/app/snapshot.json

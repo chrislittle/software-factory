@@ -12,33 +12,25 @@
 #
 # WHAT THIS CANNOT CATCH: a product word that is not in the list. The
 # review-rules skill ("Every word names what the factory does") asks the
-# reviewer to read for those, and each new one goes into the list below, with
-# a planted text in the test 'finds each planted word'.
+# reviewer to read for those, and each new one goes into the list in
+# tests/fixtures/factory-words.json, with a planted text in the test 'finds
+# each planted word'.
 BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     $script:self = 'tests/unit/FactoryWords.Tests.ps1'
 
-    # Each word is joined from parts, so this file does not hold it whole.
+    # The list lives in tests/fixtures/factory-words.json, which the app's
+    # words test (tests/js/app-words.test.js) reads too: one rule, one fixture
+    # (SF-APP-1). Each pattern there writes one letter in square brackets, so
+    # the fixture does not hold the word whole and this scan does not find it.
     # The earlier project's repository name holds the first word, so the first
     # entry catches it too: a separate entry for the name could never be the
     # only one that matches (the test 'finds the earlier project's repository
     # name' proves the first entry catches it).
-    $script:productWords = @(
-        ('migr' + 'at'),                # migration, migrate, migrating
-        ('virtual ' + 'machine'),
-        ('(?-i:\bV' + 'Ms?\b)'),         # upper case only: vN -> vM is a version
-        ('\bdi' + 'sks?\b'),
-        ('guest ' + 'script'),
-        ('hyper' + 'visor'),
-        ('\bwa' + 'ves?\b'),
-        ('lift ' + 'and shift'),
-        ('\bl' + 'ab\b'),               # "the lab test": say "a paid test"
-        # "the operator", "an operator sees", "operator manual": say "the target's
-        # users". Only the project phrases: "the -and operator" in a code comment
-        # is an ordinary software word and passes.
-        ('\b(?:the|an?) opera' + 'tors?\b|\bopera' + 'tor manual'),
-        ('\bcusto' + 'mers?\b')         # "a customer's machine": say "the target's users"
-    )
+    $script:wordsFixture = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/factory-words.json')) | ConvertFrom-Json
+    $script:productWords = @($script:wordsFixture.productWords | ForEach-Object {
+            if ($_.caseSensitive) { "(?-i:$($_.pattern))" } else { $_.pattern }
+        })
 
     function Find-SfProductWord {
         param([Parameter(Mandatory)][object[]]$Files)

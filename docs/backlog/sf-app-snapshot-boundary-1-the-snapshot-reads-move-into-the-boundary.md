@@ -1,0 +1,38 @@
+# SF-APP-SNAPSHOT-BOUNDARY-1: the snapshot tool reads GitHub through the boundary folder
+
+**OPEN.** Filed 2026-11-29 by SF-APP-1. Kind: code.
+
+> **Open board** | Open work | 30 | **SF-APP-SNAPSHOT-BOUNDARY-1** | **The app snapshot tool calls gh itself, outside the boundary folder** |
+
+## What it is
+
+CLAUDE.md hard rule 2: every external call lives in
+`src/SoftwareFactory/Private/external/`. SF-APP-1 put the `gh api` calls of
+`tools/Export-SfAppSnapshot.ps1` in the tool itself, because the boundary
+folder belonged to the open bootstrap branch (SF-BOOTSTRAP-1) when SF-APP-1
+was built. The Boundary gate reads `src/` only, so the gate does not see the
+tool's calls. The tool's tests replace `gh` with a stand-in, so they reach no
+service.
+
+When SF-BOOTSTRAP-1 has merged, move each read into a boundary function:
+the issues list, the comments of an issue, the pull requests list, the CI
+result check runs of a commit, and a file from the default branch. Use the
+boundary's own way to call `gh` and to read a failed call, if the bootstrap
+built one (reuse, AGENTS.md section 2).
+
+Two facts the first sandbox run measures, then records here:
+
+- Which field of a comment's `performed_via_github_app` holds the GitHub App
+  name that the settings file trusts (`slug` or `name`).
+  `Test-SfAppCoordinatorAuthor` reads `slug`; this is not verified.
+- That `gh api --paginate --slurp` gives the check runs of a commit as an
+  array of page objects, each with a `check_runs` field, as the tool reads it.
+
+## What it must prove
+
+- The tool calls no `gh` itself: each read is a boundary function, and the
+  tool's tests mock those functions, not `gh`.
+- The two facts above are measured in `factory-sandbox` and written here and
+  in the code comments, with the date.
+- The snapshot of `factory-sandbox` is valid against `app-snapshot`, and each
+  status comment the coordinator wrote reads as ok.
