@@ -48,8 +48,10 @@ function Get-SfJobTicketItemPath {
     param([Parameter()][AllowNull()][object]$Issue)
     if ($Issue -isnot [System.Collections.IDictionary] -or $Issue['body'] -isnot [string]) { return $null }
     # A path stands alone: no path character before docs/ or after .md, so
-    # other/docs/backlog/a.md and docs/backlog/old/a.md name no item file.
-    $found = [regex]::Matches($Issue['body'], '(?<![A-Za-z0-9._/-])docs/backlog/[A-Za-z0-9._-]+\.md(?![A-Za-z0-9._/-])')
+    # other/docs/backlog/a.md, docs/backlog/old/a.md and docs/backlog/a.md.bak
+    # name no item file. A full stop that ends the sentence after .md is
+    # not part of the path.
+    $found = [regex]::Matches($Issue['body'], '(?<![A-Za-z0-9._/-])docs/backlog/[A-Za-z0-9._-]+\.md(?![A-Za-z0-9_/-])(?!\.[A-Za-z0-9_])')
     $paths = @($found | ForEach-Object Value | Sort-Object -Unique -CaseSensitive)
     if ($paths.Count -ne 1) { return $null }
     $paths[0]
@@ -184,7 +186,6 @@ function Get-SfControlLabelState {
             $eventsOn = $true
             $newestLabeledByOwner = $one.ByOwner
             if ($one.ByOwner) { $ownerSet = $true }
-            $removedByOther = $false
         }
         else {
             $removedByOther = $ownerSet -and -not $one.ByOwner

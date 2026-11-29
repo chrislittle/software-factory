@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 13 | **SF-MERGE-PROOF-2** | **The merge proof gives Not known for the pause, the release stop, the version and the layer-2 answer, so the guard refuses every merge** |
+> **Open board** | Stage 1: pieces | 13 | **SF-MERGE-PROOF-2** | **The merge proof reads the pause, the release stop, the version and the layer-2 need; the pause is still to prove on the sandbox** |
 
 ## What it is
 
@@ -32,3 +32,75 @@ checks that.
   read as set, and does not read as not set: the field is null.
 - On the sandbox: a paused factory gives `factoryPaused: true`, and the guard
   refuses with "The factory is paused."
+
+## Built so far (2026-11-29)
+
+Branch `feat/sf-merge-proof-2`. Everything but the sandbox proof is built.
+The coordinating session runs the sandbox proof: it needs a settings file of
+version 2 on the sandbox's main, a control issue and an owner's label. This
+item stays OPEN until then.
+
+**The homes, in `docs/design.md`** (sections 4, 5, 6 and 8, written first):
+
+- The pause and the release stop are the labels `factory:paused` and
+  `factory:release-stop` on the control issue (`controlIssue` in the
+  settings). A label counts only when an account in `owners` made the newest
+  `labeled` event. A label on the issue that another account set is Not
+  known. A label that another account removed after an owner set it is Not
+  known. A label that is not on the issue, and that no owner set, is false.
+- The version is the item file's `> **Version** | x.y.z |` line, from the
+  item file that the job ticket's text names, read from main at
+  `mainHeadCommit`. No line gives no version. The version in work is
+  `versionInWork` in main's settings, or null when no version is in work.
+- The layer-2 scan need is a rule: a changed path, or the old path of a
+  renamed file, on `layer2ScanPaths` (`Test-SfRiskyPath -Layer2Scan`).
+  Design section 6 and SF-DECIDER-1 say the decider no longer answers it.
+
+**The settings file, `target-settings` v1 -> v2.** Three new required
+fields: `owners` (logins, at least one), `controlIssue` (a number or null),
+`versionInWork` (x.y.z or null). The schema, the three samples, the reader's
+field table and `docs/schema-changes.md` changed together.
+`Read-SfTargetSettings` refuses version 1 by name, and says to add the three
+fields. The reader now also refuses a text that ends in a line break where a
+pattern applies: a .NET `$` let it through.
+
+**The bootstrap** writes version 2: the account `gh` runs as is the one
+owner, and `controlIssue` and `versionInWork` are null. Your actions names
+both. With no `gh` account, the bootstrap stops and writes no settings file.
+It makes the two new labels.
+
+**The merge proof.** `Read-SfMergeProofAnswer` (GET only) reads the job
+ticket, the item file it names on main, and the control issue's labels and
+issue events (all pages). The pure parts are in
+`src/SoftwareFactory/Private/mergeproof/MergeProofOwnerFields.ps1`. Settings
+that the reader refuses make all four fields null, and no control issue is
+read. The merge proof schema's descriptions of the four fields say where
+each comes from; the shape did not change, so its version stays 2.
+
+**Recorded answers.** `tests/fixtures/merge-proof/sandbox-control.json`:
+GET answers from `factory-sandbox` on 2026-11-29 (the issue events and labels
+of issue 8, job ticket 15 and its item file on main), with the owner's handle
+replaced. A label set again while it was on gave a second `labeled` event
+with no `unlabeled` event between. The events of one second came in the
+order of their ids.
+
+**Tests.** `tests/unit/MergeProof.Tests.ps1`: 20 label cases for each of the
+two labels; the guard's sentences for a pause and a release stop that an
+owner set, and Not known for another account; owners from main's settings;
+login case; the control issue named, not named, or another number; events on
+two pages; events not in GitHub's shape; the version cases (line, no line,
+fenced, two lines, not x.y.z, versionInWork null, issue text with no path,
+two paths, a path in another folder, an item file not on main, an answer for
+another path); the layer-2 need (paths, a renamed file, no changed file).
+With main merged in and a trusted SHIP, the guard now allows the recorded
+pull request. `tests/unit/Settings.Tests.ps1`, `tests/unit/Bootstrap.Tests.ps1`,
+`tests/unit/BootstrapRun.Tests.ps1` and `tests/unit/Guard.Tests.ps1` follow
+version 2.
+
+**Left out, each its own item:** SF-GUARD-VERSION-NONE-1 (an item with a
+version while no version is in work is Not known, not its own refusal);
+SF-CONTROL-ISSUE-JOBS-1 (the app and the coordinator take the control issue
+for a job ticket); SF-OWNER-LABEL-APP-1 (a write through a GitHub App with
+the owner's login counts; the owner decides); SF-JOB-TICKET-ITEM-PATH-1 (the
+issue text that names the item file can be edited, and no writer names the
+path yet). The shape of an `unlabeled` event goes to SF-MERGE-PROOF-SANDBOX-1.

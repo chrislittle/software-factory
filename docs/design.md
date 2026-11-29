@@ -150,8 +150,16 @@ events, and gives for each label:
 | not on the issue | an owner set it, and no `unlabeled` event follows | Not known |
 | either | a read failed, or `controlIssue` is null | Not known |
 
-A Not known pause or release stop makes the guard refuse, and the job waits
+A label name compares with no case: a label an owner writes in capitals
+still counts. A login compares with its case, as the trusted sources do. A
+Not known pause or release stop makes the guard refuse, and the job waits
 for the owner. To clear it, the owner sets the label again and removes it.
+A write through a GitHub App with an owner's login counts as the owner's.
+A Claude Code routine's comment carries the owner's login (measured,
+section 5). Whether its label write does too is not measured. Whether such a
+write counts is the owner's decision (SF-OWNER-LABEL-APP-1). The app and the
+coordinator do not leave the control issue out of the job tickets yet
+(SF-CONTROL-ISSUE-JOBS-1).
 Measured 2026-11-29 in `factory-sandbox` (issue 8): a label set again while
 it was on gave a second `labeled` event with no `unlabeled` event between.
 The events of one second came in the order of their ids. The shape of an
@@ -577,20 +585,21 @@ Copilot CLI is proven. The owner can change the work type of one job in the app.
 
 Every OPEN item has a target version, one line in its file:
 `> **Version** | 1.1.2 |`. The decider proposes it with a reason; the owner
-approves or changes it at intake.
+approves or changes it at intake. A done item needs no line: the app finds the
+release tag that holds its merge ("Shipped in 1.1.0"; "Before 0.2.0" for items
+closed before the first tag).
 
 **The version being worked on** is `versionInWork` in the settings file: a
 version x.y.z, or null when no version is in work. The owner sets it. The
 merge proof reads the item's version line from the item file that the job
 ticket names, on main at `mainHeadCommit`, never from the pull request's
 branch (SF-MERGE-PROOF-2). An item file with no version line has no
-version, and may merge. A version line that is not x.y.z, or two version
-lines, is Not known. A line inside a fenced code block is not read. While
-`versionInWork` is null, only items with no version may merge; the guard
-says Not known for the others until SF-GUARD-VERSION-NONE-1 gives them their
-own refusal. A done item needs no line: the app finds the
-release tag that holds its merge ("Shipped in 1.1.0"; "Before 0.2.0" for items
-closed before the first tag).
+version, and may merge. A version line that is not x.y.z is Not known. Two
+version lines are Not known. A line inside a fenced code block is not read.
+While `versionInWork` is null, only items with no version may merge. The
+guard says Not known for the others until SF-GUARD-VERSION-NONE-1 gives them
+their own refusal. The issue text can be edited, so the item file it names
+is not bound to the job yet (SF-JOB-TICKET-ITEM-PATH-1).
 
 | Kind | When |
 |---|---|
