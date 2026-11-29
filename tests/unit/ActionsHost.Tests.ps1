@@ -68,9 +68,22 @@ AfterAll {
 
 Describe 'the coordinator workflow template: what starts it' {
 
-    It 'starts on exactly the events of design section 14.5, and never on pull_request or push' {
+    It 'starts on exactly the events of design section 14.5, and never on pull_request, push or a schedule' {
+        # Changed on purpose by SF-ACTIONS-BOOTSTRAP-1 (review): the hourly
+        # backstop is opt-in, so the default text has no schedule.
         $on = Get-SfYamlBlock -Lines $script:lines -Key 'on'
+        @(Get-SfChildKey $on) | Should -Be @('issues', 'issue_comment', 'pull_request_target', 'workflow_run', 'workflow_dispatch')
+        $script:text | Should -Not -Match 'cron:'
+    }
+
+    It 'with -Schedule, adds the schedule before workflow_dispatch, and nothing else' {
+        $with = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Schedule }
+        $on = Get-SfYamlBlock -Lines @($with -split "`n") -Key 'on'
         @(Get-SfChildKey $on) | Should -Be @('issues', 'issue_comment', 'pull_request_target', 'workflow_run', 'schedule', 'workflow_dispatch')
+        # Only the schedule lines differ from the default text.
+        $extra = @(Compare-Object @($script:text -split "`n") @($with -split "`n") | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject)
+        @(Compare-Object @($script:text -split "`n") @($with -split "`n") | Where-Object SideIndicator -eq '<=').Count | Should -Be 0
+        $extra.Count | Should -Be 3
     }
 
     It 'takes the activity types <Event>: <Types>' -ForEach @(
@@ -95,8 +108,9 @@ Describe 'the coordinator workflow template: what starts it' {
         { InModuleScope SoftwareFactory -Parameters @{ b = $Bad } { param($b) Get-SfCoordinatorWorkflowText -CiWorkflow $b } } | Should -Throw
     }
 
-    It 'has one hourly backstop' {
-        $block = Get-SfYamlBlock -Lines (Get-SfYamlBlock -Lines $script:lines -Key 'on') -Key 'schedule' -Indent 2
+    It 'with -Schedule, has one hourly backstop' {
+        $with = @((InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Schedule }) -split "`n")
+        $block = Get-SfYamlBlock -Lines (Get-SfYamlBlock -Lines $with -Key 'on') -Key 'schedule' -Indent 2
         $block.Count | Should -Be 1
         $block[0].Trim() | Should -Match "^- cron: '[0-5]?[0-9] \* \* \* \*'$"
     }

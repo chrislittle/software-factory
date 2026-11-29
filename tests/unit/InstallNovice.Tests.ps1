@@ -126,12 +126,17 @@ Describe '-Tools: the owner names his tools, not work type keys' {
         foreach ($k in 'claude-code-pc-builder', 'routines-coordinator', 'claude-reviewer') { (Get-SfEntry $doc $k).on | Should -BeFalse -Because $k }
     }
 
-    It 'with -Tools copilot, stops and names the coordinator, which has no built choice for GitHub Copilot' {
+    It 'with -Tools copilot, stops on the reviewer and the release security scan only: the GitHub Actions coordinator fills the coordinator' {
+        # Changed on purpose by SF-ACTIONS-BOOTSTRAP-1 and SF-TOOLS-COPILOT-1:
+        # the GitHub Actions coordinator is measured and built, so the
+        # coordinator no longer stops a Copilot owner. No Copilot reviewer
+        # and no release security scan are measured yet (SF-TOOLS-COPILOT-2).
         $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:allTools -Choice 'copilot'
         $plan.Stop | Should -BeTrue
         $why = $plan.StopReasons -join ' '
-        $why | Should -Match 'No choice is on for the coordinator'
-        $why | Should -Match 'The Azure Functions app coordinator is not built'
+        $why | Should -Not -Match 'the coordinator'
+        $why | Should -Match 'No choice is on for a reviewer'
+        $why | Should -Match 'No choice is on for the release security scan'
         $why | Should -Not -Match 'the decider'
         $why | Should -Not -Match 'a builder'
     }

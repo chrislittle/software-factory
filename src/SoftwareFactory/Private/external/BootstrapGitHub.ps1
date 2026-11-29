@@ -82,10 +82,19 @@ function Read-SfBootstrapTarget {
         if ($tree['truncated'] -eq $true) { throw "Not known: GitHub cut short the file list of $Repository. The bootstrap does not plan from part of the files." }
         $paths = @($tree['tree'] | Where-Object { $_['type'] -eq 'blob' } | ForEach-Object { [string]$_['path'] })
     }
+    # The blob id of each file of the module copy (SF-ACTIONS-BOOTSTRAP-1):
+    # the plan compares the copy with a factory commit by blob id, so it
+    # reads no file text of the copy but factory-commit.txt.
+    $blobs = @{}
+    if ($tree) {
+        foreach ($entry in @($tree['tree'] | Where-Object { $_['type'] -eq 'blob' -and ([string]$_['path']).StartsWith('.factory/module/', [System.StringComparison]::Ordinal) })) {
+            $blobs[[string]$entry['path']] = [string]$entry['sha']
+        }
+    }
 
     $files = @{}
     $wanted = @($paths | Where-Object {
-            $_ -match '^\.github/workflows/[^/]+\.ya?ml$' -or $_ -in '.factory/settings.json', '.factory/work-types.json' -or $_ -match '^docs/backlog/[^/]+\.md$'
+            $_ -match '^\.github/workflows/[^/]+\.ya?ml$' -or $_ -in '.factory/settings.json', '.factory/work-types.json', '.factory/module/factory-commit.txt' -or $_ -match '^docs/backlog/[^/]+\.md$'
         })
     foreach ($path in $wanted) {
         $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $branch }
@@ -127,6 +136,13 @@ function Read-SfBootstrapTarget {
         $fileFacts = @(foreach ($pf in $prFiles) {
                 $path = [string]$pf['filename']
                 $status = [string]$pf['status']
+                # A module file moved with no change shows as renamed, with
+                # previous_filename (SF-ACTIONS-BOOTSTRAP-1): that is the old
+                # path removed and the new path added.
+                if ($status -ceq 'renamed' -and $pf['previous_filename']) {
+                    @{ path = [string]$pf['previous_filename']; status = 'removed'; text = $null }
+                    $status = 'added'
+                }
                 $text = $null
                 if ($status -in 'added', 'modified') {
                     $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $headSha }
@@ -156,6 +172,7 @@ function Read-SfBootstrapTarget {
         hasCommits               = $hasCommits
         paths                    = $paths
         files                    = $files
+        blobs                    = $blobs
         labels                   = $labels
         issues                   = $issues
         openBootstrapPullRequest = $open
@@ -227,7 +244,14 @@ function New-SfBootstrapPullRequest {
     $baseSha = [string]$baseRef['object']['sha']
     $Progress['Step'] = "read the head commit of $Base"; $Progress['Kind'] = 'read'
     $baseCommit = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/commits/$baseSha"
-    $entries = @(foreach ($f in $Files) { @{ path = $f.path; mode = '100644'; type = 'blob'; content = $f.text } })
+    # A file to remove (change delete: an update of the module copy,
+    # SF-ACTIONS-BOOTSTRAP-1) is an entry with a null sha and no content:
+    # "If the value is null then the file will be deleted"
+    # (https://docs.github.com/en/rest/git/trees#create-a-tree, read 2026-11-29).
+    $entries = @(foreach ($f in $Files) {
+            if ($f.change -eq 'delete') { @{ path = $f.path; mode = '100644'; type = 'blob'; sha = $null } }
+            else { @{ path = $f.path; mode = '100644'; type = 'blob'; content = $f.text } }
+        })
     $Progress['Step'] = 'write the files'; $Progress['Kind'] = 'write'
     $tree = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/trees" -Body @{ base_tree = [string]$baseCommit['tree']['sha']; tree = $entries }
     $Progress['Step'] = 'write the commit'; $Progress['Kind'] = 'write'

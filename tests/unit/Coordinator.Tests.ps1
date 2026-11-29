@@ -1362,9 +1362,10 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         $entry[0].ownerAcceptsUnproven | Should -BeFalse
         # It needs only GitHub: no Claude, no Copilot and no Azure.
         $entry[0].needs | Should -BeExactly 'none'
-        # No measuredBy yet: the bootstrap's -Tools choice cannot accept it
-        # until the bootstrap writes the workflow (SF-ACTIONS-BOOTSTRAP-1).
-        $entry[0].Contains('measuredBy') | Should -BeFalse
+        # Changed on purpose by SF-ACTIONS-BOOTSTRAP-1: the bootstrap now
+        # writes the workflow and the module copy, so the entry names the
+        # probes that measured it, and a -Tools choice can accept it.
+        @($entry[0].measuredBy) | Should -Be @('SF-ACTIONS-HOST-1')
     }
 
     It 'takes no lock: moves the job from Ready to Building, starts the builder once, and writes nothing on the lock issue' {

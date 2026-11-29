@@ -192,18 +192,20 @@ it. "To prove" means that no probe has measured that choice yet.
 An owner with only GitHub Copilot has these limits in version 1:
 
 - The coordinator is a GitHub Actions workflow in the target, which is
-  built, to prove (section 14.5), not yet written by the bootstrap
-  (SF-ACTIONS-BOOTSTRAP-1), and needs no Azure, or the Azure Functions app, which
-  is not built. The registry marks the Azure Functions app `not-built`, and
-  no owner can accept it (section 14.7, SF-INSTALL-NOVICE-1). Until a
-  coordinator for this owner is built, the bootstrap stops and names the
-  coordinator (SF-TOOLS-COPILOT-1).
+  built, to prove (section 14.5), and needs no Azure. The bootstrap writes
+  it, with the module copy it runs, and `-Tools copilot` accepts it
+  (SF-ACTIONS-BOOTSTRAP-1, SF-TOOLS-COPILOT-1). The Azure Functions app is
+  not built. The registry marks it `not-built`, and no owner can accept it
+  (section 14.7, SF-INSTALL-NOVICE-1).
 - The decider is Copilot CLI after its probe passes. Until then, every item
   at intake waits for the owner.
 - The reviewers are Copilot code review and the Copilot CLI reviewer, after
   the review bake-off passes for them.
 - The release security scan is the target's own code scanning, which is to
   prove as the only scan.
+- Until a sandbox probe measures a reviewer and a release security scan for
+  this owner, the bootstrap stops and names those two roles. The owner
+  accepts one choice for each with `-AcceptUnproven` (SF-TOOLS-COPILOT-2).
 - No security reviewer and no layer-2 scan is proven without Claude. So a
   job on a risky path waits for the owner, and a job that needs a layer-2
   scan waits for the owner.
@@ -1195,6 +1197,13 @@ The steps:
    accepts a "to prove" choice with a parameter of the command
    (`-AcceptUnproven <key>`), never at a keyboard prompt. A choice whose
    product is missing stays off, even when the owner accepts it.
+   At most one coordinator is on in a registry the bootstrap writes
+   (SF-ACTIONS-BOOTSTRAP-1): two hosts with two locks could act on one job,
+   and a run of either host does nothing while the other is on (section
+   14.5). The coordinator the owner names with `-AcceptUnproven` wins; else
+   the first in the catalogue's order, so the routine coordinator comes
+   before the GitHub Actions workflow. The bootstrap sets the others off and
+   says so. If the owner names two coordinators, the bootstrap stops.
 4. **Labels.** The bootstrap makes each factory label (section 4) that is
    missing, through the GitHub REST interface. It never deletes or renames a
    label.
@@ -1218,6 +1227,10 @@ The steps:
      directory in the workflow's top-level defaults. It names each one, and
      the owner adds the job by hand or changes the workflow. A job added
      later is the guard's to check (SF-CI-RESULT-NEEDS-1).
+   - when the GitHub Actions coordinator is on in the registry, new or the
+     target's own: its workflow `.github/workflows/factory-coordinator.yml`
+     and the module copy in `.factory/module/` (section 14.5, The bootstrap
+     writes the GitHub Actions coordinator).
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
    commit. While that pull request is open, or that branch is there, the
@@ -1278,7 +1291,12 @@ The owner publishes it with his own key; no build session publishes it
   entry names what it needs (`needs`) and its agent definition (`agentFile`),
   so a new entry needs no code. The bootstrap accepts each to-prove choice
   that a sandbox probe measured (`measuredBy`), and the report names each one
-  as not proven. A Copilot-only owner stops on the coordinator (section 3a).
+  as not proven. With `-Tools copilot`, the GitHub Actions coordinator fills
+  the coordinator (SF-ACTIONS-BOOTSTRAP-1; probes 1, 2, 3 and 5 of
+  SF-ACTIONS-HOST-1 measured it). A Copilot-only owner still stops on the
+  reviewer and the release security scan: no sandbox probe measured a
+  Copilot choice for them, so he accepts each one with `-AcceptUnproven`
+  (SF-TOOLS-COPILOT-2).
 - **Not built.** The proof value `not-built` (work-types v2) marks a choice
   with no code. No owner can accept it, not even with `-AcceptUnproven`: the
   plan stops and names the role. Routing and the role check never use it.
@@ -1300,6 +1318,10 @@ The owner publishes it with his own key; no build session publishes it
   GitHub App for the coordinator, the reviewer and the security reviewer, and
   the same account with no GitHub App for the layer-2 scan record. These are
   the sources `factory-sandbox` works with. No Copilot source is measured.
+  When the GitHub Actions coordinator is on, the coordinator's source is
+  `github-actions[bot]` through the GitHub App `github-actions` instead, for
+  every `-Tools` choice (section 14.5). A file with no reviewer source gets
+  a Your actions line for it.
 - **Branch protection.** The bootstrap reads the classic branch protection
   rule of the default branch and the ruleset rules that apply to it. It
   writes one line in Your actions: protected (either read finds a rule); not
@@ -1311,7 +1333,9 @@ The owner publishes it with his own key; no build session publishes it
 - **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection and the
-  coordinator, it says Passed, Missing or Not known.
+  coordinator, it says Passed, Missing or Not known. The coordinator is
+  Missing when more than one coordinator is on, and the GitHub Actions
+  coordinator is Missing without its workflow or `factory-commit.txt`.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29
@@ -1528,7 +1552,7 @@ the same step table:
 | Host | The lock | Needs | State |
 |---|---|---|---|
 | A Claude Code routine | the comment lock of section 5 | a Claude plan | built; to prove in factory-sandbox (SF-COORDINATOR-1, SF-FLOWS-1) |
-| A GitHub Actions workflow in the target | the workflow's concurrency group | GitHub only: no Azure and no model | built (SF-ACTIONS-HOST-1); probes 1, 2, 3 and 5 measured; probe 4 and the merge call wait for the owner (SF-ACTIONS-HOST-MERGE-1) |
+| A GitHub Actions workflow in the target | the workflow's concurrency group | GitHub only: no Azure and no model | built (SF-ACTIONS-HOST-1); the bootstrap writes it (SF-ACTIONS-BOOTSTRAP-1); probes 1, 2, 3 and 5 measured; probe 4 and the merge call wait for the owner (SF-ACTIONS-HOST-MERGE-1) |
 | The Azure Functions app | as SF-FUNCTION-FALLBACK-1 decides | Azure | not built |
 
 Claude's page now says "scheduled tasks, formerly routines"
@@ -1653,17 +1677,119 @@ only the target. So the target holds the code itself:
   settings, so a job that changes it gets the security pass.
 - Later, when the module is on the PowerShell Gallery, the workflow can
   install the version of `factoryVersion` instead (SF-ACTIONS-GALLERY-1).
-- The bootstrap does not write the workflow or the copy yet
-  (SF-ACTIONS-BOOTSTRAP-1). The template is
+- The template is
   `src/SoftwareFactory/Templates/bootstrap/factory-coordinator.yml`.
 
+**The bootstrap writes the GitHub Actions coordinator**
+(SF-ACTIONS-BOOTSTRAP-1). When the GitHub Actions coordinator is on and
+usable in the registry, new or the target's own, the bootstrap pull request
+holds:
+
+- `.github/workflows/factory-coordinator.yml`, from the template, with the
+  `name:` of the target's CI workflow: the one with the CI result job, or the
+  one the bootstrap adds it to or writes. The bootstrap stops as Not known
+  when it cannot name one CI workflow (none has a `name:` line, more than one
+  runs on pull requests, or one cannot be read), or when the name could leave
+  its quotes in the YAML. A workflow file the target has already is never
+  changed; when its text is not the template's, Your actions says so.
+- The module copy: every file of `src/SoftwareFactory/` and `schemas/` at
+  the commit the factory clone is at (`HEAD`), read with local `git`
+  (`rev-parse`, `ls-tree`, `cat-file`), never from the working tree. So the
+  copy is exactly that commit. `factory-commit.txt` holds that commit. Each
+  file must be UTF-8 text, and its bytes must give the blob id that git
+  names. The pull request body lists the copy as one line, and a note names
+  the commit and the main branch it is on.
+- Only a commit on the factory's main branch is copied: `HEAD` must be in
+  the branch that the clone's `refs/remotes/origin/HEAD` names, else
+  `origin/main` (`git merge-base --is-ancestor`). The clone is not fetched.
+  A commit off main, or a clone that knows no main branch, is Not known, and
+  nothing is copied. So a target never runs code that no review merged
+  (review of SF-ACTIONS-BOOTSTRAP-1). The bootstrap also refuses to read
+  when the module runs from a target's `.factory/module` copy.
+- The settings file it proposes names `github-actions[bot]` through the
+  GitHub App `github-actions` as the coordinator's trusted source, and
+  nothing else for the coordinator. An owner's version 2 file is not
+  changed: Your actions asks for that source.
+- One Your actions line keeps the identity risk below visible, in plain
+  sentences: the coordinator trusts `github-actions[bot]`; any workflow in
+  the target can write as that account, also one that a builder adds;
+  before a builder starts, the owner stops builders from pushing workflow
+  files; if the owner cannot, no builder starts in that repository until
+  SF-ACTIONS-HOST-IDENTITY-1 closes the risk.
+
+**No schedule by default.** Decided 2026-11-29 by the session, from the
+review of SF-ACTIONS-BOOTSTRAP-1; the owner can reverse it. The bootstrap
+writes the coordinator workflow without the hourly backstop
+(`Get-SfCoordinatorWorkflowText` adds it only with `-Schedule`). Why: each
+run uses GitHub Actions minutes, and no spend limit of the settings file
+covers them yet (SF-ACTIONS-SPEND-1). On a private repository the minutes
+count against the minutes the GitHub plan includes, and GitHub Free includes
+$12 of use each month
+(https://docs.github.com/en/billing/concepts/product-billing/github-actions,
+read 2026-11-29; Cost, above). An hourly schedule starts about 720 short
+runs in a month of 30 days. Your actions says:
+
+- the spend limits do not cover GitHub Actions minutes, and the CI workflow
+  uses them on each pull request and each push to `main`;
+- the coordinator runs on GitHub events and uses GitHub Actions minutes,
+  which count against the plan's minutes on a private repository;
+- the lines that add the hourly backstop (`schedule:` with
+  `cron: '17 * * * *'` under `on:`), and that it starts about 720 short runs
+  each month.
+
+Without the backstop, a job moves only on an event (section 5): a lost event
+leaves the job where it is until the next event on it.
+
+The default risky paths (`.github/**` and `.factory/**`) cover the workflow
+and every file of the copy, so a job that changes either gets the security
+pass.
+
+A later run compares the copy with factory commits by git blob id: the
+target's file list gives the blob id of each file, and the factory clone
+gives the blob id of each file of a commit. The bootstrap reads the factory
+source only when the GitHub Actions coordinator is on.
+
+- No copy: the pull request adds it.
+- The copy is the copy of the clone's commit: nothing changes.
+- The copy is the unchanged copy of an older commit (an ancestor of the
+  clone's commit, by `git merge-base --is-ancestor`): the bootstrap pull
+  request updates it. It adds the new files, changes the changed ones,
+  removes the ones the newer commit no longer has, and writes the new commit.
+  The module loads every file in its folders, so a file left behind could
+  give one function two definitions, and the module would not load. A tree
+  entry with a null `sha` removes a file: "If the value is null then the
+  file will be deleted"
+  (https://docs.github.com/en/rest/git/trees#create-a-tree, read
+  2026-11-29). The same rule as every bootstrap pull request applies: one
+  branch, `factory/bootstrap`, and no second pull request while it is open
+  or the branch is there.
+- The copy is unchanged, and its commit is newer than the clone's, or not in
+  its history: the bootstrap never writes over it, and Your actions says
+  which. A different commit is not always a newer one.
+- The copy is not the copy of the commit it names (the owner changed,
+  added or removed a file): the bootstrap never writes over it, and Your
+  actions says how many files differ.
+- The clone does not have the commit the copy names, git cannot tell how the
+  two commits stand, or `factory-commit.txt` does not name one commit: Not
+  known in Your actions, and nothing is written over the copy.
+- The factory source cannot be read (no `git`, no clone, a commit off main,
+  a file that is not UTF-8): the bootstrap stops as Not known when the
+  target has no copy, and says Not known in Your actions when it has one.
+
+Measured 2026-11-29 in `factory-sandbox-new` (pull request 5): GitHub took
+the whole copy, 87 files, in one tree request and one commit. Not measured:
+what a pull request's file list shows for a module file that moves with no
+change (the reader takes `renamed` as the old path removed and the new path
+added). The target's default branch can move between the bootstrap's read
+and its write (SF-BOOTSTRAP-BASE-RACE-1).
 **The coordinator workflow** (SF-ACTIONS-HOST-1,
 `.github/workflows/factory-coordinator.yml` in the target):
 
 - It starts on: an issue opened, labeled, unlabeled or closed; an issue
   comment; a pull request opened, synchronized or closed; a finished run of
-  the target's CI workflow (`workflow_run`); an hourly schedule; and
-  `workflow_dispatch`.
+  the target's CI workflow (`workflow_run`); `workflow_dispatch`; and an
+  hourly schedule only when the owner adds it (No schedule by default,
+  above).
 - It uses `pull_request_target`, not `pull_request`. A `pull_request_target`
   run takes the workflow file of the default branch (above). It never checks
   out the pull request's code: it checks out only `.factory/module/` at the
@@ -1767,7 +1893,12 @@ minutes. Pull request 39 added it, and pull request 40 removed it again.
 - Probe 1 passed for an issue label and an issue comment: each started a
   run on `main`, at the merge commit. The coordinator moved the job from
   Ready to Building and started the builder. A finished CI run, a pull
-  request event and the schedule are not measured (SF-ACTIONS-HOST-EVENTS-1).
+  request event and the schedule were not measured in this probe
+  (SF-ACTIONS-HOST-EVENTS-1). The sandbox run of SF-ACTIONS-BOOTSTRAP-1 in
+  `factory-sandbox-new` then saw, once each: a merged pull request
+  (`pull_request_target`, closed) start a run on `main` at the merge commit,
+  and a finished CI run on `main` start a `workflow_run` run. The schedule is
+  still not measured.
 - Probe 2 passed once: a comment and a label at the same moment made two
   runs. The second run's job started 2 seconds after the first run's job
   ended. The first run made the job wait for the owner; the second wrote

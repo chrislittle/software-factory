@@ -22,9 +22,6 @@ on:
   workflow_run:
     workflows: ['<ci-workflow-name>']
     types: [completed]
-  # The hourly backstop: a run that steps every job the step table can move.
-  schedule:
-    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       issue:

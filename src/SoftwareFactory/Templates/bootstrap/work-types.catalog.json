@@ -333,7 +333,10 @@
         "status": ".factory/work-types/github-actions-coordinator/status.ps1",
         "stop": ".factory/work-types/github-actions-coordinator/stop.ps1"
       },
-      "needs": "none"
+      "needs": "none",
+      "measuredBy": [
+        "SF-ACTIONS-HOST-1"
+      ]
     },
     {
       "key": "azure-functions-coordinator",

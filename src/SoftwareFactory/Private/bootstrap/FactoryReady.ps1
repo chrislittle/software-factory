@@ -125,7 +125,17 @@ function Get-SfFactoryReadiness {
         else {
             $problems = @(foreach ($c in $usable) {
                     if ($c['key'] -cin 'routines-coordinator', 'azure-functions-coordinator') { Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator $c['key'] }
+                    # SF-ACTIONS-BOOTSTRAP-1: the GitHub Actions coordinator
+                    # runs from its workflow and the module copy.
+                    if ($c['key'] -ceq 'github-actions-coordinator') {
+                        foreach ($need in @((Get-SfCoordinatorWorkflowPath), ((Get-SfModuleCopyRoot) + 'factory-commit.txt'))) {
+                            if ($paths -cnotcontains $need) { "The target has no $need. The GitHub Actions coordinator needs it." }
+                        }
+                    }
                 })
+            # Two coordinators on: a run of either host does nothing
+            # (Get-SfCoordinatorHostProblem, design section 14.5).
+            if ($usable.Count -gt 1) { $problems = @("More than one coordinator is on: $(Join-SfWorkTypeName -Entries $usable -Word 'and'). A coordinator run does nothing while two are on.") + $problems }
             $name = Join-SfWorkTypeName -Entries $usable -Word 'and'
             if ($problems.Count) { New-SfReadyLine -Check 'Coordinator' -Result 'Missing' -Detail ($problems -join ' ') }
             elseif (@($usable | Where-Object { $_['proof'] -eq 'proven' }).Count) { New-SfReadyLine -Check 'Coordinator' -Result 'Passed' -Detail "The coordinator is the $name." }
