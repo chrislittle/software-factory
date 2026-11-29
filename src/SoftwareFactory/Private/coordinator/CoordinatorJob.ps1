@@ -63,11 +63,8 @@ function Get-SfPullRequestJobNumber {
     if ($PullRequest -isnot [System.Collections.IDictionary]) { return }
     $head = $PullRequest['head']
     $ref = if ($head -is [System.Collections.IDictionary]) { [string]$head['ref'] } else { '' }
-    if ($ref -cmatch '^factory/job-([1-9][0-9]{0,9})$') {
-        $number = [long]$Matches[1]
-        # One name for each job's branch: the same function names it.
-        if ((Get-SfJobBranchName -Issue $number) -ceq $ref) { return $number }
-    }
+    # The form of Get-SfJobBranchName exactly; a test holds the two together.
+    if ($ref -cmatch '^factory/job-([1-9][0-9]{0,9})$') { return [long]$Matches[1] }
     @(Get-SfAppClosedIssue -Body ([string]$PullRequest['body']) | ForEach-Object { [long]$_ })
 }
 

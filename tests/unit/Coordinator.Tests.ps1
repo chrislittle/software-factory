@@ -2040,6 +2040,15 @@ Describe 'Invoke-SfCoordinatorRun: an event steps only its own job, the claim co
             for ($i = 0; $i -lt @($Want).Count; $i++) { $got[$i] | Should -Be $Want[$i] }
         }
 
+        It 'the branch name that Get-SfJobBranchName gives for job <N> names job <N>: one form for the writer and the reader' -ForEach @(@{ N = 1 }, @{ N = 7 }, @{ N = 70 }, @{ N = 4294967296 }) {
+            InModuleScope SoftwareFactory -Parameters @{ n = [long]$N } {
+                param($n)
+                $got = @(Get-SfPullRequestJobNumber -PullRequest @{ head = @{ ref = (Get-SfJobBranchName -Issue $n) }; body = 'Closes #9' })
+                $got.Count | Should -Be 1
+                $got[0] | Should -Be $n
+            }
+        }
+
         It 'a pull request that GitHub gave in no known shape names no job' {
             InModuleScope SoftwareFactory {
                 @(Get-SfPullRequestJobNumber -PullRequest $null).Count | Should -Be 0
