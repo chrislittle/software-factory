@@ -413,6 +413,21 @@ Describe 'the merge proof: the settings come from main, never from the pull requ
         (Invoke-SfTestProof $answers).settings | Should -BeNullOrEmpty
     }
 
+    It 'gives the settings, and null records, when the settings reader refuses the settings' {
+        # The trusted sources come only from the factory's one settings
+        # reader: settings it refuses trust nobody, so a record is Not known.
+        $answers = New-SfTestAnswers
+        Set-SfTestTrusted $answers
+        $settings = Get-SfTestSettings $answers
+        $settings['override'] = $true
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        Add-SfTestComment $answers @(New-SfTestComment -Id 9000000004 -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head))
+        $proof = Invoke-SfTestProof $answers
+        $proof.settings.override | Should -BeTrue
+        $proof.review | Should -BeNullOrEmpty
+        (Get-SfTestReasonKey (Invoke-SfTestGuardOn $proof)) | Should -Contain 'settings:notKnown'
+    }
+
     It 'gives null settings when the settings file is not JSON' {
         $answers = New-SfTestAnswers
         $answers[$script:keys.settings] = New-SfTestContent -Path '.factory/settings.json' -Text '{ "schemaVersion": 1,'
@@ -510,6 +525,16 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace('name: CI result', 'name: All done'))
         (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":false}'
+    }
+
+    It 'gives a null CI result job when the file at the head has two jobs named CI result' {
+        $answers = New-SfTestAnswers
+        $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
+        $find = "  ci-result:`n"
+        $text.Contains($find) | Should -BeTrue -Because 'the planted job must apply'
+        $twin = "  ci-result-two:`n    name: CI result`n    needs: [tests, lint, ci-result]`n    if: `${{ always() }}`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 0`n`n"
+        $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace($find, $twin + $find))
+        (Invoke-SfTestProof $answers).ciResultJob | Should -BeNullOrEmpty
     }
 
     It 'gives a null CI result job when the file at the head is not readable' {
