@@ -31,6 +31,8 @@ BeforeAll {
         $commandNames = @('gh', 'az', 'curl', 'wget', 'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr',
                           'invoke-azrestmethod', 'start-bitstransfer')
         $gitNetworkVerbs = @('push', 'fetch', 'pull', 'clone', 'ls-remote')
+        # git options whose value is the next word (git help git).
+        $gitValueOptions = @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env')
         $netTypes = 'HttpClient|WebClient|WebRequest|HttpWebRequest|TcpClient|ClientWebSocket'
         $jsCalls = @(
             '\bfetch\s*\(', '\bXMLHttpRequest\b', '\bWebSocket\b', '\bEventSource\b', '\bsendBeacon\b',
@@ -53,10 +55,39 @@ BeforeAll {
                         "${rel}:$line calls $name"
                     }
                     elseif ($bare -eq 'git') {
-                        $verb = @($cmd.CommandElements | Select-Object -Skip 1 |
+                        # Skip the value of an option that takes one: in
+                        # "git -C dir push" the verb is push, not dir.
+                        $verb = $null
+                        $skipNext = $false
+                        foreach ($el in @($cmd.CommandElements | Select-Object -Skip 1)) {
+                            if ($skipNext) { $skipNext = $false; continue }
+                            $text = if ($el -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $el.Value }
+                                    elseif ($el -is [System.Management.Automation.Language.CommandParameterAst]) { $el.Extent.Text }
+                                    else { $null }
+                            if ($null -eq $text) { if ($null -eq $verb) { $verb = '<run-time value>' }; break }
+                            if ($text -cin $gitValueOptions) { $skipNext = $true; continue }
+                            if ($text -like '-*') { continue }
+                            $verb = $text
+                            break
+                        }
+                        if ($verb -in $gitNetworkVerbs) { "${rel}:$line calls git $verb" }
+                    }
+                    elseif ($bare -in 'start-process', 'saps', 'start') {
+                        # Start-Process gh ... runs the same command another way.
+                        $target = @($cmd.CommandElements | Select-Object -Skip 1 |
                                 Where-Object { $_ -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $_.Value -notlike '-*' } |
                                 ForEach-Object Value)[0]
-                        if ($verb -in $gitNetworkVerbs) { "${rel}:$line calls git $verb" }
+                        if ($target) {
+                            $tbare = ([System.IO.Path]::GetFileNameWithoutExtension($target)).ToLowerInvariant()
+                            if ($tbare -in $commandNames -or $tbare -eq 'git') { "${rel}:$line starts $target" }
+                        }
+                    }
+                    elseif ($bare -in 'invoke-expression', 'iex') {
+                        # A command built as text: any blocked name in the
+                        # text counts, because the gate cannot run it to see.
+                        if ($cmd.Extent.Text -match '(?i)\b(gh|az|curl|wget|invoke-restmethod|irm|invoke-webrequest|iwr)\b|\bgit\b.*\b(push|fetch|pull|clone|ls-remote)\b') {
+                            "${rel}:$line runs a blocked command through $name"
+                        }
                     }
                     elseif ($bare -eq 'new-object' -and $cmd.Extent.Text -match $netTypes) {
                         "${rel}:$line makes a network object"
@@ -110,6 +141,12 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'Invoke-WebRequest'; Code = "function Move-SfJob { Invoke-WebRequest 'https://example.com' }" }
         @{ What = 'an Az cmdlet';      Code = "function Move-SfJob { Get-AzKeyVaultSecret -VaultName x }" }
         @{ What = 'git push';          Code = "function Move-SfJob { git push origin HEAD }" }
+        @{ What = 'git -C dir push';   Code = "function Move-SfJob { git -C ../target push origin HEAD }" }
+        @{ What = 'git -c k=v push';   Code = "function Move-SfJob { git -c http.extraHeader=x push }" }
+        @{ What = 'git --git-dir d fetch'; Code = "function Move-SfJob { git --git-dir d/.git fetch }" }
+        @{ What = 'Start-Process gh';  Code = "function Move-SfJob { Start-Process gh -ArgumentList 'pr','merge' }" }
+        @{ What = 'Start-Process -FilePath az'; Code = "function Move-SfJob { Start-Process -FilePath az.cmd }" }
+        @{ What = 'Invoke-Expression gh'; Code = "function Move-SfJob { Invoke-Expression 'gh pr merge 1' }" }
         @{ What = 'HttpClient';        Code = "function Move-SfJob { [System.Net.Http.HttpClient]::new() }" }
         @{ What = 'New-Object WebClient'; Code = "function Move-SfJob { New-Object System.Net.WebClient }" }
     ) {
@@ -118,7 +155,7 @@ Describe 'the external call boundary: the scanner finds what it must' {
     }
 
     It 'finds <What> in the app' -ForEach @(
-        @{ What = 'fetch';          Code = "async function load() { return fetch('https://api.github.com/x'); }" }
+        @{ What = 'fetch';          Code = "async function load() { return fetch('https://example.com/x'); }" }
         @{ What = 'XMLHttpRequest'; Code = "function load() { return new XMLHttpRequest(); }" }
         @{ What = 'WebSocket';      Code = "function open() { return new WebSocket('wss://example.com'); }" }
     ) {
@@ -153,7 +190,7 @@ Describe 'the external call boundary: the scanner leaves alone what it must' {
     }
 
     It 'does not count local git' {
-        $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Step.ps1' = 'function Step { git rev-parse HEAD }' }
+        $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Step.ps1' = 'function Step { git rev-parse HEAD; git -C some/dir status; git -c core.x=y log }' }
         @(Find-SfBoundaryViolation -Root $root) | Should -BeNullOrEmpty
     }
 

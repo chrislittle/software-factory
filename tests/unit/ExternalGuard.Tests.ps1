@@ -23,9 +23,20 @@ Describe 'the external-call guard' {
         { git $verb 'origin' } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git $verb' reached a real remote*"
     }
 
+    It 'blocks a network verb after an option that takes a value: <Args>' -ForEach @(
+        @{ Args = '-C . push' ;          A = @('-C', '.', 'push', 'origin') ;          Verb = 'push' }
+        @{ Args = '-c k=v ls-remote' ;   A = @('-c', 'x.y=z', 'ls-remote', 'origin') ; Verb = 'ls-remote' }
+        @{ Args = '--git-dir d fetch' ;  A = @('--git-dir', '.git', 'fetch') ;        Verb = 'fetch' }
+    ) {
+        # The review of SF-SCAFFOLD-1 measured these reaching GitHub when the
+        # verb was read as the first word that does not start with a dash.
+        { git @A } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git $Verb' reached a real remote*"
+    }
+
     It 'still runs local git, which the gates read' {
         $out = git rev-parse --is-inside-work-tree
         $out | Should -Be 'true'
+        git -C $PSScriptRoot rev-parse --is-inside-work-tree | Should -Be 'true'
     }
 
     It 'makes Get-AzContext answer nothing, so no test depends on a sign-in' {

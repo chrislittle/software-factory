@@ -55,11 +55,20 @@ BeforeAll {
     # repository cites. The repository owner's own handle is not here: it
     # belongs in the git remote, never in a file.
     $script:allowedAccounts = @('contoso', 'example', 'octo-org', 'actions', 'github', 'anthropics', 'microsoft', 'azure')
-    $script:githubPattern = '(?i)(?:github\.com|raw\.githubusercontent\.com|api\.github\.com/repos)/(?<owner>[a-z0-9][a-z0-9-]*)/'
+    # GitHub's own top-level pages, which are not accounts.
+    $script:githubPages = @('orgs', 'settings', 'apps', 'features', 'marketplace', 'login', 'enterprise', 'copilot',
+                            'pricing', 'topics', 'search', 'notifications', 'new', 'about', 'security', 'repos', 'users')
+    # Every form an account takes: a profile URL with or without a trailing
+    # slash, the SSH remote form, raw and api URLs, and
+    # ghcr.io images. The SF-SCAFFOLD-1 review found the first version read
+    # only the form with a trailing slash after the account, and missed the rest.
+    $script:githubPattern = '(?i)(?:\bgithub\.com[/:]|raw\.githubusercontent\.com/|api\.github\.com/(?:repos|users|orgs)/|\bghcr\.io/)(?<owner>[a-z0-9][a-z0-9-]*)'
+    $script:githubPagesPattern = '(?i)\b(?<owner>[a-z0-9][a-z0-9-]*)\.github\.io\b'
     $script:usesPattern = '(?im)^\s*-?\s*uses:\s*(?<owner>[a-z0-9][a-z0-9-]*)/'
 
-    # Azure host names that name one real resource.
-    $script:azureHostPattern = '(?i)\b(?<name>[a-z0-9][a-z0-9-]*)\.(?:vault\.azure\.net|azurewebsites\.net|blob\.core\.windows\.net)\b'
+    # Azure host names that name one real resource, and the tenant's own
+    # domain.
+    $script:azureHostPattern = '(?i)\b(?<name>[a-z0-9][a-z0-9-]*)\.(?:vault\.azure\.net|azurewebsites\.net|azurestaticapps\.net|azurecr\.io|onmicrosoft\.com|servicebus\.windows\.net|database\.windows\.net|documents\.azure\.com|(?:blob|queue|table|file|dfs)\.core\.windows\.net)\b'
 }
 
 Describe 'no live identifiers: the scan reads something' {
@@ -75,6 +84,24 @@ Describe 'no live identifiers: the scan reads something' {
         ('https://github.com/' + 'someone-real/repo') | Should -Match $script:githubPattern
         ('    - uses: ' + 'someone-real/action@abc') | Should -Match $script:usesPattern
         ('https://prod-kv.vault' + '.azure.net') | Should -Match $script:azureHostPattern
+    }
+
+    It 'finds the account in each form it takes: <Form>' -ForEach @(
+        @{ Form = 'profile, no slash'; Text = ('https://github.com/' + 'someone-real');              Rx = 'githubPattern' }
+        @{ Form = 'SSH remote';        Text = ('git@' + 'github.com:' + 'someone-real/repo.git');          Rx = 'githubPattern' }
+        @{ Form = 'ghcr.io image';     Text = ('ghcr.io/' + 'someone-real/image:1');                  Rx = 'githubPattern' }
+        @{ Form = 'api users';         Text = ('https://api.github.com/users/' + 'someone-real');     Rx = 'githubPattern' }
+        @{ Form = 'github.io';         Text = ('someone-real' + '.github.io');                        Rx = 'githubPagesPattern' }
+        @{ Form = 'tenant domain';     Text = ('fabrikam' + '.onmicrosoft.com');                       Rx = 'azureHostPattern' }
+        @{ Form = 'registry';          Text = ('prodreg' + '.azurecr.io');                             Rx = 'azureHostPattern' }
+        @{ Form = 'queue';             Text = ('prodstore' + '.queue.core.windows.net');               Rx = 'azureHostPattern' }
+        @{ Form = 'static app';        Text = ('prod-site' + '.azurestaticapps.net');                  Rx = 'azureHostPattern' }
+    ) {
+        $rx = Get-Variable -Scope Script -Name $Rx -ValueOnly
+        $m = [regex]::Match($Text, $rx)
+        $m.Success | Should -BeTrue
+        $value = if ($m.Groups['owner'].Success) { $m.Groups['owner'].Value } else { $m.Groups['name'].Value }
+        $value | Should -BeIn @('someone-real', 'fabrikam', 'prodreg', 'prodstore', 'prod-site')
     }
 }
 
@@ -95,7 +122,9 @@ Describe 'no live identifiers: the repository' {
     }
 
     It 'every GitHub account in a URL is a placeholder or a publisher this repository cites' {
-        $found = @(Find-SfOffender -Pattern $script:githubPattern -Group 'owner' -IsAllowed { param($v) $script:allowedAccounts -contains $v.ToLowerInvariant() })
+        $found = @(Find-SfOffender -Pattern $script:githubPattern -Group 'owner' -IsAllowed {
+                param($v) ($script:allowedAccounts + $script:githubPages) -contains $v.ToLowerInvariant() })
+        $found += @(Find-SfOffender -Pattern $script:githubPagesPattern -Group 'owner' -IsAllowed { param($v) $script:allowedAccounts -contains $v.ToLowerInvariant() })
         $found -join '; ' | Should -BeNullOrEmpty -Because 'a GitHub handle names a person; write <owner> or contoso'
     }
 

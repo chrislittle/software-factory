@@ -46,7 +46,19 @@ function Get-SfExternalGuardBody {
         # Local git is a fact source for tests (git ls-files). Only the verbs
         # that reach a remote are blocked.
         return {
-            $verb = @($args | Where-Object { $_ -is [string] -and $_ -notlike '-*' })[0]
+            # The verb is the first word that is neither an option nor the
+            # value of an option that takes one: in "git -C dir push" the
+            # verb is push, not dir (found by the SF-SCAFFOLD-1 review).
+            $verb = $null
+            $skipNext = $false
+            foreach ($a in $args) {
+                if ($skipNext) { $skipNext = $false; continue }
+                if ($a -isnot [string]) { continue }
+                if ($a -in '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env') { $skipNext = $true; continue }
+                if ($a -like '-*') { continue }
+                $verb = $a
+                break
+            }
             if ($verb -in 'push', 'fetch', 'pull', 'clone', 'ls-remote', 'remote-https') {
                 throw "EXTERNAL-GUARD: 'git $verb' reached a real remote. Unit tests never call GitHub (CLAUDE.md hard rule 2) - mock the boundary function in src/SoftwareFactory/Private/external/."
             }
