@@ -379,6 +379,7 @@ Describe 'the guard: it never throws' {
     It 'refuses, and does not throw, on <What>' -ForEach @(
         @{ What = 'a run that is a number'; Change = { param($pr) $pr.ciResult.runs = @(7) } }
         @{ What = 'labels that are a number'; Change = { param($pr) $pr.labels = 5 } }
+        @{ What = 'labels that are one text, not a list'; Change = { param($pr) $pr.labels = 'factory:ci' } }
         @{ What = 'a review that is a list'; Change = { param($pr) $pr.review = @('SHIP') } }
         @{ What = 'changed files with a number in them'; Change = { param($pr) $pr.changedFiles = @('a.ps1', 3) } }
         @{ What = 'a version that is text'; Change = { param($pr) $pr.version = '1.1.2' } }
