@@ -167,9 +167,12 @@ Describe 'app snapshot: the status comment' {
         @{ What = 'the settings file trusts no coordinator'; Comments = { @((New-SfComment -Body (New-SfStatusBody))) }; Sources = 'empty'; Want = '*no status comment comes from a coordinator account*' }
         @{ What = 'the block is broken'; Comments = { @((New-SfComment -Body (New-SfStatusBody -Json '{ broken'))) }; Sources = 'coordinator'; Want = '*not valid JSON*' }
         @{ What = 'the block names another issue'; Comments = { @((New-SfComment -Body (New-SfStatusBody -Json ($script:jobStatusText -replace '"issue": 42', '"issue": 43')))) }; Sources = 'coordinator'; Want = '*names issue #43*' }
+        @{ What = 'only a reviewer source has that account'; Comments = { @((New-SfComment -Body (New-SfStatusBody))) }; Sources = 'reviewer'; Want = '*no status comment comes from a coordinator account*' }
     ) {
         # Not a switch: a switch gives back an empty array as nothing, which is $null.
-        $sources = if ($Sources -eq 'coordinator') { $script:coordinator } elseif ($Sources -eq 'empty') { , @() } else { $null }
+        if ($Sources -eq 'reviewer') { $Sources = 'x'; $reviewer = , @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }) }
+        else { $reviewer = $null }
+        $sources = if ($Sources -eq 'coordinator') { $script:coordinator } elseif ($Sources -eq 'empty') { , @() } elseif ($reviewer) { $reviewer } else { $null }
         $s = Select-SfStatus -Comments (& $Comments) -Sources $sources
         $s.result | Should -Be 'not-known'
         $s.document | Should -BeNullOrEmpty
@@ -242,6 +245,15 @@ Describe 'app snapshot: one repository from the reads' {
         $entry.reads.settings.result | Should -Be 'ok'
         $entry.jobs[0].status.result | Should -Be 'not-known'
         Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'takes only the coordinator sources of the settings file' {
+        # target-settings.json trusts one login for the coordinator, the
+        # reviewer and the security reviewer: only the coordinator entry counts.
+        $read = @{ result = 'ok'; readAt = '2026-11-28T12:00:04Z'; reason = $null; text = $script:settingsText }
+        $out = InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertTo-SfAppDocumentRead -Read $r -Kind settings }
+        @($out.CoordinatorSources).Count | Should -Be 1
+        $out.CoordinatorSources[0]['kind'] | Should -Be 'coordinator'
     }
 
     It 'a settings file that trusts no coordinator makes every status comment Not known' {
