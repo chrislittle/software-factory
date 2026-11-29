@@ -33,7 +33,11 @@ The review covers eight questions:
    and what is missing.
 
 Each finding is fixed and tested, or filed as its own item. A design change
-goes into docs/design.md first.
+goes into docs/design.md first. The owner's direction (2026-11-29): the build
+session improves the factory itself from the findings the same day, and
+builds a missing part when the goals need it. Azure stays inside the
+session brief's limit: a test resource group in the owner's Visual Studio
+subscription, deleted after the test.
 
 ## What it must prove
 
