@@ -110,3 +110,36 @@ lower-casing changes nothing.
 the next job and calls GitHub again while the limit holds: filed as
 SF-RATE-PAUSE-1. SF-READ-WAIT-1 stays OPEN: it needs a job-status schema
 change and a change to the coordinator run, which are not this item.
+
+**Review round 1 (verdict SHIP at 4b9057a) and the merge of main with
+SF-APP-LOCAL-1.**
+
+- Main brought `AppSnapshotGitHub.ps1`, which ran gh itself.
+  `Invoke-SfAppSnapshotRead` now reads through `Invoke-SfGitHubCall`. Its
+  path must be a repository path. NotFound comes from the status 404, and
+  the reason names the HTTP status, or says that GitHub did not answer,
+  with what gh said. The answer's Said holds the error line and the body,
+  never the header lines. `AppServerListener.ps1` runs no gh.
+- Start-SfApp stops each request at its time limit. A retry wait inside the
+  request could pass that limit, so the worker now sets the request's
+  deadline (`Set-SfGitHubDeadline`) and clears it after the request. A
+  retry wait that would end at or after the deadline is not made, and the
+  read ends Not known first. Design sections 11 and 14.1 say so.
+- The gate "only `Invoke-SfGitHubCall` runs gh" now also finds gh by a path
+  (`& 'C:\tools\gh.exe'`), through a variable set from a value that names
+  gh (`$c = 'gh'; & $c`), and through Start-Process or a .NET Start. Planted
+  examples prove each form, and a script block call is left alone. It
+  cannot see a name built at run time or set in another file.
+- The AppSnapshot tests use HTTP 403 where they used 502: the tool imports
+  the module again, so the wait cannot be mocked there, and a 502 is now
+  retried. Their argument checks name the new form (`--method GET`,
+  `--include`). AppServer and AppSnapshot tests mock the wait.
+- Tests added: 11, in GitHubRetry.Tests.ps1 (now 72).
+- Mutation checks: 10 applied, 10 caught: the deadline ignored; a wait to
+  exactly the deadline made; the worker sets no deadline; the worker leaves
+  it set; NotFound never set; the snapshot read runs gh itself; the
+  snapshot path not checked; the no-answer reason without what gh said;
+  Said with the header lines; the snapshot reason without the status.
+- Filed SF-RETRY-OVERWRITE-1: a retried comment edit or label add can undo
+  a change another writer made between the two calls, and whether a second
+  add of a label sends a second `labeled` event is not measured.
