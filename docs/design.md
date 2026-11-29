@@ -633,19 +633,28 @@ none for the hourly run, and reports its one line. The run:
   of its text names. Each named job must be an open job ticket. A pull
   request that names no job steps nothing. The pull request only wakes the
   run: the run reads each job fresh, so a pull request from any account can
-  only start a run that finds nothing to do;
+  only start a run that finds nothing to do. Any account can write the text,
+  so a number outside 1 to 9999999999 is left out, and the run reads at most
+  10 `Closes` issues; it says so when it leaves the rest;
 - steps, in the hourly run, every open job ticket at Ready, Building, Review
   or CI, or with state labels the step table cannot read. The list is in
   issue order, and the run starts at a place that moves with the hour: the
   hour number since 1970 (UTC), times 10, modulo the count of jobs. The run
   goes round the list from that place until the list ends or the time
-  limit comes. So when every hourly run reaches at least 10 jobs, every job
-  is reached within (count of jobs / 10, rounded up) hourly runs in a row.
-  A run that reaches fewer jobs says so in its line, and the bound does not
-  hold for the jobs it left (SF-SWEEP-SHORT-RUN-1);
+  limit comes. If the count of jobs does not change and every hourly run
+  reaches at least 10 jobs, every job is reached within (count of jobs /
+  10, rounded up) hourly runs in a row. If the count changes between runs,
+  the places move, and there is no bound today: a job can wait many hourly
+  runs. A run that reaches fewer than 10 jobs says so in its line, and the
+  bound does not hold for the jobs it left either (SF-SWEEP-SHORT-RUN-1
+  holds both cases);
 - reads each job before it claims the lock (the lock, above), and claims
   only when the step table gives an action. With `-Lock none` there is no
-  claim, so the run reads the job only once before each step;
+  claim, so the run reads the job only once before each step. The read
+  before the claim comes right after the event, with no 10 second wait. If
+  GitHub lists a new comment late, the read can show the job before the
+  event's change and give a wait: that event then starts nothing, and the
+  next event or the hourly run steps the job. The job is slower, not stuck;
 - uses fixed limits: a 10 second wait after a claim, no step after 7
   minutes (cloud commands stop at 10 minutes, section 7), a claim stale
   after 30 minutes, and 5 steps for one job in one run. A run that reaches

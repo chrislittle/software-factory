@@ -36,10 +36,13 @@ function Get-SfCoordinatorLimits {
           jobs one hourly run is sure to reach: a job that the run claims
           takes the 10 second wait and a few reads, and most jobs only wait
           and take no claim, so 10 jobs fit well inside RunBudgetSeconds.
+        - MaxPullRequestJobs: the issues of one pull request's "Closes"
+          lines that its event reads. Any account can write the text; a job
+          pull request closes one job. The rest are left, and the run says so.
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ ClaimWaitSeconds = 10; RunBudgetSeconds = 420; StaleAfterSeconds = 1800; MaxSteps = 5; SweepStride = 10 }
+    [pscustomobject]@{ ClaimWaitSeconds = 10; RunBudgetSeconds = 420; StaleAfterSeconds = 1800; MaxSteps = 5; SweepStride = 10; MaxPullRequestJobs = 10 }
 }
 
 function Get-SfPullRequestJobNumber {
@@ -52,8 +55,10 @@ function Get-SfPullRequestJobNumber {
         (head.ref, body). The head branch factory/job-<n> (Get-SfJobBranchName)
         names job n alone. A pull request on any other branch names each
         issue that a "Closes #<n>" line of its text names
-        (Get-SfAppClosedIssue, the app's one reader of that line). The caller
-        still checks that each number is an open job ticket. The pull request
+        (Get-SfClosedIssueNumber, the one reader of that line, which leaves
+        out a number outside 1 to 9999999999). The caller reads at most
+        MaxPullRequestJobs of them, and checks that each number is an open
+        job ticket. The pull request
         only wakes the run: the run reads each job fresh, so a pull request
         from any account can start only a run that finds nothing to do.
     #>
@@ -65,7 +70,7 @@ function Get-SfPullRequestJobNumber {
     $ref = if ($head -is [System.Collections.IDictionary]) { [string]$head['ref'] } else { '' }
     # The form of Get-SfJobBranchName exactly; a test holds the two together.
     if ($ref -cmatch '^factory/job-([1-9][0-9]{0,9})$') { return [long]$Matches[1] }
-    @(Get-SfAppClosedIssue -Body ([string]$PullRequest['body']) | ForEach-Object { [long]$_ })
+    @(Get-SfClosedIssueNumber -Body ([string]$PullRequest['body']))
 }
 
 function Get-SfSweepOrder {
@@ -77,10 +82,13 @@ function Get-SfSweepOrder {
         -Jobs in issue order (Select-SfJobsToStep). The run starts at the
         place (Hour x Stride) modulo the count of jobs, and goes round the
         list. Hour is the hour number since 1970 (UTC) of the run's start.
-        Two hourly runs in a row start Stride places apart, so when each run
-        reaches at least Stride jobs, every job is reached within (count /
-        Stride, rounded up) runs in a row. Nothing is stored: the place comes
-        from the clock (CLAUDE.md hard rule 3).
+        Two hourly runs in a row start Stride places apart. So if the count
+        of jobs does not change and each run reaches at least Stride jobs,
+        every job is reached within (count / Stride, rounded up) runs in a
+        row. If the count changes between runs, the places move and there is
+        no bound today: a job can wait many runs (SF-SWEEP-SHORT-RUN-1).
+        Nothing is stored: the place comes from the clock (CLAUDE.md hard
+        rule 3).
     #>
     [CmdletBinding()]
     [OutputType([long[]])]

@@ -2130,6 +2130,28 @@ Describe 'Invoke-SfCoordinatorRun: an event steps only its own job, the claim co
             $r.Summary | Should -BeExactly 'Pull request 30 names no job ticket that the coordinator could read. Not known: the coordinator could not read issue 8. It did nothing.'
         }
 
+        It 'a pull request text with a number past the issue range is left out, and the run goes on (review note)' {
+            $gh = New-SfFakeGitHub
+            Add-SfFakeIssue -Gh $gh -Number 30 -Title 'A change' -Labels @() -PullRequest -Head 'feature/new-page' -Body "Closes #99999999999`nCloses #99999999999999999999`nCloses #7"
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun -Issue '30'
+            @(Get-SfStarts $gh -Issue 7).Count | Should -Be 1
+            @($r.Jobs).Count | Should -Be 1
+        }
+
+        It 'a pull request that names more than 10 issues: the run reads the first 10 and says so' {
+            $gh = New-SfFakeGitHub
+            $body = ((101..112) | ForEach-Object { "Closes #$_" }) -join "`n"
+            foreach ($n in 101..112) { Add-SfFakeIssue -Gh $gh -Number $n -Title "SF-JOB-$n`: a job" -Labels @('factory:needs-owner', 'factory:ready', "worker:$script:pcBuilder") }
+            Add-SfFakeIssue -Gh $gh -Number 30 -Title 'A change' -Labels @() -PullRequest -Head 'feature/new-page' -Body $body
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun -Issue '30'
+            @($r.Jobs).Count | Should -Be 10
+            @($gh.calls | Where-Object { $_ -match '^GET repos/contoso/target/issues/(111|112)$' }).Count | Should -Be 0
+            $r.Summary | Should -BeLike '*Pull request 30 names 12 issues. The coordinator read the first 10.'
+            InModuleScope SoftwareFactory { (Get-SfCoordinatorLimits).MaxPullRequestJobs | Should -Be 10 }
+        }
+
         It 'a pull request that GitHub does not give is Not known: the run steps nothing and writes nothing' {
             $gh = New-SfFakeGitHub
             Add-SfFakeIssue -Gh $gh -Number 30 -Title 'x' -Labels @() -PullRequest -Head 'factory/job-7'
@@ -2192,6 +2214,33 @@ Describe 'Invoke-SfCoordinatorRun: an event steps only its own job, the claim co
             $null = Invoke-SfRun
             $gh.issues['7'].labels | Should -Not -Contain 'factory:ready'
             (Get-SfLockLines $gh)[0] | Should -Match '^claim job 7 '
+        }
+
+        It 'a second round whose read does not list a comment this run posted posts no claim (review finding 2)' {
+            # Round 1 starts the builder: its start record and status comment
+            # stay out of the next 5 list reads (GitHub may list a comment
+            # late). A claim comes after round 1's read and before its
+            # release, so the run goes to round 2. The read before round 2's
+            # claim does not list the comments round 1 posted: the run posts
+            # no claim and does nothing more.
+            $gh = New-SfFakeGitHub
+            $gh.lagReads = 5
+            Use-SfFakeGitHub $gh
+            $script:claimPosted = $false
+            $gh.onRead = {
+                param($method, $path)
+                $newest = @($script:gh.issues['1'].comments)[-1]
+                if (-not $script:claimPosted -and $path -eq 'repos/contoso/target/issues/7/comments' -and $null -ne $newest -and ([string]$newest.body).StartsWith('claim ')) {
+                    $script:claimPosted = $true
+                    $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body ('claim job 7 token ' + ('k' * 16))
+                }
+            }
+            $r = Invoke-SfRun
+            [string]$r.Jobs[0] | Should -Match 'The coordinator claims the job again\.'
+            [string]$r.Jobs[0] | Should -Match 'GitHub did not list a comment that this run posted on the job ticket\. It posted no claim\.'
+            @(Get-SfLockLines $gh | Where-Object { $_ -like 'claim job 7 token *' -and $_ -notlike 'claim job 7 token kkkk*' }).Count | Should -Be 1 -Because 'round 2 posted no claim'
+            @(Get-SfLockLines $gh | Where-Object { $_ -ceq 'release job 7' }).Count | Should -Be 1
+            @(Get-SfStarts $gh).Count | Should -Be 1
         }
 
         It 'a job whose comments cannot be read posts no claim and writes nothing' {

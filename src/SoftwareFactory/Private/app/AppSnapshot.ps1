@@ -103,21 +103,44 @@ function Test-SfAppJobIssue {
     [bool]@((Get-SfAppLabelName -Issue $Issue) | Where-Object { $_.StartsWith('factory:', [System.StringComparison]::Ordinal) }).Count
 }
 
+function Get-SfClosedIssueNumber {
+    <#
+        The one reader of "Closes #<issue>" in a pull request text (design
+        section 4), for the app and the coordinator. Only that word counts;
+        another closing word GitHub may know is not read here. Any account
+        can write the text, so a number is parsed with no cast that can
+        throw: a number outside 1 to 9999999999 (the range of the
+        coordinator's -Issue) is left out (SF-COORDINATOR-EVENTS-1 review).
+        Gives each number once, in the order of the text, as [long].
+    #>
+    [CmdletBinding()]
+    [OutputType([long[]])]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$Body)
+    if (-not $Body) { return }
+    $found = [System.Collections.Generic.List[long]]::new()
+    foreach ($m in [regex]::Matches($Body, '(?im)(?<![\w-])closes\s+#([0-9]+)\b')) {
+        $n = [long]0
+        if (-not [long]::TryParse($m.Groups[1].Value, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { continue }
+        if ($n -lt 1 -or $n -gt 9999999999) { continue }
+        if (-not $found.Contains($n)) { $found.Add($n) }
+    }
+    $found.ToArray()
+}
+
 function Get-SfAppClosedIssue {
     <#
-        The issue numbers a pull request text closes. Design section 4: the
-        pull request says "Closes #<issue>". Only that word counts; another
-        closing word GitHub may know is not read here.
+        The issue numbers a pull request text closes, for the app snapshot,
+        as [int] (Get-SfClosedIssueNumber reads them). A number past the
+        Int32 range is left out, never a throw.
     #>
     [CmdletBinding()]
     [OutputType([int[]])]
     param([Parameter()][AllowNull()][AllowEmptyString()][string]$Body)
-    if (-not $Body) { return }
     $found = [System.Collections.Generic.List[int]]::new()
-    foreach ($m in [regex]::Matches($Body, '(?im)(?<![\w-])closes\s+#([0-9]+)\b')) {
-        $n = [int]$m.Groups[1].Value
-        if (-not $found.Contains($n)) { $found.Add($n) }
+    foreach ($n in @(Get-SfClosedIssueNumber -Body $Body)) {
+        if ($n -le [int]::MaxValue) { $found.Add([int]$n) }
     }
+    if (-not $found.Count) { return }
     $found.ToArray()
 }
 

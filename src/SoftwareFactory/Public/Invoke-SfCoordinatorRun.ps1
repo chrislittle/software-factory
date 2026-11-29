@@ -127,19 +127,28 @@ function Invoke-SfCoordinatorRun {
             # (design section 5; SF-COORDINATOR-EVENTS-1), never every job.
             try { $pull = Read-SfCoordinatorPullRequest -Repository $Repository -PullRequest $number }
             catch { return (& $done "Not known: the coordinator could not read pull request $number. It did nothing.") }
+            # Any account can write the text: the run reads at most
+            # MaxPullRequestJobs of the issues it names, and says so.
+            try { $names = @(Get-SfPullRequestJobNumber -PullRequest $pull) }
+            catch { return (& $done "Not known: the coordinator could not read which job pull request $number names. It did nothing.") }
+            $capWords = ''
+            if ($names.Count -gt $limits.MaxPullRequestJobs) {
+                $capWords = " Pull request $number names $($names.Count) issues. The coordinator read the first $($limits.MaxPullRequestJobs)."
+                $names = @($names[0..($limits.MaxPullRequestJobs - 1)])
+            }
             $jobs = [System.Collections.Generic.List[long]]::new()
             $unread = [System.Collections.Generic.List[long]]::new()
-            foreach ($named in @(Get-SfPullRequestJobNumber -PullRequest $pull)) {
+            foreach ($named in $names) {
                 if ($context.SkipIssues -contains $named -or $jobs.Contains($named)) { continue }
                 # A named issue that cannot be read is Not known, never "no
                 # job": the run says so, and the hourly run reaches it.
                 try { $doc = Read-SfCoordinatorIssue -Repository $Repository -Issue $named } catch { $unread.Add($named); continue }
                 if (& $isOpenJob $doc) { $jobs.Add($named) }
             }
-            $unreadWords = if ($unread.Count) { " Not known: the coordinator could not read issue $($unread -join ' or ')." } else { '' }
+            $unreadWords = $(if ($unread.Count) { " Not known: the coordinator could not read issue $($unread -join ' or ')." } else { '' }) + $capWords
             if (-not $jobs.Count) {
                 if ($unread.Count) { return (& $done "Pull request $number names no job ticket that the coordinator could read.$unreadWords It did nothing.") }
-                return (& $done "Pull request $number names no job ticket. Nothing to do.")
+                return (& $done "Pull request $number names no job ticket. Nothing to do.$capWords")
             }
         }
         elseif ($one -isnot [System.Collections.IDictionary] -or $one['state'] -cne 'open') { return (& $done "Issue $number is closed, or its state is not known. Nothing to do.") }
