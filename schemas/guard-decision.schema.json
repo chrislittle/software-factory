@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Guard decision",
+  "description": "The guard's answer to one merge proof (design section 5, Merging; CLAUDE.md hard rule 12). The guard (Test-SfMergeAllowed) writes it; the coordinator, the status comment and the app read it. allow has no reason; refuse has every reason, not only the first. The merge call carries headCommit and nothing else.",
+  "type": "object",
+  "required": ["schemaVersion", "decision", "headCommit", "pullRequest", "reasons"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "decision": { "enum": ["allow", "refuse"] },
+    "headCommit": {
+      "description": "The exact commit the decision is for, or null when the guard could not read it.",
+      "oneOf": [
+        { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        { "type": "null" }
+      ]
+    },
+    "pullRequest": {
+      "description": "The pull request number from the proof, or null when the guard could not read it (then the decision is refuse).",
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["check", "outcome", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "description": "Which check refused. A code for the readers, never shown to the owner as it is.",
+            "enum": [
+              "proof",
+              "pullRequest",
+              "settings",
+              "ciResult",
+              "review",
+              "securityPass",
+              "layer2Scan",
+              "mainMergedIn",
+              "waitsForOwner",
+              "factoryPaused",
+              "mainGreen",
+              "version",
+              "releaseStop"
+            ]
+          },
+          "outcome": {
+            "description": "refused: the guard read the proof and it does not pass. notKnown: the guard could not read the proof (hard rule 13).",
+            "enum": ["refused", "notKnown"]
+          },
+          "text": {
+            "description": "One plain ASD-STE100 sentence or two for the owner.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "decision": { "const": "allow" } } },
+      "then": {
+        "properties": {
+          "reasons": { "maxItems": 0 },
+          "headCommit": { "type": "string" },
+          "pullRequest": { "type": "integer" }
+        }
+      },
+      "else": { "properties": { "reasons": { "minItems": 1 } } }
+    }
+  ]
+}
