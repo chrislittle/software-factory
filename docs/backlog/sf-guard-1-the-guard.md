@@ -46,9 +46,10 @@ that id.
 - `schemas/merge-proof.schema.json`: what the guard reads. The coordinator
   writes it. A null value means "could not read" (Not known). `found: false`
   means "read, and none exists". Every found record names its commit and its
-  source (the kind of writer and the GitHub account). `trustedSources` lists
-  the sources the settings file trusts. Samples: `merge-proof.json` (allow)
-  and `merge-proof.refuse.json`.
+  source (kind, login and GitHub App). The proof carries the target's settings
+  document; the risky paths and the trusted sources come only from it (review
+  round, below). Samples: `merge-proof.json` (allow) and
+  `merge-proof.refuse.json`.
 - `schemas/guard-decision.schema.json`: what the guard writes. `allow` has no
   reason and names a commit; `refuse` has every reason, each with a check
   code, an outcome (`refused` or `notKnown`) and a plain sentence. Samples:
@@ -62,11 +63,12 @@ that id.
     have two runs, and one failure or one unfinished run refuses; a run on
     another commit is not proof; no run refuses;
   - the review says exactly SHIP on the head commit, from a trusted reviewer;
-  - when a changed file matches a risky-path pattern (PowerShell wildcard,
-    case ignored), a CLEAN security pass on the head from a trusted security
+  - when `Test-SfRiskyPath` says a changed path (or the old path of a renamed
+    file) is risky, a CLEAN security pass on the head from a trusted security
     reviewer;
-  - when the job needs one, a CLEAN layer-2 scan record on the head from a
-    trusted layer-2 scan source;
+  - when the intake answer or a layer-2 scan path of the settings needs one, a
+    CLEAN layer-2 scan record on the head from a trusted layer-2 scan record
+    source;
   - the merge base of the head and main is the head of main;
   - no `factory:needs-owner` label (case ignored);
   - the factory is not paused;
@@ -119,3 +121,47 @@ broken alone, the guard tests run, and the file restored:
   SF-SCAN-RECORD-1.
 - `docs/design.md` section 5 and the schemas-and-contracts skill do not name
   the merge proof; both belonged to another open branch. SF-GUARD-DOCS-1.
+
+**Review round (independent review: FIX FIRST, 5 to fix, notes).**
+
+- MUST FIX 1, two risky-path matchers. The guard had its own `-like`
+  matcher, which disagreed with the settings file's patterns
+  (`src/**/external/**` did not match `src/external/a.ps1`). Fixed: the
+  matcher is gone. The proof carries the settings document, the guard reads
+  it with `Read-SfTargetSettings`, and calls `Test-SfRiskyPath` (the security
+  pass joins both path lists, the layer-2 scan reads its own list), as the
+  settings say. Tests: `src/**/external/**` against `src/external/a.ps1`,
+  a pattern with brackets (`src/app[1]/**`) against `src/app[1]/x.js` and
+  `src/app1/x.js`, a `./` path and a `\` path. A settings document the reader
+  refuses is one Not known reason, and the checks that need it are not run.
+- MUST FIX 2, a rename out of a risky path. Fixed: each changed file is
+  `{path, previousPath}` and the guard asks about both paths. SF-MERGE-PROOF-1
+  now says the writer must read GitHub's rename field and prove it with a
+  sandbox rename (not verified from documentation here).
+- MUST FIX 3, the pull request number. Fixed: null, missing, text, 0 or a
+  number that is not whole refuses as Not known (`pullRequest` check); the
+  tests assert the decision.
+- MUST FIX 4, trusted sources from the proof writer. Fixed: they come only
+  from the settings document; `trustedSources` in the proof is an unknown
+  field and refuses. A record matches kind, login AND performedViaGitHubApp
+  exactly (kinds `reviewer`, `securityReviewer`, `layer2ScanRecord`, as in
+  `target-settings`). A SHIP from the trusted login with no GitHub App (the
+  owner by hand) refuses.
+- MUST FIX 5, an unsourced claim in a code comment about branch rules.
+  Fixed: the comment now says what `docs/design.md` says.
+- Notes, all done here: the unknown-field check compares names with their
+  case; a field name given two times in one object anywhere in the proof
+  refuses (measured: ConvertFrom-Json keeps the last value with no error,
+  PowerShell 7.6.10); a pull request that changes no file is Not known;
+  `docs/design.md` section 5 names the merge proof and says the guard runs
+  again at the merge call (SF-GUARD-DOCS-1, closed in this branch).
+- Mutation checks of this round: **32 applied, 32 caught** (N01-N32): the
+  risky check, unreadable and empty changed files, the old path of a rename,
+  path and old-path types, the layer-2 path need and intake need and each Not
+  known, the settings not reported or not read through the reader, login,
+  GitHub App and kind not compared, login case, the source shape, the trust
+  refusal, the record kind, the pull request refusal and its range, the
+  unknown-field case, duplicate names (removed, nested objects, case, lists),
+  and each record refusal.
+- Left open: the guard side of SF-SETTINGS-5 is done by this round; its
+  registry points stay with that item.
