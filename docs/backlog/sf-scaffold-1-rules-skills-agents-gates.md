@@ -43,10 +43,10 @@ of `docs/design.md` section 10, stages 1 and 2.
 - One OPEN item for each build area of design section 10, stages 1 and 2, and
   the Azure Functions fallback as a PARKED item.
 
-**Tests.** Pester 91 passed at the first commit; the review fixes added 9
-Boundary, ExternalGuard and NoLiveIdentifiers tests. Node harness 10/10.
+**Tests.** Pester 91 passed at the first commit; the review fixes added 22
+test cases (Boundary 6, ExternalGuard 3, NoLiveIdentifiers 13). Node harness 10/10.
 
-**Mutation checks: 29 applied, 29 caught.**
+**Mutation checks: 30 applied, 30 caught.**
 
 | # | Mutation | Caught |
 |---|---|---|
@@ -61,6 +61,7 @@ Boundary, ExternalGuard and NoLiveIdentifiers tests. Node harness 10/10.
 | 21-23 | ExternalGuard: `-C`, `-c`, `--git-dir` no longer skip their value | yes |
 | 24-26 | Boundary: no git value options; Start-Process not read; Invoke-Expression not read | yes |
 | 27-29 | NoLiveIdentifiers: the old one-form GitHub pattern; no ghcr.io; no onmicrosoft.com or queue host | yes |
+| 30 | NoLiveIdentifiers: `\b` instead of the lookbehind before github.com | yes |
 
 **Independent review (sf-reviewer): FIX FIRST, 3 findings, all fixed.**
 
@@ -74,6 +75,15 @@ Boundary, ExternalGuard and NoLiveIdentifiers tests. Node harness 10/10.
    tenant's onmicrosoft.com domain and more Azure host kinds.
 3. This Done section pointed to the pull request for the mutation list and the
    reasons below. Fixed: they are here.
+
+**Re-review of the fixes (sf-reviewer): FIX FIRST, 1 must fix, 1 should fix, both fixed.**
+
+1. The test count in this section was wrong. Fixed.
+2. The widened GitHub pattern read `docs.github.com/en` as the account `en`,
+   because a dot is a word boundary. Fixed with a lookbehind, a test of four
+   subdomains that must not match, and one expected account for each form.
+
+Its notes and two older gaps went into SF-GATES-2.
 
 **Found on the way.**
 

@@ -62,7 +62,7 @@ BeforeAll {
     # slash, the SSH remote form, raw and api URLs, and
     # ghcr.io images. The SF-SCAFFOLD-1 review found the first version read
     # only the form with a trailing slash after the account, and missed the rest.
-    $script:githubPattern = '(?i)(?:\bgithub\.com[/:]|raw\.githubusercontent\.com/|api\.github\.com/(?:repos|users|orgs)/|\bghcr\.io/)(?<owner>[a-z0-9][a-z0-9-]*)'
+    $script:githubPattern = '(?i)(?:(?<![a-z0-9.-])github\.com[/:]|raw\.githubusercontent\.com/|api\.github\.com/(?:repos|users|orgs)/|\bghcr\.io/)(?<owner>[a-z0-9][a-z0-9-]*)'
     $script:githubPagesPattern = '(?i)\b(?<owner>[a-z0-9][a-z0-9-]*)\.github\.io\b'
     $script:usesPattern = '(?im)^\s*-?\s*uses:\s*(?<owner>[a-z0-9][a-z0-9-]*)/'
 
@@ -86,22 +86,31 @@ Describe 'no live identifiers: the scan reads something' {
         ('https://prod-kv.vault' + '.azure.net') | Should -Match $script:azureHostPattern
     }
 
+    It 'leaves alone a GitHub subdomain that names no account: <_>' -ForEach @(
+        'https://docs.github.com/en/rest', 'https://api.github.com/app/installations', 'https://api.github.com/graphql', 'https://gist.github.com/'
+    ) {
+        # A dot is a word boundary, so a pattern that starts with \b before the
+        # domain also read docs.github.com/en as the account en (re-review of
+        # SF-SCAFFOLD-1).
+        [regex]::Match($_, $script:githubPattern).Success | Should -BeFalse
+    }
+
     It 'finds the account in each form it takes: <Form>' -ForEach @(
-        @{ Form = 'profile, no slash'; Text = ('https://github.com/' + 'someone-real');              Rx = 'githubPattern' }
-        @{ Form = 'SSH remote';        Text = ('git@' + 'github.com:' + 'someone-real/repo.git');          Rx = 'githubPattern' }
-        @{ Form = 'ghcr.io image';     Text = ('ghcr.io/' + 'someone-real/image:1');                  Rx = 'githubPattern' }
-        @{ Form = 'api users';         Text = ('https://api.github.com/users/' + 'someone-real');     Rx = 'githubPattern' }
-        @{ Form = 'github.io';         Text = ('someone-real' + '.github.io');                        Rx = 'githubPagesPattern' }
-        @{ Form = 'tenant domain';     Text = ('fabrikam' + '.onmicrosoft.com');                       Rx = 'azureHostPattern' }
-        @{ Form = 'registry';          Text = ('prodreg' + '.azurecr.io');                             Rx = 'azureHostPattern' }
-        @{ Form = 'queue';             Text = ('prodstore' + '.queue.core.windows.net');               Rx = 'azureHostPattern' }
-        @{ Form = 'static app';        Text = ('prod-site' + '.azurestaticapps.net');                  Rx = 'azureHostPattern' }
+        @{ Form = 'profile, no slash'; Text = ('https://github.com/' + 'someone-real');              Rx = 'githubPattern'; Want = 'someone-real' }
+        @{ Form = 'SSH remote';        Text = ('git@' + 'github.com:' + 'someone-real/repo.git');          Rx = 'githubPattern'; Want = 'someone-real' }
+        @{ Form = 'ghcr.io image';     Text = ('ghcr.io/' + 'someone-real/image:1');                  Rx = 'githubPattern'; Want = 'someone-real' }
+        @{ Form = 'api users';         Text = ('https://api.github.com/users/' + 'someone-real');     Rx = 'githubPattern'; Want = 'someone-real' }
+        @{ Form = 'github.io';         Text = ('someone-real' + '.github.io');                        Rx = 'githubPagesPattern'; Want = 'someone-real' }
+        @{ Form = 'tenant domain';     Text = ('fabrikam' + '.onmicrosoft.com');                       Rx = 'azureHostPattern'; Want = 'fabrikam' }
+        @{ Form = 'registry';          Text = ('prodreg' + '.azurecr.io');                             Rx = 'azureHostPattern'; Want = 'prodreg' }
+        @{ Form = 'queue';             Text = ('prodstore' + '.queue.core.windows.net');               Rx = 'azureHostPattern'; Want = 'prodstore' }
+        @{ Form = 'static app';        Text = ('prod-site' + '.azurestaticapps.net');                  Rx = 'azureHostPattern'; Want = 'prod-site' }
     ) {
         $rx = Get-Variable -Scope Script -Name $Rx -ValueOnly
         $m = [regex]::Match($Text, $rx)
         $m.Success | Should -BeTrue
         $value = if ($m.Groups['owner'].Success) { $m.Groups['owner'].Value } else { $m.Groups['name'].Value }
-        $value | Should -BeIn @('someone-real', 'fabrikam', 'prodreg', 'prodstore', 'prod-site')
+        $value | Should -Be $Want
     }
 }
 
