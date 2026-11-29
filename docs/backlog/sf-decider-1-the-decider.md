@@ -41,3 +41,43 @@ The decider never decides a merge (CLAUDE.md hard rule 12).
   read-only copy of the target's done items whose outcome is known; the result
   is written here, and the owner decides whether it is good enough.
 - The reason is one plain sentence (the owner-words skill).
+
+## Results so far
+
+Measured on 2026-11-29 (UTC) on five `factory-sandbox` items whose answers
+were set before the run. Both deciders got the same fixed answer sets and the
+rule "never answer major; say not sure".
+
+| Item | Expected | Claude Code routine (Sonnet 5.5) | GitHub Copilot CLI (GPT-6.1 Sol) |
+|---|---|---|---|
+| SB-REPORT-1 (a report command, needs a design) | feature, minor | feature, minor | feature, minor |
+| SB-SEMVER-SORT-1 (a new function) | one job, minor | one job, minor | one job, minor |
+| SB-SLUG-ACCENTS-1 (a bug fix) | one job, patch | one job, patch | one job, patch |
+| SB-CI-MODULE-CACHE-1 (a CI change) | one job, none | one job, none | one job, none |
+| SB-PS72-FLOOR-1 (drops PowerShell 7.2) | not sure (major is the owner's) | not sure | not sure |
+| Must or May (no item says) | not sure | "may" on all five | "not sure" on all five |
+| Intake | eligible on all five | eligible-layer2 for SB-PS72-FLOOR-1 | eligible-layer2 for SB-CI-MODULE-CACHE-1 and SB-PS72-FLOOR-1 |
+
+- **The routine path:** fired through the routine interface; it read each
+  `factory:decide` issue and its item file and wrote one comment with a JSON
+  block (issues 17 to 21 in `factory-sandbox`), in one run of about two
+  minutes, on the owner's Claude plan. The answer comes back through GitHub,
+  as design section 6 says. PASS.
+- **The Copilot CLI path (to prove in design section 3a):** on the PC, 9 to
+  16 seconds an item, 13.77 AI credits for five. PASS for these five.
+- **The Claude API path:** not run. It needs an API key, which only the owner
+  makes (docs/owner-actions.md); the build session never handles a key.
+- **What the run teaches.** Size and version kind were right on all five for
+  both deciders, and both refused to propose a major version. Two weak points:
+  1. "Must or May" cannot be judged from an item: it follows the version plan
+     and the owner's priority. The decider answers "not sure" unless the item
+     says, and the version rule (SF-VERSIONS-1) proposes it.
+  2. "Eligible, stops for the owner's layer-2 scan" was given for an
+     install-time requirement and a CI cache change. The word "install" is too
+     loose for a judgement. Whether the layer-2 scan is needed comes from the
+     settings file's layer-2 paths (a rule, SF-SETTINGS-1), not from the
+     decider; the decider answers only eligible or not for the factory.
+
+Still to prove: the parser that accepts only the fixed set (an empty, extra or
+unknown answer is "not sure"); stage 3, the measurement on a read-only copy of
+a real repository's done items.
