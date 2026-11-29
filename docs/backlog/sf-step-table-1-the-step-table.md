@@ -123,8 +123,9 @@ status comment does not show it.
   - G01 to G10: the guard-decision shape.
 
 **Not built here, each its own item.**
-- SF-COORDINATOR-1: the boundary reads and actions, and the status comment
-  input and output.
+- SF-STEP-INPUT-1: the boundary reads into the step table's input, and the
+  one status comment. The entry point that runs the step table under the
+  lock is SF-COORDINATOR-1, filed by SF-ROUTINE-PROBES-1.
 - SF-VERDICT-SOURCE-1: how a verdict is proven trusted.
 - SF-STEP-DRAFT-PR-1: the draft pull request path.
 - SF-STEP-GUARD-JOIN-1: remove the guard fixture after SF-GUARD-1 merges.
