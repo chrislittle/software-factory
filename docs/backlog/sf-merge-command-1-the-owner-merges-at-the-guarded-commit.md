@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-ROUTINE-PROBES-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 27 | **SF-MERGE-COMMAND-1** | **The owner has no merge command that runs the guard first** |
+> **Open board** | Stage 1: pieces | 27 | **SF-MERGE-COMMAND-1** | **The merge command is built; it has not yet merged a job in the sandbox, or met a push after the check there** |
 
 ## What it is
 

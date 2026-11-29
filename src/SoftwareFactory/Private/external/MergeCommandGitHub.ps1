@@ -3,12 +3,18 @@
 # process, so it lives in the boundary folder.
 #
 # THE MERGE CALL IS HERE AND NOWHERE ELSE. Invoke-SfGitHubRest
-# (GitHubRest.ps1) sends GET and POST only, on purpose: nothing that goes
-# through the general call can merge. Invoke-SfGitHubMergeCall is the one
-# function that sends PUT, and it can reach one path only, the merge of one
-# pull request, with the commit id the guard allowed as a required field.
-# tests/unit/MergeCommand.Tests.ps1 fails when PUT appears anywhere else in
-# src/.
+# (GitHubRest.ps1) sends GET and POST only: the general call has no PUT.
+# Invoke-SfGitHubMergeCall is the one function that sends PUT, and it can
+# reach one path only, the merge of one pull request, with the commit id the
+# guard allowed as a required field. tests/unit/MergeCommand.Tests.ps1 fails
+# when PUT, in any case, appears anywhere else in src/.
+#
+# A POST can also merge: GitHub's REST reference has "Merge a branch",
+# POST /repos/{owner}/{repo}/merges, with base and head (a branch name or a
+# commit SHA1), answering 201 with the merge commit
+# (docs.github.com/en/rest/branches/branches#merge-a-branch, read
+# 2026-11-29). The factory never sends it: the same test file fails on any
+# merges path in the code of src/.
 #
 # The two issue writes the merge command needs that GET and POST cannot make
 # (the removal of one label, the edit of one status comment) are here too, each

@@ -45,7 +45,7 @@ BeforeAll {
 
     function New-SfMcStatusBody {
         <# The coordinator's status comment for the job at CI, written by the factory's own writer. #>
-        param([string]$State = 'ci', [int]$Issue = 7)
+        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt)
         $doc = [ordered]@{
                 schemaVersion = 1; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
                 review        = [ordered]@{ verdict = 'ship'; commit = $script:head; link = $script:reviewLink }
@@ -55,6 +55,12 @@ BeforeAll {
                 reason        = 'The guard allowed the merge at commit c2f35db. The job waits for the merge call.'
                 merge         = $null
             }
+        if ($MergedAt) {
+            # A status that says Merged, at the commit given.
+            $doc.state = 'merged'
+            $doc.reason = 'The pull request is merged at commit {0}.' -f $MergedAt.Substring(0, 7)
+            $doc.merge = [ordered]@{ commit = $MergedAt; reviewLink = $script:reviewLink; ciRunLink = $script:prRunLink }
+        }
         & (Get-Module SoftwareFactory) { param($s) ConvertTo-SfStatusComment -Status $s } $doc
     }
 
@@ -404,6 +410,21 @@ Describe 'the merge command: what the status comment says, from the labels and t
         $doc.security.link | Should -BeExactly 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000060'
     }
 
+    It 'a status comment that says Merged at another commit is written again with the merged head' {
+        $world = New-SfMcAnswers
+        Set-SfMcLabels $world @('factory:merged', 'round:1', 'worker:pc-claude')
+        foreach ($c in $world[$script:jobKeys.comments][0]) { if ($c.id -eq $script:statusId) { $c.body = New-SfMcStatusBody -MergedAt $script:older } }
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'status'
+        (Get-SfMcStatusDoc).merge.commit | Should -BeExactly $script:head
+        # With the status at the merged head, the same world needs nothing.
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'nothing-to-do'
+    }
+
     It 'a merged pull request on a job that waits for the owner keeps the flag in the status comment' {
         $world = New-SfMcAnswers
         Set-SfMcLabels $world @('factory:ci', 'round:1', 'worker:pc-claude', 'factory:needs-owner')
@@ -675,22 +696,53 @@ Describe 'the merge call: the one PUT, in the boundary' {
         }
     }
 
-    It 'PUT appears in src/ only in Invoke-SfGitHubMergeCall' {
-        $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src') -Recurse -File -Include '*.ps1', '*.psm1', '*.js', '*.html')
+    It 'PUT, in any case, appears in src/ only in Invoke-SfGitHubMergeCall' {
+        # Any case: gh takes --method put and -X put as well as PUT (review
+        # of SF-MERGE-COMMAND-1). The pattern reads PUT as a method: a string
+        # that is the word alone, or the value of -X, --method, -Method or a
+        # fetch method. The word in a sentence ("Put the Software Factory
+        # into this repository", the bootstrap's pull request title) is not a
+        # method.
+        $putPattern = '(?i)([''"]put[''"]|(^|[\s(])(-x|--method|-method)[\s=:]+[''"]?put\b|\bmethod\s*:\s*[''"]put\b)'
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src') -Recurse -File -Include '*.ps1', '*.psm1', '*.js', '*.mjs', '*.html')
         $files.Count | Should -BeGreaterThan 10
         $hits = [System.Collections.Generic.List[string]]::new()
         foreach ($f in $files) {
             $code = Get-SfCodeOnly -Path $f.FullName
-            if ($code -cmatch '\bPUT\b') { $hits.Add(([System.IO.Path]::GetRelativePath($script:repoRoot, $f.FullName) -replace '\\', '/')) }
+            if ($code -match $putPattern) { $hits.Add(([System.IO.Path]::GetRelativePath($script:repoRoot, $f.FullName) -replace '\\', '/')) }
         }
         @($hits) -join ', ' | Should -BeExactly 'src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1'
         # Inside that file, only the merge call's own body names PUT.
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:repoRoot 'src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1'), [ref]$null, [ref]$null)
         $withPut = @($ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false) |
-                Where-Object { (Get-SfCodeOnly -Text $_.Extent.Text -Language PowerShell) -cmatch '\bPUT\b' } | ForEach-Object Name)
+                Where-Object { (Get-SfCodeOnly -Text $_.Extent.Text -Language PowerShell) -match $putPattern } | ForEach-Object Name)
         $withPut -join ', ' | Should -BeExactly 'Invoke-SfGitHubMergeCall'
-        # The matcher finds a planted PUT: the check above can fail.
-        (Get-SfCodeOnly -Text "`$m = 'PUT'" -Language PowerShell) -cmatch '\bPUT\b' | Should -BeTrue
+        # The matcher finds each planted form: the check above can fail.
+        foreach ($planted in "`$m = 'PUT'", "`$m = 'put'", "& gh api -X put x", "& gh api --method Put x", "& gh api --method=PUT x", "Invoke-RestMethod -Method Put -Uri `$u", "Invoke-SfGitHubRest -Method `"put`" -Path `$x") {
+            (Get-SfCodeOnly -Text $planted -Language PowerShell) -match $putPattern | Should -BeTrue -Because $planted
+        }
+        (Get-SfCodeOnly -Text "fetch(u, { method: 'put' })" -Language CStyle) -match $putPattern | Should -BeTrue
+        (Get-SfCodeOnly -Text "`$t = 'Put the factory into this repository'" -Language PowerShell) -match $putPattern | Should -BeFalse
+    }
+
+    It 'no code in src/ names the merges path (POST repos/<owner>/<repo>/merges merges a branch)' {
+        # GitHub's "Merge a branch" (docs.github.com/en/rest/branches/branches,
+        # read 2026-11-29) merges with a POST, which the general call sends.
+        # The factory merges only through the merge call, so no code names it.
+        $mergesPattern = '(?i)/merges(?![a-z0-9_-])'
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src') -Recurse -File -Include '*.ps1', '*.psm1', '*.js', '*.mjs', '*.html')
+        $files.Count | Should -BeGreaterThan 10
+        @($files | Where-Object { $_.FullName -match '[\\/]app[\\/]external[\\/]' }).Count | Should -BeGreaterThan 0 -Because 'the app''s boundary folder is read too'
+        $hits = @(foreach ($f in $files) {
+                if ((Get-SfCodeOnly -Path $f.FullName) -match $mergesPattern) { [System.IO.Path]::GetRelativePath($script:repoRoot, $f.FullName) -replace '\\', '/' }
+            })
+        $hits -join ', ' | Should -BeExactly ''
+        # The matcher finds each planted form, and leaves the merge call's own path alone.
+        foreach ($planted in "Invoke-SfGitHubRest -Method POST -Path `"repos/`$r/merges`"", "`$p = 'repos/contoso/app/MERGES'", "& gh api repos/x/y/merges -f base=main") {
+            (Get-SfCodeOnly -Text $planted -Language PowerShell) -match $mergesPattern | Should -BeTrue -Because $planted
+        }
+        (Get-SfCodeOnly -Text "fetch(base + '/merges', { method: 'POST' })" -Language CStyle) -match $mergesPattern | Should -BeTrue
+        (Get-SfCodeOnly -Text "`$p = `"repos/`$r/pulls/`$n/merge`"" -Language PowerShell) -match $mergesPattern | Should -BeFalse
     }
 }
 
