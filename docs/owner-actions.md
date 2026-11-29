@@ -59,6 +59,7 @@ and what waits for it.
    - Do this in your own Claude Code session in the software-factory folder:
      `/claude-security scan my branch at medium` on branch
      `feat/sf-guard-1-the-guard`.
+   - The same scan applies to branch `feat/sf-merge-proof-1` (it changes what the guard refuses).
    - What waits: nothing; a finding becomes its own work item.
 
 ## Done
