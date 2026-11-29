@@ -233,7 +233,7 @@ working directory, the CI stop stopping the plan, both names taken, the
 progress record, the label count, read or write in the report, the branch
 there or maybe there, the path pattern, and the non-409 tree failure).
 
-**Still to prove (added):** a change to a workflow file needs a token with
-the `workflow` scope (or the App's workflows permission). Whether the
-owner's gh token has it is for the sandbox run to decide; until then a
-refused tree write shows as a refused write at "write the files".
+**Still to prove (added):** whether GitHub refuses the bootstrap's change to
+a workflow file when the gh token has no `workflow` scope. This is not
+verified; the sandbox run decides it. Until then, such a refusal shows as a
+refused write at the step "write the files".
