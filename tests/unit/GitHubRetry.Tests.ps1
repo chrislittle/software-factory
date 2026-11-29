@@ -499,6 +499,15 @@ Describe 'the wait and the clock' {
         $script:slept | Should -Be 600
     }
 
+    It 'what gh said holds the error line and the body, never the header lines' {
+        $lines = @('HTTP/2.0 404 Not Found', 'X-Ratelimit-Remaining: 4999', '', '{"message":"Not Found"}')
+        $a = InModuleScope SoftwareFactory -Parameters @{ l = $lines } { param($l) ConvertFrom-SfGhAnswer -Lines $l -ExitCode 1 }
+        $a.Status | Should -Be 404
+        $a.Headers['x-ratelimit-remaining'] | Should -BeExactly '4999'
+        $a.Said | Should -BeExactly '{"message":"Not Found"}'
+        $a.Text | Should -BeExactly '{"message":"Not Found"}'
+    }
+
     It 'the limits are 3 retries, a 60 second longest wait and 1 second between writes' {
         $limits = InModuleScope SoftwareFactory { Get-SfGitHubRetryLimits }
         $limits.MaxRetries | Should -Be 3
