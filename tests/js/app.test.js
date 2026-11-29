@@ -159,6 +159,7 @@ test('a status that names another state than the label is a problem', () => {
 test('a work type comes from one worker label, then the status', () => {
   eq(app.workTypeOf(['worker:pc-claude'], null), 'pc-claude', 'label');
   eq(app.workTypeOf(['worker:a', 'worker:b'], null), null, 'two labels');
+  eq(app.workTypeOf(['worker:a', 'worker:b'], { workType: 'copilot-agent' }), null, 'two labels are Not known, even with a status');
   eq(app.workTypeOf([], { workType: 'copilot-agent' }), 'copilot-agent', 'status');
   eq(app.workTypeOf([], null), null, 'none');
 });
@@ -231,6 +232,16 @@ test('Problems lists each Not known and each failed read', () => {
   ok(texts.includes('Job #47: the status is Not known. The status block is not valid JSON.'), 'refused status');
   ok(texts.includes('Work-type registry: Not known. GitHub answered HTTP 502 for the work-type registry.'), 'failed read');
   eq(probs.length, 3, 'nothing else: a missing status comment alone is not a problem');
+});
+
+test('a failed read is a problem, whatever its document says', () => {
+  // The second sample repository: the issues read failed. Its document part
+  // does not repeat the failure, so only the read can make the problem.
+  const entry = JSON.parse(JSON.stringify(SAMPLE.repositories[1]));
+  const probs = app.problemsOf(app.boardOf(entry), entry);
+  eq(probs.map(p => p.text), ['Issues: Not known. GitHub answered HTTP 403 for the issues of contoso/second-target.'], 'problems');
+  entry.reads.pullRequests = { result: 'failed', readAt: '2026-11-28T12:01:02Z', reason: 'GitHub answered HTTP 500.' };
+  eq(app.problemsOf(app.boardOf(entry), entry).length, 2, 'a second failed read is a second problem');
 });
 
 test('a source that read nothing is a problem; no repository chosen yet is not', () => {

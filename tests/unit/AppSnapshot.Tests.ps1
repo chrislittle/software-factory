@@ -314,6 +314,16 @@ Describe 'app snapshot: one file for several repositories' {
         $json | Should -Not -Match '\.0000000'
     }
 
+    It 'turns a [datetime] of any kind back into the schema''s UTC text' {
+        # ConvertFrom-Json makes a local [datetime] of a time with an offset;
+        # ConvertTo-Json would then write the offset, which the schema refuses.
+        InModuleScope SoftwareFactory {
+            $local = [datetimeoffset]::Parse('2026-11-28T14:00:00+02:00').LocalDateTime
+            $out = ConvertTo-SfAppPlainValue @{ a = @(@{ t = $local }) }
+            $out['a'][0]['t'] | Should -Be '2026-11-28T12:00:00Z'
+        }
+    }
+
     It 'refuses to write over a file of another schema version, by name' {
         { Merge-SfSnapshot '{ "schemaVersion": 2, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 2*'
     }
