@@ -48,16 +48,16 @@ a reader that refuses a file it cannot read by name (an unknown
   path patterns); the version limits; the paid tests; the CI runners; the
   release steps (the release workflow, the public repository, the later steps
   with who starts each); the builder share for later versions; whether the
-  factory merges by itself; the spend limits; the tool for each role; the
-  coordinator's lock issue and its Azure region. No other field is allowed,
-  at any level. Two rules across fields are in the schema too: the Azure
-  Functions coordinator needs its Azure region, and a later step in the
-  public repository needs the public repository.
+  factory merges by itself; who makes the merge call; the spend limits; the
+  trusted sources; the coordinator's lock issue and its Azure region. No
+  other field is allowed, at any level. One rule across fields is in the
+  schema too: a later step in the public repository needs the public
+  repository. (After the review: no `roles`; see "Review: FIX FIRST".)
 - Three samples: `target-settings.json` (the sandbox, with the four later
   steps of the two-repository example in design section 9),
   `target-settings.minimal.json` (the required fields only) and
-  `target-settings.azure-functions.json` (the Azure Functions coordinator and
-  the GitHub Copilot choices). Owners are `contoso` (hard rule 11).
+  `target-settings.azure-functions.json` (the Azure Functions app makes the
+  merge call; no lock issue). Owners and logins are `contoso` (hard rule 11).
 - `Read-SfTargetSettings` (Public): takes the JSON text, so it is pure; the
   read from the target is SF-SETTINGS-3. It refuses, in one error that starts
   "The settings file is refused.", with one plain sentence for each reason:
@@ -66,8 +66,9 @@ a reader that refuses a file it cannot read by name (an unknown
   never guesses at the fields of a version it does not know); each missing or
   null required field, named in words and by path; each field it does not
   know (names compared with their case, as the schema does); each value of
-  the wrong kind; the two rules across fields; and two paid tests with one
-  name. It gives back an object of type `SoftwareFactory.TargetSettings` with
+  the wrong kind; each path pattern that cannot match a path; a later step in
+  the public repository with no public repository; and two paid tests with
+  one name (case ignored). It gives back an object of type `SoftwareFactory.TargetSettings` with
   the defaults filled in.
 - `Get-SfTargetSettingsField` (Private): the field table the reader walks.
   The tests compare it with the schema field by field, both ways (names,
@@ -87,12 +88,13 @@ a reader that refuses a file it cannot read by name (an unknown
 **The defaults, and one difference from the text above.** "What it is" asked
 for a default for every design rule 10 setting. The design names a default
 only for the version limits (section 8), the builder share of 1 (section 4b),
-one repository with no later steps (section 9), and the choice version 1
-proves first for each role (section 3a). These have defaults in the schema
-and the reader. The CI runners, the paid tests, the release workflow, the
-Azure region, the spend limits, whether the factory merges by itself, the
-risky paths and the lock issue are required: a guess would be wrong for
-some target. Design section 9 now says this, and says that for these the
+one repository with no later steps (section 9), and the merge call "not
+decided" (section 5). These have defaults in the schema and the reader. The
+CI runners, the paid tests, the release workflow, the spend limits, whether
+the factory merges by itself, the risky paths and the trusted sources are
+required: a guess would be wrong for some target. The lock issue and the
+Azure region have no default; `Get-SfCoordinatorSettingsProblem` says when
+the registry's coordinator needs one. Design section 9 now says this, and says that for these the
 default of design rule 10 comes from the bootstrap (SF-SETTINGS-4).
 
 **The lock issue.** The coordinator's lock is made of claim comments on one
@@ -143,3 +145,63 @@ own copy of the worktree, so the worktree was never changed.
 - SF-SETTINGS-4: the bootstrap has no source yet for the settings with no
   default (the lock issue, the spend limits, whether the factory merges by
   itself, and the rest).
+
+**Review: FIX FIRST.** The independent review found two must-fix findings
+and notes. The coordinating session added two decisions: `Test-SfRiskyPath`
+is the one risky-path classifier for the whole factory (the guard calls it
+after this merges), and the work-type registry alone holds the role choices.
+
+1. MUST FIX: path patterns that can never match (`./infra/**`, `infra/`,
+   `infra/** `) were read, so a risky folder written that way was never
+   risky. Fixed by refusing: the schema (`$defs.globs`) and the field table
+   hold one strict rule (no `./` or `/` at the start, no `/` at the end, no
+   space at either end, no backslash, no empty folder name, no `.` or `..`
+   folder, `**` only as a whole folder name). The reader names each pattern
+   that cannot match and says once how to write one ("For a folder, write
+   infra/**"). Tests: 16 patterns refused by the reader and the schema, 8
+   accepted. `a**/b` is refused (the note's choice).
+2. MUST FIX: no trusted sources and no merge-call setting. Added
+   `trustedSources` (each entry: `kind`, `login`, `performedViaGitHubApp`;
+   required, no default) and `mergeCall` (`not-decided` by default,
+   `coordinator-routine`, `azure-functions`, `owner-command`). The lock issue
+   is no longer required by the reader. It is needed only when the
+   coordinator is the routine.
+3. Decision: `roles` and its six defaults were removed; design section 9
+   says the registry holds the role choices, and the release security scan
+   in the section 9 table is the registry's choice. The reader no longer
+   knows the coordinator, so the new public `Get-SfCoordinatorSettingsProblem`
+   takes the registry's coordinator choice. It says when the routine has no
+   lock issue, or when the Azure Functions app has no Azure region. The
+   Azure Functions app needs the region as coordinator or when it makes the
+   merge call. Design rule 9, rule 10 and section 3a still name the settings
+   file for role choices. SF-SETTINGS-5 holds that, and points at
+   SF-ROLE-CHOICE-1 on the registry branch, which is not on `main` yet.
+4. NOTE: duplicate paid-test names in another case: test added (the
+   case-insensitive rule now has a catching test).
+5. NOTE: `**` inside a name: refused (finding 1).
+
+**Fix round tests.** `tests/unit/Settings.Tests.ps1`, 176 tests now: 24
+required fields, 12 defaults, the path pattern rule (16 refused, 8 read),
+the coordinator settings for each registry choice (7 tests), and the
+trusted sources and merge call values.
+
+**Fix round mutation checks: 24 applied, 24 caught.** The path pattern
+mutations change the field table and the schema the same way, so the test
+that compares the two cannot be what catches them.
+
+| # | Mutation | Result |
+|---|---|---|
+| F1-F6 | Pattern rule: `.` and `..` allowed; a space at the start; a space at the end; `**` inside a name; a backslash; an empty folder name | caught (5, 1, 1, 3, 1, 5). The space at the end and the backslash survived first: the planted patterns also held a `**` inside a name. Two patterns were added that break one rule only (`infra/main.bicep `, `src\guard\main.ps1`). |
+| F7-F10 | Reader: a number read as a pattern; the way to write a pattern not said; a bad pattern not counted; a bad pattern not named | caught (1, 15, 15, 15) |
+| F11 | Paid test names compared with their case | caught (1) |
+| F12-F17 | Field table and schema: mergeCall default changed; trustedSources not required; any login; any GitHub App name; GitHub App may not be null; any kind | caught (2, 2, 1, 1, 49, 1) |
+| F18-F24 | `Get-SfCoordinatorSettingsProblem`: the routine needs no lock issue; Azure Functions needs no region; the merge call by Azure Functions needs no region; Azure Functions needs the lock issue too; any coordinator name taken; any settings object taken; the optional coordinator object not filled | caught (3, 1, 2, 2, 1, 1, 3) |
+
+First-round mutations of code that the fix round removed (the role
+defaults, the Azure region rule in the reader and the schema, the old path
+pattern check) no longer apply; every other first-round mutation targets
+code that did not change.
+
+**New item from the fix round.** SF-SETTINGS-5: the role choices are in the
+registry; three design lines still name the settings file, and nothing yet
+passes the registry's coordinator choice to `Get-SfCoordinatorSettingsProblem`.

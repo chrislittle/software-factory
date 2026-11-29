@@ -13,12 +13,13 @@ into `.factory/settings.json`:
 
 - read from the target: the CI runners (the `runs-on` names of its
   workflows) and the release workflow;
-- made by the bootstrap: the lock issue of the coordinator (one issue for
-  each target; design section 5), and its number;
+- made by the bootstrap, when the coordinator is the routine: the lock issue
+  (one issue for each target; design section 5), and its number;
 - asked of the owner in Your actions: whether the factory merges by itself,
   the spend limits, the paid tests, the risky paths and the layer-2 scan
-  paths, and the Azure region when the coordinator is the Azure Functions
-  app.
+  paths, the trusted sources (the logins and GitHub Apps of the coordinator,
+  the reviewers and the layer-2 scan record), and the Azure region when the
+  coordinator or the merge call is the Azure Functions app.
 
 SF-BOOTSTRAP-1 says the file comes "from what step 1 read and the defaults",
 which does not cover these.

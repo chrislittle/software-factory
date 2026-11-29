@@ -563,6 +563,11 @@ Describe 'target settings: a path pattern that can never match is refused' {
         @{ Pattern = 'infra/./main.bicep' }
         @{ Pattern = 'infra/../main.bicep' }
         @{ Pattern = 'src\guard\**' }
+        # These two break one rule only (the trailing space, the backslash):
+        # the two above also hold a ** inside a name, so they could not show
+        # the rule alone (two mutation survivors in the fix round).
+        @{ Pattern = 'infra/main.bicep ' }
+        @{ Pattern = 'src\guard\main.ps1' }
         @{ Pattern = 'a**/b' }
         @{ Pattern = 'src/**b' }
         @{ Pattern = 'src/***' }
