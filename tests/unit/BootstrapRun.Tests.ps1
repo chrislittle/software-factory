@@ -325,6 +325,22 @@ Describe 'Invoke-SfBootstrap: the run' {
         }
     }
 
+    It 'writes nothing for a stopped plan, even one that still lists labels and a pull request' {
+        InModuleScope SoftwareFactory {
+            Mock New-SfBootstrapPlan {
+                [pscustomobject]@{
+                    Repository = 'contoso/app'; Stop = $true; StopReasons = @('A reason.'); Labels = @(@{ name = 'factory:ready'; color = '1d76db'; description = 'd' })
+                    Files = @([pscustomobject]@{ path = 'a'; text = 'b'; change = 'add' }); CiResult = $null; Import = @()
+                    PullRequest = [pscustomobject]@{ branch = 'factory/bootstrap'; base = 'main'; title = 'T'; body = 'B' }; YourActions = @(); Notes = @(); RoleCheck = $null
+                }
+            }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app'
+            $r.Applied | Should -BeFalse
+            Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
+            Should -Invoke New-SfBootstrapPullRequest -Times 0 -Exactly
+        }
+    }
+
     It 'reads nothing when gh is missing' {
         InModuleScope SoftwareFactory {
             Mock Get-SfLocalTools { @{ gh = $false; claudeCode = $true; copilotCli = $false } }
