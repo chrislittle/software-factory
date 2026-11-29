@@ -301,6 +301,15 @@ Describe 'the step table: the CI result runs on the head commit' {
         $out.Step | Should -Be 'back-to-builder'
     }
 
+    It 'CI result failed while a worker still runs for the job: no builder starts' {
+        $job = New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -Conclusion 'failure' -Id 33)) }
+        $job.workers = @($job.workers) + @((New-SfWorker -Kind 'security-reviewer' -Round 2 -StartCommit $script:C -State 'running'))
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'A worker runs for this job.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
     It 'a failed run on an older commit does not count; the head passed' {
         $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:B -Conclusion 'failure' -Id 30), (New-SfRun -Commit $script:C -Id 32)) })
         $out.Step | Should -Be 'ask-guard'
@@ -383,6 +392,22 @@ Describe 'the step table: Review' {
         $out = Get-SfStep $job
         $out.Step | Should -Be 'start-reviewers'
         (Get-SfDo $out 'start-worker')[0].startCommit | Should -Be $script:B
+    }
+
+    It 'a reviewer still runs for an older commit: no second reviewer starts' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:A -State 'running')) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'the verdict is fix while a worker still runs for the job: no builder starts' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B), (New-SfWorker -Round 1 -StartCommit $script:A -State 'running')) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'A worker runs for this job.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
     }
 
     It 'the reviewer runs: waits' {

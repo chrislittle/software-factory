@@ -26,7 +26,7 @@ marker (Claude Code adds a footer to every comment a routine posts).
 coordinator to the guard and the app, so it needs a contract before it has a
 writer.
 
-**Migrating.** No earlier version exists. The reader refuses any other
+**Old documents.** No earlier version exists. The reader refuses any other
 `schemaVersion` by name and the job waits for the owner; the step table never
 writes over a status comment it cannot read. Tests:
 `tests/unit/JobStatusComment.Tests.ps1`, `tests/unit/StepTable.Tests.ps1`, and
