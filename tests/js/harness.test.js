@@ -2,7 +2,7 @@
  * lift must run the file's real function, and a failing or empty test file
  * must make node exit 1, or every app test could pass while proving nothing. */
 'use strict';
-const { lift, liftAll, liftConst, test, eq, ok, run, REPO } = require('./_harness');
+const { lift, liftAll, liftConst, liftPage, test, eq, ok, run, REPO } = require('./_harness');
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -29,6 +29,22 @@ test('liftConst gives the table the page holds, not a copy', () => {
 test('lift keeps an async function async', async () => {
   const later = lift(PAGE, 'later');
   eq(await later(21), 42, 'later(21)');
+});
+
+test('liftPage lifts every table and every function of a page into one scope', async () => {
+  const lifted = liftPage(PAGE);
+  eq(lifted.consts, ['LABELS'], 'the tables');
+  eq(lifted.functions, ['labelFor', 'later', 'twice'], 'the functions');
+  eq(global.LABELS, { ready: 'Ready', review: 'Review' }, 'a table on the global object');
+  eq(lifted.app.twice('x'), 'Not known Not known', 'functions call each other');
+  eq(lifted.app.labelFor('ready', global.LABELS), 'Ready', 'and read the lifted table');
+  eq(await lifted.app.later(2), 4, 'an async function stays async');
+});
+
+test('liftPage refuses a file with no table or no function', () => {
+  let message = '';
+  try { liftPage('tests/fixtures/factory-words.json'); } catch (e) { message = e.message; }
+  ok(/liftPage found no table or no function/.test(message), 'the refusal names what it did not find');
 });
 
 test('lift refuses a function the page does not have', () => {

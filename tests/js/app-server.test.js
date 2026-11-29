@@ -23,7 +23,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { lift, liftAll, liftConst, test, eq, ok, run, REPO } = require('./_harness');
+const { lift, liftAll, liftConst, liftPage, test, eq, ok, run, REPO } = require('./_harness');
 
 const DATA = 'src/app/external/data.js';
 const PAGE = 'src/app/index.html';
@@ -40,11 +40,9 @@ const data = liftAll(DATA, ['checkSnapshot', 'snapshotSource', 'liveSource', 'fa
   'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
   'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
 
-for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS', 'SOURCE_WORDS']) {
-  global[c] = liftConst(PAGE, c);
-}
-const app = liftAll(PAGE, ['stageOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
-  'connectionsOf', 'newestStatusWrite', 'fmtTime', 'ageWords', 'esc', 'href', 'partHTML', 'pickerBody', 'barHTML', 'pauseBody']);
+// SF-APP-MOCKUP-1: every function and table of the page in one scope; the
+// status bar now draws icons with the page's own helpers.
+const app = liftPage(PAGE).app;
 
 const TOKEN = 'a1'.repeat(32);
 const LAUNCH = 'b2'.repeat(32);
@@ -355,6 +353,10 @@ test('a second click while Start-SfApp writes sends nothing, and an answer after
   const sent = [];
   global.sendOwnerAction = (action, token) => { sent.push([action, token]); return new Promise(r => { release = r; }); };
   global.paintParts = () => {};
+  // SF-APP-MOCKUP-1: the answer also shows a message at the bottom, and the
+  // status bar keeps the pause that Start-SfApp read back.
+  const toasts = [];
+  global.showToast = text => { toasts.push(text); };
   global.ui = { pause: { state: 'choose', answer: null }, session: SESSION };
   const button = { getAttribute: name => (name === 'data-action' ? 'pause' : null) };
   const click = { target: { closest: sel => (sel === '[data-action]' ? button : null) } };
@@ -366,6 +368,8 @@ test('a second click while Start-SfApp writes sends nothing, and an answer after
   release({ result: 'done', paused: true, lines: ['x'] });
   await first;
   eq(global.ui.pause.state, 'answer', 'the answer is shown');
+  eq(toasts, ['The pause: On.'], 'one message, with the pause read back');
+  eq(global.ui.paused, true, 'the status bar shows the pause read back');
   // The part closes while a write runs: the late answer goes nowhere.
   global.ui = { pause: { state: 'choose', answer: null }, session: SESSION };
   let paints = 0;
@@ -377,6 +381,22 @@ test('a second click while Start-SfApp writes sends nothing, and an answer after
   await third;
   eq(global.ui.pause, null, 'nothing reopens');
   eq(paints, 0, 'the late answer paints nothing');
+  eq(toasts.length, 1, 'the late answer shows no message');
+});
+
+test('an answer with no pause read leaves the pause of the status bar Not known', async () => {
+  // SF-APP-MOCKUP-1: the status bar shows the pause only from what
+  // Start-SfApp read back (hard rule 13); an answer from before stays no guess.
+  const onClick = lift(PAGE, 'onClick');
+  const toasts = [];
+  global.showToast = text => { toasts.push(text); };
+  global.paintParts = () => {};
+  global.sendOwnerAction = async () => ({ result: 'not-known', paused: null, lines: ['x'] });
+  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION, paused: true };
+  const button = { getAttribute: name => (name === 'data-action' ? 'resume' : null) };
+  await onClick({ target: { closest: sel => (sel === '[data-action]' ? button : null) } });
+  eq(global.ui.paused, null, 'Not known, not the old On');
+  eq(toasts, ['The pause: Not known.'], 'the message says Not known');
 });
 
 run('app server');

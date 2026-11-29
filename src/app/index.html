@@ -5,166 +5,342 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Software Factory</title>
 <!--
-  The Software Factory app (design section 11; SF-APP-1, the first slice).
+  The Software Factory app (design section 11; SF-APP-1, SF-APP-LOCAL-1, and
+  SF-APP-MOCKUP-1: the layout, look and navigation of the approved mock-up).
 
   DESIGN RULE 1: the app is only the user interface. It reads state and shows
   it. Nothing that moves a job runs here, and the factory runs the same with
   the app closed. The one write is the pause, and only when Start-SfApp serves
   the page (SF-APP-LOCAL-1, design section 11, The local server):
   Start-SfApp makes the GitHub call. SF-APP-ACTIONS-1 adds the other owner
-  actions.
+  actions; until then the page shows no button for them, or a disabled one
+  with the reason.
+
+  REAL DATA ONLY (SF-APP-MOCKUP-1). Every number and state on screen comes
+  from the app snapshot (schemas/app-snapshot.schema.json). A part that the
+  snapshot cannot fill says "Not known" or "Not known yet" with why, never
+  example data (hard rule 13).
 
   Every read that leaves the page lives in external/data.js (CLAUDE.md hard
   rule 2). This page holds the screens and plain functions that the node tests
   in tests/js lift and run (tests/js/_harness.js): each function that a test
-  lifts starts at the left edge and ends with a brace at the left edge.
+  lifts starts at the left edge and ends with a brace at the left edge, and
+  each table a test lifts is a const whose last line is "};" or "];".
 
-  UNKNOWN IS ITS OWN ANSWER (hard rule 13): a state that could not be read
-  shows "Not known" with why, never a guess. Every part that opens has Close
-  or Cancel, and Escape (hard rule 10).
+  The fonts: the mock-up names IBM Plex. Start-SfApp's Content-Security-Policy
+  loads no font from the web (default-src 'none'), so the page asks for IBM
+  Plex only when it is installed on the PC, then the system fonts
+  (SF-APP-FONTS-1).
+
+  Every part that opens has Close or Cancel, and Escape (hard rule 10).
 -->
 <style>
+/* A desktop console: a dark status bar and navigation rail frame one work
+   area. Normal state is neutral ink. Colour marks only what a person must
+   see: yours (accent), sent back (amber), failed (red), merged (green), Not
+   known (hatch). */
 :root {
-  --bg: #edf0f4; --surface: #ffffff; --surface-2: #f5f7fa; --line: #d4dae3; --line-2: #b4bdca;
-  --fg: #17212d; --muted: #556171;
-  --chrome: #1b2633; --chrome-fg: #e8edf3; --chrome-muted: #a6b2c2; --chrome-line: #34435a;
-  --accent: #1d5fc4; --accent-ink: #ffffff; --accent-soft: #e1ebfb;
+  --bg: #edf0f4; --surface: #ffffff; --surface-2: #f5f7fa; --sunk: #e6eaf0; --line: #d4dae3; --line-2: #b4bdca;
+  --fg: #17212d; --muted: #556171; --faint: #667283;
+  --chrome: #1b2633; --chrome-2: #263447; --chrome-fg: #e8edf3; --chrome-muted: #a6b2c2; --chrome-line: #34435a;
+  --c-ok: #5ac791; --c-warn: #e7aa52; --c-bad: #f1857c; --c-accent: #7fb0fa; --c-unk: #a6b2c2;
+  --accent: #1d5fc4; --accent-ink: #ffffff; --accent-soft: #e1ebfb; --accent-on: #16468f;
   --ok: #1a7548; --ok-soft: #dcf0e4; --warn: #8a5100; --warn-soft: #faebcf; --bad: #b0251e; --bad-soft: #fae0dd;
-  --unk: #556171; --unk-soft: #e4e8ee; --hatch: rgba(85, 97, 113, .22); --scrim: rgba(14, 20, 30, .44);
-  --shadow: 0 10px 30px rgba(16, 24, 38, .18);
-  --f-body: "Segoe UI", system-ui, -apple-system, sans-serif;
-  --f-mono: ui-monospace, Consolas, "SF Mono", monospace;
+  --unk: #556171; --unk-soft: #e4e8ee;
+  --hatch: rgba(85, 97, 113, .26); --scrim: rgba(14, 20, 30, .44); --shadow: 0 10px 30px rgba(16, 24, 38, .18);
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-cond: "IBM Plex Sans Condensed", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, "SF Mono", monospace;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0d1218; --surface: #141b24; --surface-2: #19222d; --line: #273343; --line-2: #3d4c60;
-    --fg: #e4e9f0; --muted: #9ba7b7;
-    --chrome: #090d12; --chrome-fg: #e4e9f0; --chrome-muted: #93a0b1; --chrome-line: #222d3b;
-    --accent: #6fa3f7; --accent-ink: #07111f; --accent-soft: #1a2b47;
+    --bg: #0d1218; --surface: #141b24; --surface-2: #19222d; --sunk: #1f2a37; --line: #273343; --line-2: #3d4c60;
+    --fg: #e4e9f0; --muted: #9ba7b7; --faint: #8794a6;
+    --chrome: #090d12; --chrome-2: #161f2a; --chrome-fg: #e4e9f0; --chrome-muted: #93a0b1; --chrome-line: #222d3b;
+    --c-unk: #93a0b1;
+    --accent: #6fa3f7; --accent-ink: #07111f; --accent-soft: #1a2b47; --accent-on: #b6cffb;
     --ok: #5ac791; --ok-soft: #133424; --warn: #e7aa52; --warn-soft: #382910; --bad: #f1857c; --bad-soft: #3e1b18;
-    --unk: #9ba7b7; --unk-soft: #222c39; --hatch: rgba(155, 167, 183, .25); --scrim: rgba(0, 0, 0, .6);
-    --shadow: 0 10px 30px rgba(0, 0, 0, .55);
+    --unk: #9ba7b7; --unk-soft: #222c39;
+    --hatch: rgba(155, 167, 183, .3); --scrim: rgba(0, 0, 0, .6); --shadow: 0 10px 30px rgba(0, 0, 0, .55);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0d1218; --surface: #141b24; --surface-2: #19222d; --line: #273343; --line-2: #3d4c60;
-  --fg: #e4e9f0; --muted: #9ba7b7;
-  --chrome: #090d12; --chrome-fg: #e4e9f0; --chrome-muted: #93a0b1; --chrome-line: #222d3b;
-  --accent: #6fa3f7; --accent-ink: #07111f; --accent-soft: #1a2b47;
+  --bg: #0d1218; --surface: #141b24; --surface-2: #19222d; --sunk: #1f2a37; --line: #273343; --line-2: #3d4c60;
+  --fg: #e4e9f0; --muted: #9ba7b7; --faint: #8794a6;
+  --chrome: #090d12; --chrome-2: #161f2a; --chrome-fg: #e4e9f0; --chrome-muted: #93a0b1; --chrome-line: #222d3b;
+  --c-unk: #93a0b1;
+  --accent: #6fa3f7; --accent-ink: #07111f; --accent-soft: #1a2b47; --accent-on: #b6cffb;
   --ok: #5ac791; --ok-soft: #133424; --warn: #e7aa52; --warn-soft: #382910; --bad: #f1857c; --bad-soft: #3e1b18;
-  --unk: #9ba7b7; --unk-soft: #222c39; --hatch: rgba(155, 167, 183, .25); --scrim: rgba(0, 0, 0, .6);
-  --shadow: 0 10px 30px rgba(0, 0, 0, .55);
+  --unk: #9ba7b7; --unk-soft: #222c39;
+  --hatch: rgba(155, 167, 183, .3); --scrim: rgba(0, 0, 0, .6); --shadow: 0 10px 30px rgba(0, 0, 0, .55);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; }
-body { background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-body); }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 14px/1.45 var(--f-body); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
 a { color: var(--accent); }
-button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.mono { font-family: var(--f-mono); font-size: 12.5px; }
+.top :focus-visible, .nav :focus-visible { outline-color: var(--chrome-fg); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ic { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ic.f { fill: currentColor; stroke: none; }
+.mono { font-family: var(--f-mono); font-size: .92em; }
+.num { font-variant-numeric: tabular-nums; }
 
-/* The frame: a status bar, then the Live view beside the side panel. */
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; background: var(--chrome); color: var(--chrome-fg); border-bottom: 1px solid var(--chrome-line); }
-.bar .brand { font-weight: 600; letter-spacing: .01em; }
-.bar button { background: transparent; border: 1px solid var(--chrome-line); color: var(--chrome-fg); border-radius: 6px; padding: 3px 10px; }
-.bar button:hover { border-color: var(--chrome-muted); }
-.bar .repo { font-family: var(--f-mono); }
-.bar .read { color: var(--chrome-muted); margin-left: auto; font-size: 12.5px; }
-.bar .count-unk { color: var(--chrome-muted); }
-.bar .source { color: var(--chrome-muted); font-size: 12.5px; }
-.dialog .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
-.dialog .actions button { border: 1px solid var(--accent); background: var(--accent-soft); color: var(--fg); border-radius: 6px; padding: 6px 14px; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0; min-height: calc(100vh - 44px); }
-.live { padding: 14px 16px; min-width: 0; }
-.live h2, .side h2 { font-size: 15px; margin: 0 0 10px; }
-.side { border-left: 1px solid var(--line); background: var(--surface); min-width: 0; display: flex; flex-direction: column; }
-.note { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+/* The frame */
+.app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.top { background: var(--chrome); color: var(--chrome-fg); border-bottom: 1px solid var(--chrome-line); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; }
+.brand b { font: 600 18px/1 var(--f-cond); letter-spacing: .01em; }
+#topdyn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; flex: 1 1 600px; min-width: 0; }
+.tgrp { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--chrome-muted); }
+.tchip, .tbtn { display: inline-flex; align-items: center; gap: 6px; background: var(--chrome-2); border: 1px solid var(--chrome-line); color: var(--chrome-fg); padding: 4px 9px; border-radius: 4px; font-size: 12.5px; white-space: nowrap; }
+.tchip:hover, .tbtn:hover { border-color: var(--chrome-muted); }
+.tchip.ok .ic { color: var(--c-ok); } .tchip.bad .ic { color: var(--c-bad); } .tchip.unk .ic { color: var(--c-unk); }
+.tchip.bad { border-color: var(--c-bad); }
+.tchip.you { background: var(--c-accent); border-color: var(--c-accent); color: var(--chrome); font-weight: 600; }
+.tchip.you.none { background: var(--chrome-2); border-color: var(--chrome-line); color: var(--chrome-fg); font-weight: 400; }
+.tchip.unk { background-image: repeating-linear-gradient(45deg, rgba(166, 178, 194, .18) 0 2px, transparent 2px 6px); }
+span.tchip { cursor: default; }
+.tstate { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--chrome-fg); }
+.gsearch { position: relative; flex: 0 1 270px; min-width: 170px; }
+.gsearch input { width: 100%; background: var(--chrome-2); border: 1px solid var(--chrome-line); color: var(--chrome-fg); border-radius: 4px; padding: 5px 9px 5px 28px; font-size: 13px; }
+.gsearch input::placeholder { color: var(--chrome-muted); }
+.gsearch > .ic { position: absolute; left: 8px; top: 8px; color: var(--chrome-muted); }
+.gres { position: absolute; right: 0; top: calc(100% + 4px); width: min(440px, calc(100vw - 32px)); background: var(--surface); color: var(--fg); border: 1px solid var(--line-2); border-radius: 5px; box-shadow: var(--shadow); z-index: 25; display: flex; flex-direction: column; }
+.gres button.r { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 7px 10px; }
+.gres button.r:hover { background: var(--surface-2); }
+.gres .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+.frame { display: grid; grid-template-columns: 214px minmax(0, 1fr); min-height: 0; }
+.nav { background: var(--chrome); color: var(--chrome-muted); border-right: 1px solid var(--chrome-line); padding: 6px 8px 16px; overflow: auto; display: flex; flex-direction: column; gap: 1px; }
+.nav h2 { font: 600 11px/1 var(--f-cond); letter-spacing: .1em; text-transform: uppercase; margin: 14px 8px 6px; color: var(--chrome-muted); }
+.nav button { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border: 0; background: none; color: inherit; padding: 7px 8px; border-radius: 4px; font-weight: 500; }
+.nav button:hover { color: var(--chrome-fg); background: var(--chrome-2); }
+.nav button[aria-current="page"] { color: var(--chrome-fg); background: var(--chrome-2); box-shadow: inset 2px 0 0 var(--c-accent); }
+.nav .n { margin-left: auto; font: 500 11.5px var(--f-mono); padding: 0 6px; border-radius: 3px; background: var(--chrome-2); color: var(--chrome-fg); min-width: 18px; min-height: 16px; text-align: center; }
+.nav .n.bad { background: var(--c-bad); color: var(--chrome); }
+.nav .n.unk { background-image: repeating-linear-gradient(45deg, rgba(166, 178, 194, .4) 0 2px, transparent 2px 4px); }
+.main { min-width: 0; min-height: 0; overflow: auto; padding: 14px 16px 18px 18px; }
+.main.fit { overflow: hidden; padding-bottom: 0; }
 
-/* The stages, one column each. The flow scrolls inside its own box. */
-.flow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
-.stage { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
-.stage > header { padding: 8px 10px; border-bottom: 1px solid var(--line); }
-.stage h3 { font-size: 13px; margin: 0; }
-.stage .count { color: var(--muted); font-size: 12px; }
-.stage .waits { display: block; margin-top: 4px; color: var(--accent); font-size: 12px; font-weight: 600; }
-.stage[data-waits="true"] > header { background: var(--accent-soft); }
-.stage[data-stage="not-known"] { background-image: repeating-linear-gradient(135deg, var(--hatch) 0 6px, transparent 6px 12px); }
-.stage ul { list-style: none; margin: 0; padding: 8px; display: grid; gap: 8px; }
-.stage .empty, .stage .more { color: var(--muted); font-size: 12.5px; padding: 8px 10px; margin: 0; }
-.job { border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--surface-2); }
-.job[data-waits="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.job[data-stage="not-known"] { border-style: dashed; }
-.job .job-title { font-weight: 600; text-decoration: none; color: var(--fg); display: block; }
-.job .job-title:hover { text-decoration: underline; }
-.job .job-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
-.job p { margin: 6px 0 0; font-size: 12.5px; }
-.job .facts { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 6px 0 0; font-size: 12px; color: var(--muted); }
-.badge { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 11.5px; font-weight: 600; margin: 6px 6px 0 0; }
-.badge.owner { background: var(--accent-soft); color: var(--accent); }
-.badge.risk { background: var(--warn-soft); color: var(--warn); }
-.nk { color: var(--unk); font-weight: 600; }
-.nk-block { border: 1px dashed var(--line-2); border-radius: 8px; padding: 14px; background-image: repeating-linear-gradient(135deg, var(--hatch) 0 6px, transparent 6px 12px); background-color: var(--surface); }
-.nk-block p { margin: 0 0 6px; }
+/* Shared parts */
+.sh { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
+.sh h1 { font: 600 21px/1.2 var(--f-cond); margin: 0; }
+.sh p { margin: 0; color: var(--muted); font-size: 13px; max-width: 90ch; }
+.sh .grow { flex: 1; }
+h2.sec { font: 600 12px/1.2 var(--f-cond); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); background: var(--surface); padding: 6px 12px; border-radius: 4px; font-weight: 500; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.btn.pri { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.sm { padding: 3px 9px; font-size: 12.5px; }
+.btn:disabled { opacity: .5; cursor: default; border-color: var(--line); }
+.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+.sel, .inp { border: 1px solid var(--line-2); background: var(--surface); border-radius: 4px; padding: 5px 8px; min-width: 0; max-width: 100%; }
+.inp.q { flex: 1 1 200px; }
+.fl { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 4px; overflow: hidden; flex-wrap: wrap; background: var(--surface); }
+.seg button { border: 0; background: none; padding: 5px 10px; font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 5px; align-items: center; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--surface); font-weight: 500; }
+.fbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.fbar .grow { flex: 1; }
+.note { font-size: 12.5px; color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 3px; font-size: 12px; font-weight: 500; white-space: nowrap; border: 1px solid transparent; }
+.pill .ic { width: 13px; height: 13px; }
+.p-ok { background: var(--ok-soft); color: var(--ok); } .p-warn { background: var(--warn-soft); color: var(--warn); } .p-bad { background: var(--bad-soft); color: var(--bad); }
+.p-you { background: var(--accent); color: var(--accent-ink); } .p-run { background: var(--sunk); color: var(--fg); } .p-idle { background: none; border-color: var(--line-2); color: var(--muted); }
+.p-unk { background-color: var(--unk-soft); background-image: repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 6px); color: var(--fg); border-color: var(--line-2); }
+.tag { font-family: var(--f-mono); font-size: 11.5px; background: var(--sunk); border-radius: 3px; padding: 0 5px; white-space: nowrap; }
+.kind { font: 600 11px/1.3 var(--f-cond); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.jid { font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; font-size: 13px; margin: 0; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.nkbox { border: 1px dashed var(--line-2); border-radius: 5px; padding: 12px 14px; background-color: var(--surface); background-image: repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 7px); }
+.nkbox b { display: block; margin-bottom: 2px; }
+.nkbox p { margin: 0; color: var(--fg); font-size: 13px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 
-/* The side panel: Your actions, Problems, Activity. */
-.tabs { display: flex; border-bottom: 1px solid var(--line); }
-.tabs button { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 10px 6px; color: var(--muted); }
-.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
-.tabs .n { font-family: var(--f-mono); font-size: 12px; }
-.tabpanel { padding: 10px 14px; overflow-y: auto; max-height: calc(100vh - 90px); }
-.tabpanel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.tabpanel li { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-.tabpanel li p { margin: 2px 0; }
-.tabpanel .what { color: var(--muted); font-size: 12px; }
-.tabpanel time { color: var(--muted); font-size: 12px; display: block; }
+/* The Live view */
+.live { display: flex; flex-direction: column; height: 100%; gap: 8px; }
+.lv-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.live.wide .lv-body { grid-template-columns: minmax(0, 1fr) 360px; }
+.canvas { overflow: auto; min-width: 0; min-height: 0; padding-bottom: 14px; }
+.flow { display: grid; grid-template-columns: repeat(var(--cols), minmax(176px, 1fr)); gap: 0 18px; min-width: calc(var(--cols) * 176px + (var(--cols) - 1) * 18px); align-items: stretch; }
+.stage { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; display: flex; flex-direction: column; position: relative; min-width: 0; }
+.stage > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--surface-2); border-radius: 5px 5px 0 0; }
+.stage > header h3 { font: 600 13px/1.2 var(--f-cond); letter-spacing: .1em; text-transform: uppercase; margin: 0; }
+.stage > header span { font-size: 11.5px; color: var(--muted); }
+.stage .arrow { position: absolute; right: -18px; top: 8px; width: 18px; display: flex; justify-content: center; color: var(--faint); }
+.stage.nk { background-image: repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 7px); }
+.station { padding: 9px 10px 11px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.station:last-child { border-bottom: 0; border-radius: 0 0 5px 5px; }
+.station.you { background: var(--accent-soft); }
+.st-h { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-weight: 600; font-size: 12.5px; line-height: 1.3; }
+.st-c { font: 500 11.5px var(--f-body); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.st-s { display: flex; gap: 5px; align-items: flex-start; font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.st-s .ic { width: 13px; height: 13px; margin-top: 1px; }
+.station.you .st-s, .station.you .st-c { color: var(--accent-on); }
+.st-w { display: flex; gap: 5px; align-items: flex-start; font-size: 12.5px; color: var(--bad); }
+.tok { position: relative; display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 2px 7px; align-items: start; text-align: left; width: 100%; background: var(--surface); border: 1px solid var(--line-2); border-radius: 4px; padding: 6px 8px; }
+.tok:hover { border-color: var(--accent); }
+.tok > .ic { margin-top: 2px; color: var(--fg); }
+.tok-t { font-size: 12.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tok-m { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.tok-m .jid { font-size: 11px; }
+.tok-m .rk { border: 1px solid var(--line-2); border-radius: 3px; padding: 0 4px; color: var(--fg); }
+.tok-e { grid-column: 2; display: inline-flex; gap: 4px; align-items: center; justify-self: start; font-size: 11px; font-weight: 500; padding: 0 6px 0 4px; border-radius: 3px; }
+.tok-e .ic { width: 12px; height: 12px; }
+.ev-back { background: var(--warn-soft); color: var(--warn); } .ev-you { background: var(--accent); color: var(--accent-ink); }
+.tok.s-you { border-color: var(--accent); } .tok.s-you > .ic { color: var(--accent); }
+.tok.s-done > .ic { color: var(--ok); }
+.tok.s-unknown { background-image: repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 7px); }
+.tok.s-bad { border-color: var(--bad); } .tok.s-bad > .ic { color: var(--bad); }
+.empty { font-size: 12px; color: var(--faint); }
+.hid { font-size: 11.5px; color: var(--muted); font-style: italic; }
+.returns { display: block; }
+.returns path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.returns .back { stroke: var(--warn); } .returns .found { stroke: var(--muted); stroke-dasharray: 5 4; }
+.returns .halo { stroke: var(--bg); stroke-width: 7; }
+.returns .h-back { fill: var(--warn); } .returns .h-found { fill: var(--muted); }
+.returns rect { fill: var(--bg); }
+.returns text { font: 500 11.5px var(--f-body); fill: var(--fg); }
+.dock { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 5px 5px 0 0; border-bottom: 0; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); padding: 0 6px; overflow-x: auto; flex: none; }
+.tabs button { border: 0; background: none; padding: 9px 9px 7px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.tabs .n { font: 500 11.5px var(--f-mono); padding: 0 5px; border-radius: 3px; background: var(--sunk); color: var(--fg); }
+.tabs .n.you { background: var(--accent); color: var(--accent-ink); } .tabs .n.bad { background: var(--bad-soft); color: var(--bad); }
+.lvtabs { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+.dock-b { overflow: auto; min-height: 0; flex: 1; }
+.arow { padding: 11px 12px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
+.arow .ttl { font-weight: 600; line-height: 1.35; }
+.arow .why { font-size: 12.5px; color: var(--muted); }
+.arow.bad .kind { color: var(--bad); } .arow.you .kind { color: var(--accent); }
+.arow p { margin: 0; }
+.erow { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 2px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.erow time { font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); grid-column: 2; }
+.erow .ic { margin-top: 2px; color: var(--muted); }
+.erow p { margin: 0; grid-column: 2; }
 
-/* Parts that open: a dialog over a scrim. */
-.scrim { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; padding: 16px; z-index: 10; }
-.dialog { background: var(--surface); color: var(--fg); border-radius: 10px; box-shadow: var(--shadow); width: min(640px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
-.dialog header { padding: 14px 16px 6px; }
-.dialog h2 { margin: 0; font-size: 16px; }
-.dialog-body { padding: 6px 16px 10px; overflow-y: auto; }
-.dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
-.dialog footer button { border: 1px solid var(--line-2); background: var(--surface-2); border-radius: 6px; padding: 6px 14px; }
-.dialog footer button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.dialog fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 8px 12px; }
-.dialog legend { font-weight: 600; padding: 0 4px; }
-.dialog label { display: block; padding: 3px 0; }
+/* Tables */
+.screen { display: flex; flex-direction: column; height: 100%; gap: 10px; }
+.tscroll { overflow: auto; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+.screen > .tscroll { flex: 1; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.tscroll > table { min-width: 720px; }
+thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); text-align: left; font: 600 11.5px/1.2 var(--f-cond); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+thead th button { border: 0; background: none; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; display: inline-flex; gap: 4px; align-items: center; }
+thead th[aria-sort] button { color: var(--fg); }
+td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr[data-row] { cursor: pointer; }
+tbody tr:hover td { background: var(--surface-2); }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
+tr.grp td { background: var(--sunk); font: 600 12px/1.2 var(--f-cond); letter-spacing: .08em; text-transform: uppercase; padding: 6px 10px; }
+.item { min-width: 210px; }
+.item b { font-weight: 500; display: block; line-height: 1.35; }
+.pager { display: flex; gap: 8px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); padding-bottom: 12px; }
+.pager .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.facts { display: flex; flex-wrap: wrap; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+.facts > div { flex: 1 1 150px; padding: 10px 14px; border-right: 1px solid var(--line); min-width: 0; }
+.facts > :last-child { border-right: 0; }
+.facts b { display: block; font: 600 22px/1.15 var(--f-cond); font-variant-numeric: tabular-nums; }
+.facts span { font-size: 12px; color: var(--muted); display: flex; gap: 5px; align-items: center; }
+.facts .nkfact { background-image: repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 7px); }
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cbox { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; min-width: 0; }
+.cbox h3 { font: 600 14px/1.3 var(--f-body); margin: 0 0 6px; }
+.lst { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+.lrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+.lrow:last-child { border-bottom: 0; }
+.lrow b { font-weight: 600; }
+.repos { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.repos > div { flex: 1 1 260px; border: 1px solid var(--line-2); border-radius: 5px; padding: 10px 12px; background: var(--surface); min-width: 0; }
+.repos > i { align-self: center; font-style: normal; color: var(--muted); font-size: 12px; display: flex; gap: 4px; align-items: center; }
+.relflow { min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stepn { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border-radius: 10px; border: 1.5px solid currentColor; font: 600 11.5px/1 var(--f-mono); margin-right: 7px; }
+.path { font-family: var(--f-mono); font-size: 12px; overflow-wrap: anywhere; }
+
+/* Parts that open: a panel at the side, a dialog in the middle, a message at the bottom */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(700px, 100%); background: var(--surface); border-left: 1px solid var(--line-2); box-shadow: var(--shadow); z-index: 31; display: flex; flex-direction: column; }
+.drawer > header { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+.drawer > header .grow { flex: 1; min-width: 0; }
+.drawer > header h2 { font: 600 17px/1.3 var(--f-body); margin: 2px 0 4px; }
+.drawer .scroll { overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; }
+.blk h3 { font: 600 12px/1.2 var(--f-cond); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.gate { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; align-items: center; }
+.gate:last-child { border-bottom: 0; }
+.labels { display: flex; gap: 6px; flex-wrap: wrap; }
+.lbl { font-family: var(--f-mono); font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface-2); }
+pre.rec { font-family: var(--f-mono); font-size: 12px; line-height: 1.5; background: var(--sunk); border-radius: 4px; padding: 10px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dlg { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); max-height: 80vh; background: var(--surface); border: 1px solid var(--line-2); border-radius: 6px; box-shadow: var(--shadow); z-index: 41; display: flex; flex-direction: column; }
+.dlg header { padding: 16px 18px 6px; }
+.dlg h2 { font: 600 16px/1.3 var(--f-body); margin: 0; }
+.dlg-body { padding: 4px 18px 10px; overflow-y: auto; }
+.dlg-body p { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
+.dlg-body p strong { color: var(--fg); }
+.dlg footer { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 10px 18px 14px; border-top: 1px solid var(--line); }
+.dlg fieldset { border: 1px solid var(--line); border-radius: 5px; margin: 0 0 12px; padding: 8px 12px; }
+.dlg legend { font-weight: 600; padding: 0 4px; }
+.dlg label { display: block; padding: 3px 0; }
+.dlg .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.scrim.s2 { z-index: 40; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--surface); padding: 8px 14px; border-radius: 5px; font-size: 13px; z-index: 50; max-width: calc(100% - 32px); box-shadow: var(--shadow); }
 .conn { width: 100%; border-collapse: collapse; }
-.conn th, .conn td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--line); }
-.conn th { font-size: 12px; color: var(--muted); font-weight: 600; }
 .state-ok { color: var(--ok); font-weight: 600; }
 .state-quiet { color: var(--warn); font-weight: 600; }
 .state-nk { color: var(--unk); font-weight: 600; }
 
 /* A phone: one column, the stages one under the other, no page scroll sideways. */
+@media (max-width: 1180px) { .relflow { grid-template-columns: minmax(0, 1fr); gap: 12px; } .relflow .stage .arrow { display: none; } }
 @media (max-width: 860px) {
-  main { grid-template-columns: minmax(0, 1fr); }
-  .side { border-left: 0; border-top: 1px solid var(--line); }
-  .flow { grid-auto-flow: row; grid-auto-columns: auto; overflow-x: visible; }
-  .tabpanel { max-height: none; }
-  .bar .read { margin-left: 0; width: 100%; }
-  .conn, .conn tbody, .conn tr, .conn td { display: block; width: 100%; }
-  .conn thead { display: none; }
-  .conn tr { border-bottom: 1px solid var(--line); padding: 6px 0; }
-  .conn td { border: 0; padding: 2px 0; }
+  html, body { height: auto; }
+  .app { display: block; height: auto; }
+  .frame { display: block; }
+  .gsearch { flex: 1 1 100%; }
+  .tchip, .tbtn { white-space: normal; text-align: left; max-width: 100%; }
+  .nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; border-right: 0; border-bottom: 1px solid var(--chrome-line); padding: 6px 16px 8px; }
+  .nav h2 { display: none; }
+  .nav button { flex-direction: column; gap: 2px; font-size: 11.5px; padding: 6px 2px; text-align: center; position: relative; }
+  .nav button[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--c-accent); }
+  .nav .n { margin: 0; position: absolute; top: 2px; right: 8%; }
+  .main, .main.fit { overflow: visible; padding: 14px 16px 28px; }
+  .live, .screen { height: auto; }
+  .canvas { overflow: visible; }
+  .flow { grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 12px; }
+  .stage .arrow, .returns { display: none; }
+  .dock { border-bottom: 1px solid var(--line); border-radius: 5px; }
+  .tscroll { overflow-x: auto; overflow-y: visible; }
+  thead th { position: static; }
+  .lrow { grid-template-columns: minmax(0, 1fr); }
+  .charts { grid-template-columns: minmax(0, 1fr); }
+  .kv { grid-template-columns: minmax(0, 1fr); }
 }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
-<header class="bar" id="bar"><span class="brand">Software Factory</span></header>
-<main>
-  <section class="live" aria-labelledby="live-title">
-    <h2 id="live-title">Live view</h2>
-    <div id="flow"><div class="nk-block"><p class="nk">Not known</p><p>The app reads the snapshot file.</p></div></div>
-    <p class="note">The app shows what GitHub said at the read time. Reload the page to read again.</p>
-  </section>
-  <aside class="side" id="side" aria-label="Your actions, Problems and Activity"></aside>
-</main>
+<div class="app">
+  <div class="top" role="banner">
+    <div class="brand"><b>Software Factory</b></div>
+    <div id="topdyn"></div>
+    <div class="gsearch" role="search">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 0 0 0-9zM10.5 10.5L14 14"/></svg>
+      <label class="sr" for="gq">Find a job ticket, an item or a pull request</label>
+      <input id="gq" type="search" placeholder="Find a job ticket or pull request" autocomplete="off" data-i="gq">
+      <div id="gres"></div>
+    </div>
+  </div>
+  <div class="frame">
+    <nav class="nav" aria-label="Screens" id="nav"></nav>
+    <main class="main" id="main"><div class="nkbox"><b>Not known</b><p>The app reads the snapshot.</p></div></main>
+  </div>
+</div>
 <div id="parts"></div>
+<div id="toasthost" aria-live="polite"></div>
 <script src="external/data.js"></script>
 <script>
 'use strict';
@@ -181,13 +357,16 @@ const STATE_WORDS = {
   stopped: 'Stopped', 'not-known': 'Not known'
 };
 
-/* The CI result and review answers of the job-status schema, in words. A
- * value outside these tables shows Not known. */
+/* The CI result, review and security answers of the job-status schema, in
+ * words. A value outside these tables shows Not known. */
 const CI_WORDS = {
   passed: 'Passed', failed: 'Failed', running: 'Running', none: 'None yet', 'not-known': 'Not known'
 };
 const REVIEW_WORDS = {
   ship: 'SHIP', fix: 'Fix', none: 'None yet', 'not-known': 'Not known'
+};
+const SECURITY_WORDS = {
+  pass: 'PASS', fix: 'Fix', none: 'None yet', 'not-known': 'Not known'
 };
 
 /* The status and conclusion words of a GitHub check run. The values are
@@ -204,18 +383,29 @@ const RUN_WORDS = {
 /* The coordinator's backstop runs once an hour (design section 5). A status
  * comment written in the last hour before the read shows the coordinator ran;
  * an older one is shown as a fact, not as a fault: a job can wait for a worker
- * for longer (SF-COORDINATOR-HEARTBEAT-1 gives the app a record it can judge). */
+ * for longer (SF-COORDINATOR-HEARTBEAT-1 gives the app a record it can judge).
+ * A closed station shows the newest jobs only; a search shows 8 results; a
+ * table page holds 25 rows unless the owner picks more. The side panel of the
+ * Live view stands beside the stages from 1760 pixels, as in the mock-up;
+ * a narrower window shows it under tabs, so the six stages keep their width. */
 const LIMITS = {
   quietSeconds: 3600,
-  shownClosedJobs: 10
+  shownClosedJobs: 10,
+  searchResults: 8,
+  rowsPerPage: [25, 50, 100],
+  wideDockPx: 1760
 };
 
 /* The parts that open (hard rule 10). Close when the part only shows
- * information; Cancel when it holds a choice that is not saved. */
+ * information; Cancel when it holds a choice that is not saved. The job and
+ * work type panels open at the side; the search results open under the
+ * search field. */
 const PARTS = {
   picker: { title: 'Choose a repository', button: 'Cancel', apply: 'Show this repository' },
-  connections: { title: 'Connections', button: 'Close', apply: null },
-  pause: { title: 'Pause the factory', button: 'Cancel', doneButton: 'Close', apply: null }
+  pause: { title: 'Pause the factory', button: 'Cancel', doneButton: 'Close', apply: null },
+  job: { title: 'Job ticket', button: 'Close', apply: null },
+  type: { title: 'Work type', button: 'Close', apply: null },
+  search: { title: 'Search results', button: 'Close', apply: null }
 };
 
 /* The name of each source on screen. */
@@ -223,6 +413,107 @@ const SOURCE_WORDS = {
   snapshot: 'Snapshot file',
   server: 'Start-SfApp on this PC',
   live: 'GitHub, read by the app'
+};
+
+/* The screens of the navigation rail, in the order of the mock-up. An entry
+ * with no key is a heading. */
+const SCREENS = [
+  { group: 'Operate' },
+  { key: 'live', label: 'Live view', icon: 'live' },
+  { key: 'backlog', label: 'Backlog', icon: 'backlog' },
+  { key: 'versions', label: 'Versions', icon: 'tag' },
+  { key: 'releases', label: 'Releases', icon: 'ship' },
+  { key: 'repository', label: 'Repository', icon: 'repo' },
+  { key: 'history', label: 'History', icon: 'history' },
+  { key: 'trends', label: 'Trends', icon: 'trends' },
+  { group: 'Set up' },
+  { key: 'work-types', label: 'Work types', icon: 'types' },
+  { key: 'routing', label: 'Routing rules', icon: 'rules' },
+  { key: 'version-rules', label: 'Version rules', icon: 'vrules' },
+  { key: 'compute', label: 'Compute', icon: 'compute' },
+  { key: 'connections', label: 'Connections', icon: 'conn' },
+  { key: 'settings', label: 'Settings', icon: 'settings' }
+];
+
+/* The stages of the Live view and the stations in each, from the states of
+ * the step table (design section 4). A job that waits for the owner moves to
+ * a "Waits for you" station of its own stage. The step table has no state for
+ * a design yet (design section 4a, SF-FEATURES-1). */
+const LIVE_STAGES = [
+  { key: 'intake', label: 'Intake', states: ['to-sort'], stations: [
+    { key: 'to-sort', state: 'to-sort', name: 'To sort', sub: 'Intake sorts each new job ticket.' }] },
+  { key: 'design', label: 'Design', states: [], notKnownYet: 'The step table has no design state yet. No job can show here.', stations: [] },
+  { key: 'build', label: 'Build', states: ['ready', 'building'], stations: [
+    { key: 'ready', state: 'ready', name: 'Ready, waits for a builder', sub: 'The job ticket waits for a builder.' },
+    { state: 'building', byWorkType: true }] },
+  { key: 'review', label: 'Review', states: ['review'], stations: [
+    { key: 'review', state: 'review', name: 'Review', sub: 'The reviewers read the head commit of the branch.' }] },
+  { key: 'ci', label: 'CI', states: ['ci'], stations: [
+    { key: 'ci', state: 'ci', name: 'CI result runs', sub: 'CI runs on the head commit of the pull request.' }] },
+  { key: 'merge', label: 'Merge', states: ['merged', 'stopped'], stations: [
+    { key: 'merged', state: 'merged', name: 'Merged', sub: 'The pull request is merged.', closed: true },
+    { key: 'stopped', state: 'stopped', name: 'Stopped', sub: 'The job ended with no merge.', closed: true }] }
+];
+
+/* Where a work type runs (the runsOn values of the work-types schema), in
+ * words, in the order of the columns of "Arrange by where it runs". */
+const RUNS_ON_WORDS = {
+  pc: 'Your PC',
+  'github-hosted-runner': 'A GitHub-hosted runner',
+  'anthropic-cloud': 'Anthropic\'s cloud',
+  'azure-functions': 'The factory\'s Azure Functions app',
+  'owner-session': 'Your own session',
+  'to-prove': 'Not measured yet'
+};
+
+/* The roles of the work-types schema, grouped as the Work types screen shows
+ * them. */
+const ROLE_GROUPS = [
+  { key: 'builder', label: 'Builders', roles: ['builder'] },
+  { key: 'reviewer', label: 'Reviewers', roles: ['reviewer', 'security-reviewer'] },
+  { key: 'coordinator', label: 'Coordinators', roles: ['coordinator'] },
+  { key: 'decider', label: 'Deciders', roles: ['decider'] },
+  { key: 'scan', label: 'Security scans', roles: ['layer-2-scan', 'release-security-scan'] }
+];
+
+/* What a builder can take (canDo of the work-types schema), in words. */
+const CAN_DO_WORDS = {
+  'pc-tools': 'A tool only the PC has', 'local-suite': 'A local suite run', 'risky-path': 'A risky path',
+  'size-S': 'Size S', 'size-M': 'Size M', 'size-L': 'Size L'
+};
+
+/* What the snapshot cannot fill yet, and why. Each one has its own backlog
+ * item for the data it needs (SF-APP-MOCKUP-1 filed them). */
+const NOT_KNOWN_YET = {
+  backlog: 'Item files with no job ticket: Not known yet. The snapshot holds job tickets only.',
+  versions: 'Released versions and the plan of versions: Not known yet. The snapshot holds no tags and no plan.',
+  releases: 'The checks before the Release button: Not known yet. The snapshot holds no release record.',
+  releaseButton: 'The app cannot start a release. Run the release workflow on GitHub.',
+  main: 'The head of main and its CI result: Not known yet. The snapshot does not read main.',
+  worktrees: 'Branches and worktrees on your PC: Not known yet. The snapshot does not read them.',
+  trends: 'Trends: Not known yet. The snapshot holds one read, not a record of each week.',
+  history: 'Time from start to merge: Not known yet. The snapshot holds no start time.',
+  machines: 'The machines of the CI runners: Not known yet. The snapshot does not read them.',
+  signins: 'Sign-ins, tokens and local tools: Not known yet. The app checks only its own reads.',
+  found: 'Found by a worker: Not known. No record of new items is in the snapshot.'
+};
+
+/* The drawings of the icons, one path each (16 by 16). */
+const IC = {
+  live: 'M1.5 3h5v4h-5zM9.5 9h5v4h-5zM6.5 5H9a2 2 0 0 1 2 2v2', backlog: 'M5 4h9M5 8h9M5 12h9M2 4h.01M2 8h.01M2 12h.01',
+  history: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM8 5v3.2l2 1.3', trends: 'M2 13.5h12M3 10.5l3-3.5 2.5 2L12.5 4',
+  types: 'M5.5 7a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM2 13c0-2 1.5-3.5 3.5-3.5S9 11 9 13M11 7.3a1.7 1.7 0 1 0 0-3.4M11.5 9.6c1.5.3 2.5 1.6 2.5 3.4',
+  rules: 'M3.5 2.5v11M3.5 6c0 2.5 2 3 4 3h4.5M9.8 6.8L12 9l-2.2 2.2', compute: 'M2.5 3h11v4h-11zM2.5 9h11v4h-11zM5 5h.01M5 11h.01',
+  conn: 'M6.5 9.5l3-3M5 7L3.6 8.4a2.5 2.5 0 0 0 3.5 3.5L8.5 10.5M11 9l1.4-1.4a2.5 2.5 0 0 0-3.5-3.5L7.5 5.5',
+  settings: 'M2 5h7M12 5h2M2 11h2M7 11h7M10.5 3.5v3M5.5 9.5v3', you: 'M8 7.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5zM3 13.5c0-2.6 2.2-4.2 5-4.2s5 1.6 5 4.2',
+  back: 'M6 3.5L3 6.5l3 3M3 6.5h6.5a3 3 0 0 1 0 6H7', found: 'M4 2.5h5l3 3v8H4zM9 2.5v3h3M8 8v4M6 10h4', ok: 'M3 8.5l3.2 3L13 4.5',
+  bad: 'M8 2.5l6 10.5H2zM8 6.5v3M8 11.3h.01', unk: 'M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 0 0 0-12.4zM6.2 6.3a1.9 1.9 0 1 1 2.9 1.6c-.7.4-1.1.9-1.1 1.6M8 11.5h.01',
+  run: 'M8 4.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7z', queue: 'M8 4.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7z', shield: 'M8 2l5 2v3.5c0 3-2 5.2-5 6.5c-3-1.3-5-3.5-5-6.5V4z',
+  pc: 'M2 3h12v8H2zM6 13.5h4M8 11v2.5', runner: 'M2.5 3h11v10h-11zM7 6l3 2-3 2z', arrow: 'M2.5 8h10M9 4.5L12.5 8 9 11.5',
+  pause: 'M5.5 3.5v9M10.5 3.5v9', dot: 'M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 0 0 0-3z', tag: 'M2.5 2.5h5l6 6-5 5-6-6zM5.5 5.5h.01',
+  ship: 'M8 10.5V2.5M5 5.5l3-3 3 3M2.5 10v3.5h11V10', repo: 'M4 5.5v5M4 5.5a1.5 1.5 0 1 0 0-3a1.5 1.5 0 0 0 0 3zM4 13.5a1.5 1.5 0 1 0 0-3a1.5 1.5 0 0 0 0 3zM12 6.5a1.5 1.5 0 1 0 0-3a1.5 1.5 0 0 0 0 3zM12 6.5c0 2.2-2.6 2.8-6.5 3.3',
+  lock: 'M4 7.5h8v6H4zM5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2', globe: 'M8 2a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM2 8h12M8 2c-2.2 2-2.2 10 0 12M8 2c2.2 2 2.2 10 0 12',
+  caret: 'M4.5 6.5L8 10l3.5-3.5', cloud: 'M4.6 12.5h7a2.9 2.9 0 0 0 .5-5.8A4 4 0 0 0 4.4 7.2a2.7 2.7 0 0 0 .2 5.3z', vrules: 'M3 4h10M3 8h6M3 12h8M12.5 7v3M11 8.5h3'
 };
 
 function esc(value) {
@@ -233,6 +524,21 @@ function esc(value) {
 /* A link from GitHub data, only when it is an https link. */
 function href(url) {
   return typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(url) ? esc(url) : '';
+}
+
+function ic(name, cls) {
+  return '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 16 16" aria-hidden="true"><path d="' + (IC[name] || IC.dot) + '"/></svg>';
+}
+
+/* A small coloured label: ok, warn, bad, you, run, idle or unk (the hatch). */
+function pill(kind, text) {
+  const icons = { ok: 'ok', warn: 'bad', bad: 'bad', unk: 'unk', you: 'you', run: 'run', idle: 'queue' };
+  return '<span class="pill p-' + esc(kind) + '">' + ic(icons[kind] || 'dot', kind === 'run' ? 'f' : '') + esc(text) + '</span>';
+}
+
+/* A part the snapshot cannot fill: the hatch, and why. */
+function nkYet(title, text) {
+  return '<div class="nkbox"><b>' + esc(title) + '</b><p>' + esc(text) + '</p></div>';
 }
 
 function windowTitle(repository) {
@@ -256,6 +562,13 @@ function ageWords(fromIso, toMs) {
   if (hours < 48) { return hours + (hours === 1 ? ' hour' : ' hours'); }
   const days = Math.floor(hours / 24);
   return days + ' days';
+}
+
+/* The screen that a fragment names, or the Live view. The launch token of
+ * Start-SfApp (#launch=...) is no screen; openServerSession removes it first. */
+function screenOf(hash) {
+  const key = typeof hash === 'string' ? hash.replace(/^#/, '') : '';
+  return SCREENS.some(s => s.key && s.key === key) ? key : 'live';
 }
 
 /* The stage and round of a job from its labels (design section 4), by the
@@ -346,7 +659,7 @@ function runWords(run) {
   return RUN_WORDS.statuses[run.status] || 'Not known';
 }
 
-/* What the Live view shows for one job ticket. */
+/* What the app shows for one job ticket. */
 function jobView(job, pulls) {
   const labels = Array.isArray(job.labels) ? job.labels : null;
   const st = stageOf(labels);
@@ -354,10 +667,13 @@ function jobView(job, pulls) {
   const doc = status.doc;
   const pullsKnown = Array.isArray(pulls);
   const mine = (pullsKnown ? pulls : []).filter(p => p && Array.isArray(p.closesIssues) && p.closesIssues.includes(job.issue));
+  const sec = doc && doc.security && typeof doc.security === 'object' ? doc.security : null;
   return {
     issue: job.issue,
     title: String(job.title === undefined || job.title === null ? '' : job.title),
     link: job.link,
+    labels: labels ? labels.map(l => String(l)) : null,
+    updatedAt: typeof job.updatedAt === 'string' ? job.updatedAt : null,
     stage: st.stage,
     stageWhy: st.why,
     needsOwner: st.needsOwner,
@@ -368,16 +684,22 @@ function jobView(job, pulls) {
     statusKnown: status.known,
     statusResult: job.status && typeof job.status === 'object' ? job.status.result : null,
     statusWhy: status.why,
+    statusLink: job.status && typeof job.status === 'object' ? job.status.commentLink : null,
+    statusAt: job.status && typeof job.status === 'object' ? job.status.updatedAt : null,
+    doc,
     reason: doc ? doc.reason : null,
     ownerReason: doc && doc.needsOwner ? doc.reason : null,
     ciResult: doc ? (CI_WORDS[doc.ciResult && doc.ciResult.result] || 'Not known') : 'Not known',
     review: doc ? (REVIEW_WORDS[doc.review && doc.review.verdict] || 'Not known') : 'Not known',
+    security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : (SECURITY_WORDS[sec && sec.verdict] || 'Not known'),
+    merged: !!(doc && doc.merge),
     disagree: doc && st.stage !== 'not-known' && doc.state !== st.stage
       ? 'The status comment says ' + STATE_WORDS[doc.state] + '. The labels say ' + STATE_WORDS[st.stage] + '.'
       : null,
     pullsKnown,
     pulls: mine.map(p => ({
-      number: p.number, link: p.link, state: p.state,
+      number: p.number, link: p.link, state: p.state, draft: !!p.draft,
+      mergedAt: typeof p.mergedAt === 'string' ? p.mergedAt : null,
       runs: Array.isArray(p.ciResultRuns) ? p.ciResultRuns.map(runWords) : null
     }))
   };
@@ -437,11 +759,11 @@ function problemsOf(board, entry) {
     }
   }
   for (const j of board.jobs) {
-    if (j.stage === 'not-known') { out.push({ text: 'Job #' + j.issue + ': the state is Not known. ' + j.stageWhy, link: j.link }); }
+    if (j.stage === 'not-known') { out.push({ text: 'Job #' + j.issue + ': the state is Not known. ' + j.stageWhy, link: j.link, issue: j.issue }); }
     if (j.statusResult !== 'none' && !j.statusKnown) {
-      out.push({ text: 'Job #' + j.issue + ': the status is Not known. ' + j.statusWhy, link: j.link });
+      out.push({ text: 'Job #' + j.issue + ': the status is Not known. ' + j.statusWhy, link: j.link, issue: j.issue });
     }
-    if (j.disagree) { out.push({ text: 'Job #' + j.issue + ': ' + j.disagree, link: j.link }); }
+    if (j.disagree) { out.push({ text: 'Job #' + j.issue + ': ' + j.disagree, link: j.link, issue: j.issue }); }
   }
   return out;
 }
@@ -457,13 +779,15 @@ function activityOf(entry) {
       events.push({
         time: s.updatedAt,
         link: s.commentLink || j.link,
+        issue: j.issue,
+        kind: 'move',
         text: st.known ? 'Job #' + j.issue + ': ' + st.doc.reason : 'Job #' + j.issue + ': the status comment changed. Its status is Not known.'
       });
     }
   }
   for (const p of Array.isArray(entry.pullRequests) ? entry.pullRequests : []) {
     if (p && typeof p.mergedAt === 'string') {
-      events.push({ time: p.mergedAt, link: p.link, text: 'Pull request #' + p.number + ' is merged.' });
+      events.push({ time: p.mergedAt, link: p.link, issue: null, kind: 'merged', text: 'Pull request #' + p.number + ' is merged.' });
     }
   }
   return events.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0)).slice(0, 40);
@@ -528,111 +852,850 @@ function connectionsOf(kind, list, entry, now) {
   return rows;
 }
 
-/* One job on the Live view. */
-function jobHTML(v) {
-  const link = href(v.link);
-  const title = link
-    ? '<a class="job-title" href="' + link + '" target="_blank" rel="noopener">' + esc(v.title) + '</a>'
-    : '<span class="job-title">' + esc(v.title) + '</span>';
-  const meta = ['#' + esc(v.issue), v.item ? esc(v.item) : 'Item: Not known',
-    v.round ? 'Round ' + v.round + ' of 3' : 'Round: Not known', v.workType ? esc(v.workType) : 'Work type: Not known'];
-  let pulls;
-  if (!v.pullsKnown) {
-    pulls = '<p>Pull request: <span class="nk">Not known</span>.</p>';
-  } else if (!v.pulls.length) {
-    pulls = '';
-  } else {
-    pulls = v.pulls.map(p => '<p><a href="' + href(p.link) + '" target="_blank" rel="noopener">Pull request #' + esc(p.number) + '</a>. CI result runs: ' +
-      (p.runs === null ? '<span class="nk">Not known</span>' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '.</p>').join('');
+/* The settings file or the work-type registry of an entry, as its reader
+ * left it: known with the document, or Not known with why. A failed read, a
+ * document the reader refused and a file that is not there each say so. */
+function docOf(entry, key) {
+  const name = key === 'settings' ? 'The settings file' : 'The work-type registry';
+  if (!entry) { return { known: false, doc: null, why: 'No repository is chosen.' }; }
+  const read = entry.reads && entry.reads[key];
+  if (!read || read.result !== 'ok') {
+    return { known: false, doc: null, why: (read && read.reason) || 'The snapshot does not say if GitHub was read.' };
   }
-  return '<li class="job" data-issue="' + esc(v.issue) + '" data-waits="' + (v.needsOwner ? 'true' : 'false') + '" data-stage="' + esc(v.stage) + '">' +
-    title +
-    '<div class="job-meta mono">' + meta.join(' · ') + '</div>' +
-    (v.needsOwner ? '<span class="badge owner">Waits for the owner</span>' : '') +
-    (v.risky ? '<span class="badge risk">Risky path</span>' : '') +
-    (v.stage === 'not-known' ? '<p><span class="nk">State: Not known.</span> ' + esc(v.stageWhy) + '</p>' : '') +
-    (v.statusKnown ? '<p>' + esc(v.reason) + '</p>' : '<p><span class="nk">Status: Not known.</span> ' + esc(v.statusWhy) + '</p>') +
-    (v.disagree ? '<p>' + esc(v.disagree) + '</p>' : '') +
-    '<div class="facts"><span>Review: ' + esc(v.review) + '</span><span>CI result: ' + esc(v.ciResult) + '</span></div>' +
-    pulls +
-    '</li>';
+  const d = entry[key];
+  if (!d || typeof d !== 'object') { return { known: false, doc: null, why: name + ' could not be read.' }; }
+  if (d.result === 'none') { return { known: false, doc: null, why: name + ' is not in the repository.' }; }
+  if (d.result !== 'ok' || !d.document || typeof d.document !== 'object') {
+    return { known: false, doc: null, why: plainReason(d.reason) || name + ' could not be read.' };
+  }
+  return { known: true, doc: d.document, why: null };
 }
 
-/* The Live view: every stage, each job where it is. */
-function liveHTML(board) {
-  if (!board.known) {
-    return '<div class="nk-block"><p class="nk">Not known</p><p>' + esc(board.why) + '</p></div>';
+/* The work-type registry with its list of work types, or Not known. */
+function registryOf(entry) {
+  const r = docOf(entry, 'registry');
+  if (r.known && !Array.isArray(r.doc.workTypes)) { return { known: false, doc: null, why: 'The work-type registry has no list of work types.', types: [] }; }
+  return Object.assign(r, { types: r.known ? r.doc.workTypes.filter(t => t && typeof t === 'object') : [] });
+}
+
+/* The name of a work type: from the registry, else its key, else Not known. */
+function workTypeName(entry, key) {
+  if (!key) { return 'Work type: Not known'; }
+  const t = registryOf(entry).types.find(x => x.key === key);
+  return t && typeof t.name === 'string' && t.name ? t.name : key;
+}
+
+/* True for a job that is not closed: every stage except Merged and Stopped. */
+function isOpenStage(stage) {
+  return stage !== 'merged' && stage !== 'stopped';
+}
+
+/* The filter bar of the Live view. filter: workType ('all' or a key), show
+ * ('all', 'you', 'problems', 'back', 'risk') and q (words to find). */
+function matchJob(v, filter) {
+  const f = filter || { workType: 'all', show: 'all', q: '' };
+  if (f.workType && f.workType !== 'all' && v.workType !== f.workType) { return false; }
+  if (f.show === 'you' && !v.needsOwner) { return false; }
+  if (f.show === 'problems' && !(v.stage === 'not-known' || (v.statusResult !== 'none' && !v.statusKnown) || v.disagree)) { return false; }
+  if (f.show === 'back' && !(v.round > 1 && ['building', 'review', 'ci'].includes(v.stage))) { return false; }
+  if (f.show === 'risk' && !v.risky) { return false; }
+  const q = typeof f.q === 'string' ? f.q.trim().toLowerCase() : '';
+  if (q) {
+    const hay = [v.title, v.item || '', '#' + v.issue].concat((v.pulls || []).map(p => '#' + p.number)).join(' ').toLowerCase();
+    if (!hay.includes(q)) { return false; }
   }
-  return '<div class="flow">' + board.columns.map(col => {
-    const closed = col.key === 'merged' || col.key === 'stopped';
-    const shown = closed ? col.jobs.slice(0, LIMITS.shownClosedJobs) : col.jobs;
-    const more = col.jobs.length - shown.length;
-    return '<section class="stage" data-stage="' + esc(col.key) + '" data-waits="' + (col.waiting ? 'true' : 'false') + '" aria-label="' + esc(col.label) + '">' +
-      '<header><h3>' + esc(col.label) + '</h3><span class="count">' + col.jobs.length + (col.jobs.length === 1 ? ' job' : ' jobs') + '</span>' +
-      (col.waiting ? '<span class="waits">' + (col.waiting === 1 ? '1 job waits for the owner' : col.waiting + ' jobs wait for the owner') + '</span>' : '') +
-      '</header>' +
-      (shown.length ? '<ul>' + shown.map(jobHTML).join('') + '</ul>' : '<p class="empty">No job is at this stage.</p>') +
-      (more > 0 ? '<p class="more">The view shows the ' + shown.length + ' newest. ' + more + ' more are on GitHub.</p>' : '') +
-      '</section>';
-  }).join('') + '</div>';
+  return true;
+}
+
+/* One station: the jobs that pass the filter, and how many it hides. A
+ * closed station shows the newest jobs only, and says how many more. */
+function stationOfJobs(key, name, sub, jobs, filter, extra) {
+  const x = extra || {};
+  const shown = jobs.filter(v => matchJob(v, filter));
+  const limit = x.closed ? LIMITS.shownClosedJobs : Infinity;
+  return {
+    key, name, sub, you: !!x.you, closed: !!x.closed, icon: x.icon || null,
+    jobs: shown.slice(0, limit), more: Math.max(0, shown.length - limit), hidden: jobs.length - shown.length, total: jobs.length
+  };
+}
+
+/* The Live view arranged by stage: the stages of the mock-up, each with its
+ * stations. No stage at all when the jobs could not be read. */
+function liveStages(board, entry, filter) {
+  if (!board.known) { return []; }
+  const reg = registryOf(entry);
+  const order = (a, b) => (Number(b.needsOwner) - Number(a.needsOwner)) || (b.issue - a.issue);
+  const stages = LIVE_STAGES.map(def => {
+    const here = board.jobs.filter(v => def.states.includes(v.stage)).sort(order);
+    const work = here.filter(v => !v.needsOwner);
+    const you = here.filter(v => v.needsOwner);
+    const stations = [];
+    for (const sd of def.stations) {
+      const jobs = work.filter(v => v.stage === sd.state);
+      if (!sd.byWorkType) {
+        stations.push(stationOfJobs(sd.key, sd.name, sd.sub, jobs, filter, { closed: sd.closed }));
+        continue;
+      }
+      // One station for each builder that is on in the registry, then one for
+      // each other work type a building job names.
+      const keys = reg.types.filter(t => Array.isArray(t.roles) && t.roles.includes('builder') && t.on === true)
+        .sort((a, b) => (a.order || 9999) - (b.order || 9999)).map(t => t.key);
+      for (const v of jobs) { const k = v.workType || ''; if (!keys.includes(k)) { keys.push(k); } }
+      for (const k of keys) {
+        const t = reg.types.find(x => x.key === k);
+        const sub = !k ? 'The job ticket names no work type.' : t ? (RUNS_ON_WORDS[t.runsOn] || 'Where it runs: Not known') + '. ' + String(t.product || '') : 'The work type is not in the registry.';
+        stations.push(stationOfJobs('building:' + k, workTypeName(entry, k), sub, jobs.filter(v => (v.workType || '') === k), filter, { icon: t && t.runsOn === 'pc' ? 'pc' : 'cloud' }));
+      }
+    }
+    if (you.length) {
+      stations.push(stationOfJobs('you:' + def.key, 'Waits for you', 'The job waits for the owner. Your actions says why.', you, filter, { you: true }));
+    }
+    return { key: def.key, label: def.label, notKnownYet: def.notKnownYet || null, stations, count: here.length };
+  });
+  const unknown = board.jobs.filter(v => v.stage === 'not-known').sort(order);
+  if (unknown.length) {
+    stages.push({ key: 'not-known', label: 'Not known', notKnownYet: null, count: unknown.length,
+      stations: [stationOfJobs('not-known', 'State: Not known', 'The labels do not give one state. Problems says why.', unknown, filter, {})] });
+  }
+  return stages;
+}
+
+/* The Live view arranged by where each job runs: what waits for you, what
+ * has not started, one column for each place of the registry where a work
+ * type is on or a job runs, and the jobs whose work type is not in the
+ * registry. Only open jobs: a merged or stopped job runs nowhere. */
+function placesOf(board, entry, filter) {
+  if (!board.known) { return []; }
+  const types = registryOf(entry).types;
+  const order = (a, b) => b.issue - a.issue;
+  const open = board.jobs.filter(v => isOpenStage(v.stage)).sort(order);
+  const you = open.filter(v => v.needsOwner);
+  const rest = open.filter(v => !v.needsOwner);
+  const queue = rest.filter(v => v.stage === 'to-sort' || v.stage === 'ready');
+  const running = rest.filter(v => !queue.includes(v));
+  const cols = [
+    { key: 'you', label: 'Waits for you', sub: 'Steps that only you do', stations: [stationOfJobs('you', 'Waits for you', 'Your actions says why.', you, filter, { you: true })] },
+    { key: 'queue', label: 'Not started', sub: 'To sort and Ready', stations: [stationOfJobs('queue', 'Not started', 'No worker has the job yet.', queue, filter, {})] }
+  ];
+  for (const place of Object.keys(RUNS_ON_WORDS)) {
+    const here = types.filter(t => t.runsOn === place);
+    const jobs = running.filter(v => here.some(t => t.key === v.workType));
+    if (!here.some(t => t.on === true) && !jobs.length) { continue; }
+    const stations = here.filter(t => t.on === true || jobs.some(v => v.workType === t.key))
+      .map(t => stationOfJobs('type:' + t.key, String(t.name || t.key), t.on === true ? 'On' : 'Off', jobs.filter(v => v.workType === t.key), filter, {}));
+    cols.push({ key: place, label: RUNS_ON_WORDS[place], sub: stations.length + (stations.length === 1 ? ' work type' : ' work types'), stations });
+  }
+  const unknown = running.filter(v => !types.some(t => t.key === v.workType));
+  if (unknown.length) {
+    cols.push({ key: 'not-known', label: 'Work type: Not known', sub: 'Not in the registry',
+      stations: [stationOfJobs('not-known', 'Work type: Not known', 'The registry does not name the work type of the job.', unknown, filter, {})] });
+  }
+  return cols;
+}
+
+/* The counts of the two return paths. Sent back: the open jobs past round 1
+ * (a review or CI sent each back to its builder). Found by a worker: no record
+ * in the snapshot holds it, so it is Not known (null). */
+function returnCounts(board) {
+  if (!board.known) { return { sentBack: null, found: null }; }
+  return {
+    sentBack: board.jobs.filter(v => ['building', 'review', 'ci'].includes(v.stage) && v.round > 1).length,
+    found: null
+  };
+}
+
+/* The words on the two return paths, long and short. */
+function returnsText(c) {
+  const n = c.sentBack;
+  return {
+    back: n === null ? 'Sent back to the builder: Not known' : 'Sent back to the builder: ' + n + (n === 1 ? ' open job in round 2 or 3' : ' open jobs in round 2 or 3'),
+    backShort: n === null ? 'Sent back: Not known' : 'Sent back: ' + n,
+    found: 'Found by a worker: new item to intake. Not known',
+    foundShort: 'Found by a worker: Not known'
+  };
+}
+
+/* The limit of a work type, in words (design section 7). */
+function limitWords(limit) {
+  if (!limit || typeof limit !== 'object') { return 'None'; }
+  if (limit.scope === 'each-job') { return 'One for each job'; }
+  if (limit.scope === 'type') { return 'At most ' + limit.max + ' at once'; }
+  if (limit.scope === 'shared') { return 'At most ' + limit.max + ' at once, shared by the group ' + limit.group; }
+  return 'Not known';
+}
+
+/* The Work types screen: the registry, grouped by role, with the open jobs
+ * that each work type holds now. */
+function workTypeRows(entry, board) {
+  const reg = registryOf(entry);
+  if (!reg.known) { return { known: false, why: reg.why, groups: [] }; }
+  const proofWords = { proven: 'Proven', 'to-prove': 'To prove', 'not-built': 'Not built' };
+  const running = key => (board && board.known ? board.jobs.filter(v => v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
+  const row = t => ({
+    key: String(t.key), name: String(t.name || t.key), product: String(t.product || ''), model: String(t.model || 'Not known'),
+    runsOn: RUNS_ON_WORDS[t.runsOn] || 'Not known', ci: Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'None',
+    running: running(t.key), limit: limitWords(t.limit), limitReason: t.limit && t.limit.reason ? String(t.limit.reason) : null,
+    state: t.on === true ? 'On' : t.on === false ? 'Off' : 'Not known', proof: proofWords[t.proof] || 'Not known',
+    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: (Array.isArray(t.canDo) ? t.canDo : []).map(c => CAN_DO_WORDS[c] || String(c)),
+    roles: Array.isArray(t.roles) ? t.roles.slice() : []
+  });
+  const groups = ROLE_GROUPS.map(g => ({
+    key: g.key, label: g.label,
+    rows: reg.types.filter(t => Array.isArray(t.roles) && t.roles.some(r => g.roles.includes(r)))
+      .sort((a, b) => ((a.order || 9999) - (b.order || 9999)) || String(a.name).localeCompare(String(b.name))).map(row)
+  })).filter(g => g.rows.length);
+  return { known: true, why: null, groups };
+}
+
+/* The routing rules: each builder in its routing order. The lowest order that
+ * can take a job and is on gets it (design section 7). A builder that is off,
+ * not built, or not proven and not accepted by the owner, is skipped. */
+function routingRows(entry) {
+  const reg = registryOf(entry);
+  if (!reg.known) { return { known: false, why: reg.why, rows: [] }; }
+  const rows = reg.types.filter(t => Array.isArray(t.roles) && t.roles.includes('builder'))
+    .sort((a, b) => (Number.isInteger(a.order) ? a.order : 9999) - (Number.isInteger(b.order) ? b.order : 9999))
+    .map(t => {
+      let skipped = null;
+      if (t.proof === 'not-built') { skipped = 'Routing skips it: the factory has no code for it yet.'; }
+      else if (t.on !== true) { skipped = 'Routing skips it: it is off.'; }
+      else if (t.proof === 'to-prove' && t.ownerAcceptsUnproven !== true) { skipped = 'Routing skips it: no probe measured it, and the owner did not accept that.'; }
+      return {
+        key: String(t.key), order: Number.isInteger(t.order) ? t.order : null, name: String(t.name || t.key),
+        canDo: (Array.isArray(t.canDo) ? t.canDo : []).map(c => CAN_DO_WORDS[c] || String(c)),
+        state: t.on === true ? 'On' : 'Off', skipped
+      };
+    });
+  return { known: true, why: null, rows };
+}
+
+/* The Settings screen: the settings file, one row for each fact. */
+function settingsRows(entry) {
+  const s = docOf(entry, 'settings');
+  if (!s.known) { return { known: false, why: s.why, rows: [] }; }
+  const d = s.doc;
+  const list = (a, none) => (Array.isArray(a) && a.length ? a.join(', ') : none);
+  const notSet = 'Not set. The default of the design applies.';
+  const mergeCall = d.mergeCall === undefined || d.mergeCall === 'not-decided' ? 'Not decided'
+    : d.mergeCall === 'azure-functions' ? 'The Azure Functions app'
+      : d.mergeCall === 'owner-command' ? 'Your merge command'
+        : /^coordinator-/.test(String(d.mergeCall)) ? 'The coordinator, as a cloud scheduled task' : 'Not known';
+  const rows = [
+    ['The factory merges by itself', d.factoryMergesByItself === true ? 'Yes' : d.factoryMergesByItself === false ? 'No' : 'Not known'],
+    ['Control issue', d.controlIssue === null || d.controlIssue === undefined ? 'Not set. The guard refuses every merge as Not known.' : '#' + d.controlIssue],
+    ['Owners', list(d.owners, 'None')],
+    ['Who makes the merge call', mergeCall],
+    ['Version in work', typeof d.versionInWork === 'string' ? d.versionInWork : 'None'],
+    ['Builder slots kept for later versions', Number.isInteger(d.laterVersionBuilderShare) ? String(d.laterVersionBuilderShare) : notSet],
+    ['Release workflow', d.release && d.release.workflow ? String(d.release.workflow) : 'Not known'],
+    ['Public repository', d.release && d.release.publicRepository ? String(d.release.publicRepository) : 'None'],
+    ['CI runners', list(d.ciRunners, 'None')],
+    ['Paths that need the security pass', list(d.risk && d.risk.securityPassPaths, 'None')],
+    ['Paths that need your layer-2 scan', list(d.risk && d.risk.layer2ScanPaths, 'None')]
+  ];
+  const sp = d.spendLimits && typeof d.spendLimits === 'object' ? d.spendLimits : {};
+  for (const [k, label] of [['azureUsdPerMonth', 'Azure, US dollars a month'], ['claudeApiUsdPerMonth', 'Claude API, US dollars a month'],
+    ['paidReviewsPerMonth', 'Paid reviews a month'], ['routineRunsPerHour', 'Cloud scheduled task runs an hour'], ['paidTestUsdPerMonth', 'Paid tests, US dollars a month']]) {
+    rows.push(['Spend limit: ' + label, typeof sp[k] === 'number' ? String(sp[k]) : 'Not known']);
+  }
+  return { known: true, why: null, rows };
+}
+
+/* The Version rules screen: the limits of each version from the settings
+ * file. A limit the file does not set takes the design's default. */
+function versionLimitRows(entry) {
+  const s = docOf(entry, 'settings');
+  if (!s.known) { return { known: false, why: s.why, rows: [] }; }
+  const vl = s.doc.versionLimits && typeof s.doc.versionLimits === 'object' ? s.doc.versionLimits : {};
+  const val = (kind, k) => (vl[kind] && Number.isInteger(vl[kind][k]) ? String(vl[kind][k]) : 'Not set. The default of the design applies.');
+  const rows = [['mustItems', 'Must items'], ['paidTestItems', 'Items that owe a paid test'], ['securityPassItems', 'Items that need a security pass'],
+    ['mustItemsInOneArea', 'Must items of one area']].map(([k, label]) => [label, val('patch', k), val('minor', k)]);
+  return { known: true, why: null, rows };
+}
+
+/* The version in work, from the settings file. */
+function versionFacts(entry) {
+  const s = docOf(entry, 'settings');
+  if (!s.known) { return { inWork: 'Not known', why: s.why }; }
+  return { inWork: typeof s.doc.versionInWork === 'string' ? s.doc.versionInWork : 'None', why: null };
+}
+
+/* The Compute screen: the work types of the registry by where they run, with
+ * the open jobs of each, and the CI runners of the settings file. */
+function computeRows(entry, board) {
+  const reg = registryOf(entry);
+  const s = docOf(entry, 'settings');
+  const ciRunners = s.known && Array.isArray(s.doc.ciRunners) ? s.doc.ciRunners.slice() : null;
+  if (!reg.known) { return { known: false, why: reg.why, places: [], ciRunners }; }
+  const running = key => (board && board.known ? board.jobs.filter(v => v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
+  const places = Object.keys(RUNS_ON_WORDS).map(p => ({
+    key: p, label: RUNS_ON_WORDS[p],
+    rows: reg.types.filter(t => t.runsOn === p).map(t => ({ key: String(t.key), name: String(t.name || t.key), state: t.on === true ? 'On' : 'Off', running: running(t.key), limit: limitWords(t.limit) }))
+  })).filter(p => p.rows.length);
+  return { known: true, why: null, places, ciRunners };
+}
+
+/* The tabs of the Backlog screen: the job tickets by state. A count is null
+ * when the jobs could not be read. */
+function backlogTabsOf(board) {
+  const n = keys => (board.known ? board.jobs.filter(v => keys.includes(v.stage)).length : null);
+  const tabs = [
+    { key: 'to-sort', label: 'To sort', count: n(['to-sort']) },
+    { key: 'ready', label: 'Ready', count: n(['ready']) },
+    { key: 'in-job', label: 'In a job', count: n(['building', 'review', 'ci']) },
+    { key: 'closed', label: 'Closed', count: n(['merged', 'stopped']) },
+    { key: 'not-known', label: 'Not known', count: n(['not-known']) },
+    { key: 'all', label: 'All', count: board.known ? board.jobs.length : null }
+  ];
+  return tabs.filter(t => t.key !== 'not-known' || t.count);
+}
+
+/* The job tickets of one Backlog tab. */
+function backlogRows(board, tab) {
+  if (!board.known) { return []; }
+  const states = { 'to-sort': ['to-sort'], ready: ['ready'], 'in-job': ['building', 'review', 'ci'], closed: ['merged', 'stopped'], 'not-known': ['not-known'] }[tab];
+  return board.jobs.filter(v => !states || states.includes(v.stage));
+}
+
+/* A copy of the rows in order of one field, up (1) or down (-1). A missing
+ * value goes last; equal values keep the newest job ticket first. */
+function sortRows(rows, key, dir) {
+  const d = dir === -1 ? -1 : 1;
+  return rows.slice().sort((a, b) => {
+    const x = a[key], y = b[key];
+    const xm = x === null || x === undefined, ym = y === null || y === undefined;
+    if (xm || ym) { return xm === ym ? (b.issue || 0) - (a.issue || 0) : xm ? 1 : -1; }
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+    return c * d || (b.issue || 0) - (a.issue || 0);
+  });
+}
+
+/* One page of rows. A page past the end is the last page. */
+function pageRows(rows, page, per) {
+  const size = per > 0 ? per : 25;
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const at = Math.min(Math.max(0, page | 0), pages - 1);
+  const slice = rows.slice(at * size, (at + 1) * size);
+  return { rows: slice, page: at, pages, total: rows.length, from: rows.length ? at * size + 1 : 0, to: at * size + slice.length };
+}
+
+/* History: each merged or stopped job, newest job ticket first. The merge
+ * time comes from the merged pull request that closes it. */
+function historyRows(board) {
+  if (!board.known) { return []; }
+  return board.jobs.filter(v => v.stage === 'merged' || v.stage === 'stopped').map(v => {
+    const merged = v.pulls.find(p => p.state === 'merged' && p.mergedAt);
+    return Object.assign({}, v, { result: v.stage === 'merged' ? 'Merged' : 'Stopped', mergedAt: merged ? merged.mergedAt : null });
+  }).sort((a, b) => b.issue - a.issue);
+}
+
+/* The open pull requests of the snapshot, or null when that read failed. */
+function pullRows(entry) {
+  if (!entry || !Array.isArray(entry.pullRequests)) { return null; }
+  return entry.pullRequests.filter(p => p && p.state === 'open').map(p => ({
+    number: p.number, title: String(p.title || ''), link: p.link, draft: !!p.draft,
+    closes: Array.isArray(p.closesIssues) ? p.closesIssues.slice() : [],
+    runs: Array.isArray(p.ciResultRuns) ? (p.ciResultRuns.length ? p.ciResultRuns.map(runWords).join(', ') : 'None yet') : 'Not known'
+  }));
+}
+
+/* The checks before the merge of one job, from its status comment. */
+function gatesOf(v) {
+  if (!v.statusKnown) {
+    return [['Independent review', 'Not known'], ['Security pass', 'Not known'], ['CI result', 'Not known'], ['Merge', 'Not known']];
+  }
+  return [['Independent review', v.review], ['Security pass', v.security], ['CI result', v.ciResult], ['Merge', v.merged ? 'Merged' : 'Not yet']];
+}
+
+/* The search of the status bar: the job tickets whose title, item, issue or
+ * pull request matches, 8 at most. */
+function searchJobs(board, q) {
+  if (!board.known || typeof q !== 'string' || !q.trim()) { return []; }
+  return board.jobs.filter(v => matchJob(v, { workType: 'all', show: 'all', q })).slice(0, LIMITS.searchResults);
+}
+
+/* The counts on the navigation rail: the open jobs, and the reads that are
+ * Not known. null is Not known. */
+function navCounts(board, entry) {
+  return {
+    live: board.known ? board.jobs.filter(v => isOpenStage(v.stage)).length : null,
+    connections: entry ? connectionsOf('snapshot', null, entry, 0).filter(r => r.state === 'Not known').length : null
+  };
+}
+
+/* The status comment of a job as lines of text, from the reader's document. */
+function statusRecord(v) {
+  if (!v.statusKnown) { return [v.statusWhy]; }
+  const d = v.doc;
+  return [
+    'state: ' + STATE_WORDS[d.state],
+    'round: ' + d.round + ' of 3',
+    'work type: ' + (d.workType || 'none'),
+    'item: ' + (d.item || 'none'),
+    'independent review: ' + v.review,
+    'security pass: ' + v.security,
+    'CI result: ' + v.ciResult,
+    'waits for the owner: ' + (d.needsOwner ? 'yes' : 'no'),
+    'reason: ' + d.reason
+  ];
+}
+
+/* One job on the Live view: a token that opens the job panel. */
+function tokHTML(v) {
+  const s = v.needsOwner ? 'you' : v.stage === 'not-known' || (v.statusResult !== 'none' && !v.statusKnown) ? 'unknown'
+    : v.stage === 'merged' ? 'done' : 'run';
+  const bad = v.ciResult === 'Failed' ? ' s-bad' : '';
+  const glyph = { you: ic('you'), unknown: ic('unk'), done: ic('ok'), run: ic('run', 'f') }[s];
+  const meta = ['<span class="jid">#' + esc(v.issue) + '</span>', v.item ? '<span class="jid">' + esc(v.item) + '</span>' : '<span>Item: Not known</span>',
+    v.round ? '<span>Round ' + v.round + ' of 3</span>' : '<span>Round: Not known</span>'];
+  if (v.risky) { meta.push('<span class="rk">Risky path</span>'); }
+  if (!v.statusKnown && v.statusResult !== 'none') { meta.push('<span>Status: Not known</span>'); }
+  if (v.stage === 'not-known') { meta.push('<span>State: Not known</span>'); }
+  const ev = v.needsOwner ? '<span class="tok-e ev-you">' + ic('you') + 'Waits for the owner</span>'
+    : v.round > 1 && ['building', 'review', 'ci'].includes(v.stage) ? '<span class="tok-e ev-back">' + ic('back') + 'Sent back, round ' + v.round + ' of 3</span>' : '';
+  return '<button type="button" class="tok s-' + s + bad + '" data-a="job" data-issue="' + esc(v.issue) + '" data-waits="' + (v.needsOwner ? 'true' : 'false') +
+    '" data-stage="' + esc(v.stage) + '" title="' + esc(v.title) + '">' + glyph + '<span class="tok-t">' + esc(v.title) + '</span>' +
+    '<span class="tok-m">' + meta.join('') + '</span>' + ev + '</button>';
+}
+
+/* The older name of the token, kept for the tests of SF-APP-1. */
+function jobHTML(v) {
+  return tokHTML(v);
+}
+
+/* One station of the Live view. */
+function stationHTML(st) {
+  const count = st.closed && st.more ? st.jobs.length + ' of ' + (st.jobs.length + st.more) : String(st.total);
+  const body = st.jobs.map(tokHTML).join('') ||
+    (st.hidden ? '' : '<div class="empty">' + (st.you ? 'Nothing waits for you here.' : 'No job is here.') + '</div>');
+  return '<section class="station' + (st.you ? ' you' : '') + '" aria-label="' + esc(st.name) + '">' +
+    '<div class="st-h"><span>' + esc(st.name) + '</span><span class="st-c">' + esc(count) + '</span></div>' +
+    '<div class="st-s">' + ic(st.you ? 'you' : st.icon || 'dot') + '<span>' + esc(st.sub) + '</span></div>' + body +
+    (st.more ? '<div class="note">The station shows the ' + st.jobs.length + ' newest. ' + st.more + ' more are on GitHub.</div>' : '') +
+    (st.hidden ? '<div class="hid">' + st.hidden + ' hidden by the filters</div>' : '') + '</section>';
+}
+
+/* The Live view's canvas: the stages (with the two return paths drawn above
+ * them after paint), or the places where the jobs run. */
+function liveHTML(board, opts) {
+  const o = opts || {};
+  if (!board.known) { return nkYet('Not known', board.why); }
+  const filter = o.filter || { workType: 'all', show: 'all', q: '' };
+  if (o.arrange === 'place') {
+    const cols = placesOf(board, o.entry, filter);
+    return '<div class="flow" style="--cols:' + cols.length + '" id="flow">' + cols.map(c =>
+      '<div class="stage" role="group" aria-label="' + esc(c.label) + '"><header><h3>' + esc(c.label) + '</h3><span>' + esc(c.sub) + '</span></header>' +
+      c.stations.map(stationHTML).join('') + '</div>').join('') + '</div>';
+  }
+  const stages = liveStages(board, o.entry, filter);
+  const words = returnsText(returnCounts(board));
+  return '<svg class="returns" id="returns" aria-hidden="true"></svg>' +
+    '<p class="sr">Two return paths. ' + esc(words.back) + '. ' + esc(words.foundShort) + '.</p>' +
+    '<div class="flow" style="--cols:' + stages.length + '" id="flow">' + stages.map((s, i) => {
+      const head = '<header><h3>' + esc(s.label) + '</h3><span>' + (s.notKnownYet ? 'Not known yet' : s.count + (s.count === 1 ? ' job' : ' jobs')) + '</span></header>';
+      const arrow = i < stages.length - 1 && s.key !== 'not-known' && stages[i + 1].key !== 'not-known' ? '<span class="arrow">' + ic('arrow') + '</span>' : '';
+      const body = s.notKnownYet ? '<section class="station"><div class="empty">' + esc(s.notKnownYet) + '</div></section>' : s.stations.map(stationHTML).join('');
+      return '<div class="stage' + (s.key === 'not-known' || s.notKnownYet ? ' nk' : '') + '" role="group" aria-label="' + esc(s.label) + '" data-stage-col="' + esc(s.key) + '">' + head + arrow + body + '</div>';
+    }).join('') + '</div>';
+}
+
+/* The filter bar of the Live view. */
+function filterBarHTML(board, entry, filter, arrange) {
+  const types = [];
+  for (const v of board.jobs || []) { if (v.workType && !types.includes(v.workType)) { types.push(v.workType); } }
+  const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(l) + '</option>';
+  const shown = board.known ? board.jobs.filter(v => matchJob(v, filter)).length : null;
+  const filtered = filter.workType !== 'all' || filter.show !== 'all' || !!filter.q;
+  return '<label class="fl" for="lv-b">Work type</label><select class="sel" id="lv-b" data-c="lvtype">' + opt('all', 'All work types', filter.workType) +
+    types.map(k => opt(k, workTypeName(entry, k), filter.workType)).join('') + '</select>' +
+    '<div class="seg" role="group" aria-label="Which jobs">' + [['all', 'All'], ['you', 'Waits for you'], ['problems', 'Problems'], ['back', 'Sent back'], ['risk', 'Risky path']]
+      .map(([k, l]) => '<button type="button" data-a="show" data-v="' + k + '" aria-pressed="' + (filter.show === k) + '">' + l + '</button>').join('') + '</div>' +
+    '<label class="sr" for="lv-q">Find in the Live view</label><input class="inp q" type="search" id="lv-q" placeholder="Find a job in the Live view" value="' + esc(filter.q) + '" data-i="lvq">' +
+    '<button type="button" class="btn sm" data-a="clear">Clear the filters</button>' +
+    '<span class="note" id="lv-shown">' + (shown === null ? 'Jobs: Not known' : filtered ? shown + ' of ' + board.jobs.length + ' jobs shown' : board.jobs.length + ' jobs in the read') + '</span>' +
+    '<span class="grow"></span><span class="fl">Arrange by</span><div class="seg" role="group" aria-label="Arrange the Live view by">' +
+    [['stage', 'Stage'], ['place', 'Where it runs']].map(([k, l]) => '<button type="button" data-a="arrange" data-v="' + k + '" aria-pressed="' + (arrange === k) + '">' + l + '</button>').join('') + '</div>';
 }
 
 /* The side panel. lists.known false means the jobs could not be read. */
 function panelHTML(lists, tab) {
   const known = lists.known !== false;
   const tabs = [['actions', 'Your actions', lists.actions], ['problems', 'Problems', lists.problems], ['activity', 'Activity', lists.activity]];
-  const head = '<div class="tabs" role="tablist">' + tabs.map(([key, name, items]) => {
+  const head = '<div class="tabs" role="tablist" aria-label="Side panel">' + tabs.map(([key, name, items]) => {
     const count = key === 'problems' || known ? String(items.length) : 'Not known';
+    const cls = key === 'actions' && known && items.length ? ' you' : key === 'problems' && items.length ? ' bad' : '';
     return '<button type="button" role="tab" id="tab-' + key + '" data-tab="' + key + '" aria-selected="' + (tab === key ? 'true' : 'false') + '" aria-controls="tabpanel">' +
-      esc(name) + ' <span class="n">' + count + '</span></button>';
+      esc(name) + ' <span class="n' + cls + '">' + count + '</span></button>';
   }).join('') + '</div>';
-  let body;
+  return head + '<div class="dock-b" id="tabpanel" role="tabpanel" aria-labelledby="tab-' + esc(tab) + '">' + dockBody(lists, tab) + '</div>';
+}
+
+/* The rows of one tab of the side panel. */
+function dockBody(lists, tab) {
+  const known = lists.known !== false;
+  const open = issue => (issue ? ' <button type="button" class="link jid" data-a="job" data-issue="' + esc(issue) + '">Open job #' + esc(issue) + '</button>' : '');
+  const gh = (link, words) => (href(link) ? '<p><a href="' + href(link) + '" target="_blank" rel="noopener">' + words + '</a></p>' : '');
   if (tab === 'problems') {
-    body = lists.problems.length
-      ? '<ul>' + lists.problems.map(p => '<li><p>' + esc(p.text) + '</p>' + (href(p.link) ? '<p><a href="' + href(p.link) + '" target="_blank" rel="noopener">Open the job ticket on GitHub</a></p>' : '') + '</li>').join('') + '</ul>'
-      : '<p>The app found no problem in what it read.</p>';
-  } else if (!known) {
-    body = '<p><span class="nk">Not known.</span> The app could not read the jobs. The Problems tab says why.</p>';
-  } else if (tab === 'actions') {
-    body = lists.actions.length
-      ? '<ul>' + lists.actions.map(a => '<li><p class="what">Job #' + esc(a.issue) + ' · ' + esc(a.stage) + '</p><p><strong>' + esc(a.title) + '</strong></p><p>' + esc(a.text) + '</p>' +
-        (href(a.link) ? '<p><a href="' + href(a.link) + '" target="_blank" rel="noopener">Open the job ticket on GitHub</a></p>' : '') + '</li>').join('') + '</ul>'
-      : '<p>No job waits for the owner.</p>';
-  } else {
-    body = lists.activity.length
-      ? '<ul>' + lists.activity.map(e => '<li><time>' + esc(fmtTime(e.time)) + '</time><p>' + esc(e.text) + '</p>' +
-        (href(e.link) ? '<p><a href="' + href(e.link) + '" target="_blank" rel="noopener">Open it on GitHub</a></p>' : '') + '</li>').join('') + '</ul>'
-      : '<p>The app read no status comment and no merge.</p>';
+    return lists.problems.length
+      ? lists.problems.map(p => '<div class="arow bad"><div class="kind">' + ic('bad') + 'Problem</div><p>' + esc(p.text) + '</p>' + open(p.issue) + gh(p.link, 'Open the job ticket on GitHub') + '</div>').join('')
+      : '<div class="arow"><p class="ttl">The app found no problem in what it read.</p></div>';
   }
-  return head + '<div class="tabpanel" id="tabpanel" role="tabpanel" aria-labelledby="tab-' + esc(tab) + '">' + body + '</div>';
+  if (!known) { return '<div class="arow"><p><span class="state-nk">Not known.</span> The app could not read the jobs. The Problems tab says why.</p></div>'; }
+  if (tab === 'actions') {
+    return lists.actions.length
+      ? lists.actions.map(a => '<div class="arow you"><div class="kind">' + ic('you') + 'Job #' + esc(a.issue) + ' · ' + esc(a.stage) + '</div><p class="ttl">' + esc(a.title) + '</p><p class="why">' + esc(a.text) + '</p>' +
+        open(a.issue) + gh(a.link, 'Open the job ticket on GitHub') + '</div>').join('')
+      : '<div class="arow"><p class="ttl">No job waits for the owner.</p></div>';
+  }
+  return lists.activity.length
+    ? lists.activity.map(e => '<div class="erow">' + ic(e.kind === 'merged' ? 'ok' : 'arrow') + '<time>' + esc(fmtTime(e.time)) + '</time><p>' + esc(e.text) + '</p>' +
+      (href(e.link) ? '<p><a href="' + href(e.link) + '" target="_blank" rel="noopener">Open it on GitHub</a></p>' : '') + '</div>').join('')
+    : '<div class="arow"><p>The app read no status comment and no merge.</p></div>';
 }
 
-/* The status bar. A count that could not be read shows Not known. The Pause
- * part is there only when Start-SfApp serves the page: only it can write. */
+/* The side panel of the Live view: beside the stages on a wide window, or
+ * under tabs with the stages on a narrow one. */
+function dockHTML(lists, tab, wide) {
+  if (wide) { return panelHTML(lists, tab === 'flow' ? 'actions' : tab); }
+  return '<div class="dock-b" id="tabpanel" role="tabpanel">' + dockBody(lists, tab) + '</div>';
+}
+
+/* The status bar. A count that could not be read shows Not known. The pause
+ * is Not known until Start-SfApp answers an action (SF-APP-PAUSE-STATE-1);
+ * the Pause button is there only when Start-SfApp serves the page: only it
+ * can write. */
 function barHTML(model) {
-  const count = n => (typeof n === 'number' ? String(n) : '<span class="count-unk">Not known</span>');
+  const count = n => (typeof n === 'number' ? String(n) : 'Not known');
   const source = SOURCE_WORDS[model.sourceKind] || SOURCE_WORDS.snapshot;
-  return '<span class="brand">Software Factory</span>' +
-    '<button type="button" class="repo" data-open="picker" title="Choose a repository">' + esc(model.repository || 'Choose a repository') + '</button>' +
-    '<button type="button" data-jump="actions">Your actions: ' + count(model.actions) + '</button>' +
-    '<button type="button" data-jump="problems">Problems: ' + count(model.problems) + '</button>' +
-    '<button type="button" data-open="connections">Connections</button>' +
-    (model.sourceKind === 'server' ? '<button type="button" data-open="pause">Pause</button>' : '') +
-    '<span class="source">Source: ' + esc(source) + '</span>' +
-    '<span class="read">' + (model.readAt ? 'GitHub was read at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
+  const paused = model.paused === true ? 'On' : model.paused === false ? 'Off' : 'Not known';
+  const acts = model.actions;
+  return '<button type="button" class="tbtn" data-open="picker" aria-haspopup="dialog" title="Choose a repository">' + ic('lock') + '<span class="mono">' + esc(model.repository || 'Choose a repository') + '</span>' + ic('caret') + '</button>' +
+    '<button type="button" class="tchip' + (model.inWork === 'Not known' ? ' unk' : '') + '" data-a="nav" data-s="versions" title="Open Versions">' + ic('tag') + 'Working on ' + esc(model.inWork || 'Not known') + '</button>' +
+    '<span class="tgrp">Factory <span class="tchip' + (paused === 'Not known' ? ' unk' : paused === 'On' ? ' bad' : ' ok') + '">' + ic(paused === 'On' ? 'pause' : paused === 'Off' ? 'ok' : 'unk') + 'Pause: ' + paused + '</span>' +
+    (model.sourceKind === 'server' ? '<button type="button" class="tbtn" data-open="pause">Pause</button>' : '') + '</span>' +
+    '<button type="button" class="tchip' + (model.coordinator === 'Not known' ? ' unk' : model.coordinator === 'Wrote in the last hour' ? ' ok' : '') + '" data-a="nav" data-s="connections" title="The newest status comment the coordinator wrote">' +
+    ic(model.coordinator === 'Wrote in the last hour' ? 'ok' : model.coordinator === 'Not known' ? 'unk' : 'dot') + 'Coordinator: ' + esc(model.coordinator || 'Not known') + '</button>' +
+    '<button type="button" class="tchip' + (model.problems ? ' bad' : ' ok') + '" data-jump="problems">' + ic(model.problems ? 'bad' : 'ok') + 'Problems: ' + count(model.problems) + '</button>' +
+    '<button type="button" class="tchip you' + (acts ? '' : ' none') + '" data-jump="actions">' + ic('you') + 'Your actions: ' + count(acts) + '</button>' +
+    '<span class="tchip" title="Where the app reads">Source: ' + esc(source) + '</span>' +
+    '<span class="tgrp">' + (model.readAt ? 'GitHub was read at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
 }
 
-/* One part that opens, with its title and its way back (hard rule 10). done
+/* The navigation rail, with a count where the mock-up has one. */
+function navHTML(screen, counts) {
+  const badge = key => {
+    if (key === 'live') {
+      return counts.live === null || counts.live === undefined
+        ? '<span class="n unk" title="Not known"><span class="sr">Not known</span></span>' : '<span class="n" title="Open jobs">' + counts.live + '</span>';
+    }
+    if (key === 'connections' && counts.connections) { return '<span class="n bad" title="Reads that are Not known">' + counts.connections + '</span>'; }
+    return '';
+  };
+  return SCREENS.map(s => (s.key
+    ? '<button type="button" data-a="nav" data-s="' + s.key + '"' + (screen === s.key ? ' aria-current="page"' : '') + '>' + ic(s.icon) + '<span>' + esc(s.label) + '</span>' + badge(s.key) + '</button>'
+    : '<h2>' + esc(s.group) + '</h2>')).join('');
+}
+
+/* A row of facts: [value, words, notKnown]. */
+function facts(items) {
+  return '<div class="facts" role="group">' + items.map(([value, words, nk]) => '<div' + (nk ? ' class="nkfact"' : '') + '><b>' + esc(value) + '</b><span>' + esc(words) + '</span></div>').join('') + '</div>';
+}
+
+/* The pages of a table: First, Previous, Next, Last, and the rows a page holds. */
+function pagerHTML(p, table, per) {
+  const b = (d, l, dis) => '<button type="button" class="btn sm" data-a="page" data-o="' + table + '" data-d="' + d + '"' + (dis ? ' disabled' : '') + '>' + l + '</button>';
+  return '<div class="pager"><span>' + (p.total ? p.from + ' to ' + p.to + ' of ' + p.total : 'No row matches the filters') + '</span><span class="row">' +
+    b('first', 'First', p.page <= 0) + b('-1', 'Previous', p.page <= 0) + '<span>Page ' + (p.page + 1) + ' of ' + p.pages + '</span>' +
+    b('1', 'Next', p.page >= p.pages - 1) + b('last', 'Last', p.page >= p.pages - 1) +
+    '<label for="pp-' + table + '">Rows</label><select class="sel" id="pp-' + table + '" data-c="per" data-o="' + table + '">' +
+    LIMITS.rowsPerPage.map(v => '<option' + (per === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></span></div>';
+}
+
+/* A table with sort buttons in its head. cols: [key, label, sortable, cls]. */
+function tableHTML(cols, rowsHTML, st, table) {
+  const th = ([key, label, sortable, cls]) => {
+    const sorted = sortable && st.sort === key;
+    return '<th scope="col"' + (cls ? ' class="' + cls + '"' : '') + (sorted ? ' aria-sort="' + (st.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '>' +
+      (sortable ? '<button type="button" data-a="sort" data-o="' + table + '" data-k="' + key + '">' + esc(label) + '<span aria-hidden="true">' + (sorted ? (st.dir > 0 ? '&uarr;' : '&darr;') : '') + '</span></button>' : esc(label)) + '</th>';
+  };
+  return '<div class="tscroll"><table><thead><tr>' + cols.map(th).join('') + '</tr></thead><tbody>' + rowsHTML + '</tbody></table></div>';
+}
+
+/* The pill of a job's stage. */
+function stagePill(v) {
+  if (v.needsOwner) { return pill('you', STATE_WORDS[v.stage] + ', waits for you'); }
+  if (v.stage === 'not-known') { return pill('unk', 'Not known'); }
+  if (v.stage === 'merged') { return pill('ok', 'Merged'); }
+  if (v.stage === 'stopped') { return pill('idle', 'Stopped'); }
+  if (v.stage === 'ready' || v.stage === 'to-sort') { return pill('idle', STATE_WORDS[v.stage]); }
+  return pill('run', STATE_WORDS[v.stage]);
+}
+
+/* ---- The screens. Each takes one model and gives HTML; nothing here reads
+ * the page or GitHub. ---- */
+
+function sLive(m) {
+  const lv = '<div class="live ' + (m.wide ? 'wide' : 'narrow') + '"><h1 class="sr">Live view</h1><div class="fbar" id="fbar">' + filterBarHTML(m.board, m.entry, m.filter, m.arrange) + '</div>';
+  const tab = m.wide && m.tab === 'flow' ? 'actions' : m.tab;
+  const canvas = '<div class="canvas" id="canvas">' + liveHTML(m.board, { entry: m.entry, filter: m.filter, arrange: m.arrange }) + '</div>';
+  if (m.wide) {
+    return lv + '<div class="lv-body">' + canvas + '<aside class="dock" id="dock" aria-label="Your actions, Problems and Activity">' + dockHTML(m.lists, tab, true) + '</aside></div></div>';
+  }
+  const a = m.lists.known !== false ? String(m.lists.actions.length) : 'Not known';
+  const tabs = [['flow', 'Flow', ''], ['actions', 'Your actions', a], ['problems', 'Problems', String(m.lists.problems.length)], ['activity', 'Activity', '']];
+  return lv + '<div class="tabs lvtabs" role="tablist" aria-label="Parts of the Live view">' + tabs.map(([k, l, n]) =>
+    '<button type="button" role="tab" data-a="lvtab" data-t="' + k + '" aria-selected="' + (tab === k) + '">' + l + (n ? ' <span class="n">' + n + '</span>' : '') + '</button>').join('') + '</div>' +
+    '<div class="lv-body">' + (tab === 'flow' ? canvas : '<aside class="dock" id="dock" aria-label="' + esc(tab) + '">' + dockHTML(m.lists, tab, false) + '</aside>') + '</div></div>';
+}
+
+function sBacklog(m) {
+  const st = m.tables.backlog;
+  const tabs = backlogTabsOf(m.board);
+  const rows = sortRows(backlogRows(m.board, st.tab).filter(v => matchJob(v, { workType: 'all', show: 'all', q: st.q })).map(v => Object.assign({}, v, { stageKey: STAGE_ORDER.indexOf(v.stage) })), st.sort, st.dir);
+  const p = pageRows(rows, st.page, st.per);
+  const cols = [['title', 'Item', true], ['issue', 'Job ticket', true], ['stageKey', 'Stage', true], ['round', 'Round', true, 'r'], ['workType', 'Work type', true], ['pr', 'Pull request', false]];
+  const body = m.board.known ? (p.rows.map(v => '<tr data-row="' + esc(v.issue) + '"><td><div class="item"><b>' + esc(v.title) + '</b><span class="jid">' + esc(v.item || 'Item: Not known') + '</span></div></td>' +
+    '<td class="mono">#' + esc(v.issue) + '</td><td>' + stagePill(v) + '</td><td class="r">' + (v.round ? v.round + ' of 3' : 'Not known') + '</td><td>' + esc(workTypeName(m.entry, v.workType)) + '</td>' +
+    '<td>' + (!v.pullsKnown ? pill('unk', 'Not known') : v.pulls.length ? v.pulls.map(x => '#' + esc(x.number)).join(', ') : '<span class="note">None</span>') + '</td></tr>').join('') ||
+    '<tr><td colspan="6"><span class="note">No job ticket matches.</span></td></tr>') : '<tr><td colspan="6">' + nkYet('Not known', m.board.why) + '</td></tr>';
+  return '<div class="screen"><div class="sh"><h1>Backlog</h1><p>Each job ticket the factory made, by its state. The item file on main is the spec of each job.</p></div>' +
+    nkYet('Not known yet', NOT_KNOWN_YET.backlog) +
+    '<div class="tabs lvtabs" role="tablist" aria-label="State of the job tickets">' + tabs.map(t => '<button type="button" role="tab" data-a="bltab" data-t="' + t.key + '" aria-selected="' + (st.tab === t.key) + '">' + esc(t.label) +
+      ' <span class="n">' + (t.count === null ? 'Not known' : t.count) + '</span></button>').join('') + '</div>' +
+    '<div class="fbar"><label class="sr" for="bl-q">Find in the backlog</label><input class="inp q" type="search" id="bl-q" placeholder="Find a job ticket, an item or a title" value="' + esc(st.q) + '" data-i="blq"></div>' +
+    tableHTML(cols, body, st, 'backlog') + pagerHTML(p, 'backlog', st.per) + '</div>';
+}
+
+function sVersions(m) {
+  const v = versionFacts(m.entry);
+  return '<div class="sh"><h1>Versions</h1><p>Which version is released, which version the factory works on, and which items are in each planned version.</p></div>' +
+    '<div style="margin:12px 0">' + facts([['Not known yet', 'Released', true], [v.inWork, 'Being worked on, from the settings file', v.inWork === 'Not known'], ['Not known yet', 'Planned versions', true]]) + '</div>' +
+    (v.why ? '<p class="note">' + esc(v.why) + '</p>' : '') +
+    nkYet('Not known yet', NOT_KNOWN_YET.versions) +
+    '<p class="note">The limits of each version are on the Version rules screen. <button type="button" class="link" data-a="nav" data-s="version-rules">Open Version rules</button></p>';
+}
+
+function sReleases(m) {
+  const s = docOf(m.entry, 'settings');
+  const rel = s.known && s.doc.release && typeof s.doc.release === 'object' ? s.doc.release : null;
+  const step = (n, name, who, you) => '<section class="station' + (you ? ' you' : '') + '"><div class="st-h"><span><span class="stepn">' + n + '</span>' + esc(name) + '</span>' + pill('unk', 'Not known') + '</div>' +
+    '<div class="st-s">' + ic(you ? 'you' : 'runner') + '<span>' + esc(who) + '</span></div></section>';
+  const later = rel && Array.isArray(rel.laterSteps) ? rel.laterSteps : [];
+  const startedBy = { factory: 'The factory starts it.', event: 'A GitHub event starts it.', owner: 'You do it.' };
+  const target = later.map((x, i) => ({ x, n: 7 + i })).filter(o => o.x.repository !== 'public');
+  const pub = later.map((x, i) => ({ x, n: 7 + i })).filter(o => o.x.repository === 'public');
+  const lstep = o => step(o.n, o.x.what, (o.x.workflow ? 'Workflow ' + o.x.workflow + '. ' : '') + (startedBy[o.x.startedBy] || ''), o.x.startedBy === 'owner');
+  const col = (title, sub, body, arrow) => '<div class="stage" role="group" aria-label="' + esc(title) + '"><header><h3>' + esc(title) + '</h3><span>' + esc(sub) + '</span></header>' + (arrow ? '<span class="arrow">' + ic('arrow') + '</span>' : '') + body + '</div>';
+  const flow = !s.known ? nkYet('Not known', s.why) : '<div class="flow relflow" style="--cols:3">' +
+    col('Before the Release button', 'Steps 1 to 5', '<section class="station">' + nkYet('Not known yet', NOT_KNOWN_YET.releases) + '</section>', true) +
+    col(m.entry ? m.entry.repository : 'The repository', 'Step 6 and the steps in this repository', step(6, 'Release', rel ? 'You run workflow ' + rel.workflow + '.' : 'The release workflow: Not known.', true) + target.map(lstep).join(''), pub.length > 0) +
+    (pub.length ? col(rel.publicRepository || 'The public repository', 'The steps in the public repository', pub.map(lstep).join(''), false) : '') + '</div>';
+  return '<div class="sh"><h1>Releases</h1><p>The steps of a release, from the settings file. The stations in blue are your steps.</p><span class="grow"></span>' +
+    '<button type="button" class="btn" disabled title="' + esc(NOT_KNOWN_YET.releaseButton) + '">Release</button></div>' +
+    '<p class="note">' + esc(NOT_KNOWN_YET.releaseButton) + '</p>' + flow +
+    '<h2 class="sec">Release history</h2>' + nkYet('Not known yet', NOT_KNOWN_YET.versions);
+}
+
+function sRepository(m) {
+  const s = docOf(m.entry, 'settings');
+  const pub = s.known && s.doc.release && s.doc.release.publicRepository ? s.doc.release.publicRepository : null;
+  const prs = pullRows(m.entry);
+  const body = prs === null ? '<tr><td colspan="5">' + nkYet('Not known', (m.entry && m.entry.reads && m.entry.reads.pullRequests && m.entry.reads.pullRequests.reason) || 'The pull requests could not be read.') + '</td></tr>'
+    : prs.map(p => '<tr' + (p.closes.length === 1 ? ' data-row="' + esc(p.closes[0]) + '"' : '') + '><td class="mono">' + (href(p.link) ? '<a href="' + href(p.link) + '" target="_blank" rel="noopener">#' + esc(p.number) + '</a>' : '#' + esc(p.number)) +
+      (p.draft ? ' <span class="tag">Draft</span>' : '') + '</td><td><div class="item"><b>' + esc(p.title) + '</b></div></td><td>' + p.closes.map(n => '#' + esc(n)).join(', ') + '</td><td>' +
+      (p.runs === 'Not known' ? pill('unk', 'Not known') : esc(p.runs)) + '</td><td>' + pill('unk', 'Not known') + '</td></tr>').join('') || '<tr><td colspan="5"><span class="note">No pull request of a job ticket is open.</span></td></tr>';
+  return '<div class="sh"><h1>Repository</h1><p>The repository that the factory works on, its open pull requests, and the public repository that each release goes to.</p></div>' +
+    '<div class="repos" style="margin-top:12px"><div><div class="kind">' + ic('lock') + 'The factory works here</div><b class="mono">' + esc(m.entry ? m.entry.repository : 'Not known') + '</b><div class="note">Job tickets, branches, pull requests and CI.</div></div>' +
+    (pub ? '<i>' + ic('arrow') + 'Release</i><div><div class="kind">' + ic('globe') + 'Each release goes here</div><b class="mono">' + esc(pub) + '</b><div class="note">From the settings file.</div></div>' : '') + '</div>' +
+    '<h2 class="sec">main</h2>' + nkYet('Not known yet', NOT_KNOWN_YET.main) +
+    '<h2 class="sec">Open pull requests of job tickets' + (prs ? ': ' + prs.length : '') + '</h2>' +
+    tableHTML([['number', 'Pull request'], ['title', 'Title'], ['closes', 'Closes'], ['runs', 'CI result runs'], ['merge', 'Mergeable']], body, {}, 'pulls') +
+    '<h2 class="sec">Branches and worktrees on your PC</h2>' + nkYet('Not known yet', NOT_KNOWN_YET.worktrees);
+}
+
+function sHistory(m) {
+  const st = m.tables.history;
+  const all = historyRows(m.board);
+  const rows = sortRows(all.filter(v => matchJob(v, { workType: 'all', show: 'all', q: st.q })), st.sort, st.dir);
+  const p = pageRows(rows, st.page, st.per);
+  const merged = all.filter(v => v.result === 'Merged').length;
+  const cols = [['issue', 'Job ticket', true], ['title', 'Item', true], ['pr', 'Pull request', false], ['round', 'Rounds', true, 'r'], ['workType', 'Work type', true], ['result', 'Result', true], ['mergedAt', 'Merged at', true]];
+  const body = !m.board.known ? '<tr><td colspan="7">' + nkYet('Not known', m.board.why) + '</td></tr>'
+    : p.rows.map(v => '<tr data-row="' + esc(v.issue) + '"><td class="mono">#' + esc(v.issue) + '</td><td><div class="item"><b>' + esc(v.title) + '</b><span class="jid">' + esc(v.item || 'Item: Not known') + '</span></div></td>' +
+      '<td>' + (v.pulls.length ? v.pulls.map(x => '#' + esc(x.number)).join(', ') : '<span class="note">None</span>') + '</td><td class="r">' + (v.round || 'Not known') + '</td><td>' + esc(workTypeName(m.entry, v.workType)) + '</td>' +
+      '<td>' + (v.result === 'Merged' ? pill('ok', 'Merged') : pill('idle', 'Stopped')) + '</td><td class="num">' +
+      (v.mergedAt ? esc(fmtTime(v.mergedAt)) : v.result === 'Merged' ? pill('unk', 'Not known') : '<span class="note">None</span>') + '</td></tr>').join('') ||
+      '<tr><td colspan="7"><span class="note">No job ended in this read.</span></td></tr>';
+  return '<div class="screen"><div class="sh"><h1>History</h1><p>' + (m.board.known ? 'Each job that ended. ' + all.length + ' jobs: ' + merged + ' merged, ' + (all.length - merged) + ' stopped.' : 'Each job that ended. The jobs: Not known.') + '</p></div>' +
+    nkYet('Not known yet', NOT_KNOWN_YET.history) +
+    '<div class="fbar"><label class="sr" for="hi-q">Find in History</label><input class="inp q" type="search" id="hi-q" placeholder="Find a job ticket, an item or a pull request" value="' + esc(st.q) + '" data-i="hiq"></div>' +
+    tableHTML(cols, body, st, 'history') + pagerHTML(p, 'history', st.per) + '</div>';
+}
+
+function sTrends(m) {
+  const b = m.board;
+  const n = keys => (b.known ? String(b.jobs.filter(v => keys.includes(v.stage)).length) : 'Not known');
+  const box = title => '<div class="cbox"><h3>' + esc(title) + '</h3>' + nkYet('Not known yet', NOT_KNOWN_YET.trends) + '</div>';
+  return '<div class="sh"><h1>Trends</h1><p>One point for each week. The facts below are from one read.</p></div>' +
+    '<div style="margin:12px 0">' + facts([[n(['to-sort', 'ready', 'building', 'review', 'ci', 'not-known']), 'Open job tickets now', !b.known], [n(['merged']), 'Merged job tickets in the read', !b.known],
+      [n(['stopped']), 'Stopped job tickets in the read', !b.known], [b.known ? String(b.jobs.filter(v => v.needsOwner).length) : 'Not known', 'Waits for you now', !b.known]]) + '</div>' +
+    '<div class="charts">' + box('Open job tickets at the end of each week') + box('Jobs merged and items filed, for each week') +
+      box('Hours from job start to merge, median of each week') + box('Jobs sent back 1 time or more, percent of each week') + '</div>';
+}
+
+function sWorkTypes(m) {
+  const w = workTypeRows(m.entry, m.board);
+  if (!w.known) { return '<div class="sh"><h1>Work types</h1><p>Each work type is one kind of builder or reviewer: its product, its model, where it runs and its limit.</p></div>' + nkYet('Not known', w.why); }
+  const row = r => '<tr><td><div class="item"><b>' + esc(r.name) + '</b><span class="note">' + esc(r.product) + '</span></div></td><td>' + esc(r.model) + '</td><td>' + esc(r.runsOn) + '</td><td>' + esc(r.ci) + '</td>' +
+    '<td class="r">' + (r.running === null ? 'Not known' : r.running) + '</td><td>' + esc(r.limit) + (r.limitReason ? '<br><span class="note">' + esc(r.limitReason) + '</span>' : '') + '</td>' +
+    '<td>' + (r.state === 'On' ? pill('ok', 'On') : pill('idle', r.state)) + ' ' + (r.proof === 'Proven' ? '' : pill('unk', r.proof)) + '</td>' +
+    '<td><button type="button" class="btn sm" data-a="type" data-k="' + esc(r.key) + '">Details</button></td></tr>';
+  const body = w.groups.map(g => '<tr class="grp"><td colspan="8">' + esc(g.label) + '</td></tr>' + g.rows.map(row).join('')).join('');
+  return '<div class="sh"><h1>Work types</h1><p>Each work type is one kind of builder or reviewer: its product, its model, where it runs and its limit. The registry holds them.</p></div>' +
+    '<div style="margin-top:12px">' + tableHTML([['name', 'Work type'], ['model', 'Model'], ['runsOn', 'Runs on'], ['ci', 'CI runners'], ['running', 'Open jobs now', false, 'r'], ['limit', 'Limit'], ['state', 'State'], ['d', '']], body, {}, 'types') + '</div>' +
+    '<p class="note">The app cannot change a work type. The registry file .factory/work-types.json holds them.</p>';
+}
+
+function sRouting(m) {
+  const r = routingRows(m.entry);
+  const s = docOf(m.entry, 'settings');
+  const head = '<div class="sh"><h1>Routing rules</h1><p>The builder with the lowest order that can take a job, and is on, gets it. A builder that routing skips gets no job.</p></div>';
+  const risk = s.known ? '<h2 class="sec">Risky paths, from the settings file</h2><p class="note">' + ((s.doc.risk && Array.isArray(s.doc.risk.securityPassPaths) ? s.doc.risk.securityPassPaths : []).map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') || 'None') + '</p>'
+    : '<h2 class="sec">Risky paths</h2>' + nkYet('Not known', s.why);
+  if (!r.known) { return head + nkYet('Not known', r.why) + risk; }
+  const body = r.rows.map(x => '<tr><td class="num">' + (x.order === null ? 'Not known' : x.order) + '</td><td><b>' + esc(x.name) + '</b></td><td>' + (x.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || '<span class="note">None</span>') + '</td>' +
+    '<td>' + (x.skipped ? pill('idle', x.state) + '<br><span class="note">' + esc(x.skipped) + '</span>' : pill('ok', 'Gets jobs')) + '</td></tr>').join('') || '<tr><td colspan="4"><span class="note">The registry names no builder.</span></td></tr>';
+  return head + '<h2 class="sec">Which builder gets a job</h2>' + tableHTML([['order', 'Order'], ['name', 'Builder'], ['canDo', 'Can take'], ['state', 'State']], body, {}, 'routing') + risk;
+}
+
+function sVersionRules(m) {
+  const v = versionLimitRows(m.entry);
+  const head = '<div class="sh"><h1>Version rules</h1><p>The factory proposes the version of each item. A version is never filled past a limit.</p></div>';
+  if (!v.known) { return head + nkYet('Not known', v.why); }
+  const body = v.rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>').join('');
+  return head + '<h2 class="sec">Limits of each version, from the settings file</h2>' + tableHTML([['l', 'Limit'], ['p', 'Patch version'], ['m', 'Minor version']], body, {}, 'vrules') +
+    '<p class="note">The app cannot change a limit. The settings file .factory/settings.json holds them.</p>';
+}
+
+function sCompute(m) {
+  const c = computeRows(m.entry, m.board);
+  const head = '<div class="sh"><h1>Compute</h1><p>Each place where a worker runs, and the open jobs there now, from the registry.</p></div>';
+  const places = !c.known ? nkYet('Not known', c.why) : tableHTML([['p', 'Runs on'], ['n', 'Work type'], ['s', 'State'], ['r', 'Open jobs now', false, 'r'], ['l', 'Limit']],
+    c.places.map(p => p.rows.map((r, i) => '<tr>' + (i === 0 ? '<td rowspan="' + p.rows.length + '"><b>' + esc(p.label) + '</b></td>' : '') + '<td>' + esc(r.name) + '</td><td>' + (r.state === 'On' ? pill('ok', 'On') : pill('idle', 'Off')) + '</td>' +
+      '<td class="r">' + (r.running === null ? 'Not known' : r.running) + '</td><td>' + esc(r.limit) + '</td></tr>').join('')).join(''), {}, 'compute');
+  return head + '<h2 class="sec">Where each work type runs</h2>' + places +
+    '<h2 class="sec">CI runners, from the settings file</h2>' + (c.ciRunners ? '<p class="note">' + (c.ciRunners.map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') || 'None') + '</p>' : nkYet('Not known', docOf(m.entry, 'settings').why)) +
+    nkYet('Not known yet', NOT_KNOWN_YET.machines);
+}
+
+/* Connections: one row for each source and read. */
+function connectionsBody(rows) {
+  const cls = s => (s === 'Read' || s === 'Wrote in the last hour' ? 'state-ok' : s === 'Not known' ? 'state-nk' : 'state-quiet');
+  return '<table class="conn"><thead><tr><th scope="col">Connection</th><th scope="col">State</th><th scope="col">What the app knows</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><td><b>' + esc(r.name) + '</b></td><td class="' + cls(r.state) + '">' + (r.state === 'Not known' ? pill('unk', 'Not known') : esc(r.state)) + '</td><td>' + esc(r.detail) + '</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+function sConnections(m) {
+  const rows = connectionsOf(m.sourceKind || 'snapshot', m.list, m.entry, m.now);
+  const nk = rows.filter(r => r.state === 'Not known').length;
+  return '<div class="sh"><h1>Connections</h1><p>The source the app reads, each read with its time, and the coordinator. Not known is its own state. It does not mean connected.</p></div>' +
+    '<div style="margin:12px 0">' + facts([[String(rows.length), 'All'], [String(nk), 'Not known', nk > 0], [String(rows.length - nk), 'Read or written']]) + '</div>' +
+    '<h2 class="sec">Reads</h2><div class="tscroll">' + connectionsBody(rows) + '</div>' +
+    '<p class="note">The app shows what GitHub said at the read time. Reload the page to read again.</p>' +
+    '<h2 class="sec">Sign-ins, tokens and local tools</h2>' + nkYet('Not known yet', NOT_KNOWN_YET.signins);
+}
+
+function sSettings(m) {
+  const s = settingsRows(m.entry);
+  const pauseRow = '<div class="lrow"><div><b>The pause</b><div class="note">' + (m.sourceKind === 'server'
+    ? 'Start-SfApp adds or removes the pause label on the control issue. The guard then refuses or allows each merge.'
+    : 'Only the page that Start-SfApp serves can pause the factory.') + '</div></div>' +
+    (m.sourceKind === 'server' ? '<button type="button" class="btn" data-open="pause">Pause</button>' : '<button type="button" class="btn" disabled>Pause</button>') + '</div>';
+  return '<div class="sh"><h1>Settings</h1><p>How much the factory does without you, from the settings file. The coordinator moves each job. This app shows the factory.</p></div>' +
+    '<h2 class="sec">You can change from this app</h2><div class="lst">' + pauseRow + '</div>' +
+    '<h2 class="sec">The settings file</h2>' + (s.known
+      ? '<div class="lst">' + s.rows.map(([k, v]) => '<div class="lrow"><div><b>' + esc(k) + '</b></div><span class="mono">' + esc(v) + '</span></div>').join('') + '</div>'
+      : nkYet('Not known', s.why)) +
+    '<p class="note">The app cannot change a setting. The settings file .factory/settings.json holds them.</p>';
+}
+
+/* The screen of one key. */
+function screenHTML(key, model) {
+  const view = {
+    live: sLive, backlog: sBacklog, versions: sVersions, releases: sReleases, repository: sRepository, history: sHistory, trends: sTrends,
+    'work-types': sWorkTypes, routing: sRouting, 'version-rules': sVersionRules, compute: sCompute, connections: sConnections, settings: sSettings
+  }[key] || sLive;
+  return view(model);
+}
+
+/* The job panel: Overview and the GitHub issue. */
+function jobDrawerBody(v, entry, tab) {
+  const tabs = '<div class="tabs" role="tablist" aria-label="Parts of this job">' + [['overview', 'Overview'], ['issue', 'GitHub issue']].map(([k, l]) =>
+    '<button type="button" role="tab" data-a="dtab" data-t="' + k + '" aria-selected="' + (tab === k) + '">' + l + '</button>').join('') + '</div>';
+  const link = (url, words) => (href(url) ? '<a href="' + href(url) + '" target="_blank" rel="noopener">' + esc(words) + '</a>' : esc(words));
+  let body;
+  if (tab === 'issue') {
+    body = '<div class="blk"><h3>Labels</h3><div class="labels">' + (v.labels ? v.labels.map(l => '<span class="lbl">' + esc(l) + '</span>').join('') || '<span class="note">None</span>' : pill('unk', 'Not known')) + '</div></div>' +
+      '<div class="blk"><h3>Status comment' + (v.statusAt ? ', written ' + esc(fmtTime(v.statusAt)) : '') + '</h3><pre class="rec">' + esc(statusRecord(v).join('\n')) + '</pre>' +
+      (href(v.statusLink) ? '<p class="note">' + link(v.statusLink, 'Open the status comment on GitHub') + '</p>' : '') + '</div>' +
+      '<div class="blk"><h3>Issue</h3><p class="note">' + link(v.link, 'Open job ticket #' + v.issue + ' on GitHub') + '. Last change on GitHub: ' + esc(fmtTime(v.updatedAt)) + '.</p></div>';
+  } else {
+    const gates = gatesOf(v).map(([n, w]) => '<div class="gate"><span>' + esc(n) + '</span>' + (w === 'Not known' ? pill('unk', w) : w === 'SHIP' || w === 'PASS' || w === 'Passed' || w === 'Merged' ? pill('ok', w)
+      : w === 'Failed' || w === 'Fix' ? pill('bad', w) : w === 'Running' ? pill('run', w) : w === 'Not needed' ? '<span class="note">Not needed</span>' : pill('idle', w)) + '</div>').join('');
+    const pulls = !v.pullsKnown ? pill('unk', 'Not known') : v.pulls.length ? v.pulls.map(p => '<div class="gate"><span>' + link(p.link, 'Pull request #' + p.number) + (p.draft ? ' <span class="tag">Draft</span>' : '') + '</span><span class="note">CI result runs: ' +
+      (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></div>').join('') : '<span class="note">No pull request closes this job ticket yet.</span>';
+    body = (v.needsOwner ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
+      '<p class="note">The app cannot act on this job yet. Act on GitHub.</p></div></div></div>' : '') +
+      (!v.statusKnown && v.statusResult !== 'none' ? '<div class="nkbox"><b>Status: Not known</b><p>' + esc(v.statusWhy) + '</p></div>' : '') +
+      '<div class="blk"><h3>Now</h3><dl class="kv"><dt>Stage</dt><dd>' + stagePill(v) + (v.stage === 'not-known' ? '<br><span class="note">' + esc(v.stageWhy) + '</span>' : '') + '</dd>' +
+      '<dt>Round</dt><dd>' + (v.round ? v.round + ' of 3' : 'Not known') + '</dd><dt>Work type</dt><dd>' + esc(workTypeName(entry, v.workType)) + '</dd>' +
+      '<dt>Item</dt><dd class="mono">' + esc(v.item || 'Not known') + '</dd><dt>Risky path</dt><dd>' + (v.risky ? 'Yes' : 'No') + '</dd>' +
+      '<dt>Reason</dt><dd>' + esc(v.statusKnown ? v.reason : v.statusWhy) + '</dd>' + (v.disagree ? '<dt>Labels and status</dt><dd>' + esc(v.disagree) + '</dd>' : '') + '</dl></div>' +
+      '<div class="blk"><h3>Checks before the merge</h3>' + gates + '</div>' +
+      '<div class="blk"><h3>On GitHub</h3><div class="gate"><span>' + link(v.link, 'Job ticket #' + v.issue) + '</span><span class="note">' + (v.labels ? v.labels.length + ' labels' : 'Labels: Not known') + '</span></div>' + pulls + '</div>';
+  }
+  return tabs + '<div class="scroll" role="tabpanel">' + body + '</div>';
+}
+
+/* The work type panel: every fact of one work type. */
+function typeDrawerBody(r) {
+  return '<div class="scroll"><div class="blk"><h3>Facts</h3><dl class="kv"><dt>Key</dt><dd class="mono">' + esc(r.key) + '</dd><dt>Product</dt><dd>' + esc(r.product) + '</dd>' +
+    '<dt>Model</dt><dd>' + esc(r.model) + '</dd><dt>Runs on</dt><dd>' + esc(r.runsOn) + '</dd><dt>CI runners</dt><dd>' + esc(r.ci) + '</dd>' +
+    '<dt>Can take</dt><dd>' + (r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'None') + '</dd><dt>Paid by</dt><dd>' + esc(r.paidBy) + '</dd>' +
+    '<dt>State</dt><dd>' + esc(r.state) + ', ' + esc(r.proof) + '</dd><dt>Open jobs now</dt><dd>' + (r.running === null ? 'Not known' : r.running) + '</dd></dl></div>' +
+    '<div class="blk"><h3>Limit</h3><p>' + esc(r.limit) + (r.limitReason ? '. ' + esc(r.limitReason) : '') + '</p></div></div>';
+}
+
+/* A panel at the side, with its title and its way back (hard rule 10). meta
+ * is HTML the page built itself (a pill), shown under the title. */
+function drawerHTML(id, title, kind, body, meta) {
+  const part = PARTS[id];
+  return '<div class="scrim" data-close="' + esc(id) + '"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="part-' + esc(id) + '-title" data-part="' + esc(id) + '">' +
+    '<header><div class="grow"><div class="kind">' + esc(kind) + '</div><h2 id="part-' + esc(id) + '-title">' + esc(title) + '</h2>' + (meta ? '<div class="fbar">' + meta + '</div>' : '') + '</div>' +
+    '<button type="button" class="btn" data-close="' + esc(id) + '">' + esc(part.button) + '</button></header>' + body + '</aside>';
+}
+
+/* The search results under the search field, with Close (hard rule 10). */
+function searchHTML(results, q) {
+  return '<div class="gres" role="dialog" aria-label="Search results" data-part="search">' +
+    results.map(v => '<button type="button" class="r" data-a="job" data-issue="' + esc(v.issue) + '"><span class="item"><b>' + esc(v.title) + '</b><span class="jid">#' + esc(v.issue) +
+      (v.item ? ' ' + esc(v.item) : '') + '</span> <span class="note">' + esc(STATE_WORDS[v.stage]) + '</span></span></button>').join('') +
+    '<div class="foot"><span>' + (results.length ? (results.length >= LIMITS.searchResults ? 'The first ' + LIMITS.searchResults + ' results.' : results.length + (results.length === 1 ? ' result.' : ' results.'))
+      : 'No job ticket or pull request matches "' + esc(q) + '".') + '</span><button type="button" class="btn sm" data-close="search">' + esc(PARTS.search.button) + '</button></div></div>';
+}
+
+/* One dialog that opens, with its title and its way back (hard rule 10). done
  * true means the part only shows information now: its button says Close. */
 function partHTML(id, body, done) {
   const part = PARTS[id];
   const back = done && part.doneButton ? part.doneButton : part.button;
-  return '<div class="scrim" data-part="' + esc(id) + '">' +
-    '<section class="dialog" role="dialog" aria-modal="true" aria-labelledby="part-' + esc(id) + '-title">' +
+  return '<div class="scrim s2" data-part="' + esc(id) + '">' +
+    '<section class="dlg" role="dialog" aria-modal="true" aria-labelledby="part-' + esc(id) + '-title">' +
     '<header><h2 id="part-' + esc(id) + '-title">' + esc(part.title) + '</h2></header>' +
-    '<div class="dialog-body">' + body + '</div>' +
-    '<footer>' + (part.apply ? '<button type="button" class="primary" data-apply="' + esc(id) + '">' + esc(part.apply) + '</button>' : '') +
-    '<button type="button" data-close="' + esc(id) + '">' + esc(back) + '</button></footer>' +
+    '<div class="dlg-body">' + body + '</div>' +
+    '<footer>' + (part.apply ? '<button type="button" class="btn pri" data-apply="' + esc(id) + '">' + esc(part.apply) + '</button>' : '') +
+    '<button type="button" class="btn" data-close="' + esc(id) + '">' + esc(back) + '</button></footer>' +
     '</section></div>';
 }
 
@@ -645,7 +1708,7 @@ function pickerBody(model) {
       ? model.list.repositories.map(r => radio('repo', r, '<span class="mono">' + esc(r) + '</span>', r === model.chosen)).join('')
       : '<p>The snapshot file holds no repository.</p>';
   } else {
-    repos = '<p><span class="nk">Not known.</span> ' + esc((model.list && model.list.reason) || 'The app has not read the list.') + '</p>';
+    repos = '<p><span class="state-nk">Not known.</span> ' + esc((model.list && model.list.reason) || 'The app has not read the list.') + '</p>';
   }
   return '<fieldset><legend>Source</legend>' +
     (model.serverOffered ? radio('source', 'server', esc(SOURCE_WORDS.server), model.sourceKind === 'server') : '') +
@@ -654,14 +1717,6 @@ function pickerBody(model) {
     '<label>Open another snapshot file: <input type="file" accept=".json,application/json" data-snapshot-file></label>' +
     '</fieldset>' +
     '<fieldset><legend>Repository</legend>' + repos + '</fieldset>';
-}
-
-/* Connections: one row for each source and read. */
-function connectionsBody(rows) {
-  const cls = s => (s === 'Read' || s === 'Wrote in the last hour' ? 'state-ok' : s === 'Not known' ? 'state-nk' : 'state-quiet');
-  return '<table class="conn"><thead><tr><th>Connection</th><th>State</th><th>What the app knows</th></tr></thead><tbody>' +
-    rows.map(r => '<tr><td>' + esc(r.name) + '</td><td class="' + cls(r.state) + '">' + esc(r.state) + '</td><td>' + esc(r.detail) + '</td></tr>').join('') +
-    '</tbody></table>';
 }
 
 /* The Pause part. state: choose (two actions, nothing written yet), sending
@@ -682,8 +1737,13 @@ function pauseBody(p) {
     '<p>Pause: Start-SfApp adds the pause label to the control issue. The guard then refuses every merge.</p>' +
     '<p>Remove the pause: Start-SfApp removes the pause label from the control issue.</p>' +
     '<p>Start-SfApp writes with the GitHub account that gh uses. That account must be in owners in the settings file.</p>' +
-    '<div class="actions"><button type="button" data-action="pause">Pause the factory</button>' +
-    '<button type="button" data-action="resume">Remove the pause</button></div>';
+    '<div class="actions"><button type="button" class="btn pri" data-action="pause">Pause the factory</button>' +
+    '<button type="button" class="btn" data-action="resume">Remove the pause</button></div>';
+}
+
+/* The message at the bottom after an answer of Start-SfApp. */
+function toastHTML(text) {
+  return '<div class="toast" role="status">' + esc(text) + '</div>';
 }
 
 /* Escape closes the part on top. "Esc" is the old name of the key. */
@@ -711,11 +1771,21 @@ function wireParts(doc, ui, close) {
 
 const ui = {
   snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
-  tab: 'actions', open: [], pending: null, openers: [], pause: null, served: false, session: null
+  tab: 'flow', open: [], pending: null, openers: [], pause: null, served: false, session: null,
+  screen: 'live', filter: { workType: 'all', show: 'all', q: '' }, arrange: 'stage', paused: null,
+  drawer: null, search: '',
+  tables: {
+    backlog: { tab: 'all', sort: 'issue', dir: -1, page: 0, per: 25, q: '' },
+    history: { sort: 'issue', dir: -1, page: 0, per: 25, q: '' }
+  }
 };
 
-function paint() {
-  document.title = windowTitle(ui.repository);
+function isWide() {
+  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(min-width: ' + LIMITS.wideDockPx + 'px)').matches;
+}
+
+/* Everything one paint needs, from the state of the page. */
+function modelNow() {
   const board = boardOf(ui.entry, ui.readWhy);
   const lists = {
     known: board.known,
@@ -723,20 +1793,65 @@ function paint() {
     problems: problemsOf(board, ui.entry),
     activity: board.known ? activityOf(ui.entry) : []
   };
-  document.getElementById('bar').innerHTML = barHTML({
+  return {
+    board, lists, entry: ui.entry, list: ui.list, sourceKind: ui.source ? ui.source.kind : 'snapshot', now: Date.now(),
+    filter: ui.filter, arrange: ui.arrange, tab: ui.tab, wide: isWide(), tables: ui.tables
+  };
+}
+
+function paint() {
+  document.title = windowTitle(ui.repository);
+  const m = modelNow();
+  const coord = connectionsOf(m.sourceKind, ui.list, ui.entry, m.now).find(r => r.name === 'Coordinator');
+  document.getElementById('topdyn').innerHTML = barHTML({
     repository: ui.repository,
-    actions: board.known ? lists.actions.length : null,
-    problems: lists.problems.length,
+    actions: m.board.known ? m.lists.actions.length : null,
+    problems: m.lists.problems.length,
     readAt: ui.entry ? ui.entry.readAt : null,
-    sourceKind: ui.source ? ui.source.kind : null
+    sourceKind: m.sourceKind,
+    inWork: versionFacts(ui.entry).inWork,
+    coordinator: coord ? coord.state : 'Not known',
+    paused: ui.paused
   });
-  document.getElementById('flow').innerHTML = liveHTML(board);
-  document.getElementById('side').innerHTML = panelHTML(lists, ui.tab);
+  document.getElementById('nav').innerHTML = navHTML(ui.screen, navCounts(m.board, ui.entry));
+  const main = document.getElementById('main');
+  main.className = 'main' + (['live', 'backlog', 'history'].includes(ui.screen) && m.wide ? ' fit' : '');
+  main.innerHTML = screenHTML(ui.screen, m);
   paintParts();
+  drawReturns();
+}
+
+/* The two return paths, drawn above the stage headers after paint: sent back
+ * from Review and CI to Build, and found by a worker from Build and Review to
+ * Intake (the mock-up's connectors). Only on a wide layout, by stage. */
+function drawReturns() {
+  const svg = document.getElementById('returns');
+  const flow = document.getElementById('flow');
+  if (!svg || !flow || getComputedStyle(svg).display === 'none') { return; }
+  const col = key => flow.querySelector('[data-stage-col="' + key + '"]');
+  const fr = flow.getBoundingClientRect();
+  if (!fr.width || !col('intake') || !col('build') || !col('review') || !col('ci')) { return; }
+  const x = key => { const r = col(key).getBoundingClientRect(); return Math.round(r.left - fr.left + r.width / 2); };
+  const xi = x('intake'), xb = x('build'), xr = x('review'), xc = x('ci');
+  const W = Math.round(fr.width), H = 66, yF = 44, yB = 14, o = 18;
+  const words = returnsText(returnCounts(boardOf(ui.entry, ui.readWhy)));
+  const lab = (x1, x2, y, long, short) => {
+    const span = x2 - x1 - 24, s = long.length * 6.3 + 18 <= span ? long : short, w = Math.round(s.length * 6.3 + 16), mx = Math.round((x1 + x2) / 2);
+    return '<rect x="' + (mx - w / 2) + '" y="' + (y - 10) + '" width="' + w + '" height="20" rx="3"/><text x="' + mx + '" y="' + (y + 4) + '" text-anchor="middle">' + esc(s) + '</text>';
+  };
+  svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.innerHTML =
+    '<path class="found" d="M' + (xr - o) + ',' + H + ' V' + yF + ' H' + xi + ' V' + (H - 9) + '"/><path class="found" d="M' + (xb - o) + ',' + H + ' V' + yF + '"/>' +
+    '<polygon class="h-found" points="' + (xi - 5) + ',' + (H - 10) + ' ' + (xi + 5) + ',' + (H - 10) + ' ' + xi + ',' + H + '"/>' +
+    '<path class="halo" d="M' + (xb + o) + ',' + (yF - 7) + ' V' + (yF + 7) + '"/>' +
+    '<path class="back" d="M' + xc + ',' + H + ' V' + yB + ' H' + (xb + o) + ' V' + (H - 9) + '"/><path class="back" d="M' + (xr + o) + ',' + H + ' V' + yB + '"/>' +
+    '<polygon class="h-back" points="' + (xb + o - 5) + ',' + (H - 10) + ' ' + (xb + o + 5) + ',' + (H - 10) + ' ' + (xb + o) + ',' + H + '"/>' +
+    lab(xi, xb - o, yF, words.foundShort, 'Found: Not known') + lab(xb + o, xr + o, yB, words.back, words.backShort);
 }
 
 function paintParts() {
-  document.getElementById('parts').innerHTML = ui.open.map(id => {
+  const board = boardOf(ui.entry, ui.readWhy);
+  document.getElementById('parts').innerHTML = ui.open.filter(id => id !== 'search').map(id => {
     if (id === 'picker') {
       const p = ui.pending;
       return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen, serverOffered: ui.served }));
@@ -744,10 +1859,23 @@ function paintParts() {
     if (id === 'pause') {
       return partHTML(id, pauseBody(ui.pause), ui.pause.state !== 'choose');
     }
-    return partHTML(id, connectionsBody(connectionsOf(ui.source ? ui.source.kind : 'snapshot', ui.list, ui.entry, Date.now())));
+    if (id === 'job') {
+      const v = board.jobs.find(j => String(j.issue) === String(ui.drawer && ui.drawer.issue));
+      return v ? drawerHTML('job', v.title, 'Job ticket #' + v.issue, jobDrawerBody(v, ui.entry, ui.drawer.tab || 'overview'),
+        stagePill(v) + (v.item ? '<span class="jid">' + esc(v.item) + '</span>' : ''))
+        : drawerHTML('job', 'Not known', 'Job ticket', '<div class="scroll">' + nkYet('Not known', 'The read holds no such job ticket.') + '</div>');
+    }
+    if (id === 'type') {
+      let row = null;
+      for (const g of workTypeRows(ui.entry, board).groups) { row = row || g.rows.find(r => r.key === (ui.drawer && ui.drawer.key)) || null; }
+      return row ? drawerHTML('type', row.name, 'Work type', typeDrawerBody(row))
+        : drawerHTML('type', 'Not known', 'Work type', '<div class="scroll">' + nkYet('Not known', 'The registry holds no such work type.') + '</div>');
+    }
+    return '';
   }).join('');
+  document.getElementById('gres').innerHTML = ui.open.includes('search') ? searchHTML(searchJobs(board, ui.search), ui.search) : '';
   const top = ui.open[ui.open.length - 1];
-  if (top) {
+  if (top && top !== 'search') {
     const first = document.querySelector('[data-part="' + top + '"] input, [data-part="' + top + '"] button');
     if (first) { first.focus(); }
   }
@@ -769,8 +1897,25 @@ function closePart(id) {
   const opener = ui.openers.splice(at, 1)[0];
   if (id === 'picker') { ui.pending = null; }
   if (id === 'pause') { ui.pause = null; }
+  if (id === 'job' || id === 'type') { ui.drawer = null; }
+  if (id === 'search') { ui.search = ''; const q = document.getElementById('gq'); if (q) { q.value = ''; } }
   paintParts();
   if (opener && typeof opener.focus === 'function' && document.contains(opener)) { opener.focus(); }
+}
+
+/* One panel at the side at a time: a new one takes the place of the old. */
+function openDrawer(id, drawer) {
+  for (const old of ['job', 'type', 'search']) { if (ui.open.includes(old)) { closePart(old); } }
+  ui.drawer = drawer;
+  openPart(id);
+}
+
+function go(screen) {
+  ui.screen = screenOf('#' + screen);
+  try { if (window.location.hash.slice(1) !== ui.screen) { window.history.replaceState(null, '', '#' + ui.screen); } } catch (e) { /* the address keeps its old fragment */ }
+  paint();
+  const main = document.getElementById('main');
+  if (main) { main.scrollTop = 0; }
 }
 
 async function showRepository(source, list, name) {
@@ -803,7 +1948,11 @@ async function pickSource(source) {
 
 async function onChange(ev) {
   const t = ev.target;
-  if (!ui.pending || !t) { return; }
+  if (!t) { return; }
+  const c = t.getAttribute && t.getAttribute('data-c');
+  if (c === 'lvtype') { ui.filter.workType = t.value; paint(); return; }
+  if (c === 'per') { const st = ui.tables[t.getAttribute('data-o')]; if (st) { st.per = Number(t.value) || 25; st.page = 0; paint(); } return; }
+  if (!ui.pending) { return; }
   if (t.name === 'source') {
     const pick = t.value === 'live' ? liveSource()
       : t.value === 'server' ? await openServerSource(ui.session)
@@ -817,15 +1966,27 @@ async function onChange(ev) {
   }
 }
 
+/* Typing in a search field filters at once; the field keeps the focus. */
+function onInput(ev) {
+  const t = ev.target;
+  const i = t && t.getAttribute ? t.getAttribute('data-i') : null;
+  if (!i) { return; }
+  const keep = el => { const id = el.id, at = el.selectionStart; paint(); const again = document.getElementById(id); if (again) { again.focus(); try { again.setSelectionRange(at, at); } catch (e) { /* not a text field */ } } };
+  if (i === 'gq') {
+    ui.search = t.value;
+    if (t.value.trim() && !ui.open.includes('search')) { ui.open.push('search'); ui.openers.push(t); }
+    if (!t.value.trim() && ui.open.includes('search')) { const at = ui.open.indexOf('search'); ui.open.splice(at, 1); ui.openers.splice(at, 1); }
+    paintParts();
+    return;
+  }
+  if (i === 'lvq') { ui.filter.q = t.value; keep(t); return; }
+  if (i === 'blq') { ui.tables.backlog.q = t.value; ui.tables.backlog.page = 0; keep(t); return; }
+  if (i === 'hiq') { ui.tables.history.q = t.value; ui.tables.history.page = 0; keep(t); }
+}
+
 async function onClick(ev) {
   const t = ev.target && typeof ev.target.closest === 'function' ? ev.target : null;
   if (!t) { return; }
-  const opener = t.closest('[data-open]');
-  if (opener) { openPart(opener.getAttribute('data-open')); return; }
-  const tab = t.closest('[data-tab]');
-  if (tab) { ui.tab = tab.getAttribute('data-tab'); paint(); document.getElementById('tab-' + ui.tab).focus(); return; }
-  const jump = t.closest('[data-jump]');
-  if (jump) { ui.tab = jump.getAttribute('data-jump'); paint(); document.getElementById('tab-' + ui.tab).focus(); return; }
   const act = t.closest('[data-action]');
   if (act && ui.pause && ui.pause.state === 'choose') {
     // The part can close (Close or Escape) while Start-SfApp writes: then
@@ -838,6 +1999,25 @@ async function onClick(ev) {
     pause.state = 'answer';
     pause.answer = answer;
     paintParts();
+    // The status bar shows the pause that Start-SfApp read back, and only
+    // that: an answer with no pause read leaves it Not known.
+    ui.paused = answer && (answer.paused === true || answer.paused === false) ? answer.paused : null;
+    showToast('The pause: ' + (ui.paused === true ? 'On' : ui.paused === false ? 'Off' : 'Not known') + '.');
+    return;
+  }
+  if (act) { return; }
+  if (t.closest('[data-close]')) { return; }
+  if (ui.open.includes('search') && !t.closest('.gsearch')) { closePart('search'); }
+  const opener = t.closest('[data-open]');
+  if (opener) { openPart(opener.getAttribute('data-open')); return; }
+  const tab = t.closest('[data-tab]');
+  if (tab) { ui.tab = tab.getAttribute('data-tab'); paint(); const b = document.getElementById('tab-' + ui.tab); if (b) { b.focus(); } return; }
+  const jump = t.closest('[data-jump]');
+  if (jump) {
+    ui.tab = jump.getAttribute('data-jump');
+    if (ui.screen !== 'live') { go('live'); } else { paint(); }
+    const b = document.getElementById('tab-' + ui.tab) || document.querySelector('[data-a="lvtab"][data-t="' + ui.tab + '"]');
+    if (b) { b.focus(); }
     return;
   }
   const apply = t.closest('[data-apply="picker"]');
@@ -846,13 +2026,63 @@ async function onClick(ev) {
     if (p.snapshot) { ui.snapshot = p.snapshot; }
     closePart('picker');
     await showRepository(p.source, p.list, p.chosen);
+    return;
   }
+  const a = t.closest('[data-a]');
+  if (a && !a.disabled) { onAction(a); return; }
+  const row = t.closest('tr[data-row]');
+  if (row && !t.closest('a,button,input,select,label')) { openDrawer('job', { issue: row.getAttribute('data-row'), tab: 'overview' }); }
+}
+
+/* What each control of the screens does. None of them writes to GitHub. */
+function onAction(a) {
+  const name = a.getAttribute('data-a');
+  const v = a.getAttribute('data-v');
+  if (name === 'nav') { go(a.getAttribute('data-s')); return; }
+  if (name === 'job') { openDrawer('job', { issue: a.getAttribute('data-issue'), tab: 'overview' }); return; }
+  if (name === 'type') { openDrawer('type', { key: a.getAttribute('data-k') }); return; }
+  if (name === 'dtab') { if (ui.drawer) { ui.drawer.tab = a.getAttribute('data-t'); paintParts(); } return; }
+  if (name === 'show') { ui.filter.show = v; paint(); return; }
+  if (name === 'arrange') { ui.arrange = v === 'place' ? 'place' : 'stage'; paint(); return; }
+  if (name === 'clear') { ui.filter = { workType: 'all', show: 'all', q: '' }; paint(); return; }
+  if (name === 'lvtab') { ui.tab = a.getAttribute('data-t'); paint(); return; }
+  if (name === 'bltab') { ui.tables.backlog.tab = a.getAttribute('data-t'); ui.tables.backlog.page = 0; paint(); return; }
+  const st = ui.tables[a.getAttribute('data-o')];
+  if (name === 'sort' && st) { const k = a.getAttribute('data-k'); if (st.sort === k) { st.dir = -st.dir; } else { st.sort = k; st.dir = 1; } st.page = 0; paint(); return; }
+  if (name === 'page' && st) { const d = a.getAttribute('data-d'); st.page = d === 'first' ? 0 : d === 'last' ? 1e9 : Math.max(0, st.page + Number(d)); paint(); }
+}
+
+function showToast(text) {
+  const host = document.getElementById('toasthost');
+  if (!host) { return; }
+  host.innerHTML = toastHTML(text);
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => { host.innerHTML = ''; }, 6000);
+}
+
+/* The keyboard stays inside the panel or the dialog that is open. */
+function onTab(ev) {
+  if (ev.key !== 'Tab') { return; }
+  const top = ui.open.filter(id => id !== 'search').slice(-1)[0];
+  const layer = top ? document.querySelector('[data-part="' + top + '"]') : null;
+  if (!layer) { return; }
+  const f = Array.from(layer.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),a[href]'));
+  if (!f.length) { return; }
+  const first = f[0], last = f[f.length - 1];
+  if (!layer.contains(document.activeElement)) { first.focus(); ev.preventDefault(); }
+  else if (ev.shiftKey && document.activeElement === first) { last.focus(); ev.preventDefault(); }
+  else if (!ev.shiftKey && document.activeElement === last) { first.focus(); ev.preventDefault(); }
 }
 
 async function start() {
+  // The screen comes from the fragment BEFORE the session: openServerSession
+  // removes any fragment, and the launch token is no screen (screenOf).
+  ui.screen = screenOf(window.location.hash);
   wireParts(document, ui, closePart);
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
+  document.addEventListener('input', onInput);
+  document.addEventListener('keydown', onTab);
   ui.served = servedByStartSfApp(window.location);
   // Served by Start-SfApp: the session first. It takes the one-time launch
   // token out of the address bar before anything else reads the page.
@@ -863,6 +2093,10 @@ async function start() {
     const store = { getItem: k => kept.get(k), setItem: (k, v) => { if (!kept.set(k, v)) { throw new Error('no store'); } } };
     ui.session = await openServerSession(window.location, window.history, store);
   }
+  try { if (ui.screen !== 'live') { window.history.replaceState(null, '', '#' + ui.screen); } } catch (e) { /* the address keeps no fragment */ }
+  window.addEventListener('hashchange', () => { const s = screenOf(window.location.hash); if (s !== ui.screen) { ui.screen = s; paint(); } });
+  let resize = null;
+  window.addEventListener('resize', () => { clearTimeout(resize); resize = setTimeout(paint, 150); });
   ui.snapshot = await openFirstSource(window.location, ui.session);
   const list = await ui.snapshot.listRepositories();
   if (list.result === 'ok' && list.repositories.length === 1) {
