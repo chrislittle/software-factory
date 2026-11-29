@@ -15,13 +15,16 @@ function Get-SfCoordinatorHostProblem {
     .DESCRIPTION
         -Lock none: the GitHub Actions coordinator (github-actions-coordinator)
         must be the one coordinator that is on and usable
-        (Test-SfWorkTypeUsable). A registry that could not be read is Not
-        known: with no lock, the run cannot prove that it is alone.
+        (Test-SfWorkTypeUsable).
 
         -Lock comments: the run does nothing when the GitHub Actions
         coordinator is on and usable, because that host takes no comment
-        lock. A registry that could not be read changes nothing here: the
-        comment lock still keeps routine runs apart, as before this item.
+        lock.
+
+        With either lock, a registry that could not be read or was refused
+        is Not known: the run cannot tell which host is on, so it does
+        nothing (hard rule 13). It never reads a missing registry as "the
+        GitHub Actions host is off" (SF-ACTIONS-HOST-1 review finding 1).
 
         Returns one sentence, or $null.
     #>
@@ -33,8 +36,7 @@ function Get-SfCoordinatorHostProblem {
     )
     $actionsKey = 'github-actions-coordinator'
     if ($null -eq $Registry) {
-        if ($Lock -ceq 'none') { return 'Not known: the coordinator could not read the work-type registry. A run with no lock needs it to know its host.' }
-        return $null
+        return 'Not known: the coordinator could not read the work-type registry, so it does not know which coordinator host is on.'
     }
     $usable = @(@($Registry['workTypes']) | Where-Object {
             $_ -is [System.Collections.IDictionary] -and @($_['roles']) -ccontains 'coordinator' -and (Test-SfWorkTypeUsable -Entry $_)

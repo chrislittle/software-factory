@@ -20,6 +20,11 @@ in the app or on a job ticket.
 - The role check names a registry with more than one usable coordinator as
   a problem, with the names of both, and the bootstrap stops.
 - The app shows the same problem in Problems.
+- A change of host has an order (design section 14.5): stop the routine,
+  wait until its last run ends, then set the GitHub Actions coordinator on.
+  The check runs when a run starts, so a routine run that started before
+  the change keeps its comment lock and acts, while a GitHub Actions run
+  takes no lock. Your actions, and the app's host change, say that order.
 
 ## What it must prove
 

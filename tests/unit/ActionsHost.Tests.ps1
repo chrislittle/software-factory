@@ -131,6 +131,17 @@ Describe 'the coordinator workflow template: the lock, the token and the pins' {
         $script:text | Should -Not -Match 'head_ref|pull_request\.head|ref:'
     }
 
+    It 'the job runs only on the default branch: a dispatch on a job branch skips it (review finding 2)' {
+        # workflow_dispatch takes the caller's branch, and the checkout with
+        # no ref follows it. The schedule has no event payload, so it is let
+        # through by name: GitHub runs a schedule only on the default branch.
+        $jobs = Get-SfYamlBlock -Lines $script:lines -Key 'jobs'
+        $job = Get-SfYamlBlock -Lines $script:lines -Key (@(Get-SfChildKey $jobs)[0]) -Indent 2
+        $conditions = @($job | Where-Object { $_ -match '^    if:' })
+        $conditions | Should -Be @("    if: github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+        @($script:lines | Where-Object { $_.Trim() -like 'if:*' }).Count | Should -Be 1 -Because 'no step has its own condition'
+    }
+
     It 'every job has a time limit and runs on a GitHub-hosted Ubuntu runner' {
         $jobs = Get-SfYamlBlock -Lines $script:lines -Key 'jobs'
         $names = @(Get-SfChildKey $jobs)

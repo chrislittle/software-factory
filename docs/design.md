@@ -613,7 +613,8 @@ none for the hourly run, and reports its one line. The run:
 - takes the comment lock above with `-Lock comments` (the default, for the
   routine). With `-Lock none` it takes no lock and needs no lock issue: the
   GitHub Actions host lets one run go at a time. Each choice does nothing
-  when the registry names another host (section 14.5);
+  when the registry names another host, or when the registry cannot be read
+  (section 14.5);
 - steps the job the event names, when the issue is open. An event on a pull
   request, and the hourly run, step every open job ticket at Ready,
   Building, Review or CI. The lock issue and the control issue are never
@@ -1460,23 +1461,31 @@ first three facts come from https://code.claude.com/docs/en/routines.md
 - The comment lock rests on two facts that are not verified (section 5).
 
 **The GitHub Actions facts.** The build session read each page on
-2026-11-29. None is measured in the sandbox yet.
+2026-11-29. SF-ACTIONS-HOST-1 then measured probes 1, 2, 3 and 5 in
+`factory-sandbox` (runs 46282063886, 46282256696, 46282257546 and
+46282398341; "What the probes measured" below). Probe 4 is not run.
 
 - An `issues`, `issue_comment` or `workflow_run` event, and a `schedule`,
   starts a workflow only when the workflow file is on the default branch,
   and the run uses the default branch
   (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
-  So a job branch cannot change the coordinator.
+  So a job branch cannot change the coordinator through these events. A
+  `workflow_dispatch` run uses the branch that the caller chooses (its
+  `GITHUB_REF`, same page).
 - A `schedule` runs at most every 5 minutes, and a run can start late under
   high load. In a public repository with no activity for 60 days, GitHub
   disables the schedule (same page).
 - A concurrency group lets one run go and keeps one more run pending. A
   newer pending run replaces the older one. `queue: max` keeps up to 100
-  pending runs, and GitHub processes them in first-in-first-out order.
+  pending runs. GitHub processes them first in, first out, by the time
+  each run started to wait. The page then limits that: the start time of a
+  run can vary, so "ordering is not guaranteed".
   `queue: max` with `cancel-in-progress: true` is a validation error
   (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency,
   read again 2026-11-29 by SF-ACTIONS-HOST-1). So the coordinator workflow
   uses `queue: max`: no event is replaced while fewer than 100 runs wait.
+  The order of the runs is not promised, so each run reads the job fresh
+  and never depends on the run before it (CLAUDE.md hard rule 3).
 - A `pull_request_target` run uses the workflow file of the default branch,
   and its `GITHUB_SHA` is the last commit on the default branch. A
   `pull_request` run uses the pull request's merge commit
@@ -1565,9 +1574,10 @@ only the target. So the target holds the code itself:
   `workflow_dispatch`.
 - It uses `pull_request_target`, not `pull_request`. A `pull_request_target`
   run takes the workflow file of the default branch (above). It never checks
-  out the pull request's code: it checks out only `.factory/module/` from
-  the default branch. So a job branch cannot change the coordinator through
-  a pull request event.
+  out the pull request's code: it checks out only `.factory/module/` at the
+  run's own commit, which for these events is the last commit on the default
+  branch. So a job branch cannot change the coordinator through a pull
+  request event.
 - One concurrency group for each repository, with `cancel-in-progress:
   false` and `queue: max`. Two events never run the coordinator together.
   This group is the lock, so the run takes no comment lock.
@@ -1584,8 +1594,22 @@ only the target. So the target holds the code itself:
   number or `none`.
 - It runs `Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue
   <number or none> -Lock none`.
-- A `workflow_dispatch` run uses the workflow file of the branch that the
-  person chooses. Any account with write access can run it on a branch.
+- A `workflow_dispatch` run takes the branch that the caller chooses as its
+  `GITHUB_REF`, and the checkout with no `ref` follows it. Any account with
+  write access can run it on a job branch. Then the run would use that
+  branch's module copy with `issues: write` and no lock. So the job has a
+  condition: it runs only when `github.ref` is
+  `refs/heads/<default branch>`, from
+  `github.event.repository.default_branch`. A `schedule` has no event
+  payload, so the condition lets it through by its event name: GitHub runs a
+  schedule only on the default branch (events page above). Not measured in
+  the sandbox: that the condition lets every other event through
+  (SF-ACTIONS-HOST-EVENTS-1).
+- The condition guards only a branch whose workflow file is unchanged. The
+  events page does not say which workflow file a dispatch on a branch runs;
+  if it is the branch's file, a branch that changes the file can remove the
+  condition or change the concurrency group, and its run takes no lock.
+  SF-ACTIONS-HOST-IDENTITY-1 holds that risk.
 
 **`-Lock none` and the registry.** `-Lock comments` (the default) takes the
 comment lock of section 5; `-Lock none` takes no lock, because the host lets
@@ -1595,11 +1619,20 @@ registry does not match its lock:
 
 - `-Lock none` runs only when the GitHub Actions coordinator
   (`github-actions-coordinator`) is the one coordinator that is on and
-  usable. A registry it cannot read is Not known, and it does nothing.
+  usable.
 - `-Lock comments` does nothing when the GitHub Actions coordinator is on
   and usable: that host takes no comment lock, so the comment lock cannot
   keep the two apart.
+- With either lock, a registry the run cannot read, or one the reader
+  refuses, is Not known: the run cannot tell which host is on, so it does
+  nothing. It never reads that as "the GitHub Actions host is off" (CLAUDE.md
+  hard rule 13).
 - `-Lock none` needs no lock issue in the settings file.
+- Turn the routine off before the GitHub Actions coordinator goes on. The
+  check runs when a run starts: a routine run that started before the
+  change still holds its comment lock and acts, while a GitHub Actions run
+  takes no lock. Stop the routine, wait until its last run ends, then set the GitHub Actions coordinator on in the registry
+  (SF-ONE-COORDINATOR-1).
 
 **The coordinator's identity on this host.** A comment or a label that the
 workflow writes with `GITHUB_TOKEN` carries the login `github-actions[bot]`.

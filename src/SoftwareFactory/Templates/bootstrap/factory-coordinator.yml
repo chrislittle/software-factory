@@ -2,12 +2,14 @@ name: Factory coordinator
 
 # The Software Factory coordinator, hosted in GitHub Actions (design section
 # 14.5 of the factory). It runs the factory's module from the pinned copy in
-# .factory/module/. It runs no model, and it never runs the code of a job
-# branch or a pull request.
+# .factory/module/ of the default branch. It runs no model.
 #
 # issues, issue_comment, workflow_run, schedule and pull_request_target each
 # run the workflow file of the default branch, so a job branch cannot change
-# this file for those events.
+# this file for those events. workflow_dispatch takes the branch the caller
+# chooses: the job's condition below skips every run that is not on the
+# default branch. A branch that changes this file can remove that condition;
+# design section 14.5 and SF-ACTIONS-HOST-IDENTITY-1 hold that risk.
 on:
   issues:
     types: [opened, labeled, unlabeled, closed]
@@ -47,6 +49,10 @@ concurrency:
 jobs:
   coordinator:
     name: Coordinator
+    # Only the default branch: its workflow file and its module copy. A
+    # schedule has no event payload, and GitHub runs it only on the default
+    # branch.
+    if: github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

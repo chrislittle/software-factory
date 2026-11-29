@@ -12,8 +12,16 @@ settings file names that login as the coordinator's trusted source. Every
 workflow run in the target writes with the same login. A builder can add a
 workflow file in its job branch that runs on `push`, and that run can post a
 worker start record, a status comment or a lock line that the coordinator
-reads as its own. A `workflow_dispatch` run on a branch also uses that
-branch's workflow file.
+reads as its own. A workflow on `pull_request` from a job branch in the same
+repository can post as `github-actions[bot]` too.
+
+A `workflow_dispatch` run on a branch takes that branch as its ref. The
+template's job condition skips it unless the ref is the default branch
+(SF-ACTIONS-HOST-1 review finding 2). If the run uses the branch's workflow
+file (the events page does not say; not verified), a branch that changes
+the file can remove that condition or change the concurrency group. Such a
+run of a branch's workflow takes no lock: it can act on a job while the
+coordinator workflow on the default branch acts on it too.
 
 On the routine host the coordinator's comments carry the owner's account,
 which a builder cannot use. So this host trusts less, and the factory must

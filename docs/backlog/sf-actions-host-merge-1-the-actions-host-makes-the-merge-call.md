@@ -28,6 +28,11 @@ build the merge call on this host. What is left:
 - A Copilot coding agent assignment needs a user token; an installation
   token does not work. Say in the design what this host does for a Copilot
   builder.
+- The merge proof reads `commits/<sha>/check-runs` for the CI result
+  (`MergeProofGitHub.ps1`). The workflow's token has no `checks`
+  permission today, so it needs `checks: read` before it can build the
+  merge proof. Check every other read of the merge proof against the
+  permissions block too.
 - A flow from Ready to Merged in `factory-sandbox` with the routine off.
 
 ## What it must prove

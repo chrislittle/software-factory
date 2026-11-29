@@ -19,8 +19,8 @@ function Invoke-SfCoordinatorRun {
         of design section 5 for each job. -Lock none takes no lock: the
         GitHub Actions workflow lets one run go at a time (section 14.5).
         Before it writes anything, the run checks that the registry names the
-        host of its lock (Get-SfCoordinatorHostProblem); otherwise it does
-        nothing.
+        host of its lock (Get-SfCoordinatorHostProblem); otherwise, and when
+        it cannot read the registry, it does nothing.
 
         -Issue is the number the event names, or none for the hourly run:
         - the lock issue or the control issue: nothing to do;

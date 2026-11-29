@@ -736,13 +736,23 @@ Describe 'Invoke-SfCoordinatorRun: settings, registry and which jobs' {
         $r.Summary | Should -Match 'coordinator source'
     }
 
-    It 'with no registry the free builders are Not known: no builder starts' {
+    # Changed on purpose by SF-ACTIONS-HOST-1 review finding 1. Before, a run
+    # with no registry went on and only the free builders were Not known.
+    # Now the registry also says which coordinator host is on: a registry
+    # that cannot be read means the host is Not known, never "the GitHub
+    # Actions host is off" (hard rule 13), so the run writes nothing at all.
+    It 'with a registry it cannot read (<What>), the run with the comment lock writes nothing, not even a claim' -ForEach @(
+        @{ What = 'no file';          Text = $null }
+        @{ What = 'not JSON';         Text = '{ "schemaVersion": ' }
+        @{ What = 'a refused schema'; Text = '{ "schemaVersion": 9, "workTypes": [] }' }
+    ) {
         $gh = New-SfFakeGitHub
-        $gh.files.Remove('.factory/work-types.json')
+        if ($null -eq $Text) { $gh.files.Remove('.factory/work-types.json') } else { $gh.files['.factory/work-types.json'] = $Text }
         Use-SfFakeGitHub $gh
-        $null = Invoke-SfRun
+        $r = Invoke-SfRun
+        $gh.writes | Should -Be 0
         @(Get-SfStarts $gh).Count | Should -Be 0
-        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $r.Summary | Should -Match 'Not known: the coordinator could not read the work-type registry'
     }
 
     It 'an event on the lock issue does nothing, even when the lock issue has a factory label' {
