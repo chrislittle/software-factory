@@ -6,7 +6,7 @@
 
 ## What it is
 
-The rules were first copied from the first target's repository. Some of the
+The rules were first copied from an earlier project's repository. Some of the
 target's product words came along: the file for schema changes had a name
 from the target's own work, and the scaffold item listed the target's product
 as "left out". The owner read them and asked why the factory talks about work
@@ -28,14 +28,106 @@ new or an existing repository by itself.
   does".
 - New gate `tests/unit/FactoryWords.Tests.ps1`: it fails when a tracked file
   holds a known product word of a target.
-  It first proves that it finds each planted word and the first target's
-  name, and leaves alone ordinary words with the same letters.
+  It first proves that it finds each planted word and the earlier project's
+  repository name, and leaves alone ordinary words with the same letters.
 - `docs/design.md`: design rule 10 (any project, any tools); section 1 names
   no target; every target fact (CI runners, paid tests, version limits, a
-  second public repository) is a setting with a default; the first target's
+  second public repository) is a setting with a default; the earlier project's
   measured numbers are gone; section 13, the bootstrap; section 10 stage 0
   proves it in `factory-sandbox` (an existing project) and in a new empty
   repository, `factory-sandbox-new`, made with the owner's approval.
 - New item SF-BOOTSTRAP-1 builds the bootstrap.
-- The gate also fails on the first target's repository names.
+- The gate also fails on the earlier project's repository names.
 - `tools/Update-SfCopilotInstructions.ps1` was run; the generated files match.
+
+### Review: FIX FIRST, 4 must fix, 3 should fix, 6 notes
+
+The independent review (`sf-reviewer`) read the first commit and returned
+FIX FIRST. What happened to each finding:
+
+MUST FIX
+
+1. **"GitHub Copilot only" in design rule 10 was false.** The coordinator,
+   the decider, the reviewers, the release scan and the app all needed
+   Claude. Fixed in the design: new section 3a, "Roles and the tools that can
+   fill them". Each role has its choices and what version 1 proves: the
+   coordinator (routines, or the Azure Functions app, which needs no Claude),
+   the decider (a routine, the Claude API, or Copilot CLI: to prove), the
+   builders, the reviewers (Claude, or Copilot code review and a Copilot CLI
+   reviewer: to prove), the release scan (Claude Security, or the target's
+   own code scanning). It lists what an owner with only GitHub Copilot has in
+   version 1. Rule 10 now points at section 3a. Section 10 stage 1 adds the
+   Copilot CLI decider probe and the Copilot reviewers to the review bake-off;
+   SF-DECIDER-1 and SF-REVIEW-BAKEOFF-1 say what each must prove. Section 11
+   says the app is a Claude desktop artifact in version 1 and that the factory
+   runs the same without it. New item **SF-APP-ANY-1** (OPEN, Open work): a
+   viewer that needs no Claude. Section 13 step 3 checks that every role
+   (coordinator, decider, a builder, a reviewer) has a choice that is on, and
+   stops and names the missing role; SF-BOOTSTRAP-1 says the same.
+2. **Section 13 left out the factory's GitHub App.** Fixed: step 6, Your
+   actions, has the owner make or install it, with the exact steps and the
+   permissions section 5 needs; merging waits until it is installed.
+   SF-BOOTSTRAP-1 must prove it.
+3. **An existing backlog in another format had no way to item files.**
+   Fixed: the bootstrap lists the entries (issues or files); on the owner's
+   approval, one import pull request writes one item file per entry with a
+   link back to the source; from then on the item file is the spec, and intake
+   sorts each. SF-BOOTSTRAP-1 must prove it, and that a second run imports
+   nothing twice.
+4. **Words left from one project.** Fixed in `docs/design.md`: the target's
+   users and the target's user documentation (section 4a), "a defect that
+   reaches the target's users" (section 8), "as today" removed (section 3),
+   section 9 steps 6 and after are the target's own release workflows named in
+   its settings file, with the two-repository case as one example; the
+   "Fixed" and "On-demand" runner column is gone, and each work type names the
+   target's CI runners from its settings file (section 7, and rule 9). In the
+   items: SF-REGISTRY-1 "a tool only the PC has"; SF-VERSIONS-1 "paid test";
+   SF-SCAFFOLD-1 left-out row without the earlier project's framing;
+   SF-SANDBOX-1 adds `factory-sandbox-new` and "the factory's item format";
+   SF-SETTINGS-1 adds the CI runners, what a paid test is, which release steps
+   apply, which tool fills each role, and the Azure region.
+
+SHOULD FIX
+
+- **"The target repository" meaning where the rules came from**: reworded to
+  "an earlier project" in AGENTS.md, the az-cli-traps, powershell-traps,
+  review-traps, security-review and writing-tests skills, the ledger README,
+  SF-SCAFFOLD-1, and the comments of the tests and tools. Each place that
+  means the repository the factory works on stays as it was.
+- **The SAML line in az-cli-traps** is now a general fact about organizations
+  with SAML single sign-on, marked as measured in an earlier project.
+- **The words gate**: every list entry has its own planted text, tested by
+  index (hypervisor and guest script included), and a count test fails when a
+  new entry has no planted text. The separate repository-name entry is
+  removed: its first word is in the first entry, so it could never be the only
+  match; a comment says so, and a test proves the first entry catches the
+  name. New entries: `\blab\b`, `\boperators?\b`, `\bcustomers?\b`. Every hit
+  was reworded (design.md, SF-SCAFFOLD-1, SF-VERSIONS-1, the comments of
+  SourceHygiene.Tests.ps1 and _CodeOnly.ps1). The owner-words skill says to
+  call them "the target's users"; review-rules check 9 asks that a sentence
+  about one tool matches section 3a.
+
+NOTES
+
+- Section 13's `CI result` pointer now names section 5 and the factory's
+  AGENTS.md section 3.
+- Hard rule 14: how the bootstrap reads the Copilot coding agent and a
+  routine's reach from GitHub, and the Claude GitHub App and routine
+  connection steps, are each marked "to prove" in section 13 and are probes in
+  SF-BOOTSTRAP-1.
+- The tool check reads the PC it runs on; the owner confirms the PC work types
+  in Your actions.
+- STE: section 13 is a list of steps, not a table with an 80-word cell; "turn
+  on/off" became "set on/off" or "is off"; "clean-up" became "removal".
+- The branch-rules sentence (section 5 and SF-GUARD-1): the guard is the gate
+  whatever the target's plan enforces; whether a plan enforces branch rules is
+  not verified.
+- One owner's setup is now stated as his current settings: the region is a
+  setting, the Claude plan and its API credit are "the owner's current plan",
+  and scripts deploy from a PC the owner chooses. The reviewer's memory became
+  the review-traps skill in the repository.
+
+Tests after the fix round: FactoryWords (16), Ledger, CopilotInstructions,
+SourceHygiene, NoLiveIdentifiers, CodeOnly and CiResult pass;
+`tools/Update-SfCopilotInstructions.ps1` was run. Mutation checks on the
+words gate: 15 applied, 15 caught: each of the 11 entries set to match nothing (its planted test fails); `lab` and `operator` without word bounds and `customer` cut to `custom` (the ordinary-words test fails); a 12th entry with no planted text (the count test fails).
