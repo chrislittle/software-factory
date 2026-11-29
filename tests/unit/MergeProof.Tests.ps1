@@ -527,6 +527,20 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":false}'
     }
 
+    It 'gives a null CI result job, never found false, when the answers hold no read of the CI workflow at the head' {
+        # The boundary reads every workflow file of main at the head, so this
+        # shape reaches the writer only from another caller: the writer must
+        # still not read "not read" as "not there".
+        $null = Invoke-SfTestProof (New-SfTestAnswers)
+        $proof = InModuleScope SoftwareFactory {
+            $answers = Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 16
+            $answers.headWorkflowFiles = @{}
+            New-SfMergeProof -Answers $answers
+        }
+        $proof.ciWorkflowPath | Should -BeExactly $script:ciPath
+        $proof.ciResultJob | Should -BeNullOrEmpty
+    }
+
     It 'gives a null CI result job when the file at the head has two jobs named CI result' {
         $answers = New-SfTestAnswers
         $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
