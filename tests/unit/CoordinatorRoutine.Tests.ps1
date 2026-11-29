@@ -99,6 +99,24 @@ Describe 'how the coordinator routine installs PowerShell' {
         $script:prompt | Should -Match ([regex]::Escape('sha256sum -c - &&'))
     }
 
+    It 'runs the install as one exact chain: every line, a new random folder, and every link joined by &&' {
+        # SF-ROUTINE-PWSH-1 review: a guessable folder or a broken && link must fail a test.
+        $chain = @(
+            'url=' + $script:urls[0] + ' &&'
+            'sha256=' + ([regex]::Match($script:prompt, '\b[0-9a-f]{64}\b').Value) + ' &&'
+            'dir="$(mktemp -d)" &&'
+            'curl -fsSL -o "$dir/pwsh.tar.gz" "$url" &&'
+            'echo "$sha256  $dir/pwsh.tar.gz" | sha256sum -c - &&'
+            'tar -xzf "$dir/pwsh.tar.gz" -C "$dir" &&'
+            'chmod +x "$dir/pwsh" &&'
+            'echo "$dir/pwsh"'
+        )
+        $lines = @($script:prompt -split "`r?`n" | ForEach-Object { $_.Trim() })
+        $start = [array]::IndexOf($lines, $chain[0])
+        $start | Should -BeGreaterThan -1
+        for ($i = 0; $i -lt $chain.Count; $i++) { $lines[$start + $i] | Should -BeExactly $chain[$i] }
+    }
+
     It 'never asks for the newest release, and names no other download source' {
         $script:prompt | Should -Not -Match '(?i)\blatest\b|\bnewest\b'
         $script:prompt | Should -Not -Match '(?i)\bwget\b|\bapt(-get)?\b|\bsnap\b|\bbrew\b|dotnet tool|aka\.ms|Install-Module|PowerShell Gallery|powershellgallery|api\.github\.com'
