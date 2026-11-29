@@ -97,6 +97,30 @@ pull request. `tests/unit/Settings.Tests.ps1`, `tests/unit/Bootstrap.Tests.ps1`,
 `tests/unit/BootstrapRun.Tests.ps1` and `tests/unit/Guard.Tests.ps1` follow
 version 2.
 
+**Mutation checks: 50 applied, 50 caught in the end.** Each was applied
+alone and restored with `git checkout`. The reader: version 1 accepted, no
+sentence for version 1, no owner, an owner of any form, a null control issue
+refused, the control issue optional, a loose version in work, a line break
+at the end, the owners not checked. The bootstrap: a fixed owner, no stop
+without a `gh` account, no control issue action, no version in work action,
+no pause label, version 1 written. The labels: case of the label, on while
+the events say off, on by another account, a label gone with no event, a
+removal by another account, a label set again by another account, time
+order, id order in one second, case of the login, an event with no label
+name, an event with no id or time, case of an event's label, every removal
+by another account. The writer: the control issue answer not checked, the
+two labels swapped (2), the layer-2 need always false. The version: the
+item file answer not checked, a fenced line read, two lines read, a value
+not x.y.z read, a fixed version in work, a path in another folder, a name
+that goes on after .md (3), the same path two times, no settings. The
+layer-2 need: the old path left out, an empty list. The reads: the item file
+at the head, the job ticket's events, the job ticket's labels, the pull
+request read as the job ticket. Found on the way: one mutation (an old
+removal kept after an owner sets the label again) changed nothing, because
+no reader needed that line; the line is gone. Two survived at first (the
+same path two times; a full stop after a path): the path rule now ends a
+path at a full stop, and two tests were added. Both are caught now.
+
 **Left out, each its own item:** SF-GUARD-VERSION-NONE-1 (an item with a
 version while no version is in work is Not known, not its own refusal);
 SF-CONTROL-ISSUE-JOBS-1 (the app and the coordinator take the control issue
