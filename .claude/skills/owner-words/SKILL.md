@@ -45,7 +45,7 @@ runs. If it cannot, remove the check.
 
 - **The factory's own nouns** (from `docs/design.md`): job, job ticket,
   backlog item, item file, work type, step table, guard, decider, coordinator,
-  builder, reviewer, security reviewer, routine, round, version, Must, May,
+  builder, reviewer, security reviewer, cloud scheduled task, round, version, Must, May,
   feature, parent, child item, Your actions, Problems, Activity, Live view,
   Not known, Waits for the owner. A new noun goes into `docs/design.md` first.
 - **GitHub's names:** issue, pull request, label, comment, branch, commit,
@@ -53,10 +53,14 @@ runs. If it cannot, remove the check.
   merge, revert, code scanning alert, release, tag.
 - **Azure's names:** Azure Functions, Flex Consumption, Key Vault, managed
   identity, resource group, subscription.
-- **Claude's names:** Claude Code, routine, Claude Managed Agents, Claude API,
-  Claude Security, the model names as Anthropic writes them.
-- **GitHub Copilot's names:** Copilot coding agent, Copilot CLI, Copilot code
-  review.
+- **Claude's names:** Claude Code, cloud scheduled task (formerly routine),
+  Claude Managed Agents, Claude API, Claude Security, the model names as
+  Anthropic writes them.
+- **GitHub Copilot's names:** Copilot cloud agent (formerly Copilot coding
+  agent), Copilot CLI, Copilot code review.
+- **A vendor renames a product:** use the new name. Write the old name in
+  brackets once in each document where a reader may know only the old name.
+  An identifier, a label name, a file name or a JSON key keeps the old name.
 - **Rejected words** (the owner rejected each as invented): **belt, inbox,
   numbers, GitHub cloud, Delivery Desk.** Never use them, or a new word of the
   same kind, for a thing that has a real name.

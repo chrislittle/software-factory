@@ -1,6 +1,6 @@
 ---
 name: security-review
-description: The security pass over one branch - look only for high-confidence defects the branch adds, argue against each, and report in one shape. Use when you do a security review of a branch, a pull request or a diff here, mainly when the diff touches the GitHub App or its key, the guard or the merge code, anything that writes to GitHub, the Azure Functions app or its infra, a routine prompt or worker script that can act, or CI.
+description: The security pass over one branch - look only for high-confidence defects the branch adds, argue against each, and report in one shape. Use when you do a security review of a branch, a pull request or a diff here, mainly when the diff touches the GitHub App or its key, the guard or the merge code, anything that writes to GitHub, the Azure Functions app or its infra, a cloud scheduled task prompt or worker script that can act, or CI.
 ---
 
 # Security review
@@ -44,7 +44,7 @@ PERMISSIONS
   and the merge acts on another (the merge call does not carry the commit id).
 - **Text that acts.** An issue body, a pull request title, a comment, a branch
   name or an item file is text anybody with write access (or a model) can
-  write. It reaches a shell, `gh`, `git`, `az`, a routine prompt or HTML
+  write. It reaches a shell, `gh`, `git`, `az`, a cloud scheduled task prompt or HTML
   without escaping, or it is read as an instruction or as proof (a comment
   that says "SHIP" from an account that is not the reviewer).
 - **A forged signal.** A label, a status or a check result that the
