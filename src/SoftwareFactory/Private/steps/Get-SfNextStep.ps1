@@ -276,8 +276,10 @@ function Get-SfNextStep {
                          allow|refuse; headCommit; reasons = objects with
                          check, outcome = refused|notKnown, and text
           readErrors     plain names of the parts the coordinator cannot read:
-                         a part it does not read yet (SF-STEP-INPUT-1), or a
-                         document it cannot read. The job waits for the owner.
+                         a document it cannot read (two status comments, an
+                         edited record, two open pull requests), or a part
+                         it was not given (SF-STEP-INPUT-1). The job waits
+                         for the owner.
           mergeCall      allowed (this coordinator makes the merge call),
                          not-allowed (another part makes it: the owner or the
                          Azure Functions app), or not-known
@@ -400,8 +402,8 @@ function Get-SfNextStep {
         }
     }
 
-    # A part the coordinator cannot read (not read yet, SF-STEP-INPUT-1; or a
-    # document it cannot read, such as two status comments) makes the job
+    # A part the coordinator cannot read (a document it cannot read, such as
+    # two status comments, or a part it was not given, SF-STEP-INPUT-1) makes the job
     # wait for the owner at once, before a failed read: the count of failed
     # reads cannot live in a status comment that is not known, so a read wait
     # would count nothing in every run (design section 14.1; review finding 1).
@@ -569,6 +571,15 @@ function Get-SfNextStep {
                 return (Build-SfNextStepResult -Context $ctx -Step 'open-pull-request' -State 'ci' -Reason 'The review said SHIP. The coordinator opened the pull request.' `
                         -Actions ($toCi + @([ordered]@{ do = 'open-pull-request' })))
             }
+            # The reader gives the newest merged or closed pull request when
+            # none is open (design section 5): only an open one moves the job
+            # to CI. A merged or closed one waits for the owner with its true
+            # state (review of SF-STEP-INPUT-1).
+            $reviewPr = $Job['pullRequest']
+            $prState = if ($reviewPr -is [System.Collections.IDictionary]) { $reviewPr['state'] } else { $null }
+            if ($prState -ceq 'merged') { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The review said SHIP. The pull request of the branch is merged, and the job is at Review.') }
+            if ($prState -ceq 'closed') { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The review said SHIP. The pull request of the branch is closed and not merged.') }
+            if ($prState -cne 'open') { return (& $notKnown 'Not known: the pull request state is not open, merged or closed.') }
             return (Build-SfNextStepResult -Context $ctx -Step 'open-pull-request' -State 'ci' -Reason 'The review said SHIP. The pull request is open.' -Actions $toCi)
         }
 

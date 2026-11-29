@@ -228,6 +228,13 @@ joins them: one merge closes the issue and marks the item DONE.
   The lines after it tell the worker the item, the branch, the start commit,
   the start script of the work type and the findings. The worker reads the
   record; the job's details are never in a cloud scheduled task prompt (SF-COORDINATOR-1).
+- A worker ends with one comment on the job ticket, the end record
+  (SF-STEP-INPUT-1). Its first line is
+  `end worker <kind> round <n> commit <commit or none> result <finished or failed>`.
+  The kind, the round and the commit are those of its start record, which
+  gives the worker the exact line. A builder writes it after its last push.
+  The coordinator reads the state of each worker from these two records
+  (section 5, How the coordinator reads a job).
 - The issue text names the item file and says that file is the spec.
 - Labels: `factory:to-sort`, `factory:ready`, `factory:building`,
   `factory:review`, `factory:ci`, `factory:needs-owner`, `factory:merged`,
@@ -672,12 +679,70 @@ none for the hourly run, and reports its one line. The run:
 - makes a job wait for the owner when a step fails, with the reason
   ("The coordinator could not change the labels. The step stopped.").
 
-Until SF-STEP-INPUT-1 reads the branch's verdicts and CI result, the pull
-request and the state of each worker, each of those is Not known to the
-step table. So the coordinator moves a job from Ready to Building, and then
-the job waits for the owner. Until SF-COORDINATOR-2 and
+**How the coordinator reads a job** (SF-STEP-INPUT-1,
+`Read-SfCoordinatorJob`). Each read is a GET through the boundary, and
+every list is read to its last page. A read that GitHub does not answer is a
+failed read (section 14.1). A document that the reader cannot read makes the
+job wait for the owner at once.
+
+- The job ticket and every comment on it.
+- The branch `factory/job-<n>`: its head commit, or no commit.
+- The workers. A worker is a start record from a coordinator source. It
+  runs until an end record with its kind, its round and its commit comes
+  after it. Then it is finished or failed, as the end record says. An end
+  record with no start record before it counts for nothing. A reviewer or a
+  security reviewer is also finished when its verdict record (below) is on
+  its start commit: the verdict is its last word. Without that rule, a
+  review that asks for a fix would leave a reviewer that runs, and the step
+  table never starts a builder while a worker runs.
+- Whose end record counts: a reviewer's or a security reviewer's comes from
+  a trusted source of that kind in the settings file. A builder's comes from
+  an account in `owners`, with or without a GitHub App. The settings file
+  has no builder source, so a Copilot cloud agent's own end record does
+  not count yet (SF-BUILDER-SOURCE-1). Any other comment with the line
+  counts for nothing: on a public repository anybody can comment.
+- An end record that was edited after it was made is Not known, as an
+  edited verdict record is. The job waits for the owner.
+- The review verdicts come from the record comments that the merge proof
+  reads (How the coordinator builds the merge proof, below): one reader,
+  `Get-SfJobRecord`, the same trusted sources and the same rules. The words
+  map to the step table's words by a fixed rule: a review `SHIP` is ship, a
+  security pass `CLEAN` is pass, and `FIX FIRST` is fix for both. Any other
+  word gives no one answer, and the job waits for the owner.
+- At Review, at CI, and at Merged while the status comment does not show the
+  merge, the pull request of the branch: the pull requests from
+  `factory/job-<n>` to the default branch, open or not. One open pull
+  request is the job's. Two open pull requests are Not known. With none
+  open, the newest merged one counts, then the newest closed one.
+- If the branch has no commit and the pull request is open or merged, the
+  branch head is the pull request's head commit. A merged job whose branch
+  was deleted does not read as "no commit".
+- With a head commit, every check run named `CI result` on it that GitHub
+  Actions made (the check run's GitHub App is `github-actions`), as the
+  guard counts them. The guard still checks the CI workflow at the merge.
+- At CI, with an open pull request: main merged in. It is true when GitHub's
+  compare of main's head commit and the head commit gives main's head as the
+  merge base, the rule the guard uses.
+- The settings file and the registry come from the run (section 5, The
+  coordinator run): the trusted sources, the owners, the merge call and the
+  builder room.
+
+Why not the status script of a work type (section 7): a PC builder's status
+script runs on the owner's PC, and a coordinator in the cloud cannot run it.
+The end record is on GitHub, where the coordinator reads the state of every
+job (CLAUDE.md hard rule 3).
+
+So the coordinator moves a job from Ready to Building, from Building to
+Review when the builder's end record says finished, and from Review to CI
+when the review says SHIP and the pull request is open. If the pull request
+of the branch is merged or closed, a job at Review with a SHIP waits for the
+owner with that state, and stays at Review. Until SF-COORDINATOR-2 and
 SF-COORDINATOR-GUARD-1, the coordinator opens no pull request, gives the
-guard no merge proof, and makes no merge call.
+guard no merge proof, and makes no merge call. So a job whose review said
+SHIP with no pull request moves its labels to CI first (the step writes its
+labels first), then waits for the owner at CI. A job at CI with a passed
+`CI result` also waits for the owner. The merge proof and the app snapshot
+still read a job with their own reads (SF-JOB-READER-1).
 
 **Who makes the merge call.** A cloud scheduled task cannot, with default settings: its auto
 mode safety check refused the call. Changing a Claude safety setting is the
@@ -1451,13 +1516,15 @@ with a failed read for the job, from 0 to 3.
 
 - A failed read is a read of the job that GitHub did not answer after the
   retries: the job ticket, its comments, its branch, the open job tickets
-  (the count of running builders), and the pause on the control issue.
-- A part that the coordinator does not read yet (SF-STEP-INPUT-1) is not a
-  failed read. A document that the coordinator cannot read is not a failed
-  read either: two status comments, or a status block that the reader
-  refuses. Each of these makes the job wait for the owner at once, also in
-  a run with a failed read: the count cannot live in a status comment that
-  the coordinator does not know.
+  (the count of running builders), the pause on the control issue, the pull
+  requests of the branch, the `CI result` check runs of the head commit, and
+  main's head commit with the compare (SF-STEP-INPUT-1).
+- A document that the coordinator cannot read is not a failed read: two
+  status comments, a status block that the reader refuses, a verdict record
+  or an end record that the reader cannot read, or two open pull requests of
+  the branch. Each of these makes the job wait for the owner at once, also
+  in a run with a failed read: the count cannot live in a status comment
+  that the coordinator does not know.
 - If a run has a failed read, it adds 1 to the count. It writes the status
   comment first, and the reason names the read. Under 3, the status comment
   is the only write: no label, and no worker.

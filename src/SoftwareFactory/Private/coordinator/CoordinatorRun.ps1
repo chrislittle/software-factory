@@ -102,18 +102,72 @@ function Read-SfCoordinatorJob {
         Reads one job fresh from GitHub through the boundary, and builds the
         step table's input (ConvertTo-SfCoordinatorJob). Each read that fails
         becomes Not known in the input, never an empty answer.
+
+        What it reads (design section 5, How the coordinator reads a job;
+        SF-STEP-INPUT-1): the job ticket and its comments (the status
+        comment, the start and end records of the workers, the verdict
+        records), the branch head, and by the state (Get-SfJobReadNeed) the
+        pull requests of the branch, the CI result check runs of the head
+        commit, and main's head with the compare. The head is the branch's,
+        or, when the branch has no commit, the head of its open or merged
+        pull request. Context.TrustedSources (every trusted source of the
+        settings file) and Context.Owners decide whose records count.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job)
     $repo = $Context.Repository
-    $read = @{ number = $Job; sources = $Context.Sources; registry = $Context.Registry; mergeCall = $Context.MergeCall; branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $false }
+    # A context with no trusted sources or no owners does not say whose
+    # records count: $null, which ConvertTo-SfCoordinatorJob reads as Not
+    # known, never as "nobody is trusted" (review of SF-STEP-INPUT-1).
+    $trusted = if ($Context.Contains('TrustedSources') -and $null -ne $Context.TrustedSources) { @($Context.TrustedSources) } else { $null }
+    $owners = if ($Context.Contains('Owners') -and $null -ne $Context.Owners) { [string[]]@($Context.Owners) } else { $null }
+    $read = @{ number = $Job; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
+        branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $false
+        pullsError = $false; ciError = $false; mergedInError = $false }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
     try { $read['comments'] = Read-SfCoordinatorComments -Repository $repo -Issue $Job } catch { $read['comments'] = $null }
     $labels = if ($read['issue'] -is [System.Collections.IDictionary]) { [string[]](Get-SfAppLabelName -Issue $read['issue']) } else { @() }
     $state = (Get-SfJobLabelState -Labels $labels).State
+    $branch = Get-SfJobBranchName -Issue $Job
     if ($state -in 'ready', 'building', 'review', 'ci', 'merged') {
-        try { $read['branchHead'] = Read-SfCoordinatorBranchHead -Repository $repo -Branch (Get-SfJobBranchName -Issue $Job) }
+        try { $read['branchHead'] = Read-SfCoordinatorBranchHead -Repository $repo -Branch $branch }
         catch { $read['branchError'] = $true }
+    }
+    # The parts the state needs (Get-SfJobReadNeed: one rule with
+    # ConvertTo-SfCoordinatorJob, which reads a part it was not given as Not
+    # known). With no comment list the status comment is not known, and the
+    # job writes nothing (design section 14.1), so nothing more is read. A
+    # failed branch read still reads the pull request: the run then counts
+    # a failed read, never a part that was not read.
+    if ($null -ne $read['comments']) {
+        $status = Find-SfCoordinatorStatusComment -Comments $read['comments'] -Sources $Context.Sources
+        $statusBody = if ($status.Result -eq 'one') { [string]$status.Comment['body'] } else { $null }
+        $need = Get-SfJobReadNeed -State $state -StatusMerged (Test-SfStatusShowsMerge -StatusBody $statusBody)
+        $head = $read['branchHead']
+        $pull = $null
+        if ($need.PullRequest) {
+            try {
+                $read['pulls'] = Read-SfCoordinatorBranchPullRequests -Repository $repo -Branch $branch
+                $chosen = Select-SfJobPullRequest -Pulls $read['pulls'] -Branch $branch
+                if ($chosen.Result -eq 'one') { $pull = $chosen.PullRequest }
+            }
+            catch { $read['pullsError'] = $true }
+        }
+        # The same rule as ConvertTo-SfCoordinatorJob: a deleted branch takes
+        # the head of its open or merged pull request.
+        if (-not $read['branchError'] -and -not $head -and $null -ne $pull -and $pull['state'] -in 'open', 'merged') { $head = $pull['head'] }
+        if ($head -and $need.CiResult) {
+            try { $read['checkRuns'] = Read-SfCoordinatorCiResultRuns -Repository $repo -Commit $head }
+            catch { $read['ciError'] = $true }
+        }
+        if ($head -and $need.MainMergedIn -and $null -ne $pull -and $pull['state'] -ceq 'open') {
+            try {
+                $mc = Read-SfCoordinatorMainCompare -Repository $repo -Base ([string]$pull['base']) -Head $head
+                $read['mainBranch'] = $mc.MainBranch
+                $read['compare'] = $mc.Compare
+            }
+            catch { $read['mergedInError'] = $true }
+        }
     }
     if ($state -eq 'ready') {
         try { $read['running'] = Get-SfRunningBuilderCount -Issues (Read-SfCoordinatorOpenIssues -Repository $repo) -Registry $Context.Registry }
@@ -454,7 +508,8 @@ function Invoke-SfCoordinatorJob {
         One run for one job: rounds of the lock, the steps and the release.
     .DESCRIPTION
         -Context: Repository, LockIssue, Sources (the coordinator's trusted
-        sources), Registry, MergeCall, Limits, Started (the run's start time),
+        sources), TrustedSources (every trusted source, for the verdict and
+        end records), Registry, MergeCall, Limits, Started (the run's start time),
         Posted (the comment ids the run posted, by job), ControlIssue and
         Owners (for the pause, design section 14.2) and Counted (the jobs this
         run counted a failed read for, design section 14.1).

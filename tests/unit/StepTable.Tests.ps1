@@ -1496,3 +1496,48 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         }
     }
 }
+Describe 'the step table: Review moves to CI only with an open pull request or none (SF-STEP-INPUT-1 review)' {
+    # The reader gives the newest merged or closed pull request of the branch
+    # when none is open (design section 5). Before this fix, Review moved to
+    # CI for any of them, with the false reason "The pull request is open."
+    BeforeAll {
+        $script:revHead = 'a' * 40
+        function New-SfShipAtReview {
+            param([AllowNull()][string]$PullState)
+            $pr = if ($PullState) { @{ number = 11; state = $PullState; head = $script:revHead; mainMergedIn = $null; link = 'https://github.com/contoso/target/pull/11' } } else { $null }
+            New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:revHead }; pullRequest = $pr
+                verdicts = @(New-SfVerdict -Commit $script:revHead) }
+        }
+    }
+
+    It 'an open pull request: the job goes to CI, and the reason says it is open' {
+        $r = Get-SfStep (New-SfShipAtReview -PullState 'open')
+        $r.Step | Should -BeExactly 'open-pull-request'
+        $r.Reason | Should -BeExactly 'The review said SHIP. The pull request is open.'
+        @($r.Actions | Where-Object { $_['do'] -eq 'labels' })[0]['add'] | Should -Be @('factory:ci')
+    }
+
+    It 'a <State> pull request: the job stays at Review and waits for the owner with the true state' -ForEach @(
+        @{ State = 'merged'; Want = 'The review said SHIP. The pull request of the branch is merged, and the job is at Review.' }
+        @{ State = 'closed'; Want = 'The review said SHIP. The pull request of the branch is closed and not merged.' }
+    ) {
+        $r = Get-SfStep (New-SfShipAtReview -PullState $State)
+        $r.Step | Should -BeExactly 'wait-for-owner'
+        $r.Reason | Should -BeExactly $Want
+        @($r.Actions | Where-Object { $_['do'] -eq 'labels' -and @($_['add']) -contains 'factory:ci' }).Count | Should -Be 0
+        @($r.Actions | Where-Object { $_['do'] -eq 'open-pull-request' }).Count | Should -Be 0
+        $r.Status.state | Should -BeExactly 'review'
+    }
+
+    It 'a pull request state outside open, merged and closed is Not known' {
+        $r = Get-SfStep (New-SfShipAtReview -PullState 'draft')
+        $r.Step | Should -BeExactly 'wait-for-owner'
+        $r.Reason | Should -BeExactly 'Not known: the pull request state is not open, merged or closed.'
+    }
+
+    It 'no pull request: the job goes to CI and the coordinator opens one' {
+        $r = Get-SfStep (New-SfShipAtReview -PullState $null)
+        $r.Reason | Should -BeExactly 'The review said SHIP. The coordinator opened the pull request.'
+        @($r.Actions | ForEach-Object { $_['do'] }) | Should -Contain 'open-pull-request'
+    }
+}

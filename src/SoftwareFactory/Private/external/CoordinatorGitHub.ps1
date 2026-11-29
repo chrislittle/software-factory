@@ -91,6 +91,53 @@ function Read-SfCoordinatorBranchHead {
     $sha
 }
 
+function Read-SfCoordinatorBranchPullRequests {
+    <#
+        Every pull request from one branch of the target, open or not, every
+        page (SF-STEP-INPUT-1). GET /repos/{owner}/{repo}/pulls with
+        head=<owner>:<branch> and state=all
+        (docs.github.com/en/rest/pulls/pulls, read 2026-11-29: "head" filters
+        by "user or organization name and branch name"). Each item has
+        number, state, merged_at, head (ref, sha), base (ref, repo with
+        default_branch) and html_url. Select-SfJobPullRequest picks the job's.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Branch)
+    $owner = $Repository.Split('/')[0]
+    , @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ head = "${owner}:$Branch"; state = 'all'; per_page = '100' } -Paginate)
+}
+
+function Read-SfCoordinatorCiResultRuns {
+    <#
+        Every check run named CI result on one commit, every page, with the
+        count checked against GitHub's total_count (Get-SfMergeProofList, the
+        merge proof's own paged read; SF-STEP-INPUT-1). GET
+        /repos/{owner}/{repo}/commits/{ref}/check-runs with check_name
+        (docs.github.com/en/rest/checks/runs, read 2026-11-29).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Commit)
+    , (Get-SfMergeProofList -Path "repos/$Repository/commits/$Commit/check-runs" -Query @{ check_name = 'CI result'; per_page = 100 } -ItemField check_runs)
+}
+
+function Read-SfCoordinatorMainCompare {
+    <#
+        Main's head and GitHub's compare of it with one commit, for "main
+        merged in" (Get-SfMainMergedIn; SF-STEP-INPUT-1). The same two reads
+        the merge proof makes: GET /repos/{owner}/{repo}/branches/{branch}
+        and GET /repos/{owner}/{repo}/compare/{base}...{head}
+        (docs.github.com/en/rest/commits/commits, read 2026-11-29). Returns
+        MainBranch and Compare as GitHub gives them; a failed read throws.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Base, [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Head)
+    $branch = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/branches/$(ConvertTo-SfRestPath $Base)"
+    $main = if ($branch -is [System.Collections.IDictionary] -and $branch['commit'] -is [System.Collections.IDictionary]) { [string]$branch['commit']['sha'] } else { '' }
+    if ($main -cnotmatch '^[0-9a-f]{40}$') { return [pscustomobject]@{ MainBranch = $branch; Compare = $null } }
+    $compare = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/compare/$main...$Head"
+    [pscustomobject]@{ MainBranch = $branch; Compare = $compare }
+}
+
 function Add-SfCoordinatorComment {
     <# Posts one comment on one issue. Returns the comment as GitHub gives it (its id and time). #>
     [CmdletBinding()]
