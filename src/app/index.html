@@ -1334,7 +1334,7 @@ function stationHTML(st) {
   let pips = '';
   if (st.pips) {
     for (let i = 0; i < st.pips.max; i++) { pips += '<i class="pip' + (i < st.pips.used ? ' on' : '') + '"></i>'; }
-    pips = '<div class="pips" aria-hidden="true">' + pips + '</div><div class="note">' + st.pips.used + ' of the ' + st.pips.max + ' slots are in use.</div>';
+    pips = '<div class="pips" aria-hidden="true">' + pips + '</div><div class="note">' + st.pips.used + ' of the ' + st.pips.max + (st.pips.used === 1 ? ' slots is' : ' slots are') + ' in use.</div>';
   }
   const body = st.jobs.map(tokHTML).join('') ||
     (st.hidden ? '' : '<div class="empty">' + (st.you ? 'Nothing waits for you here.' : 'No job is here.') + '</div>');
@@ -1618,7 +1618,7 @@ function sHistory(m) {
       '<td>' + (v.result === 'Merged' ? pill('ok', 'Merged') : v.result === 'Stopped' ? pill('idle', 'Stopped') : pill('idle', 'Closed') + '<br><span class="note">' + esc(lastLabelsWords(v)) + '</span>') + '</td><td class="num">' +
       (v.mergedAt ? esc(fmtTime(v.mergedAt)) : v.result === 'Merged' ? pill('unk', 'Not known') : '<span class="note">None</span>') + '</td></tr>').join('') ||
       '<tr><td colspan="7"><span class="note">No job ended in this read.</span></td></tr>';
-  return '<div class="screen"><div class="sh"><h1>History</h1><p>' + (m.board.known ? 'Each job that ended. ' + all.length + ' jobs: ' + merged + ' merged, ' + (all.length - merged) + ' stopped.' : 'Each job that ended. The jobs: Not known.') + '</p></div>' +
+  return '<div class="screen"><div class="sh"><h1>History</h1><p>' + (m.board.known ? 'Each job that ended. ' + all.length + ' jobs: ' + merged + ' merged, ' + all.filter(v => v.result === 'Stopped').length + ' stopped, ' + all.filter(v => v.result === 'Closed').length + ' closed.' : 'Each job that ended. The jobs: Not known.') + '</p></div>' +
     nkYet('Not known yet', NOT_KNOWN_YET.history) +
     '<div class="fbar"><label class="sr" for="hi-q">Find in History</label><input class="inp q" type="search" id="hi-q" placeholder="Find a job ticket, an item or a pull request" value="' + esc(st.q) + '" data-i="hiq"></div>' +
     tableHTML(cols, body, st, 'history') + pagerHTML(p, 'history', st.per) + '</div>';

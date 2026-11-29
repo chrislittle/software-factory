@@ -96,6 +96,11 @@ test('a closed issue is in History, closed, with its last labels as history', ()
   const html = app.sHistory(modelOf(entry, board));
   ok(html.includes('Last labels: Building, waits for the owner'), 'the last state, said as history');
   ok(html.includes('Last labels: Not known'), 'two state labels: the last state is Not known');
+  // Measured in factory-sandbox: the summary counted the closed issues as stopped.
+  ok(html.includes('Each job that ended. 4 jobs: 1 merged, 1 stopped, 2 closed.'), 'the summary counts each result');
+  const st = { name: 'x', sub: 'y', jobs: [], total: 0, hidden: 0, more: 0, running: 1, limit: 'z', pips: { max: 4, used: 1 }, extra: null };
+  ok(app.stationHTML(st).includes('1 of the 4 slots is in use.'), 'one slot is');
+  ok(app.stationHTML(Object.assign({}, st, { pips: { max: 4, used: 2 } })).includes('2 of the 4 slots are in use.'), 'two slots are');
   const v = board.jobs.find(x => x.issue === 90);
   ok(app.stagePill(v).includes('Closed'), 'the job panel says closed');
   ok(app.jobDrawerBody(v, entry, 'overview').includes('The issue is closed. Its labels are from before it closed.'), 'and why the labels are old');
