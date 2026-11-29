@@ -20,7 +20,8 @@
     "labels",
     "factoryPaused",
     "version",
-    "mergingStoppedForRelease"
+    "mergingStoppedForRelease",
+    "trustedSources"
   ],
   "additionalProperties": false,
   "properties": {
@@ -110,6 +111,11 @@
     "mergingStoppedForRelease": {
       "description": "True between the release security scan and the Release press (design section 5).",
       "type": ["boolean", "null"]
+    },
+    "trustedSources": {
+      "description": "The sources whose records the guard accepts, from the settings file. A record counts only when its source kind is the kind its check needs AND its kind and account match one entry here exactly. Measured: a routine posts as the owner's GitHub user, so the account alone cannot tell a reviewer from the owner (SF-VERDICT-SOURCE-1).",
+      "type": ["array", "null"],
+      "items": { "$ref": "#/$defs/source" }
     }
   },
   "$defs": {
@@ -137,6 +143,16 @@
         }
       }
     },
+    "source": {
+      "description": "Who wrote a record: the kind of writer (reviewer for the review, security-reviewer for the security pass, layer2-scan for the layer-2 scan record) and the GitHub account that wrote it.",
+      "type": "object",
+      "required": ["kind", "account"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["reviewer", "security-reviewer", "layer2-scan"] },
+        "account": { "type": "string", "minLength": 1 }
+      }
+    },
     "record": {
       "description": "A review, a security pass or a scan record. found false means the writer read GitHub and found none.",
       "oneOf": [
@@ -148,12 +164,13 @@
         },
         {
           "type": "object",
-          "required": ["found", "verdict", "commit"],
+          "required": ["found", "verdict", "commit", "source"],
           "additionalProperties": false,
           "properties": {
             "found": { "const": true },
             "verdict": { "type": "string", "minLength": 1 },
-            "commit": { "$ref": "#/$defs/commit" }
+            "commit": { "$ref": "#/$defs/commit" },
+            "source": { "$ref": "#/$defs/source" }
           }
         }
       ]

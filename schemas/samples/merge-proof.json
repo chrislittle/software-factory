@@ -8,10 +8,10 @@
       { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success" }
     ]
   },
-  "review": { "found": true, "verdict": "SHIP", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c" },
+  "review": { "found": true, "verdict": "SHIP", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "source": { "kind": "reviewer", "account": "contoso-factory-reviewer" } },
   "riskyPaths": [ "src/SoftwareFactory/Private/guard/*", "src/SoftwareFactory/Private/external/*", ".github/*" ],
   "changedFiles": [ "src/SoftwareFactory/Private/guard/Get-SfGuardDecision.ps1", "tests/unit/Guard.Tests.ps1" ],
-  "securityPass": { "found": true, "verdict": "CLEAN", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c" },
+  "securityPass": { "found": true, "verdict": "CLEAN", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "source": { "kind": "security-reviewer", "account": "contoso-factory-reviewer" } },
   "layer2ScanNeeded": false,
   "layer2Scan": { "found": false },
   "mainHeadCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
@@ -24,5 +24,10 @@
   "labels": [ "factory:ci", "worker:pc-claude", "size:S" ],
   "factoryPaused": false,
   "version": { "hasVersion": true, "itemVersion": "1.1.2", "versionInWork": "1.1.2" },
-  "mergingStoppedForRelease": false
+  "mergingStoppedForRelease": false,
+  "trustedSources": [
+    { "kind": "reviewer", "account": "contoso-factory-reviewer" },
+    { "kind": "security-reviewer", "account": "contoso-factory-reviewer" },
+    { "kind": "layer2-scan", "account": "contoso-owner" }
+  ]
 }

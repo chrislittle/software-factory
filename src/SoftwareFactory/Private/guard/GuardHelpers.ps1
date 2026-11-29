@@ -44,6 +44,16 @@ function Test-SfGuardList {
     ($Value -is [System.Collections.IList]) -and ($Value -isnot [string])
 }
 
+function Test-SfGuardSource {
+    <# True when the value is a source: a hashtable with a kind and an account, both text that is not empty. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Value)
+    ($Value -is [System.Collections.IDictionary]) -and
+    ($Value['kind'] -is [string]) -and ($Value['kind'].Length -gt 0) -and
+    ($Value['account'] -is [string]) -and ($Value['account'].Length -gt 0)
+}
+
 function Get-SfCiRunFinding {
     <#
         Checks the CI result runs for ONE commit. Gives $null when every run
@@ -98,18 +108,27 @@ function Get-SfRecordFinding {
         head commit. Gives $null when the record is found, its verdict is
         exactly the passing verdict, and it is for the head commit; otherwise
         one reason. A verdict on an older commit is not proof for the head.
+
+        A record counts only when its source is trusted: its kind is the kind
+        this check needs, and its kind AND account match one entry of the
+        trusted sources exactly. Words alone ("Verdict: SHIP") from another
+        account, or from a trusted account acting as another kind, are not
+        proof (security pass on another branch, 2026-11-28).
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param(
         [Parameter()][AllowNull()][object]$Record,
+        [Parameter()][AllowNull()][object]$TrustedSources,
         [Parameter(Mandatory)][string]$HeadCommit,
         [Parameter(Mandatory)][string]$Check,
         [Parameter(Mandatory)][string]$Label,
+        [Parameter(Mandatory)][string]$SourceKind,
         [Parameter(Mandatory)][string]$PassVerdict,
         [Parameter(Mandatory)][string]$NotKnownText,
         [Parameter(Mandatory)][string]$NoneText,
         [Parameter(Mandatory)][string]$NotPassText,
+        [Parameter(Mandatory)][string]$NotTrustedText,
         [Parameter(Mandatory)][string]$PassName
     )
     $notKnown = New-SfGuardReason -Check $Check -Outcome notKnown -Text $NotKnownText
@@ -120,6 +139,15 @@ function Get-SfRecordFinding {
     $verdict = $Record['verdict']
     $commit = $Record['commit']
     if ($verdict -isnot [string] -or -not (Test-SfCommitId $commit)) { return $notKnown }
+    $source = $Record['source']
+    if (-not (Test-SfGuardSource $source)) { return $notKnown }
+    if (-not (Test-SfGuardList $TrustedSources) -or @($TrustedSources | Where-Object { -not (Test-SfGuardSource $_) }).Count) {
+        return New-SfGuardReason -Check $Check -Outcome notKnown -Text "${Label}: Not known. The guard could not read the trusted sources."
+    }
+    $trusted = @($TrustedSources | Where-Object { $_['kind'] -ceq $SourceKind -and $_['account'] -ceq $source['account'] })
+    if ($source['kind'] -cne $SourceKind -or $trusted.Count -eq 0) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text $NotTrustedText
+    }
     if ($verdict -cne $PassVerdict) { return New-SfGuardReason -Check $Check -Outcome refused -Text $NotPassText }
     if ($commit -cne $HeadCommit) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: the {1} is for commit {2}, not for the head commit {3}.' -f $Label, $PassName, (Get-SfShortCommit $commit), (Get-SfShortCommit $HeadCommit))

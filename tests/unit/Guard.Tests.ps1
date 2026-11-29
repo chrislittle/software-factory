@@ -86,7 +86,7 @@ Describe 'the guard: allow' {
         @{ What = 'no layer-2 scan is necessary, and the scan record is not readable'
            Change = { param($pr) $pr.layer2ScanNeeded = $false; $pr.layer2Scan = $null } }
         @{ What = 'a layer-2 scan is necessary, and a CLEAN record is on the head'
-           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head } } }
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2-scan'; account = 'contoso-owner' } } } }
         @{ What = 'the item has no version'
            Change = { param($pr) $pr.version = @{ hasVersion = $false } } }
         @{ What = 'other labels are on the job ticket'
@@ -140,6 +140,24 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'the review record has no commit'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
            Change = { param($pr) $pr.review.Remove('commit') } }
 
+        # ---- who wrote the verdict ----
+        @{ What = 'a SHIP comes from an account that is not trusted'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source.account = 'contoso-somebody' } }
+        @{ What = 'a SHIP comes from the owner, who is trusted only for the layer-2 scan'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source = @{ kind = 'reviewer'; account = 'contoso-owner' } } }
+        @{ What = 'a SHIP comes from the trusted account as a security reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source.kind = 'security-reviewer' } }
+        @{ What = 'the review account differs in case only'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+           Change = { param($pr) $pr.review.source.account = 'Contoso-Factory-Reviewer' } }
+        @{ What = 'the review record has no source'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+           Change = { param($pr) $pr.review.Remove('source') } }
+        @{ What = 'the review source has no account'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+           Change = { param($pr) $pr.review.source.Remove('account') } }
+        @{ What = 'a CLEAN security pass comes from an account that is not trusted'; Want = 'securityPass:refused'; Text = 'Security pass: the result is not from a trusted security reviewer.'
+           Change = { param($pr) $pr.securityPass.source.account = 'contoso-somebody' } }
+        @{ What = 'a CLEAN layer-2 scan record comes from a reviewer'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record is not from a trusted layer-2 scan.'
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'reviewer'; account = 'contoso-factory-reviewer' } } } }
+
         # ---- the security pass on a risky path ----
         @{ What = 'a risky path changed and no security pass exists'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
            Change = { param($pr) $pr.securityPass = @{ found = $false } } }
@@ -164,9 +182,9 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'a layer-2 scan is necessary and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $false } } }
         @{ What = 'the layer-2 scan record is for an older commit'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the CLEAN result is for commit 9a1e5c7, not for the head commit 3f6c1a9.'
-           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:older } } }
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:older; source = @{ kind = 'layer2-scan'; account = 'contoso-owner' } } } }
         @{ What = 'the layer-2 scan found something to fix'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the result is not CLEAN.'
-           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = '2 to fix'; commit = $script:head } } }
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = '2 to fix'; commit = $script:head; source = @{ kind = 'layer2-scan'; account = 'contoso-owner' } } } }
         @{ What = 'a layer-2 scan is necessary and the record is not readable'; Want = 'layer2Scan:notKnown'; Text = 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.'
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = $null } }
         @{ What = 'it is not known if a layer-2 scan is necessary'; Want = 'layer2Scan:notKnown'; Text = 'Layer-2 scan: Not known. The guard could not read if the job needs a layer-2 scan.'
@@ -246,6 +264,14 @@ Describe 'the guard: unknown is its own answer' {
             $reason.text | Should -BeLike '*Not known.*'
             $reason.text | Should -Not -BeLike '*fail*'
         }
+    }
+
+    It 'without the trusted sources, every record it must check is Not known' {
+        $proof = New-SfTestProof
+        $proof.trustedSources = $null
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'review:notKnown, securityPass:notKnown'
+        ($decision.reasons | Where-Object check -EQ 'review').text | Should -BeExactly 'Review: Not known. The guard could not read the trusted sources.'
     }
 
     It 'without the head of main, both main checks are Not known' {
@@ -356,11 +382,13 @@ Describe 'the guard: it never throws' {
         @{ What = 'a review that is a list'; Change = { param($pr) $pr.review = @('SHIP') } }
         @{ What = 'changed files with a number in them'; Change = { param($pr) $pr.changedFiles = @('a.ps1', 3) } }
         @{ What = 'a version that is text'; Change = { param($pr) $pr.version = '1.1.2' } }
-        @{ What = 'a found field that is text'; Change = { param($pr) $pr.securityPass = @{ found = 'yes'; verdict = 'CLEAN'; commit = $script:head } } }
+        @{ What = 'a found field that is text'; Change = { param($pr) $pr.securityPass = @{ found = 'yes'; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'security-reviewer'; account = 'contoso-factory-reviewer' } } } }
         @{ What = 'labels with a number in them'; Change = { param($pr) $pr.labels = @('factory:ci', 7) } }
         @{ What = 'a CI result run with no status'; Change = { param($pr) $pr.ciResult.runs[0].Remove('status') } }
         @{ What = 'a CI result conclusion that is a number'; Change = { param($pr) $pr.ciResult.runs[0].conclusion = 5 } }
         @{ What = 'a hasVersion that is a number'; Change = { param($pr) $pr.version = @{ hasVersion = 0 } } }
+        @{ What = 'trusted sources with a text in them'; Change = { param($pr) $pr.trustedSources += 'contoso-somebody' } }
+        @{ What = 'a trusted source with no account'; Change = { param($pr) $pr.trustedSources = @(@{ kind = 'reviewer' }) } }
     ) {
         $proof = New-SfTestProof
         & $Change $proof

@@ -63,7 +63,7 @@ function Get-SfGuardDecision {
         # (hard rule 12), and a writer that adds a field needs a new version.
         $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'riskyPaths', 'changedFiles',
             'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
-            'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease')
+            'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'trustedSources')
         $unknownFields = @($Proof.Keys | Where-Object { $known -notcontains $_ })
         if ($unknownFields.Count) {
             $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The proof has a field that the guard does not know.'))
@@ -75,10 +75,11 @@ function Get-SfGuardDecision {
         if ($finding) { $reasons.Add($finding) }
 
         # ---- 2. the review said SHIP on the head commit ----
-        $finding = Get-SfRecordFinding -Record $Proof['review'] -HeadCommit $head -Check review -Label 'Review' -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
+        $finding = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $Proof['trustedSources'] -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
             -NotKnownText 'Review: Not known. The guard could not read the review verdict.' `
             -NoneText 'Review: no review verdict is on record.' `
-            -NotPassText 'Review: the verdict is not SHIP.'
+            -NotPassText 'Review: the verdict is not SHIP.' `
+            -NotTrustedText 'Review: the verdict is not from a trusted reviewer.'
         if ($finding) { $reasons.Add($finding) }
 
         # ---- 3. the security pass, when a changed file is on a risky path ----
@@ -87,10 +88,11 @@ function Get-SfGuardDecision {
             $reasons.Add((New-SfGuardReason -Check securityPass -Outcome notKnown -Text 'Security pass: Not known. The guard could not read the risky paths or the changed files.'))
         }
         elseif ($risky) {
-            $finding = Get-SfRecordFinding -Record $Proof['securityPass'] -HeadCommit $head -Check securityPass -Label 'Security pass' -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
+            $finding = Get-SfRecordFinding -Record $Proof['securityPass'] -TrustedSources $Proof['trustedSources'] -HeadCommit $head -Check securityPass -Label 'Security pass' -SourceKind security-reviewer -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
                 -NotKnownText 'Security pass: Not known. The guard could not read the security pass.' `
                 -NoneText 'Security pass: the branch changes a risky path, and no security pass is on record.' `
-                -NotPassText 'Security pass: the result is not CLEAN.'
+                -NotPassText 'Security pass: the result is not CLEAN.' `
+                -NotTrustedText 'Security pass: the result is not from a trusted security reviewer.'
             if ($finding) { $reasons.Add($finding) }
         }
 
@@ -100,10 +102,11 @@ function Get-SfGuardDecision {
             $reasons.Add((New-SfGuardReason -Check layer2Scan -Outcome notKnown -Text 'Layer-2 scan: Not known. The guard could not read if the job needs a layer-2 scan.'))
         }
         elseif ($scanNeeded) {
-            $finding = Get-SfRecordFinding -Record $Proof['layer2Scan'] -HeadCommit $head -Check layer2Scan -Label 'Layer-2 scan' -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
+            $finding = Get-SfRecordFinding -Record $Proof['layer2Scan'] -TrustedSources $Proof['trustedSources'] -HeadCommit $head -Check layer2Scan -Label 'Layer-2 scan' -SourceKind layer2-scan -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
                 -NotKnownText 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.' `
                 -NoneText 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.' `
-                -NotPassText 'Layer-2 scan: the result is not CLEAN.'
+                -NotPassText 'Layer-2 scan: the result is not CLEAN.' `
+                -NotTrustedText 'Layer-2 scan: the record is not from a trusted layer-2 scan.'
             if ($finding) { $reasons.Add($finding) }
         }
 

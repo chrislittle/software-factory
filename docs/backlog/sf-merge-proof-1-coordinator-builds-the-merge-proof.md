@@ -1,0 +1,40 @@
+# SF-MERGE-PROOF-1: the coordinator builds the merge proof from GitHub, so the guard has something to read
+
+**OPEN.** Filed 2026-11-28 by SF-GUARD-1. Kind: code.
+
+> **Open board** | Stage 1: pieces | 14 | **SF-MERGE-PROOF-1** | **The guard exists, but nothing yet reads GitHub to give it a merge proof** |
+
+## What it is
+
+SF-GUARD-1 built the guard: it reads a merge proof
+(`schemas/merge-proof.schema.json`) and answers allow or refuse. Nothing writes
+that proof yet. The coordinator needs a reader in
+`src/SoftwareFactory/Private/external/` (hard rule 2) and a pure builder that
+turns what it read into the document:
+
+- every check run named `CI result` on the head commit, and on the head of
+  main, with every page read (a commit can have two: one from a push, one
+  from a pull request);
+- the review verdict of the current round, the security pass and the layer-2
+  scan record, each with the commit it is for;
+- every changed file of the pull request, every page, and the risky paths
+  from the settings file (SF-SETTINGS-1);
+- the merge base of the head and main;
+- the labels of the job ticket;
+- where the pause and the release stop live, and how they are read (neither
+  has a home yet: decide it here, and change `docs/design.md` first);
+- the item's version line and the version being worked on (SF-VERSIONS-1).
+
+A read that fails writes null, never a guess (hard rule 13). A list that
+stops after one page is not a complete read.
+
+## What it must prove
+
+- Pester tests with the boundary mocked: each field null when its read fails,
+  `found: false` when the read worked and found nothing.
+- A list of more than one page is read in full, and a test fails when the
+  second page is dropped.
+- Every document the builder writes passes `merge-proof.schema.json`, and the
+  guard reads it.
+- In the sandbox: a pull request with two `CI result` runs on its head gives
+  both runs in the proof.

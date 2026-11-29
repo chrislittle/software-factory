@@ -33,11 +33,16 @@ writes it from GitHub and the settings file; the guard reads it. It holds the
 head commit and each proof the guard checks: the CI result runs on the head
 and on main, the review, the risky paths and the changed files, the security
 pass, the layer-2 scan, the merge base, the labels, the pause, the version and
-the release stop. A null value means the writer could not read that proof.
+the release stop. A found record (review, security pass, layer-2 scan) names
+its commit and its source: the kind of writer and the GitHub account.
+`trustedSources` lists the sources the settings file trusts. A null value
+means the writer could not read that proof.
 
 **Why.** CLAUDE.md hard rule 1: the proof crosses from the coordinator to the
 guard. A null for "could not read" and `found: false` for "read, and none
-exists" keep Not known apart from a refusal (hard rule 13).
+exists" keep Not known apart from a refusal (hard rule 13). The source and the
+trusted list stop a comment with the same words from another account, or for
+another commit, from counting as a verdict.
 
 **Migrating.** No earlier version exists. The guard refuses a proof of any
 other `schemaVersion` as Not known, and refuses a field it does not know.
