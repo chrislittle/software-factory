@@ -38,7 +38,8 @@ function Get-SfMergeProofValue {
 function ConvertTo-SfMergeProofCiRun {
     <#
         Every check run named CI result, as the proof's ciRuns: each with its
-        commit, status, conclusion, GitHub App (app.slug) and workflow file.
+        commit, status, conclusion, GitHub App (app.slug) and workflow file,
+        and every workflow run of the commit (workflowRuns).
         The workflow file is the path of the one workflow run whose check
         suite holds the check run; none, or two runs that give two paths, is
         null. Gives $null when either list is not readable or a check run is
@@ -49,8 +50,17 @@ function ConvertTo-SfMergeProofCiRun {
     if ($CheckRuns -isnot [System.Collections.IList] -or $WorkflowRuns -isnot [System.Collections.IList]) { return $null }
 
     $pathsBySuite = @{}
+    $workflowRunList = [System.Collections.Generic.List[object]]::new()
     foreach ($run in $WorkflowRuns) {
         if ($run -isnot [System.Collections.IDictionary]) { return $null }
+        # Every workflow run of the commit, with its file and its result: the
+        # guard needs each run of the CI workflow to pass, not only its CI
+        # result check run (SF-MERGE-PROOF-1 review).
+        $runCommit = $run['head_sha']; $runStatus = $run['status']; $runConclusion = $run['conclusion']
+        if (-not (Test-SfMergeProofCommit $runCommit)) { return $null }
+        if ($runStatus -isnot [string] -or -not $runStatus) { return $null }
+        if ($null -ne $runConclusion -and $runConclusion -isnot [string]) { return $null }
+        $workflowRunList.Add([ordered]@{ commit = $runCommit; workflowPath = $(if ($run['path'] -is [string] -and $run['path']) { $run['path'] } else { $null }); status = $runStatus; conclusion = $runConclusion })
         $suite = $run['check_suite_id']
         if ($suite -isnot [int] -and $suite -isnot [long]) { continue }
         $path = if ($run['path'] -is [string] -and $run['path']) { $run['path'] } else { $null }
@@ -81,7 +91,7 @@ function ConvertTo-SfMergeProofCiRun {
         }
         $runs.Add([ordered]@{ commit = $commit; status = $status; conclusion = $conclusion; app = $app; workflowPath = $workflowPath })
     }
-    [ordered]@{ runs = $runs.ToArray() }
+    [ordered]@{ runs = $runs.ToArray(); workflowRuns = $workflowRunList.ToArray() }
 }
 
 function Get-SfMergeProofCiResultJobInFile {
@@ -149,7 +159,10 @@ function ConvertTo-SfMergeProofChangedFile {
         Every changed file as { path, previousPath } (previousPath only for a
         renamed file, from GitHub's previous_filename). $null when the list is
         not readable, a file has no name, or the count is not the count the
-        pull request gives: GitHub lists at most 3000 files, and a list cut
+        pull request gives: a list cut short (GitHub's documentation says the
+        list stops at 3000 files; not verified in the sandbox) or a read that
+        stopped early must never look complete. The check does not depend on
+        that limit, and a list cut
         short must never look complete.
     #>
     [CmdletBinding()]
@@ -179,7 +192,8 @@ function Get-SfMergeProofRecord {
         Only comments whose login and GitHub App match a trusted source of
         this kind in main's settings are read (Test-SfTrustedCommentAuthor).
         Of those with a record line of this kind:
-        - one that is not readable (no verdict first line, two record lines)
+        - one that is not readable (no verdict first line, two record lines,
+          or an edit after it was made: updated_at is not created_at)
           makes the record $null;
         - the records on the head commit count: if they do not give one
           verdict, $null; else the newest (by comment id);
@@ -211,6 +225,13 @@ function Get-SfMergeProofRecord {
         # From here the comment is a trusted record of this kind: a shape the
         # reader does not know is Not known, never left out.
         if ($markers.Count -ne 1) { return $null }
+        # An edit keeps the comment's id, login and GitHub App, so an old
+        # FIX FIRST edited to SHIP would read as the reviewer's own words.
+        # A record that was edited, or that does not say when it was made
+        # and changed, is Not known (SF-MERGE-PROOF-1 review).
+        $made = $comment['created_at']
+        $changed = $comment['updated_at']
+        if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) { return $null }
         $commit = $markers[0].Commit
         if ($lines[0].TrimEnd() -cnotmatch '^Verdict: (?<verdict>\S.*)$') { return $null }
         $verdict = $Matches['verdict']

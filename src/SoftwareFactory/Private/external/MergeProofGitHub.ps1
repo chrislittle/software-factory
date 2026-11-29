@@ -77,8 +77,10 @@ function Get-SfMergeProofWorkflowFile {
     <#
         The .yml and .yaml files of .github/workflows at one commit, each as
         @{ path; text }. A folder that is not there is a list with nothing in
-        it. A folder in the workflow folder is left out: GitHub runs only the
-        files at its top level.
+        it. A folder in the workflow folder is left out: that GitHub runs only
+        the files at its top level is not verified here. If it did run one,
+        the CI workflow would still be the one file on main that has the CI
+        result job, so a file left out cannot add a run that counts.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Ref)
@@ -192,6 +194,11 @@ function Get-SfMergeProofJson {
         text, never a live object (CLAUDE.md hard rule 1). Give it to
         Test-SfMergeAllowed. A read that failed is null in the document, and
         the guard refuses it as Not known.
+
+        The caller must give the job ticket that this pull request closes:
+        the labels and the records are read from -JobIssue, and nothing here
+        checks that the two belong together. Labels are not bound to a
+        commit. The coordinator (SF-COORDINATOR-1) binds them.
     .EXAMPLE
         $decision = Test-SfMergeAllowed -ProofJson (Get-SfMergeProofJson -Repository contoso/app -PullRequest 12 -JobIssue 7)
     #>

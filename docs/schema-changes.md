@@ -16,7 +16,9 @@ the GitHub App that made it (`app`, the check run's app slug) and the
 workflow file of its run (`workflowPath`). Two new fields: `ciWorkflowPath`,
 the one workflow file on main that has the CI result job, and `ciResultJob`,
 that job as the head commit holds it (found, the jobs it does not need, and
-if it runs with `if: always()`). The coordinator writes the proof with
+if it runs with `if: always()`). `ciResult` and `mainCiResult` also hold
+`workflowRuns`: every workflow run of the commit, with its workflow file and
+its result. The coordinator writes the proof with
 `Get-SfMergeProofJson`; the guard reads it.
 
 **Why.** A version 1 proof gave no way to tell a CI result run from GitHub

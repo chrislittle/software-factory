@@ -85,7 +85,11 @@ Describe 'the guard: allow' {
         @{ What = 'the CI workflow is another file, and the runs are of that file'
            Change = { param($pr)
                       $pr.ciWorkflowPath = '.github/workflows/build.yaml'
-                      foreach ($run in @($pr.ciResult.runs) + @($pr.mainCiResult.runs)) { $run.workflowPath = '.github/workflows/build.yaml' } } }
+                      foreach ($run in @($pr.ciResult.runs) + @($pr.mainCiResult.runs) + @($pr.ciResult.workflowRuns) + @($pr.mainCiResult.workflowRuns)) { $run.workflowPath = '.github/workflows/build.yaml' } } }
+        @{ What = 'a workflow run of another workflow on the head failed, and every run of the CI workflow passed'
+           Change = { param($pr) $pr.ciResult.workflowRuns += @{ commit = $script:head; workflowPath = '.github/workflows/nightly.yml'; status = 'completed'; conclusion = 'failure' } } }
+        @{ What = 'a failed run of the CI workflow is on an older commit only'
+           Change = { param($pr) $pr.ciResult.workflowRuns += @{ commit = $script:older; workflowPath = $script:ciPath; status = 'completed'; conclusion = 'failure' } } }
         @{ What = 'no changed file is on a risky path, and no security pass exists'
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'tests/unit/Guard.Tests.ps1' }, @{ path = 'docs/backlog/x.md' }); $pr.securityPass = @{ found = $false } } }
         @{ What = 'no changed file is on a risky path, and the security pass is not readable'
@@ -159,6 +163,27 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.ciWorkflowPath = '' } }
         @{ What = 'a CI result run does not say its GitHub App'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
            Change = { param($pr) $pr.ciResult.runs[0].Remove('app') } }
+        # ---- every workflow run of the CI workflow passed (SF-MERGE-PROOF-1 review) ----
+        # A step can make a check run named CI result through the Checks API,
+        # so a passing check run is not proof while its workflow run failed.
+        @{ What = 'one of two runs of the CI workflow on the head failed, while every CI result check run passed'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 workflow runs of the CI workflow on commit 3f6c1a9 did not pass.'
+           Change = { param($pr) $pr.ciResult.workflowRuns[1].conclusion = 'failure' } }
+        @{ What = 'a run of the CI workflow on the head did not finish'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 workflow runs of the CI workflow on commit 3f6c1a9 did not finish.'
+           Change = { param($pr) $pr.ciResult.workflowRuns[0].status = 'in_progress'; $pr.ciResult.workflowRuns[0].conclusion = $null } }
+        @{ What = 'no run of the CI workflow is on the head'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'
+           Change = { param($pr) $pr.ciResult.workflowRuns = @() } }
+        @{ What = 'the only workflow runs on the head are of another workflow'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'
+           Change = { param($pr) foreach ($run in $pr.ciResult.workflowRuns) { $run.workflowPath = '.github/workflows/always-pass.yml' } } }
+        @{ What = 'the runs of the CI workflow are on an older commit only'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'
+           Change = { param($pr) foreach ($run in $pr.ciResult.workflowRuns) { $run.commit = $script:older } } }
+        @{ What = 'the workflow runs are missing'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+           Change = { param($pr) $pr.ciResult.Remove('workflowRuns') } }
+        @{ What = 'a workflow run has no status'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+           Change = { param($pr) $pr.ciResult.workflowRuns[0].Remove('status') } }
+        @{ What = 'a workflow run does not say its workflow file'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+           Change = { param($pr) $pr.ciResult.workflowRuns[0].Remove('workflowPath') } }
+        @{ What = 'a workflow run has no readable commit'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+           Change = { param($pr) $pr.ciResult.workflowRuns[0].commit = 'abc' } }
         @{ What = 'a CI result run does not say its workflow file'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
            Change = { param($pr) $pr.ciResult.runs[0].Remove('workflowPath') } }
 
@@ -326,6 +351,8 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.mainCiResult = $null } }
         @{ What = 'the only passing CI result run on main comes from another GitHub App'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'
            Change = { param($pr) $pr.mainCiResult.runs[0].app = 'contoso-checks' } }
+        @{ What = 'the run of the CI workflow on main failed, while its CI result check run passed'; Want = 'mainGreen:refused'; Text = 'CI result on main: 1 of 1 workflow runs of the CI workflow on commit c7d2e8f did not pass.'
+           Change = { param($pr) $pr.mainCiResult.workflowRuns[0].conclusion = 'cancelled' } }
         @{ What = 'the only passing CI result run on main is of another workflow'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'
            Change = { param($pr) $pr.mainCiResult.runs[0].workflowPath = '.github/workflows/always-pass.yml' } }
 

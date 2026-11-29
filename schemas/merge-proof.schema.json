@@ -155,9 +155,24 @@
     },
     "ciRuns": {
       "type": "object",
-      "required": ["runs"],
+      "required": ["runs", "workflowRuns"],
       "additionalProperties": false,
       "properties": {
+        "workflowRuns": {
+          "description": "Every GitHub Actions workflow run of the commit, with its workflow file and its result. The guard needs at least one run of the CI workflow, and every run of it completed with success: a step can make a check run named CI result through the Checks API, so the check run alone is not proof (SF-MERGE-PROOF-1 review).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["commit", "workflowPath", "status", "conclusion"],
+            "additionalProperties": false,
+            "properties": {
+              "commit": { "$ref": "#/$defs/commit" },
+              "workflowPath": { "type": ["string", "null"], "minLength": 1 },
+              "status": { "type": "string", "minLength": 1 },
+              "conclusion": { "type": ["string", "null"] }
+            }
+          }
+        },
         "runs": {
           "type": "array",
           "items": {

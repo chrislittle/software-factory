@@ -482,6 +482,28 @@ Describe 'the merge proof: which CI result runs the guard counts' {
         @($proof.ciResult.runs | Where-Object { $null -eq $_.workflowPath }).Count | Should -Be 1
     }
 
+    It 'gives every workflow run of the head with its file and result, and the guard refuses a failed run of the CI workflow whose CI result check run passed' {
+        $answers = New-SfTestPassingAnswers
+        $proof = Invoke-SfTestProof $answers
+        @($proof.ciResult.workflowRuns).Count | Should -Be 2
+        foreach ($run in $proof.ciResult.workflowRuns) {
+            $run.commit | Should -BeExactly $script:head
+            $run.workflowPath | Should -BeExactly $script:ciPath
+            $run.conclusion | Should -BeExactly 'success'
+        }
+        # A step made a passing CI result check run through the Checks API;
+        # the workflow run itself failed.
+        $answers[$script:keys.headRuns][0].workflow_runs[0].conclusion = 'failure'
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: 1 of 2 workflow runs of the CI workflow on commit c2f35db did not pass.'
+    }
+
+    It 'gives null CI result runs when a workflow run has no readable commit' {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.headRuns][0].workflow_runs[0].head_sha = 'abc'
+        (Invoke-SfTestProof $answers).ciResult | Should -BeNullOrEmpty
+    }
+
     It 'leaves out a check run with another name' {
         $answers = New-SfTestAnswers
         $answers[$script:keys.headChecks][0].check_runs[0].name = 'CI result (old)'
@@ -659,6 +681,26 @@ Describe 'the merge proof: the records on the job ticket' {
         $proof = Invoke-SfTestProof $answers
         $expected = $Want.Replace('<head>', $script:head).Replace('<older>', $script:older)
         (ConvertTo-Json -InputObject $proof.review -Depth 10 -Compress) | Should -BeExactly $expected
+    }
+
+    It 'gives a null record when a trusted record comment was edited after it was made' {
+        # An edit keeps the id, the login and the GitHub App: an old FIX FIRST
+        # edited to SHIP must not read as the reviewer's words.
+        $answers = New-SfTestAnswers
+        Set-SfTestTrusted $answers
+        $edited = New-SfTestComment -Id 9000000040 -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head)
+        $edited.updated_at = $edited.created_at.AddMinutes(5)
+        Add-SfTestComment $answers @($edited)
+        (Invoke-SfTestProof $answers).review | Should -BeNullOrEmpty
+    }
+
+    It 'gives a null record when a trusted record comment does not say when it was changed' {
+        $answers = New-SfTestAnswers
+        Set-SfTestTrusted $answers
+        $comment = New-SfTestComment -Id 9000000041 -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head)
+        $comment.Remove('updated_at')
+        Add-SfTestComment $answers @($comment)
+        (Invoke-SfTestProof $answers).review | Should -BeNullOrEmpty
     }
 
     It 'reads the security pass and the layer-2 scan record each from its own trusted source' {

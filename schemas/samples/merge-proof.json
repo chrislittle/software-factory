@@ -3,6 +3,10 @@
   "pullRequest": 42,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
+    "workflowRuns": [
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" },
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" }
+    ],
     "runs": [
       { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" },
       { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" }
@@ -19,6 +23,9 @@
   "mainHeadCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
   "mergeBaseCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
   "mainCiResult": {
+    "workflowRuns": [
+      { "commit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" }
+    ],
     "runs": [
       { "commit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7", "status": "completed", "conclusion": "success", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" }
     ]

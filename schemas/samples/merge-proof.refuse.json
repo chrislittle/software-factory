@@ -3,6 +3,10 @@
   "pullRequest": 43,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
+    "workflowRuns": [
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success" },
+      { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "workflowPath": ".github/workflows/ci.yml", "status": "completed", "conclusion": "failure" }
+    ],
     "runs": [
       { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "success", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" },
       { "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "status": "completed", "conclusion": "failure", "app": "github-actions", "workflowPath": ".github/workflows/ci.yml" }

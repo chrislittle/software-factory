@@ -222,6 +222,10 @@ function Read-SfWorkflowJobs {
                 'name' { $job.Name = ConvertFrom-SfYamlScalar $value }
                 'runs-on' { $job.RunsOn = ConvertFrom-SfYamlScalar $value }
                 'if' { $job.HasAlways = $value -match 'always\(\)'; $job.If = ConvertFrom-SfYamlScalar $value }
+                # A flow list written over more than one line ([a,
+                # b]) is not read whole: its jobs read as not needed. That
+                # is safe: the bootstrap and the guard then say a job is
+                # missing, never that every job is needed.
                 'needs' { $job.Needs = @(Get-SfYamlListValue -Lines $lines -At $i -Value $value -End $block.End) }
             }
         }

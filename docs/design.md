@@ -297,7 +297,11 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a
   job named `CI result`. A branch that adds a workflow with its own `CI result`
   job does not add a run that counts. A `CI result` run from any other GitHub
-  App does not count.
+  App does not count. Every workflow run of the CI workflow on the commit must
+  also be completed with success: a step can make a check run named
+  `CI result` through the Checks API with the workflow's own token, so the
+  check run alone is not proof. Whether such a check run joins the workflow
+  run's check suite is not measured (SF-CI-CHECKRUN-PROBE-1).
 - The guard also reads the `CI result` job of the CI workflow as the head
   commit holds it. It refuses the merge when that job does not need every
   other job of the workflow, or has no `if: always()`. A job added to the CI
@@ -342,14 +346,20 @@ needs it, never an empty answer.
   job.
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
-  request gives, the list is null: GitHub gives at most 3000 files.
-- The labels are those of the job ticket.
+  request gives, the list is null. GitHub's documentation says the list stops
+  at 3000 files; this is not verified in the sandbox.
+- The labels are those of the job ticket. The caller gives the job ticket that
+  the pull request closes; labels are not bound to a commit, so the coordinator
+  binds the two (SF-COORDINATOR-1).
 - A review, a security pass or a layer-2 scan record is a comment on the job
   ticket. Its first line is `Verdict: <verdict>`. Another line is
   `<!-- software-factory:record kind=<kind> commit=<commit id> -->`. The kind
   is `reviewer`, `securityReviewer` or `layer2ScanRecord`. The writer reads
   only comments whose login and GitHub App match a trusted source of that
-  kind in main's settings. Of these, the records on the head commit count. If
+  kind in main's settings. A record comment that was edited after it was made
+  (its `updated_at` is not its `created_at`) is Not known: an edit keeps the
+  comment's id, login and GitHub App. Of these, the records on the head commit
+  count. If
   they do not give one verdict, the record is null. If none is on the head,
   the newest record of the kind goes in, and the guard refuses it for its
   commit. This form is the first one; SF-SCAN-RECORD-1 and
