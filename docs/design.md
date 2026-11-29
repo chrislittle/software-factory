@@ -512,8 +512,9 @@ coordinator routine needs the lock issue. The Azure Functions app needs the
 Azure region.
 
 A path pattern names a file or a folder from the root of the repository, with
-/ between folders. The reader refuses a pattern that cannot match a path, and
-says how to write one. One function answers "is this path risky" for the
+/ between folders. A pattern with no `*` and no `?` matches that path and
+every path under it. The reader refuses a pattern that cannot match a path,
+and says how to write one. One function answers "is this path risky" for the
 whole factory, from this file.
 
 The reader fills a default only where this document names one:

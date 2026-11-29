@@ -205,3 +205,31 @@ code that did not change.
 **New item from the fix round.** SF-SETTINGS-5: the role choices are in the
 registry; three design lines still name the settings file, and nothing yet
 passes the registry's coordinator choice to `Get-SfCoordinatorSettingsProblem`.
+
+**Re-review: FIX FIRST.** Two findings, both handled.
+
+1. A pattern with no wildcard (`.github`, `infra`) was read and matched
+   nothing under that folder, while design section 9 says a pattern names a
+   file or a folder. Fixed: a pattern with no `*` and no `?` matches the path
+   and every path under it, as if `/**` were added; `infra` does not match
+   `infrastructure/a`, and `docs/*.md` (a wildcard) does not become a
+   folder. A control character (a tab, a line break) inside a name is now
+   refused by the schema and the field table. Tests: 6 path cases, 2
+   refused patterns.
+2. The guard side and the coordinator names are recorded in SF-SETTINGS-5.
+   The guard's next fix round aligns to this file's trusted-source shape and
+   calls `Test-SfRiskyPath`. `Get-SfCoordinatorSettingsProblem` now takes the
+   registry's names (`routines-coordinator`, `azure-functions-coordinator`)
+   with their case, and refuses the old names.
+
+**Re-review mutation checks: 5 applied, 5 caught.**
+
+| # | Mutation | Result |
+|---|---|---|
+| R1 | A pattern with no wildcard is not a folder | caught (3 failed) |
+| R2 | Every pattern is a folder, wildcards too | caught (1) |
+| R3 | Control characters allowed (field table and schema together) | caught (2) |
+| R4 | The coordinator names compared without case | caught (1) |
+| R5 | The old coordinator name `claude-routines` taken | caught (1) |
+
+Tests now: 184 in `tests/unit/Settings.Tests.ps1`.
