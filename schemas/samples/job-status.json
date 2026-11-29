@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "issue": 42,
   "item": "SF-DEMO-1",
   "state": "review",
@@ -23,6 +23,7 @@
     "link": null
   },
   "needsOwner": false,
+  "failedReadRuns": 0,
   "reason": "The security reviewer runs on the head commit.",
   "merge": null
 }

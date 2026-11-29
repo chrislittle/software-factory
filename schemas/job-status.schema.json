@@ -5,9 +5,9 @@
   "description": "The one status comment on a job ticket, as data (design section 4). The coordinator writes it at each step from the step table's output; the coordinator, the guard and the app read it. It sits in the comment body as one fenced json block between the markers <!-- software-factory:job-status --> and <!-- /software-factory:job-status -->. The labels hold the state; this document mirrors them and keeps the results and the links.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "reason", "merge"],
+  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "failedReadRuns", "reason", "merge"],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "description": "Version 2 added failedReadRuns (SF-READ-WAIT-1). The reader still reads version 1: a version 1 document is a version 2 document with failedReadRuns 0.", "const": 2 },
     "issue": { "description": "The job ticket: the issue number in the target repository.", "type": "integer", "minimum": 1 },
     "item": { "description": "The backlog item ID that the job builds.", "type": "string", "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$" },
     "state": {
@@ -52,6 +52,7 @@
       }
     },
     "needsOwner": { "description": "True when the job ticket has the factory:needs-owner label, or the step adds it.", "type": "boolean" },
+    "failedReadRuns": { "description": "The coordinator runs in a row with a failed read for this job (design section 14.1). At 3 the job waits for the owner. A run whose reads all work writes 0.", "type": "integer", "minimum": 0, "maximum": 3 },
     "reason": { "description": "Plain ASD-STE100 sentences for the owner: what the coordinator did, or why the job waits.", "type": "string", "minLength": 1, "maxLength": 1000 },
     "merge": {
       "description": "For a merge: the commit checked, and the links to the review and the CI run. Null before the merge.",

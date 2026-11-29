@@ -23,7 +23,11 @@
 # UNKNOWN IS ITS OWN ANSWER (hard rule 13). A part of the state that could not
 # be read, a value outside its fixed set, or a status comment that cannot be
 # read gives "Not known": the job waits for the owner (factory:needs-owner) and
-# nothing moves.
+# nothing moves. A read that GitHub did not answer (failedReads) is Not known
+# too, and nothing moves on it, but the job waits for the next run: only the
+# third run in a row with a failed read makes it wait for the owner (design
+# section 14.1; SF-READ-WAIT-1). A pause that is on or Not known stops every
+# worker start (section 14.2; SF-PAUSE-WORKERS-1).
 
 function Get-SfVerdictOnCommit {
     <#
@@ -134,6 +138,21 @@ function Build-SfNextStepResult {
         the status may be written and its text changed. If the status document
         cannot be written (the schema refuses it), the answer becomes Not known
         and every other action is dropped.
+
+        THE PAUSE (design section 14.2; SF-PAUSE-WORKERS-1). Every step that
+        starts a worker comes through here, so the rule is in one place: when
+        the context's pause is not $false, the step becomes a wait with no
+        label and no worker start, and the job keeps its state. A pause that
+        is $true waits; any other value is Not known, and the job waits for
+        the owner (hard rule 13).
+
+        A READ WAIT (-Step read-wait; design section 14.1; SF-READ-WAIT-1)
+        writes the status comment FIRST: the count of failed reads is the one
+        write a run makes before anything else for the job. -OwnerFlag adds
+        the needs-owner label after it. With no labels to build the status
+        from, -BaseStatus (the status document as it was) gives every field
+        but the count, the reason and the owner flag. A read wait that cannot
+        write the status writes nothing at all.
     #>
     [CmdletBinding()]
     param(
@@ -143,15 +162,35 @@ function Build-SfNextStepResult {
         [object[]]$Actions = @(),
         [string]$State,
         [int]$Round,
-        [AllowNull()][object]$Merge = $null
+        [AllowNull()][object]$Merge = $null,
+        [switch]$OwnerFlag,
+        [AllowNull()][System.Collections.IDictionary]$BaseStatus = $null
     )
-    $owner = ($Step -eq 'wait-for-owner')
+    if (@($Actions | Where-Object { $_['do'] -ceq 'start-worker' }).Count -and -not ($Context['paused'] -is [bool] -and $Context['paused'] -eq $false)) {
+        if ($Context['paused'] -is [bool] -and $Context['paused']) {
+            return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason 'The factory is paused. The coordinator starts no worker.')
+        }
+        return (Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' `
+                -Reason 'Pause: Not known. The pause counts only from a label change by an owner, on the control issue that the settings file names. The coordinator starts no worker.')
+    }
+    $readWait = ($Step -ceq 'read-wait')
+    $owner = ($Step -eq 'wait-for-owner') -or $OwnerFlag
+    $nothingWritten = { param($why) [pscustomobject]@{ Step = 'read-wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = @(); Status = $null } }
     $all = [System.Collections.Generic.List[object]]::new()
-    if ($owner) { $all.Add([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }) }
+    if ($owner -and -not $readWait) { $all.Add([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }) }
     foreach ($a in $Actions) { $all.Add($a) }
 
     $doc = $null
-    if ($Context.canWriteStatus) {
+    if ($readWait -and -not $Context.canWriteStatus) {
+        if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The coordinator cannot write the count with no labels and no status comment, so it wrote nothing.") }
+        $doc = [ordered]@{}
+        foreach ($k in $BaseStatus.Keys) { $doc[$k] = $BaseStatus[$k] }
+        $doc['schemaVersion'] = 2
+        $doc['failedReadRuns'] = [int]$Context.failedReadRuns
+        $doc['needsOwner'] = [bool]$owner
+        $doc['reason'] = $Reason
+    }
+    elseif ($Context.canWriteStatus) {
         if (-not $State) { $State = $Context.state }
         if (-not $Round) { $Round = $Context.round }
         $head = $Context.head
@@ -159,7 +198,7 @@ function Build-SfNextStepResult {
         $sv = Get-SfVerdictOnCommit -Verdicts $Context.verdicts -Kind 'security-reviewer' -Commit $head
         $ci = Get-SfCiResultOnCommit -Runs $Context.ciRuns -Commit $head
         $doc = [ordered]@{
-            schemaVersion = 1
+            schemaVersion = 2
             issue         = $Context.issue
             item          = $Context.item
             state         = $State
@@ -169,12 +208,16 @@ function Build-SfNextStepResult {
             review        = [ordered]@{ verdict = $rv.Verdict; commit = $(if ($rv.Verdict -in 'ship', 'fix') { $head } else { $null }); link = $(if ($rv.Link) { $rv.Link } else { $null }) }
             security      = [ordered]@{ needed = [bool]$Context.securityNeeded; verdict = $sv.Verdict; commit = $(if ($sv.Verdict -in 'pass', 'fix') { $head } else { $null }); link = $(if ($sv.Link) { $sv.Link } else { $null }) }
             ciResult      = [ordered]@{ result = $ci.Result; commit = $(if ($ci.Result -ne 'none') { $head } else { $null }); link = $(if ($ci.Link) { $ci.Link } else { $null }) }
-            needsOwner    = $owner
+            needsOwner    = [bool]$owner
+            failedReadRuns = [int]$Context.failedReadRuns
             reason        = $Reason
             merge         = $Merge
         }
+    }
+    if ($null -ne $doc) {
         try { $body = ConvertTo-SfStatusComment -Status $doc }
         catch {
+            if ($readWait) { return (& $nothingWritten "$Reason The coordinator could not write the status comment, so it wrote nothing.") }
             return [pscustomobject]@{
                 Step = 'wait-for-owner'; Wait = $true; NeedsOwner = $true
                 Reason = 'Not known: the coordinator could not write the status comment.'
@@ -189,10 +232,13 @@ function Build-SfNextStepResult {
         $cut = { param($text) if ($null -eq $text) { return $null }; $t = ([string]$text) -replace "`r`n", "`n"; $i = $t.IndexOf($endMarker, [System.StringComparison]::Ordinal); if ($i -lt 0) { $t } else { $t.Substring(0, $i + $endMarker.Length) } }
         if ((& $cut $body) -cne (& $cut $Context.statusComment)) { $all.Add([ordered]@{ do = 'write-status'; status = $doc }) }
     }
+    # A read wait has no other action: its status write is first, and the
+    # needs-owner label of the third run comes after it.
+    if ($readWait -and $owner) { $all.Add([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }) }
     [pscustomobject]@{
         Step       = $Step
-        Wait       = ($Step -in 'wait', 'wait-for-owner')
-        NeedsOwner = $owner
+        Wait       = ($Step -in 'wait', 'wait-for-owner', 'read-wait')
+        NeedsOwner = [bool]$owner
         Reason     = $Reason
         Actions    = @($all)
         Status     = $doc
@@ -229,10 +275,19 @@ function Get-SfNextStep {
                          schema guard-decision v1 (SF-GUARD-1): decision =
                          allow|refuse; headCommit; reasons = objects with
                          check, outcome = refused|notKnown, and text
-          readErrors     plain names of what could not be read
+          readErrors     plain names of the parts the coordinator cannot read:
+                         a part it does not read yet (SF-STEP-INPUT-1), or a
+                         document it cannot read. The job waits for the owner.
           mergeCall      allowed (this coordinator makes the merge call),
                          not-allowed (another part makes it: the owner or the
                          Azure Functions app), or not-known
+          paused         the pause on the control issue by the owner-only
+                         rule (Get-SfControlLabelState): $true, $false, or
+                         $null when not known. A step that would start a
+                         worker waits unless it is $false (SF-PAUSE-WORKERS-1).
+          failedReads    plain names of the reads that GitHub did not answer
+                         in this run. The job waits for the next run, and for
+                         the owner after 3 runs in a row (SF-READ-WAIT-1).
         One key may be added: stopReason, a plain sentence from the
         coordinator when it stopped the run (a failed step, the step limit).
         The answer is then wait-for-owner with that reason.
@@ -245,6 +300,10 @@ function Get-SfNextStep {
         coordinator runs the guard for that commit and runs this step again
         with its decision); merge (commit: the merge call carries it);
         write-status (status).
+
+        The step read-wait (a failed read) writes the status comment first,
+        and then, at the third run in a row, the needs-owner label. If its
+        status write fails, the coordinator writes nothing more for the job.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Job)
@@ -252,7 +311,7 @@ function Get-SfNextStep {
     $ownerLabel = 'factory:needs-owner'
     $noStatus = @{ canWriteStatus = $false }
     $required = @('issue', 'item', 'labels', 'statusComment', 'branch', 'pullRequest', 'ciRuns', 'verdicts', 'workers',
-        'builderRoom', 'ciRunners', 'lock', 'guardDecision', 'readErrors', 'mergeCall')
+        'builderRoom', 'ciRunners', 'lock', 'guardDecision', 'readErrors', 'mergeCall', 'paused', 'failedReads')
     if (@($required | Where-Object { -not $Job.Contains($_) }).Count) {
         return (Build-SfNextStepResult -Context $noStatus -Step 'wait-for-owner' -Reason 'Not known: the coordinator did not read every part of the job.')
     }
@@ -278,6 +337,11 @@ function Get-SfNextStep {
 
     $read = ConvertFrom-SfStatusComment -Body $Job['statusComment']
     $branchHead = if ($Job['branch'] -is [System.Collections.IDictionary]) { $Job['branch']['head'] } else { $null }
+    # The count of runs in a row with a failed read (design section 14.1):
+    # from the status comment, 0 with none, $null when the comment cannot be
+    # read. A run whose reads all work writes 0 with its step.
+    $failedReads = @($Job['failedReads'] | Where-Object { $_ })
+    $oldCount = if ($read.Result -eq 'ok') { Get-SfStatusFailedReadRuns -Status $read.Status } elseif ($read.Result -eq 'none') { 0 } else { $null }
     $ctx = @{
         canWriteStatus = (-not $problem -and $read.Result -in 'none', 'ok')
         issue          = $Job['issue']
@@ -291,6 +355,8 @@ function Get-SfNextStep {
         verdicts       = @($Job['verdicts'])
         ciRuns         = @($Job['ciRuns'])
         statusComment  = $Job['statusComment']
+        paused         = $Job['paused']
+        failedReadRuns = $(if ($failedReads.Count -and $null -ne $oldCount) { $oldCount } else { 0 })
     }
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why }
 
@@ -318,7 +384,7 @@ function Get-SfNextStep {
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
         $inner = Get-SfNextStep -Job $without
-        if ($inner.Step -eq 'wait-for-owner') {
+        if ($inner.NeedsOwner) {
             return [pscustomobject]@{
                 Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $inner.Reason
                 Actions = @($inner.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $inner.Status
@@ -334,13 +400,56 @@ function Get-SfNextStep {
         }
     }
 
+    # A part the coordinator cannot read (not read yet, SF-STEP-INPUT-1; or a
+    # document it cannot read, such as two status comments) makes the job
+    # wait for the owner at once, before a failed read: the count of failed
+    # reads cannot live in a status comment that is not known, so a read wait
+    # would count nothing in every run (design section 14.1; review finding 1).
     $readErrors = @($Job['readErrors'] | Where-Object { $_ })
     if ($readErrors.Count) { return (& $notKnown ('Not known: the coordinator could not read {0}.' -f ($readErrors -join ' and '))) }
+
+    # A failed read (design section 14.1; SF-READ-WAIT-1): the job waits for
+    # the next run, and the owner only after 3 runs in a row. It comes before
+    # every step: with a part of the job not read, no step is sure.
+    # Never a pass (hard rule 13): no label moves and no worker starts on it.
+    if ($failedReads.Count) {
+        $readWaitLimit = 3
+        $names = $failedReads -join ' and '
+        if ($null -eq $oldCount) {
+            return [pscustomobject]@{
+                Step = 'read-wait'; Wait = $true; NeedsOwner = $false; Actions = @(); Status = $null
+                Reason = "Not known: the coordinator could not read $names. It could not read the count of failed reads in the status comment, so it wrote nothing."
+            }
+        }
+        $count = [Math]::Min($oldCount + 1, $readWaitLimit)
+        $toOwner = ($count -ge $readWaitLimit)
+        $why = if ($toOwner) { "Not known: the coordinator could not read $names in $readWaitLimit runs in a row." }
+        else { "Not known: the coordinator could not read $names. This is run $count of $readWaitLimit in a row with a failed read. The job waits for the next run." }
+        $countCtx = $ctx.Clone()
+        $countCtx.failedReadRuns = $count
+        return (Build-SfNextStepResult -Context $countCtx -Step 'read-wait' -Reason $why -OwnerFlag:$toOwner -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
+    }
+
     if ($problem -and -not $state) { return (& $notKnown $problem) }
 
     # The states the step table does not move.
     $still = @{ 'to-sort' = 'The decider sorts the item first.'; 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
-    $nothing = { param($why) [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = @(); Status = $null } }
+    # A state the step table does not move still starts the count of failed
+    # reads again: a run whose reads all work writes 0 (design section 14.1;
+    # review finding 2). The rest of the status comment stays as it was.
+    $nothing = {
+        param($why)
+        $reset = @()
+        $resetDoc = $null
+        if (-not $failedReads.Count -and $read.Result -eq 'ok' -and $oldCount -gt 0) {
+            $resetDoc = [ordered]@{}
+            foreach ($k in $read.Status.Keys) { $resetDoc[$k] = $read.Status[$k] }
+            $resetDoc['schemaVersion'] = 2
+            $resetDoc['failedReadRuns'] = 0
+            $reset = @([ordered]@{ do = 'write-status'; status = $resetDoc })
+        }
+        [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = $reset; Status = $resetDoc }
+    }
     if ($state -in 'to-sort', 'stopped') { return (& $nothing $still[$state]) }
     if ($state -eq 'merged' -and ($read.Result -ne 'ok' -or $read.Status['state'] -cne 'merged')) {
         # A run that stopped after the Merged label and before the status

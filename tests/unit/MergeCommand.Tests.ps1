@@ -47,14 +47,20 @@ BeforeAll {
     }
 
     function New-SfMcStatusBody {
-        <# The coordinator's status comment for the job at CI, written by the factory's own writer. #>
-        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt)
+        <#
+            The coordinator's status comment for the job at CI, written by the
+            factory's own writer. -Version 1 gives a comment that a coordinator
+            wrote before job-status version 2 (SF-READ-WAIT-1): the writer
+            writes version 2 only, so that body is put together here.
+        #>
+        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt, [ValidateSet(1, 2)][int]$Version = 2)
         $doc = [ordered]@{
-                schemaVersion = 1; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
+                schemaVersion = 2; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
                 review        = [ordered]@{ verdict = 'ship'; commit = $script:head; link = $script:reviewLink }
                 security      = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                 ciResult      = [ordered]@{ result = 'passed'; commit = $script:head; link = $script:prRunLink }
                 needsOwner    = $false
+                failedReadRuns = 0
                 reason        = 'The guard allowed the merge at commit c2f35db. The job waits for the merge call.'
                 merge         = $null
             }
@@ -63,6 +69,11 @@ BeforeAll {
             $doc.state = 'merged'
             $doc.reason = 'The pull request is merged at commit {0}.' -f $MergedAt.Substring(0, 7)
             $doc.merge = [ordered]@{ commit = $MergedAt; reviewLink = $script:reviewLink; ciRunLink = $script:prRunLink }
+        }
+        if ($Version -eq 1) {
+            $doc.schemaVersion = 1
+            $doc.Remove('failedReadRuns')
+            return ("State: CI. Round 1 of 3.`n$($doc.reason)`n`n<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n")
         }
         & (Get-Module SoftwareFactory) { param($s) ConvertTo-SfStatusComment -Status $s } $doc
     }
@@ -75,7 +86,7 @@ BeforeAll {
             on each CI run, and (unless -NoStatus) the coordinator's status
             comment.
         #>
-        param([switch]$NoStatus, [string]$MergeCall)
+        param([switch]$NoStatus, [string]$MergeCall, [ValidateSet(1, 2)][int]$StatusVersion = 2)
         $answers = New-SfTestPassingAnswers
         foreach ($k in 'comments', 'labels', 'jobIssue') {
             $answers[$script:jobKeys[$k]] = $answers[$script:keys[$k]]
@@ -96,7 +107,7 @@ BeforeAll {
         }
         Set-SfMcLabels $answers @('factory:ci', 'round:1', 'worker:pc-claude')
         if (-not $NoStatus) {
-            $status = New-SfTestComment -Id $script:statusId -Body (New-SfMcStatusBody)
+            $status = New-SfTestComment -Id $script:statusId -Body (New-SfMcStatusBody -Version $StatusVersion)
             $status.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000100'
             $pages = $answers[$script:jobKeys.comments]
             $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $status
@@ -247,6 +258,18 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $doc.merge.ciRunLink | Should -BeExactly $script:prRunLink -Because 'the pull_request run comes first, as the step table gives it'
         $doc.reason | Should -BeExactly 'The pull request is merged at commit c2f35db.'
         $doc.security.needed | Should -BeFalse
+    }
+
+    It 'reads a version 1 status comment (written before SF-READ-WAIT-1) and writes version 2 over it, with the count 0' {
+        $old = New-SfMcStatusBody -Version 1
+        (& (Get-Module SoftwareFactory) { param($b) ConvertFrom-SfStatusComment -Body $b } $old).Status.schemaVersion | Should -Be 1
+        Use-SfMcWorld -World (New-SfMcAnswers -StatusVersion 1)
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.schemaVersion | Should -Be 2
+        $doc.failedReadRuns | Should -Be 0
+        $doc.state | Should -BeExactly 'merged'
     }
 
     It 'says what it did, in plain words' {

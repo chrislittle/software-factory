@@ -84,6 +84,13 @@ function Invoke-SfCoordinatorRun {
         # switches, design section 4) is ever a job ticket.
         SkipIssues = @(if ($null -ne $lockIssue) { [long]$lockIssue }) + @(if ($null -ne $settings.controlIssue) { [long]$settings.controlIssue })
         Posted     = @{}
+        # The jobs this run counted a failed read for (design section 14.1):
+        # a run counts a job once. In the process only, never a job's state.
+        Counted    = [System.Collections.Generic.HashSet[long]]::new()
+        # The pause on the control issue, by the owner-only rule of design
+        # section 4 (section 14.2; SF-PAUSE-WORKERS-1).
+        ControlIssue = $settings.controlIssue
+        Owners     = [string[]]@($settings.owners)
         Sources    = $sources
         Registry   = $registry
         MergeCall  = Get-SfCoordinatorMergeCall -MergeCallSetting ([string]$settings.mergeCall)

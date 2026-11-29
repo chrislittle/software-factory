@@ -232,7 +232,8 @@ joins them: one merge closes the issue and marks the item DONE.
   `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`.
 - One status comment, rewritten at each step: state, work type, CI runners,
   rounds, review and security results, CI result, whether the owner is needed,
-  and for a merge the links to the review, the CI run and the commit checked.
+  the count of runs in a row with a failed read (section 14.1), and for a
+  merge the links to the review, the CI run and the commit checked.
 - The pull request says `Closes #<issue>` and, at merge, sets the item DONE with
   its Done section and release note line.
 - No state file is committed (two jobs must never change the same file).
@@ -401,6 +402,9 @@ time, and does not start a worker that is already running for a job.
   waits.
 - The coordinator never starts a builder while any worker runs for the job.
 - A run that does not hold the lock does nothing.
+- A step that would start a worker waits while the pause is on or Not known
+  (section 14.2). A run with a failed read writes the count of failed reads
+  first, and nothing else when that write fails (section 14.1).
 
 **Rounds.** A review fix adds a round. A CI failure keeps the round. A fix in
 round 3 makes the job wait for the owner, and round 4 never starts. The
@@ -1386,12 +1390,57 @@ The 2, 4 and 8 second waits are the factory's choice. SF-RETRY-1 built it.
   owner, with the read that failed as the reason.
 - One good read starts the count again.
 - The count lives on GitHub, never in a session (design rule 4).
-  SF-READ-WAIT-1 decides where.
+
+**Where the count lives** (SF-READ-WAIT-1). The job's status comment holds
+it, as `failedReadRuns` (schema `job-status` version 2): the runs in a row
+with a failed read for the job, from 0 to 3.
+
+- A failed read is a read of the job that GitHub did not answer after the
+  retries: the job ticket, its comments, its branch, the open job tickets
+  (the count of running builders), and the pause on the control issue.
+- A part that the coordinator does not read yet (SF-STEP-INPUT-1) is not a
+  failed read. A document that the coordinator cannot read is not a failed
+  read either: two status comments, or a status block that the reader
+  refuses. Each of these makes the job wait for the owner at once, also in
+  a run with a failed read: the count cannot live in a status comment that
+  the coordinator does not know.
+- If a run has a failed read, it adds 1 to the count. It writes the status
+  comment first, and the reason names the read. Under 3, the status comment
+  is the only write: no label, and no worker.
+- At 3, the run writes the status comment with the owner flag. Then it adds
+  `factory:needs-owner`.
+- If the reads of a run all work, the step writes the count 0. At a state
+  that the step table does not move (To sort, Stopped, Merged), the run
+  writes the count 0 on the status comment as it was.
+- A run with a failed read repairs no label that a stopped run left half
+  done. The status comment is its only write.
+- While the job waits for the owner, the count does not change. If the owner
+  removes `factory:needs-owner` while GitHub still fails, the count stays at
+  3: the next run with a failed read makes the job wait for the owner again.
+  The first run whose reads all work writes 0.
+- A run counts a job one time, also when it claims the job again in a second
+  round (section 5, the lock).
+- If the write of the count fails, the run writes nothing more for the job
+  and starts nothing. It does not add `factory:needs-owner`. The next run
+  reads the count as it is. So a long outage never moves a job, and the count
+  goes on when GitHub answers again.
+- If the count is written and the needs-owner label after it fails, the run
+  writes nothing more, and its line says that the label failed.
+- If the comments of the job ticket could not be read, the run cannot read
+  the count. A new status comment would be a second one, so the run writes
+  nothing for the job. SF-COORDINATOR-HEARTBEAT-1 tells the owner that the
+  coordinator is quiet.
+- If the labels could not be read and the job has no status comment, the run
+  cannot write the count. It writes nothing for the job.
+- If the job ticket has two status comments from the coordinator, the run
+  writes no status comment. It adds `factory:needs-owner` only.
+- A run that does not hold the lock writes nothing, so a failed lock read
+  cannot use this count. SF-LOCK-UNKNOWN-1 keeps that case.
 
 Why: a short GitHub outage must not ask the owner. A read that keeps
-failing must still reach the owner (CLAUDE.md hard rule 13).
-SF-LOCK-UNKNOWN-1 is the same rule for the lock read. A step whose write
-fails still stops the run, and the job waits for the owner (section 5).
+failing must still reach the owner (CLAUDE.md hard rule 13). A step whose
+write fails, in a run with no failed read, still stops the run, and the job
+waits for the owner (section 5).
 
 ### 14.2 The pause stops new workers
 
@@ -1410,6 +1459,24 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 Why: before this decision, only the merge proof and the guard read the
 pause. A paused factory still started builders and spent their runs.
 SF-PAUSE-WORKERS-1 builds it, with a kill-resume test.
+
+**How it is built** (SF-PAUSE-WORKERS-1).
+
+- Before each step of a job at Ready, Building, Review or CI, the
+  coordinator reads the labels and every page of the issue events of the
+  control issue. `Get-SfControlLabelState` gives the pause, the function
+  that the merge proof calls.
+- The step table holds the rule. A step that would start a worker waits
+  when the pause is true. It writes no label, and the job keeps its state.
+  The status comment says "The factory is paused. The coordinator starts no
+  worker."
+- A failed read of the pause is a failed read of the job (section 14.1),
+  whatever the step.
+- If the settings file names no control issue, the pause is Not known with
+  no failed read. A step that would start a worker then makes the job wait
+  for the owner.
+- A step that starts no worker (for example Review to CI) does not wait for
+  the pause. The guard reads the pause again before a merge.
 
 ### 14.3 Each work type has a time limit
 
