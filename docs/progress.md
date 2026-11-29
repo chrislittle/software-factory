@@ -5,6 +5,31 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## 2026-11-29
 
+- Merged from the architecture review (pull requests 30 to 38). Each had an
+  independent review, and each risky one a security pass. Every review found
+  real defects, and each defect was fixed with a test:
+  - SF-INSTALL-NOVICE-1 (30): `-Tools claude|copilot|both`, a `not-built`
+    proof value, a branch protection check, the bootstrap makes the control
+    issue, `Test-SfFactoryReady`.
+  - SF-APP-LOCAL-1 (31): `Start-SfApp`, the control panel on 127.0.0.1 with
+    no Claude and no Azure. The review found a session key in a cookie that
+    another program on the PC could read. It is now in a header.
+  - SF-RETRY-1 (32): one place calls GitHub, and it repeats only safe calls.
+  - SF-ACTIONS-HOST-1 (33): the coordinator in a GitHub Actions workflow. It
+    ran live in `factory-sandbox`.
+  - SF-PAUSE-WORKERS-1 and SF-READ-WAIT-1 (34): the pause stops new workers;
+    a failed read waits up to 3 runs before it asks you.
+  - SF-ACTIONS-BOOTSTRAP-1 and SF-TOOLS-COPILOT-1 (35): a Copilot-only team
+    can install the factory. In `factory-sandbox-new` the GitHub Actions
+    coordinator moved a job to Building with no Claude. The hourly run is off
+    by default, and the factory copy comes only from a commit on main.
+  - SF-COORDINATOR-EVENTS-1 and SF-CONFLICT-NO-CI-1 (36): a pull request
+    steps only its own job; the lock is claimed only for a write.
+  - SF-QUICK-START-1 (37): a README quick start for each kind of team.
+  - SF-PRODUCT-NAMES-1 (38): "cloud scheduled task (formerly routine)" and
+    "Copilot cloud agent (formerly Copilot coding agent)".
+- In review: SF-STEP-INPUT-1, the coordinator reads what a worker did, so a
+  job moves from Ready to CI by itself.
 - Merged: SF-MERGE-COMMAND-1 (pull requests 25 and 26). In `factory-sandbox`
   the merge command merged job 35 at the commit the guard allowed, and
   refused job 37 after a later push. The sandbox run found a defect: a pull
