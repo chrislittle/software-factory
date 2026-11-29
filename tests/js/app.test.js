@@ -16,23 +16,17 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { liftAll, liftConst, test, eq, ok, run, REPO } = require('./_harness');
+const { liftPage, test, eq, ok, run, REPO } = require('./_harness');
 
 const PAGE = 'src/app/index.html';
 const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8'));
 const JOB_STATUS = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/job-status.json'), 'utf8'));
 const JOB_MERGED = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/job-status.merged.json'), 'utf8'));
 
-const NAMES = ['stageOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
-  'actionsOf', 'problemsOf', 'activityOf', 'connectionsOf', 'newestStatusWrite', 'fmtTime', 'ageWords', 'windowTitle',
-  'esc', 'href', 'keyAction', 'wireParts', 'partHTML', 'pickerBody', 'connectionsBody', 'liveHTML', 'jobHTML', 'panelHTML'];
-const app = liftAll(PAGE, NAMES.concat([]));
-// liftAll gives the functions one scope, but the page's consts are not in it:
-// they are lifted the same way and put on the global object, so the lifted
-// functions read the page's own tables, not copies.
-for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS', 'SOURCE_WORDS']) {
-  global[c] = liftConst(PAGE, c);
-}
+// SF-APP-MOCKUP-1: the page has many small helpers now, so every function and
+// table is lifted into one scope (liftPage); the tables go on the global
+// object, so the lifted functions read the page's own tables, not copies.
+const app = liftPage(PAGE).app;
 
 const repo = () => JSON.parse(JSON.stringify(SAMPLE.repositories[0]));
 const jobOf = (entry, issue) => entry.jobs.find(j => j.issue === issue);
@@ -285,7 +279,8 @@ test('the tab counts say Not known when the jobs could not be read', () => {
   const html = app.panelHTML(lists, 'actions');
   ok(html.includes('Your actions <span class="n">Not known</span>'), 'Your actions count');
   ok(html.includes('Activity <span class="n">Not known</span>'), 'Activity count');
-  ok(html.includes('Problems <span class="n">1</span>'), 'Problems are counted from what was read');
+  // SF-APP-MOCKUP-1: a count of problems is coloured (class "n bad"), as in the mock-up.
+  ok(html.includes('Problems <span class="n bad">1</span>'), 'Problems are counted from what was read');
   ok(!html.includes('>0<'), 'no count of 0 is guessed');
   const known = app.panelHTML({ known: true, actions: [], problems: [], activity: [] }, 'actions');
   ok(known.includes('Your actions <span class="n">0</span>'), 'a read with no action counts 0');
@@ -354,9 +349,13 @@ test('text from GitHub is escaped', () => {
 test('each part says Cancel or Close by what it holds', () => {
   // SF-APP-LOCAL-1 added the Pause part: Cancel while it holds the choice,
   // Close once it only shows the answer (tests/js/app-server.test.js).
-  eq(Object.keys(global.PARTS).sort(), ['connections', 'pause', 'picker'], 'the parts of this slice');
+  // SF-APP-MOCKUP-1 made Connections a screen of the rail, as in the mock-up,
+  // and added the job panel, the work type panel and the search results; each
+  // only shows information, so each says Close (tests/js/app-console.test.js).
+  // Review round 1 of SF-APP-MOCKUP-1: the message after the pause answer is a part, with Close.
+  eq(Object.keys(global.PARTS).sort(), ['job', 'pause', 'picker', 'search', 'toast', 'type'], 'the parts that open');
   eq(global.PARTS.picker.button, 'Cancel', 'the picker holds a choice that is not saved');
-  eq(global.PARTS.connections.button, 'Close', 'Connections only shows information');
+  for (const id of ['job', 'type', 'search', 'toast']) { eq(global.PARTS[id].button, 'Close', id + ' only shows information'); }
   eq(global.PARTS.pause.button, 'Cancel', 'the Pause part holds a choice that is not saved');
   eq(global.PARTS.pause.doneButton, 'Close', 'the Pause part with its answer only shows information');
 });

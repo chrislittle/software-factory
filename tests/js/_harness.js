@@ -71,6 +71,21 @@ function liftConst(file, name) {
   return eval(`(${m[1]})`);
 }
 
+/* EVERY top-level table and function of one page, lifted into one scope
+ * (SF-APP-MOCKUP-1). A screen of the app calls many small helpers; a fixed
+ * list of names in each test file broke each time a helper was added. The
+ * tables (each `const NAME = [` or `{` whose last line is `];` or `};`) go on
+ * the global object, so the lifted functions read the page's own tables.
+ * Gives { app, consts, functions }; it throws when it finds nothing. */
+function liftPage(file) {
+  const src = source(file);
+  const consts = [...src.matchAll(/\nconst ([A-Za-z_]+) = [[{]\n?/g)].map(m => m[1]);
+  const functions = [...src.matchAll(/\n(?:async )?function ([A-Za-z_]+)\(/g)].map(m => m[1]);
+  if (!consts.length || !functions.length) { throw new Error(`liftPage found no table or no function in ${file}`); }
+  for (const c of consts) { global[c] = liftConst(file, c); }
+  return { app: liftAll(file, functions), consts, functions };
+}
+
 /* A TEST HAS A TIME LIMIT, AND THE FAILURE NAMES IT. A test that waits forever
  * while a timer repeats keeps node busy, so each test races a timer, and a test
  * past it fails with "did not end in N seconds". The timer is unref'd, so it
@@ -156,4 +171,4 @@ async function run(label) {
   console.log(`${label}: ${passed}/${total} passed`);
 }
 
-module.exports = { extract, lift, liftAll, liftConst, test, testLimit, eq, ok, run, REPO };
+module.exports = { extract, lift, liftAll, liftConst, liftPage, test, testLimit, eq, ok, run, REPO };

@@ -1141,6 +1141,27 @@ and token, the coordinator, the decider, the API credit, and the local tools),
 Settings. Every opened part has Cancel or Close and Escape. Lists sort, filter and
 page so hundreds of rows stay readable.
 
+**The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
+approved: a dark status bar and navigation rail, the stages with their
+stations and job tokens, a side panel, table screens, a panel at the side for
+each job, dialogs, and a light and a dark theme. Colour marks only what needs
+a person: yours, sent back, failed, merged, and the hatch for Not known.
+
+- Every number and state on screen comes from the app snapshot. A part that
+  the snapshot cannot fill yet shows "Not known yet" and says what is
+  missing. The page never shows example data.
+- A button for an owner action that the page does not have yet is disabled
+  with the reason, or left out.
+- A closed issue is history, not live work. It keeps the labels it had when
+  it closed, because the coordinator does not read closed issues. So the
+  Live view, Your actions, Problems and every count of open jobs show only
+  open issues. A closed issue with a Merged or Stopped label shows as merged
+  or stopped; any other closed issue shows in History as Closed, with its
+  last labels said as history.
+- The Content-Security-Policy of `Start-SfApp` loads no font from the web.
+  The page asks for the IBM Plex fonts of the mock-up only when the PC has
+  them, then the system fonts (SF-APP-FONTS-1).
+
 ### The local server: Start-SfApp (SF-APP-LOCAL-1)
 
 The artifact needs a Claude account. `Start-SfApp`, in the SoftwareFactory
