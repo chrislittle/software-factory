@@ -10,6 +10,10 @@
 #   and -AcceptUnproven keys that the work-type catalogue has. The commands
 #   are parsed with the PowerShell parser and checked against the real
 #   commands (Get-Command), never against a list written in this file.
+#   A fragment (a code span that starts with a parameter, such as
+#   `-NoBrowser` or `-Tools claude`) is checked against the parameters of
+#   the factory commands the README shows. A choice placeholder such as
+#   <claude|copilot|both> is checked value by value.
 # - While SF-GALLERY-PUBLISH-1 is open, README.md says that the module is not
 #   on the PowerShell Gallery; when it is closed, README.md no longer says so.
 BeforeAll {
@@ -72,10 +76,32 @@ BeforeAll {
         param([string[]]$CodeText)
         $problems = [System.Collections.Generic.List[string]]::new()
         $checked = [System.Collections.Generic.List[string]]::new()
+        # Every factory command found, so that a fragment such as
+        # `-NoBrowser` can be checked against the commands the README names.
+        $found = [System.Collections.Generic.List[object]]::new()
+        $fragments = [System.Collections.Generic.List[string]]::new()
+
+        function Test-SfReadmeValue {
+            <# Checks the values shown for one parameter: its ValidateSet, and the catalogue for -AcceptUnproven. #>
+            param([string]$Code, [string]$ParamName, [object[]]$Meta, [string[]]$Values)
+            $sets = @($Meta | ForEach-Object { $_.Attributes } | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })
+            foreach ($v in $Values) {
+                if ($v -eq 'PLACEHOLDER' -or -not $v) { continue }
+                if ($sets.Count -and $v -notin $sets[0].ValidValues) { $problems.Add("$Code : -$ParamName does not accept $v.") }
+                if ($ParamName -eq 'AcceptUnproven' -and $v -cnotin $script:catalogKeys) { $problems.Add("$Code : the catalogue has no work type $v.") }
+            }
+        }
+
         foreach ($code in $CodeText) {
-            # A placeholder such as <owner>/<repo> is not PowerShell: '<' is
-            # a reserved operator. It stands for one value.
-            $plain = [regex]::Replace($code, '<[^<>\s]+>', 'PLACEHOLDER')
+            # A choice placeholder such as <claude|copilot|both> stands for
+            # each of its values, so each one is checked. Any other
+            # placeholder such as <owner>/<repo> is not PowerShell ('<' is a
+            # reserved operator): it stands for one value.
+            $plain = [regex]::Replace($code, '<([A-Za-z0-9-]+(?:\|[A-Za-z0-9-]+)+)>', { param($m) ($m.Groups[1].Value -split '\|') -join ', ' })
+            $plain = [regex]::Replace($plain, '<[^<>\s]+>', 'PLACEHOLDER')
+            # A fragment: a code span that starts with one parameter, such as
+            # `-Tools claude` or `-AcceptUnproven github-actions-coordinator`.
+            if ($plain -match '^\s*-[A-Za-z]') { $fragments.Add($plain); continue }
             $tokens = $null; $errors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseInput($plain, [ref]$tokens, [ref]$errors)
             $commands = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)
@@ -87,6 +113,7 @@ BeforeAll {
                 if ($errors.Count) { $problems.Add("$code : it does not parse. $($errors[0].Message)"); continue }
                 if ($cmd -eq 'missing') { $problems.Add("$code : the command $name does not exist."); continue }
                 $checked.Add($name)
+                $found.Add($cmd)
                 $params = $cmd.Parameters
                 $shown = @{}
                 $elements = $c.CommandElements
@@ -99,18 +126,25 @@ BeforeAll {
                     $valueAst = if ($el.Argument) { $el.Argument } elseif ($i + 1 -lt $elements.Count -and $elements[$i + 1] -isnot [System.Management.Automation.Language.CommandParameterAst]) { $elements[$i + 1] } else { $null }
                     if (-not $valueAst) { continue }
                     $values = @(if ($valueAst -is [System.Management.Automation.Language.ArrayLiteralAst]) { $valueAst.Elements | ForEach-Object { $_.Extent.Text } } else { $valueAst.Extent.Text })
-                    $set = @($params[$pn].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })
-                    foreach ($v in $values) {
-                        if ($v -eq 'PLACEHOLDER') { continue }
-                        if ($set.Count -and $v -notin $set[0].ValidValues) { $problems.Add("$code : -$pn does not accept $v.") }
-                        if ($pn -eq 'AcceptUnproven' -and $v -cnotin $script:catalogKeys) { $problems.Add("$code : the catalogue has no work type $v.") }
-                    }
+                    Test-SfReadmeValue -Code $code -ParamName $pn -Meta @($params[$pn]) -Values $values
                 }
                 foreach ($key in $params.Keys) {
                     $mandatory = @($params[$key].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.Mandatory })
                     if ($mandatory.Count -and -not $shown.ContainsKey($key)) { $problems.Add("$code : $name needs -$key.") }
                 }
             }
+        }
+
+        # Each fragment: its parameter must belong to a factory command the
+        # README shows, and its values pass the same checks as in a command.
+        foreach ($frag in $fragments) {
+            if ($frag -notmatch '^\s*-([A-Za-z]+)(?:\s+(.*))?$') { $problems.Add("$frag : it is not one parameter with its values."); continue }
+            $pn = $Matches[1]
+            $valueText = [string]$Matches[2]
+            $meta = @($found | Where-Object { $_.Parameters.ContainsKey($pn) } | ForEach-Object { $_.Parameters[$pn] })
+            if (-not $meta.Count) { $problems.Add("$frag : no factory command in the README has -$pn."); continue }
+            $values = @($valueText -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            Test-SfReadmeValue -Code $frag -ParamName $pn -Meta $meta -Values $values
         }
         [pscustomobject]@{ Problems = $problems.ToArray(); Checked = $checked.ToArray() }
     }
@@ -158,6 +192,33 @@ Describe 'README quick start: every command it shows is real' {
         foreach ($text in $planted) {
             (Test-SfReadmeCommand -CodeText @($text)).Problems.Count | Should -BeGreaterThan 0 -Because $text
         }
+    }
+
+    It 'finds each planted defect in a fragment' {
+        # The review of SF-QUICK-START-1 found that a fragment with no command
+        # was not checked: these three passed.
+        $commands = @('./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -PlanOnly', 'Start-SfApp -Repository <owner>/<repo>')
+        $planted = @(
+            '-AcceptUnproven github-actions-coordinatr'
+            '-NoBrowsr'
+            '-Tools all'
+            '-Tools <claude|copilot|gemini>'
+            '-AcceptUnproven copilot-code-review, no-such-type'
+        )
+        foreach ($text in $planted) {
+            (Test-SfReadmeCommand -CodeText (@($commands) + $text)).Problems.Count | Should -BeGreaterThan 0 -Because $text
+        }
+    }
+
+    It 'passes planted correct fragments' {
+        $commands = @('./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -PlanOnly', 'Start-SfApp -Repository <owner>/<repo>')
+        $good = @('-AcceptUnproven github-actions-coordinator', '-NoBrowser', '-Tools claude', '-Tools <claude|copilot|both>', '-Minutes <n>', '-PlanOnly')
+        (Test-SfReadmeCommand -CodeText (@($commands) + $good)).Problems | Should -BeNullOrEmpty
+    }
+
+    It 'checks each value of a choice placeholder in a command' {
+        (Test-SfReadmeCommand -CodeText @('./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools <claude|gemini> -PlanOnly')).Problems.Count | Should -Be 1
+        (Test-SfReadmeCommand -CodeText @('./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools <claude|copilot|both> -PlanOnly')).Problems | Should -BeNullOrEmpty
     }
 
     It 'passes a planted correct command' {

@@ -15,8 +15,8 @@ reviewers, CI and merging by rules, watched and steered from one app.
 
 1. Install PowerShell 7, `git` and `gh`. Then run `gh auth login` ([Install the tools](#install-the-tools)).
 2. Ask the owner of this private repository for read access. Then run `gh repo clone <factory-owner>/software-factory`.
-3. Start `pwsh` in the clone. Make a plan with no write: `./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools claude -PlanOnly`.
-4. Use the `-Tools` value of your team: `claude`, `copilot` or `both` ([Three kinds of team](#three-kinds-of-team)).
+3. Choose the `-Tools` value of your team: `claude`, `copilot` or `both` ([Three kinds of team](#three-kinds-of-team)).
+4. Start `pwsh` in the clone. Make a plan with no write: `./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools <claude|copilot|both> -PlanOnly`.
 5. Read the plan. Then run the same command again with no `-PlanOnly`.
 6. Do each line of Your actions at the end of the report.
 7. Merge the bootstrap pull request in `<owner>/<repo>`.
@@ -29,6 +29,13 @@ reviewers, CI and merging by rules, watched and steered from one app.
 ## Install the tools
 
 The factory needs PowerShell 7 and `gh`. It needs no Azure. The clone needs `git`.
+
+The builders and the reviewers on the PC need the tools of your team:
+
+- A Claude team needs Claude Code on the builder PC.
+- A Copilot team needs GitHub Copilot CLI on the builder PC.
+- With `-Tools`, the bootstrap does not check that these tools are on the PC.
+  It takes your word.
 
 | Tool | Windows | macOS | Linux |
 |---|---|---|---|
@@ -92,6 +99,15 @@ Design section 13 holds every rule of the bootstrap.
 
 ## Three kinds of team
 
+### What no coordinator does yet
+
+Every coordinator runs the same module, so each team has these limits today:
+
+- After a worker starts, the coordinator cannot read the state of the worker yet (SF-STEP-INPUT-1).
+- So a job goes from Ready to Building, and then waits for the owner.
+- The coordinator does not open the pull request of a job yet (SF-COORDINATOR-2).
+- The coordinator gives the guard no merge proof yet (SF-COORDINATOR-GUARD-1). So the guard refuses, and nothing merges.
+
 ### Claude only
 
 ```powershell
@@ -99,13 +115,21 @@ Design section 13 holds every rule of the bootstrap.
 ```
 
 - The coordinator is a Claude Code routine. It is built, and it is not proven (SF-COORDINATOR-1).
+  It has the limits in [What no coordinator does yet](#what-no-coordinator-does-yet).
 - The Claude Code builder on the PC, the Claude reviewer and the Claude security reviewer are proven.
 - The bootstrap does not make the routine. Make it on claude.ai, as `src/routines/README.md` says.
 - Use the prompt `src/routines/coordinator.prompt.md`. Remove every connector from the routine.
 - The routine reads two repositories: this repository and the target.
-  Install the Claude GitHub App on both.
+- Install the Claude GitHub App on the target. You can do this when you own the target or administer it.
+- You cannot install a GitHub App on a repository of another personal account.
+  GitHub's page lets a person install an App only on their own account, or in an organization
+  that they own or where they administer the repository
+  (https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party, read 2026-11-29).
+- So for this repository, its owner installs the Claude GitHub App. Or you use a copy of the factory in your own account.
+- Neither way is proven for a second account (SF-ROUTINE-OTHER-ACCOUNT-1).
 - In one measurement, a routine could not read this private repository (design section 14.5).
   That a routine reaches both repositories is not proven (SF-BOOTSTRAP-ROUTINE-1).
+- The GitHub Actions coordinator does not read this repository. The bootstrap puts a copy of the module into the target.
 - Write the number of the lock issue as `coordinator.lockIssue` in `.factory/settings.json`.
   The control issue can be the lock issue.
 - The routine cannot make the merge call: its safety check refused it. You run the merge command.
@@ -124,12 +148,14 @@ apply to you.
 - No sandbox probe measured Copilot code review as the reviewer (SF-TOOLS-COPILOT-2).
   You accept it knowingly.
 - The coordinator is a GitHub Actions workflow in the target. The bootstrap writes it.
+  It has the limits in [What no coordinator does yet](#what-no-coordinator-does-yet).
 - Four sandbox probes measured it (SF-ACTIONS-HOST-1). The merge call is not measured (SF-ACTIONS-HOST-MERGE-1).
 - Any workflow in the target can write as the account of the coordinator, `github-actions[bot]`.
 - Before a builder starts, stop builders from pushing workflow files.
   If you cannot, start no builder until SF-ACTIONS-HOST-IDENTITY-1 closes this risk.
 - No choice is on for the security reviewer or the layer-2 scan. Each job that needs one waits for the owner.
 - The coordinator workflow has no hourly backstop. Each run uses GitHub Actions minutes.
+  In a private repository, these minutes count against the minutes of your GitHub plan.
   The spend limits do not cover these minutes.
 
 ### Both
@@ -150,8 +176,15 @@ apply to you.
 Load the module from the clone first: `Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1`.
 
 **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<repo>` reads the target
-and writes nothing. It says Passed, Missing or Not known for the labels, the settings file,
-the work-type registry, the control issue, the CI result job, branch protection and the coordinator.
+and writes nothing. It says Passed, Missing or Not known for each of these:
+
+- the factory labels;
+- the settings file;
+- the work-type registry;
+- the control issue;
+- the CI result job;
+- branch protection of the default branch;
+- the coordinator.
 
 **The control panel.** `Start-SfApp -Repository <owner>/<repo>` serves the Software Factory
 app on this PC.
