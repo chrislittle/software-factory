@@ -323,7 +323,7 @@ Describe 'the job parts the coordinator reads (pure)' {
 
     It 'the hourly run picks the open job tickets the step table can move, and never the lock issue' {
         $issues = @(
-            @{ number = 1; labels = @() }
+            @{ number = 1; labels = @(@{ name = 'factory:ready' }) }
             @{ number = 3; labels = @(@{ name = 'factory:ready' }, @{ name = 'worker:x' }) }
             @{ number = 4; labels = @(@{ name = 'factory:to-sort' }) }
             @{ number = 5; labels = @(@{ name = 'factory:stopped' }) }
@@ -526,6 +526,15 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
     }
 
+    It 'a start record posted by another account counts for nothing: the builder starts' {
+        $gh = New-SfFakeGitHub
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body "start worker builder round 1 commit none type $script:pcBuilder" -Login 'contoso-visitor' -App $null
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | Where-Object { $_.user.login -eq 'contoso-owner' }).Count | Should -Be 1
+        (Get-SfStatusDoc $gh).state | Should -BeExactly 'building'
+    }
+
     It 'a job whose branch has a commit waits for the owner: the verdicts and CI result are not read yet' {
         $gh = New-SfFakeGitHub
         $gh.refs['refs/heads/factory/job-7'] = 'b' * 40
@@ -534,6 +543,15 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         $null = Invoke-SfRun
         @(Get-SfStarts $gh).Count | Should -Be 0
         (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the review verdicts*'
+    }
+
+    It 'a branch whose name only starts the same (factory/job-70 for job 7) is not the job''s branch' {
+        $gh = New-SfFakeGitHub
+        $gh.refs['refs/heads/factory/job-70'] = 'c' * 40
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -Match ' commit none '
     }
 
     It 'a job at Review waits for the owner: the pull request is not read yet' {

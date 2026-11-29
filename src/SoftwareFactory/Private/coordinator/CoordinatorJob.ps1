@@ -324,8 +324,10 @@ function ConvertTo-SfCoordinatorJob {
                 ForEach-Object { ConvertFrom-SfWorkerStartRecord -Body ([string]$_['body']) } | Where-Object { $null -ne $_ })
     }
 
+    # A title with no item ID gives no item: the job-status schema then
+    # refuses the status document, and the step table makes the job wait for
+    # the owner (SF-STATUS-NO-ITEM-1 says why the owner reads no reason).
     $item = Get-SfJobItemId -Title $title
-    if ($issue -is [System.Collections.IDictionary] -and -not $item) { $readErrors.Add('the backlog item of the job') }
 
     $labelState = Get-SfJobLabelState -Labels $labels
     $state = $labelState.State
