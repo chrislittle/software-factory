@@ -1447,9 +1447,10 @@ registry does not match its lock:
 - `-Lock none` needs no lock issue in the settings file.
 
 **The coordinator's identity on this host.** A comment or a label that the
-workflow writes with `GITHUB_TOKEN` carries the login `github-actions[bot]`
-(measured by probe 3 below). The settings file names it as a trusted source
-of kind `coordinator`. Every workflow in the target can write with that
+workflow writes with `GITHUB_TOKEN` carries the login `github-actions[bot]`.
+Its comments carry `performed_via_github_app` `github-actions` (measured by
+probe 3 below). The settings file names it as a trusted source of kind
+`coordinator`, with that GitHub App. Every workflow in the target can write with that
 identity, including a workflow file that a builder adds in its job branch
 and that runs on `push`. So on this host, a comment from
 `github-actions[bot]` proves less than a routine's comment, whose account is
@@ -1476,6 +1477,33 @@ on this host.
    installs the factory. Probe 4 records whether this risk is acceptable;
    the owner decides.
 5. The minutes that one job uses, from Ready to Merged.
+
+**What the probes measured** (SF-ACTIONS-HOST-1, `factory-sandbox`,
+2026-11-29; `docs/probes/actions-host-1.md` there holds the run ids). The
+probe copy of the workflow had no schedule, no `pull_request_target` and no
+`workflow_run`, so it stepped no other probe job and spent no hourly
+minutes. Pull request 39 added it, and pull request 40 removed it again.
+
+- Probe 1 passed for an issue label and an issue comment: each started a
+  run on `main`, at the merge commit. The coordinator moved the job from
+  Ready to Building and started the builder. A finished CI run, a pull
+  request event and the schedule are not measured (SF-ACTIONS-HOST-EVENTS-1).
+- Probe 2 passed once: a comment and a label at the same moment made two
+  runs. The second run's job started 2 seconds after the first run's job
+  ended. The first run made the job wait for the owner; the second wrote
+  nothing.
+- Probe 3 passed: the run wrote three label changes and two comments with
+  `GITHUB_TOKEN`, and no run started from them.
+- Probe 5, in part: four runs (the fourth from the owner's label removal)
+  used jobs of 22, 12, 15 and 17 seconds on `ubuntu-latest`, with `gh`
+  2.105.0 and PowerShell 7.6.10 on the runner.
+  The timing endpoint said 0 billable milliseconds for each run; what that
+  means on a private repository on GitHub Free is not verified. GitHub's
+  billing page does not say how it rounds a job's minutes (read
+  2026-11-29). A job from Ready to Merged waits for the merge call
+  (SF-ACTIONS-HOST-MERGE-1).
+- Probe 4 was not run: it needs an environment secret
+  (SF-ACTIONS-HOST-MERGE-1).
 
 ### 14.6 One install: the PowerShell Gallery module, and the app on 127.0.0.1
 

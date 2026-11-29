@@ -1309,7 +1309,8 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         $r = Invoke-SfRunNoLock
         $gh.issues['1'].comments.Count | Should -Be 0 -Because 'no claim and no release'
         Should -Invoke -ModuleName SoftwareFactory Wait-SfCoordinatorSeconds -Times 0 -Exactly
-        @($gh.calls | Where-Object { $_ -like '* repos/contoso/target/issues/1/comments*' }).Count | Should -Be 0 -Because 'the run never reads the lock issue'
+        @($gh.calls | Where-Object { $_ -match '/issues/(0|1)/comments' }).Count | Should -Be 0 -Because 'the run never reads a lock issue, not even one numbered 0'
+        $r.Summary | Should -Not -Match 'release|claim|lock'
         @($gh.calls | Where-Object { $_ -notlike 'GET *' }) | Should -Be @(
             'POST repos/contoso/target/issues/7/labels'
             'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
@@ -1338,8 +1339,10 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         $gh = New-SfFakeGitHub
         Set-SfFakeActionsHost $gh -KeepLockIssue
         Use-SfFakeGitHub $gh
-        $null = Invoke-SfRunNoLock
+        $r = Invoke-SfRunNoLock
         $gh.issues['1'].comments.Count | Should -Be 0
+        @($gh.calls | Where-Object { $_ -match '/issues/1/comments' }).Count | Should -Be 0 -Because 'no lock read before a step and none before a release'
+        $r.Summary | Should -Not -Match 'release|claim|lock'
         @(Get-SfStarts $gh).Count | Should -Be 1
     }
 

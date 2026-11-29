@@ -1,8 +1,8 @@
 # SF-ACTIONS-HOST-1: a GitHub Actions workflow in the target runs the coordinator
 
-**OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: probe, code and schema.
+**DONE 2026-11-29.** PR: feat/sf-actions-host-1. Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: probe, code and schema.
 
-> **Open board** | Stage 1: pieces | 40 | **SF-ACTIONS-HOST-1** | **A team with only Microsoft tools has no coordinator, and the routine host brings most coordinator defects** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-ACTIONS-HOST-1** | 2026-11-29. **A GitHub Actions workflow can run the coordinator with no lock comments, and probes 1, 2, 3 and 5 passed in the sandbox** |
 
 ## What it is
 
