@@ -272,9 +272,12 @@ function New-SfMergeProof {
         that goes to a branch other than the default branch gets null for
         every proof about main: the factory merges only into main.
 
-        The pause, the release stop, the item's version and the decider's
-        layer-2 answer have no home on GitHub yet: they are null, and the
-        guard refuses as Not known until SF-MERGE-PROOF-2.
+        The pause and the release stop are labels on the control issue that
+        main's settings name, set by an owner; the version comes from the
+        item file the job ticket names, on main; the layer-2 scan need is a
+        rule on the changed paths (SF-MERGE-PROOF-2,
+        MergeProofOwnerFields.ps1). Settings the reader refuses make all
+        four null.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -303,28 +306,29 @@ function New-SfMergeProof {
 
     # ---- the settings on main, at mainHeadCommit ----
     $settings = $null
+    $settingsRead = $null
     $trustedSources = $null
     if ($mainHead) {
-        $file = $Answers['settingsFile']
-        if ($file -is [System.Collections.IDictionary] -and $file['found'] -eq $true -and $file['text'] -is [string]) {
-            $text = $file['text']
-            # One field name two times: ConvertFrom-Json keeps the last value
-            # with no error, so nobody could read the settings whole.
-            if (-not (Test-SfJsonDuplicateName -Json $text)) {
-                try {
-                    $doc = ConvertFrom-Json -InputObject $text -AsHashtable -NoEnumerate -Depth 64 -ErrorAction Stop
-                    if ($doc -is [System.Collections.IDictionary]) { $settings = $doc }
-                }
-                catch { $settings = $null }
-            }
-            if ($null -ne $settings) {
-                # The trusted sources come from the factory's one settings
-                # reader. Settings it refuses trust nobody: the records are
-                # Not known, and the guard refuses the settings by itself.
-                try { $trustedSources = @((Read-SfTargetSettings -Json $text).trustedSources) }
-                catch { $trustedSources = $null }
-            }
-        }
+        $parsed = ConvertFrom-SfMergeProofSettingsFile -File $Answers['settingsFile']
+        $settings = $parsed.Document
+        # The trusted sources, the owners, the control issue and the version
+        # in work come from the factory's one settings reader. Settings it
+        # refuses trust nobody: each of these is Not known, and the guard
+        # refuses the settings by itself.
+        $settingsRead = $parsed.Read
+        if ($null -ne $settingsRead) { $trustedSources = @($settingsRead.trustedSources) }
+    }
+
+    # ---- the control issue: the pause and the release stop ----
+    # The labels are read from the issue main's settings name; the answer
+    # must be for that issue (the boundary reads it from the same file).
+    $factoryPaused = $null
+    $releaseStop = $null
+    $controlIssue = if ($null -ne $settingsRead) { $settingsRead.controlIssue } else { $null }
+    if ($null -ne $controlIssue -and $Answers['controlIssue'] -eq $controlIssue) {
+        $owners = [string[]]@($settingsRead.owners)
+        $factoryPaused = Get-SfControlLabelState -Labels $Answers['controlLabels'] -Events $Answers['controlEvents'] -Owners $owners -Name 'factory:paused'
+        $releaseStop = Get-SfControlLabelState -Labels $Answers['controlLabels'] -Events $Answers['controlEvents'] -Owners $owners -Name 'factory:release-stop'
     }
 
     # ---- the CI workflow on main, and its CI result job at the head ----
@@ -353,15 +357,17 @@ function New-SfMergeProof {
         if ($null -ne $names) { $labels = $names.ToArray() }
     }
 
+    $changedFiles = ConvertTo-SfMergeProofChangedFile -Files $Answers['files'] -ExpectedCount (Get-SfMergeProofValue -Object $pull -Keys 'changed_files')
+
     [ordered]@{
         schemaVersion            = 2
         pullRequest              = $pullRequest
         headCommit               = $head
         ciResult                 = $(if ($head) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['headCheckRuns'] -WorkflowRuns $Answers['headWorkflowRuns'] } else { $null })
         review                   = $records['reviewer']
-        changedFiles             = ConvertTo-SfMergeProofChangedFile -Files $Answers['files'] -ExpectedCount (Get-SfMergeProofValue -Object $pull -Keys 'changed_files')
+        changedFiles             = $changedFiles
         securityPass             = $records['securityReviewer']
-        layer2ScanNeeded         = $null
+        layer2ScanNeeded         = Get-SfMergeProofLayer2Need -Settings $settingsRead -ChangedFiles $changedFiles
         layer2Scan               = $records['layer2ScanRecord']
         mainHeadCommit           = $mainHead
         mergeBaseCommit          = $mergeBase
@@ -369,9 +375,9 @@ function New-SfMergeProof {
         ciWorkflowPath           = $ciWorkflowPath
         ciResultJob              = $ciResultJob
         labels                   = $labels
-        factoryPaused            = $null
-        version                  = $null
-        mergingStoppedForRelease = $null
+        factoryPaused            = $factoryPaused
+        version                  = Get-SfMergeProofVersion -Settings $settingsRead -JobIssue $Answers['jobIssue'] -ItemFile $Answers['itemFile'] -PullFiles $(if ($null -ne $changedFiles) { $Answers['files'] } else { $null })
+        mergingStoppedForRelease = $releaseStop
         settings                 = $settings
     }
 }

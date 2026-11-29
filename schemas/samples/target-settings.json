@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "risk": {
     "securityPassPaths": [
       ".github/**",
@@ -96,6 +96,11 @@
       "performedViaGitHubApp": null
     }
   ],
+  "owners": [
+    "contoso-owner"
+  ],
+  "controlIssue": 1,
+  "versionInWork": "1.1.2",
   "coordinator": {
     "lockIssue": 1
   }

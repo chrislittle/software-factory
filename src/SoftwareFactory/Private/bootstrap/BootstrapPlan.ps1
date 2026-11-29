@@ -47,6 +47,10 @@ function Get-SfFactoryLabel {
         'factory:stopped'     = 'The factory stopped this job.'
     }
     foreach ($k in $states.Keys) { @{ name = $k; color = '1d76db'; description = $states[$k] } }
+    # The owner's switches on the control issue (design section 4,
+    # SF-MERGE-PROOF-2). They count only when an owner sets them.
+    @{ name = 'factory:paused'; color = 'b60205'; description = 'The owner paused the factory. It counts only on the control issue.' }
+    @{ name = 'factory:release-stop'; color = 'b60205'; description = 'Merging stopped for a release. It counts only on the control issue.' }
     foreach ($s in 'S', 'M', 'L') { @{ name = "size:$s"; color = 'c5def5'; description = "The job is size $s." } }
     $priorities = [ordered]@{ top = 'b60205'; high = 'd93f0b'; normal = 'fbca04'; low = 'c2e0c6' }
     foreach ($k in $priorities.Keys) { @{ name = "priority:$k"; color = $priorities[$k]; description = "The owner set the priority $k." } }
@@ -130,12 +134,18 @@ function New-SfBootstrapSettingsText {
         defaults are the safe ones: no spend (0 allows none), the owner
         presses merge, no trusted source, the factory files and the CI as
         risky paths. Your actions lists each one for the owner to check.
+        The owner is the account gh runs as (-Owner). No control issue and
+        no version in work are named: null, never left out (SF-MERGE-PROOF-2).
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string[]]$CiRunners, [Parameter(Mandatory)][string]$ReleaseWorkflow)
+    param(
+        [Parameter(Mandatory)][string[]]$CiRunners,
+        [Parameter(Mandatory)][string]$ReleaseWorkflow,
+        [Parameter(Mandatory)][string]$Owner
+    )
     $doc = [ordered]@{
-        schemaVersion         = 1
+        schemaVersion         = 2
         risk                  = [ordered]@{ securityPassPaths = @('.github/**', '.factory/**'); layer2ScanPaths = @() }
         paidTests             = @()
         ciRunners             = @($CiRunners)
@@ -143,6 +153,9 @@ function New-SfBootstrapSettingsText {
         factoryMergesByItself = $false
         spendLimits           = [ordered]@{ azureUsdPerMonth = 0; claudeApiUsdPerMonth = 0; paidReviewsPerMonth = 0; routineRunsPerHour = 0; paidTestUsdPerMonth = 0 }
         trustedSources        = @()
+        owners                = @($Owner)
+        controlIssue          = $null
+        versionInWork         = $null
     }
     (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
 }
@@ -390,7 +403,14 @@ function New-SfBootstrapPlan {
     if ($newSettings) {
         $release = @($paths | Where-Object { $_ -match '^\.github/workflows/release[^/]*\.ya?ml$' } | Sort-Object | Select-Object -First 1)
         $releaseWorkflow = if ($release.Count) { $release[0] -replace '^.*/', '' } else { 'release.yml' }
-        $settingsText = New-SfBootstrapSettingsText -CiRunners $ci.Runners -ReleaseWorkflow $releaseWorkflow
+        # The owner of a new settings file is the account gh runs as. With no
+        # account, the file would name nobody, so the bootstrap stops.
+        $ownerLogin = [string]$Target['ghLogin']
+        if (-not $ownerLogin) {
+            $stopReasons.Add("The bootstrap could not read the account gh runs as. It names that account as the owner in $settingsPath, so it makes no settings file. Run the bootstrap again.")
+            return (& $stopped $roleCheck)
+        }
+        $settingsText = New-SfBootstrapSettingsText -CiRunners $ci.Runners -ReleaseWorkflow $releaseWorkflow -Owner $ownerLogin
         $files.Add([pscustomobject]@{ path = $settingsPath; text = $settingsText; change = 'add' })
     }
     else { $settingsText = [string]$Target['files'][$settingsPath] }
@@ -479,6 +499,10 @@ function New-SfBootstrapPlan {
         if ($releaseWorkflow -eq 'release.yml' -and -not $release.Count) { $actions.Add("$repo has no release workflow. Write its name in $settingsPath before the first release.") }
         $actions.Add("Check the settings in ${settingsPath}: every spend limit is 0, the routine runs an hour too. So nothing that costs money or a limited allowance runs. The owner presses merge. The risky paths are .github and .factory.")
         $actions.Add("Add the trusted sources to $settingsPath after the GitHub App is installed. Until then, no comment counts as the coordinator's or a reviewer's.")
+        $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")
+    }
+    if ($null -eq $settings.controlIssue) {
+        $actions.Add("Make one issue for the labels factory:paused and factory:release-stop, and write its number as controlIssue in $settingsPath. It can be the lock issue. Until then, the guard refuses every merge.")
     }
     foreach ($c in @($usable | Where-Object { @($_['roles']) -contains 'coordinator' })) {
         if ($c['key'] -cin 'routines-coordinator', 'azure-functions-coordinator') {

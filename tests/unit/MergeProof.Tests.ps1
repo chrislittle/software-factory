@@ -50,11 +50,84 @@ BeforeAll {
         workflows    = "$script:repo/contents/.github/workflows?ref=$script:mainHead"
         ciMain       = "$script:repo/contents/.github/workflows/ci.yml?ref=$script:mainHead"
         ciHead       = "$script:repo/contents/.github/workflows/ci.yml?ref=$script:head"
+        # SF-MERGE-PROOF-2: the job ticket, the control issue (number 8, as
+        # main's settings name it below) and the item file the job ticket names.
+        jobIssue      = "$script:repo/issues/16"
+        controlLabels = "$script:repo/issues/8/labels?per_page=100"
+        controlEvents = "$script:repo/issues/8/events?per_page=100"
+        itemFile      = "$script:repo/contents/docs/backlog/sb-duration-fraction-1-duration-refuses-fractions.md?ref=$script:mainHead"
     }
+    $script:itemPath = 'docs/backlog/sb-duration-fraction-1-duration-refuses-fractions.md'
+
+    # SF-MERGE-PROOF-2: REAL answers recorded on 2026-11-29 in the sandbox
+    # (tests/fixtures/merge-proof/sandbox-control.json): the issue events and
+    # labels of an issue whose two labels were each set two times, a job
+    # ticket whose text names its item file, and that item file on main.
+    $script:controlText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/merge-proof/sandbox-control.json'))
 
     function New-SfTestAnswers {
-        <# A fresh copy of the recorded answers. #>
-        (ConvertFrom-Json -InputObject $script:fixtureText -AsHashtable).answers
+        <#
+            A fresh copy of the recorded answers. The settings on main were
+            recorded at version 1; they are written here as version 2, with
+            the three fields SF-MERGE-PROOF-2 added: the recorded owner, the
+            control issue 8 and the version in work 1.1.2. Nothing else in
+            them changes.
+        #>
+        $answers = (ConvertFrom-Json -InputObject $script:fixtureText -AsHashtable).answers
+        $control = ConvertFrom-Json -InputObject $script:controlText -AsHashtable
+        $answers[$script:keys.jobIssue] = $control.jobIssue
+        $answers[$script:keys.controlLabels] = $control.controlIssue.labels
+        $answers[$script:keys.controlEvents] = $control.controlIssue.events
+        $answers[$script:keys.itemFile] = $control.itemFile
+        $settings = ConvertFrom-Json -InputObject ([System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($answers[$script:keys.settings].content))) -AsHashtable
+        if ($settings.schemaVersion -ne 1) { throw 'The recorded settings are no longer version 1: change this helper.' }
+        $settings.schemaVersion = 2
+        $settings.owners = @('contoso-owner')
+        $settings.controlIssue = 8
+        $settings.versionInWork = '1.1.2'
+        $answers[$script:keys.settings] = New-SfTestContent -Path '.factory/settings.json' -Text (ConvertTo-Json -InputObject $settings -Depth 20)
+        $answers
+    }
+
+    function New-SfTestEvent {
+        <#
+            One issue event in the shape of the recorded ones (id, event,
+            actor.login, created_at, label.name), with another kind, label,
+            account, id and time. The shape of an unlabeled event is taken
+            from the labeled one: GitHub's own unlabeled event is not
+            recorded yet (SF-MERGE-PROOF-SANDBOX-1).
+        #>
+        param(
+            [Parameter(Mandatory)][ValidateSet('labeled', 'unlabeled')][string]$Kind,
+            [Parameter(Mandatory)][string]$Label,
+            [Parameter(Mandatory)][long]$Id,
+            [string]$Login = 'contoso-owner',
+            [string]$At = '2026-11-29T02:00:00Z',
+            [string]$App
+        )
+        $real = (ConvertFrom-Json -InputObject $script:controlText -AsHashtable).controlIssue.events[0][0]
+        $real.event = $Kind; $real.label.name = $Label; $real.id = $Id; $real.actor.login = $Login
+        $real.created_at = [datetime]::Parse($At, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind)
+        # A write through a GitHub App: the app's shape on an issue event is
+        # not recorded; the slug form is the one comments carry (measured).
+        if ($App) { $real.performed_via_github_app = @{ slug = $App; name = $App } }
+        $real
+    }
+
+    function Set-SfTestControl {
+        <# The control issue's labels now, and its events after the recorded ones (one page each). #>
+        param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers, [string[]]$Labels = @(), [object[]]$Events = @())
+        # $(if ...) gives $null for an empty list: a label with no name is
+        # never planted by accident.
+        $Answers[$script:keys.controlLabels] = @(, @($Labels | Where-Object { $null -ne $_ } | ForEach-Object { @{ name = $_; color = 'b60205' } }))
+        $recorded = @($Answers[$script:keys.controlEvents][0])
+        $Answers[$script:keys.controlEvents] = @(, @($recorded + $Events))
+    }
+
+    function Set-SfTestItemText {
+        <# The item file on main, with another text. #>
+        param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+        $Answers[$script:keys.itemFile] = New-SfTestContent -Path $script:itemPath -Text $Text
     }
 
     function ConvertTo-SfTestText {
@@ -242,18 +315,21 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         }
     }
 
-    It 'gives null for the pause, the release stop, the version and the layer-2 intake answer, which have no home yet (SF-MERGE-PROOF-2)' {
-        foreach ($field in 'factoryPaused', 'mergingStoppedForRelease', 'version', 'layer2ScanNeeded') {
-            $script:baseline.Contains($field) | Should -BeTrue
-            $script:baseline[$field] | Should -BeNullOrEmpty -Because $field
-        }
+    It 'gives false for the pause and the release stop, no version for the item, and no layer-2 scan need (SF-MERGE-PROOF-2)' {
+        # The control issue has neither label and no event for either; the
+        # item file on main has no version line; no changed path is on a
+        # layer-2 scan path of main's settings.
+        $script:baseline.factoryPaused | Should -BeExactly $false
+        $script:baseline.mergingStoppedForRelease | Should -BeExactly $false
+        (ConvertTo-Json $script:baseline.version -Compress) | Should -BeExactly '{"hasVersion":false}'
+        $script:baseline.layer2ScanNeeded | Should -BeExactly $false
     }
 
     It 'makes only GET calls, and reads every list with all its pages' {
         $null = Invoke-SfTestProof (New-SfTestAnswers)
         $script:calls.Count | Should -BeGreaterThan 10
         @($script:calls | Where-Object Method -NE 'GET').Count | Should -Be 0
-        foreach ($listKey in 'files', 'headChecks', 'headRuns', 'mainChecks', 'mainRuns', 'comments', 'labels') {
+        foreach ($listKey in 'files', 'headChecks', 'headRuns', 'mainChecks', 'mainRuns', 'comments', 'labels', 'controlLabels', 'controlEvents') {
             $call = @($script:calls | Where-Object Key -EQ $script:keys[$listKey])
             $call.Count | Should -Be 1 -Because "$listKey is read once"
             $call[0].Paginate | Should -BeTrue -Because "$listKey is a list with pages"
@@ -264,26 +340,27 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         $decision = Invoke-SfTestGuardOn $script:baseline
         $decision.decision | Should -Be 'refuse'
         $decision.headCommit | Should -BeExactly $script:head
-        # PR 16 was merged: main is ahead of it. The review is not on record,
-        # and four proofs have no home yet. CI result passes on both commits.
-        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@(
-                'factoryPaused:notKnown', 'layer2Scan:notKnown', 'mainMergedIn:refused', 'releaseStop:notKnown', 'review:refused', 'version:notKnown') -join ', ')
+        # PR 16 was merged: main is ahead of it. The review is not on record.
+        # CI result passes on both commits.
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@('mainMergedIn:refused', 'review:refused') -join ', ')
     }
 
-    It 'with main merged in and a trusted SHIP on the head, the guard refuses only for the four proofs that have no home yet' {
+    It 'with main merged in and a trusted SHIP on the head, the guard allows the merge at the head commit (SF-MERGE-PROOF-2)' {
         $proof = Invoke-SfTestProof (New-SfTestPassingAnswers)
         $proof.review.found | Should -BeTrue
         $decision = Invoke-SfTestGuardOn $proof
-        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'factoryPaused:notKnown, layer2Scan:notKnown, releaseStop:notKnown, version:notKnown'
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly ''
+        $decision.decision | Should -Be 'allow'
+        $decision.headCommit | Should -BeExactly $script:head
     }
 }
 
 Describe 'the merge proof: a read that fails is null, never a guess' {
 
     It 'when the <What> read fails, exactly <Want> are null' -ForEach @(
-        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, headCommit, layer2Scan, mainCiResult, mainHeadCommit, mergeBaseCommit, pullRequest, review, securityPass, settings' }
-        @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles' }
-        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, layer2Scan, mainCiResult, mainHeadCommit, mergeBaseCommit, review, securityPass, settings' }
+        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, version' }
+        @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
+        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
         @{ What = 'check runs on the head'; Key = 'headChecks'; Want = 'ciResult' }
         @{ What = 'workflow runs on the head'; Key = 'headRuns'; Want = 'ciResult' }
@@ -291,7 +368,11 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
         @{ What = 'workflow runs on main'; Key = 'mainRuns'; Want = 'mainCiResult' }
         @{ What = 'job ticket comments'; Key = 'comments'; Want = 'layer2Scan, review, securityPass' }
         @{ What = 'job ticket labels'; Key = 'labels'; Want = 'labels' }
-        @{ What = 'settings file on main'; Key = 'settings'; Want = 'layer2Scan, review, securityPass, settings' }
+        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, review, securityPass, settings, version' }
+        @{ What = 'job ticket'; Key = 'jobIssue'; Want = 'version' }
+        @{ What = 'control issue labels'; Key = 'controlLabels'; Want = 'factoryPaused, mergingStoppedForRelease' }
+        @{ What = 'control issue events'; Key = 'controlEvents'; Want = 'factoryPaused, mergingStoppedForRelease' }
+        @{ What = 'item file on main'; Key = 'itemFile'; Want = 'version' }
         @{ What = 'workflow folder on main'; Key = 'workflows'; Want = 'ciResultJob, ciWorkflowPath' }
         @{ What = 'CI workflow file on main'; Key = 'ciMain'; Want = 'ciResultJob, ciWorkflowPath' }
         @{ What = 'CI workflow file at the head'; Key = 'ciHead'; Want = 'ciResultJob' }
@@ -425,6 +506,10 @@ Describe 'the merge proof: the settings come from main, never from the pull requ
         $proof = Invoke-SfTestProof $answers
         $proof.settings.override | Should -BeTrue
         $proof.review | Should -BeNullOrEmpty
+        # The owners, the control issue, the version in work and the layer-2
+        # scan paths come from the same reader (SF-MERGE-PROOF-2).
+        foreach ($field in 'factoryPaused', 'mergingStoppedForRelease', 'version', 'layer2ScanNeeded') { $proof[$field] | Should -BeNullOrEmpty -Because $field }
+        @($script:calls | Where-Object { $_.Key -like '*/issues/8/*' }).Count | Should -Be 0 -Because 'no control issue is read from settings the reader refuses'
         (Get-SfTestReasonKey (Invoke-SfTestGuardOn $proof)) | Should -Contain 'settings:notKnown'
     }
 
@@ -735,9 +820,410 @@ Describe 'the merge proof: the pull request must go to the default branch' {
         $answers = New-SfTestAnswers
         $answers[$script:keys.pull].base.ref = 'release-1'
         $proof = Invoke-SfTestProof $answers
-        foreach ($field in 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult', 'settings', 'ciWorkflowPath', 'ciResultJob') {
+        foreach ($field in 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult', 'settings', 'ciWorkflowPath', 'ciResultJob', 'factoryPaused', 'mergingStoppedForRelease', 'version', 'layer2ScanNeeded') {
             $proof[$field] | Should -BeNullOrEmpty -Because $field
         }
         $proof.headCommit | Should -BeExactly $script:head
+    }
+}
+
+Describe 'the merge proof: the pause and the release stop on the control issue (SF-MERGE-PROOF-2)' {
+
+    # Each case runs for both labels. Events come after the recorded ones;
+    # times are in order unless the case says so. O = an owner, S = another
+    # account.
+    It '<Field>: <Case>' -ForEach @(
+        foreach ($pair in @(@{ Label = 'factory:paused'; Field = 'factoryPaused' }, @{ Label = 'factory:release-stop'; Field = 'mergingStoppedForRelease' })) {
+            $l = $pair.Label
+            @(
+                @{ Case = 'on, set by O'; On = $true; Ev = @(@('labeled', $l, 'contoso-owner')); Want = $true }
+                @{ Case = 'on, set by S'; On = $true; Ev = @(@('labeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'on, set by O, then set again by S'; On = $true; Ev = @(@('labeled', $l, 'contoso-owner'), @('labeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'on, set by S, then set again by O'; On = $true; Ev = @(@('labeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Want = $true }
+                @{ Case = 'on, with no labeled event'; On = $true; Ev = @(); Want = $null }
+                @{ Case = 'on, while the events say O removed it'; On = $true; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $null }
+                @{ Case = 'on, set by O with the name in another case'; On = $true; Ev = @(@('labeled', $l.ToUpperInvariant(), 'contoso-owner')); OnName = $l.ToUpperInvariant(); Want = $true }
+                @{ Case = 'on, set by an account with no login (a deleted account)'; On = $true; Ev = @(@('labeled', $l, '')); Want = $null }
+                @{ Case = 'off, never set'; On = $false; Ev = @(); Want = $false }
+                @{ Case = 'off, set and removed by O'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
+                @{ Case = 'off, set by O and removed by S'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, set and removed by S'; On = $false; Ev = @(@('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $false }
+                @{ Case = 'off, set by O, set again by S, removed by S'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, set by O, removed by S, set by S, removed by S (the removal stays Not known)'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, set by O, removed by S, set by S, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, set and removed by S two times, no owner ever'; On = $false; Ev = @(@('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $false }
+                @{ Case = 'off, set by O, removed by S, set by O, removed by O (the owner clears it)'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
+                @{ Case = 'off, set by O, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner')); Want = $null }
+                @{ Case = 'off, set by S, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-stranger')); Want = $false }
+                @{ Case = 'off, removed by S, then set and removed by O'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
+                @{ Case = 'off, set by O and removed by S, listed in the other order'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T03:00:00Z', '2026-11-29T02:00:00Z'); Want = $null }
+                @{ Case = 'off, set by O and removed by S in one second, in the order of their ids'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T02:00:00Z', '2026-11-29T02:00:00Z'); Ids = @(2, 1); Want = $null }
+                @{ Case = 'on, set by S then by O, the later one with the lower id: time comes first'; On = $true; Ev = @(@('labeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T02:00:00Z', '2026-11-29T03:00:00Z'); Ids = @(2, 1); Want = $true }
+                @{ Case = 'on, removed by S and set again by O in one second, in the order of their ids'; On = $true; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger')); Times = @('2026-11-29T02:00:00Z', '2026-11-29T02:00:00Z'); Ids = @(2, 1); Want = $true }
+            ) | ForEach-Object { $_.Label = $l; $_.Field = $pair.Field; $_ }
+        }
+    ) {
+        $answers = New-SfTestAnswers
+        # One event in a case is unrolled by @(): wrap it again.
+        if ($Ev.Count -and $Ev[0] -is [string]) { $Ev = @(, $Ev) }
+        $events = for ($i = 0; $i -lt $Ev.Count; $i++) {
+            $at = if ($Times) { $Times[$i] } else { '2026-11-29T02:0{0}:00Z' -f $i }
+            $id = if ($Ids) { 50000000000 + $Ids[$i] } else { 50000000000 + $i }
+            $one = New-SfTestEvent -Kind $Ev[$i][0] -Label $Ev[$i][1] -Id $id -Login $(if ($Ev[$i][2]) { $Ev[$i][2] } else { 'x' }) -At $at
+            if (-not $Ev[$i][2]) { $one.actor = $null }
+            $one
+        }
+        $name = if ($OnName) { $OnName } else { $Label }
+        Set-SfTestControl -Answers $answers -Labels $(if ($On) { @($name) } else { @() }) -Events @($events)
+        $proof = Invoke-SfTestProof $answers
+        if ($null -eq $Want) { $proof[$Field] | Should -BeNullOrEmpty } else { $proof[$Field] | Should -BeExactly $Want }
+        # The other label has no event and is not on: it stays false.
+        $other = if ($Field -eq 'factoryPaused') { 'mergingStoppedForRelease' } else { 'factoryPaused' }
+        $proof[$other] | Should -BeExactly $false
+    }
+
+    It 'the guard refuses with "<Text>" when <Field> is <Value>' -ForEach @(
+        @{ Field = 'factoryPaused'; Label = 'factory:paused'; Value = 'set by an owner'; Login = 'contoso-owner'; Want = 'factoryPaused:refused'; Text = 'The factory is paused.' }
+        @{ Field = 'mergingStoppedForRelease'; Label = 'factory:release-stop'; Value = 'set by an owner'; Login = 'contoso-owner'; Want = 'releaseStop:refused'; Text = 'Merging stopped for a release. It starts again after the Release press.' }
+        @{ Field = 'factoryPaused'; Label = 'factory:paused'; Value = 'set by another account'; Login = 'contoso-stranger'; Want = 'factoryPaused:notKnown'; Text = 'Factory pause: Not known. The guard could not read if the factory is paused.' }
+        @{ Field = 'mergingStoppedForRelease'; Label = 'factory:release-stop'; Value = 'set by another account'; Login = 'contoso-stranger'; Want = 'releaseStop:notKnown'; Text = 'Release stop: Not known. The guard could not read if merging stopped for a release.' }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        Set-SfTestControl -Answers $answers -Labels @($Label) -Events @(New-SfTestEvent -Kind labeled -Label $Label -Id 50000000001 -Login $Login)
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly $Want
+        @($decision.reasons).text | Should -BeExactly $Text
+    }
+
+    It 'counts only the owners that main''s settings name' {
+        $answers = New-SfTestAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.owners = @('contoso-deputy')
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        Set-SfTestControl -Answers $answers -Labels @('factory:paused') -Events @(New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001 -Login 'contoso-owner')
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeNullOrEmpty
+        $settings.owners = @('contoso-deputy', 'contoso-owner')
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeExactly $true
+    }
+
+    It 'counts an owner''s write only when no GitHub App made it (SF-OWNER-LABEL-APP-1): <Case>' -ForEach @(
+        @{ Case = 'on, set by the owner through the claude app'; On = $true; Ev = @(@('labeled', 'contoso-owner', 'claude')); Want = $null }
+        @{ Case = 'off, set by the owner, removed by the owner through the claude app'; On = $false; Ev = @(@('labeled', 'contoso-owner', ''), @('unlabeled', 'contoso-owner', 'claude')); Want = $null }
+        @{ Case = 'off, set by the owner through the app, removed by the owner through the app'; On = $false; Ev = @(@('labeled', 'contoso-owner', 'claude'), @('unlabeled', 'contoso-owner', 'claude')); Want = $false }
+        @{ Case = 'off, removed through the app, then set and removed by the owner directly'; On = $false; Ev = @(@('labeled', 'contoso-owner', ''), @('unlabeled', 'contoso-owner', 'claude'), @('labeled', 'contoso-owner', ''), @('unlabeled', 'contoso-owner', '')); Want = $false }
+    ) {
+        $answers = New-SfTestAnswers
+        if ($Ev.Count -and $Ev[0] -is [string]) { $Ev = @(, $Ev) }
+        $events = for ($i = 0; $i -lt $Ev.Count; $i++) {
+            New-SfTestEvent -Kind $Ev[$i][0] -Label 'factory:paused' -Id (50000000000 + $i) -Login $Ev[$i][1] -At ('2026-11-29T02:0{0}:00Z' -f $i) -App $Ev[$i][2]
+        }
+        Set-SfTestControl -Answers $answers -Labels $(if ($On) { @('factory:paused') } else { @() }) -Events @($events)
+        $proof = Invoke-SfTestProof $answers
+        if ($null -eq $Want) { $proof.factoryPaused | Should -BeNullOrEmpty } else { $proof.factoryPaused | Should -BeExactly $Want }
+    }
+
+    It 'gives null when an event of the label has no performed_via_github_app field, which every recorded event has' {
+        $control = ConvertFrom-Json -InputObject $script:controlText -AsHashtable
+        foreach ($e in $control.controlIssue.events[0]) { $e.Contains('performed_via_github_app') | Should -BeTrue }
+        $answers = New-SfTestAnswers
+        $odd = New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001
+        $odd.Remove('performed_via_github_app')
+        Set-SfTestControl -Answers $answers -Labels @('factory:paused') -Events @(, $odd)
+        $proof = Invoke-SfTestProof $answers
+        $proof.factoryPaused | Should -BeNullOrEmpty
+        $proof.mergingStoppedForRelease | Should -BeExactly $false
+    }
+
+    It 'compares the owner login with its case' {
+        $answers = New-SfTestAnswers
+        Set-SfTestControl -Answers $answers -Labels @('factory:paused') -Events @(New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001 -Login 'Contoso-Owner')
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeNullOrEmpty
+    }
+
+    It 'reads the control issue that main''s settings name, and no control issue when they name none' {
+        $answers = New-SfTestAnswers
+        $null = Invoke-SfTestProof $answers
+        @($script:calls | Where-Object Key -EQ $script:keys.controlEvents).Count | Should -Be 1
+        @($script:calls | Where-Object Key -EQ $script:keys.controlLabels).Count | Should -Be 1
+
+        $settings = Get-SfTestSettings $answers
+        $settings.controlIssue = $null
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        $proof = Invoke-SfTestProof $answers
+        $proof.factoryPaused | Should -BeNullOrEmpty
+        $proof.mergingStoppedForRelease | Should -BeNullOrEmpty
+        @($script:calls | Where-Object { $_.Key -like "$script:repo/issues/8/*" }).Count | Should -Be 0
+
+        $settings.controlIssue = 9
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        $answers["$script:repo/issues/9/labels?per_page=100"] = @(, @(@{ name = 'factory:paused'; color = 'b60205' }))
+        $answers["$script:repo/issues/9/events?per_page=100"] = @(, @(New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001))
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeExactly $true
+        @($script:calls | Where-Object { $_.Key -like "$script:repo/issues/8/*" }).Count | Should -Be 0
+    }
+
+    It 'gives null for both when the control issue answer is for another issue than main''s settings name' {
+        $answers = InModuleScope SoftwareFactory -Parameters @{ rec = (New-SfTestAnswers) } {
+            param($rec)
+            $script:rec = $rec
+            Mock Invoke-SfGitHubRest {
+                $queryText = @($Query.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $Query[$_] }) -join '&'
+                $key = if ($queryText) { "${Path}?$queryText" } else { $Path }
+                if (-not $script:rec.Contains($key)) { throw "GitHub answered HTTP 404 for $Method $Path." }
+                if ($Paginate) { return @(foreach ($page in $script:rec[$key]) { foreach ($item in @($page)) { $item } }) }
+                $script:rec[$key]
+            }
+            Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 16
+        }
+        $answers.controlIssue | Should -Be 8
+        $good = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
+        $good.factoryPaused | Should -BeExactly $false
+        $answers.controlIssue = 9
+        $bad = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
+        $bad.factoryPaused | Should -BeNullOrEmpty
+        $bad.mergingStoppedForRelease | Should -BeNullOrEmpty
+    }
+
+    It 'reads the events from every page: an owner''s label on page 1 removed by another account on page 2 is Not known' {
+        $answers = New-SfTestAnswers
+        Set-SfTestControl -Answers $answers -Labels @() -Events @(New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001)
+        $answers[$script:keys.controlEvents] = @($answers[$script:keys.controlEvents]) + @(, @(New-SfTestEvent -Kind unlabeled -Label 'factory:paused' -Id 50000000002 -Login 'contoso-stranger' -At '2026-11-29T03:00:00Z'))
+        @($answers[$script:keys.controlEvents]).Count | Should -Be 2 -Because 'the planted second page must apply'
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeNullOrEmpty
+    }
+
+    It 'gives null when an event is not in GitHub''s shape: <Case>' -ForEach @(
+        # An event that could be of either label makes both Not known; an
+        # event of factory:paused makes only the pause Not known.
+        @{ Case = 'an event that is not an object'; Change = { param($e) 'labeled' }; Both = $true }
+        @{ Case = 'a labeled event with no label name'; Change = { param($e) $e.label = $null; $e }; Both = $true }
+        @{ Case = 'an event with no kind'; Change = { param($e) $e.Remove('event'); $e }; Both = $true }
+        @{ Case = 'a labeled event of the pause with no time'; Change = { param($e) $e.Remove('created_at'); $e }; Both = $false }
+        @{ Case = 'a labeled event of the pause with a time that is not a time'; Change = { param($e) $e.created_at = 'soon'; $e }; Both = $false }
+        @{ Case = 'a labeled event of the pause with no id'; Change = { param($e) $e.id = 'x'; $e }; Both = $false }
+    ) {
+        $answers = New-SfTestAnswers
+        $bad = & $Change (New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001)
+        Set-SfTestControl -Answers $answers -Labels @() -Events @(, $bad)
+        $proof = Invoke-SfTestProof $answers
+        $proof.factoryPaused | Should -BeNullOrEmpty
+        if ($Both) { $proof.mergingStoppedForRelease | Should -BeNullOrEmpty } else { $proof.mergingStoppedForRelease | Should -BeExactly $false }
+    }
+
+    It 'reads a time given as text in GitHub''s form, as a time' {
+        $answers = New-SfTestAnswers
+        $first = New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000002 -At '2026-11-29T02:00:00Z'
+        $later = New-SfTestEvent -Kind unlabeled -Label 'factory:paused' -Id 50000000001 -Login 'contoso-stranger' -At '2026-11-29T03:00:00Z'
+        $first.created_at = '2026-11-29T02:00:00Z'
+        $later.created_at = '2026-11-29T03:00:00Z'
+        Set-SfTestControl -Answers $answers -Labels @() -Events @($first, $later)
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeNullOrEmpty -Because 'the later removal by another account must be read as later, whatever the ids say'
+    }
+
+    It 'gives null for both when a label of the control issue has no name' {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.controlLabels] = @(, @(@{ color = 'b60205' }))
+        $proof = Invoke-SfTestProof $answers
+        $proof.factoryPaused | Should -BeNullOrEmpty
+        $proof.mergingStoppedForRelease | Should -BeNullOrEmpty
+    }
+
+    It 'reads the recorded events of the sandbox: two labels set two times, neither of them a factory label' {
+        # The recorded issue has probe:lock-a and probe:lock-b on it. Named
+        # as the control labels, both are on and set by the recorded owner.
+        $answers = New-SfTestAnswers
+        $control = ConvertFrom-Json -InputObject $script:controlText -AsHashtable
+        @($control.controlIssue.events[0] | Where-Object { $_.event -eq 'labeled' }).Count | Should -Be 4
+        foreach ($page in $answers[$script:keys.controlEvents]) { foreach ($e in $page) { if ($e.label) { $e.label.name = $e.label.name -replace '^probe:lock-a$', 'factory:paused' -replace '^probe:lock-b$', 'factory:release-stop' } } }
+        $answers[$script:keys.controlLabels] = @(, @(@{ name = 'factory:paused' }, @{ name = 'factory:release-stop' }))
+        $proof = Invoke-SfTestProof $answers
+        $proof.factoryPaused | Should -BeExactly $true
+        $proof.mergingStoppedForRelease | Should -BeExactly $true
+    }
+}
+
+Describe 'the merge proof: the version of the item (SF-MERGE-PROOF-2)' {
+
+    It 'reads the job ticket, then the item file it names at the head of main, never at the head commit' {
+        $null = Invoke-SfTestProof (New-SfTestAnswers)
+        @($script:calls | Where-Object Key -EQ $script:keys.jobIssue).Count | Should -Be 1
+        @($script:calls | Where-Object Key -EQ $script:keys.itemFile).Count | Should -Be 1
+        @($script:calls | Where-Object Key -EQ ('{0}/contents/{1}?ref={2}' -f $script:repo, $script:itemPath, $script:head)).Count | Should -Be 0
+    }
+
+    It 'gives <Want> for an item file with <Case>' -ForEach @(
+        @{ Case = 'the version in work'; Text = "# X-1: x`n`n> **Version** | 1.1.2 |`n"; Want = '{"hasVersion":true,"itemVersion":"1.1.2","versionInWork":"1.1.2"}' }
+        @{ Case = 'a later version'; Text = "# X-1: x`n`n> **Version** | 1.2.0 |`n"; Want = '{"hasVersion":true,"itemVersion":"1.2.0","versionInWork":"1.1.2"}' }
+        @{ Case = 'a version line with CRLF and spaces'; Text = "# X-1: x`r`n`r`n> **Version** |  1.1.2  |  `r`n"; Want = '{"hasVersion":true,"itemVersion":"1.1.2","versionInWork":"1.1.2"}' }
+        @{ Case = 'no version line'; Text = "# X-1: x`n`n**OPEN.**`n"; Want = '{"hasVersion":false}' }
+        @{ Case = 'a version line only inside a fenced block'; Text = "# X-1: x`n`n``````markdown`n> **Version** | 9.9.9 |`n```````n"; Want = '{"hasVersion":false}' }
+        @{ Case = 'a fenced example and a real version line'; Text = "# X-1: x`n`n``````markdown`n> **Version** | 9.9.9 |`n```````n`n> **Version** | 1.1.2 |`n"; Want = '{"hasVersion":true,"itemVersion":"1.1.2","versionInWork":"1.1.2"}' }
+        @{ Case = 'two version lines'; Text = "> **Version** | 1.1.2 |`n> **Version** | 1.2.0 |`n"; Want = 'null' }
+        @{ Case = 'the same version line two times'; Text = "> **Version** | 1.1.2 |`n> **Version** | 1.1.2 |`n"; Want = 'null' }
+        @{ Case = 'a version that is not x.y.z'; Text = "> **Version** | 1.2 |`n"; Want = 'null' }
+        @{ Case = 'the word none as the version'; Text = "> **Version** | none |`n"; Want = 'null' }
+        @{ Case = 'an empty version'; Text = "> **Version** |  |`n"; Want = 'null' }
+    ) {
+        $answers = New-SfTestAnswers
+        Set-SfTestItemText -Answers $answers -Text $Text
+        (ConvertTo-Json (Invoke-SfTestProof $answers).version -Compress) | Should -BeExactly $Want
+    }
+
+    It 'the guard <Outcome> an item of version <Item> while the factory works on <InWork>' -ForEach @(
+        @{ Item = '1.1.2'; InWork = '1.1.2'; Outcome = 'allows'; Want = '' }
+        @{ Item = '1.2.0'; InWork = '1.1.2'; Outcome = 'refuses'; Want = 'version:refused' }
+        # SF-GUARD-VERSION-NONE-1 gives this case its own refusal sentence.
+        @{ Item = '1.2.0'; InWork = $null; Outcome = 'refuses as Not known'; Want = 'version:notKnown' }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.versionInWork = $InWork
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        Set-SfTestItemText -Answers $answers -Text "# X-1: x`n`n> **Version** | $Item |`n"
+        $proof = Invoke-SfTestProof $answers
+        $proof.version.versionInWork | Should -Be $InWork
+        (Get-SfTestReasonKey (Invoke-SfTestGuardOn $proof)) -join ', ' | Should -BeExactly $Want
+    }
+
+    It 'gives no version, and the guard allows, for an item with no version while no version is in work' {
+        $answers = New-SfTestPassingAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.versionInWork = $null
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        $proof = Invoke-SfTestProof $answers
+        (ConvertTo-Json $proof.version -Compress) | Should -BeExactly '{"hasVersion":false}'
+        (Invoke-SfTestGuardOn $proof).decision | Should -Be 'allow'
+    }
+
+    It 'gives a null version, and reads no item file, when the job ticket text <Case>' -ForEach @(
+        @{ Case = 'names no item file'; Body = 'Job ticket for **X-1**.' }
+        @{ Case = 'names two item files'; Body = 'The item file is `docs/backlog/x-1-a.md`. See also `docs/backlog/x-2-b.md`.' }
+        @{ Case = 'is empty'; Body = $null }
+        @{ Case = 'names a file in a folder under docs/backlog'; Body = 'The item file is `docs/backlog/old/x-1-a.md`.' }
+        @{ Case = 'names a docs/backlog folder inside another folder'; Body = 'The item file is `other/docs/backlog/x-1-a.md`.' }
+        @{ Case = 'names a file whose name goes on after .md'; Body = 'The item file is `docs/backlog/x-1-a.md.bak`.' }
+    ) {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.jobIssue].body = $Body
+        $proof = Invoke-SfTestProof $answers
+        $proof.version | Should -BeNullOrEmpty
+        @($script:calls | Where-Object { $_.Key -like "*/contents/docs/backlog/*" }).Count | Should -Be 0
+    }
+
+    It 'reads one item file when the job ticket names the same file two times' {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.jobIssue].body = "Item: ``$script:itemPath``. The item file is the spec: $script:itemPath."
+        (ConvertTo-Json (Invoke-SfTestProof $answers).version -Compress) | Should -BeExactly '{"hasVersion":false}'
+    }
+
+    It 'reads the item file a sentence names with a full stop after it' {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.jobIssue].body = "The item file is the spec: $script:itemPath."
+        (ConvertTo-Json (Invoke-SfTestProof $answers).version -Compress) | Should -BeExactly '{"hasVersion":false}'
+    }
+
+    It 'gives a null version when the item file answer is for another path than the job ticket names' {
+        $answers = InModuleScope SoftwareFactory -Parameters @{ rec = (New-SfTestAnswers); k = $script:keys } {
+            param($rec, $k)
+            $script:rec = $rec
+            Mock Invoke-SfGitHubRest {
+                $queryText = @($Query.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $Query[$_] }) -join '&'
+                $key = if ($queryText) { "${Path}?$queryText" } else { $Path }
+                if (-not $script:rec.Contains($key)) { throw "GitHub answered HTTP 404 for $Method $Path." }
+                if ($Paginate) { return @(foreach ($page in $script:rec[$key]) { foreach ($item in @($page)) { $item } }) }
+                $script:rec[$key]
+            }
+            Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 16
+        }
+        $answers.itemFile.path | Should -BeExactly $script:itemPath
+        $good = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
+        (ConvertTo-Json $good.version -Compress) | Should -BeExactly '{"hasVersion":false}'
+        $answers.itemFile.path = 'docs/backlog/x-9-other.md'
+        $bad = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
+        $bad.version | Should -BeNullOrEmpty
+    }
+
+    It 'gives <Want> when the pull request <Case> the item file the job ticket names (SF-JOB-TICKET-ITEM-PATH-1)' -ForEach @(
+        @{ Case = 'changes'; Status = 'modified'; Want = '{"hasVersion":true,"itemVersion":"1.1.2","versionInWork":"1.1.2"}' }
+        @{ Case = 'adds'; Status = 'added'; Want = '{"hasVersion":true,"itemVersion":"1.1.2","versionInWork":"1.1.2"}' }
+        @{ Case = 'renames'; Status = 'renamed'; Want = 'null' }
+        @{ Case = 'removes'; Status = 'removed'; Want = 'null' }
+        @{ Case = 'does not change'; Status = $null; Want = 'null' }
+    ) {
+        $answers = New-SfTestAnswers
+        Set-SfTestItemText -Answers $answers -Text "# X-1: x`n`n> **Version** | 1.1.2 |`n"
+        $entry = @($answers[$script:keys.files][0] | Where-Object { $_.filename -eq $script:itemPath })
+        $entry.Count | Should -Be 1 -Because 'the recorded pull request changes its item file'
+        if ($Status) { $entry[0].status = $Status } else { $entry[0].filename = 'docs/backlog/x-9-other.md' }
+        (ConvertTo-Json (Invoke-SfTestProof $answers).version -Compress) | Should -BeExactly $Want
+    }
+
+    It 'gives a null version when the job ticket text was edited to name an item file the pull request does not change' {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.jobIssue].body = 'The item file is the spec: `docs/backlog/x-9-other.md`.'
+        $answers["$script:repo/contents/docs/backlog/x-9-other.md?ref=$script:mainHead"] = New-SfTestContent -Path 'docs/backlog/x-9-other.md' -Text "# X-9: x`n"
+        (Invoke-SfTestProof $answers).version | Should -BeNullOrEmpty
+    }
+
+    It 'gives a null version when the list of changed files is not whole' {
+        $answers = New-SfTestAnswers
+        Set-SfTestItemText -Answers $answers -Text "# X-1: x`n`n> **Version** | 1.1.2 |`n"
+        $answers[$script:keys.pull].changed_files = 4
+        $proof = Invoke-SfTestProof $answers
+        $proof.changedFiles | Should -BeNullOrEmpty
+        $proof.version | Should -BeNullOrEmpty
+    }
+
+    It 'gives a null version when main does not hold the item file' {
+        $answers = New-SfTestAnswers
+        $answers.Remove($script:keys.itemFile)
+        (Invoke-SfTestProof $answers).version | Should -BeNullOrEmpty
+    }
+
+    It 'reads the item file of the job ticket it is given' {
+        $answers = New-SfTestAnswers
+        $answers["$script:repo/issues/15"] = $answers[$script:keys.jobIssue]
+        $answers.Remove($script:keys.jobIssue)
+        $null = Invoke-SfTestProof $answers -JobIssue 15
+        @($script:calls | Where-Object Key -EQ "$script:repo/issues/15").Count | Should -Be 1
+        @($script:calls | Where-Object Key -EQ $script:keys.itemFile).Count | Should -Be 1
+    }
+}
+
+Describe 'the merge proof: the layer-2 scan need is a rule on the changed paths (SF-MERGE-PROOF-2)' {
+
+    It 'gives <Want> when main''s layer-2 scan paths are <Paths>' -ForEach @(
+        @{ Paths = @('src/**'); Want = $true }
+        @{ Paths = @('infra/**'); Want = $false }
+        @{ Paths = @(); Want = $false }
+        @{ Paths = @('docs/backlog/*.md'); Want = $true }
+    ) {
+        $answers = New-SfTestAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.risk.layer2ScanPaths = @($Paths)
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        (Invoke-SfTestProof $answers).layer2ScanNeeded | Should -BeExactly $Want
+    }
+
+    It 'gives true for the old path of a renamed file, and the guard asks for the scan record' {
+        $answers = New-SfTestPassingAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.risk.layer2ScanPaths = @('legacy/**')
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        $answers[$script:keys.files][0][1].previous_filename = 'legacy/Format-SbDuration.ps1'
+        $proof = Invoke-SfTestProof $answers
+        $proof.layer2ScanNeeded | Should -BeExactly $true
+        $decision = Invoke-SfTestGuardOn $proof
+        @($decision.reasons | Where-Object check -EQ 'layer2Scan').text | Should -BeExactly 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'
+    }
+
+    It 'gives null when the pull request changes no file' {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.files] = @(, @())
+        $answers[$script:keys.pull].changed_files = 0
+        $proof = Invoke-SfTestProof $answers
+        @($proof.changedFiles).Count | Should -Be 0
+        $proof.layer2ScanNeeded | Should -BeNullOrEmpty
     }
 }

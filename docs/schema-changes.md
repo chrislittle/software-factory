@@ -9,6 +9,29 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## target-settings v1 -> v2 (2026-11-29, SF-MERGE-PROOF-2)
+
+**Change.** Three new required fields. `owners` lists the GitHub accounts of
+the owner. `controlIssue` is the number of the control issue, or null until
+the owner names one. `versionInWork` is the version being worked on, x.y.z,
+or null when no version is in work. The bootstrap writes version 2: the
+account `gh` runs as is the one owner, and the other two are null, each with
+a line in Your actions. The owner changes the file through the app.
+
+**Why.** The merge proof had no home for the pause, the release stop and the
+version in work, so the guard refused every merge as Not known
+(SF-MERGE-PROOF-1). The pause and the release stop are now labels on the
+control issue. A label counts only when an owner set it, so the file must
+name the owners (design section 4, The control issue; section 8).
+
+**Old documents.** `Read-SfTargetSettings` refuses a version 1 file by name.
+Its sentence says to add `owners`, `controlIssue` and `versionInWork`, and to
+set `schemaVersion` to 2. A refused file makes every proof that needs the
+settings Not known, so the guard refuses the merge and the job waits for the
+owner. The bootstrap stops on a target's own version 1 file, with that
+sentence. `tests/unit/Settings.Tests.ps1` holds the refusal, the new fields
+and the three samples.
+
 ## merge-proof v1 -> v2 (2026-11-29, SF-MERGE-PROOF-1)
 
 **Change.** Each CI result run in `ciResult` and `mainCiResult` now says

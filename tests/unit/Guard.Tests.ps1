@@ -300,8 +300,11 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.settings = $null } }
         @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
            Change = { param($pr) $pr.Remove('settings') } }
-        @{ What = 'the settings reader refuses settings version 2'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
-           Change = { param($pr) $pr.settings.schemaVersion = 2 } }
+        @{ What = 'the settings reader refuses settings version 3'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+           Change = { param($pr) $pr.settings.schemaVersion = 3 } }
+        # SF-MERGE-PROOF-2: settings version 1 is the old form, and has no owners.
+        @{ What = 'the settings reader refuses settings version 1, the old form'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+           Change = { param($pr) $pr.settings.schemaVersion = 1; foreach ($n in 'owners', 'controlIssue', 'versionInWork') { $pr.settings.Remove($n) } } }
         @{ What = 'the settings reader refuses settings with no trusted sources field'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
            Change = { param($pr) $pr.settings.Remove('trustedSources') } }
         @{ What = 'the settings are a text'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'

@@ -123,6 +123,56 @@ joins them: one merge closes the issue and marks the item DONE.
 - The pull request says `Closes #<issue>` and, at merge, sets the item DONE with
   its Done section and release note line.
 - No state file is committed (two jobs must never change the same file).
+- The issue text names the item file by its path, `docs/backlog/<file>.md`.
+  The merge proof reads the item's version from that file (section 8).
+
+**The control issue** (SF-MERGE-PROOF-2). One issue for each target holds
+the owner's switches as labels. Its number is `controlIssue` in the settings
+file. It is not a job ticket. It can be the lock issue (section 5), but it
+does not have to be: an Azure Functions coordinator has no lock issue.
+
+- `factory:paused`: the owner paused the factory. The guard refuses every
+  merge.
+- `factory:release-stop`: merging stopped between the release security scan
+  and the Release press (section 9).
+
+Anybody with write access can set a label, so a label counts only when an
+owner set it. The owners are the GitHub accounts in `owners` in the settings
+file. The merge proof reads the issue's labels and every page of its issue
+events, and gives for each label:
+
+| The label is | The events say | The proof says |
+|---|---|---|
+| on the issue | an owner made the newest `labeled` event | true |
+| on the issue | another account made the newest `labeled` event, or no `labeled` event | Not known |
+| not on the issue | nobody removed it after an owner set it | false |
+| not on the issue | another account removed it after an owner set it, and no owner's event came after | Not known |
+| not on the issue | an owner set it, and no `unlabeled` event follows | Not known |
+| either | a read failed, or `controlIssue` is null | Not known |
+
+A label name compares with no case: a label an owner writes in capitals
+still counts. A login compares with its case, as the trusted sources do. A
+Not known pause or release stop makes the guard refuse, and the job waits
+for the owner. To clear it, the owner sets the label again and removes it.
+A label event counts as the owner's only when its login is in `owners` and
+it has no `performed_via_github_app`: the owner made it directly, not
+through a GitHub App (SF-OWNER-LABEL-APP-1, decided 2026-11-29). An event
+with an owner's login made through a GitHub App counts as another account's.
+Why: a Claude Code routine writes with the owner's login and
+`performed_via_github_app: claude` (measured on comments, section 5). A
+routine, or a model in it, must not lift the pause or the release stop. A
+routine can still set a label; the proof then reads it as Not known, which
+stops merges. Measured 2026-11-29 in `factory-sandbox` (issues 8 and 17):
+every issue event carries the field, null for the owner's own label writes.
+An event of the label with no such field is Not known. If the owner's app
+later needs to set these labels through a GitHub App, the owner decides
+again. The app and the
+coordinator do not leave the control issue out of the job tickets yet
+(SF-CONTROL-ISSUE-JOBS-1).
+Measured 2026-11-29 in `factory-sandbox` (issue 8): a label set again while
+it was on gave a second `labeled` event with no `unlabeled` event between.
+The events of one second came in the order of their ids. The shape of an
+`unlabeled` event is not measured yet (SF-MERGE-PROOF-SANDBOX-1).
 
 ## 4a. Features: a larger item split into parts
 
@@ -364,9 +414,17 @@ needs it, never an empty answer.
   the newest record of the kind goes in, and the guard refuses it for its
   commit. This form is the first one; SF-SCAN-RECORD-1 and
   SF-VERDICT-SOURCE-1 decide the final record and its source.
-- The pause, the release stop, the item's version and the decider's layer-2
-  answer have no home on GitHub yet. Until SF-MERGE-PROOF-2 gives them one,
-  the writer gives null, and the guard refuses as Not known.
+- The pause (`factoryPaused`) and the release stop
+  (`mergingStoppedForRelease`) come from the labels of the control issue and
+  their issue events (section 4, The control issue). The owner sets them.
+- The version comes from the item file that the job ticket's text names,
+  read from main at `mainHeadCommit`, and from `versionInWork` in main's
+  settings (section 8). The pull request must add or change that file. An issue text that names no item file, or two, is
+  Not known. An item file that main does not hold is Not known.
+- `layer2ScanNeeded` is a rule, not a decider answer (SF-MERGE-PROOF-2): it is
+  true when a changed path, or the old path of a renamed file, is on a
+  `layer2ScanPaths` pattern of main's settings (`Test-SfRiskyPath
+  -Layer2Scan`). With no settings, or no list of changed files, it is null.
 
 ### Where it runs: routines first, Azure Functions as fallback
 
@@ -455,12 +513,16 @@ The judgement steps all have a fixed set of answers:
 
 | Step | Answers |
 |---|---|
-| Intake | eligible / eligible, stops for the owner's layer-2 scan / not for the factory |
+| Intake | eligible / not for the factory |
 | Size | one job / a feature that needs a design (section 4a) |
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |
 | Routing, when rules tie | a work type |
 
+- Whether a job needs the owner's layer-2 scan is a rule, not a decider
+  answer: a changed path on a `layer2ScanPaths` pattern of the settings file
+  needs it (section 5, How the coordinator builds the merge proof;
+  SF-MERGE-PROOF-2).
 - First choice: a Claude Code routine, "Factory intake decider", on the
   owner's Claude plan. The coordinator fires it with the item ID; the routine
   reads the item, writes its answer and a one-line reason to GitHub (a label
@@ -476,8 +538,7 @@ The judgement steps all have a fixed set of answers:
   GitHub Copilot plan. It can be tried later in a Foundry resource, on the
   owner's go.
 - Before it sorts a real item, the decider is measured against the target's done
-  items whose outcome is known (release note section, version kind, layer-2
-  scan).
+  items whose outcome is known (release note section, version kind).
 
 ## 7. Work types
 
@@ -536,6 +597,21 @@ Every OPEN item has a target version, one line in its file:
 approves or changes it at intake. A done item needs no line: the app finds the
 release tag that holds its merge ("Shipped in 1.1.0"; "Before 0.2.0" for items
 closed before the first tag).
+
+**The version being worked on** is `versionInWork` in the settings file: a
+version x.y.z, or null when no version is in work. The owner sets it. The
+merge proof reads the item's version line from the item file that the job
+ticket names, on main at `mainHeadCommit`, never from the pull request's
+branch (SF-MERGE-PROOF-2). An item file with no version line has no
+version, and may merge. A version line that is not x.y.z is Not known. Two
+version lines are Not known. A line inside a fenced code block is not read.
+While `versionInWork` is null, only items with no version may merge. The
+guard says Not known for the others until SF-GUARD-VERSION-NONE-1 gives them
+their own refusal. The issue text can be edited, so the item file it names
+is bound to the pull request: the pull request must add or change that file,
+because it closes the item. A pull request that does not, or that renames or
+removes it, gives Not known. No job ticket writer names the path yet
+(SF-JOB-TICKET-ITEM-PATH-1).
 
 | Kind | When |
 |---|---|
@@ -620,7 +696,12 @@ holds:
 - the lock issue of the coordinator routine: one issue for each target, which
   holds the claim comments of the lock (section 5);
 - the Azure region of the Azure Functions app, when the coordinator or the
-  merge call uses it (section 5).
+  merge call uses it (section 5);
+- the owners: the GitHub accounts whose labels on the control issue count
+  (section 4, The control issue);
+- the control issue: the issue whose labels pause the factory and stop
+  merging for a release, or null until the owner names one (section 4);
+- the version in work, x.y.z, or null when no version is in work (section 8).
 
 Which tool fills each role is not in this file. The work-type registry holds
 each role choice (section 7). The reader does not know the coordinator, so a
@@ -816,6 +897,10 @@ The steps:
      https://github.com/apps/claude. That these steps are enough for a
      routine is to prove (SF-BOOTSTRAP-1).
    - Confirm the PC work types (step 3).
+   - Name the control issue (section 4) and the version in work (section 8)
+     in the settings file. A new settings file names the account `gh` runs
+     as as the one owner, and gives null for both. Until the control issue is
+     named, the guard refuses every merge as Not known.
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
 

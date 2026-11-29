@@ -110,8 +110,14 @@ function Read-SfMergeProofAnswer {
     .DESCRIPTION
         Gives a hashtable: pull, files, mainBranch, compare, headCheckRuns,
         headWorkflowRuns, mainCheckRuns, mainWorkflowRuns, comments, labels,
-        settingsFile, mainWorkflowFiles and headWorkflowFiles. Each is the
+        settingsFile, mainWorkflowFiles, headWorkflowFiles, jobIssue,
+        itemFile, controlIssue, controlLabels and controlEvents. Each is the
         answer, or $null when its read failed or a read it needs failed.
+
+        SF-MERGE-PROOF-2: the job ticket gives the item file it names, which
+        is read from main at its head commit (itemFile, with its path). The
+        settings on main give the control issue (controlIssue, its number);
+        its labels and every page of its issue events are read.
 
         The settings file and the workflow files of main are read at the head
         commit of the default branch, never at the pull request's branch. The
@@ -128,6 +134,7 @@ function Read-SfMergeProofAnswer {
         pull = $null; files = $null; mainBranch = $null; compare = $null
         headCheckRuns = $null; headWorkflowRuns = $null; mainCheckRuns = $null; mainWorkflowRuns = $null
         comments = $null; labels = $null; settingsFile = $null; mainWorkflowFiles = $null; headWorkflowFiles = $null
+        jobIssue = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
     }
     $repoPath = "repos/$Repository"
     $commitPattern = '^[0-9a-f]{40}$'
@@ -140,6 +147,7 @@ function Read-SfMergeProofAnswer {
     $answers.files = & $try { Get-SfMergeProofList -Path "$repoPath/pulls/$PullRequest/files" -Query @{ per_page = 100 } }
     $answers.comments = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$JobIssue/comments" -Query @{ per_page = 100 } }
     $answers.labels = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$JobIssue/labels" -Query @{ per_page = 100 } }
+    $answers.jobIssue = & $try { Invoke-SfGitHubRest -Method GET -Path "$repoPath/issues/$JobIssue" }
 
     $pull = $answers.pull
     $headSha = $null
@@ -171,6 +179,25 @@ function Read-SfMergeProofAnswer {
         $answers.mainWorkflowFiles = & $try { Get-SfMergeProofWorkflowFile -Repository $Repository -Ref $mainSha }
         if ($headSha) {
             $answers.compare = & $try { Invoke-SfGitHubRest -Method GET -Path "$repoPath/compare/$mainSha...$headSha" }
+        }
+        # The item file the job ticket names, from main, never from the
+        # pull request's branch (design section 8).
+        $itemPath = Get-SfJobTicketItemPath -Issue $answers.jobIssue
+        if ($itemPath) {
+            $answers.itemFile = & $try {
+                $file = Get-SfMergeProofFile -Repository $Repository -FilePath $itemPath -Ref $mainSha
+                $file['path'] = $itemPath
+                $file
+            }
+        }
+        # The control issue main's settings name (design section 4). Settings
+        # the reader refuses name none, and nothing is read.
+        $settingsRead = (ConvertFrom-SfMergeProofSettingsFile -File $answers.settingsFile).Read
+        $controlNumber = if ($null -ne $settingsRead) { $settingsRead.controlIssue } else { $null }
+        if ($null -ne $controlNumber) {
+            $answers.controlIssue = $controlNumber
+            $answers.controlLabels = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$controlNumber/labels" -Query @{ per_page = 100 } }
+            $answers.controlEvents = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$controlNumber/events" -Query @{ per_page = 100 } }
         }
     }
 

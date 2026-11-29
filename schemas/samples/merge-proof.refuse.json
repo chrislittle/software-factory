@@ -27,7 +27,7 @@
   "version": { "hasVersion": false },
   "mergingStoppedForRelease": false,
   "settings": {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "risk": {
       "securityPassPaths": [ ".github/**", "src/**/external/**", "src/**/guard/**" ],
       "layer2ScanPaths": [ "infra/**" ]
@@ -48,5 +48,8 @@
       { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
       { "kind": "securityReviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
       { "kind": "layer2ScanRecord", "login": "contoso-owner", "performedViaGitHubApp": null }
-    ]
+    ],
+    "owners": [ "contoso-owner" ],
+    "controlIssue": 1,
+    "versionInWork": "1.1.2"
   }}
