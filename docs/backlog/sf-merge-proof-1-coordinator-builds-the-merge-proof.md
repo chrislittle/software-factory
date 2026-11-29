@@ -154,3 +154,38 @@ stops after one page is not a complete read.
   reviewer's template says SHIP where the guard needs CLEAN.
 - SF-CI-RESULT-STEP-1: a branch can change the script of the `CI result`
   step.
+
+**Independent review (FIX FIRST), and what was done.**
+
+1. A record comment can be edited after it was written, and keeps its id,
+   login and GitHub App. So an old FIX FIRST could be edited to SHIP. Fixed:
+   a trusted record comment whose `updated_at` is not its `created_at`, or
+   that has no change time, now gives a null record (Not known). Two tests
+   cover it. The edit case is added to the What it must prove of
+   SF-VERDICT-SOURCE-1.
+2. A workflow step can make a check run named `CI result` through the Checks
+   API with the workflow's own token, and its app is then `github-actions`.
+   Fixed: `ciResult` and `mainCiResult` now hold `workflowRuns`, which is
+   every workflow run of the commit with its file and its result. The guard
+   refuses unless at least one run of the CI workflow is on the commit and
+   every run of it completed with success. Guard tests and writer tests cover
+   it. SF-CI-CHECKRUN-PROBE-1 is filed to measure whether such a check run
+   joins the workflow run's check suite.
+3. Notes:
+   - The two GitHub App ids are gone from the fixture.
+   - The help of `Get-SfMergeProofJson` and the design now say that the
+     caller binds the pull request to the job ticket (SF-COORDINATOR-1).
+   - The 3000-file limit and "top-level workflow files only" are now marked
+     not verified.
+   - The workflow reader's comment says that a multi-line flow `needs:`
+     reads as jobs that are missing, which is safe.
+
+Mutation checks of the fix round: 11 applied, 10 caught, 1 equivalent.
+
+- Caught: no run of the CI workflow; a failed run; an unfinished run; runs of
+  any workflow; runs of any commit; workflow runs that are missing; a
+  workflow run with no file; an edited record; the writer drops the workflow
+  runs; a workflow run with a bad commit.
+- Equivalent: R9 removes the null and type checks of the change time. The
+  `created_at -ne updated_at` compare still gives null when `updated_at` is
+  missing, and R8 mutates that compare and is caught.
