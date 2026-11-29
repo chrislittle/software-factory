@@ -157,3 +157,33 @@ the install tool drops -Tools. The first mutation run read no counts
   keys; it is unchanged here and stays in SF-CATALOGUE-NEEDS-1.
 - When feat/sf-coordinator-1 merges, `Invoke-SfCoordinatorRun` must be added
   to FunctionsToExport, or `ModulePackage.Tests.ps1` fails.
+
+**Review round 1 (independent review of c9ae5a2: FIX FIRST).**
+
+- MUST FIX 1: no test proved that the default trusted sources replace only
+  an empty list. Fixed with a test: a version 1 file with one trusted source
+  keeps it, unchanged. Mutation R1 (`if ($true)`) caught.
+- MUST FIX 2: with `-Tools copilot` or `both` and no Copilot coding agent
+  found, the owner read "You accepted ... but its product is missing". Now
+  the `-Tools` path says "You chose -Tools <choice>. The bootstrap did not
+  find the GitHub Copilot coding agent, so it set it off." The accepted
+  sentence stays for a key named with `-AcceptUnproven`. Tests for both.
+  Mutations R2 and R3 caught.
+- Note (a): the branch protection read also reads the ruleset rules
+  (`GET repos/<o>/<r>/rules/branches/<branch>`). Protected when either read
+  finds a rule; not protected only when both say so; else Not known. Tests
+  for each answer and each join. Measured 2026-11-29: both sandboxes answer
+  the rulesets read with the same HTTP 403 plan message, and the joined
+  answer is not protected. Mutations R4 to R8 caught. Design section 13
+  says so.
+- Note (b): `Set-SfSettingsControlIssue` now changes only the one line
+  `"controlIssue": null` (and refuses a text with no such line), and the v1
+  move reads the file as objects, which keep the field order on every
+  PowerShell 7 version. Tests for both. Mutations R9 to R11 caught.
+- Note (c): adding `Invoke-SfCoordinatorRun` to `FunctionsToExport` when
+  feat/sf-coordinator-1 merges is now in SF-MODULE-PACKAGE-1.
+- Note (d): filed SF-ROUTE-NOT-BUILT-1 (`Select-SfWorkType` is not changed
+  here; another branch edits it).
+- Note (e): filed SF-SANDBOX-REGISTRY-V2-1 (version 1 registries keep the
+  Azure Functions coordinator to-prove).
+- Mutation checks of this round: 11 applied, 11 caught.
