@@ -4,7 +4,7 @@
 
 ## Why
 
-In the target repository every work item was once appended to one file, at
+In an earlier project every work item was once appended to one file, at
 one anchor near the top. Two open pull requests therefore collided on the same
 lines every time, in a file whose content had nothing to do with either change:
 six times in one day, about ten minutes each. Two files that are never the same

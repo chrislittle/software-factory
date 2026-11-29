@@ -19,7 +19,9 @@ Design section 6. The judgement steps, each with a fixed set of answers:
 First choice: a Claude Code routine, "Factory intake decider". The coordinator
 fires it with the item ID; the routine writes its answer and a one-line reason
 to GitHub (a label and a comment), or "not sure", and that change wakes the
-coordinator. Fallback: the Claude API, from the plan's monthly API credit.
+coordinator. Second choice: the Claude API, from the plan's monthly API
+credit. Third choice, to prove: GitHub Copilot CLI, for an owner with no
+Claude (design section 3a).
 
 The decider never decides a merge (CLAUDE.md hard rule 12).
 
@@ -27,6 +29,11 @@ The decider never decides a merge (CLAUDE.md hard rule 12).
 
 - The coordinator fires the routine and the answer comes back through GitHub;
   the same through the Claude API (design section 10, stage 1).
+- The same through GitHub Copilot CLI: where it runs (not on a CI runner,
+  design rule 3), that the answer comes back through GitHub, and that its
+  answers stay inside the fixed set. The result is written here. If it fails,
+  an owner with only GitHub Copilot has no decider, and every item waits for
+  the owner at intake.
 - The parser of an answer accepts only the fixed set: an empty, extra or
   unknown answer is "not sure", and the item waits for the owner (tests for
   each).

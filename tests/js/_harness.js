@@ -1,6 +1,6 @@
 /* A zero-dependency test harness for the app's JavaScript.
  *
- * WHY THIS EXISTS. In the target repository every test of the dashboard was at
+ * WHY THIS EXISTS. In an earlier project every test of the dashboard was at
  * first a GREP - does this page contain that string. A grep catches a control
  * that was deleted; it cannot catch one that is wired wrongly, and three
  * defects of exactly that shape shipped: a key read from the wrong object

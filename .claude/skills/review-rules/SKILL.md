@@ -73,8 +73,10 @@ earlier reviews found; apply it too.
 9. **Every word names what the factory does.** Read each changed sentence and
    ask: does the factory do this? A word from the target's product, or from
    the repository these rules were copied from, is a must-fix, even inside a
-   list of things "left out". `tests/unit/FactoryWords.Tests.ps1` catches the
-   known words; read for the ones it does not know.
+   list of things "left out". A sentence that says the factory runs on one
+   tool alone ("GitHub Copilot only") must match design section 3a for every
+   role. `tests/unit/FactoryWords.Tests.ps1` catches the known words; read for
+   the ones it does not know.
 
 ## How to report
 

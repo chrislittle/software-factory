@@ -19,3 +19,7 @@ tasks, not reviews.
   invents none. The table of branches, findings and results is written here.
 - If it does not pass: the same on Claude Managed Agents, or reviews stay a PC
   work type. The registry entry (SF-REGISTRY-1) records the decision.
+- Copilot code review and a Copilot CLI reviewer (with the target's reviewer
+  agent) review the same branches, against the same pass rule. Each one that
+  passes becomes a reviewer choice for an owner with no Claude (design
+  section 3a). Each result is written in the table.

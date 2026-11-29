@@ -40,7 +40,7 @@ only one tool reads (`.github/copilot-instructions.md`, `.github/instructions/`,
 
 ## 1. The things that break a repository like this most often
 
-Each of these broke the target repository, most of them more than once.
+Each of these broke an earlier project, most of them more than once.
 
 1. **Naming a real person, tenant, subscription, GitHub handle or App id in a
    tracked file.** CLAUDE.md hard rule 11. `tests/unit/NoLiveIdentifiers.Tests.ps1`

@@ -72,8 +72,13 @@ does: jobs, builders, reviews, merges, versions, releases.
   in its settings file, in its own repository (design rule 10).
 - A software term that sounds like a target's product gets a plainer word: a
   change to a stored document's shape is a "schema change".
+- The people who use what a target builds are "the target's users". Never
+  give them a role name from one project; the words gate below lists the
+  known ones.
+- A role is never one tool. Name the role and say that its tool is a choice
+  (design section 3a); a choice that no probe measured is "to prove".
 - `tests/unit/FactoryWords.Tests.ps1` fails on the known words. A new word of
-  the same kind goes into its list.
+  the same kind goes into its list, with a planted text in its test.
 
 ## Status and reasons
 

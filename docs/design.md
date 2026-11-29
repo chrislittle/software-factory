@@ -1,7 +1,8 @@
 # Software Factory: design
 
 Status: agreed design, 2026-11-28; revised 2026-11-29 (the factory names no
-target, any set of tools, and a bootstrap: design rule 10 and section 13).
+target, any set of tools, and a bootstrap: design rule 10, section 3a and
+section 13).
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
 
@@ -44,27 +45,56 @@ target is the owner's choice at cut-over (section 10).
 8. **Only real terms.** Every name on screen is a real product, GitHub, Azure
    or Claude term. Rejected words: belt, inbox, numbers, GitHub cloud,
    Delivery Desk.
-9. **Swappable parts.** Work types, the decider and the CI runner kinds are
-   entries in a registry. Adding or removing one does not change the rest.
+9. **Swappable parts.** Work types, the decider and the target's CI runners
+   are entries in the registry and the settings file. Adding or removing one does not change the rest.
 10. **Any project, any tools.** The factory goes into a new or an existing
-   repository by its bootstrap (section 13). It runs with the tools its owner
-   has: Claude Code only, GitHub Copilot only, or both. A work type whose
-   product is missing is off, and the routing rules skip it. Nothing in the
-   factory names a target or a target's product; every target fact is a
-   setting with a default.
+   repository by its bootstrap (section 13). Every role (the coordinator, the
+   decider, the builders, the reviewers, the release security scan) is a
+   choice in the registry or the settings file, with more than one tool
+   (section 3a). A work type whose product is missing is off, and the routing
+   rules skip it. Version 1 proves the Claude choices first; section 3a marks
+   each other choice "to prove". Nothing in the factory names a target or a
+   target's product; every target fact is a setting with a default.
 
 ## 3. The parts
 
 | Part | What it is | Where it runs |
 |---|---|---|
-| Backlog item files | The spec and the record, one file per item, as today (`docs/backlog` in the target) | The target repository |
+| Backlog item files | The spec and the record, one file per item (`docs/backlog` in the target) | The target repository |
 | Job tickets | One GitHub issue per job; labels hold the state; one status comment | GitHub, the target repository |
-| Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | First choice Claude Code routines; fallback an Azure Functions app (section 5) |
+| Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | First choice Claude Code routines; fallback an Azure Functions app, which needs no Claude (sections 3a and 5) |
 | Guard | Tested code that refuses any move without its proof | With the coordinator |
-| Decider | Answers the judgement questions (section 6) | A Claude Code routine; fallback the Claude API |
+| Decider | Answers the judgement questions (section 6) | A Claude Code routine, the Claude API, or GitHub Copilot CLI (section 3a) |
 | Workers | Builders and reviewers, by work type (section 7) | Their own places (section 7) |
 | CI runners | The runners the target's CI uses, named in its settings file | GitHub-hosted, or the target's own |
-| Software Factory app | The control panel (section 11) | The owner's PC |
+| Software Factory app | The control panel (section 11); a Claude desktop artifact in version 1 | The owner's PC |
+
+## 3a. Roles and the tools that can fill them
+
+Each role has more than one tool. The registry (section 7) and the settings
+file (section 9) say which tool fills each role for a target. The bootstrap
+(section 13) sets each choice to off when the owner does not have its tool.
+Every choice is proven in the sandbox (section 10) before a real target uses
+it. "To prove" means that no probe has measured that choice yet.
+
+| Role | Choices | What version 1 proves |
+|---|---|---|
+| Coordinator | Claude Code routines; the Azure Functions app, which needs no Claude (section 5) | Routines, by six probes. If a probe fails, the Azure Functions app. |
+| Decider | A Claude Code routine; the Claude API; GitHub Copilot CLI (section 6) | The routine and the Claude API first. Copilot CLI: to prove, in the decider probes. |
+| Builders | The four builder work types of section 7 | As section 7 says for each |
+| Reviewers | The Claude reviewer and security reviewer; Copilot code review; a Copilot CLI reviewer | The Claude reviewers first. Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
+| Release security scan | Claude Security; the target's own code scanning (a setting) | Claude Security. Code scanning as the only scan: to prove. |
+| App | A Claude desktop artifact (section 11) | Only this choice. The factory runs the same without the app (design rule 1). A viewer that needs no Claude is a later item (SF-APP-ANY-1). |
+
+An owner with only GitHub Copilot has these limits in version 1:
+
+- The coordinator is the Azure Functions app.
+- The decider is Copilot CLI after its probe passes. Until then, every item
+  at intake waits for the owner.
+- The reviewers are Copilot code review and the Copilot CLI reviewer, after
+  the review bake-off passes for them.
+- The app needs Claude, so the owner works from GitHub until SF-APP-ANY-1 is
+  done.
 
 ## 4. A job ticket
 
@@ -96,7 +126,7 @@ builder.
 
 **1. Design.** A planner (a Claude worker at high effort, with the target's
 architecture document and rules) writes the design into the parent item: what
-the operator sees, the contracts and schemas it changes, the change to the
+the target's users see, the contracts and schemas it changes, the change to the
 architecture document (an architecture change goes into that document first,
 where the target's rules say so), what is out of scope, and how it is proven. The owner approves
 the design in the app. Nothing is split before that.
@@ -122,9 +152,9 @@ that change the same files go one after another. Each child goes through the
 normal line: review, security pass where needed, CI, guard, merge.
 
 **4. Each merge leaves main working.** Each child is a whole slice: it builds,
-passes every test and breaks nothing for an operator when it is merged alone. No
-on/off switch hides half a feature. So the planner orders the children so that what an operator sees
-lands last, after what it needs.
+passes every test and breaks nothing for the target's users when it is merged
+alone. No on/off switch hides half a feature. So the planner orders the
+children so that what the target's users see lands last, after what it needs.
 
 **5. The version is the boundary.** All children of a feature are Must items in
 the same version, so a release never ships half a feature: the Release button
@@ -132,8 +162,8 @@ stays off until every child is DONE. A feature too large for one version's limit
 is split into two features, each whole on its own.
 
 **6. Feature review.** When the last child merges, a reviewer reads the whole
-feature against the approved design (the combined change, the operator manual,
-the screenshots, the architecture document). Its findings become children of the
+feature against the approved design (the combined change, the target's user
+documentation, the architecture document). Its findings become children of the
 same parent. Then the parent is DONE.
 
 **What the app shows:** a feature as one row with its children (done / total,
@@ -161,7 +191,7 @@ Which ready item a builder takes next, in this order:
    items of later versions; oldest first.
 4. **A share for later versions:** a setting, default 1 builder slot, kept for
    items of later versions (features first), so a later feature is built and
-   reviewed by the day its version starts. 0 turns it off.
+   reviewed by the day its version starts. A value of 0 keeps no slot.
 
 Priority changes only the order of building. It never lets an item past a gate,
 a merge in the wrong version, or a version limit. To ship something sooner, the
@@ -196,9 +226,10 @@ time, and does not start a worker that is already running for a job.
 - The merge call carries that commit id. If anyone pushed after the checks,
   GitHub refuses the merge.
 - One merge at a time; after each, main's CI must pass before the next.
-- GitHub does not enforce branch rules on a personal private repository, so the
-  guard is the only gate. That is why it is plain tested code with a mutation
-  test for each refusal.
+- The guard is the gate, whatever branch rules the target's GitHub plan
+  enforces. Whether a plan enforces branch rules on a private repository is
+  not verified. The guard is plain tested code with a mutation test for each
+  refusal.
 - If main fails after a merge, the factory stops merging, files the failure as
   the first job and tells the owner. A bad change is undone by a revert pull
   request, never by rewriting main.
@@ -230,10 +261,10 @@ https://code.claude.com/docs/en/cloud-environments.md):
 Six probes decide (section 10). If all pass, the coordinator is routines. If any
 fails, it is an Azure Functions app (Flex Consumption) in its own resource group:
 GitHub webhooks for every label, pull request and finished CI run, a timer, and
-merging with the GitHub App. Cost at the westus3 on-demand rate of $0.000037 per
-GB-second (Azure retail price list, 2026-11-28): about $2.50 to $10 a month,
-before storage and Key Vault. It needs the owner's go, and is deployed from the
-owner's work PC by scripts.
+merging with the GitHub App. The region is a setting. In the owner's current
+region (westus3), the on-demand rate is $0.000037 per GB-second (Azure retail
+price list, 2026-11-28): about $2.50 to $10 a month, before storage and Key
+Vault. It needs the owner's go. Scripts deploy it from a PC the owner chooses.
 
 Rejected as coordinator:
 - A Claude Code GitHub Action: needs a runner, and CI runners are for CI only
@@ -254,13 +285,16 @@ The judgement steps all have a fixed set of answers:
 | Must or May | must / may |
 | Routing, when rules tie | a work type |
 
-- First choice: a Claude Code routine, "Factory intake decider", on the owner's
-  Claude Ultra plan. The coordinator fires it with the item ID; the routine reads
-  the item, writes its answer and a one-line reason to GitHub (a label and a
-  comment) or "not sure", and that change wakes the coordinator. A "not sure"
-  item waits for the owner.
-- Fallback: the Claude API, paid from the Ultra plan's monthly API credit
-  ($200 a month).
+- First choice: a Claude Code routine, "Factory intake decider", on the
+  owner's Claude plan. The coordinator fires it with the item ID; the routine
+  reads the item, writes its answer and a one-line reason to GitHub (a label
+  and a comment) or "not sure", and that change wakes the coordinator. A "not
+  sure" item waits for the owner.
+- Second choice: the Claude API, paid from the plan's monthly API credit. On
+  the owner's current plan, the credit is $200 a month.
+- Third choice, to prove: GitHub Copilot CLI, for an owner with no Claude. It
+  writes its answer to GitHub the same way. Where it runs, and whether its
+  answers stay inside the fixed set, are for its probe (section 10, stage 1).
 - Not used now: Microsoft-Decision-1.1 (probabilities for fixed answers). It is
   available in Microsoft Foundry, OpenRouter and Vercel, not through the owner's
   GitHub Copilot plan. It can be tried later in a Foundry resource, on the
@@ -274,27 +308,32 @@ The judgement steps all have a fixed set of answers:
 One registry. Each entry: key, name, product, model, where it runs, what it can
 do, its CI runners, its limit and the reason, what pays for it, on or off, and
 three scripts (start, status, stop). To add a type: one entry and its scripts.
-To stop one: turn it off; its new jobs go to the next type the rules allow, and
-its current jobs finish.
+To stop one: set it to off; its new jobs go to the next type the rules allow,
+and its current jobs finish.
 
-| Work type | Product | Model | Runs on | CI runners | At once |
-|---|---|---|---|---|---|
-| Claude Code builder on the PC | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Fixed | Shared PC limit of 4 (each runs the full suite on the PC; at most 2 suites at once) |
-| GitHub Copilot CLI builder on the PC (to be proven) | GitHub Copilot CLI | the model chosen in Copilot CLI (to be measured) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Fixed | Shares the PC limit |
-| GitHub Copilot coding agent | GitHub Copilot coding agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job on a GitHub-hosted Ubuntu runner | On-demand | One per issue |
-| Claude cloud builder (to be proven) | A Claude Code routine (Ultra plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | On-demand | One per issue |
-| Independent reviewer | the target's reviewer agent | Claude Opus | To be proven: a routine; otherwise Managed Agents, or the PC | - | One per item in review |
-| Security reviewer | the target's security reviewer agent | Claude Opus | as the Independent reviewer | - | One per item in review on a risky path |
-| Copilot code review at Max | GitHub Copilot code review, effort Max | several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol), about $10 each | A GitHub Actions job | - | One per pull request |
+Each entry names the CI runners its jobs use. The names come from the target's
+CI runners in its settings file (section 9), not from the factory.
+
+| Work type | Product | Model | Runs on | At once |
+|---|---|---|---|---|
+| Claude Code builder on the PC | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
+| GitHub Copilot CLI builder on the PC (to be proven) | GitHub Copilot CLI | the model chosen in Copilot CLI (to be measured) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
+| GitHub Copilot coding agent | GitHub Copilot coding agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job on a GitHub-hosted Ubuntu runner | One per issue |
+| Claude cloud builder (to be proven) | A Claude Code routine (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
+| Independent reviewer | the target's reviewer agent | Claude Opus | To be proven: a routine; otherwise Managed Agents, or the PC | One per item in review |
+| Security reviewer | the target's security reviewer agent | Claude Opus | as the Independent reviewer | One per item in review on a risky path |
+| Copilot code review at Max (to be proven as a reviewer) | GitHub Copilot code review, effort Max | several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol), about $10 each | A GitHub Actions job | One per pull request |
+| Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model chosen in Copilot CLI (to be measured) | To be proven, in the review bake-off | One per item in review |
 
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
 
 **Reviews are the most doubtful part.** The routines documentation describes
 tasks, not reviews. A review needs the target's rules (CLAUDE.md, AGENTS.md, the
-review skills), the reviewer agent definition, the reviewer's memory of past traps
-(not in the repository), and time to trace code (cloud commands stop at 10
-minutes). The review bake-off (section 10) decides where reviewers run.
+review skills), the reviewer agent definition, the review-traps skill (in the
+repository, design rule 4), and time to trace code (cloud commands stop at 10
+minutes). The review bake-off (section 10) decides where reviewers run, and
+which reviewer tools find what the Claude reviewer on the PC finds.
 
 Routing (first match wins; a type that is off is skipped): a tool only the PC
 has, a local suite run or a risky path → a PC builder that is on; size S or M with no
@@ -318,7 +357,7 @@ closed before the first tag).
 | Major (x.0.0) | drops support, needs a new install, or breaks stored records; never proposed, always the owner's decision |
 | No version | release note "none" (CI, tests, the ledger, tools); ships with the next release and never holds one |
 
-- When: a security High, or a defect that can reach a customer's machine, goes
+- When: a security High, or a defect that reaches the target's users, goes
   into the version being worked on; all else into the next version of its kind.
 - Must or May: a Must item holds the release; a May item ships if done, and
   otherwise moves to the next version by itself at the Release press.
@@ -345,28 +384,42 @@ versions. The
 owner approves it as one table; then the version lines go in. From then on,
 intake proposes the version of each new item.
 
-## 9. Releases across two repositories
+## 9. Releases
+
+Steps 1 to 5 are the factory's checks. Step 6 and the steps after it are the
+target's own release workflows. The target's settings file names each one,
+and says who starts it.
 
 | Step | What happens | Who |
 |---|---|---|
 | 1 | `CI result` passed on the head of main | checked |
-| 2 | Release security scan (Claude Security, medium) of last tag to main, record committed | the owner, in his own Claude Code session |
-| 3 | No open code scanning alert in the public repository | checked |
+| 2 | Release security scan of last tag to main, record committed: Claude Security at medium, or the target's own code scanning, as the settings file says | the owner, in his own session |
+| 3 | No open code scanning alert in each repository the settings file names | checked |
 | 4 | Every item closed since the last tag has its release note line | checked |
 | 5 | Every Must item of the version is DONE | checked |
-| 6 | Release workflow: checks CI, commits the version, runs the export check, tags | the owner presses it |
-| 7 | Public release workflow: exports the tag, opens `release/<version>` in the public repository | starts by itself |
-| 8 | Public CI on that pull request | runs by itself |
-| 9 | Merge the public pull request | the owner |
-| 10 | Public publish: waits for CI on the merge commit, makes the bill of materials, tags and publishes | runs by itself |
+| 6 | The target's release workflow, named in its settings file | the owner presses it |
+| 7 and after | Each later release workflow the settings file names, in order | as the settings file says |
 
-A target with one repository skips steps 3, 7, 8, 9 and 10; the settings file
-says which. The Release button in the app cannot be pressed while a check
-fails or is not known.
+One example is a target that publishes a copy to a second, public repository.
+Its settings file can name four later steps:
 
-The per-target settings file holds what is special to a target: its risky paths,
-when the security pass and the layer-2 scan are needed, the version limits, the
-release workflows and the public repository.
+1. A workflow copies the tag into the public repository and opens a pull
+   request there.
+2. The public repository's CI runs on that pull request.
+3. The owner merges that pull request.
+4. A workflow tags and publishes the public release.
+
+A target with one repository names no later steps. The Release button in the
+app cannot be pressed while a check fails or is not known.
+
+The per-target settings file holds what is special to a target:
+
+- its risky paths, and when the security pass and the layer-2 scan are needed;
+- the version limits, and what a paid test is;
+- its CI runners;
+- its release workflows, which release steps apply, and any second
+  repository;
+- which tool fills each role (section 3a).
 
 ## 10. Proving it: the sandbox
 
@@ -380,13 +433,13 @@ release workflows and the public repository.
 
 Stages, each passing before the next:
 
-0. **The bootstrap (section 13):** into `factory-sandbox` as an existing project (its own code, CI and items stay as they were; its CI still passes) and into `factory-sandbox-new` as a new project; a second run changes nothing; a run with only Claude Code, and one with only GitHub Copilot, each turn on the work types that tool has and no others. Every later stage runs on the sandbox the bootstrap made, so each flow proves the bootstrap too.
+0. **The bootstrap (section 13):** into `factory-sandbox` as an existing project (its own code, CI and items stay as they were; its CI still passes) and into `factory-sandbox-new` as a new project; a second run changes nothing; a run with only Claude Code, and one with only GitHub Copilot, each set on only the work types that tool has, and each has a tool for every role (section 3a) or stops and names the role that has none. Every later stage runs on the sandbox the bootstrap made, so each flow proves the bootstrap too.
 1. **Pieces (probes), each with a pass test:**
    - the GitHub App merges at a named commit, is refused when the head moved, and sets labels;
    - routines as coordinator: a label and a pull request event each wake it; the last CI job's label wakes it; it merges at a named commit and is refused when the head moved; two events at once do not both act on one job; the hourly run picks up a missed event; one version of 15 items stays inside the limits (all six pass, or the coordinator is the Function);
-   - the coordinator fires the decider routine and the answer comes back through GitHub; the same through the Claude API;
+   - the coordinator fires the decider routine and the answer comes back through GitHub; the same through the Claude API; the same through GitHub Copilot CLI (to prove: where it runs, and that its answers stay inside the fixed set);
    - a Claude cloud builder as a routine and through Managed Agents builds one item to a pull request; the cheaper one that works is used;
-   - the review bake-off: the routine reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the routine finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type;
+   - the review bake-off: the routine reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the routine finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a);
    - assigning an issue starts the Copilot coding agent;
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;
    - the app reads GitHub and the coordinator health.
@@ -407,6 +460,10 @@ An artifact installed as a desktop app from the Claude desktop app. Window title
 "Software Factory · <repository>". It reads GitHub and the coordinator, writes the
 owner's actions to GitHub (approve, decide, pause, set a version, send back), and
 shows notifications.
+
+In version 1 the app is a Claude desktop artifact, so it needs Claude. The
+factory runs the same without it (design rule 1): the owner can act on GitHub
+directly. A viewer that needs no Claude is a later item (SF-APP-ANY-1).
 
 Screens. Operate: Live view (every stage, each job where it is, return paths
 drawn with counts, the stages that wait for the owner, side panel with Your
@@ -434,22 +491,64 @@ command from the factory repository:
 again: it reads what is there, adds only what is missing, and never deletes or
 rewrites the target's own files.
 
-| Step | What it does |
-|---|---|
-| 1. Read | Reads the target: its default branch, its CI workflows, a backlog folder if one exists, the factory files if a run already put them there. A new project has none of these. |
-| 2. Tools | Finds the tools the owner has: `gh` (required), Claude Code, GitHub Copilot CLI, the Copilot coding agent on the target, a Claude routine. Each work type whose product is missing is off in the target's registry. At least one builder must be on, or the bootstrap stops and says which tool is missing. |
-| 3. Labels | Makes every factory label (section 4) that is missing, through the GitHub REST interface. It never deletes or renames a label. |
-| 4. Files | Opens ONE pull request in the target, never a push to `main`, with: `.factory/settings.json` (schema `target-settings`, filled from what step 1 read and the defaults), `.factory/work-types.json` (schema `work-types`, from step 2), `docs/backlog/README.md` with the item format when the target has no backlog, the builder and reviewer agent definitions for the work types that are on, and a final CI job named `CI result` (section 10) added to the target's CI, or a small CI workflow when it has none. |
-| 5. Your actions | Lists what only the owner can do for this target: install the Claude GitHub App, approve the routine's GitHub connection, merge the bootstrap pull request. Nothing starts until that pull request is merged. |
+The steps:
 
-- **An existing backlog in another format** is not converted by the bootstrap.
-  It is read as backlog items by intake: each becomes a job ticket at
-  `factory:to-sort`, and the decider sorts it, as for any new item.
-- **An existing CI** keeps its jobs; the bootstrap adds only the `CI result`
-  job that needs them all. If the target's CI already has a job by that name,
-  the bootstrap reads it and says whether it needs every other job.
-- **Removal** is the reverse pull request and a label clean-up the owner
-  approves; the target's own files are untouched.
-- **What it never does:** push to `main`, store a secret, hold a private key,
-  or start a worker. The coordinator starts work only after the bootstrap pull
-  request is merged.
+1. **Read.** The bootstrap reads the target: its default branch, its CI
+   workflows, a backlog if one exists (a folder of files or a set of issues),
+   and the factory files if a run already put them there. A new project has
+   none of these.
+2. **Tools.** The bootstrap reads the tools on the PC it runs on: `gh`
+   (required), Claude Code and GitHub Copilot CLI. It asks GitHub whether the
+   target has the Copilot coding agent, and whether a Claude routine can reach
+   the target. How it reads these two from GitHub is to prove (SF-BOOTSTRAP-1).
+3. **Roles.** Each work type whose product is missing is off in the target's
+   registry. The PC that runs the bootstrap is not always the builder PC, so
+   the owner confirms the PC work types in Your actions. Every role must have
+   at least one choice that is on: the coordinator, the decider, a builder and
+   a reviewer (section 3a). If a role has none, the bootstrap stops and names
+   that role and the tools that can fill it.
+4. **Labels.** The bootstrap makes each factory label (section 4) that is
+   missing, through the GitHub REST interface. It never deletes or renames a
+   label.
+5. **Files.** The bootstrap opens ONE pull request in the target, never a push
+   to `main`. The pull request holds:
+   - `.factory/settings.json` (schema `target-settings`), from what step 1 read
+     and the defaults;
+   - `.factory/work-types.json` (schema `work-types`), from steps 2 and 3;
+   - `docs/backlog/README.md` with the item format, when the target has no
+     backlog;
+   - the builder and reviewer agent definitions for the work types that are
+     on;
+   - a final CI job named `CI result` that needs every other job (section 5,
+     and the factory's AGENTS.md section 3), added to the target's CI, or a
+     small CI workflow when the target has none.
+6. **Your actions.** The bootstrap lists what only the owner can do for this
+   target:
+   - Make or install the factory's GitHub App on the target (section 5). The
+     bootstrap prints the exact steps and the permissions section 5 needs:
+     write access to contents and pull requests. Merging waits until the App
+     is installed.
+   - When a Claude choice is on: install the Claude GitHub App, and approve
+     the routine's connection to GitHub. The exact steps are to prove
+     (SF-BOOTSTRAP-1).
+   - Confirm the PC work types (step 3).
+   - Approve the import of an existing backlog, if one is listed (below).
+   - Merge the bootstrap pull request. Nothing starts until it is merged.
+
+**An existing backlog in another format.** The bootstrap lists its entries:
+the issues or the files it found in step 1. The owner approves the import in
+Your actions. Then one import pull request writes one item file for each
+entry, in the factory's format, with a link back to the source. From then on,
+the item file is the spec. Intake then sorts each item: each becomes a job
+ticket at `factory:to-sort`, and the decider sorts it.
+
+**An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
+that needs them all. If the target's CI already has a job by that name, the
+bootstrap reads it and says whether it needs every other job.
+
+**Removal** is the reverse pull request, and the removal of the factory
+labels. The owner approves both. The target's own files stay as they are.
+
+**What it never does:** push to `main`, store a secret, hold a private key,
+or start a worker. The coordinator starts work only after the bootstrap pull
+request is merged.

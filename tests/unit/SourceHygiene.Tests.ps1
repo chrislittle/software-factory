@@ -1,6 +1,6 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
-# NO CONTROL CHARACTERS IN SOURCE (CLAUDE.md hard rule 15). In the target
-# repository this cost real time three times, and each time the symptom pointed
+# NO CONTROL CHARACTERS IN SOURCE (CLAUDE.md hard rule 15). In an earlier
+# project this cost real time three times, and each time the symptom pointed
 # somewhere else:
 #
 #   1. A regex written through a shell heredoc took a literal BACKSPACE where
@@ -51,8 +51,8 @@ Describe 'source hygiene: and no escape MAKES one when the script runs' {
     <#
         PowerShell has its own escape character, the backtick, and it is what
         somebody reaches for to make a word look like code. In a DOUBLE-QUOTED
-        string, backtick-a is the BELL character: in the target repository an
-        operator was told to repair a command called 'z containerapp', with an
+        string, backtick-a is the BELL character: in an earlier project a
+        user was told to repair a command called 'z containerapp', with an
         invisible beep in front of it.
 
         The file holds a legal backtick and a legal letter, so the rule above

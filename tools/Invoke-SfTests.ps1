@@ -5,7 +5,7 @@
     analyzer, the Pester suite and the node tests - in CI's order.
 
 .DESCRIPTION
-    It CHECKS THE PESTER INSTALL BEFORE IT USES IT. In the target repository a
+    It CHECKS THE PESTER INSTALL BEFORE IT USES IT. In an earlier project a
     script wrote through a variable named $p after calling Invoke-Pester, which
     wrote over Pester's own source. The damage was invisible until the next run,
     when every test in a file failed with a parse error that named a Pester
