@@ -628,7 +628,10 @@ builds the lock.
 **The coordinator run** (SF-COORDINATOR-1, `Invoke-SfCoordinatorRun`). The
 cloud scheduled task's prompt is fixed (`src/routines/coordinator.prompt.md`): it runs
 this one entry point with the target and the issue number of the event, or
-none for the hourly run, and reports its one line. The run:
+none for the hourly run, and reports its one line. The "Default" cloud
+environment has no `pwsh` (measured 2026-11-29). So the prompt downloads one
+pinned PowerShell file, checks its SHA256 hash, and stops if either fails
+(SF-ROUTINE-PWSH-1, `src/routines/README.md`). The run:
 
 - reads the settings file and the registry from the default branch. With no
   lock issue or no coordinator source it takes no lock and writes nothing;
