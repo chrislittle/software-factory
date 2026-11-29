@@ -36,7 +36,13 @@ The review covers nine questions:
    artifact today. Does the factory need a real desktop app (or a page that
    GitHub Pages or Azure Static Web Apps hosts) so that the control panel
    works for a person with no Claude account? The review compares the
-   choices and recommends one.
+   choices and recommends one. The owner's limits (2026-11-29), which bind
+   the choice:
+   - Security comes first. The app is never on a public web page.
+   - The app needs no Azure. A team that uses only Anthropic must be able to
+     run it, and so must a team that uses only Microsoft.
+   - A change to where the app lives is an architecture decision: it goes
+     into docs/design.md first, with the reasons, and gets the security pass.
 
 Each finding is fixed and tested, or filed as its own item. A design change
 goes into docs/design.md first. The owner's direction (2026-11-29): the build
