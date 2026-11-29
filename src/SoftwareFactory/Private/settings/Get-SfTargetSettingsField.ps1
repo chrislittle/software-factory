@@ -18,10 +18,16 @@ function Get-SfTargetSettingsField {
     [OutputType([hashtable[]])]
     param()
 
-    # A path pattern uses / between folders and does not start with /. A
-    # backslash is refused: on a Windows checkout it would look right and match
-    # nothing GitHub reports.
-    $globPattern = '^[^/\\][^\\]*$'
+    # A path pattern that can match a path GitHub reports. It is a list of
+    # folder names with / between them, from the root of the repository. Each
+    # name is ** alone, or characters with no /, no backslash and no **, and
+    # is not . or .. . No space at either end. So ./infra/**, /infra/**,
+    # infra/, infra//x, a**/b and src\x are refused: each one was read before
+    # and matched nothing (SF-SETTINGS-1 review). Test-SfRiskyPath is the one
+    # classifier of risky paths for the factory, so a pattern it cannot match
+    # must not get in.
+    $globSegment = '(?:\*\*|(?!\.{1,2}(?:/|$))(?:[^/\\*]|\*(?!\*))+)'
+    $globPattern = '^(?!\s)(?!.*\s$)' + $globSegment + '(?:/' + $globSegment + ')*$'
 
     # Design section 8: the first defaults of the version limits.
     $limits = {
@@ -78,20 +84,27 @@ function Get-SfTargetSettingsField {
                 @{ Name = 'paidTestUsdPerMonth'; Kind = 'number'; Min = 0; Required = $true; Words = 'the paid test spend limit' }
             )
         }
-        # Design section 3a: each default is the choice version 1 proves first.
-        @{ Name = 'roles'; Kind = 'object'; Required = $false; Words = 'the tool for each role'; Fields = @(
-                @{ Name = 'coordinator'; Kind = 'enum'; Values = @('claude-routines', 'azure-functions'); Required = $false; Default = 'claude-routines'; Words = 'the tool of the coordinator' }
-                @{ Name = 'decider'; Kind = 'enum'; Values = @('claude-routine', 'claude-api', 'copilot-cli'); Required = $false; Default = 'claude-routine'; Words = 'the tool of the decider' }
-                @{ Name = 'reviewer'; Kind = 'enum'; Values = @('claude', 'copilot-code-review', 'copilot-cli'); Required = $false; Default = 'claude'; Words = 'the tool of the reviewer' }
-                @{ Name = 'securityReviewer'; Kind = 'enum'; Values = @('claude', 'copilot-cli', 'none'); Required = $false; Default = 'claude'; Words = 'the tool of the security reviewer' }
-                @{ Name = 'layer2Scan'; Kind = 'enum'; Values = @('claude-security', 'none'); Required = $false; Default = 'claude-security'; Words = 'the tool of the layer-2 scan' }
-                @{ Name = 'releaseSecurityScan'; Kind = 'enum'; Values = @('claude-security', 'code-scanning'); Required = $false; Default = 'claude-security'; Words = 'the tool of the release security scan' }
+        # Which tool fills each role is in the work-type registry (design
+        # section 7), not here. Who makes the merge call is a decision the owner
+        # makes for each target (design section 5); until then it is not
+        # decided.
+        @{ Name = 'mergeCall'; Kind = 'enum'; Values = @('not-decided', 'coordinator-routine', 'azure-functions', 'owner-command'); Required = $false; Default = 'not-decided'; Words = 'who makes the merge call' }
+        # The accounts whose comments count as the factory's own (design
+        # section 5: the lock counts only the coordinator's comments; on a
+        # public repository anybody can comment). Measured: a routine's comment
+        # carries the owner's GitHub user with performed_via_github_app
+        # "claude". No default: the accounts are the target's own.
+        @{ Name = 'trustedSources'; Kind = 'objects'; Required = $true; Words = 'the trusted sources'; Fields = @(
+                @{ Name = 'kind'; Kind = 'enum'; Values = @('coordinator', 'reviewer', 'securityReviewer', 'layer2ScanRecord'); Required = $true; Words = 'the kind of a trusted source' }
+                @{ Name = 'login'; Kind = 'string'; Pattern = '^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?$'; Form = '<login>, or <app>[bot] for a GitHub App'; Required = $true; Words = 'the login of a trusted source' }
+                @{ Name = 'performedViaGitHubApp'; Kind = 'string'; Pattern = '^[a-z0-9-]+$'; Form = 'the GitHub App name in lower-case letters, digits and dashes, such as claude'; Nullable = $true; Required = $true; Words = 'the GitHub App of a trusted source' }
             )
         }
-        @{ Name = 'coordinator'; Kind = 'object'; Required = $true; Words = 'the coordinator settings'; Fields = @(
-                @{ Name = 'lockIssue'; Kind = 'integer'; Min = 1; Required = $true; Words = 'the lock issue of the coordinator' }
-                # Required when the coordinator is the Azure Functions app (a
-                # rule in Read-SfTargetSettings); the design names no default.
+        # The coordinator role is chosen in the registry, so the reader cannot
+        # tell which of these two the target needs. Get-SfCoordinatorSettingsProblem
+        # checks them against the registry's choice. The design names no default.
+        @{ Name = 'coordinator'; Kind = 'object'; Required = $false; Words = 'the coordinator settings'; Fields = @(
+                @{ Name = 'lockIssue'; Kind = 'integer'; Min = 1; Required = $false; Words = 'the lock issue of the coordinator' }
                 @{ Name = 'azureRegion'; Kind = 'string'; Pattern = '^[a-z0-9]+$'; Form = 'eastus2, in lower-case letters and digits only'; Required = $false; Words = 'the Azure region of the Azure Functions app' }
             )
         }

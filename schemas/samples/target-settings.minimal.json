@@ -1,11 +1,15 @@
 {
   "schemaVersion": 1,
   "risk": {
-    "securityPassPaths": [".github/**"],
+    "securityPassPaths": [
+      ".github/**"
+    ],
     "layer2ScanPaths": []
   },
   "paidTests": [],
-  "ciRunners": ["ubuntu-latest"],
+  "ciRunners": [
+    "ubuntu-latest"
+  ],
   "release": {
     "workflow": "release.yml"
   },
@@ -17,7 +21,5 @@
     "routineRunsPerHour": 10,
     "paidTestUsdPerMonth": 0
   },
-  "coordinator": {
-    "lockIssue": 1
-  }
+  "trustedSources": []
 }

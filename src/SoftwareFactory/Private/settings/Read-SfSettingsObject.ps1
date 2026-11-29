@@ -157,13 +157,21 @@ function Read-SfSettingsValue {
             return , [string[]]@($Value)
         }
         'globs' {
-            $ok = Test-SfSettingsList $Value
-            # The pattern rule needs at least one character, so it refuses an
-            # empty pattern too (an extra length check was an equivalent
-            # mutation, so it is not here).
-            if ($ok) { foreach ($one in $Value) { if ($one -isnot [string] -or $one -cnotmatch $Field.Pattern) { $ok = $false } } }
-            if (-not $ok) {
-                $Refusals.Add("$mustBe a list of path patterns. A path pattern uses / between folders and does not start with /.")
+            if (-not (Test-SfSettingsList $Value)) { $Refusals.Add("$mustBe a list of path patterns."); return $null }
+            # One sentence names each pattern that cannot match, and the way
+            # to write a pattern is said once for the list. The pattern rule
+            # needs at least one character, so it refuses an empty pattern too.
+            $bad = 0
+            for ($i = 0; $i -lt $Value.Count; $i++) {
+                $one = $Value[$i]
+                if ($one -isnot [string]) { $Refusals.Add("The value of $($Field.Words) ($FieldPath[$i]) must be a text."); $bad++; continue }
+                if ($one -cnotmatch $Field.Pattern) {
+                    $Refusals.Add("The path pattern $(ConvertTo-Json -InputObject $one -Compress) in $($Field.Words) ($FieldPath[$i]) cannot match a path.")
+                    $bad++
+                }
+            }
+            if ($bad) {
+                $Refusals.Add('Write each path pattern from the root of the repository, with / between folders. For a folder, write infra/**. A pattern has no ./ or / at the start, no / at the end and no space at either end. A pattern has no backslash and no empty folder name. Use ** only as a whole folder name.')
                 return $null
             }
             return , [string[]]@($Value)

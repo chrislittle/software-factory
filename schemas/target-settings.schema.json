@@ -4,7 +4,7 @@
   "description": "What is special to one target repository (design section 9, design rule 10). The bootstrap writes it as .factory/settings.json in the target (design section 13); the owner changes it through the app. The coordinator, the guard and the decider read it with Read-SfTargetSettings. A field with a default is one the design names a default for; every other field is required.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "coordinator"],
+  "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources"],
   "properties": {
     "schemaVersion": {
       "description": "The version of this schema. A reader refuses a version it does not know.",
@@ -127,38 +127,36 @@
         "paidTestUsdPerMonth": { "description": "US dollars a month for paid tests.", "type": "number", "minimum": 0 }
       }
     },
-    "roles": {
-      "description": "Which tool fills each role (design section 3a). The builders are work types in the registry. Each default is the choice version 1 proves first.",
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "coordinator": { "enum": ["claude-routines", "azure-functions"], "default": "claude-routines" },
-        "decider": { "enum": ["claude-routine", "claude-api", "copilot-cli"], "default": "claude-routine" },
-        "reviewer": { "enum": ["claude", "copilot-code-review", "copilot-cli"], "default": "claude" },
-        "securityReviewer": { "description": "none: each job on a risky path waits for the owner.", "enum": ["claude", "copilot-cli", "none"], "default": "claude" },
-        "layer2Scan": { "description": "none: each job that needs a layer-2 scan waits for the owner.", "enum": ["claude-security", "none"], "default": "claude-security" },
-        "releaseSecurityScan": { "description": "Release step 2: Claude Security, or the target's own code scanning.", "enum": ["claude-security", "code-scanning"], "default": "claude-security" }
+    "mergeCall": {
+      "description": "Who makes the merge call (design section 5, Who makes the merge call): not decided yet, the coordinator routine, the Azure Functions app, or the owner's merge command. Which tool fills each role is in the work-type registry, not here.",
+      "enum": ["not-decided", "coordinator-routine", "azure-functions", "owner-command"],
+      "default": "not-decided"
+    },
+    "trustedSources": {
+      "description": "The accounts whose comments count as the factory's own: the coordinator (its lock claims), the reviewer and the security reviewer (their verdicts), and the layer-2 scan record. A comment from any other account counts for nothing (design section 5). A routine's comment carries the owner's GitHub user with performed_via_github_app claude (measured).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "login", "performedViaGitHubApp"],
+        "properties": {
+          "kind": { "description": "What a comment from this source counts as.", "enum": ["coordinator", "reviewer", "securityReviewer", "layer2ScanRecord"] },
+          "login": { "description": "The GitHub login the comment carries, or <app>[bot] for a GitHub App.", "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\[bot\\])?$" },
+          "performedViaGitHubApp": { "description": "The GitHub App name in the comment's performed_via_github_app, or null for a comment made with no GitHub App.", "type": ["string", "null"], "minLength": 1, "pattern": "^[a-z0-9-]+$" }
+        }
       }
     },
     "coordinator": {
-      "description": "Settings of the coordinator for this target.",
+      "description": "Settings of the coordinator for this target. The work-type registry chooses the coordinator, so Get-SfCoordinatorSettingsProblem checks these against that choice: the coordinator routine needs lockIssue, and the Azure Functions app needs azureRegion.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["lockIssue"],
       "properties": {
         "lockIssue": { "description": "The number of the issue that holds the coordinator's lock: one lock issue for each target, which holds the claim comments of the lock (design section 5).", "type": "integer", "minimum": 1 },
-        "azureRegion": { "description": "The Azure region of the Azure Functions coordinator (design section 5). Required when roles.coordinator is azure-functions; no default.", "type": "string", "minLength": 1, "pattern": "^[a-z0-9]+$" }
+        "azureRegion": { "description": "The Azure region of the Azure Functions coordinator (design section 5). Needed when the coordinator, or the merge call, is the Azure Functions app; no default.", "type": "string", "minLength": 1, "pattern": "^[a-z0-9]+$" }
       }
     }
   },
   "allOf": [
-    {
-      "if": {
-        "required": ["roles"],
-        "properties": { "roles": { "required": ["coordinator"], "properties": { "coordinator": { "const": "azure-functions" } } } }
-      },
-      "then": { "properties": { "coordinator": { "required": ["azureRegion"] } } }
-    },
     {
       "if": {
         "required": ["release"],
@@ -169,9 +167,9 @@
   ],
   "$defs": {
     "globs": {
-      "description": "A list of path patterns. A pattern uses / between folders, and does not start with /.",
+      "description": "A list of path patterns that can match a path: folder names with / between them, from the root of the repository. Each name is ** alone, or characters with no /, no backslash and no **, and is not . or ... No space at either end.",
       "type": "array",
-      "items": { "type": "string", "minLength": 1, "pattern": "^[^/\\\\][^\\\\]*$" }
+      "items": { "type": "string", "minLength": 1, "pattern": "^(?!\\s)(?!.*\\s$)(?:\\*\\*|(?!\\.{1,2}(?:/|$))(?:[^/\\\\*]|\\*(?!\\*))+)(?:/(?:\\*\\*|(?!\\.{1,2}(?:/|$))(?:[^/\\\\*]|\\*(?!\\*))+))*$" }
     }
   }
 }

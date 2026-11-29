@@ -20,9 +20,13 @@ function Read-SfTargetSettings {
         - each required field that is missing or null, each field it does not
           know (names are compared with their case), and each value of the
           wrong kind;
-        - the Azure Functions coordinator with no Azure region, a later
-          release step in the public repository with no public repository, and
-          two paid tests with one name.
+        - a path pattern that cannot match a path (it names each one, and says
+          once how to write a pattern);
+        - a later release step in the public repository with no public
+          repository, and two paid tests with one name.
+        The coordinator's own settings (the lock issue, the Azure region)
+        depend on the coordinator the work-type registry chooses, so
+        Get-SfCoordinatorSettingsProblem checks them, not this function.
         It fills a default only where docs/design.md names one (the field table
         in Get-SfTargetSettingsField). A refusal is never a pass and never a
         fail: the caller lets the job wait for the owner (CLAUDE.md hard rule
@@ -70,11 +74,6 @@ function Read-SfTargetSettings {
     $given = {
         param($Parent, [string]$Name)
         ($Parent -is [System.Collections.IDictionary]) -and (@($Parent.Keys) -ccontains $Name) -and ($null -ne $Parent[$Name])
-    }
-    $coordinatorRaw = $doc['coordinator']
-    if ($values['roles'] -and $values['roles']['coordinator'] -ceq 'azure-functions' -and
-        $coordinatorRaw -is [System.Collections.IDictionary] -and -not (@($coordinatorRaw.Keys) -ccontains 'azureRegion')) {
-        $refusals.Add('The coordinator is the Azure Functions app. The settings file does not give its Azure region (coordinator.azureRegion).')
     }
     $releaseRaw = $doc['release']
     if ($values['release'] -and -not (& $given $releaseRaw 'publicRepository') -and

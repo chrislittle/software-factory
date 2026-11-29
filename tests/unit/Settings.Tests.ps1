@@ -34,12 +34,7 @@ BeforeDiscovery {
         # Ordered, in the order of the schema, so the JSON of the value and of
         # what the reader gives back can be compared as text.
         @{ FieldPath = 'release.laterSteps';                     Value = @([ordered]@{ what = 'A workflow publishes the release notes.'; workflow = 'notes.yml'; repository = 'target'; startedBy = 'factory' }) }
-        @{ FieldPath = 'roles.coordinator';                      Value = 'azure-functions'; Also = @{ 'coordinator.azureRegion' = 'eastus2' } }
-        @{ FieldPath = 'roles.decider';                          Value = 'copilot-cli' }
-        @{ FieldPath = 'roles.reviewer';                         Value = 'copilot-code-review' }
-        @{ FieldPath = 'roles.securityReviewer';                 Value = 'none' }
-        @{ FieldPath = 'roles.layer2Scan';                       Value = 'none' }
-        @{ FieldPath = 'roles.releaseSecurityScan';              Value = 'code-scanning' }
+        @{ FieldPath = 'mergeCall';                              Value = 'owner-command' }
     )
 
     $discRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -154,6 +149,9 @@ Describe 'target settings: the sample reads' {
         @($s.release.laterSteps).Count | Should -Be 4
         $s.release.laterSteps[2].startedBy | Should -Be 'owner'
         $s.coordinator.lockIssue | Should -Be 1
+        @($s.trustedSources).Count | Should -Be 4
+        $s.trustedSources[0].performedViaGitHubApp | Should -Be 'claude'
+        $s.mergeCall | Should -Be 'not-decided'
         $s.factoryMergesByItself | Should -BeFalse
         @($s.paidTests).Count | Should -Be 1
     }
@@ -285,7 +283,7 @@ Describe 'target settings: the reader and the schema say the same thing' {
     It 'the schema refuses a field it does not know, at the top and inside' {
         $doc = Get-SfSample; $doc['extra'] = 1
         Test-SfSchemaAccepts (ConvertTo-SfJsonText $doc) | Should -BeFalse
-        $doc = Get-SfSample; $doc['roles']['extra'] = 1
+        $doc = Get-SfSample; $doc['risk']['extra'] = 1
         Test-SfSchemaAccepts (ConvertTo-SfJsonText $doc) | Should -BeFalse
     }
 }
@@ -296,8 +294,11 @@ Describe 'target settings: the reader refuses what it cannot read' {
         # The cases are made at discovery; they reach the run through -ForEach.
         # Every required field of the schema but schemaVersion: 7 at the top,
         # 2 in risk, 2 in a paid test, 1 in release, 4 in a later step, 5 in
-        # spendLimits, 1 in coordinator.
-        $Cases.Count | Should -Be 22
+        # spendLimits, 3 in a trusted source. The lock issue is needed only by
+        # a routine coordinator: Get-SfCoordinatorSettingsProblem, below.
+        $Cases.Count | Should -Be 24
+        @($Cases | ForEach-Object { $_.FieldPath }) | Should -Contain 'trustedSources[0].performedViaGitHubApp'
+        @($Cases | ForEach-Object { $_.FieldPath }) | Should -Not -Contain 'coordinator.lockIssue'
         @($Cases | ForEach-Object { $_.FieldPath }) | Should -Contain 'release.laterSteps[0].startedBy'
         @($Cases | ForEach-Object { $_.FieldPath }) | Should -Contain 'spendLimits.paidTestUsdPerMonth'
     }
@@ -357,7 +358,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         @{ FieldPath = 'risk.otherPaths' }
         @{ FieldPath = 'versionLimits.major' }
         @{ FieldPath = 'release.laterSteps[1].when' }
-        @{ FieldPath = 'roles.builder' }
+        @{ FieldPath = 'roles' }
     ) {
         # A misspelt optional field would otherwise be dropped in silence and
         # its default used: a guess.
@@ -386,18 +387,19 @@ Describe 'target settings: the reader refuses what it cannot read' {
         @{ What = 'a number for true or false';      FieldPath = 'factoryMergesByItself';            Value = 0;          Want = '*(factoryMergesByItself) must be true or false.*' }
         @{ What = 'a negative spend limit';          FieldPath = 'spendLimits.claudeApiUsdPerMonth'; Value = -5;         Want = '*(spendLimits.claudeApiUsdPerMonth) must be a number of 0 or more.*' }
         @{ What = 'a text for a spend limit';        FieldPath = 'spendLimits.azureUsdPerMonth';     Value = '10';       Want = '*(spendLimits.azureUsdPerMonth) must be a number of 0 or more.*' }
-        @{ What = 'a tool no role has';              FieldPath = 'roles.reviewer';                   Value = 'gpt';      Want = '*(roles.reviewer) must be one of: claude, copilot-code-review, copilot-cli.*' }
-        @{ What = 'an enum value in another case';   FieldPath = 'roles.coordinator';                Value = 'Claude-Routines'; Want = '*(roles.coordinator) must be one of: claude-routines, azure-functions.*' }
         @{ What = 'no CI runner';                    FieldPath = 'ciRunners';                        Value = @();        Want = '*the CI runners (ciRunners) must be a list of texts with at least 1 entry.*' }
         @{ What = 'an empty CI runner name';         FieldPath = 'ciRunners';                        Value = @('');      Want = '*(ciRunners) must be a list of texts with at least 1 entry.*' }
         @{ What = 'one text for a list';             FieldPath = 'ciRunners';                        Value = 'ubuntu-latest'; Want = '*(ciRunners) must be a list of texts with at least 1 entry.*' }
         @{ What = 'an empty release workflow';       FieldPath = 'release.workflow';                 Value = '';         Want = '*the release workflow (release.workflow) must be a text.*' }
         @{ What = 'a public repository with no owner'; FieldPath = 'release.publicRepository';       Value = 'factory-sandbox-public'; Want = '*(release.publicRepository) must be a text of the form*' }
         @{ What = 'an Azure region in upper case';   FieldPath = 'coordinator.azureRegion';          Value = 'West US';  Want = '*(coordinator.azureRegion) must be a text of the form*' }
-        @{ What = 'a path pattern with a backslash'; FieldPath = 'risk.securityPassPaths';           Value = @('src\guard\**'); Want = '*(risk.securityPassPaths) must be a list of path patterns*' }
-        @{ What = 'a path pattern that starts with /'; FieldPath = 'risk.layer2ScanPaths';           Value = @('/infra/**'); Want = '*(risk.layer2ScanPaths) must be a list of path patterns*' }
-        @{ What = 'an empty path pattern';           FieldPath = 'risk.layer2ScanPaths';             Value = @('');      Want = '*(risk.layer2ScanPaths) must be a list of path patterns*' }
-        @{ What = 'one text for a list of patterns'; FieldPath = 'risk.layer2ScanPaths';             Value = 'infra/**'; Want = '*(risk.layer2ScanPaths) must be a list of path patterns*' }
+        @{ What = 'one text for a list of patterns'; FieldPath = 'risk.layer2ScanPaths';             Value = 'infra/**'; Want = '*(risk.layer2ScanPaths) must be a list of path patterns.*' }
+        @{ What = 'a number in a list of patterns';  FieldPath = 'risk.layer2ScanPaths';             Value = @(7);       Want = '*(risk.layer2ScanPaths`[0`]) must be a text.*' }
+        @{ What = 'a trusted source of no kind the factory knows'; FieldPath = 'trustedSources[0].kind'; Value = 'builder'; Want = '*(trustedSources`[0`].kind) must be one of: coordinator, reviewer, securityReviewer, layer2ScanRecord.*' }
+        @{ What = 'a login with a space';            FieldPath = 'trustedSources[0].login';          Value = 'contoso owner'; Want = '*(trustedSources`[0`].login) must be a text of the form*' }
+        @{ What = 'an app name in upper case';       FieldPath = 'trustedSources[0].performedViaGitHubApp'; Value = 'Claude'; Want = '*(trustedSources`[0`].performedViaGitHubApp) must be a text of the form*' }
+        @{ What = 'a merge call in another case';   FieldPath = 'mergeCall';                        Value = 'Owner-Command'; Want = '*(mergeCall) must be one of: not-decided, coordinator-routine, azure-functions, owner-command.*' }
+        @{ What = 'a merge call no design names';    FieldPath = 'mergeCall';                        Value = 'model';    Want = '*(mergeCall) must be one of: not-decided, coordinator-routine, azure-functions, owner-command.*' }
         @{ What = 'null for a required field';       FieldPath = 'ciRunners';                        Value = $null;      Want = '*gives no value for the CI runners (ciRunners).*' }
         @{ What = 'null for a field with a default'; FieldPath = 'laterVersionBuilderShare';         Value = $null;      Want = '*gives no value for*(laterVersionBuilderShare).*' }
         @{ What = 'a list for an object';            FieldPath = 'spendLimits';                      Value = @(1);       Want = '*the spend limits (spendLimits) must be an object.*' }
@@ -447,24 +449,6 @@ Describe 'target settings: the reader refuses what it cannot read' {
 
 Describe 'target settings: the rules across fields' {
 
-    It 'refuses the Azure Functions coordinator with no Azure region' {
-        $doc = Get-SfSample
-        $doc['roles']['coordinator'] = 'azure-functions'
-        $doc['coordinator'].Remove('azureRegion')
-        $json = ConvertTo-SfJsonText $doc
-        { Read-SfTargetSettings -Json $json } | Should -Throw -ExpectedMessage '*The coordinator is the Azure Functions app. The settings file does not give its Azure region (coordinator.azureRegion).*'
-        Test-SfSchemaAccepts $json | Should -BeFalse
-    }
-
-    It 'reads the Azure Functions coordinator with its Azure region' {
-        $doc = Get-SfSample
-        $doc['roles']['coordinator'] = 'azure-functions'
-        $doc['coordinator']['azureRegion'] = 'northeurope'
-        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.roles.coordinator | Should -Be 'azure-functions'
-        $s.coordinator.azureRegion | Should -Be 'northeurope'
-    }
-
     It 'gives no Azure region when the file gives none: no guess' {
         (Read-SfTargetSettings -Json $script:minimalText).coordinator.azureRegion | Should -BeNullOrEmpty
     }
@@ -492,6 +476,137 @@ Describe 'target settings: the rules across fields' {
         $doc['paidTests'] = @(@{ name = 'smoke'; what = 'One.' }, @{ name = 'smoke'; what = 'Two.' })
         { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage "*Two paid tests have the name 'smoke' (paidTests). Each paid test needs its own name.*"
     }
+
+    It 'refuses two paid tests whose names differ only in case' {
+        # A person reads Smoke and smoke as one paid test (SF-SETTINGS-1
+        # review: this rule survived a mutation to a case-sensitive compare).
+        $doc = Get-SfSample
+        $doc['paidTests'] = @(@{ name = 'Smoke'; what = 'One.' }, @{ name = 'smoke'; what = 'Two.' })
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage '*Two paid tests have the name*(paidTests). Each paid test needs its own name.*'
+    }
+
+}
+
+Describe 'target settings: the coordinator settings for the registry''s choice' {
+
+    BeforeAll {
+        function Read-SfSettingsWithCoordinator {
+            param($Coordinator, [string]$MergeCall)
+            $doc = Get-SfSample
+            if ($null -eq $Coordinator) { $doc.Remove('coordinator') } else { $doc['coordinator'] = $Coordinator }
+            if ($MergeCall) { $doc['mergeCall'] = $MergeCall }
+            $json = ConvertTo-SfJsonText $doc
+            Test-SfSchemaAccepts $json | Should -BeTrue -Because 'the schema cannot know the coordinator: the registry chooses it'
+            Read-SfTargetSettings -Json $json
+        }
+    }
+
+    It 'a routine coordinator needs the lock issue (<Case>)' -ForEach @(
+        @{ Case = 'no coordinator object'; Coordinator = $null }
+        @{ Case = 'a region only';         Coordinator = @{ azureRegion = 'eastus2' } }
+    ) {
+        # Design section 5: the lock of the coordinator routine is on one lock
+        # issue for each target.
+        $s = Read-SfSettingsWithCoordinator -Coordinator $Coordinator
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines) |
+            Should -Be @('The coordinator is a Claude Code routine. The settings file does not give its lock issue (coordinator.lockIssue).')
+    }
+
+    It 'a routine coordinator with its lock issue has no problem' {
+        $s = Read-SfSettingsWithCoordinator -Coordinator @{ lockIssue = 3 }
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines).Count | Should -Be 0
+    }
+
+    It 'the Azure Functions coordinator needs its Azure region, and not the lock issue' {
+        $s = Read-SfSettingsWithCoordinator -Coordinator @{ lockIssue = 3 }
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions) |
+            Should -Be @('The coordinator is the Azure Functions app. The settings file does not give its Azure region (coordinator.azureRegion).')
+        $s = Read-SfSettingsWithCoordinator -Coordinator @{ azureRegion = 'northeurope' }
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions).Count | Should -Be 0
+        $s.coordinator.azureRegion | Should -Be 'northeurope'
+    }
+
+    It 'a merge call made by the Azure Functions app needs the Azure region, whatever the coordinator' {
+        $s = Read-SfSettingsWithCoordinator -Coordinator @{ lockIssue = 3 } -MergeCall 'azure-functions'
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines) |
+            Should -Be @('The Azure Functions app makes the merge call. The settings file does not give its Azure region (coordinator.azureRegion).')
+        $s = Read-SfSettingsWithCoordinator -Coordinator @{ lockIssue = 3; azureRegion = 'eastus2' } -MergeCall 'azure-functions'
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines).Count | Should -Be 0
+    }
+
+    It 'names both problems when both are missing' {
+        $s = Read-SfSettingsWithCoordinator -Coordinator $null -MergeCall 'azure-functions'
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines).Count | Should -Be 2
+    }
+
+    It 'refuses a coordinator the registry does not name, and settings that did not come from the reader' {
+        $s = Read-SfTargetSettings -Json $script:sampleText
+        { Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator 'cron' } | Should -Throw
+        { Get-SfCoordinatorSettingsProblem -Settings ([pscustomobject]@{ coordinator = @{} }) -Coordinator claude-routines } | Should -Throw
+    }
+
+    It 'the Azure Functions sample has what its coordinator needs' {
+        $s = Read-SfTargetSettings -Json ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.azure-functions.json')))
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions).Count | Should -Be 0
+    }
+}
+
+Describe 'target settings: a path pattern that can never match is refused' {
+
+    It 'refuses the pattern <Pattern>, names it, and says how to write it' -ForEach @(
+        @{ Pattern = './infra/**' }
+        @{ Pattern = '/infra/**' }
+        @{ Pattern = 'infra/' }
+        @{ Pattern = 'infra/** ' }
+        @{ Pattern = ' infra/**' }
+        @{ Pattern = 'infra//main.bicep' }
+        @{ Pattern = 'infra/./main.bicep' }
+        @{ Pattern = 'infra/../main.bicep' }
+        @{ Pattern = 'src\guard\**' }
+        @{ Pattern = 'a**/b' }
+        @{ Pattern = 'src/**b' }
+        @{ Pattern = 'src/***' }
+        @{ Pattern = '' }
+        @{ Pattern = '.' }
+    ) {
+        # Each of these was read before and matched no path (SF-SETTINGS-1
+        # review): a risky folder written this way was never risky.
+        $doc = Get-SfSample
+        $doc['risk']['securityPassPaths'] = @('.github/**', $Pattern)
+        $json = ConvertTo-SfJsonText $doc
+        $err = $null
+        try { Read-SfTargetSettings -Json $json | Out-Null } catch { $err = $_.Exception.Message }
+        $shown = [WildcardPattern]::Escape((ConvertTo-Json -InputObject $Pattern -Compress))
+        $err | Should -BeLike "*The path pattern $shown in the paths that need the security pass (risk.securityPassPaths``[1``]) cannot match a path.*"
+        $err | Should -BeLike '*For a folder, write infra/`*`*.*'
+        Test-SfSchemaAccepts $json | Should -BeFalse -Because 'the schema refuses what the reader refuses'
+    }
+
+    It 'says how to write a pattern once for each list, not once for each pattern' {
+        $doc = Get-SfSample
+        $doc['risk']['securityPassPaths'] = @('infra/', './src/**')
+        $err = $null
+        try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
+        ([regex]::Matches($err, 'For a folder, write')).Count | Should -Be 1
+        ([regex]::Matches($err, 'cannot match a path')).Count | Should -Be 2
+    }
+
+    It 'reads the pattern <Pattern>' -ForEach @(
+        @{ Pattern = '**' }
+        @{ Pattern = '**/x.ps1' }
+        @{ Pattern = 'src/**/x.ps1' }
+        @{ Pattern = '*.ps1' }
+        @{ Pattern = 'docs/my file.md' }
+        @{ Pattern = '..config/a' }
+        @{ Pattern = '.github/workflows/release*.yml' }
+        @{ Pattern = 'src/?.ps1' }
+    ) {
+        $doc = Get-SfSample
+        $doc['risk']['securityPassPaths'] = @($Pattern)
+        $json = ConvertTo-SfJsonText $doc
+        @((Read-SfTargetSettings -Json $json).risk.securityPassPaths) | Should -Be @($Pattern)
+        Test-SfSchemaAccepts $json | Should -BeTrue
+    }
 }
 
 Describe 'target settings: defaults only where the design names one' {
@@ -509,7 +624,7 @@ Describe 'target settings: defaults only where the design names one' {
 
     It 'the table of changes covers every default of the schema, and nothing else' -ForEach @(@{ Changes = $script:defaultCases }) {
         $schemaPaths = @(Get-SfSchemaDefaultPath -Node $script:schema -Prefix '' | Sort-Object)
-        $schemaPaths.Count | Should -Be 17
+        $schemaPaths.Count | Should -Be 12
         (@($Changes | ForEach-Object { $_.FieldPath } | Sort-Object) -join ',') | Should -Be ($schemaPaths -join ',')
     }
 
@@ -531,12 +646,8 @@ Describe 'target settings: defaults only where the design names one' {
         $s.release.Contains('publicRepository') | Should -BeTrue
         @($s.release.laterSteps).Count | Should -Be 0
         # Design section 3a: the choice version 1 proves first, for each role.
-        $s.roles.coordinator | Should -Be 'claude-routines'
-        $s.roles.decider | Should -Be 'claude-routine'
-        $s.roles.reviewer | Should -Be 'claude'
-        $s.roles.securityReviewer | Should -Be 'claude'
-        $s.roles.layer2Scan | Should -Be 'claude-security'
-        $s.roles.releaseSecurityScan | Should -Be 'claude-security'
+        # Design section 5, "Who makes the merge call": not decided yet.
+        $s.mergeCall | Should -Be 'not-decided'
     }
 
     It 'fills the other limits of a version when the file gives only one' {
@@ -552,7 +663,7 @@ Describe 'target settings: defaults only where the design names one' {
         # Each case starts from the minimal sample, where the field is left
         # out, and sets only this field (and what it needs).
         $doc = Get-SfSample -Text $script:minimalText
-        foreach ($objectPath in 'versionLimits', 'versionLimits.patch', 'versionLimits.minor', 'roles') {
+        foreach ($objectPath in 'versionLimits', 'versionLimits.patch', 'versionLimits.minor') {
             if ($FieldPath -like "$objectPath.*" -and $null -eq (Get-SfSettingValue -Settings $doc -FieldPath $objectPath)) { Set-SfField -Doc $doc -FieldPath $objectPath -Value @{} | Out-Null }
         }
         Set-SfField -Doc $doc -FieldPath $FieldPath -Value $Value | Out-Null
