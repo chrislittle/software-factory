@@ -889,7 +889,7 @@ function New-SfBootstrapPlan {
                     "The coordinator trusts comments from $(Get-SfActionsHostLogin)."
                     "Any workflow in $repo can write as that account, also a workflow that a builder adds."
                     "Before a builder starts in $repo, stop builders from pushing workflow files."
-                    'If you cannot, use the routine coordinator until the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1).'
+                    'If you cannot, start no builder in this repository until the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1).'
                 ) -join ' '))
         # GitHub Actions minutes (design section 14.5, Cost). The workflow
         # has no schedule: the hourly backstop is the owner's choice.

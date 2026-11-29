@@ -324,7 +324,7 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
         $line = @((Get-SfCopilotPlan).YourActions | Where-Object { $_ -match 'github-actions\[bot\]' -and $_ -match 'workflow file' })
         $line.Count | Should -Be 1
         $line[0] | Should -BeExactly ('The coordinator trusts comments from github-actions[bot]. Any workflow in contoso/app can write as that account, also a workflow that a builder adds. ' +
-            'Before a builder starts in contoso/app, stop builders from pushing workflow files. If you cannot, use the routine coordinator until the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1).')
+            'Before a builder starts in contoso/app, stop builders from pushing workflow files. If you cannot, start no builder in this repository until the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1).')
         foreach ($s in @($line[0] -split '(?<=\.) ')) { @($s -split ' ').Count | Should -BeLessOrEqual 20 -Because $s }
         $line[0] | Should -Not -Match 'keep the GitHub Actions coordinator off'
     }
