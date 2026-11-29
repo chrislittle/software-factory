@@ -30,7 +30,7 @@ const app = liftAll(PAGE, NAMES.concat([]));
 // liftAll gives the functions one scope, but the page's consts are not in it:
 // they are lifted the same way and put on the global object, so the lifted
 // functions read the page's own tables, not copies.
-for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS']) {
+for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS', 'SOURCE_WORDS']) {
   global[c] = liftConst(PAGE, c);
 }
 
@@ -340,9 +340,13 @@ test('text from GitHub is escaped', () => {
 // ---- every part that opens closes (hard rule 10) ----------------------------------
 
 test('each part says Cancel or Close by what it holds', () => {
-  eq(Object.keys(global.PARTS).sort(), ['connections', 'picker'], 'the parts of this slice');
+  // SF-APP-LOCAL-1 added the Pause part: Cancel while it holds the choice,
+  // Close once it only shows the answer (tests/js/app-server.test.js).
+  eq(Object.keys(global.PARTS).sort(), ['connections', 'pause', 'picker'], 'the parts of this slice');
   eq(global.PARTS.picker.button, 'Cancel', 'the picker holds a choice that is not saved');
   eq(global.PARTS.connections.button, 'Close', 'Connections only shows information');
+  eq(global.PARTS.pause.button, 'Cancel', 'the Pause part holds a choice that is not saved');
+  eq(global.PARTS.pause.doneButton, 'Close', 'the Pause part with its answer only shows information');
 });
 
 test('each part has its visible button', () => {

@@ -2,7 +2,18 @@
 
 **OPEN.** Filed 2026-11-29 by SF-APP-1. Kind: code.
 
-> **Open board** | Open work | 30 | **SF-APP-SNAPSHOT-BOUNDARY-1** | **The app snapshot tool calls gh itself, outside the boundary folder** |
+> **Open board** | Open work | 30 | **SF-APP-SNAPSHOT-BOUNDARY-1** | **The app snapshot reads are in the boundary folder, but one GitHub answer shape is not measured and the tool's tests still replace gh** |
+
+**SF-APP-LOCAL-1 (2026-11-29) moved the reads.** Start-SfApp builds the same
+snapshot, so the reads now live in
+`src/SoftwareFactory/Private/external/AppSnapshotGitHub.ps1`
+(`Read-SfAppSnapshotReads`), with no change to the calls, and the tool calls
+that function. What is left: the tool's tests still give a stand-in for `gh`
+(now they test the boundary read through the tool), and the check runs fact
+below is not measured: the `factory-sandbox` snapshot of 2026-11-29 had no
+pull request that closes a job ticket. A Start-SfApp read of
+`factory-sandbox` on 2026-11-29 was valid against `app-snapshot` (12 job
+tickets, no failed read).
 
 ## What it is
 

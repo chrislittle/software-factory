@@ -9,6 +9,54 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## app-session v1 new (2026-11-29, SF-APP-LOCAL-1)
+
+**Change.** A new schema for the answer of `Start-SfApp` to
+`POST /api/session`: `schemaVersion` and `session`, the session token of the
+run. The server writes it with `New-SfAppSessionAnswer`, once in a run; the
+page reads it with `openServerSession` and keeps the token in
+`sessionStorage`.
+
+**Why.** The independent review found that a cookie is not kept apart by port
+(RFC 6265, section 8.5), so a session token in a cookie could reach another
+program on 127.0.0.1. The token now goes from the server to the page in this
+document, and back in the header `X-Sf-Session` (design section 11, The local
+server).
+
+**Old documents.** None: no document of this kind existed before. The page
+reads a document with another version, or a token of another shape, as no
+session, and shows Not known (tests/js/app-server.test.js).
+
+## app-action v1 new (2026-11-29, SF-APP-LOCAL-1)
+
+**Change.** A new schema for the owner action that the app sends to
+`Start-SfApp` as the body of `POST /api/action`. It holds `schemaVersion` and
+`action`, one of `pause` and `resume`. The page writes it, and the server
+reads it with `ConvertFrom-SfAppActionRequest`.
+
+**Why.** The owner action crosses from the page to the module (CLAUDE.md hard
+rule 1). The document names no issue, label or path, so a page cannot make
+the server write anywhere but the control issue (design section 11, The local
+server).
+
+**Old documents.** None: no document of this kind existed before. The server
+refuses any other version, any other action and any field it does not know,
+and writes nothing (tests/unit/AppServer.Tests.ps1).
+
+## app-action-answer v1 new (2026-11-29, SF-APP-LOCAL-1)
+
+**Change.** A new schema for the answer of `Start-SfApp` to one app action:
+`action`, `result` (`done`, `refused` or `not-known`), `paused` (true, false,
+or null for Not known) and `lines`, the sentences the page shows. The server
+writes it with `New-SfAppActionAnswer`.
+
+**Why.** The answer crosses from the module to the page (CLAUDE.md hard rule
+1). A write that GitHub took is not proof that the pause is on: the answer
+says done only after the server read the control issue again (hard rule 13).
+
+**Old documents.** None. The page shows Not known for an answer with another
+version or a result it does not know (tests/js/app-server.test.js). The
+Pester tests check each answer the server writes against this schema.
 ## work-types v1 -> v2 (2026-11-29, SF-INSTALL-NOVICE-1)
 
 **Change.** The proof field takes a third value, `not-built`: the factory

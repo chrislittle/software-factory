@@ -1,0 +1,382 @@
+/* SF-APP-LOCAL-1: the page that Start-SfApp serves (design section 11, The
+ * local server).
+ *
+ * - The page knows Start-SfApp serves it when it is on http://127.0.0.1:<port>.
+ *   Then it reads api/snapshot (the server source); anywhere else it reads the
+ *   snapshot file, as before.
+ * - The session: the page takes the one-time launch token from the address
+ *   fragment, removes it from the address bar and the history first, trades
+ *   it once at api/session, and keeps the session token in sessionStorage. It
+ *   sends the token in the header X-Sf-Session on every api/ request. No
+ *   token is in a cookie.
+ * - A failed read is Not known with why, never an empty list (hard rule 13).
+ * - The owner action is a POST of one app-action document; an answer that is
+ *   not in the app-action-answer shape is Not known, never done. A refusal of
+ *   the request before any write says that nothing was written.
+ * - The page shows the source it reads, and the Pause part only when
+ *   Start-SfApp serves it. The Pause part says Cancel while it holds a choice,
+ *   and Close when it only shows the answer (hard rule 10). A second click
+ *   while a write runs sends nothing.
+ *
+ * Every function here is lifted out of the app's own files and run.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { lift, liftAll, liftConst, test, eq, ok, run, REPO } = require('./_harness');
+
+const DATA = 'src/app/external/data.js';
+const PAGE = 'src/app/index.html';
+const SAMPLE_TEXT = fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8');
+const ANSWER_DONE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-action-answer.json'), 'utf8'));
+const ANSWER_REFUSED = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-action-answer.refused.json'), 'utf8'));
+const SESSION_DOC = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-session.json'), 'utf8'));
+const ACTION_SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/app-action.schema.json'), 'utf8'));
+const ANSWER_SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/app-action-answer.schema.json'), 'utf8'));
+
+global.LIVE = liftConst(DATA, 'LIVE');
+global.SERVER = liftConst(DATA, 'SERVER');
+const data = liftAll(DATA, ['checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
+  'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
+  'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
+
+for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS', 'SOURCE_WORDS']) {
+  global[c] = liftConst(PAGE, c);
+}
+const app = liftAll(PAGE, ['stageOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
+  'connectionsOf', 'newestStatusWrite', 'fmtTime', 'ageWords', 'esc', 'href', 'partHTML', 'pickerBody', 'barHTML', 'pauseBody']);
+
+const TOKEN = 'a1'.repeat(32);
+const LAUNCH = 'b2'.repeat(32);
+const SESSION = { ok: true, token: TOKEN, reason: null };
+const at = (protocol, hostname, port, hash) => ({ protocol, hostname, port, hash: hash || '', pathname: '/' });
+const served = hash => at('http:', '127.0.0.1', '50123', hash);
+const answer = (status, text) => ({ ok: status >= 200 && status < 300, status, text: async () => text });
+
+/* A sessionStorage stand-in, and a history stand-in that records its calls
+ * in one shared log beside the fetches. */
+function fakeStore(initial, throws) {
+  const items = Object.assign({}, initial || {});
+  return {
+    items,
+    getItem(k) { if (throws) { throw new Error('blocked'); } return Object.prototype.hasOwnProperty.call(items, k) ? items[k] : null; },
+    setItem(k, v) { if (throws) { throw new Error('blocked'); } items[k] = String(v); },
+  };
+}
+function fakeHistory(log) { return { replaceState(state, title, url) { log.push(['replaceState', url]); } }; }
+
+// ---- where the page is served ----------------------------------------------------
+
+test('the page knows Start-SfApp serves it only on http://127.0.0.1:<port>', () => {
+  eq(data.servedByStartSfApp(served()), true, 'Start-SfApp');
+  eq(data.servedByStartSfApp(at('https:', 'claude.ai', '')), false, 'an artifact');
+  eq(data.servedByStartSfApp(at('file:', '', '')), false, 'a file');
+  eq(data.servedByStartSfApp(at('http:', 'localhost', '50123')), false, 'localhost is not the address Start-SfApp opens');
+  eq(data.servedByStartSfApp(at('https:', '127.0.0.1', '50123')), false, 'https');
+  eq(data.servedByStartSfApp(at('http:', '127.0.0.1', '')), false, 'no port');
+  eq(data.servedByStartSfApp(null), false, 'no location');
+});
+
+test('served by Start-SfApp, the page reads api/snapshot; anywhere else, the snapshot file', async () => {
+  const asked = [];
+  const get = async (url) => { asked.push(url); return answer(200, SAMPLE_TEXT); };
+  const server = await data.openFirstSource(served(), SESSION, get);
+  eq(server.kind, 'server', 'the server source');
+  const file = await data.openFirstSource(at('https:', 'claude.ai', ''), null, get);
+  eq(file.kind, 'snapshot', 'the snapshot source');
+  eq(asked, ['api/snapshot', 'snapshot.json'], 'what each one read');
+});
+
+// ---- the session ---------------------------------------------------------------------
+
+test('the launch token comes only from #launch=<64 hex> in the fragment', () => {
+  eq(data.launchTokenFrom(served('#launch=' + LAUNCH)), LAUNCH, 'the fragment');
+  eq(data.launchTokenFrom(served('')), null, 'no fragment');
+  eq(data.launchTokenFrom(served('#launch=' + LAUNCH.toUpperCase())), null, 'capitals');
+  eq(data.launchTokenFrom(served('#launch=abc')), null, 'too short');
+  eq(data.launchTokenFrom(served('#launch=' + LAUNCH + '&x=1')), null, 'more after it');
+});
+
+test('the first load removes the launch token from the address bar first, trades it once, and keeps the session token', async () => {
+  const log = [];
+  const store = fakeStore();
+  const post = async (url, init) => { log.push(['fetch', url, init.method, init.headers]); return answer(200, JSON.stringify(Object.assign({}, SESSION_DOC, { session: TOKEN }))); };
+  const got = await data.openServerSession(served('#launch=' + LAUNCH), fakeHistory(log), store, post);
+  eq(got, { ok: true, token: TOKEN, reason: null }, 'the session');
+  eq(log[0], ['replaceState', '/'], 'the address bar first, before any request');
+  eq(log[1], ['fetch', 'api/session', 'POST', { 'X-Sf-Launch': LAUNCH }], 'one POST with the launch header');
+  eq(log.length, 2, 'nothing else');
+  eq(store.items, { 'sf-session': TOKEN }, 'the session token in sessionStorage, and only it');
+});
+
+test('a reload in the same tab uses the kept session token and sends nothing', async () => {
+  let called = false;
+  const got = await data.openServerSession(served(''), fakeHistory([]), fakeStore({ 'sf-session': TOKEN }), async () => { called = true; return answer(200, '{}'); });
+  eq(got, { ok: true, token: TOKEN, reason: null }, 'the session');
+  eq(called, false, 'no request');
+});
+
+test('a kept value that is not a session token is no session', async () => {
+  for (const kept of ['junk', TOKEN.toUpperCase(), TOKEN + '0', '']) {
+    const got = await data.openServerSession(served(''), fakeHistory([]), fakeStore({ 'sf-session': kept }), async () => answer(200, '{}'));
+    eq(got, { ok: false, token: null, reason: global.SERVER.noSession }, JSON.stringify(kept));
+  }
+});
+
+test('a tab with no launch token and no kept session has no session, and says why', async () => {
+  const got = await data.openServerSession(served(''), fakeHistory([]), fakeStore(), async () => answer(200, '{}'));
+  eq(got.ok, false, 'no session');
+  eq(got.reason, global.SERVER.noSession, 'reason');
+  eq(global.SERVER.noSession, 'This browser tab has no session with Start-SfApp. Start Start-SfApp again: its address works once.', 'the words');
+});
+
+test('a spent or wrong launch token is refused, and the address bar is still cleaned', async () => {
+  const log = [];
+  const store = fakeStore();
+  const got = await data.openServerSession(served('#launch=' + LAUNCH), fakeHistory(log), store, async () => answer(403, 'Start-SfApp refused the request.'));
+  eq(got.ok, false, 'no session');
+  eq(got.reason, global.SERVER.launchRefused, 'reason');
+  eq(log, [['replaceState', '/']], 'the token left the address bar');
+  eq(store.items, {}, 'nothing kept');
+});
+
+test('a session answer not in the app-session shape is no session', async () => {
+  for (const doc of [{ schemaVersion: 2, session: TOKEN }, { schemaVersion: 1, session: 'x' }, { schemaVersion: 1 }, [TOKEN]]) {
+    const got = await data.openServerSession(served('#launch=' + LAUNCH), fakeHistory([]), fakeStore(), async () => answer(200, JSON.stringify(doc)));
+    eq(got.ok, false, JSON.stringify(doc));
+  }
+  const thrown = await data.openServerSession(served('#launch=' + LAUNCH), fakeHistory([]), fakeStore(), async () => { throw new Error('down'); });
+  eq(thrown, { ok: false, token: null, reason: global.SERVER.noAnswer }, 'no answer');
+});
+
+test('a browser that does not keep sessionStorage has no session, and says why', async () => {
+  const got = await data.openServerSession(served('#launch=' + LAUNCH), fakeHistory([]), fakeStore({}, true), async () => answer(200, JSON.stringify(Object.assign({}, SESSION_DOC, { session: TOKEN }))));
+  eq(got.ok, false, 'no session');
+  eq(got.reason, global.SERVER.noStore, 'reason');
+});
+
+test('the store wrapper never throws', () => {
+  const store = data.browserStore({ get sessionStorage() { throw new Error('blocked'); } });
+  eq(store.get('k'), null, 'get');
+  eq(store.set('k', 'v'), false, 'set');
+  const real = data.browserStore({ sessionStorage: fakeStore() });
+  eq(real.set('k', 'v'), true, 'set');
+  eq(real.get('k'), 'v', 'get');
+});
+
+// ---- the server source -----------------------------------------------------------
+
+test('the server source sends the session token in its header, never in a cookie or the address', async () => {
+  let asked = null;
+  const src = await data.openServerSource(SESSION, async (url, init) => { asked = { url, init }; return answer(200, SAMPLE_TEXT); });
+  eq(asked.url, 'api/snapshot', 'the path, with no token');
+  eq(asked.init.headers, { 'X-Sf-Session': TOKEN }, 'the header');
+  eq(asked.init.credentials, 'omit', 'no cookie goes with it');
+  eq(src.kind, 'server', 'kind');
+  eq(await src.listRepositories(), { result: 'ok', reason: null, repositories: ['contoso/target', 'contoso/second-target'] }, 'list');
+});
+
+test('with no session, the server source reads nothing and is Not known with why', async () => {
+  let called = false;
+  const src = await data.openServerSource({ ok: false, token: null, reason: 'why' }, async () => { called = true; return answer(200, SAMPLE_TEXT); });
+  eq(called, false, 'no request');
+  eq(await src.listRepositories(), { result: 'not-known', reason: 'why', repositories: [] }, 'Not known');
+  eq(src.kind, 'server', 'kind');
+});
+
+test('a refused or failed answer from Start-SfApp is Not known with the HTTP status', async () => {
+  for (const status of [403, 404, 502, 504]) {
+    const src = await data.openServerSource(SESSION, async () => answer(status, 'Start-SfApp refused the request.'));
+    const list = await src.listRepositories();
+    eq(list.result, 'not-known', 'result ' + status);
+    eq(list.reason, 'Start-SfApp could not give the snapshot. The answer was HTTP ' + status + '.', 'reason ' + status);
+    eq(list.repositories, [], 'never an empty list as an answer');
+  }
+});
+
+test('no answer from Start-SfApp is Not known, and says why', async () => {
+  const src = await data.openServerSource(SESSION, async () => { throw new Error('connection refused'); });
+  eq((await src.listRepositories()).reason, global.SERVER.noAnswer, 'reason');
+  eq(global.SERVER.noAnswer, 'Start-SfApp did not answer. It stops at the end of its time limit. Start it again.', 'the words');
+});
+
+test('a snapshot from Start-SfApp that is not JSON, or of another version, is Not known by its own name', async () => {
+  let src = await data.openServerSource(SESSION, async () => answer(200, '{ not json'));
+  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp is not valid JSON.', 'not JSON');
+  const doc = JSON.parse(SAMPLE_TEXT);
+  doc.schemaVersion = 2;
+  src = await data.openServerSource(SESSION, async () => answer(200, JSON.stringify(doc)));
+  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp has schema version 2. This app reads version 1.', 'version');
+});
+
+test('the snapshot file keeps its own words', async () => {
+  const src = await data.snapshotSourceFromText('{ not json');
+  eq((await src.listRepositories()).reason, 'The snapshot file is not valid JSON.', 'reason');
+  eq(src.kind, 'snapshot', 'kind');
+});
+
+// ---- the owner action --------------------------------------------------------------
+
+test('an owner action is one POST of an app-action document to api/action, with the session header', async () => {
+  let asked = null;
+  await data.sendOwnerAction('pause', TOKEN, async (url, init) => { asked = { url, init }; return answer(200, JSON.stringify(ANSWER_DONE)); });
+  eq(asked.url, 'api/action', 'the path');
+  eq(asked.init.method, 'POST', 'the method');
+  eq(asked.init.headers, { 'Content-Type': 'application/json', 'X-Sf-Session': TOKEN }, 'the media type and the session header');
+  eq(asked.init.credentials, 'omit', 'no cookie');
+  eq(asked.init.body, '{"schemaVersion":1,"action":"pause"}', 'the body');
+  const sent = JSON.parse(asked.init.body);
+  eq(Object.keys(sent).sort(), ACTION_SCHEMA.required.slice().sort(), 'only the fields the schema names');
+});
+
+test('the page sends only the actions the schema names, and nothing with no session', async () => {
+  eq(global.SERVER.actions, ACTION_SCHEMA.properties.action.enum, 'the same list');
+  let called = false;
+  const stub = async () => { called = true; return answer(200, '{}'); };
+  const merge = await data.sendOwnerAction('merge', TOKEN, stub);
+  eq(merge.result, 'not-known', 'an unknown action');
+  const none = await data.sendOwnerAction('pause', null, stub);
+  eq(none, { result: 'refused', paused: null, lines: [global.SERVER.noSession] }, 'no session');
+  eq(called, false, 'no request');
+});
+
+test('an answer in the app-action-answer shape is shown as it is', async () => {
+  const done = await data.sendOwnerAction('pause', TOKEN, async () => answer(200, JSON.stringify(ANSWER_DONE)));
+  eq(done, { result: 'done', paused: true, lines: ANSWER_DONE.lines }, 'done');
+  const refused = await data.sendOwnerAction('pause', TOKEN, async () => answer(400, JSON.stringify(ANSWER_REFUSED)));
+  eq(refused, { result: 'refused', paused: null, lines: ANSWER_REFUSED.lines }, 'refused, HTTP 400');
+});
+
+test('an answer that is not in the shape is Not known, never done', async () => {
+  const bad = [
+    ['another version', Object.assign({}, ANSWER_DONE, { schemaVersion: 2 })],
+    ['a result the schema does not know', Object.assign({}, ANSWER_DONE, { result: 'maybe' })],
+    ['paused that is text', Object.assign({}, ANSWER_DONE, { paused: 'true' })],
+    ['no lines', Object.assign({}, ANSWER_DONE, { lines: [] })],
+    ['a line that is not text', Object.assign({}, ANSWER_DONE, { lines: [7] })],
+    ['a list', [ANSWER_DONE]],
+  ];
+  ok(ANSWER_SCHEMA.properties.result.enum.length === 3, 'the schema has three results');
+  for (const [what, doc] of bad) {
+    const got = await data.sendOwnerAction('pause', TOKEN, async () => answer(200, JSON.stringify(doc)));
+    eq(got.result, 'not-known', what);
+    eq(got.paused, null, what + ': paused');
+  }
+});
+
+test('a refusal of the request (HTTP 4xx, before any write) says nothing was written', async () => {
+  for (const status of [403, 404, 405, 415]) {
+    const got = await data.sendOwnerAction('pause', TOKEN, async () => answer(status, 'Start-SfApp refused the request.'));
+    eq(got, { result: 'refused', paused: null, lines: ['Start-SfApp refused the request (HTTP ' + status + '). It wrote nothing.'] }, 'HTTP ' + status);
+  }
+});
+
+test('an answer that is not JSON after the request was taken is Not known', async () => {
+  const got = await data.sendOwnerAction('pause', TOKEN, async () => answer(502, 'Bad gateway'));
+  eq(got, { result: 'not-known', paused: null, lines: ['Not known: Start-SfApp gave an answer the app cannot read. The answer was HTTP 502.'] }, 'HTTP 502');
+});
+
+test('no answer to an owner action is Not known, and says GitHub may have the write', async () => {
+  const got = await data.sendOwnerAction('resume', TOKEN, async () => { throw new Error('connection refused'); });
+  eq(got, { result: 'not-known', paused: null, lines: [global.SERVER.actionNoAnswer] }, 'answer');
+  eq(global.SERVER.actionNoAnswer, 'Not known: Start-SfApp did not answer. The app does not know if GitHub took the write.', 'the words');
+});
+
+// ---- the page --------------------------------------------------------------------
+
+test('the status bar names the source, and offers Pause only when Start-SfApp serves the page', () => {
+  const server = app.barHTML({ repository: 'contoso/target', actions: 0, problems: 0, readAt: null, sourceKind: 'server' });
+  ok(server.includes('Source: Start-SfApp on this PC'), 'the server source');
+  ok(/data-open="pause"/.test(server), 'the Pause button');
+  const file = app.barHTML({ repository: 'contoso/target', actions: 0, problems: 0, readAt: null, sourceKind: 'snapshot' });
+  ok(file.includes('Source: Snapshot file'), 'the snapshot source');
+  eq(/data-open="pause"/.test(file), false, 'no Pause button');
+  const none = app.barHTML({ repository: null, actions: 0, problems: 0, readAt: null, sourceKind: 'live' });
+  eq(/data-open="pause"/.test(none), false, 'no Pause button for the live source');
+});
+
+test('Connections names the server source', () => {
+  const entry = JSON.parse(SAMPLE_TEXT).repositories[0];
+  const rows = app.connectionsOf('server', null, entry, Date.parse('2026-11-28T12:30:00Z'));
+  eq(rows[0], { name: 'Start-SfApp on this PC', state: 'Read', detail: 'GitHub was read at 2026-11-28 12:00 UTC, 30 minutes ago.' }, 'first row');
+  const failed = app.connectionsOf('server', { result: 'not-known', reason: 'Start-SfApp could not give the snapshot. The answer was HTTP 502.', repositories: [] }, null, Date.now());
+  eq(failed[0], { name: 'Start-SfApp on this PC', state: 'Not known', detail: 'Start-SfApp could not give the snapshot. The answer was HTTP 502.' }, 'Not known');
+});
+
+test('the picker offers the server source only when Start-SfApp serves the page', () => {
+  const list = { result: 'ok', reason: null, repositories: ['contoso/target'] };
+  const servedHtml = app.pickerBody({ sourceKind: 'server', list, chosen: 'contoso/target', serverOffered: true });
+  ok(/name="source" value="server" checked/.test(servedHtml), 'the server source, chosen');
+  const file = app.pickerBody({ sourceKind: 'snapshot', list, chosen: 'contoso/target', serverOffered: false });
+  eq(/value="server"/.test(file), false, 'no server source');
+});
+
+test('the Pause part holds a choice, says what Start-SfApp writes, and says Cancel', () => {
+  const body = app.pauseBody({ state: 'choose', answer: null });
+  ok(/<button[^>]*data-action="pause"/.test(body), 'the pause button');
+  ok(/<button[^>]*data-action="resume"/.test(body), 'the resume button');
+  ok(body.includes('Start-SfApp adds the pause label to the control issue.'), 'what pause writes, and who writes it');
+  ok(body.includes('Start-SfApp removes the pause label from the control issue.'), 'what resume writes, and who writes it');
+  eq(/The app (adds|removes)/.test(body), false, 'the page does not write: Start-SfApp does');
+  const html = app.partHTML('pause', body, false);
+  eq(html.match(/data-close="pause"[^>]*>([^<]*)</)[1], 'Cancel', 'Cancel while it holds a choice');
+  eq(global.PARTS.pause.button, 'Cancel', 'the part table');
+});
+
+test('the Pause part shows the answer with no action button, and says Close', () => {
+  const body = app.pauseBody({ state: 'answer', answer: { result: 'done', paused: true, lines: ANSWER_DONE.lines } });
+  eq(/data-action=/.test(body), false, 'no action button');
+  for (const line of ANSWER_DONE.lines) { ok(body.includes(app.esc(line)), 'line: ' + line); }
+  ok(body.includes('The pause: On.'), 'the pause read back');
+  const html = app.partHTML('pause', body, true);
+  eq(html.match(/data-close="pause"[^>]*>([^<]*)</)[1], 'Close', 'Close when it only shows information');
+  eq(global.PARTS.pause.doneButton, 'Close', 'the part table');
+});
+
+test('the Pause part shows Not known for a pause it could not read, and while it waits', () => {
+  const nk = app.pauseBody({ state: 'answer', answer: { result: 'not-known', paused: null, lines: [global.SERVER.actionNoAnswer] } });
+  ok(nk.includes('The pause: Not known.'), 'Not known');
+  ok(nk.includes(app.esc(global.SERVER.actionNoAnswer)), 'why');
+  const off = app.pauseBody({ state: 'answer', answer: { result: 'done', paused: false, lines: ['x'] } });
+  ok(off.includes('The pause: Off.'), 'off');
+  const waiting = app.pauseBody({ state: 'sending', answer: null });
+  eq(/data-action=/.test(waiting), false, 'no action button while it waits');
+  ok(waiting.includes('Start-SfApp writes to GitHub.'), 'it says what happens');
+});
+
+test('the Pause part escapes what the server says', () => {
+  const body = app.pauseBody({ state: 'answer', answer: { result: 'refused', paused: null, lines: ['<img src=x onerror=alert(1)>'] } });
+  eq(body.includes('<img'), false, 'no tag from the answer');
+});
+
+test('a second click while Start-SfApp writes sends nothing, and an answer after Close is not shown', async () => {
+  const onClick = lift(PAGE, 'onClick');
+  let release = null;
+  const sent = [];
+  global.sendOwnerAction = (action, token) => { sent.push([action, token]); return new Promise(r => { release = r; }); };
+  global.paintParts = () => {};
+  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION };
+  const button = { getAttribute: name => (name === 'data-action' ? 'pause' : null) };
+  const click = { target: { closest: sel => (sel === '[data-action]' ? button : null) } };
+  const first = onClick(click);
+  const second = onClick(click);
+  await second;
+  eq(sent, [['pause', TOKEN]], 'one write, with the session token');
+  eq(global.ui.pause.state, 'sending', 'it waits');
+  release({ result: 'done', paused: true, lines: ['x'] });
+  await first;
+  eq(global.ui.pause.state, 'answer', 'the answer is shown');
+  // The part closes while a write runs: the late answer goes nowhere.
+  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION };
+  let paints = 0;
+  global.paintParts = () => { paints++; };
+  const third = onClick(click);
+  global.ui.pause = null;
+  paints = 0;
+  release({ result: 'done', paused: true, lines: ['x'] });
+  await third;
+  eq(global.ui.pause, null, 'nothing reopens');
+  eq(paints, 0, 'the late answer paints nothing');
+});
+
+run('app server');

@@ -9,8 +9,10 @@
 
   DESIGN RULE 1: the app is only the user interface. It reads state and shows
   it. Nothing that moves a job runs here, and the factory runs the same with
-  the app closed. This slice writes nothing (SF-APP-ACTIONS-1 adds the owner's
-  actions).
+  the app closed. The one write is the pause, and only when Start-SfApp serves
+  the page (SF-APP-LOCAL-1, design section 11, The local server):
+  Start-SfApp makes the GitHub call. SF-APP-ACTIONS-1 adds the other owner
+  actions.
 
   Every read that leaves the page lives in external/data.js (CLAUDE.md hard
   rule 2). This page holds the screens and plain functions that the node tests
@@ -72,6 +74,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bar .repo { font-family: var(--f-mono); }
 .bar .read { color: var(--chrome-muted); margin-left: auto; font-size: 12.5px; }
 .bar .count-unk { color: var(--chrome-muted); }
+.bar .source { color: var(--chrome-muted); font-size: 12.5px; }
+.dialog .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.dialog .actions button { border: 1px solid var(--accent); background: var(--accent-soft); color: var(--fg); border-radius: 6px; padding: 6px 14px; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0; min-height: calc(100vh - 44px); }
 .live { padding: 14px 16px; min-width: 0; }
 .live h2, .side h2 { font-size: 15px; margin: 0 0 10px; }
@@ -155,7 +160,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0; min-h
   <section class="live" aria-labelledby="live-title">
     <h2 id="live-title">Live view</h2>
     <div id="flow"><div class="nk-block"><p class="nk">Not known</p><p>The app reads the snapshot file.</p></div></div>
-    <p class="note">The app shows what GitHub said at the read time. The app writes nothing to GitHub.</p>
+    <p class="note">The app shows what GitHub said at the read time. Reload the page to read again.</p>
   </section>
   <aside class="side" id="side" aria-label="Your actions, Problems and Activity"></aside>
 </main>
@@ -209,7 +214,15 @@ const LIMITS = {
  * information; Cancel when it holds a choice that is not saved. */
 const PARTS = {
   picker: { title: 'Choose a repository', button: 'Cancel', apply: 'Show this repository' },
-  connections: { title: 'Connections', button: 'Close', apply: null }
+  connections: { title: 'Connections', button: 'Close', apply: null },
+  pause: { title: 'Pause the factory', button: 'Cancel', doneButton: 'Close', apply: null }
+};
+
+/* The name of each source on screen. */
+const SOURCE_WORDS = {
+  snapshot: 'Snapshot file',
+  server: 'Start-SfApp on this PC',
+  live: 'GitHub, read by the app'
 };
 
 function esc(value) {
@@ -470,16 +483,17 @@ function connectionsOf(kind, list, entry, now) {
   const reads = [['issues', 'Issues'], ['pullRequests', 'Pull requests'], ['ciResultRuns', 'CI result runs'],
     ['settings', 'Settings file'], ['registry', 'Work-type registry']];
   const rows = [];
+  const sourceName = kind === 'live' ? 'GitHub' : kind === 'server' ? SOURCE_WORDS.server : SOURCE_WORDS.snapshot;
   if (!entry) {
     const why = (list && list.reason) || 'No repository is chosen.';
-    rows.push({ name: kind === 'live' ? 'GitHub' : 'Snapshot file', state: 'Not known', detail: why });
+    rows.push({ name: sourceName, state: 'Not known', detail: why });
     for (const [, name] of reads) { rows.push({ name, state: 'Not known', detail: 'The app has no read of it.' }); }
     rows.push({ name: 'Coordinator', state: 'Not known', detail: 'No status comment was read.' });
     return rows;
   }
   const age = ageWords(entry.readAt, now);
   rows.push({
-    name: 'Snapshot file', state: 'Read',
+    name: sourceName, state: 'Read',
     detail: 'GitHub was read at ' + fmtTime(entry.readAt) + (age ? ', ' + age + ' ago.' : '.')
   });
   for (const [key, name] of reads) {
@@ -591,26 +605,32 @@ function panelHTML(lists, tab) {
   return head + '<div class="tabpanel" id="tabpanel" role="tabpanel" aria-labelledby="tab-' + esc(tab) + '">' + body + '</div>';
 }
 
-/* The status bar. A count that could not be read shows Not known. */
+/* The status bar. A count that could not be read shows Not known. The Pause
+ * part is there only when Start-SfApp serves the page: only it can write. */
 function barHTML(model) {
   const count = n => (typeof n === 'number' ? String(n) : '<span class="count-unk">Not known</span>');
+  const source = SOURCE_WORDS[model.sourceKind] || SOURCE_WORDS.snapshot;
   return '<span class="brand">Software Factory</span>' +
     '<button type="button" class="repo" data-open="picker" title="Choose a repository">' + esc(model.repository || 'Choose a repository') + '</button>' +
     '<button type="button" data-jump="actions">Your actions: ' + count(model.actions) + '</button>' +
     '<button type="button" data-jump="problems">Problems: ' + count(model.problems) + '</button>' +
     '<button type="button" data-open="connections">Connections</button>' +
+    (model.sourceKind === 'server' ? '<button type="button" data-open="pause">Pause</button>' : '') +
+    '<span class="source">Source: ' + esc(source) + '</span>' +
     '<span class="read">' + (model.readAt ? 'GitHub was read at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
 }
 
-/* One part that opens, with its title and its way back (hard rule 10). */
-function partHTML(id, body) {
+/* One part that opens, with its title and its way back (hard rule 10). done
+ * true means the part only shows information now: its button says Close. */
+function partHTML(id, body, done) {
   const part = PARTS[id];
+  const back = done && part.doneButton ? part.doneButton : part.button;
   return '<div class="scrim" data-part="' + esc(id) + '">' +
     '<section class="dialog" role="dialog" aria-modal="true" aria-labelledby="part-' + esc(id) + '-title">' +
     '<header><h2 id="part-' + esc(id) + '-title">' + esc(part.title) + '</h2></header>' +
     '<div class="dialog-body">' + body + '</div>' +
     '<footer>' + (part.apply ? '<button type="button" class="primary" data-apply="' + esc(id) + '">' + esc(part.apply) + '</button>' : '') +
-    '<button type="button" data-close="' + esc(id) + '">' + esc(part.button) + '</button></footer>' +
+    '<button type="button" data-close="' + esc(id) + '">' + esc(back) + '</button></footer>' +
     '</section></div>';
 }
 
@@ -626,8 +646,9 @@ function pickerBody(model) {
     repos = '<p><span class="nk">Not known.</span> ' + esc((model.list && model.list.reason) || 'The app has not read the list.') + '</p>';
   }
   return '<fieldset><legend>Source</legend>' +
-    radio('source', 'snapshot', 'Snapshot file', model.sourceKind !== 'live') +
-    radio('source', 'live', 'GitHub, read by the app', model.sourceKind === 'live') +
+    (model.serverOffered ? radio('source', 'server', esc(SOURCE_WORDS.server), model.sourceKind === 'server') : '') +
+    radio('source', 'snapshot', esc(SOURCE_WORDS.snapshot), model.sourceKind === 'snapshot') +
+    radio('source', 'live', esc(SOURCE_WORDS.live), model.sourceKind === 'live') +
     '<label>Open another snapshot file: <input type="file" accept=".json,application/json" data-snapshot-file></label>' +
     '</fieldset>' +
     '<fieldset><legend>Repository</legend>' + repos + '</fieldset>';
@@ -639,6 +660,28 @@ function connectionsBody(rows) {
   return '<table class="conn"><thead><tr><th>Connection</th><th>State</th><th>What the app knows</th></tr></thead><tbody>' +
     rows.map(r => '<tr><td>' + esc(r.name) + '</td><td class="' + cls(r.state) + '">' + esc(r.state) + '</td><td>' + esc(r.detail) + '</td></tr>').join('') +
     '</tbody></table>';
+}
+
+/* The Pause part. state: choose (two actions, nothing written yet), sending
+ * (Start-SfApp writes), or answer (what Start-SfApp read back). The pause
+ * words come from the answer only: true On, false Off, anything else Not
+ * known (hard rule 13). */
+function pauseBody(p) {
+  if (p.state === 'sending') {
+    return '<p>Start-SfApp writes to GitHub. The answer comes here.</p>';
+  }
+  if (p.state === 'answer') {
+    const a = p.answer || { result: 'not-known', paused: null, lines: [] };
+    const words = a.paused === true ? 'On' : a.paused === false ? 'Off' : 'Not known';
+    return '<p><strong>The pause: ' + words + '.</strong></p>' +
+      a.lines.map(line => '<p>' + esc(line) + '</p>').join('');
+  }
+  return '<p>The pause label on the control issue stops the factory from merging.</p>' +
+    '<p>Pause: Start-SfApp adds the pause label to the control issue. The guard then refuses every merge.</p>' +
+    '<p>Remove the pause: Start-SfApp removes the pause label from the control issue.</p>' +
+    '<p>Start-SfApp writes with the GitHub account that gh uses. That account must be in owners in the settings file.</p>' +
+    '<div class="actions"><button type="button" data-action="pause">Pause the factory</button>' +
+    '<button type="button" data-action="resume">Remove the pause</button></div>';
 }
 
 /* Escape closes the part on top. "Esc" is the old name of the key. */
@@ -662,11 +705,11 @@ function wireParts(doc, ui, close) {
   });
 }
 
-/* ---- The page: state, painting and events. Nothing below writes to GitHub. ---- */
+/* ---- The page: state, painting and events. The one write is the pause, through Start-SfApp. ---- */
 
 const ui = {
   snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
-  tab: 'actions', open: [], pending: null, openers: []
+  tab: 'actions', open: [], pending: null, openers: [], pause: null, served: false, session: null
 };
 
 function paint() {
@@ -682,7 +725,8 @@ function paint() {
     repository: ui.repository,
     actions: board.known ? lists.actions.length : null,
     problems: lists.problems.length,
-    readAt: ui.entry ? ui.entry.readAt : null
+    readAt: ui.entry ? ui.entry.readAt : null,
+    sourceKind: ui.source ? ui.source.kind : null
   });
   document.getElementById('flow').innerHTML = liveHTML(board);
   document.getElementById('side').innerHTML = panelHTML(lists, ui.tab);
@@ -693,7 +737,10 @@ function paintParts() {
   document.getElementById('parts').innerHTML = ui.open.map(id => {
     if (id === 'picker') {
       const p = ui.pending;
-      return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen }));
+      return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen, serverOffered: ui.served }));
+    }
+    if (id === 'pause') {
+      return partHTML(id, pauseBody(ui.pause), ui.pause.state !== 'choose');
     }
     return partHTML(id, connectionsBody(connectionsOf(ui.source ? ui.source.kind : 'snapshot', ui.list, ui.entry, Date.now())));
   }).join('');
@@ -708,6 +755,7 @@ function openPart(id) {
   if (ui.open.includes(id)) { return; }
   ui.openers.push(document.activeElement);
   if (id === 'picker') { ui.pending = { source: ui.source, list: ui.list, chosen: ui.repository, snapshot: ui.snapshot }; }
+  if (id === 'pause') { ui.pause = { state: 'choose', answer: null }; }
   ui.open.push(id);
   paintParts();
 }
@@ -718,6 +766,7 @@ function closePart(id) {
   ui.open.splice(at, 1);
   const opener = ui.openers.splice(at, 1)[0];
   if (id === 'picker') { ui.pending = null; }
+  if (id === 'pause') { ui.pause = null; }
   paintParts();
   if (opener && typeof opener.focus === 'function' && document.contains(opener)) { opener.focus(); }
 }
@@ -754,7 +803,10 @@ async function onChange(ev) {
   const t = ev.target;
   if (!ui.pending || !t) { return; }
   if (t.name === 'source') {
-    await pickSource(t.value === 'live' ? liveSource() : (ui.pending.snapshot || ui.snapshot));
+    const pick = t.value === 'live' ? liveSource()
+      : t.value === 'server' ? await openServerSource(ui.session)
+      : (ui.pending.snapshot && ui.pending.snapshot.kind === 'snapshot' ? ui.pending.snapshot : await openSnapshotSource('snapshot.json'));
+    await pickSource(pick);
   } else if (t.name === 'repo') {
     ui.pending.chosen = t.value;
   } else if (t.hasAttribute && t.hasAttribute('data-snapshot-file') && t.files && t.files[0]) {
@@ -772,6 +824,20 @@ async function onClick(ev) {
   if (tab) { ui.tab = tab.getAttribute('data-tab'); paint(); document.getElementById('tab-' + ui.tab).focus(); return; }
   const jump = t.closest('[data-jump]');
   if (jump) { ui.tab = jump.getAttribute('data-jump'); paint(); document.getElementById('tab-' + ui.tab).focus(); return; }
+  const act = t.closest('[data-action]');
+  if (act && ui.pause && ui.pause.state === 'choose') {
+    // The part can close (Close or Escape) while Start-SfApp writes: then
+    // the answer is not shown. The page reads GitHub again on reload.
+    const pause = ui.pause;
+    pause.state = 'sending';
+    paintParts();
+    const answer = await sendOwnerAction(act.getAttribute('data-action'), ui.session && ui.session.token);
+    if (ui.pause !== pause) { return; }
+    pause.state = 'answer';
+    pause.answer = answer;
+    paintParts();
+    return;
+  }
   const apply = t.closest('[data-apply="picker"]');
   if (apply && ui.pending) {
     const p = ui.pending;
@@ -785,7 +851,17 @@ async function start() {
   wireParts(document, ui, closePart);
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
-  ui.snapshot = await openSnapshotSource('snapshot.json');
+  ui.served = servedByStartSfApp(window.location);
+  // Served by Start-SfApp: the session first. It takes the one-time launch
+  // token out of the address bar before anything else reads the page.
+  if (ui.served) {
+    // The store never throws: a blocked sessionStorage reads as empty, and a
+    // write that fails makes the session Not known.
+    const kept = browserStore(window);
+    const store = { getItem: k => kept.get(k), setItem: (k, v) => { if (!kept.set(k, v)) { throw new Error('no store'); } } };
+    ui.session = await openServerSession(window.location, window.history, store);
+  }
+  ui.snapshot = await openFirstSource(window.location, ui.session);
   const list = await ui.snapshot.listRepositories();
   if (list.result === 'ok' && list.repositories.length === 1) {
     await showRepository(ui.snapshot, list, list.repositories[0]);

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "action": "pause",
+  "result": "done",
+  "paused": true,
+  "lines": [
+    "The pause label is on the control issue #8.",
+    "The guard refuses every merge while the pause is on."
+  ]
+}

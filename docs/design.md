@@ -187,7 +187,7 @@ it. "To prove" means that no probe has measured that choice yet.
 | Security reviewer (risky paths) | The Claude security reviewer; a Copilot CLI reviewer with the security-review skill | The Claude security reviewer. The Copilot CLI security reviewer: to prove, in the review bake-off. |
 | Layer-2 scan (the owner's branch scan) | Claude Security | Only this choice. |
 | Release security scan | Claude Security; the target's own code scanning (a setting) | Claude Security. Code scanning as the only scan: to prove. |
-| App | A page that `Start-SfApp` serves on 127.0.0.1, which needs no Claude (section 14.6); a Claude artifact (section 11) | The Claude artifact first, because it is built. The local page: decided 2026-11-29, to build. The factory runs the same without the app (design rule 1). |
+| App | A page that `Start-SfApp` serves on 127.0.0.1, which needs no Claude (section 14.6); a Claude artifact (section 11) | The Claude artifact first, because it is built. The local page: decided 2026-11-29; its first slice (the Live view and the pause) is built and measured on Windows (SF-APP-LOCAL-1). The factory runs the same without the app (design rule 1). |
 
 An owner with only GitHub Copilot has these limits in version 1:
 
@@ -206,8 +206,10 @@ An owner with only GitHub Copilot has these limits in version 1:
 - No security reviewer and no layer-2 scan is proven without Claude. So a
   job on a risky path waits for the owner, and a job that needs a layer-2
   scan waits for the owner.
-- The Claude artifact needs Claude. Until the page of `Start-SfApp` is built
-  (section 14.6), this owner works from GitHub.
+- The Claude artifact needs Claude. The page of `Start-SfApp` needs no Claude
+  (section 11, The local server). It shows the Live view and sets the pause.
+  For the other owner actions, this owner works from GitHub until
+  SF-APP-ANY-1 is done.
 
 ## 4. A job ticket
 
@@ -991,16 +993,19 @@ directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
 
 **How the app reads (SF-APP-1).** The app reads through one data interface
 in `src/app/external/`, and the rest of the app is plain functions. The
-interface has two sources:
+interface has three sources:
 
 - The snapshot source reads a snapshot file (schema `app-snapshot`). The
   tool `tools/Export-SfAppSnapshot.ps1` reads the target with `gh` and writes
   it. A snapshot shows GitHub at its read time, and Connections shows the time
   of each read.
+- The server source reads the same snapshot from `Start-SfApp`, built fresh
+  for each read (The local server, below; SF-APP-LOCAL-1).
 - The live source reads GitHub itself. How an installed artifact reads GitHub
   is to prove (SF-APP-PROBE-1). Until then, the live source shows Not known.
 
-The first slice writes nothing. The owner's actions come in SF-APP-ACTIONS-1.
+The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
+`Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
 
 In the Live view, the app reads the labels by the step table's own rule. One
 fixture holds both readers to it (`tests/fixtures/job-labels.json`):
@@ -1025,6 +1030,104 @@ types, Routing rules, Version rules, Compute, Connections (health of each sign-i
 and token, the coordinator, the decider, the API credit, and the local tools),
 Settings. Every opened part has Cancel or Close and Escape. Lists sort, filter and
 page so hundreds of rows stay readable.
+
+### The local server: Start-SfApp (SF-APP-LOCAL-1)
+
+The artifact needs a Claude account. `Start-SfApp`, in the SoftwareFactory
+module, serves the same page from the owner's PC. It needs no Azure, no
+Claude account and no page on the web. It needs PowerShell 7, the module, and
+`gh` signed in as the owner. So it works for an owner with only Claude and
+for an owner with only GitHub Copilot.
+
+`Start-SfApp -Repository <owner>/<name> [-Port <n>] [-Minutes 60] [-NoBrowser]`:
+
+- It listens on `http://127.0.0.1:<port>/` only. It never listens on all
+  addresses, or on a name such as `localhost` that can resolve to another
+  address. With no `-Port`, it takes a free port that the system gives.
+- At each start it makes two new random tokens of 32 bytes: a launch token
+  and a session token. Both are good only while that run lasts.
+- It opens the default browser at `http://127.0.0.1:<port>/#launch=<launch
+  token>`. The token is in the fragment, so the browser never sends it in a
+  request. It prints the address with no token.
+- If the browser does not open, or with `-NoBrowser`, it writes the address
+  with the launch token straight to the console, not through PowerShell's
+  host output, so a transcript does not keep it. Measured 2026-11-29
+  (PowerShell 7.6.10): a transcript did not record a line written with
+  `[Console]::WriteLine`, and did record a `Write-Host` line.
+- The page takes the launch token from the fragment, removes it from the
+  address bar and the history (`history.replaceState`), and sends it once to
+  `POST /api/session` in the header `X-Sf-Launch`. The server answers with the
+  session token (schema `app-session`) and spends the launch token: a second
+  use gets HTTP 403. A wrong launch token does not spend it.
+- The page keeps the session token in `sessionStorage`, which belongs to one
+  origin, so to one port, and to one browser tab. It sends the token in the
+  header `X-Sf-Session` on every `/api/` request. The server compares it in
+  fixed time. A request to `/api/` with no session token, or a wrong one, gets
+  HTTP 403.
+- No token is in a cookie. A cookie is not kept apart by port (RFC 6265,
+  section 8.5), so another program that listens on 127.0.0.1 could collect
+  it.
+- The page and its script need no token: they hold no data. Every data read
+  and every write is under `/api/`.
+- The Host header must be exactly `127.0.0.1:<port>`. Another Host gets HTTP
+  403. This stops a web page that points its own name at 127.0.0.1.
+- An Origin header, when a request has one, must be exactly
+  `http://127.0.0.1:<port>`. A POST must have one. Another origin gets HTTP 403.
+- It sends no CORS header, so a page from another origin cannot read an answer.
+- It serves a fixed list of files of `src/app`: the page and
+  `external/data.js`. Any other path gets HTTP 404. No path can reach another
+  file.
+- It stops after `-Minutes` (default 60, at most 480), and on Ctrl+C. It runs
+  in the owner's PowerShell window and leaves no process behind.
+- It answers each request in a second PowerShell runspace, with a time limit:
+  120 seconds, and never past the end of the run. At the limit it stops the
+  request, and the `gh` call in it ends. The answer is then Not known.
+  Measured 2026-11-29 (PowerShell 7.6.10, Windows 11): a stop of a pipeline
+  ended its running child process at once.
+**Reads.** `GET /api/snapshot` builds the app snapshot (schema `app-snapshot`)
+fresh from GitHub, with the same reads and the same code as
+`tools/Export-SfAppSnapshot.ps1`. The reads live in
+`src/SoftwareFactory/Private/external/` (CLAUDE.md hard rule 2). `gh` holds
+the owner's GitHub sign-in, and the page never gets a token. When
+`Start-SfApp` serves the page, the page reads this source. Otherwise it reads
+the snapshot file, as before. The page shows the source it reads, and Not
+known for a read that failed.
+
+**Owner actions.** `POST /api/action` takes one JSON document (schema
+`app-action`) that names one action from a fixed list. Each action is one
+GitHub REST call, made through `src/SoftwareFactory/Private/external/`.
+Version 1 has two:
+
+| Action | The one GitHub REST call |
+|---|---|
+| `pause` | add the label `factory:paused` to the control issue: POST `issues/<n>/labels` |
+| `resume` | remove the label `factory:paused` from the control issue: DELETE `issues/<n>/labels/factory:paused` |
+
+- Any other action gets HTTP 400, and the server writes nothing.
+- The control issue number comes from the settings file on the default
+  branch, never from the request.
+- Before the write, the server reads the account that `gh` runs as. If that
+  account is not in `owners`, the server refuses and writes nothing.
+- After the write, the server reads the labels and the issue events of the
+  control issue again. It reads the pause by the merge proof's own rule
+  (section 4, The control issue).
+- The answer (schema `app-action-answer`) says done only when that read gives
+  what the owner asked for. Any other read is Not known.
+
+A write through `gh` uses the owner's own GitHub account, with no GitHub App.
+So it counts as the owner's (section 4, The control issue). Measured
+2026-11-29 in `factory-sandbox` (control issue 27): Start-SfApp added and
+then removed `factory:paused` from a browser. Both issue events had the
+owner's login and `performed_via_github_app` null, and the merge proof's
+rule read the pause as on, then off.
+
+**Why the tokens, and the Host and Origin checks.** Any web page in the
+owner's browser can send a request to 127.0.0.1. The tokens, the Host check
+and the Origin check stop a page from another site from reading or writing
+through the server. A program of another account, or with low rights, can
+listen on another port of 127.0.0.1; no token goes to it, because no token is
+in a cookie. A program that runs as the owner on the PC can already use `gh`
+as the owner, so the server does not defend against such a program.
 
 ## 12. Still the owner's to decide
 
@@ -1516,8 +1619,9 @@ repository secret (section 14.5). So:
 
 - listens on 127.0.0.1 only, never on another address;
 - takes a random free port for each start;
-- makes a one-time session token and opens the page with it. A request with
-  no token, or with another token, gets nothing;
+- makes a one-time launch token and opens the page with it. The page trades
+  it once for a session token. A data request with no session token, or with
+  another token, gets nothing;
 - refuses a request whose `Host` header is not `127.0.0.1:<port>`, and a
   request whose `Origin` header is present and is not the page's own;
 - gives the page no GitHub token. `gh` holds the owner's sign-in, and the
@@ -1527,11 +1631,11 @@ repository secret (section 14.5). So:
 - stops after a time limit.
 
 **Owner actions count as the owner's.** The server makes each owner action
-with `gh`, as the owner's own account. The review expects such a label to
-have no `performed_via_github_app`, so that it counts as the owner's by the
-rule of section 4. This is not measured: the local app server's branch
-measures it in `factory-sandbox`. A label that a Claude connector sets
-counts as another account's (section 4).
+with `gh`, as the owner's own account. Such a label has no
+`performed_via_github_app`, so it counts as the owner's by the rule of
+section 4: measured 2026-11-29 in `factory-sandbox` (section 11, The local
+server; SF-APP-LOCAL-1). A label that a Claude connector sets counts as
+another account's (section 4).
 
 ### 14.7 A third proof value: not built
 
