@@ -46,6 +46,19 @@ function Read-SfCoordinatorIssue {
     Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/issues/$Issue"
 }
 
+function Read-SfCoordinatorPullRequest {
+    <#
+        One pull request as GitHub gives it: its head branch (head.ref) and
+        its text (body), which name its job (Get-SfPullRequestJobNumber;
+        SF-COORDINATOR-EVENTS-1). GET /repos/{owner}/{repo}/pulls/{number}
+        (docs.github.com/en/rest/pulls/pulls, read 2026-11-29). The issue
+        read of a pull request has no head branch.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][long]$PullRequest)
+    Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls/$PullRequest"
+}
+
 function Read-SfCoordinatorComments {
     <# Every comment of one issue, every page, in GitHub's order. #>
     [CmdletBinding()]

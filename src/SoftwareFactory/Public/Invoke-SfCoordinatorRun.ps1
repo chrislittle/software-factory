@@ -26,14 +26,18 @@ function Invoke-SfCoordinatorRun {
         - the lock issue or the control issue: nothing to do;
         - a closed issue: nothing to do (the hourly run reads open issues
           only, and so does an event);
-        - a pull request: the event names the pull request, not the job, so
-          the run steps every open job ticket;
+        - a pull request: the run steps only the job the pull request names,
+          by its head branch factory/job-<n> or a "Closes #<n>" line
+          (Get-SfPullRequestJobNumber), when it is an open job ticket; a pull
+          request that names none steps nothing (SF-COORDINATOR-EVENTS-1);
         - an issue with no factory: state label: nothing to do;
         - a job ticket: the run steps that job;
         - none: the run steps every open job ticket at Ready, Building,
-          Review or CI (Select-SfJobsToStep).
+          Review or CI (Select-SfJobsToStep), from a start that moves with
+          the hour (Get-SfSweepOrder).
         With -Lock comments each job runs under its own lock
-        (Invoke-SfCoordinatorJob). Jobs left
+        (Invoke-SfCoordinatorJob), claimed only when a read of the job before
+        the claim gives an action. Jobs left
         when the run reaches its time limit are left for the next run.
     .OUTPUTS
         An object with Summary (one plain line for the routine to report) and
@@ -99,22 +103,57 @@ function Invoke-SfCoordinatorRun {
     }
 
     # ---- which jobs ----
-    $every = ($Issue -ceq 'none')
-    if (-not $every) {
+    # An open job ticket, read as GitHub gives it: the one test for the job
+    # an issue event names and for each job a pull request names.
+    $isOpenJob = { param($doc) $doc -is [System.Collections.IDictionary] -and $doc['state'] -ceq 'open' -and (Test-SfAppJobIssue -Issue $doc) }
+    $unreadWords = ''
+    if ($Issue -ceq 'none') {
+        try { $open = Read-SfCoordinatorOpenIssues -Repository $Repository }
+        catch { return (& $done 'Not known: the coordinator could not read the open issues. It did nothing.') }
+        $picked = [long[]]@(Select-SfJobsToStep -Issues $open -SkipIssues $context.SkipIssues)
+        if (-not $picked.Count) { return (& $done 'No open job ticket needs a step.') }
+        # The start moves with the hour, so every job is reached within a
+        # bounded count of hourly runs (design section 5; SF-COORDINATOR-EVENTS-1).
+        $hour = [long][Math]::Floor($started.ToUnixTimeSeconds() / 3600)
+        $jobs = @(Get-SfSweepOrder -Jobs $picked -Hour $hour -Stride $limits.SweepStride)
+    }
+    else {
         $number = [long]$Issue
         if ($context.SkipIssues -contains $number) { return (& $done "Issue $number is the lock issue or the control issue. Nothing to do.") }
         try { $one = Read-SfCoordinatorIssue -Repository $Repository -Issue $number }
         catch { return (& $done "Not known: the coordinator could not read issue $number. It did nothing.") }
-        if ($one -is [System.Collections.IDictionary] -and $one.Contains('pull_request') -and $null -ne $one['pull_request']) { $every = $true }
+        if ($one -is [System.Collections.IDictionary] -and $one.Contains('pull_request') -and $null -ne $one['pull_request']) {
+            # A pull request event steps only the job of that pull request
+            # (design section 5; SF-COORDINATOR-EVENTS-1), never every job.
+            try { $pull = Read-SfCoordinatorPullRequest -Repository $Repository -PullRequest $number }
+            catch { return (& $done "Not known: the coordinator could not read pull request $number. It did nothing.") }
+            # Any account can write the text: the run reads at most
+            # MaxPullRequestJobs of the issues it names, and says so.
+            try { $names = @(Get-SfPullRequestJobNumber -PullRequest $pull) }
+            catch { return (& $done "Not known: the coordinator could not read which job pull request $number names. It did nothing.") }
+            $capWords = ''
+            if ($names.Count -gt $limits.MaxPullRequestJobs) {
+                $capWords = " Pull request $number names $($names.Count) issues. The coordinator read the first $($limits.MaxPullRequestJobs)."
+                $names = @($names[0..($limits.MaxPullRequestJobs - 1)])
+            }
+            $jobs = [System.Collections.Generic.List[long]]::new()
+            $unread = [System.Collections.Generic.List[long]]::new()
+            foreach ($named in $names) {
+                if ($context.SkipIssues -contains $named -or $jobs.Contains($named)) { continue }
+                # A named issue that cannot be read is Not known, never "no
+                # job": the run says so, and the hourly run reaches it.
+                try { $doc = Read-SfCoordinatorIssue -Repository $Repository -Issue $named } catch { $unread.Add($named); continue }
+                if (& $isOpenJob $doc) { $jobs.Add($named) }
+            }
+            $unreadWords = $(if ($unread.Count) { " Not known: the coordinator could not read issue $($unread -join ' or ')." } else { '' }) + $capWords
+            if (-not $jobs.Count) {
+                if ($unread.Count) { return (& $done "Pull request $number names no job ticket that the coordinator could read.$unreadWords It did nothing.") }
+                return (& $done "Pull request $number names no job ticket. Nothing to do.$capWords")
+            }
+        }
         elseif ($one -isnot [System.Collections.IDictionary] -or $one['state'] -cne 'open') { return (& $done "Issue $number is closed, or its state is not known. Nothing to do.") }
-        elseif (-not (Test-SfAppJobIssue -Issue $one)) { return (& $done "Issue $number is not a job ticket. Nothing to do.") }
+        elseif (-not (& $isOpenJob $one)) { return (& $done "Issue $number is not a job ticket. Nothing to do.") }
         else { $jobs = @($number) }
-    }
-    if ($every) {
-        try { $open = Read-SfCoordinatorOpenIssues -Repository $Repository }
-        catch { return (& $done 'Not known: the coordinator could not read the open issues. It did nothing.') }
-        $jobs = @(Select-SfJobsToStep -Issues $open -SkipIssues $context.SkipIssues)
-        if (-not $jobs.Count) { return (& $done 'No open job ticket needs a step.') }
     }
 
     $lines = [System.Collections.Generic.List[string]]::new()
@@ -125,5 +164,5 @@ function Invoke-SfCoordinatorRun {
         }
         $lines.Add((Invoke-SfCoordinatorJob -Context $context -Job $job))
     }
-    & $done ($lines -join ' ') $lines.ToArray()
+    & $done (($lines -join ' ') + $unreadWords) $lines.ToArray()
 }

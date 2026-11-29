@@ -9,8 +9,11 @@
 SF-ACTIONS-HOST-1 measured probe 1 of design section 14.5 for two events
 only: an issue label and an issue comment. Its probe copy of the workflow
 left out `workflow_run`, `pull_request_target` and `schedule`, because each
-of them steps every open job ticket, and other probe jobs in
+of them stepped every open job ticket, and other probe jobs in
 `factory-sandbox` had to stay as they were. The template has all three.
+Since SF-COORDINATOR-EVENTS-1, a `pull_request_target` run steps only the
+job its pull request names; `workflow_run` and `schedule` give no issue, so
+they still step every open job ticket.
 
 What is not measured:
 

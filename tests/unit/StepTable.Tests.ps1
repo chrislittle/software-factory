@@ -459,6 +459,41 @@ Describe 'the step table: the CI result runs on the head commit' {
         $out.Status.ciResult.result | Should -Be 'none'
     }
 
+    # SF-CONFLICT-NO-CI-1 (design section 14.3): GitHub runs no pull_request
+    # workflow while the pull request has a merge conflict, so no CI result
+    # comes. With main not merged in, the answer is the one for a branch that
+    # does not hold main, never a plain wait.
+    It 'no CI result on the head and main not merged in: the main-merge answer, the same as with a passed CI result (SF-CONFLICT-NO-CI-1)' {
+        $passed = New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        $passed.pullRequest.mainMergedIn = $false
+        $mainAnswer = Get-SfStep $passed
+        $job = New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:B -Id 30)) }
+        $job.pullRequest.mainMergedIn = $false
+        $out = Get-SfStep $job
+        $out.Step | Should -Be $mainAnswer.Step
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeExactly $mainAnswer.Reason
+        $out.NeedsOwner | Should -BeTrue
+        $labelActions = Get-SfDo $out 'labels'
+        $labelActions.Count | Should -Be 1
+        @($labelActions[0]['add']) | Should -Contain 'factory:needs-owner'
+        (Get-SfDo $out 'ask-guard').Count | Should -Be 0
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        $out.Status.ciResult.result | Should -Be 'none'
+    }
+
+    It 'no CI result on the head with main merged in <What>: it stays a wait (SF-CONFLICT-NO-CI-1)' -ForEach @(
+        @{ What = 'true'; Merged = $true }
+        @{ What = 'Not known'; Merged = $null }
+    ) {
+        $job = New-SfCiJob @{ ciRuns = @() }
+        $job.pullRequest.mainMergedIn = $Merged
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'CI result: no result yet on the head commit.'
+        $out.NeedsOwner | Should -BeFalse
+    }
+
     It 'one run passed and one still runs on the head: waits' {
         $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -RunEvent 'push' -Id 31), (New-SfRun -Commit $script:C -Status 'in_progress' -Id 32)) })
         $out.Step | Should -Be 'wait'
