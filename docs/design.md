@@ -1714,7 +1714,7 @@ holds:
   sentences: the coordinator trusts `github-actions[bot]`; any workflow in
   the target can write as that account, also one that a builder adds;
   before a builder starts, the owner stops builders from pushing workflow
-  files; if he cannot, he uses the routine coordinator until
+  files; if the owner cannot, no builder starts in that repository until
   SF-ACTIONS-HOST-IDENTITY-1 closes the risk.
 
 **No schedule by default.** Decided 2026-11-29 by the session, from the

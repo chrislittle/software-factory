@@ -232,8 +232,8 @@ notes). Each fix has tests first and a mutation check (20 applied, 20 caught, ea
    `-Tools copilot` turns on. Rewritten in four sentences of 20 words or
    fewer: the coordinator trusts `github-actions[bot]`; any workflow can
    write as it; before a builder starts, stop builders from pushing
-   workflow files; if you cannot, use the routine coordinator until the
-   factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1). Test: the exact
+   workflow files; if you cannot, start no builder in this repository until
+   the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1). Test: the exact
    line, and each sentence 20 words or fewer.
 5. NOTE (b): the reader refuses to read when the module runs from a
    target's `.factory/module` copy (both path separators). Test: refused,
