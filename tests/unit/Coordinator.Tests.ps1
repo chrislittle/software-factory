@@ -2028,6 +2028,7 @@ Describe 'Invoke-SfCoordinatorRun: an event steps only its own job, the claim co
             @{ Head = 'factory/job-7'; Body = 'Closes #9'; Want = @(7) }
             @{ Head = 'feature/new-page'; Body = "A change.`n`nCloses #9"; Want = @(9) }
             @{ Head = 'feature/new-page'; Body = "Closes #9`nCloses #12"; Want = @(9, 12) }
+            @{ Head = 'feature/new-page'; Body = "Closes #4294967296`nCloses #10000000000`nCloses #0"; Want = @(4294967296) }
             @{ Head = 'factory/job-7x'; Body = $null; Want = @() }
             @{ Head = 'factory/job-07'; Body = $null; Want = @() }
             @{ Head = 'xfactory/job-7'; Body = $null; Want = @() }
