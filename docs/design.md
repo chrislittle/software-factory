@@ -266,22 +266,70 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 
 From the Claude Code documentation, checked 2026-11-28
 (https://code.claude.com/docs/en/routines.md,
-https://code.claude.com/docs/en/cloud-environments.md):
+https://code.claude.com/docs/en/cloud-environments.md), and the probes in
+`factory-sandbox` on 2026-11-29 (SF-ROUTINE-PROBES-1 holds each measurement):
 
 | Need | Claude Code routines | Verdict |
 |---|---|---|
-| Wake on a label or a pull request | GitHub issue and pull request events, labels included | documented |
-| Wake when CI finishes | no such trigger; the target's last CI job adds a label, and that wakes it | workaround, to prove |
-| Backstop timer | once an hour at most | slow, fine as a backstop |
+| Wake on a label or a pull request | an issue or pull request event starts a run in 7 to 12 seconds; the event names the issue or pull request, not the label | measured: works |
+| Wake when CI finishes | no such trigger; the target's last CI job adds a label with its job token, and that label event wakes the routine in about 12 seconds | measured: works |
+| Backstop timer | once an hour at most; an hourly run found a labelled issue that no event had reached | measured: works |
 | Run the guard | runs the guard code in its own clone | yes |
-| Merge | `gh pr` and `gh issue` are refused by the cloud proxy; a merge through the REST interface is not documented; merges carry the owner's GitHub user | unknown, to prove |
-| Two events at once | each event starts its own run | needs a lock, to prove |
-| Speed | each run clones the repository: minutes per step | acceptable |
-| Limits | 100 runs an hour per account, 30 an hour per routine for API fires; GitHub event caps not published | measure on a real batch |
+| GitHub writes | `gh issue create` was refused with "GitHub GraphQL is not available from Claude Code sessions" (first probe, 2026-11-29); the REST interface (`gh api`) wrote issues and comments; a label write from a routine is not measured yet; the cloud proxy refuses writes to git references (HTTP 403); comments carry the owner's GitHub user, with `performed_via_github_app: claude` | measured, except labels |
+| Merge | GitHub merges at a named commit and refuses when the head moved (HTTP 409); but the routine's auto mode safety check refused the merge call before it reached GitHub | measured: blocked by default; the owner's decision (below) |
+| Two events at once | each event starts its own run, and runs overlap; in one trial of two runs, a lock made of claim comments let exactly one act | measured once; proven under load in SF-FLOWS-1 |
+| Speed | each run clones the repository: about 20 seconds for a small step | measured |
+| Limits | 100 runs an hour per account, 30 an hour per routine for API fires; GitHub event caps not published; every label the coordinator writes is itself an event | measure on the first batch (SF-FLOWS-1) |
+| Connectors | a routine made with no connector list gets every connector of the account | measured: the factory makes every routine with none |
 | Stability | research preview | may change |
 
-Six probes decide (section 10). If all pass, the coordinator is routines. If any
-fails, it is an Azure Functions app (Flex Consumption) in its own resource group:
+**The lock.** One lock issue for each target (its number is in the settings
+file). A run that acts on job N posts `claim job N token <random>`, waits 10
+seconds and reads every page of the lock issue's comments. It counts only
+comments the coordinator wrote (the coordinator's account and
+`performed_via_github_app`): on a public repository anybody can comment. After
+the last `release job N`, the claim with the lowest comment id wins, and every
+other run does nothing for job N. The winner reads the job again and runs
+the step table until it answers "wait", at most a fixed number of steps in
+one run, then posts `release job N`, so an event that arrives while it holds
+the lock is not lost. A step that fails stops the run, and the job waits for
+the owner.
+
+A claim with no release after a time limit is stale. The limit is longer than
+the longest run the coordinator allows itself, and a run stops before it
+reaches it. A run takes over a stale claim by posting
+`release job N stale <claim id>`, then claims as usual. Before each step, the
+winner reads the lock issue again: if a release after its own claim exists,
+it stops at once and does nothing more. So a slow winner never acts after a
+takeover. Tested code
+decides all of this from the comments' first lines (Claude Code adds a
+footer to each comment it posts), never a model. Not verified: that GitHub
+gives comment ids in creation order and lists every comment after 10 seconds;
+the trial agreed, and SF-FLOWS-1 proves it under load. A git reference would
+be a cleaner lock, but the cloud proxy refuses that write. SF-COORDINATOR-1
+builds the lock.
+
+**Who makes the merge call.** A routine cannot, with default settings: its auto
+mode safety check refused the call. Changing a Claude safety setting is the
+owner's decision (docs/owner-actions.md). Whoever makes the call, the merge
+path is the same: the guard runs again on the pull request's head at that
+moment, and the merge call carries the commit id the guard allowed, so GitHub
+refuses it if anyone pushed after the check. Until the owner decides, a job
+the guard allows stays at `factory:ci` and its status comment says it waits
+for the merge call. The ways the owner can choose:
+
+- allow the one merge call in the coordinator routine's settings, so the
+  routine makes it;
+- the Azure Functions app makes it with the factory's GitHub App;
+- the owner runs the factory's merge command on a PC, which runs the guard
+  and merges at the commit it names (to build: SF-MERGE-COMMAND-1; GitHub's
+  merge button names no commit, so it is not one of the ways).
+
+Probes 1, 2, 4b and 5 passed; probe 3 failed at the merge call; probe 6
+(limits) is measured on the first batch. By the rule above, the coordinator
+is not settled until the owner decides how the merge call is made. If any
+probe fails for good, the coordinator is an Azure Functions app (Flex
+Consumption) in its own resource group:
 GitHub webhooks for every label, pull request and finished CI run, a timer, and
 merging with the GitHub App. The region is a setting. In the owner's current
 region (westus3), the on-demand rate is $0.000037 per GB-second (Azure retail
@@ -501,6 +549,7 @@ page so hundreds of rows stay readable.
 | Decision | Recommendation |
 |---|---|
 | Who presses merge | the factory, after the guard; or the owner for the first batch |
+| Who makes the merge call (section 5) | the coordinator routine, once the owner allows the one call in its settings |
 | The Azure Functions coordinator | only if a routine probe fails |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
