@@ -20,6 +20,33 @@
 # Pure: no call leaves the process. The caller reads the running jobs from
 # GitHub (the worker:<type> labels) and passes the counts.
 
+function Get-SfWorkTypeInUse {
+    <#
+        The places in use for one builder entry's limit: its own running jobs
+        (scope type), or the running jobs of every entry in its shared group
+        (scope shared), or $null for scope each-job (no cap across jobs). A
+        type with no count has none running. The caller checks that every
+        count is known first. One rule for routing (Select-SfWorkType) and
+        the coordinator's builder room (Test-SfBuilderRoom, SF-COORDINATOR-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Registry, [Parameter(Mandatory)][System.Collections.IDictionary]$Entry, [Parameter()][System.Collections.IDictionary]$Running = @{})
+    $limit = $Entry['limit']
+    $countOf = { param($key) if ($Running.Contains($key)) { [long]$Running[$key] } else { 0 } }
+    switch ($limit['scope']) {
+        'type' { return (& $countOf $Entry['key']) }
+        'shared' {
+            $inUse = 0
+            foreach ($other in @($Registry['workTypes'])) {
+                $otherLimit = $other['limit']
+                if ($otherLimit -and $otherLimit['scope'] -eq 'shared' -and $otherLimit['group'] -eq $limit['group']) { $inUse += & $countOf $other['key'] }
+            }
+            return $inUse
+        }
+    }
+    $null
+}
+
 function Select-SfWorkType {
     <#
     .SYNOPSIS
@@ -136,18 +163,7 @@ function Select-SfWorkType {
     # ---- first match wins; its limit is never passed ----
     $chosen = $usable[0]
     $limit = $chosen['limit']
-    $countOf = { param($key) if ($Running.Contains($key)) { [long]$Running[$key] } else { 0 } }
-    $inUse = $null
-    switch ($limit['scope']) {
-        'type' { $inUse = & $countOf $chosen['key'] }
-        'shared' {
-            $inUse = 0
-            foreach ($entry in $entries) {
-                $other = $entry['limit']
-                if ($other -and $other['scope'] -eq 'shared' -and $other['group'] -eq $limit['group']) { $inUse += & $countOf $entry['key'] }
-            }
-        }
-    }
+    $inUse = Get-SfWorkTypeInUse -Registry $Registry -Entry $chosen -Running $Running
     if ($null -ne $inUse -and $inUse -ge [long]$limit['max']) {
         return (& $answer 'waits' $null $false ("The job waits for {0}. The limit is {1}, and {2} run. {3}" -f (Join-SfWorkTypeName -Entries @($chosen) -Article), $limit['max'], $inUse, $limit['reason']))
     }

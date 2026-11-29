@@ -6,9 +6,34 @@
 # --method GET sends -f fields as the query string; --paginate --slurp gives
 # every page as one outer JSON array; --input <file> sends a body.
 #
-# Only GET and POST: nothing that goes through here can change or delete a
-# git reference or anything else (SF-BOOTSTRAP-1). A caller that needs more
-# adds the method here, with a test.
+# GET and POST on a repository path (SF-BOOTSTRAP-1). PATCH and DELETE only
+# for the two changes the coordinator makes that GET and POST cannot
+# (SF-COORDINATOR-1): the edit of one issue comment (its one status comment)
+# and the removal of one label from one issue. Nothing that goes through here
+# can change or delete a git reference, and PUT (the merge call) is not a
+# method here at all. A caller that needs more adds the method or the path
+# shape here, with a test (tests/unit/GitHubRest.Tests.ps1 holds every pair).
+
+function Test-SfGitHubRestCall {
+    <#
+        True when one method and path pair may go through Invoke-SfGitHubRest.
+        PATCH: repos/<owner>/<repo>/issues/comments/<id>. DELETE:
+        repos/<owner>/<repo>/issues/<number>/labels/<name>, where the name is
+        one escaped path part that is not . or .. (plain or escaped). The
+        owner and the repository are GitHub names, never . or ..
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Method, [Parameter(Mandatory)][string]$Path)
+    $repo = 'repos/(?!\.{1,2}/)[A-Za-z0-9-]+/(?!\.{1,2}/)[A-Za-z0-9._-]+'
+    switch ($Method) {
+        'GET' { return $true }
+        'POST' { return $true }
+        'PATCH' { return ($Path -cmatch "^$repo/issues/comments/[1-9][0-9]*$") }
+        'DELETE' { return ($Path -cmatch "^$repo/issues/[1-9][0-9]*/labels/(?!(?:\.|%2[Ee]){1,2}$)[^/]+$") }
+    }
+    $false
+}
 
 function Invoke-SfGitHubRest {
     <#
@@ -20,10 +45,12 @@ function Invoke-SfGitHubRest {
         back one list. A failed call throws "GitHub answered HTTP <code> for
         <method> <path>." (or "GitHub did not answer" when gh gives no
         status): a failed read is never an empty answer (hard rule 13).
+        PATCH and DELETE go through only for the path shapes
+        Test-SfGitHubRestCall names; any other pair throws before gh runs.
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][ValidateSet('GET', 'POST')][string]$Method,
+        [Parameter(Mandatory)][ValidateSet('GET', 'POST', 'PATCH', 'DELETE')][string]$Method,
         # Only a repository path, or user (the account gh runs as): a caller
         # cannot reach another endpoint family (SF-BOOTSTRAP-1 review).
         [Parameter(Mandatory)][ValidatePattern('^(repos/[^/]+/[^/]+(/|$)|user$)')][string]$Path,
@@ -31,6 +58,9 @@ function Invoke-SfGitHubRest {
         [object]$Body = $null,
         [switch]$Paginate
     )
+    if (-not (Test-SfGitHubRestCall -Method $Method -Path $Path)) {
+        throw "The factory does not send $Method $Path to GitHub. PATCH and DELETE are only for an issue comment and an issue label."
+    }
     $ghArgs = [System.Collections.Generic.List[string]]::new()
     foreach ($a in 'api', '--method', $Method, '-H', 'Accept: application/vnd.github+json', '-H', 'X-GitHub-Api-Version: 2022-11-28') { $ghArgs.Add($a) }
     foreach ($k in @($Query.Keys | Sort-Object)) { $ghArgs.Add('-f'); $ghArgs.Add("$k=$($Query[$k])") }

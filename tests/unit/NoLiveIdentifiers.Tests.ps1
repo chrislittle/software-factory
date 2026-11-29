@@ -53,8 +53,9 @@ BeforeAll {
     # GitHub accounts a URL or an action reference may name: documentation
     # placeholders, and the publishers of the actions and tools this
     # repository cites. The repository owner's own handle is not here: it
-    # belongs in the git remote, never in a file.
-    $script:allowedAccounts = @('contoso', 'example', 'octo-org', 'actions', 'github', 'anthropics', 'microsoft', 'azure')
+    # belongs in the git remote, never in a file. powershell publishes the
+    # PowerShell release the coordinator routine installs (SF-COORDINATOR-1).
+    $script:allowedAccounts = @('contoso', 'example', 'octo-org', 'actions', 'github', 'anthropics', 'microsoft', 'azure', 'powershell')
     # GitHub's own top-level pages, which are not accounts.
     $script:githubPages = @('orgs', 'settings', 'apps', 'features', 'marketplace', 'login', 'enterprise', 'copilot',
                             'pricing', 'topics', 'search', 'notifications', 'new', 'about', 'security', 'repos', 'users')
