@@ -1,8 +1,8 @@
 # SF-BOOTSTRAP-1: one command puts the factory into any repository, new or existing, with the tools its owner has
 
-**OPEN.** Filed 2026-11-29 by SF-WORDS-1. Kind: code and sandbox run.
+**DONE 2026-11-29.** PR: chore/bootstrap-proof-1.
 
-> **Open board** | Stage 1: pieces | 2 | **SF-BOOTSTRAP-1** | **The factory cannot yet be put into a repository without hand edits** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-BOOTSTRAP-1** | 2026-11-29. **One command put the factory into an existing and a new sandbox repository, and a second run changed nothing.** |
 
 ## What it is
 
@@ -279,3 +279,28 @@ branch, no extra file, no missing file, the exact text, added or modified
 only, the stop, the title clean-up, and in the reader: the compare decides
 the parent, the parent is read only for one commit, the files are read at
 the pull request's head).
+
+## Done (2026-11-29)
+
+Built and reviewed in pull request 17 ("Built so far" above). The sandbox runs,
+by the coordinating session on 2026-11-29 (UTC), with
+`-AcceptUnproven routines-coordinator,routine-decider,claude-cloud-builder`
+(those were probed today but are still marked "to prove"):
+
+| What it must prove | Result | Evidence |
+|---|---|---|
+| Into `factory-sandbox`, an existing project | PASS | 18 labels made; pull request 26 with 6 factory files only; the sandbox's own `CI result` job was read and kept (it needs every other job); `CI result`, `Lint` and `Pester tests` passed on both runs; merged at the checked commit. |
+| Into `factory-sandbox-new`, an empty repository | PASS after one owner step | The empty repository stopped the plan with "has no commit" and the step to take (measured: the 409 answer is read right). After a one-line README commit, 18 labels and pull request 1 with 8 files, a new CI workflow among them; its `CI result` and `Factory files` jobs passed on that pull request; merged. Measured on the way: the owner's gh sign-in can write a workflow file. |
+| A second run changes nothing | PASS | Before and after each merge: "every factory label is there", "the bootstrap adds no file", no second pull request. |
+| Only Claude Code | PASS | With every `copilot` hidden from the tool check (two copies are installed: winget and a VS Code shim), only Claude work types were on. |
+| Only GitHub Copilot | PASS | With `claude` hidden and the Copilot choices accepted, only Copilot work types, the Azure Functions coordinator and code scanning were on; the plan said plainly that jobs needing a security reviewer or the layer-2 scan wait for the owner. Without accepting code scanning it stopped, naming the release security scan. |
+| Every later stage runs on the bootstrapped sandbox | carried by SF-FLOWS-1 | Both sandboxes now hold `.factory/` files. |
+
+**Found on the way.**
+- The tool check did not find the Copilot coding agent: it reads the REST
+  assignees list, which does not list `copilot-swe-agent`; GitHub's suggested
+  actors list does (measured 2026-11-29). New item
+  SF-BOOTSTRAP-COPILOT-DETECT-1.
+- Open issues are offered for import as backlog entries even when the target
+  has a `docs/backlog` in the factory's format; leftover probe issues were
+  closed before the run. SF-BOOTSTRAP-IMPORT-1 holds the import.
