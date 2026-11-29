@@ -170,7 +170,9 @@ refused it. The fix keeps the list as a list
 in `tests/unit/MergeProof.Tests.ps1` (a pull request that changes only the
 item file gives the version, and the guard allows) failed before the fix and
 passes after. Mutation P1, the old subexpression put back: caught (1 failed).
-No other place in `src/` passes an argument through `$(if ...)`.
+No other place in `src/` passes a list through `$( )`. Two places pass one
+string that way (BootstrapPlan.ps1 and Invoke-SfJobMerge.ps1); a string
+cannot be unrolled, so neither is a defect.
 
 **Job a: merged at the guard's commit.** Job ticket 35 (SB-LOCALE-1, at CI,
 round 1), pull request 34 (one added note line in the item file the job
@@ -207,7 +209,7 @@ e0734c6.
   is for commit e0734c6, not for the head commit 26c76ab.", "Nothing
   changed." It exited 1.
 - GitHub: pull request 36 open, not merged; labels unchanged (`factory:ci`,
-  `round:1`); main still ae825699.
+  `round:1`, `probe:review-me`); main still ae825699.
 - So the refusal came from the guard, which runs again at the moment of the
   merge call. GitHub's HTTP 409 for a push between the guard's check and the
   merge call was not reached: the tool checks and merges in one run, a few
