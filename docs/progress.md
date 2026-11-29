@@ -5,6 +5,12 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## 2026-11-29
 
+- SF-ROUTINE-PROBES-1, probes 4 and 5: two events at once acted once with a
+  lock made of claim comments (a git reference lock is refused by the cloud
+  proxy); an hourly run found work no event had reached. SF-COORDINATOR-1
+  filed: the coordinator routine and its lock.
+- SF-WORDS-1 merged (pull request 4). SF-SETTINGS-1 and SF-REGISTRY-1
+  started.
 - SF-ROUTINE-PROBES-1, probes 1 to 3 run in `factory-sandbox`:
   - A label and a pull request event each woke a routine in 7 to 12 seconds.
   - A label that a CI job adds woke it too, so "CI finished" can wake the
@@ -35,5 +41,5 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 - SF-WORDS-1 merges, then SF-SETTINGS-1 and SF-REGISTRY-1 start.
 - SF-GUARD-1 and SF-STEP-TABLE-1 are reviewed and merged.
-- Routine probes 4 to 6: two events at once, the hourly run, one version of
-  15 items.
+- Routine probe 6 (one version of 15 items inside the run limits) on the
+  first batch.
