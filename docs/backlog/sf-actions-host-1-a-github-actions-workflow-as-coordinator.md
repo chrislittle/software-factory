@@ -177,3 +177,39 @@ SF-ACTIONS-HOST-IDENTITY-1 (any workflow can write as
 `github-actions[bot]`), SF-ACTIONS-HOST-EVENTS-1 (a finished CI run, a pull
 request event and the schedule are not measured), SF-ONE-COORDINATOR-1 (the
 role check still accepts two coordinators on).
+
+**Independent review, round 1 (FIX FIRST on 66c34ff), and what was done.**
+
+1. MUST FIX: with `-Lock comments`, a registry that could not be read or
+   was refused let the run go on, so an unknown host read as "the GitHub
+   Actions host is off" (hard rule 13). Fixed: `Get-SfCoordinatorHostProblem`
+   gives Not known for a missing registry with either lock, and the run
+   writes nothing, not even a claim. The old test that expected the job to
+   wait for the owner with no registry was rewritten to the new rule, for
+   three cases (no file, not JSON, a refused schema). Mutations F1 (the old
+   rule back) and F1b (no registry goes on for both locks): caught.
+2. MUST FIX: a `workflow_dispatch` on a job branch ran that branch's module
+   copy with `issues: write` and no lock. Fixed: the job has the condition
+   `github.event_name == 'schedule' || github.ref == format('refs/heads/{0}',
+   github.event.repository.default_branch)` (a schedule has no event
+   payload, and GitHub runs it only on the default branch). A new test
+   holds the exact condition and that no step has its own. The design and
+   the template's comments now say that the condition guards only a branch
+   whose workflow file is unchanged, and SF-ACTIONS-HOST-IDENTITY-1 says
+   that a run of a branch's workflow takes no lock and that a same-repository
+   `pull_request` workflow can post as `github-actions[bot]`. Not measured
+   in the sandbox: that the condition lets the other events through; it is
+   in SF-ACTIONS-HOST-EVENTS-1's runs. Mutations F2 (no condition), F2b (the
+   schedule not let through), F2c (the head ref compared), F2d (any branch
+   passes): caught.
+3. MUST FIX: the concurrency page limits its first-in-first-out order:
+   "ordering is not guaranteed". The design now says so, and that each run
+   reads the job fresh. The stale "None is measured in the sandbox yet" now
+   names the probe runs, and says probe 4 is not run.
+4. NOTE: the design and SF-ONE-COORDINATOR-1 now say to stop the routine
+   and wait for its last run before the GitHub Actions coordinator goes on.
+5. NOTE: SF-ACTIONS-HOST-MERGE-1 now says the merge proof reads
+   `commits/<sha>/check-runs`, which needs `checks: read`.
+
+Mutation checks of the fixes: 6 applied, 6 caught. In all: 45 applied, 45
+caught.
