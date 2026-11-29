@@ -67,7 +67,7 @@ This item stays OPEN until the sandbox proof is done (What is left, below).
   `tests/unit/MergeProof.Tests.ps1` to `tests/unit/_MergeProofAnswers.ps1`,
   unchanged, so both test files start from the same real answers.
 
-**Tests.** `tests/unit/MergeCommand.Tests.ps1`, 69 tests. The reader, the
+**Tests.** `tests/unit/MergeCommand.Tests.ps1`, 69 tests (71 after the review). The reader, the
 proof writer and the guard run for real on the recorded sandbox answers; only
 the boundary is mocked. They cover: an allow merges once at exactly the head
 commit, then Merged, then the status comment; each refusal (four guard
@@ -119,6 +119,31 @@ request changes. Then:
 1. Run the tool on that job: it merges, and the job ticket is at Merged.
 2. On a second probe job with an allow, push a commit after the guard's check
    and before the merge call: GitHub answers HTTP 409, and the tool says so.
+
+**Independent review, round 1 (commit ed8cb77): FIX FIRST, four findings.
+Each was fixed in this branch.**
+
+1. The boundary's comment said nothing through the general call can merge,
+   with no source. A POST can merge: GitHub's "Merge a branch",
+   POST /repos/{owner}/{repo}/merges
+   (docs.github.com/en/rest/branches/branches#merge-a-branch, read
+   2026-11-29). The comment now says the general call has no PUT, and cites
+   that page. A new test fails on any merges path in the code of `src/`,
+   the app's boundary folder too. `GitHubRest.ps1` is not changed: branch
+   `feat/sf-coordinator-1` changes it.
+2. The PUT gate matched upper-case PUT only. It now reads PUT as a method in
+   any case: a string that is the word alone, or the value of `-X`,
+   `--method`, `-Method` or a fetch method. Planted forms prove it, and the
+   word in a sentence (the bootstrap's pull request title) is left alone.
+3. A mutation survived: a status comment that says Merged at another commit
+   counted as already written. A new test writes it again with the merged
+   head, and a run after that has nothing to do.
+4. The board line now says what is left: the sandbox merge.
+
+**Review-round mutation checks: 5 applied, 5 caught.** N1 a POST to the
+merges path in the module; N1b the same in the app's boundary; N2 `-X put`
+elsewhere in `src/`; N2b `--method Put` elsewhere in `src/`; N3 the commit
+check dropped from the already-merged test. The test file now has 71 tests.
 
 Found on the way, each filed: SF-MERGE-COMMAND-LOCK-1 (the coordinator's
 lock), SF-MERGE-COMMAND-WRITERS-1 (one label and status writer),
