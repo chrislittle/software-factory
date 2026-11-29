@@ -113,7 +113,7 @@ with one worker start (hard rule 3). `tests/unit/Settings.Tests.ps1` (10):
 the settings check for this host, and the `github-actions[bot]` source with
 and without a GitHub App, with every near miss refused.
 
-**Mutation checks: 37 applied, 37 caught.** M01 no-lock flag always false;
+**Mutation checks: 39 applied, 39 caught.** M01 no-lock flag always false;
 M02 always true; M03 lock read before each step with no lock; M04 the
 release path with no lock (it survived first: the tests checked only lock
 issue 1, so a read of "issue 0" passed; the tests now refuse any read of a
@@ -131,7 +131,10 @@ renamed (the first version removed the placeholder and only broke the
 file's setup, so it was replaced), no `none` fallback, a `push` trigger);
 M31 any CI workflow name; M32 the name not filled in; M33 the catalogue
 entry proven; M34 the catalogue entry on; M35 the trusted login ignores
-case; M36 the GitHub App not compared; M37 no tool need for the entry.
+case; M36 the GitHub App not compared; after main's work-types version 2
+came in: M37 the entry needs claude; M38 the entry has no needs; M39 the
+entry has a measuredBy. (A first M37, on the bootstrap's hand-kept list of
+tool needs, went away with that list when main came in.)
 
 **Probes in `factory-sandbox`** (pull request 39 merged at its head after
 its CI result passed, as commit 5e19843; pull request 40 removed the
@@ -157,12 +160,14 @@ job and spent no hourly minutes.
   and 40.
 - Probe 4 was not run (every sandbox is private on GitHub Free).
 
-**What must merge, and with what.** The catalogue and the registry sample
-each gain one entry. The open branch `feat/sf-install-novice-1` moves the
-work-types schema to version 2: when both merge, the new entry needs
-`"needs": "none"` (and no `measuredBy` until a probe proves it; the probes
-here measured the host but not a merge), and `Get-SfBootstrapToolNeed`
-reads the catalogue there, so the one line added here goes.
+**Main came in during the build.** SF-INSTALL-NOVICE-1 merged first and
+moved the work-types schema to version 2. The new entry now has `"needs":
+"none"` and no `measuredBy`: the bootstrap's `-Tools` choice cannot accept
+it until the bootstrap writes the workflow (SF-ACTIONS-BOOTSTRAP-1). The
+bootstrap now reads each tool need from the catalogue, so the line this
+branch had added to the hand-kept list went away in the merge. The design
+lines of sections 3a and 10 that named this host "to prove" now say which
+probes passed.
 
 **Left, each as its own item:** SF-ACTIONS-HOST-MERGE-1 (probe 4, the merge
 call, the `mergeCall` value and its schema bump, a flow to Merged),

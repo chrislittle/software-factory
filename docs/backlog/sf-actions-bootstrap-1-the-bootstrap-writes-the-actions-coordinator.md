@@ -26,8 +26,10 @@ Actions coordinator is on.
   the GitHub App that probe 3 measured.
 - A second run that finds an older copy says so in Your actions; it never
   writes over a copy the owner changed.
-- When SF-INSTALL-NOVICE-1 merges, the catalogue entry needs `"needs":
-  "none"` for the version 2 registry.
+- The catalogue entry has no `measuredBy`, so the bootstrap's `-Tools`
+  choice cannot accept it today. When the bootstrap writes the workflow,
+  the entry gets `measuredBy` with the probe items, and the test in
+  `tests/unit/Coordinator.Tests.ps1` that refuses one changes with it.
 
 ## What it must prove
 
