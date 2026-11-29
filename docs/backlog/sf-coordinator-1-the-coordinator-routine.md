@@ -180,7 +180,68 @@ R15). That test found a false line: after the third round the run said it
 claimed again. Now the last round says that the run reached its limit of 3
 rounds and the next run steps the job.
 
-**Mutation checks.** MUTATION-RESULTS
+**Mutation checks (2026-11-29): 69 applied, 69 caught, 0 timed out.**
+Each mutation ran its test files with a time limit of 5 minutes; a timeout
+would count as not caught. The longest took 45 seconds. Each file was
+restored, and `git status` was clean after the run. The first full run had
+4 not caught; each got a test, then each was caught:
+
+- R1 (no lock check before each step) survived: since a run stops after a
+  worker start, no test reached a second step. New test: "a slow winner
+  whose first step was a label repair finds the takeover before its second
+  step".
+- N8 and N10 (the status comment id, the start record id not kept)
+  survived: the late-list test holds while either id is kept. New test:
+  "the run keeps the id of each comment it posts on a job ticket".
+- J14 did not apply: the rule it broke changed (a title with no item ID
+  now gives no item, SF-STATUS-NO-ITEM-1). The new J14 sets a fixed item.
+
+The 69, each with the rule it breaks:
+
+- The lock (`CoordinatorLock.ps1`): L1 other accounts count; L2 the
+  highest claim wins; L3 a claim before the last release still counts; L4
+  claims before the last release count; L5 a stale claim is never stale;
+  L6 every claim is stale; L7 the whole body is read, not the first line;
+  L8 claims for other jobs count; L9 a run whose own claim is missing
+  still decides; L10 a token with text after it counts; L11 a comment with
+  no number id counts; N6 claims before the winner's last read count as
+  "between"; N7 a missing posted id counts as listed; N11 the newest claim
+  is never kept.
+- The REST call (`GitHubRest.ps1`): G1 any PATCH path; G2 any DELETE path;
+  G3 no path check; G4 `.` and `..` path parts; G5 PUT allowed.
+- The coordinator's GitHub reads (`CoordinatorGitHub.ps1`): H1 a branch
+  that only starts with the job branch name; H2 every branch read error is
+  "no branch"; H3 a 404 (no branch) is an error.
+- The job read (`CoordinatorJob.ps1`): J1 a label repair to a state the
+  step table does not move to; J2 with no status comment, the old state is
+  not Ready; J3 the old round label kept; J4 a failed read of running jobs
+  is 0; J5 no builder limit; J6 a work type that is off has room; J7 the
+  state of the workers read as known; J8 the verdicts and CI result read as
+  known; J9 status comments by other accounts count; J10 two status
+  comments are one; J11 a job that waits for the owner is picked; J12 the
+  skipped issues are picked; J13 every merge call setting lets the
+  coordinator merge; J14 a title with no item ID gives an item; J15 the
+  pull request read as known; J16 a failed branch read is "no branch"; J17
+  start records by other accounts count.
+- The run (`CoordinatorRun.ps1`): R1 no lock check before each step; R2 no
+  time limit; R3 no step limit; R4 a failed action does not stop the job;
+  R5 the release id is lost; R6 a release posted after a takeover; R7 no
+  stale takeover; R8 a run that lost the lock acts; R9 the label repair
+  writes nothing; R10 the guard's decision is not given to the step table;
+  R11 no wait after a claim; R12 the stop does not repair labels first; R13
+  the merge action does not stop; R14 no step limit for label repairs; R15
+  no limit of 3 rounds; N1 a read that lacks a posted comment is used; N2
+  more steps after a worker start; N3 the winner never claims again after
+  its release; N8 the status comment id is not kept; N9 the claims seen
+  before the last read are wrong; N10 the start record id is not kept.
+- The entry point (`Invoke-SfCoordinatorRun.ps1`): N4 a closed issue is
+  stepped; N5 the control issue is not skipped; P1 a pull request event
+  steps no job; P2 an event on a skipped issue is read as a job; P3 no
+  coordinator source is needed; P4 every trusted source is a coordinator
+  source; P5 a settings problem is ignored.
+- S1 (`Get-SfNextStep.ps1`): the stop reason is ignored. W1
+  (`Select-SfWorkType.ps1`): other work types' running jobs are not
+  counted.
 
 **Filed for what is left:** SF-COORDINATOR-2, SF-COORDINATOR-GUARD-1,
 SF-LIMIT-RACE-1, SF-LOCK-SIZE-1, SF-ROUTINE-PWSH-1. Already filed:
