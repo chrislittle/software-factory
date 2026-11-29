@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head><title>Harness fixture</title></head>
+<body>
+<script>
+const LABELS = {
+  ready: 'Ready',
+  review: 'Review'
+};
+
+function labelFor(state, labels) {
+  return (labels || {})[state] || 'Not known';
+}
+
+async function later(value) {
+  return value * 2;
+}
+
+function twice(state) {
+  return labelFor(state) + ' ' + labelFor(state);
+}
+</script>
+</body>
+</html>

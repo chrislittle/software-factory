@@ -1,0 +1,85 @@
+name: CI
+
+# Runs on every pull request and every push to main. Its last job is named
+# exactly "CI result" and passes only when every other job passed: a pull
+# request is green only when "CI result" passed on its head commit
+# (AGENTS.md section 3). The guard reads the same job.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces its older run. A push to main is
+# never cancelled: main's history is what everything else is judged against.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  tests:
+    name: Gates and Pester tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The versions tools/Invoke-SfTests.ps1 pins. Change both together.
+      - name: Install Pester and PSScriptAnalyzer at the pinned versions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          foreach ($m in @(@{ Name = 'Pester'; Version = '5.9.1' }, @{ Name = 'PSScriptAnalyzer'; Version = '1.25.0' })) {
+            if (-not (Get-Module $m.Name -ListAvailable | Where-Object { $_.Version -eq [version]$m.Version })) {
+              Install-Module $m.Name -RequiredVersion $m.Version -Force -Scope CurrentUser -SkipPublisherCheck
+            }
+          }
+
+      - name: Gates and Pester tests
+        shell: pwsh
+        run: ./tools/Invoke-SfTests.ps1 -NoJs
+
+  js:
+    name: Node tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Node tests
+        shell: pwsh
+        run: ./tools/Invoke-SfJsTests.ps1
+
+  ci-result:
+    name: CI result
+    needs: [tests, js]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Every result except success fails: failure, cancelled, skipped, and no
+      # result at all. A job that did not run proved nothing.
+      - name: Every job passed
+        shell: pwsh
+        env:
+          SF_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          $needs = $env:SF_NEEDS | ConvertFrom-Json -AsHashtable
+          if (-not $needs -or $needs.Count -eq 0) {
+            Write-Host '::error::No job results came to this job.'
+            exit 1
+          }
+          $failed = @()
+          foreach ($job in @($needs.Keys | Sort-Object)) {
+            $result = [string]$needs[$job].result
+            Write-Host "${job}: $result"
+            if ($result -ne 'success') { $failed += $job }
+          }
+          if ($failed.Count) {
+            Write-Host "::error::These jobs did not pass: $($failed -join ', ')."
+            exit 1
+          }
+          Write-Host 'Every job passed.'

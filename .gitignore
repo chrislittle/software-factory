@@ -1,0 +1,32 @@
+# Local Claude Code settings: per person, never shared.
+.claude/settings.local.json
+
+# Agent memory folders: a rule or a trap kind goes in a skill, where every
+# agent reads it, never only in a memory folder (AGENTS.md section 0).
+.claude/agent-memory/
+.claude/agent-memory-local/
+
+# Test output and local run state
+TestResults/
+testResults.xml
+*.log
+
+# Node, should a tool ever install a package
+node_modules/
+
+# Secrets never belong in the repository (AGENTS.md section 8); these names
+# are fenced so a local file cannot be staged by accident.
+*.pem
+*.key
+*.pfx
+.env
+.env.*
+
+# Azure Developer CLI environments, for the Functions fallback
+.azure/
+
+# OS and editor noise
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

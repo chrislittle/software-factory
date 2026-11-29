@@ -1,0 +1,54 @@
+---
+name: schemas-and-contracts
+description: How a document that crosses a part boundary is defined and changed - the JSON schemas in schemas/ (job ticket status, per-target settings file, work-type registry, guard decision), their samples, the schemaVersion bump, and the entry in docs/schema-migrations.md. Use when you add or change a schema in schemas/, a sample in schemas/samples, a document the coordinator, the guard, a worker, a routine or the app writes or reads, or docs/schema-migrations.md.
+---
+
+# Schemas and contracts
+
+CLAUDE.md hard rule 1: every document that crosses a part boundary has a JSON
+schema in `/schemas`. Never pass live PowerShell objects across a boundary.
+
+## The documents
+
+| Document | Who writes it | Who reads it |
+|---|---|---|
+| Job ticket status (the one status comment on each issue, as data) | the coordinator | the coordinator, the guard, the app |
+| Per-target settings file | the owner, through the app | the coordinator, the guard, the decider |
+| Work-type registry | the owner, through the app | the coordinator, the app |
+| Guard decision | the guard | the coordinator, the status comment, the app |
+
+Each has `schemas/<name>.schema.json` (draft 2020-12) and a valid sample in
+`schemas/samples/` that the contract tests read. A new document that crosses a
+boundary gets a schema before it has a writer.
+
+## Rules
+
+- Every schema has a `schemaVersion` property with a `const`. Any change to a
+  schema bumps it and ships with a test and an entry in
+  `docs/schema-migrations.md`, in the same pull request.
+- A reader refuses a document whose `schemaVersion` it does not know, by
+  name, and the job waits for the owner. It never guesses at a field.
+- Two open branches can take the same next version: before you take one, look
+  at the version in the other open branches.
+- A test builds a document with the factory's own writer, or checks its
+  fixture against the schema. A fixture field that no writer writes is a
+  defect (review-traps).
+- A rule needed in the module and in the app reads one fixture in
+  `tests/fixtures/` from both test suites.
+
+## The entry in docs/schema-migrations.md
+
+The newest entry goes at the top, under the file's title. Its heading is one
+of:
+
+```
+## <schema> vN -> vM (<date>, <ITEM-ID>)
+## <schema> v1 new (<date>, <ITEM-ID>)
+```
+
+Then three paragraphs, in this order, each starting with its bold word:
+
+- `**Change.**` what changed in the schema and who writes it.
+- `**Why.**` the defect or the need.
+- `**Migrating.**` what happens to a document of the old version, and the
+  tests.

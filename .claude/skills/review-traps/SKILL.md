@@ -1,0 +1,156 @@
+---
+name: review-traps
+description: The kinds of defect that independent reviews found in the target repository, written as generic kinds with how to spot each - sibling places left with the old words, failure branches that undo a new rule, removals that leave readers, unknown turned into an answer, old evidence, races and locks, guards that reach less than their rule, CI jobs that pass only on the happy path. Use when you review a branch, a pull request or your own finished change here, together with the review-rules skill.
+---
+
+# Review traps
+
+Each line is a kind of defect, then how to spot it. The kinds come from the
+reviews of the target repository; they are written here for a factory, where
+the thing that can go wrong is a job, a label, a comment or a merge. The
+test-writing shapes (tests that cannot fail, mutation checks) are in the
+writing-tests skill. Add a new kind here when a review finds one (the
+reviewer reports it under NEW TRAP KINDS).
+
+## A changed rule leaves the old words somewhere else
+
+- A changed fact is fixed in the file the diff teaches it in, but a sibling
+  keeps the old sentence: `docs/design.md`, the app's text, a status comment
+  template, a routine prompt, a skill. Spot: search the whole repository for
+  the OLD phrase family and the removed names.
+- A removal leaves a sentence, a label or a button that still names the
+  removed step. Spot: search src/, schemas/ and docs/ for the exact name.
+- A function's help block keeps the old behaviour beside the new contract.
+  Spot: read the whole help block of each function whose body changed.
+- A schema `description` still describes the old field after the edit.
+
+## A failure branch undoes the new rule
+
+- A new rule holds on the happy path, but an older catch or failure branch
+  still does the old thing (moves the job, starts the worker, merges). Spot:
+  read every catch in the same function and ask what each does when the new
+  rule applies.
+- An in-progress marker (a `factory:building` label, a "starting" comment)
+  written before an operation and left set when the operation throws, so a
+  later step trusts a marker that nothing backs. Spot: for each in-progress
+  write, list every exit (success, refusal, throw) and the state each leaves.
+- A one-time record (a claim, a lock, a token) used up, or a "started" line
+  written, before the gates that can still refuse. Spot: every remove or
+  "done" write comes after the last throw.
+- A "done" checkpoint written before follow-up work that only the writer's own
+  catch does: a resumed run reads "done" and skips that work.
+- An error after a side effect read as "the side effect did not happen": a
+  timed-out merge call or label write that GitHub accepted. Spot: in each
+  call-then-confirm sequence, list the errors that can come after the call was
+  accepted, and check that they lead to an unknown state, not a retry that
+  acts twice.
+
+## A removal leaves readers
+
+- A removed path leaves guards that ran only because of that path; the
+  replacement route now skips them. Spot: search for the removed value.
+- A new field written and never read does not stop a repeat. Spot: search src
+  for the field: only the writer and the test use it.
+- An endpoint, a routine or a script keeps inputs after its callers stopped
+  sending them, and some of them skip a check the main path makes.
+
+## Data, schemas and generators
+
+- Two open branches take the same next schema version. Spot: search the
+  `schemaVersion` const in every open branch.
+- A schema narrowed to one writer: check every writer.
+- A field dropped as "legacy" has no entry in `docs/schema-migrations.md`.
+- A generator that hard-codes a value passes tests that re-read the same
+  rule: mutate the value in the generator and regenerate.
+- A static AST gate that reads a named argument passes a splatted call, or a
+  call through a variable (`& $cmd`).
+- A reader keys on a field that no writer writes, and its test passes because
+  the test builds the record by hand with that field. Spot: for each field a
+  reader takes from a stored document, find the line that writes it.
+- A paged listing read as if one page were the whole set (a GitHub list with
+  a next link). Spot: each list call follows the pages, or throws on a next
+  page it does not follow.
+- `@(Get-Summary).Count` after a function changed from a list to a summary:
+  always 1. Spot: open the function each counted result comes from.
+
+## Infra, CI and the install
+
+- A deploy script tested only with stand-ins for `az` and `gh`: list each
+  field the read-back parses and mark which no sandbox run has seen.
+- An infra item with deploy steps and no undo.
+- A start-on-demand loop with no answer to "what if it never starts".
+- A CI aggregate job proven only on all-green runs: run its logic with
+  failure, cancelled, skipped and empty `needs`; everything except `success`
+  fails.
+- A split of work across CI jobs must use only commit-derived inputs (no
+  folder order, hashtable order or culture sort).
+- A ruling softened by a late exception: the exception needs its own source
+  and a gate that still names it.
+- A change to where a part runs, or a new trigger, updates `docs/design.md`.
+
+## Unknown turned into an answer
+
+- A failed read stored as `$null`, then a `[bool]` cast or a truthiness test
+  reads it as no. Spot: a catch that sets `$null`, and its consumer.
+- A "could not read" path that gives the same result as "checked and clean":
+  CI status not found read as passed, a review not found read as SHIP.
+- A lookup that finds nothing still writes the success state, with a note
+  beside it. A note is not a measurement.
+- A transient failure kept in a cache as a final answer, while the retry never
+  sees it because the call gives back a response for a non-200 status instead
+  of a throw. Spot: ask what each cache keeps on 403, 429 or 5xx.
+- A partial read stored as a complete total: "at least one page read" stands
+  in for "all read".
+- A sentence that states an outcome or a count built from a proxy, not from
+  the records it talks about ("merged nothing" from an exit code).
+- A decider answer outside the fixed set read as one of the set. Spot: what
+  the parser does with an empty, extra or unknown answer.
+
+## Old evidence, lifetimes and concurrency
+
+- Proof read for one commit and used for another: a CI result, a review
+  verdict or a scan record for an older head. Spot: every proof the guard
+  reads is keyed by the exact commit id, and the merge call carries it.
+- A threshold that counts events over the whole life of a job (rounds,
+  failures) beside a reset that only removes a label, so it trips again on
+  old evidence.
+- A decision about the present built from a search of the whole history ("the
+  newest comment that says SHIP"), which crosses rounds. Spot: a
+  `Select-Object -Last 1` over a history of several rounds with no round
+  boundary.
+- A lost update: two writers read, change and write back one shared document
+  (the status comment) with no version check.
+- A lock checked in one direction: one run asks the lock, another acts
+  without it. Spot: for each change to a job, which lock it HOLDS, and whether
+  every other writer asks that lock.
+- An exemption that works only while a process is alive ("a paused factory
+  still finishes merges"), while the pause stops every such process.
+- A periodic pass that writes the same line on every tick while nothing
+  changes.
+- A time window checked as a length and never against the clock.
+
+## A guard reaches less, or more, than its rule
+
+- A guard reads the main object only, while later steps act on siblings: it
+  checks the pull request but not that main is green, or the branch but not
+  the version.
+- An undo that clears a value without checking that the factory set it (a
+  label the owner set by hand).
+- Two classifiers that read one GitHub or Azure status in two ways.
+- An action that decides "is anybody working on this job" from the stored
+  state, while its siblings ask the lock.
+- A hand-kept list of steps or labels that leaves out one with the same risk.
+  Spot: for each list, ask of every item not in it whether it needs the same
+  follow-up.
+- A reserved value that only the app refuses, while a direct call at the
+  boundary lets it through. A hidden button does not count.
+
+## Words built at run time
+
+The plain-language rules do not read a string the code builds at run time.
+
+- A stored state code, label name or item ID put into a sentence for the
+  owner. Spot: search for an interpolated `$state`, `.Status`, label or ID.
+- One message chosen by state alone for a state with several causes.
+- A reason text written for the values a set had when it was made, not changed
+  when a value was added.
