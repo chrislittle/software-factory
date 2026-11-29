@@ -1300,6 +1300,11 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         $entry[0].proof | Should -BeExactly 'to-prove'
         $entry[0].on | Should -BeFalse
         $entry[0].ownerAcceptsUnproven | Should -BeFalse
+        # It needs only GitHub: no Claude, no Copilot and no Azure.
+        $entry[0].needs | Should -BeExactly 'none'
+        # No measuredBy yet: the bootstrap's -Tools choice cannot accept it
+        # until the bootstrap writes the workflow (SF-ACTIONS-BOOTSTRAP-1).
+        $entry[0].Contains('measuredBy') | Should -BeFalse
     }
 
     It 'takes no lock: moves the job from Ready to Building, starts the builder once, and writes nothing on the lock issue' {

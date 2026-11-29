@@ -10,6 +10,12 @@
 # - the entries of an existing backlog to import, which the owner approves;
 # - the owner's steps in Your actions (step 6).
 #
+# SF-INSTALL-NOVICE-1 added: the -Tools choice, the proof not-built, the
+# control issue (found here, made by the pull request step), the move of a
+# version 1 settings file to version 2, default trusted sources, and one Your
+# actions line about branch protection. The catalogue entry's needs and
+# agentFile replace the fixed lists this file held.
+#
 # It stops, and names why, when gh is missing, when the target has no commit
 # (a pull request needs one), when a factory file of the target cannot be
 # read, or when a role has no choice that is on (Test-SfRegistryRoles). A
@@ -57,44 +63,93 @@ function Get-SfFactoryLabel {
     foreach ($k in $WorkerKeys) { @{ name = "worker:$k"; color = '5319e7'; description = "The work type $k builds this job." } }
 }
 
+function Get-SfBootstrapCatalog {
+    <# The catalogue (Templates/bootstrap/work-types.catalog.json), parsed fresh on each call. #>
+    [CmdletBinding()]
+    param()
+    (Get-SfBootstrapTemplateText -Name 'work-types.catalog.json') | ConvertFrom-Json -AsHashtable
+}
+
 function Get-SfBootstrapToolNeed {
     <#
         What the owner must have for one work type of the catalogue to be on:
-        claude (Claude Code), copilot-cli (GitHub Copilot CLI),
-        copilot-coding-agent (GitHub says the target has it), copilot-plan
-        (Copilot CLI or the Copilot coding agent was found), or none. A key it
-        does not know throws: a new catalogue entry needs a line here.
+        the entry's own needs field (schema work-types v2). A new catalogue
+        entry names its needs there, so it needs no line of code here
+        (SF-INSTALL-NOVICE-1; before, a fixed list gave the Azure Functions
+        app the need "none"). A key the catalogue does not have throws.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Key)
-    switch -CaseSensitive ($Key) {
-        { $_ -in 'claude-code-pc-builder', 'claude-cloud-builder', 'claude-reviewer', 'claude-security-reviewer',
-            'routines-coordinator', 'routine-decider', 'claude-api-decider', 'claude-security-layer-2-scan', 'claude-security-release-scan' } { return 'claude' }
-        { $_ -in 'copilot-cli-pc-builder', 'copilot-cli-reviewer', 'copilot-cli-security-reviewer', 'copilot-cli-decider' } { return 'copilot-cli' }
-        'copilot-coding-agent' { return 'copilot-coding-agent' }
-        'copilot-code-review' { return 'copilot-plan' }
-        # The Azure Functions app needs no Claude and no Copilot; the target's
-        # own code scanning is GitHub's. Both are off in the catalogue until
-        # the owner sets them on. The GitHub Actions coordinator needs only
-        # GitHub (design section 14.5; SF-ACTIONS-HOST-1).
-        { $_ -in 'azure-functions-coordinator', 'github-actions-coordinator', 'code-scanning-release-scan' } { return 'none' }
+    param([Parameter(Mandatory)][string]$Key, [System.Collections.IDictionary]$Catalog)
+    if (-not $Catalog) { $Catalog = Get-SfBootstrapCatalog }
+    $entry = @($Catalog['workTypes'] | Where-Object { $_['key'] -ceq $Key } | Select-Object -First 1)
+    if (-not $entry.Count -or -not $entry[0]['needs']) { throw "The bootstrap does not know what the work type '$Key' needs." }
+    [string]$entry[0]['needs']
+}
+
+function Get-SfToolProfileNeed {
+    <#
+        The needs that one -Tools choice of the bootstrap covers: claude (a
+        Claude plan and Claude Code), copilot (GitHub Copilot), or both. The
+        Azure Functions app belongs to the GitHub Copilot owner (design
+        section 3a). none is GitHub's own and belongs to every choice.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][ValidateSet('claude', 'copilot', 'both')][string]$ToolChoice)
+    $claude = @('claude', 'none')
+    $copilot = @('copilot-cli', 'copilot-coding-agent', 'copilot-plan', 'azure', 'none')
+    switch ($ToolChoice) {
+        'claude' { return $claude }
+        'copilot' { return $copilot }
+        'both' { return @($claude + $copilot | Select-Object -Unique) }
     }
-    throw "The bootstrap does not know what the work type '$Key' needs."
 }
 
 function Test-SfBootstrapToolPresent {
+    <#
+        True when the product of one need is there. With no -ToolChoice it
+        reads the tools found on this PC and in the target. With -ToolChoice
+        the owner says which tools he has: a need outside the choice is off,
+        and a need inside it counts as there, except the Copilot coding agent,
+        which GitHub must list for the target. azure is never there: the
+        bootstrap does not read an Azure subscription.
+    #>
     [CmdletBinding()]
     [OutputType([bool])]
-    param([Parameter(Mandatory)][string]$Need, [Parameter(Mandatory)][System.Collections.IDictionary]$Tools)
+    param([Parameter(Mandatory)][string]$Need, [Parameter(Mandatory)][System.Collections.IDictionary]$Tools, [string]$ToolChoice)
+    if ($ToolChoice) {
+        if ((Get-SfToolProfileNeed -ToolChoice $ToolChoice) -cnotcontains $Need) { return $false }
+        switch ($Need) {
+            'claude' { return $true }
+            'copilot-cli' { return $true }
+            'copilot-plan' { return $true }
+        }
+    }
     switch ($Need) {
         'claude' { return ($Tools['claudeCode'] -eq $true) }
         'copilot-cli' { return ($Tools['copilotCli'] -eq $true) }
         'copilot-coding-agent' { return ($Tools['copilotCodingAgent'] -eq 'found') }
         'copilot-plan' { return ($Tools['copilotCli'] -eq $true -or $Tools['copilotCodingAgent'] -eq 'found') }
+        'azure' { return $false }
         'none' { return $true }
     }
     throw "The bootstrap does not know the need '$Need'."
+}
+
+function Get-SfToolChoiceAccept {
+    <#
+        The to-prove work types that one -Tools choice accepts for the owner:
+        each entry whose needs the choice covers, and that a sandbox probe
+        measured (measuredBy). A not-built entry is never accepted.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][string]$ToolChoice, [Parameter(Mandatory)][System.Collections.IDictionary]$Catalog)
+    $covered = Get-SfToolProfileNeed -ToolChoice $ToolChoice
+    @($Catalog['workTypes'] | Where-Object {
+            $_['proof'] -eq 'to-prove' -and @($_['measuredBy']).Count -gt 0 -and $null -ne $_['measuredBy'] -and $covered -ccontains [string]$_['needs']
+        } | ForEach-Object { [string]$_['key'] })
 }
 
 function New-SfBootstrapRegistryText {
@@ -104,24 +159,46 @@ function New-SfBootstrapRegistryText {
         owner accepts (-Accept) is set on, with ownerAcceptsUnproven, when its
         product is there; the catalogue never accepts one for the owner.
         Builders use the target's CI runners. Returns Text and Notes.
+
+        -ToolChoice (claude, copilot or both; SF-INSTALL-NOVICE-1): only the
+        work types of those tools can be on, and the to-prove ones a sandbox
+        probe measured are accepted for the owner. Notes names each one as
+        not proven. A not-built work type is always off.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Tools,
         [string[]]$Accept = @(),
-        [Parameter(Mandatory)][string[]]$CiRunners
+        [Parameter(Mandatory)][string[]]$CiRunners,
+        [string]$ToolChoice
     )
-    $doc = (Get-SfBootstrapTemplateText -Name 'work-types.catalog.json') | ConvertFrom-Json -AsHashtable
+    $doc = Get-SfBootstrapCatalog
     $notes = [System.Collections.Generic.List[string]]::new()
+    $byChoice = @(if ($ToolChoice) { Get-SfToolChoiceAccept -ToolChoice $ToolChoice -Catalog $doc })
     foreach ($entry in $doc['workTypes']) {
-        $present = Test-SfBootstrapToolPresent -Need (Get-SfBootstrapToolNeed -Key $entry['key']) -Tools $Tools
-        $accepted = $Accept -ccontains $entry['key']
-        if ($accepted -and -not $present) {
+        $present = Test-SfBootstrapToolPresent -Need (Get-SfBootstrapToolNeed -Key $entry['key'] -Catalog $doc) -Tools $Tools -ToolChoice $ToolChoice
+        $chosen = $byChoice -ccontains $entry['key']
+        $accepted = ($Accept -ccontains $entry['key']) -or $chosen
+        if ($entry['proof'] -eq 'not-built') {
+            # No owner can accept it (the plan stops before this when the
+            # owner names it), and it is never on.
+            $entry['on'] = $false
+            $entry['ownerAcceptsUnproven'] = $false
+            if (@($entry['roles']) -contains 'builder') { $entry['ciRunners'] = @($CiRunners) }
+            continue
+        }
+        # Two true sentences (review round 1): the owner named the choice
+        # with -AcceptUnproven, or only his -Tools choice took it.
+        if (($Accept -ccontains $entry['key']) -and -not $present) {
             $notes.Add("You accepted the $($entry['name']), but its product is missing. The bootstrap set it off.")
+        }
+        elseif ($chosen -and -not $present) {
+            $notes.Add("You chose -Tools $ToolChoice. The bootstrap did not find the $($entry['name']), so it set it off.")
         }
         if ($accepted -and $present) {
             $entry['on'] = $true
             if ($entry['proof'] -eq 'to-prove') { $entry['ownerAcceptsUnproven'] = $true }
+            if ($chosen) { $notes.Add("You chose -Tools $ToolChoice, so the bootstrap set the $($entry['name']) on. It is not proven. A sandbox probe measured it.") }
         }
         if (-not $present) { $entry['on'] = $false }
         if (@($entry['roles']) -contains 'builder') { $entry['ciRunners'] = @($CiRunners) }
@@ -133,17 +210,25 @@ function New-SfBootstrapSettingsText {
     <#
         The settings file of a target that has none (design section 9). The
         defaults are the safe ones: no spend (0 allows none), the owner
-        presses merge, no trusted source, the factory files and the CI as
-        risky paths. Your actions lists each one for the owner to check.
-        The owner is the account gh runs as (-Owner). No control issue and
-        no version in work are named: null, never left out (SF-MERGE-PROOF-2).
+        presses merge, the factory files and the CI as risky paths. Your
+        actions lists each one for the owner to check. The owner is the
+        account gh runs as (-Owner). The trusted sources are -TrustedSources
+        (none unless the -Tools choice has defaults), and controlIssue is the
+        issue found or null, for the pull request step to fill
+        (SF-INSTALL-NOVICE-1). No version in work is named: null, never left
+        out (SF-MERGE-PROOF-2).
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)][string[]]$CiRunners,
         [Parameter(Mandatory)][string]$ReleaseWorkflow,
-        [Parameter(Mandatory)][string]$Owner
+        [Parameter(Mandatory)][string]$Owner,
+        # SF-INSTALL-NOVICE-1: the control issue the bootstrap found, or null
+        # (the pull request step then makes one and writes its number), and
+        # the default trusted sources of the owner's -Tools choice.
+        [AllowNull()][object]$ControlIssue = $null,
+        [object[]]$TrustedSources = @()
     )
     $doc = [ordered]@{
         schemaVersion         = 2
@@ -153,12 +238,139 @@ function New-SfBootstrapSettingsText {
         release               = [ordered]@{ workflow = $ReleaseWorkflow }
         factoryMergesByItself = $false
         spendLimits           = [ordered]@{ azureUsdPerMonth = 0; claudeApiUsdPerMonth = 0; paidReviewsPerMonth = 0; routineRunsPerHour = 0; paidTestUsdPerMonth = 0 }
-        trustedSources        = @()
+        trustedSources        = @($TrustedSources)
         owners                = @($Owner)
-        controlIssue          = $null
+        controlIssue          = $ControlIssue
         versionInWork         = $null
     }
     (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+}
+
+function Get-SfControlIssueTitle {
+    <# The title of the control issue the bootstrap makes and finds again (design section 13). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'Factory control'
+}
+
+function Get-SfControlIssueBody {
+    <# The text of the control issue the bootstrap makes: what its two labels do. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    @(
+        'The Software Factory reads the labels of this issue. It is not a job ticket.'
+        ''
+        '- factory:paused: the owner paused the factory. The guard refuses every merge.'
+        '- factory:release-stop: merging stopped for a release.'
+        ''
+        'A label counts only when an owner in .factory/settings.json set it.'
+    ) -join "`n"
+}
+
+function Find-SfControlIssue {
+    <#
+        The number of the open control issue that an owner made: the title
+        is exactly the control issue title, and its author is one of -Logins.
+        Anybody who can open an issue can choose that title, so an issue from
+        another account is never taken (security-review skill, Kinds found).
+        The lowest number wins; none gives $null.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Issues = @(), [AllowEmptyCollection()][string[]]$Logins = @())
+    $title = Get-SfControlIssueTitle
+    $who = @($Logins | Where-Object { $_ })
+    $found = @($Issues | Where-Object { $_ -and [string]$_['title'] -ceq $title -and $who -ccontains [string]$_['author'] } |
+            Sort-Object { [long]$_['number'] } | Select-Object -First 1)
+    if ($found.Count) { return [long]$found[0]['number'] }
+    $null
+}
+
+function Get-SfDefaultTrustedSource {
+    <#
+        The trusted sources the bootstrap writes for a -Tools choice that
+        includes Claude: a Claude Code routine comments as the owner's login
+        with performed_via_github_app claude (measured, schema target-settings),
+        so the coordinator, the reviewer and the security reviewer are that
+        pair. The layer-2 scan record is the owner's own comment, with no
+        GitHub App. These are the four sources factory-sandbox works with.
+        No Copilot source is measured, so a Copilot-only choice gets none.
+    #>
+    [CmdletBinding()]
+    param([string]$ToolChoice, [Parameter(Mandatory)][string]$Login)
+    if ($ToolChoice -notin 'claude', 'both') { return @() }
+    foreach ($kind in 'coordinator', 'reviewer', 'securityReviewer') { [ordered]@{ kind = $kind; login = $Login; performedViaGitHubApp = 'claude' } }
+    [ordered]@{ kind = 'layer2ScanRecord'; login = $Login; performedViaGitHubApp = $null }
+}
+
+function Set-SfSettingsControlIssue {
+    <#
+        The settings text with controlIssue set to -Number. Only the one line
+        "controlIssue": null of the planned text changes, so the order of
+        every other field stays as the plan wrote it, on every PowerShell 7
+        version, and a second run that finds the issue plans the same text
+        (Test-SfBootstrapPullRequestOwn; review round 1). A text with no such
+        line, or more than one, is refused.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][long]$Number)
+    $line = [regex]'(?m)^(\s*)"controlIssue": null(,?)$'
+    $found = $line.Matches($Text)
+    if ($found.Count -ne 1) { throw "The settings text has $($found.Count) lines ""controlIssue"": null, not one. The bootstrap does not write the control issue into it." }
+    $line.Replace($Text, ('$1"controlIssue": ' + $Number + '$2'), 1)
+}
+
+function ConvertTo-SfSettingsVersion2 {
+    <#
+        A version 1 settings file moved to version 2 (SF-MERGE-PROOF-2 added
+        three fields): owners is the account gh runs as, controlIssue the
+        control issue found (or null for the pull request step to fill), and
+        versionInWork null. An empty trustedSources list gets the defaults of
+        the -Tools choice; a list with an entry stays as it is. Every other
+        field stays as the owner wrote it, in the order he wrote it. The
+        caller reads the result with Read-SfTargetSettings.
+
+        -Text is read as objects, not as a hashtable: an object keeps the
+        order of its fields on every PowerShell 7 version, so two runs write
+        the same text (review round 1).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][string]$Text,
+        [Parameter(Mandatory)][string]$Owner,
+        [AllowNull()][object]$ControlIssue = $null,
+        [object[]]$TrustedSources = @()
+    )
+    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
+    $doc = [ordered]@{ schemaVersion = 2 }
+    foreach ($prop in @($read.PSObject.Properties)) { if ($prop.Name -cne 'schemaVersion') { $doc[$prop.Name] = $prop.Value } }
+    if (-not $doc.Contains('owners')) { $doc['owners'] = @($Owner) }
+    if (-not $doc.Contains('controlIssue') -or $null -eq $doc['controlIssue']) { $doc['controlIssue'] = $ControlIssue }
+    if (-not $doc.Contains('versionInWork')) { $doc['versionInWork'] = $null }
+    if ($doc.Contains('trustedSources') -and @($doc['trustedSources']).Count -eq 0) { $doc['trustedSources'] = @($TrustedSources) }
+    (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+}
+
+function Get-SfBranchProtectionAction {
+    <#
+        The one Your actions line about branch protection of the default
+        branch (SF-INSTALL-NOVICE-1). -Protection is the boundary's answer:
+        State protected, not-protected or not-known, and Reason. No answer is
+        not known.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Branch, [System.Collections.IDictionary]$Protection)
+    $state = if ($Protection) { [string]$Protection['State'] } else { '' }
+    switch ($state) {
+        'protected' { return "$Branch is protected. GitHub has a branch protection rule for it." }
+        'not-protected' { return "$Branch is not protected. Any account with write access can push to it. Branch protection needs GitHub Pro or Team, or a public repository." }
+    }
+    $why = if ($Protection -and $Protection['Reason']) { [string]$Protection['Reason'] } else { 'The bootstrap did not read it.' }
+    "Branch protection of ${Branch}: Not known. $why"
 }
 
 function Test-SfItemFileFormat {
@@ -180,7 +392,12 @@ function Get-SfBacklogImport {
         "> **Imported from** | <source> |" line is not listed again.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target)
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Target,
+        # The control issue and the lock issue are the factory's own issues,
+        # never backlog entries (SF-INSTALL-NOVICE-1).
+        [long[]]$ExcludeIssues = @()
+    )
     $paths = @($Target['paths'] | Where-Object { $_ -match '^docs/backlog/[^/]+\.md$' -and $_ -ine 'docs/backlog/README.md' } | Sort-Object)
     $imported = @{}
     $others = [System.Collections.Generic.List[string]]::new()
@@ -200,6 +417,7 @@ function Get-SfBacklogImport {
     foreach ($issue in @($Target['issues'])) {
         if (-not $issue) { continue }
         if (@($issue['labels'] | Where-Object { $_ -like 'factory:*' }).Count) { continue }
+        if ($ExcludeIssues -contains [long]$issue['number']) { continue }
         $source = "#$($issue['number'])"
         if ($imported.ContainsKey($source)) { continue }
         [pscustomobject]@{ kind = 'issue'; source = $source; title = (ConvertTo-SfPlainTitle ([string]$issue['title'])) }
@@ -210,19 +428,19 @@ function Get-SfAgentFilePlan {
     <#
         The agent definitions of the work types that are on: Claude Code
         reads .claude/agents/, GitHub Copilot CLI reads .github/agents/ (to
-        prove, SF-BOOTSTRAP-AGENTS-1). One file for each role, whichever
-        entries need it.
+        prove, SF-BOOTSTRAP-AGENTS-1). One file for each path, whichever
+        entries need it. The path and the role come from the catalogue
+        entry's agentFile (schema work-types v2), never from a fixed list, so
+        a new catalogue entry needs no code here (SF-INSTALL-NOVICE-1). The
+        target's own registry is not read for paths: the catalogue is the
+        factory's own file.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object[]]$Entries)
-    $map = @{
-        'claude-code-pc-builder'        = @('.claude/agents/factory-builder.md', 'builder')
-        'claude-cloud-builder'          = @('.claude/agents/factory-builder.md', 'builder')
-        'claude-reviewer'               = @('.claude/agents/factory-reviewer.md', 'reviewer')
-        'claude-security-reviewer'      = @('.claude/agents/factory-security-reviewer.md', 'security-reviewer')
-        'copilot-cli-pc-builder'        = @('.github/agents/factory-builder.agent.md', 'builder')
-        'copilot-cli-reviewer'          = @('.github/agents/factory-reviewer.agent.md', 'reviewer')
-        'copilot-cli-security-reviewer' = @('.github/agents/factory-security-reviewer.agent.md', 'security-reviewer')
+    param([Parameter(Mandatory)][object[]]$Entries, [System.Collections.IDictionary]$Catalog)
+    if (-not $Catalog) { $Catalog = Get-SfBootstrapCatalog }
+    $map = @{}
+    foreach ($c in @($Catalog['workTypes'])) {
+        if ($c['agentFile']) { $map[[string]$c['key']] = @([string]$c['agentFile']['path'], [string]$c['agentFile']['role']) }
     }
     $descriptions = @{
         'builder'           = 'Builds one backlog item of the Software Factory to a pushed branch, tests first.'
@@ -324,11 +542,14 @@ function New-SfBootstrapPlan {
         openBootstrapPullRequest, bootstrapBranchExists). -Tools: gh, claudeCode, copilotCli
         (true/false) and copilotCodingAgent (found, not-found, not-known).
         -Owner: acceptUnproven, the to-prove work types the owner sets on
-        knowingly.
+        knowingly; tools, the owner's -Tools choice (claude, copilot, both,
+        or none given). -Target may also hold branchProtection (State and
+        Reason, from the boundary).
 
         Returns Stop, StopReasons, Labels, Files (path, text, change: add or
         change), CiResult, Import, PullRequest (branch, base, title, body, or
-        null), YourActions, Notes and RoleCheck.
+        null), ControlIssue (Number, Make, Title, Body), YourActions, Notes
+        and RoleCheck.
     #>
     [CmdletBinding()]
     param(
@@ -346,9 +567,10 @@ function New-SfBootstrapPlan {
         param($roleCheck)
         [pscustomobject]@{
             Repository = $repo; Stop = $true; StopReasons = $stopReasons.ToArray(); Labels = @(); Files = @(); CiResult = $null
-            Import = @(); PullRequest = $null; YourActions = $actions.ToArray(); Notes = $notes.ToArray(); RoleCheck = $roleCheck
+            Import = @(); PullRequest = $null; ControlIssue = $null; YourActions = $actions.ToArray(); Notes = $notes.ToArray(); RoleCheck = $roleCheck
         }
     }
+    $toolChoice = [string]$Owner['tools']
 
     if ($Tools['gh'] -ne $true) {
         $stopReasons.Add('gh is not on PATH. The bootstrap reads and writes GitHub through gh.')
@@ -359,9 +581,20 @@ function New-SfBootstrapPlan {
         $actions.Add("Make a first commit on the default branch of $repo, for example a README. Then run the bootstrap again.")
         return (& $stopped $null)
     }
-    $catalogKeys = @(((Get-SfBootstrapTemplateText -Name 'work-types.catalog.json') | ConvertFrom-Json -AsHashtable)['workTypes'] | ForEach-Object { $_['key'] })
+    if ($toolChoice -and $toolChoice -cnotin 'claude', 'copilot', 'both') {
+        $stopReasons.Add("The bootstrap does not know the tools '$toolChoice'. Use -Tools claude, copilot or both.")
+        return (& $stopped $null)
+    }
+    $catalog = Get-SfBootstrapCatalog
+    $catalogKeys = @($catalog['workTypes'] | ForEach-Object { $_['key'] })
     foreach ($k in $accept) {
         if ($catalogKeys -cnotcontains $k) { $stopReasons.Add("The bootstrap does not know the work type '$k'. The work types it knows: $($catalogKeys -join ', ').") }
+    }
+    # A not-built work type has no code: no owner can accept it, not even
+    # with -AcceptUnproven (SF-INSTALL-NOVICE-1). The stop names the role.
+    foreach ($c in @($catalog['workTypes'] | Where-Object { $_['proof'] -eq 'not-built' -and $accept -ccontains $_['key'] })) {
+        $roleWords = @(Get-SfRegistryRole | Where-Object { @($c['roles']) -contains $_.Role } | ForEach-Object Words) -join ' and '
+        $stopReasons.Add("You accepted the $($c['name']) for $roleWords. It is not built, so no owner can accept it. Remove it from -AcceptUnproven.")
     }
     if ($stopReasons.Count) { return (& $stopped $null) }
 
@@ -383,7 +616,7 @@ function New-SfBootstrapPlan {
         $registry = $read.Registry
     }
     else {
-        $made = New-SfBootstrapRegistryText -Tools $Tools -Accept $accept -CiRunners $ci.Runners
+        $made = New-SfBootstrapRegistryText -Tools $Tools -Accept $accept -CiRunners $ci.Runners -ToolChoice $toolChoice
         foreach ($n in $made.Notes) { $notes.Add($n) }
         $read = ConvertFrom-SfWorkTypeRegistry -Json $made.Text
         if ($read.Result -ne 'ok') { throw "The bootstrap made a registry its reader refuses: $($read.Reason)" }
@@ -399,28 +632,55 @@ function New-SfBootstrapPlan {
     foreach ($r in $roleCheck.Reasons) { $notes.Add($r) }
 
     # The settings file: the target's own when it has one, else a new one.
+    # A version 1 file is moved to version 2 in the pull request
+    # (SF-INSTALL-NOVICE-1): every reader refuses version 1, and the three
+    # new fields have values the bootstrap knows. A version 2 file is the
+    # owner's, and the bootstrap never changes it.
     $settingsPath = '.factory/settings.json'
     $newSettings = $paths -notcontains $settingsPath
-    if ($newSettings) {
-        $release = @($paths | Where-Object { $_ -match '^\.github/workflows/release[^/]*\.ya?ml$' } | Sort-Object | Select-Object -First 1)
-        $releaseWorkflow = if ($release.Count) { $release[0] -replace '^.*/', '' } else { 'release.yml' }
-        # The owner of a new settings file is the account gh runs as. With no
-        # account, the file would name nobody, so the bootstrap stops.
-        $ownerLogin = [string]$Target['ghLogin']
+    $ownerLogin = [string]$Target['ghLogin']
+    $proposed = $false
+    $settingsChange = 'add'
+    $existingDoc = $null
+    if (-not $newSettings) {
+        $settingsText = [string]$Target['files'][$settingsPath]
+        try { $existingDoc = ConvertFrom-Json -InputObject $settingsText -AsHashtable -NoEnumerate -ErrorAction Stop } catch { $existingDoc = $null }
+    }
+    $isVersion1 = ($existingDoc -is [System.Collections.IDictionary]) -and ($existingDoc['schemaVersion'] -is [long] -or $existingDoc['schemaVersion'] -is [int]) -and $existingDoc['schemaVersion'] -eq 1
+    # The control issue: an open issue with the control issue title that the
+    # account gh runs as, or an owner of the file, made. The pull request
+    # step makes one when a proposed settings file has none (Make).
+    $ownerLogins = @($ownerLogin) + @(if ($existingDoc -is [System.Collections.IDictionary]) { @($existingDoc['owners'] | Where-Object { $_ -is [string] }) })
+    $foundControl = Find-SfControlIssue -Issues @($Target['issues']) -Logins $ownerLogins
+    $trusted = @(if ($ownerLogin) { Get-SfDefaultTrustedSource -ToolChoice $toolChoice -Login $ownerLogin })
+    if ($newSettings -or $isVersion1) {
+        # The owner of a proposed settings file is the account gh runs as.
+        # With no account, the file would name nobody, so the bootstrap stops.
         if (-not $ownerLogin) {
             $stopReasons.Add("The bootstrap could not read the account gh runs as. It names that account as the owner in $settingsPath, so it makes no settings file. Run the bootstrap again.")
             return (& $stopped $roleCheck)
         }
-        $settingsText = New-SfBootstrapSettingsText -CiRunners $ci.Runners -ReleaseWorkflow $releaseWorkflow -Owner $ownerLogin
-        $files.Add([pscustomobject]@{ path = $settingsPath; text = $settingsText; change = 'add' })
+        $proposed = $true
     }
-    else { $settingsText = [string]$Target['files'][$settingsPath] }
+    if ($newSettings) {
+        $release = @($paths | Where-Object { $_ -match '^\.github/workflows/release[^/]*\.ya?ml$' } | Sort-Object | Select-Object -First 1)
+        $releaseWorkflow = if ($release.Count) { $release[0] -replace '^.*/', '' } else { 'release.yml' }
+        $settingsText = New-SfBootstrapSettingsText -CiRunners $ci.Runners -ReleaseWorkflow $releaseWorkflow -Owner $ownerLogin -ControlIssue $foundControl -TrustedSources $trusted
+    }
+    elseif ($isVersion1) {
+        $settingsText = ConvertTo-SfSettingsVersion2 -Text $settingsText -Owner $ownerLogin -ControlIssue $foundControl -TrustedSources $trusted
+        $settingsChange = 'change'
+    }
     try { $settings = Read-SfTargetSettings -Json $settingsText }
     catch {
         if ($newSettings) { throw "The bootstrap made a settings file its reader refuses: $($_.Exception.Message)" }
-        $stopReasons.Add("The settings file $settingsPath of $repo cannot be read. $($_.Exception.Message)")
+        if ($isVersion1) {
+            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 2, but the reader refuses the result. $($_.Exception.Message)")
+        }
+        else { $stopReasons.Add("The settings file $settingsPath of $repo cannot be read. $($_.Exception.Message)") }
         return (& $stopped $roleCheck)
     }
+    if ($proposed) { $files.Add([pscustomobject]@{ path = $settingsPath; text = $settingsText; change = $settingsChange }) }
 
     $entries = @($registry['workTypes'])
     $usable = @($entries | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
@@ -434,7 +694,8 @@ function New-SfBootstrapPlan {
     }
     if ($ci.File) { $files.Add($ci.File) }
 
-    $import = @(Get-SfBacklogImport -Target $Target)
+    $ownIssues = @($foundControl, $settings.controlIssue, $settings.coordinator.lockIssue | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
+    $import = @(Get-SfBacklogImport -Target $Target -ExcludeIssues $ownIssues)
     $workerKeys = @($entries | Where-Object { $_['on'] -eq $true -and @($_['roles']) -contains 'builder' } | ForEach-Object { $_['key'] })
     # -notcontains ignores case: a label the target wrote as Factory:Ready is
     # the same label to the owner, so the bootstrap makes no second one.
@@ -471,7 +732,11 @@ function New-SfBootstrapPlan {
             "To install it: open the App, select Install App, then Only select repositories, then $repo."
             'The bootstrap cannot read whether the App is installed. The factory does not merge until it is.'
         ) -join "`n")
-    if (@($entries | Where-Object { $_['on'] -eq $true -and (Get-SfBootstrapToolNeed -Key $_['key']) -eq 'claude' }).Count) {
+    # The needs come from the catalogue; an entry of the target's own
+    # registry that the catalogue does not have has no need here.
+    $catalogNeed = @{}
+    foreach ($c in @($catalog['workTypes'])) { $catalogNeed[[string]$c['key']] = [string]$c['needs'] }
+    if (@($entries | Where-Object { $_['on'] -eq $true -and $catalogNeed[[string]$_['key']] -eq 'claude' }).Count) {
         $actions.Add("Install the Claude GitHub App on ${repo}: run /install-github-app in Claude Code, or open https://github.com/apps/claude. Approve the connection of the factory's routines to GitHub. These steps are to prove.")
     }
     $pcTypes = @($entries | Where-Object { $_['on'] -eq $true -and $_['runsOn'] -eq 'pc' })
@@ -499,12 +764,39 @@ function New-SfBootstrapPlan {
     if ($newSettings) {
         if ($releaseWorkflow -eq 'release.yml' -and -not $release.Count) { $actions.Add("$repo has no release workflow. Write its name in $settingsPath before the first release.") }
         $actions.Add("Check the settings in ${settingsPath}: every spend limit is 0, the routine runs an hour too. So nothing that costs money or a limited allowance runs. The owner presses merge. The risky paths are .github and .factory.")
+    }
+    if (@($settings.trustedSources).Count -eq 0) {
         $actions.Add("Add the trusted sources to $settingsPath after the GitHub App is installed. Until then, no comment counts as the coordinator's or a reviewer's.")
+    }
+    elseif ($proposed -and -not $branchInTheWay -and $trusted.Count -and @($settings.trustedSources).Count -eq $trusted.Count) {
+        $actions.Add("Check the trusted sources in ${settingsPath}. The bootstrap wrote $ownerLogin through the Claude GitHub App for the coordinator, the reviewer and the security reviewer. It wrote $ownerLogin with no GitHub App for the layer-2 scan record.")
+    }
+    if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")
     }
-    if ($null -eq $settings.controlIssue) {
-        $actions.Add("Make one issue for the labels factory:paused and factory:release-stop, and write its number as controlIssue in $settingsPath. It can be the lock issue. Until then, the guard refuses every merge.")
+    if ($isVersion1) {
+        # Say which pull request moves it: none while the branch is in the way.
+        $mover = if ($open) { "The bootstrap pull request #$($open['number'])" } elseif ($branchInTheWay) { 'The next bootstrap pull request' } else { 'The pull request' }
+        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 2. The owner is $ownerLogin, and no version is in work.")
     }
+
+    # The control issue (SF-INSTALL-NOVICE-1): the pull request step makes
+    # it when a proposed settings file names none, so the owner edits no
+    # number by hand. A version 2 file the owner keeps is never changed.
+    $controlTitle = Get-SfControlIssueTitle
+    $makeControl = $proposed -and ($null -eq $settings.controlIssue) -and -not ($open -or $branchInTheWay)
+    # A proposed settings file that waits for the branch to go: the next
+    # pull request makes the control issue, so the owner makes none by hand.
+    $controlLater = $proposed -and ($null -eq $settings.controlIssue) -and $branchInTheWay
+    if ($null -eq $settings.controlIssue -and -not $makeControl -and -not $controlLater) {
+        if ($null -ne $foundControl) {
+            $actions.Add("Write $foundControl as controlIssue in $settingsPath. Issue #$foundControl, '$controlTitle', is the control issue. Until then, the guard refuses every merge.")
+        }
+        else {
+            $actions.Add("Make one issue for the labels factory:paused and factory:release-stop, and write its number as controlIssue in $settingsPath. It can be the lock issue. Until then, the guard refuses every merge.")
+        }
+    }
+    $actions.Add((Get-SfBranchProtectionAction -Branch ([string]$Target['defaultBranch']) -Protection $Target['branchProtection']))
     foreach ($c in @($usable | Where-Object { @($_['roles']) -contains 'coordinator' })) {
         if ($c['key'] -cin 'routines-coordinator', 'azure-functions-coordinator') {
             foreach ($problem in @(Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator $c['key'])) { $actions.Add("$problem Add it to $settingsPath.") }
@@ -518,14 +810,18 @@ function New-SfBootstrapPlan {
     }
     elseif ($files.Count) {
         $actions.Add('Merge the bootstrap pull request. Nothing starts until it is merged.')
+        $controlLines = @(if ($makeControl) { "The bootstrap made the issue '$controlTitle' for the labels factory:paused and factory:release-stop. Its number is controlIssue in $settingsPath."; '' })
         $body = @(
-            'The Software Factory bootstrap made this pull request. It adds only factory files and the CI result job. It changes no other file.'
-            ''
-            '## Files'
-            ($files | ForEach-Object { "- $($_.path) ($(if ($_.change -eq 'add') { 'new' } else { 'changed' }))" })
-            ''
-            '## Your actions'
-            ($actions | ForEach-Object { '- ' + ($_ -replace "`n", ' ') })
+            @(
+                'The Software Factory bootstrap made this pull request. It adds only factory files and the CI result job. It changes no other file.'
+                ''
+                '## Files'
+                ($files | ForEach-Object { "- $($_.path) ($(if ($_.change -eq 'add') { 'new' } else { 'changed' }))" })
+                ''
+            ) + $controlLines + @(
+                '## Your actions'
+                ($actions | ForEach-Object { '- ' + ($_ -replace "`n", ' ') })
+            )
         ) -join "`n"
         $pullRequest = [pscustomobject]@{ branch = 'factory/bootstrap'; base = [string]$Target['defaultBranch']; title = 'Put the Software Factory into this repository'; body = $body }
     }
@@ -539,6 +835,7 @@ function New-SfBootstrapPlan {
         CiResult    = $ci
         Import      = $import
         PullRequest = $pullRequest
+        ControlIssue = [pscustomobject]@{ Number = $(if ($null -ne $settings.controlIssue) { [long]$settings.controlIssue } else { $foundControl }); Make = [bool]($makeControl -and $pullRequest); Later = [bool]$controlLater; Title = $controlTitle; Body = (Get-SfControlIssueBody) }
         YourActions = $actions.ToArray()
         Notes       = $notes.ToArray()
         RoleCheck   = $roleCheck
@@ -551,7 +848,7 @@ function New-SfBootstrapStop {
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Reason)
     [pscustomobject]@{
         Repository = $Repository; Stop = $true; StopReasons = @($Reason); Labels = @(); Files = @(); CiResult = $null
-        Import = @(); PullRequest = $null; YourActions = @(); Notes = @(); RoleCheck = $null
+        Import = @(); PullRequest = $null; ControlIssue = $null; YourActions = @(); Notes = @(); RoleCheck = $null
     }
 }
 function ConvertTo-SfPlainTitle {

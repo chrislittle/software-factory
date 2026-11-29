@@ -110,7 +110,7 @@ Describe 'work-type registry: the reader' {
         @{ What = 'no schema version'; Edit = { param($d) $d.Remove('schemaVersion') }; Want = '*has no schema version*' }
         @{ What = 'a schema version that is text'; Edit = { param($d) $d['schemaVersion'] = '1' }; Want = '*not a whole number*' }
         @{ What = 'a schema version that is 1.0'; Edit = { param($d) $null }; Raw = '{"schemaVersion":1.0,"workTypes":[]}'; Want = '*not a whole number*' }
-        @{ What = 'an unknown schema version'; Edit = { param($d) $d['schemaVersion'] = 2 }; Want = '*schema version 2. This factory reads version 1.*' }
+        @{ What = 'an unknown schema version'; Edit = { param($d) $d['schemaVersion'] = 3 }; Want = '*schema version 3. This factory reads versions 1 and 2.*' }
         @{ What = 'no workTypes list'; Edit = { param($d) $d.Remove('workTypes') }; Want = "*has no field 'workTypes'*" }
         @{ What = 'an entry with no key'; Edit = { param($d) $d.workTypes[0].Remove('key') }; Want = "*work type 1 has no field 'key'*" }
         @{ What = 'an entry with no on field'; Edit = { param($d) (Get-SfEntry $d 'claude-reviewer').Remove('on') }; Want = "*claude-reviewer has no field 'on'*" }

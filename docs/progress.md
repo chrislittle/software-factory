@@ -5,6 +5,23 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## 2026-11-29
 
+- Merged: SF-MERGE-COMMAND-1 (pull requests 25 and 26). In `factory-sandbox`
+  the merge command merged job 35 at the commit the guard allowed, and
+  refused job 37 after a later push. The sandbox run found a defect: a pull
+  request that changed one file lost its version, so the guard refused it.
+  Fixed with a test.
+- Merged: SF-COORDINATOR-1 (pull request 28). Two review rounds found 6
+  defects; all fixed with tests; 70 mutation checks caught. A mutation run
+  hung for hours because a removed loop limit makes a test loop forever; the
+  tests now stop at 1000 calls, and the writing-tests skill says so.
+- The coordinator routine could not be made: the Claude GitHub App cannot
+  read software-factory (owner action 11).
+- The architecture review (SF-ARCH-REVIEW-1) ran on Fable 5.2 at x-high. Its
+  findings are in `docs/reviews/2026-11-29-architecture-review.md`; nine
+  decisions are in design section 14 (pull request 27); 20 items filed.
+- Building from the review: the novice install (SF-INSTALL-NOVICE-1), the
+  local control panel (SF-APP-LOCAL-1), the retry (SF-RETRY-1) and the GitHub
+  Actions coordinator host (SF-ACTIONS-HOST-1).
 - The merge call, choice A: you merged the allow rule in `factory-sandbox`.
   The merge probe routine then ran the exact allowed command. Claude's auto
   mode check still refused it, and GitHub got no request. Choice A does not

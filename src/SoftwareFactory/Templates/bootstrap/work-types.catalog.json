@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "workTypes": [
     {
       "key": "claude-code-pc-builder",
@@ -36,6 +36,11 @@
         "start": ".factory/work-types/claude-code-pc-builder/start.ps1",
         "status": ".factory/work-types/claude-code-pc-builder/status.ps1",
         "stop": ".factory/work-types/claude-code-pc-builder/stop.ps1"
+      },
+      "needs": "claude",
+      "agentFile": {
+        "path": ".claude/agents/factory-builder.md",
+        "role": "builder"
       }
     },
     {
@@ -73,7 +78,15 @@
         "start": ".factory/work-types/copilot-cli-pc-builder/start.ps1",
         "status": ".factory/work-types/copilot-cli-pc-builder/status.ps1",
         "stop": ".factory/work-types/copilot-cli-pc-builder/stop.ps1"
-      }
+      },
+      "needs": "copilot-cli",
+      "agentFile": {
+        "path": ".github/agents/factory-builder.agent.md",
+        "role": "builder"
+      },
+      "measuredBy": [
+        "SF-COPILOT-CLI-1"
+      ]
     },
     {
       "key": "copilot-coding-agent",
@@ -104,7 +117,11 @@
         "start": ".factory/work-types/copilot-coding-agent/start.ps1",
         "status": ".factory/work-types/copilot-coding-agent/status.ps1",
         "stop": ".factory/work-types/copilot-coding-agent/stop.ps1"
-      }
+      },
+      "needs": "copilot-coding-agent",
+      "measuredBy": [
+        "SF-COPILOT-AGENT-1"
+      ]
     },
     {
       "key": "claude-cloud-builder",
@@ -135,7 +152,15 @@
         "start": ".factory/work-types/claude-cloud-builder/start.ps1",
         "status": ".factory/work-types/claude-cloud-builder/status.ps1",
         "stop": ".factory/work-types/claude-cloud-builder/stop.ps1"
-      }
+      },
+      "needs": "claude",
+      "agentFile": {
+        "path": ".claude/agents/factory-builder.md",
+        "role": "builder"
+      },
+      "measuredBy": [
+        "SF-CLOUD-BUILDER-1"
+      ]
     },
     {
       "key": "claude-reviewer",
@@ -156,6 +181,11 @@
         "start": ".factory/work-types/claude-reviewer/start.ps1",
         "status": ".factory/work-types/claude-reviewer/status.ps1",
         "stop": ".factory/work-types/claude-reviewer/stop.ps1"
+      },
+      "needs": "claude",
+      "agentFile": {
+        "path": ".claude/agents/factory-reviewer.md",
+        "role": "reviewer"
       }
     },
     {
@@ -177,6 +207,11 @@
         "start": ".factory/work-types/claude-security-reviewer/start.ps1",
         "status": ".factory/work-types/claude-security-reviewer/status.ps1",
         "stop": ".factory/work-types/claude-security-reviewer/stop.ps1"
+      },
+      "needs": "claude",
+      "agentFile": {
+        "path": ".claude/agents/factory-security-reviewer.md",
+        "role": "security-reviewer"
       }
     },
     {
@@ -198,7 +233,8 @@
         "start": ".factory/work-types/copilot-code-review/start.ps1",
         "status": ".factory/work-types/copilot-code-review/status.ps1",
         "stop": ".factory/work-types/copilot-code-review/stop.ps1"
-      }
+      },
+      "needs": "copilot-plan"
     },
     {
       "key": "copilot-cli-reviewer",
@@ -219,6 +255,11 @@
         "start": ".factory/work-types/copilot-cli-reviewer/start.ps1",
         "status": ".factory/work-types/copilot-cli-reviewer/status.ps1",
         "stop": ".factory/work-types/copilot-cli-reviewer/stop.ps1"
+      },
+      "needs": "copilot-cli",
+      "agentFile": {
+        "path": ".github/agents/factory-reviewer.agent.md",
+        "role": "reviewer"
       }
     },
     {
@@ -240,6 +281,11 @@
         "start": ".factory/work-types/copilot-cli-security-reviewer/start.ps1",
         "status": ".factory/work-types/copilot-cli-security-reviewer/status.ps1",
         "stop": ".factory/work-types/copilot-cli-security-reviewer/stop.ps1"
+      },
+      "needs": "copilot-cli",
+      "agentFile": {
+        "path": ".github/agents/factory-security-reviewer.agent.md",
+        "role": "security-reviewer"
       }
     },
     {
@@ -261,7 +307,11 @@
         "start": ".factory/work-types/routines-coordinator/start.ps1",
         "status": ".factory/work-types/routines-coordinator/status.ps1",
         "stop": ".factory/work-types/routines-coordinator/stop.ps1"
-      }
+      },
+      "needs": "claude",
+      "measuredBy": [
+        "SF-ROUTINE-PROBES-1"
+      ]
     },
     {
       "key": "github-actions-coordinator",
@@ -282,7 +332,8 @@
         "start": ".factory/work-types/github-actions-coordinator/start.ps1",
         "status": ".factory/work-types/github-actions-coordinator/status.ps1",
         "stop": ".factory/work-types/github-actions-coordinator/stop.ps1"
-      }
+      },
+      "needs": "none"
     },
     {
       "key": "azure-functions-coordinator",
@@ -297,13 +348,14 @@
       "ciRunners": [],
       "paidBy": "The owner's Azure subscription",
       "on": false,
-      "proof": "to-prove",
+      "proof": "not-built",
       "ownerAcceptsUnproven": false,
       "scripts": {
         "start": ".factory/work-types/azure-functions-coordinator/start.ps1",
         "status": ".factory/work-types/azure-functions-coordinator/status.ps1",
         "stop": ".factory/work-types/azure-functions-coordinator/stop.ps1"
-      }
+      },
+      "needs": "azure"
     },
     {
       "key": "routine-decider",
@@ -324,7 +376,11 @@
         "start": ".factory/work-types/routine-decider/start.ps1",
         "status": ".factory/work-types/routine-decider/status.ps1",
         "stop": ".factory/work-types/routine-decider/stop.ps1"
-      }
+      },
+      "needs": "claude",
+      "measuredBy": [
+        "SF-DECIDER-1"
+      ]
     },
     {
       "key": "claude-api-decider",
@@ -345,7 +401,8 @@
         "start": ".factory/work-types/claude-api-decider/start.ps1",
         "status": ".factory/work-types/claude-api-decider/status.ps1",
         "stop": ".factory/work-types/claude-api-decider/stop.ps1"
-      }
+      },
+      "needs": "claude"
     },
     {
       "key": "copilot-cli-decider",
@@ -366,7 +423,11 @@
         "start": ".factory/work-types/copilot-cli-decider/start.ps1",
         "status": ".factory/work-types/copilot-cli-decider/status.ps1",
         "stop": ".factory/work-types/copilot-cli-decider/stop.ps1"
-      }
+      },
+      "needs": "copilot-cli",
+      "measuredBy": [
+        "SF-DECIDER-1"
+      ]
     },
     {
       "key": "claude-security-layer-2-scan",
@@ -387,7 +448,8 @@
         "start": ".factory/work-types/claude-security-layer-2-scan/start.ps1",
         "status": ".factory/work-types/claude-security-layer-2-scan/status.ps1",
         "stop": ".factory/work-types/claude-security-layer-2-scan/stop.ps1"
-      }
+      },
+      "needs": "claude"
     },
     {
       "key": "claude-security-release-scan",
@@ -408,7 +470,8 @@
         "start": ".factory/work-types/claude-security-release-scan/start.ps1",
         "status": ".factory/work-types/claude-security-release-scan/status.ps1",
         "stop": ".factory/work-types/claude-security-release-scan/stop.ps1"
-      }
+      },
+      "needs": "claude"
     },
     {
       "key": "code-scanning-release-scan",
@@ -429,7 +492,8 @@
         "start": ".factory/work-types/code-scanning-release-scan/start.ps1",
         "status": ".factory/work-types/code-scanning-release-scan/status.ps1",
         "stop": ".factory/work-types/code-scanning-release-scan/stop.ps1"
-      }
+      },
+      "needs": "none"
     }
   ]
 }
