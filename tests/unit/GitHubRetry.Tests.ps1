@@ -334,20 +334,160 @@ Describe 'the merge command''s own writes go through the one call' {
         . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
         $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src/SoftwareFactory') -Recurse -File -Include '*.ps1', '*.psm1')
         $files.Count | Should -BeGreaterThan 10
+        # A run of gh is any of these (review of SF-RETRY-1):
+        # - a command whose name is gh or gh.exe, with or without a folder
+        #   (& gh, & 'C:\tools\gh.exe', & ./gh);
+        # - & $v or . $v, where $v is set in the same file from a value that
+        #   names gh ($v = 'gh', $v = (Get-Command gh).Source);
+        # - Start-Process, or a .NET Start, given a value that names gh.
+        # It cannot see a name built at run time ('g' + 'h'), or one set in
+        # another file: review reads for those.
+        $ghName = '(?i)(^|[\\/])gh(\.exe)?$'
+        $findRunners = {
+            param($ast)
+            $isGhConstant = { param($node) $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $node.Value -match $ghName }
+            $namesGh = { param($node) @($node.FindAll({ & $isGhConstant $args[0] }, $true)).Count -gt 0 }
+            $ghVars = @($ast.FindAll({ $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] -and $args[0].Left -is [System.Management.Automation.Language.VariableExpressionAst] }, $true) |
+                    Where-Object { & $namesGh $_.Right } | ForEach-Object { $_.Left.VariablePath.UserPath.ToLowerInvariant() })
+            $hits = @($ast.FindAll({
+                        $n = $args[0]
+                        if ($n -is [System.Management.Automation.Language.CommandAst]) {
+                            $name = $n.GetCommandName()
+                            if ($name -and $name -match $ghName) { return $true }
+                            $first = $n.CommandElements[0]
+                            if ($n.InvocationOperator -ne 'Unknown' -and $first -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                                $ghVars -contains $first.VariablePath.UserPath.ToLowerInvariant()) { return $true }
+                            if ($name -eq 'Start-Process' -and (& $namesGh $n)) { return $true }
+                        }
+                        if ($n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and [string]$n.Member -eq 'Start' -and (& $namesGh $n)) { return $true }
+                        $false
+                    }, $true))
+            foreach ($c in $hits) {
+                $fn = $c.Parent
+                while ($fn -and $fn -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $fn = $fn.Parent }
+                if ($fn) { $fn.Name } else { '<file>' }
+            }
+        }
         $runners = [System.Collections.Generic.List[string]]::new()
         foreach ($f in $files) {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$null)
-            $calls = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -in 'gh', 'gh.exe' }, $true)
-            foreach ($c in $calls) {
-                $fn = $c.Parent
-                while ($fn -and $fn -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $fn = $fn.Parent }
-                $runners.Add($(if ($fn) { $fn.Name } else { '<file>' }))
-            }
+            foreach ($r in @(& $findRunners $ast)) { $runners.Add($r) }
         }
         (@($runners | Sort-Object -Unique) -join ', ') | Should -BeExactly 'Invoke-SfGitHubCall'
-        # The matcher finds a planted call: the check above can fail.
-        $planted = [System.Management.Automation.Language.Parser]::ParseInput('function X { & gh api user }', [ref]$null, [ref]$null)
-        @($planted.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -in 'gh', 'gh.exe' }, $true)).Count | Should -Be 1
+        # The matcher finds each planted form, so the check above can fail.
+        foreach ($planted in @(
+                'function X { & gh api user }'
+                'function X { & ''C:\tools\gh.exe'' api user }'
+                'function X { & ./gh api user }'
+                'function X { $c = ''gh''; & $c api user }'
+                'function X { $exe = (Get-Command gh).Source; & $exe api user }'
+                'function X { Start-Process gh -ArgumentList ''api user'' }'
+                'function X { [System.Diagnostics.Process]::Start(''gh.exe'', ''api user'') }'
+            )) {
+            $p2 = [System.Management.Automation.Language.Parser]::ParseInput($planted, [ref]$null, [ref]$null)
+            @(& $findRunners $p2) | Should -Be @('X') -Because $planted
+        }
+        # And it leaves a script block call and a word in a sentence alone.
+        foreach ($clean in @('function X { $try = { 1 }; & $try }', 'function X { Write-Host ''gh is the GitHub CLI'' }', 'function X { $n = ''high''; & $n }')) {
+            $p3 = [System.Management.Automation.Language.Parser]::ParseInput($clean, [ref]$null, [ref]$null)
+            @(& $findRunners $p3).Count | Should -Be 0 -Because $clean
+        }
+    }
+}
+
+Describe 'a retry wait never passes the deadline of an app request' {
+
+    AfterEach {
+        InModuleScope SoftwareFactory { Set-SfGitHubDeadline -Until $null }
+    }
+
+    It 'with a deadline 10 seconds away, 502 every time waits 2 and 4, then stops after 3 calls (the wait of 8 would pass it)' {
+        Set-SfTestGitHub @((New-SfTestFail 502))
+        InModuleScope SoftwareFactory -Parameters @{ d = $script:start.AddSeconds(10) } { param($d) Set-SfGitHubDeadline -Until $d }
+        { Invoke-SfTestRest GET 'repos/contoso/app' } | Should -Throw '*HTTP 502*'
+        @($script:waits) | Should -Be @(2, 4)
+        $script:ghCalls.Count | Should -Be 3
+    }
+
+    It 'a wait that ends exactly at the deadline is not made' {
+        Set-SfTestGitHub @((New-SfTestFail 502), (New-SfTestOk))
+        InModuleScope SoftwareFactory -Parameters @{ d = $script:start.AddSeconds(2) } { param($d) Set-SfGitHubDeadline -Until $d }
+        { Invoke-SfTestRest GET 'repos/contoso/app' } | Should -Throw '*HTTP 502*'
+        $script:waits.Count | Should -Be 0
+        $script:ghCalls.Count | Should -Be 1
+    }
+
+    It 'an app snapshot read with a deadline 5 seconds away ends Not known after 2 calls, with GitHub''s reason' {
+        Set-SfTestGitHub @((New-SfTestFail 502))
+        InModuleScope SoftwareFactory -Parameters @{ d = $script:start.AddSeconds(5) } { param($d) Set-SfGitHubDeadline -Until $d }
+        $r = InModuleScope SoftwareFactory { Invoke-SfAppSnapshotRead -Path 'repos/contoso/app/issues?state=all&per_page=100' -Paginate }
+        $r.Ok | Should -BeFalse
+        $r.Reason | Should -BeExactly 'GitHub refused the read: HTTP 502.'
+        $script:ghCalls.Count | Should -Be 2
+        @($script:waits) | Should -Be @(2)
+    }
+
+    It 'Start-SfApp gives the worker the request''s deadline, and clears it after the request' {
+        $script:seenDeadline = 'none'
+        Mock -ModuleName SoftwareFactory Invoke-SfAppOnWorker {
+            $script:args3 = @($Arguments)
+            $res = & $Script @Arguments
+            [pscustomobject]@{ TimedOut = $false; Result = $res; Error = $null }
+        }
+        Mock -ModuleName SoftwareFactory Invoke-SfAppRequest {
+            $script:seenDeadline = & (Get-Module SoftwareFactory) { Get-SfGitHubDeadline }
+            @{ Status = 200; ContentType = 'text/plain; charset=utf-8'; Body = 'ok'; Headers = [ordered]@{} }
+        }
+        $until = [DateTime]::UtcNow.AddMinutes(30)
+        $answer = InModuleScope SoftwareFactory -Parameters @{ u = $until } {
+            param($u)
+            Invoke-SfAppWorkerRequest -Worker 'w' -Request @{ RawUrl = '/api/snapshot' } -Session @{} -Until $u
+        }
+        $answer.Body | Should -BeExactly 'ok'
+        $deadline = [datetime]$script:args3[2]
+        ($deadline - [DateTime]::UtcNow).TotalSeconds | Should -BeLessOrEqual 121
+        $script:seenDeadline | Should -BeOfType [DateTimeOffset]
+        $script:seenDeadline.UtcDateTime | Should -Be ([DateTime]::SpecifyKind($deadline, [DateTimeKind]::Utc))
+        InModuleScope SoftwareFactory { Get-SfGitHubDeadline } | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'the app snapshot read goes through the one call' {
+
+    It 'a paged read with HTTP 502, then an answer, gives the items of every page after 2 calls' {
+        Set-SfTestGitHub @((New-SfTestFail 502), (New-SfTestOk '[[{"number":1}],[{"number":2}]]'))
+        $r = InModuleScope SoftwareFactory { Invoke-SfAppSnapshotRead -Path 'repos/contoso/app/issues?state=all&per_page=100' -Paginate }
+        $r.Ok | Should -BeTrue
+        @($r.Data | ForEach-Object { $_['number'] }) | Should -Be @(1, 2)
+        $script:ghCalls.Count | Should -Be 2
+        $script:ghCalls[0] | Should -Contain '--paginate'
+    }
+
+    It 'a read with no answer says that GitHub did not answer, with what gh said, and is not NotFound' {
+        Set-SfTestGitHub @((New-SfTestNoAnswer))
+        $r = InModuleScope SoftwareFactory { Invoke-SfAppSnapshotRead -Path 'repos/contoso/app' }
+        $r.Ok | Should -BeFalse
+        $r.NotFound | Should -BeFalse
+        $r.Reason | Should -BeExactly 'GitHub did not answer the read. gh: connection reset by peer'
+        $script:ghCalls.Count | Should -Be 4
+    }
+
+    It 'refuses a path that is not a repository path before gh runs: <Bad>' -ForEach @(@{ Bad = 'user' }, @{ Bad = 'orgs/contoso/repos' }, @{ Bad = 'repos/contoso' }) {
+        Set-SfTestGitHub @((New-SfTestOk))
+        { InModuleScope SoftwareFactory -Parameters @{ b = $Bad } { param($b) Invoke-SfAppSnapshotRead -Path $b } } | Should -Throw
+        $script:ghCalls.Count | Should -Be 0
+    }
+    It 'a file read that GitHub answers 404 is NotFound, after 1 call, and reads the body without the headers' {
+        Set-SfTestGitHub @((New-SfTestFail 404 -Message 'Not Found'))
+        $r = InModuleScope SoftwareFactory { Invoke-SfAppSnapshotRead -Path 'repos/contoso/app/contents/.factory/settings.json?ref=main' }
+        $r.Ok | Should -BeFalse
+        $r.NotFound | Should -BeTrue
+        $r.Reason | Should -BeExactly 'GitHub refused the read: HTTP 404.'
+        $script:ghCalls.Count | Should -Be 1
+        Set-SfTestGitHub @((New-SfTestOk '{"default_branch":"main"}' -Headers @{ 'X-Ratelimit-Remaining' = '4999' }))
+        $r = InModuleScope SoftwareFactory { Invoke-SfAppSnapshotRead -Path 'repos/contoso/app' }
+        $r.Data['default_branch'] | Should -BeExactly 'main'
+        $script:ghCalls[0] | Should -Contain '--include'
     }
 }
 

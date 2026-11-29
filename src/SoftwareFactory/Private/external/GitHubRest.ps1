@@ -42,13 +42,15 @@ function Test-SfGitHubRestCall {
 # The ONE place that runs gh (SF-RETRY-1; design section 14.1).
 # Invoke-SfGitHubCall makes the call, retries a safe call by the retry rule
 # (Private/retry/GitHubRetry.ps1), and keeps 1 second between two writes.
-# Invoke-SfGitHubRest, the merge call and the merge command's two issue
-# writes all go through it; tests/unit/GitHubRetry.Tests.ps1 fails when any
-# other function runs gh.
+# Invoke-SfGitHubRest, the merge call, the merge command's two issue writes,
+# the branch protection read and the app snapshot reads all go through it;
+# tests/unit/GitHubRetry.Tests.ps1 fails when any other function runs gh.
 #
 # The time of the last write lives in the module, for this process only: it
 # spaces calls, and it is never the state of a job (CLAUDE.md hard rule 3).
 $script:SfGitHubLastWrite = $null
+# The deadline of Set-SfGitHubDeadline: the end of the app request that runs.
+$script:SfGitHubDeadline = $null
 
 function Invoke-SfGitHubCall {
     <#
@@ -70,6 +72,8 @@ function Invoke-SfGitHubCall {
           the wait can read retry-after and x-ratelimit-*. A paged call
           cannot: gh puts the headers into the JSON (measured with gh 2.98.0
           on 2026-11-29).
+        - A retry wait that would pass the deadline of Set-SfGitHubDeadline
+          (the end of an app request) is not made.
         - A failure that gh throws (gh is not there) is not an answer: it
           goes to the caller at once, with no retry.
         The caller checks the method and the path first: this function
@@ -113,6 +117,10 @@ function Invoke-SfGitHubCall {
             if ($answer.Ok -or -not $safe -or $calls -gt $limits.MaxRetries) { return $answer }
             $wait = Get-SfGitHubRetryWait -Answer $answer -Retry $calls -Now (Get-SfGitHubClock)
             if ($null -eq $wait) { return $answer }
+            # A wait that would pass the deadline (the end of an app request)
+            # is not made: the call ends now, and the read is Not known.
+            $deadline = Get-SfGitHubDeadline
+            if ($null -ne $deadline -and (Get-SfGitHubClock).AddSeconds($wait) -ge $deadline) { return $answer }
             Wait-SfGitHubSeconds -Seconds $wait
         }
     }

@@ -28,6 +28,27 @@ function Get-SfGitHubRetryLimits {
     [pscustomobject]@{ MaxRetries = 3; MaxWaitSeconds = 60; WriteGapSeconds = 1 }
 }
 
+function Set-SfGitHubDeadline {
+    <#
+        Sets the time (UTC) after which the one GitHub call starts no retry
+        wait, or clears it with $null. Start-SfApp sets it to the end of the
+        request it answers (design section 11): a retry wait that would pass
+        the request's time limit is not made, so the read ends Not known in
+        time. It lives in the process only, like the time of the last write.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Sets a value in the module only; nothing outside the process changes.')]
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][Nullable[DateTimeOffset]]$Until)
+    $script:SfGitHubDeadline = $Until
+}
+
+function Get-SfGitHubDeadline {
+    <# The time that Set-SfGitHubDeadline set, or $null. #>
+    [CmdletBinding()]
+    param()
+    $script:SfGitHubDeadline
+}
+
 function Get-SfGitHubClock {
     <# The time now, in UTC. One function, so tests can move the clock. #>
     [CmdletBinding()]
@@ -76,7 +97,8 @@ function ConvertFrom-SfGhAnswer {
         - Headers: the response headers, with lower-case names (empty when
           the call did not ask for them);
         - Text: the response body alone;
-        - Said: every line gh gave, for a message.
+        - Said: the error lines and the body, never the header lines, for a
+          message.
         Measured with gh 2.98.0 on 2026-11-29: --include writes the status
         line, the headers and one empty line before the body, on a failure
         too; a failure writes "gh: <message> (HTTP <status>)" to standard
@@ -105,7 +127,8 @@ function ConvertFrom-SfGhAnswer {
         $at++
     }
     $body = @(if ($at -lt $out.Count) { $out[$at..($out.Count - 1)] })
-    $said = ($errorLines + $out) -join ' '
+    # Said: the error lines and the body, never the header lines.
+    $said = ($errorLines + $body) -join ' '
     if ($null -eq $status) {
         $named = [regex]::Match(($errorLines -join ' '), '\(HTTP ([0-9]{3})\)')
         if (-not $named.Success) { $named = [regex]::Match($said, 'HTTP ([0-9]{3})') }

@@ -1082,6 +1082,8 @@ for an owner with only GitHub Copilot.
 - It answers each request in a second PowerShell runspace, with a time limit:
   120 seconds, and never past the end of the run. At the limit it stops the
   request, and the `gh` call in it ends. The answer is then Not known.
+  The request's GitHub calls get the same deadline: a retry wait (section
+  14.1) that would pass it is not made, and the read ends Not known first.
   Measured 2026-11-29 (PowerShell 7.6.10, Windows 11): a stop of a pipeline
   ended its running child process at once.
 **Reads.** `GET /api/snapshot` builds the app snapshot (schema `app-snapshot`)
@@ -1335,6 +1337,8 @@ to make twice:
 - If a wait is longer than 60 seconds, it does not retry. The call fails at
   once, and a read gives Not known. A coordinator run has 420 seconds, so a
   longer wait would use the run. The next run tries again.
+- Inside `Start-SfApp`, a wait that would pass the end of the request does
+  not happen either (section 11). The read ends Not known in time.
 - It retries when GitHub gives no answer, a 5xx status, a 429 status, or a
   403 status for a rate limit. A 403 is for a rate limit when
   `x-ratelimit-remaining` is 0, when it has a `retry-after` header, or when

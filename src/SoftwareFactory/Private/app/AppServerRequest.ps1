@@ -125,9 +125,17 @@ function Invoke-SfAppWorkerRequest {
         [Parameter(Mandatory)][datetime]$Until
     )
     $deadline = Get-SfAppRequestDeadline -Until $Until
-    $run = Invoke-SfAppOnWorker -Worker $Worker -Until $deadline -Arguments @($Request, $Session) -Script {
-        param($r, $s)
-        & (Get-Module SoftwareFactory) { param($r, $s) Invoke-SfAppRequest -Request $r -Session $s } $r $s
+    # The worker's GitHub call gets the same deadline (SF-RETRY-1): a retry
+    # wait that would pass it is not made, so the read ends Not known before
+    # the limit stops the request.
+    $run = Invoke-SfAppOnWorker -Worker $Worker -Until $deadline -Arguments @($Request, $Session, $deadline) -Script {
+        param($r, $s, $d)
+        & (Get-Module SoftwareFactory) {
+            param($r, $s, $d)
+            Set-SfGitHubDeadline -Until ([DateTimeOffset]::new([DateTime]::SpecifyKind($d, [DateTimeKind]::Utc)))
+            try { Invoke-SfAppRequest -Request $r -Session $s }
+            finally { Set-SfGitHubDeadline -Until $null }
+        } $r $s $d
     }
     if ($run.TimedOut) { return (New-SfAppTimeoutAnswer -Request $Request) }
     if ($run.Result -is [System.Collections.IDictionary]) { return $run.Result }

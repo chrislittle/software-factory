@@ -20,6 +20,9 @@ BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
+    # SF-RETRY-1: the boundary waits before a retry and between two writes.
+    # No test here sleeps: the wait is mocked for the whole file.
+    Mock -ModuleName SoftwareFactory Wait-SfGitHubSeconds { }
 
     $script:schemaText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/app-snapshot.schema.json'))
     $script:sample = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
@@ -352,7 +355,7 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $script:answers = @{
             'repos/contoso/target/issues?state=all&per_page=100'           = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@($issue42), @($issue43))) }
             'repos/contoso/target/issues/42/comments?per_page=100'         = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @((New-SfComment -Body (New-SfStatusBody))))) }
-            'repos/contoso/target/issues/43/comments?per_page=100'         = @{ code = 1; err = 'gh: Server Error (HTTP 502)' }
+            'repos/contoso/target/issues/43/comments?per_page=100'         = @{ code = 1; err = 'gh: Resource not accessible by integration (HTTP 403)' }
             'repos/contoso/target/pulls?state=all&per_page=100'            = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @(@{ number = 50; title = 't'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $true; merged_at = $null; body = 'Closes #42'; head = @{ sha = $sha } }))) }
             "repos/contoso/target/commits/$sha/check-runs?check_name=CI%20result&per_page=100" = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@{ total_count = 1; check_runs = @(@{ name = 'CI result'; head_sha = $sha; status = 'in_progress'; conclusion = $null; html_url = 'https://github.com/contoso/target/runs/5' }) })) }
             # The default branch is not named main here, so a tool that reads
@@ -400,32 +403,37 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
     }
 
     It 'reads only GitHub: every call is gh api with a GET' {
-        @($global:SfFakeGhAsked | Where-Object { $_ -notlike 'api *' }) | Should -BeNullOrEmpty
-        @($global:SfFakeGhAsked | Where-Object { $_ -match '(?i)-X|--method|-f |--field|--input' }) | Should -BeNullOrEmpty
+        # SF-RETRY-1: the reads go through Invoke-SfGitHubCall, which names
+        # the method GET and asks for the headers of a read that is not paged.
+        @($global:SfFakeGhAsked).Count | Should -BeGreaterThan 5
+        @($global:SfFakeGhAsked | Where-Object { $_ -notlike 'api --method GET *' }) | Should -BeNullOrEmpty
+        @($global:SfFakeGhAsked | Where-Object { $_ -match '(?i)-X |--method (?!GET )|-f |--field|--input' }) | Should -BeNullOrEmpty
     }
 
     It 'reads the settings file and the registry from the default branch the repository names' {
         @($global:SfFakeGhAsked | Where-Object { $_ -like '*contents/.factory/*' }) | Should -Be @(
-            'api -H Accept: application/vnd.github+json repos/contoso/target/contents/.factory/settings.json?ref=trunk',
-            'api -H Accept: application/vnd.github+json repos/contoso/target/contents/.factory/work-types.json?ref=trunk')
+            'api --method GET -H Accept: application/vnd.github+json -H X-GitHub-Api-Version: 2022-11-28 --include repos/contoso/target/contents/.factory/settings.json?ref=trunk',
+            'api --method GET -H Accept: application/vnd.github+json -H X-GitHub-Api-Version: 2022-11-28 --include repos/contoso/target/contents/.factory/work-types.json?ref=trunk')
     }
 
     It 'with no default branch name, the files are a failed read, never a guess' {
         $global:SfFakeGhAnswers = $script:answers.Clone()
-        $global:SfFakeGhAnswers['repos/contoso/target'] = @{ code = 1; err = 'gh: Server Error (HTTP 502)' }
+        # SF-RETRY-1: a status the boundary does not retry, because the tool
+        # imports the module again and so the wait cannot be mocked here.
+        $global:SfFakeGhAnswers['repos/contoso/target'] = @{ code = 1; err = 'gh: Resource not accessible by integration (HTTP 403)' }
         $other = Join-Path $TestDrive 'no-branch.json'
         try { & $script:tool -Repository 'contoso/target' -OutFile $other }
         finally { $global:SfFakeGhAnswers = $script:answers }
         $doc = [System.IO.File]::ReadAllText($other) | ConvertFrom-Json -AsHashtable
         $doc.repositories[0].reads.settings.result | Should -Be 'failed'
-        $doc.repositories[0].reads.settings.reason | Should -BeLike '*default branch is not known*HTTP 502*'
+        $doc.repositories[0].reads.settings.reason | Should -BeLike '*default branch is not known*HTTP 403*'
         $doc.repositories[0].settings.result | Should -Be 'not-known'
     }
 
     It 'turns a failed gh call into Not known with its reason' {
         $job43 = $script:doc.repositories[0].jobs | Where-Object issue -eq 43
         $job43.status.result | Should -Be 'not-known'
-        $job43.status.reason | Should -BeLike '*HTTP 502*'
+        $job43.status.reason | Should -BeLike '*HTTP 403*'
     }
 
     It 'reads a file that is not there as none, and decodes the settings file' {
