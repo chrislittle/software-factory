@@ -5,7 +5,8 @@
 # Invoke-SfGitHubRest throws on a failed call with the HTTP status only. The
 # answer to "get branch protection" needs GitHub's message too: HTTP 403 with
 # the plan message means "not protected", and any other 403 is not known
-# (BranchProtection.ps1). So this file calls gh itself, for those GETs.
+# (BranchProtection.ps1). So this file reads the answer of Invoke-SfGitHubCall,
+# the one call that runs gh, for those GETs (SF-RETRY-1).
 # Facts about gh (gh 2.98.0, measured 2026-11-29): on HTTP 403 it prints the
 # answer's JSON on standard output, "gh: <message> (HTTP 403)" on standard
 # error, and exits 1.
@@ -21,21 +22,16 @@ function Invoke-SfGhReadAnswer {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][ValidatePattern('^repos/[^/]+/[^/]+/')][string]$Path)
-    try {
-        $allLines = @(& gh api --method GET -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' $Path 2>&1)
-        $exit = $LASTEXITCODE
-    }
+    # Through the one call that runs gh (SF-RETRY-1): a GET is retried by
+    # the rule of design section 14.1, and the answer comes back as data.
+    try { $answer = Invoke-SfGitHubCall -Method GET -Path $Path }
     catch { return [ordered]@{ Status = 0; Message = ''; Body = $null } }
-    $out = (@($allLines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n").Trim()
-    $err = @($allLines | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() }) -join ' '
     $doc = $null
-    try { if ($out) { $doc = ConvertFrom-Json -InputObject $out -AsHashtable -NoEnumerate -ErrorAction Stop } } catch { $doc = $null }
-    if ($exit -eq 0) { return [ordered]@{ Status = 200; Message = ''; Body = $doc } }
+    try { if ($answer.Text) { $doc = ConvertFrom-Json -InputObject $answer.Text -AsHashtable -NoEnumerate -ErrorAction Stop } } catch { $doc = $null }
+    if ($answer.Ok) { return [ordered]@{ Status = 200; Message = ''; Body = $doc } }
     $message = if ($doc -is [System.Collections.IDictionary]) { [string]$doc['message'] } else { '' }
-    $statusText = [regex]::Match("$err $out", 'HTTP (\d{3})').Groups[1].Value
-    [ordered]@{ Status = $(if ($statusText) { [int]$statusText } else { 0 }); Message = $message; Body = $null }
+    [ordered]@{ Status = $(if ($answer.Status) { [int]$answer.Status } else { 0 }); Message = $message; Body = $null }
 }
-
 function Get-SfBranchProtectionState {
     <#
     .SYNOPSIS

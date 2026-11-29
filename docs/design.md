@@ -1088,6 +1088,8 @@ for an owner with only GitHub Copilot.
 - It answers each request in a second PowerShell runspace, with a time limit:
   120 seconds, and never past the end of the run. At the limit it stops the
   request, and the `gh` call in it ends. The answer is then Not known.
+  The request's GitHub calls get the same deadline: a retry wait (section
+  14.1) that would pass it is not made, and the read ends Not known first.
   Measured 2026-11-29 (PowerShell 7.6.10, Windows 11): a stop of a pipeline
   ended its running child process at once.
 **Reads.** `GET /api/snapshot` builds the app snapshot (schema `app-snapshot`)
@@ -1326,22 +1328,39 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 **Retry.** The boundary's GitHub REST call retries only a call that is safe
 to make twice:
 
-- It retries a GET, a label add, a label remove and a comment edit.
+- It retries a GET, a label add, a label remove and a comment edit. These
+  are the exact calls: GET on any path; POST
+  `repos/<owner>/<repo>/issues/<n>/labels`; DELETE
+  `repos/<owner>/<repo>/issues/<n>/labels/<name>`; PATCH
+  `repos/<owner>/<repo>/issues/comments/<id>`. Each gives the same result
+  when GitHub gets it twice.
 - It retries at most 3 times, so it makes at most 4 calls.
 - Before each retry, it waits the time that the `retry-after` header gives.
-  If `x-ratelimit-remaining` is 0, it waits until the time in
-  `x-ratelimit-reset`. For a rate limit with neither header, it waits at
-  least one minute, then longer for each retry, as GitHub's page says. For
-  no answer or a 5xx status, it waits 2, then 4, then 8 seconds;
-  SF-RETRY-1 checks this choice against the page before it builds.
+  If `x-ratelimit-remaining` is 0, it waits until 1 second after the time in
+  `x-ratelimit-reset`. For a rate limit with neither header, it waits 60
+  seconds, then 120, then 240, as GitHub's page says. For no answer or a
+  5xx status, it waits 2, then 4, then 8 seconds.
+- If a wait is longer than 60 seconds, it does not retry. The call fails at
+  once, and a read gives Not known. A coordinator run has 420 seconds, so a
+  longer wait would use the run. The next run tries again.
+- Inside `Start-SfApp`, a wait that would pass the end of the request does
+  not happen either (section 11). The read ends Not known in time.
 - It retries when GitHub gives no answer, a 5xx status, a 429 status, or a
-  403 status for a rate limit. It does not retry any other answer, for
-  example 404, 409 or 422.
-- It never retries a new comment (POST), a new pull request (POST) or the
-  merge call (PUT). An error after such a call can come after GitHub
-  accepted it. The result is Not known, and the next run reads before it
-  acts (section 5, The merge command).
-- It waits at least 1 second between two writes.
+  403 status for a rate limit. A 403 is for a rate limit when
+  `x-ratelimit-remaining` is 0, when it has a `retry-after` header, or when
+  GitHub's message says "rate limit". It does not retry any other answer,
+  for example 404, 409 or 422.
+- A paged read (`gh api --paginate`) gives no headers. `gh api --include
+  --paginate --slurp` puts the headers into the JSON (measured with gh
+  2.98.0 on 2026-11-29). So a paged read knows a rate limit only from
+  GitHub's message, and waits by the rule for neither header.
+- It never retries a new comment (POST), a new pull request (POST), any
+  other POST, or the merge call (PUT). An error after such a call can come
+  after GitHub accepted it. The result is Not known, and the next run reads
+  before it acts (section 5, The merge command).
+- It waits at least 1 second between two writes. A write is every call that
+  is not a GET, the merge call too. The time of the last write is kept in
+  the process only: it spaces calls, and it is not the state of a job.
 - The merge command's own `gh` calls move behind this one call.
 
 Why: today the boundary makes one `gh` call and throws on a failure. One
@@ -1352,7 +1371,13 @@ read 2026-11-29) say: wait the time that `retry-after` gives; with
 `x-ratelimit-remaining` at 0, wait until `x-ratelimit-reset`; with neither,
 wait at least one minute and back off exponentially; stop after a set
 number of retries; and wait at least 1 second between writes.
-SF-RETRY-1 builds it.
+SF-RETRY-1 read that page and the rate limit page
+(https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+again on 2026-11-29. The rate limit page says the same for a primary and a
+secondary rate limit: a 403 or a 429 status, `x-ratelimit-reset` in UTC
+epoch seconds, and a ban for an integration that goes on while it is
+limited. Neither page says what to do for a 5xx status or for no answer.
+The 2, 4 and 8 second waits are the factory's choice. SF-RETRY-1 built it.
 
 **A failed read.** A read that fails after its retries gives Not known. Then:
 
