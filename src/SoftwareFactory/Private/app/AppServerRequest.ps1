@@ -16,7 +16,8 @@ function Get-SfAppSnapshotJson {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Repository)
-    $reads = Read-SfAppSnapshotReads -Repository $Repository
+    # The reasons in the snapshot name Start-SfApp as the reader.
+    $reads = Read-SfAppSnapshotReads -Repository $Repository -Reader 'Start-SfApp'
     $entry = ConvertTo-SfAppSnapshotEntry -Reads $reads
     Merge-SfAppSnapshot -ExistingJson $null -Entry $entry
 }
@@ -41,10 +42,10 @@ function Invoke-SfAppRequest {
         Answers one request to Start-SfApp.
     .DESCRIPTION
         -Request: the hashtable the listener gives (Method, RawUrl,
-        HostHeader, Origin, Cookie, ContentType, Body, BodyTooLarge).
-        -Session: Port, Token, Repository and AppRoot (the folder src/app).
-        Every answer carries the headers of Get-SfAppResponseHeaders, and no
-        CORS header.
+        HostHeader, Origin, SessionHeader, LaunchHeader, ContentType, Body,
+        BodyTooLarge). -Session: Port, Token, LaunchToken, LaunchSpent,
+        Repository and AppRoot (the folder src/app). Every answer carries the
+        headers of Get-SfAppResponseHeaders: no CORS header, and no cookie.
     #>
     [CmdletBinding()]
     param(
@@ -54,15 +55,16 @@ function Invoke-SfAppRequest {
     $check = Get-SfAppRequestCheck -Request $Request -Session $Session
     switch ($check.Outcome) {
         'refuse' {
-            return (New-SfAppTextAnswer -Status $check.Status -Text "Start-SfApp refused the request. $($check.Reason) Open the address that Start-SfApp printed.")
+            return (New-SfAppTextAnswer -Status $check.Status -Text "Start-SfApp refused the request. $($check.Reason)")
         }
-        'exchange' {
-            # The token leaves the address bar: the browser goes to / with
-            # the cookie, which the page cannot read (HttpOnly).
-            $answer = New-SfAppTextAnswer -Status 303 -Text 'Start-SfApp opens the app.'
-            $answer.Headers['Location'] = '/'
-            $answer.Headers['Set-Cookie'] = '{0}={1}; HttpOnly; SameSite=Strict; Path=/' -f (Get-SfAppCookieName -Port ([int]$Session['Port'])), $Session['Token']
-            return $answer
+        'session' {
+            # The launch token works once; the session token goes back in the
+            # body, never in a cookie (design section 11).
+            $used = Use-SfAppLaunchToken -Session $Session -Given $Request['LaunchHeader']
+            if (-not $used.Ok) {
+                return (New-SfAppTextAnswer -Status 403 -Text "Start-SfApp refused the request. $($used.Reason)")
+            }
+            return (New-SfAppJsonAnswer -Status 200 -Json (ConvertTo-Json -InputObject (New-SfAppSessionAnswer -Token $Session['Token']) -Compress))
         }
         'file' {
             $filePath = [System.IO.Path]::GetFullPath((Join-Path $Session['AppRoot'] $check.File))
@@ -87,5 +89,47 @@ function Invoke-SfAppRequest {
             return (New-SfAppJsonAnswer -Status 200 -Json (ConvertTo-Json -InputObject $doc -Depth 5 -Compress))
         }
     }
+    New-SfAppTextAnswer -Status 500 -Text 'Start-SfApp could not answer the request.'
+}
+
+function New-SfAppTimeoutAnswer {
+    <#
+        The answer to a request that Start-SfApp stopped at its time limit
+        (HTTP 504). For an action it is an app-action-answer that says Not
+        known: the write can have reached GitHub before the stop.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Request)
+    $path = ([string]$Request['RawUrl'] -split '\?')[0]
+    if ($path -ceq '/api/action') {
+        $doc = New-SfAppActionAnswer -Action $null -Result 'not-known' -Paused $null -Lines @(
+            'Not known: Start-SfApp stopped the action at its time limit. The write can have happened.',
+            'Reload the page to read GitHub again.')
+        return (New-SfAppJsonAnswer -Status 504 -Json (ConvertTo-Json -InputObject $doc -Depth 5 -Compress))
+    }
+    New-SfAppTextAnswer -Status 504 -Text 'Not known: Start-SfApp stopped the read at its time limit. GitHub did not answer in time.'
+}
+
+function Invoke-SfAppWorkerRequest {
+    <#
+        Answers one request in the worker runspace, with the time limit of
+        Get-SfAppRequestDeadline. At the limit the worker stops the request,
+        and the answer is New-SfAppTimeoutAnswer. A request that throws gives
+        HTTP 500.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Worker,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Request,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Session,
+        [Parameter(Mandatory)][datetime]$Until
+    )
+    $deadline = Get-SfAppRequestDeadline -Until $Until
+    $run = Invoke-SfAppOnWorker -Worker $Worker -Until $deadline -Arguments @($Request, $Session) -Script {
+        param($r, $s)
+        & (Get-Module SoftwareFactory) { param($r, $s) Invoke-SfAppRequest -Request $r -Session $s } $r $s
+    }
+    if ($run.TimedOut) { return (New-SfAppTimeoutAnswer -Request $Request) }
+    if ($run.Result -is [System.Collections.IDictionary]) { return $run.Result }
     New-SfAppTextAnswer -Status 500 -Text 'Start-SfApp could not answer the request.'
 }

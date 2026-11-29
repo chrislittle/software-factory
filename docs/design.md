@@ -986,19 +986,36 @@ Claude account and no page on the web. It needs PowerShell 7, the module, and
 `gh` signed in as the owner. So it works for an owner with only Claude and
 for an owner with only GitHub Copilot.
 
-`Start-SfApp -Repository <owner>/<name> [-Port <n>] [-Minutes 60]`:
+`Start-SfApp -Repository <owner>/<name> [-Port <n>] [-Minutes 60] [-NoBrowser]`:
 
 - It listens on `http://127.0.0.1:<port>/` only. It never listens on all
   addresses, or on a name such as `localhost` that can resolve to another
   address. With no `-Port`, it takes a free port that the system gives.
-- At each start it makes a new random session token (32 bytes). The token is
-  good only while that run lasts. It prints one address:
-  `http://127.0.0.1:<port>/?session=<token>`.
-- A request with the right token in the address gets a cookie (HttpOnly,
-  SameSite=Strict, Path=/) and a redirect to `/`. The token then leaves the
-  address bar. The cookie name holds the port, so two runs do not mix.
-- Every other request needs that cookie. A request with no token, or a wrong
-  one, gets HTTP 403.
+- At each start it makes two new random tokens of 32 bytes: a launch token
+  and a session token. Both are good only while that run lasts.
+- It opens the default browser at `http://127.0.0.1:<port>/#launch=<launch
+  token>`. The token is in the fragment, so the browser never sends it in a
+  request. It prints the address with no token.
+- If the browser does not open, or with `-NoBrowser`, it writes the address
+  with the launch token straight to the console, not through PowerShell's
+  host output, so a transcript does not keep it. Measured 2026-11-29
+  (PowerShell 7.6.10): a transcript did not record a line written with
+  `[Console]::WriteLine`, and did record a `Write-Host` line.
+- The page takes the launch token from the fragment, removes it from the
+  address bar and the history (`history.replaceState`), and sends it once to
+  `POST /api/session` in the header `X-Sf-Launch`. The server answers with the
+  session token (schema `app-session`) and spends the launch token: a second
+  use gets HTTP 403. A wrong launch token does not spend it.
+- The page keeps the session token in `sessionStorage`, which belongs to one
+  origin, so to one port, and to one browser tab. It sends the token in the
+  header `X-Sf-Session` on every `/api/` request. The server compares it in
+  fixed time. A request to `/api/` with no session token, or a wrong one, gets
+  HTTP 403.
+- No token is in a cookie. A cookie is not kept apart by port (RFC 6265,
+  section 8.5), so another program that listens on 127.0.0.1 could collect
+  it.
+- The page and its script need no token: they hold no data. Every data read
+  and every write is under `/api/`.
 - The Host header must be exactly `127.0.0.1:<port>`. Another Host gets HTTP
   403. This stops a web page that points its own name at 127.0.0.1.
 - An Origin header, when a request has one, must be exactly
@@ -1009,7 +1026,11 @@ for an owner with only GitHub Copilot.
   file.
 - It stops after `-Minutes` (default 60, at most 480), and on Ctrl+C. It runs
   in the owner's PowerShell window and leaves no process behind.
-
+- It answers each request in a second PowerShell runspace, with a time limit:
+  120 seconds, and never past the end of the run. At the limit it stops the
+  request, and the `gh` call in it ends. The answer is then Not known.
+  Measured 2026-11-29 (PowerShell 7.6.10, Windows 11): a stop of a pipeline
+  ended its running child process at once.
 **Reads.** `GET /api/snapshot` builds the app snapshot (schema `app-snapshot`)
 fresh from GitHub, with the same reads and the same code as
 `tools/Export-SfAppSnapshot.ps1`. The reads live in
@@ -1047,10 +1068,12 @@ then removed `factory:paused` from a browser. Both issue events had the
 owner's login and `performed_via_github_app` null, and the merge proof's
 rule read the pause as on, then off.
 
-**Why a token, and the Host and Origin checks.** Any web page in the owner's
-browser can send a request to 127.0.0.1. The token, the Host check and the
-Origin check stop a page from another site from reading or writing through
-the server. A program that runs as the owner on the PC can already use `gh`
+**Why the tokens, and the Host and Origin checks.** Any web page in the
+owner's browser can send a request to 127.0.0.1. The tokens, the Host check
+and the Origin check stop a page from another site from reading or writing
+through the server. A program of another account, or with low rights, can
+listen on another port of 127.0.0.1; no token goes to it, because no token is
+in a cookie. A program that runs as the owner on the PC can already use `gh`
 as the owner, so the server does not defend against such a program.
 
 ## 12. Still the owner's to decide
@@ -1495,9 +1518,9 @@ repository secret (section 14.5). So:
 
 - listens on 127.0.0.1 only, never on another address;
 - takes a random free port for each start;
-- makes a new session token at each start, good only for that run, and
-  prints the address that holds it. A request with no token, or with another
-  token, gets nothing;
+- makes a one-time launch token and opens the page with it. The page trades
+  it once for a session token. A data request with no session token, or with
+  another token, gets nothing;
 - refuses a request whose `Host` header is not `127.0.0.1:<port>`, and a
   request whose `Origin` header is present and is not the page's own;
 - gives the page no GitHub token. `gh` holds the owner's sign-in, and the

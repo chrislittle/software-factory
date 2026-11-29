@@ -78,11 +78,13 @@ function Read-SfAppFactoryFile {
         [Parameter(Mandatory)][string]$Repository,
         [Parameter(Mandatory)][string]$FilePath,
         [AllowNull()][string]$Branch,
-        [AllowNull()][string]$BranchReason
+        [AllowNull()][string]$BranchReason,
+        # Who reads, for the reasons the app shows (SF-APP-LOCAL-1 review).
+        [string]$Reader = 'The snapshot tool'
     )
     $readAt = Get-SfAppNowText
     if (-not $Branch) {
-        return @{ result = 'failed'; readAt = $readAt; reason = "The tool did not read $FilePath, because the default branch is not known. $BranchReason".Trim(); text = $null }
+        return @{ result = 'failed'; readAt = $readAt; reason = "$Reader did not read $FilePath, because the default branch is not known. $BranchReason".Trim(); text = $null }
     }
     $ref = [uri]::EscapeDataString($Branch)
     $answer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}/contents/${FilePath}?ref=${ref}"
@@ -95,7 +97,7 @@ function Read-SfAppFactoryFile {
         return @{ result = 'failed'; readAt = $readAt; reason = "GitHub did not give the text of $FilePath."; text = $null }
     }
     try { $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($content['content'] -replace '\s', ''))) }
-    catch { return @{ result = 'failed'; readAt = $readAt; reason = "GitHub gave $FilePath in a form the tool cannot read."; text = $null } }
+    catch { return @{ result = 'failed'; readAt = $readAt; reason = "GitHub gave $FilePath in a form that $Reader cannot read."; text = $null } }
     @{ result = 'ok'; readAt = $readAt; reason = $null; text = $text }
 }
 
@@ -115,7 +117,11 @@ function Read-SfAppSnapshotReads {
         reason; the other reads go on.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$')][string]$Repository)
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$')][string]$Repository,
+        # Who reads: the snapshot tool, or Start-SfApp. The reasons name it.
+        [string]$Reader = 'The snapshot tool'
+    )
 
     $reads = @{ repository = $Repository; readAt = (Get-SfAppNowText) }
 
@@ -125,8 +131,8 @@ function Read-SfAppSnapshotReads {
     $repoAnswer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}"
     $branch = if ($repoAnswer.Ok -and $repoAnswer.Data -is [System.Collections.IDictionary] -and $repoAnswer.Data['default_branch'] -is [string]) { $repoAnswer.Data['default_branch'] } else { $null }
     $branchReason = if ($repoAnswer.Ok) { 'GitHub did not name the default branch.' } else { $repoAnswer.Reason }
-    $reads.settings = Read-SfAppFactoryFile -Repository $Repository -FilePath '.factory/settings.json' -Branch $branch -BranchReason $branchReason
-    $reads.registry = Read-SfAppFactoryFile -Repository $Repository -FilePath '.factory/work-types.json' -Branch $branch -BranchReason $branchReason
+    $reads.settings = Read-SfAppFactoryFile -Repository $Repository -FilePath '.factory/settings.json' -Branch $branch -BranchReason $branchReason -Reader $Reader
+    $reads.registry = Read-SfAppFactoryFile -Repository $Repository -FilePath '.factory/work-types.json' -Branch $branch -BranchReason $branchReason -Reader $Reader
 
     $readAt = Get-SfAppNowText
     $reads.issues = ConvertTo-SfAppListRead -Answer (Invoke-SfAppSnapshotRead -Path "repos/${Repository}/issues?state=all&per_page=100" -Paginate) -ReadAt $readAt

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "App session",
+  "description": "Start-SfApp's answer to POST /api/session (design section 11, The local server; SF-APP-LOCAL-1). The server writes it once in a run, when the page sends the one-time launch token; the page reads it and keeps the session token in sessionStorage, to send in the header X-Sf-Session on every /api/ request.",
+  "type": "object",
+  "required": ["schemaVersion", "session"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "session": {
+      "description": "The session token of this run: 32 random bytes as 64 lower-case hex characters.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

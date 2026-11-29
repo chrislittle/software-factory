@@ -94,7 +94,9 @@ function paintedText() {
   const entry = SAMPLE.repositories[0];
   html.push(app.barHTML({ repository: entry.repository, actions: 0, problems: 0, readAt: entry.readAt, sourceKind: 'server' }));
   html.push(app.partHTML('connections', app.connectionsBody(app.connectionsOf('server', null, entry, Date.parse('2026-11-28T12:30:00Z')))));
-  html.push(app.partHTML('connections', app.connectionsBody(app.connectionsOf('server', { result: 'not-known', reason: global.SERVER.noAnswer, repositories: [] }, null, Date.now()))));
+  for (const why of [global.SERVER.noAnswer, global.SERVER.noSession, global.SERVER.launchRefused, global.SERVER.noStore]) {
+    html.push(app.partHTML('connections', app.connectionsBody(app.connectionsOf('server', { result: 'not-known', reason: why, repositories: [] }, null, Date.now()))));
+  }
   html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'server', list, chosen: null, serverOffered: true })));
   html.push(app.partHTML('pause', app.pauseBody({ state: 'choose', answer: null }), false));
   html.push(app.partHTML('pause', app.pauseBody({ state: 'sending', answer: null }), true));

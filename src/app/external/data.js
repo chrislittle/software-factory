@@ -40,10 +40,15 @@ const LIVE = {
 /* What the page needs to talk to Start-SfApp. The actions are the enum of
  * schemas/app-action.schema.json; a node test holds the two lists equal. */
 const SERVER = {
+  sessionPath: 'api/session',
   snapshotPath: 'api/snapshot',
   actionPath: 'api/action',
+  storeKey: 'sf-session',
   actions: ['pause', 'resume'],
   noAnswer: 'Start-SfApp did not answer. It stops at the end of its time limit. Start it again.',
+  noSession: 'This browser tab has no session with Start-SfApp. Start Start-SfApp again: its address works once.',
+  launchRefused: 'Start-SfApp refused the address. It works once. Start Start-SfApp again.',
+  noStore: 'This browser does not keep the session of the tab (sessionStorage). The app cannot read Start-SfApp.',
   actionNoAnswer: 'Not known: Start-SfApp did not answer. The app does not know if GitHub took the write.',
 };
 
@@ -148,12 +153,65 @@ function servedByStartSfApp(loc) {
   return !!loc && loc.protocol === 'http:' && loc.hostname === '127.0.0.1' && /^[0-9]+$/.test(String(loc.port || ''));
 }
 
-/* The server source: the snapshot Start-SfApp builds fresh from GitHub. The
- * session cookie goes with the request (same origin); the page holds no token. */
-async function openServerSource(fetchImpl) {
-  const get = fetchImpl || ((u) => fetch(u, { cache: 'no-store', credentials: 'same-origin' }));
+/* The launch token in the address fragment (#launch=<64 hex>), or null. A
+ * browser never sends the fragment in a request. */
+function launchTokenFrom(loc) {
+  const m = loc && typeof loc.hash === 'string' ? /^#launch=([0-9a-f]{64})$/.exec(loc.hash) : null;
+  return m ? m[1] : null;
+}
+
+/* The tab's sessionStorage, wrapped so that no read or write throws: a
+ * blocked store reads as empty and a write gives false. */
+function browserStore(win) {
+  const store = () => { try { return win.sessionStorage; } catch (e) { return null; } };
+  return {
+    get(key) { try { const s = store(); return s ? s.getItem(key) : null; } catch (e) { return null; } },
+    set(key, value) { try { const s = store(); if (!s) { return false; } s.setItem(key, value); return true; } catch (e) { return false; } },
+  };
+}
+
+/* The session with Start-SfApp (design section 11, The local server). On the
+ * first load the launch token is in the fragment: the page removes it from the
+ * address bar and the history FIRST, then trades it once at api/session for
+ * the session token, and keeps that in sessionStorage (one origin, so one
+ * port, and one tab). A reload uses the kept token. No token is in a cookie.
+ * Gives { ok, token, reason }. */
+async function openServerSession(loc, hist, store, fetchImpl) {
+  const launch = launchTokenFrom(loc);
+  if (loc && loc.hash) {
+    try { hist.replaceState(null, '', loc.pathname || '/'); } catch (e) { /* the address bar keeps it; the token still works once */ }
+  }
+  if (!launch) {
+    let token = null;
+    try { token = store.getItem(SERVER.storeKey); } catch (e) { token = null; }
+    if (typeof token === 'string' && /^[0-9a-f]{64}$/.test(token)) { return { ok: true, token, reason: null }; }
+    return { ok: false, token: null, reason: SERVER.noSession };
+  }
+  const post = fetchImpl || ((u, init) => fetch(u, init));
   let answer;
-  try { answer = await get(SERVER.snapshotPath); } catch (e) { return failedSource(SERVER.noAnswer, 'server'); }
+  try {
+    answer = await post(SERVER.sessionPath, { method: 'POST', headers: { 'X-Sf-Launch': launch }, cache: 'no-store', credentials: 'omit' });
+  } catch (e) { return { ok: false, token: null, reason: SERVER.noAnswer }; }
+  if (!answer || !answer.ok) { return { ok: false, token: null, reason: SERVER.launchRefused }; }
+  let doc = null;
+  try { doc = JSON.parse(await answer.text()); } catch (e) { doc = null; }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.schemaVersion !== 1 ||
+      typeof doc.session !== 'string' || !/^[0-9a-f]{64}$/.test(doc.session)) {
+    return { ok: false, token: null, reason: SERVER.launchRefused };
+  }
+  try { store.setItem(SERVER.storeKey, doc.session); } catch (e) { return { ok: false, token: null, reason: SERVER.noStore }; }
+  return { ok: true, token: doc.session, reason: null };
+}
+
+/* The server source: the snapshot Start-SfApp builds fresh from GitHub. The
+ * session token goes in the header X-Sf-Session; no cookie goes with it. */
+async function openServerSource(session, fetchImpl) {
+  if (!session || !session.ok) { return failedSource((session && session.reason) || SERVER.noSession, 'server'); }
+  const get = fetchImpl || ((u, init) => fetch(u, init));
+  let answer;
+  try {
+    answer = await get(SERVER.snapshotPath, { headers: { 'X-Sf-Session': session.token }, cache: 'no-store', credentials: 'omit' });
+  } catch (e) { return failedSource(SERVER.noAnswer, 'server'); }
   if (!answer || !answer.ok) {
     return failedSource('Start-SfApp could not give the snapshot. The answer was HTTP ' + String(answer && answer.status) + '.', 'server');
   }
@@ -164,10 +222,9 @@ async function openServerSource(fetchImpl) {
 
 /* The first source the page reads: the server source when Start-SfApp serves
  * the page, the snapshot file beside the page anywhere else. */
-async function openFirstSource(loc, fetchImpl) {
-  return servedByStartSfApp(loc) ? openServerSource(fetchImpl) : openSnapshotSource('snapshot.json', fetchImpl);
+async function openFirstSource(loc, session, fetchImpl) {
+  return servedByStartSfApp(loc) ? openServerSource(session, fetchImpl) : openSnapshotSource('snapshot.json', fetchImpl);
 }
-
 /* An answer of Start-SfApp to an owner action, checked against the shape of
  * schemas/app-action-answer.schema.json. Anything else is null. */
 function checkActionAnswer(doc) {
@@ -179,25 +236,33 @@ function checkActionAnswer(doc) {
   return { result: doc.result, paused: doc.paused, lines: doc.lines.slice() };
 }
 
-/* Sends one owner action to Start-SfApp. The answer is { result, paused,
- * lines }; anything Start-SfApp did not say in the answer's shape is Not
- * known. An action outside the list is never sent. */
-async function sendOwnerAction(action, fetchImpl) {
+/* Sends one owner action to Start-SfApp, with the session token in its
+ * header. The answer is { result, paused, lines }. Start-SfApp refuses a
+ * request (HTTP 4xx with no answer document) before any write, so that says
+ * nothing was written. Anything else Start-SfApp did not say in the answer's
+ * shape is Not known. An action outside the list, or with no session, is
+ * never sent. */
+async function sendOwnerAction(action, token, fetchImpl) {
   const notKnown = line => ({ result: 'not-known', paused: null, lines: [line] });
   if (!SERVER.actions.includes(action)) { return notKnown('Not known: the app knows no such action. It sent nothing.'); }
+  if (typeof token !== 'string' || !token) { return { result: 'refused', paused: null, lines: [SERVER.noSession] }; }
   const post = fetchImpl || ((u, init) => fetch(u, init));
   const init = {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Sf-Session': token },
     body: JSON.stringify({ schemaVersion: 1, action }),
     cache: 'no-store',
-    credentials: 'same-origin',
+    credentials: 'omit',
   };
   let answer;
   try { answer = await post(SERVER.actionPath, init); } catch (e) { return notKnown(SERVER.actionNoAnswer); }
-  const status = String(answer && answer.status);
-  let doc = null;
+  const status = Number(answer && answer.status);
+  let doc;
   try { doc = JSON.parse(await answer.text()); } catch (e) { doc = undefined; }
   const checked = doc === undefined ? null : checkActionAnswer(doc);
-  return checked || notKnown('Not known: Start-SfApp gave an answer the app cannot read. The answer was HTTP ' + status + '.');
+  if (checked) { return checked; }
+  if (doc === undefined && status >= 400 && status < 500) {
+    return { result: 'refused', paused: null, lines: ['Start-SfApp refused the request (HTTP ' + status + '). It wrote nothing.'] };
+  }
+  return notKnown('Not known: Start-SfApp gave an answer the app cannot read. The answer was HTTP ' + String(answer && answer.status) + '.');
 }

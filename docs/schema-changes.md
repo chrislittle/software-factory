@@ -9,6 +9,24 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## app-session v1 new (2026-11-29, SF-APP-LOCAL-1)
+
+**Change.** A new schema for the answer of `Start-SfApp` to
+`POST /api/session`: `schemaVersion` and `session`, the session token of the
+run. The server writes it with `New-SfAppSessionAnswer`, once in a run; the
+page reads it with `openServerSession` and keeps the token in
+`sessionStorage`.
+
+**Why.** The independent review found that a cookie is not kept apart by port
+(RFC 6265, section 8.5), so a session token in a cookie could reach another
+program on 127.0.0.1. The token now goes from the server to the page in this
+document, and back in the header `X-Sf-Session` (design section 11, The local
+server).
+
+**Old documents.** None: no document of this kind existed before. The page
+reads a document with another version, or a token of another shape, as no
+session, and shows Not known (tests/js/app-server.test.js).
+
 ## app-action v1 new (2026-11-29, SF-APP-LOCAL-1)
 
 **Change.** A new schema for the owner action that the app sends to

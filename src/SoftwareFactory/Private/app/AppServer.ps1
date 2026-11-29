@@ -11,16 +11,20 @@
 #   at 127.0.0.1 sends its own name as the Host.
 # - An Origin, when there is one, must be the server's own; a POST must have
 #   one. A page of another site sends its own origin.
-# - The session token, new at each start, is in the address that Start-SfApp
-#   prints. The first request with it gets a cookie (HttpOnly, SameSite=Strict);
-#   every other request needs that cookie. A page of another site has neither.
+# - Two tokens, new at each start. The launch token is in the fragment of the
+#   address Start-SfApp opens; the page trades it once at POST /api/session
+#   (header X-Sf-Launch) for the session token. Every /api/ request needs the
+#   session token in the header X-Sf-Session. No token is in a cookie: a
+#   cookie is not kept apart by port (RFC 6265, section 8.5), so another
+#   program on 127.0.0.1 could collect it (SF-APP-LOCAL-1 review).
+# - The page and its script hold no data, so they need no token.
 # - A fixed list of paths, compared exactly, with no decoding: no path can
 #   reach a file outside the list.
 # - No CORS header on any answer.
 #
-# The request hashtable: Method, RawUrl, HostHeader, Origin, Cookie,
-# ContentType, Body (text or $null), BodyTooLarge.
-
+# The request hashtable: Method, RawUrl, HostHeader, Origin, SessionHeader,
+# LaunchHeader, ContentType, Body (text or $null), BodyTooLarge. The session
+# hashtable: Port, Token, LaunchToken, LaunchSpent, Repository, AppRoot.
 function Get-SfAppServerFileMap {
     <#
         The fixed list of paths Start-SfApp serves, each with its file under
@@ -61,32 +65,61 @@ function Test-SfAppSessionToken {
     [System.Security.Cryptography.CryptographicOperations]::FixedTimeEquals($a, $b)
 }
 
-function Get-SfAppCookieName {
-    <# The name of the session cookie. It holds the port, so two runs on one PC do not mix. #>
+function New-SfAppServerSession {
+    <# The session of one run: a launch token and a session token, both new and different, the launch token not spent. #>
     [CmdletBinding()]
-    [OutputType([string])]
-    param([Parameter(Mandatory)][int]$Port)
-    "sf_session_$Port"
+    param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$AppRoot)
+    $token = New-SfAppSessionToken
+    $launch = New-SfAppSessionToken
+    while ($launch -ceq $token) { $launch = New-SfAppSessionToken }
+    @{ Port = $Port; Token = $token; LaunchToken = $launch; LaunchSpent = $false; Repository = $Repository; AppRoot = $AppRoot }
 }
 
-function Get-SfAppCookieValue {
+function Get-SfAppLaunchUrl {
     <#
-        The value of one cookie from a Cookie header, or $null. The name
-        compares with its case. Two cookies with the name give $null: the
-        server cannot say which one the browser means.
+        The address Start-SfApp opens: the launch token in the fragment, which
+        a browser never sends in a request.
     #>
     [CmdletBinding()]
-    param([Parameter()][AllowNull()][AllowEmptyString()][string]$CookieHeader, [Parameter(Mandatory)][string]$Name)
-    if ([string]::IsNullOrEmpty($CookieHeader)) { return $null }
-    $found = @(foreach ($pair in ($CookieHeader -split ';')) {
-            $at = $pair.IndexOf('=')
-            if ($at -lt 1) { continue }
-            if ($pair.Substring(0, $at).Trim() -ceq $Name) { $pair.Substring($at + 1).Trim() }
-        })
-    if ($found.Count -ne 1) { return $null }
-    $found[0]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$LaunchToken)
+    "$(Get-SfAppListenerPrefix -Port $Port)#launch=$LaunchToken"
 }
 
+function Use-SfAppLaunchToken {
+    <#
+        Spends the launch token of the session when the given token is it and
+        it is not spent yet. A wrong token is refused and spends nothing, so a
+        guess cannot lock the owner out. Gives Ok and Reason.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Session, [Parameter()][AllowNull()][AllowEmptyString()][string]$Given)
+    if ($Session['LaunchSpent']) {
+        return [pscustomobject]@{ Ok = $false; Reason = 'The address of Start-SfApp works once, and it is used. Start Start-SfApp again.' }
+    }
+    if (-not (Test-SfAppSessionToken -Given $Given -Token $Session['LaunchToken'])) {
+        return [pscustomobject]@{ Ok = $false; Reason = 'The launch token is wrong.' }
+    }
+    $Session['LaunchSpent'] = $true
+    [pscustomobject]@{ Ok = $true; Reason = $null }
+}
+
+function New-SfAppSessionAnswer {
+    <# The answer to POST /api/session, in the shape of schemas/app-session.schema.json. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Token)
+    [ordered]@{ schemaVersion = 1; session = $Token }
+}
+
+function Get-SfAppRequestDeadline {
+    <# The time limit of one request: 120 seconds from now, and never past the end of the run. #>
+    [CmdletBinding()]
+    [OutputType([datetime])]
+    param([Parameter(Mandatory)][datetime]$Until, [Parameter()][datetime]$Now = [DateTime]::UtcNow, [int]$Seconds = 120)
+    $limit = $Now.AddSeconds($Seconds)
+    if ($Until -lt $limit) { return $Until }
+    $limit
+}
 function Get-SfAppListenerPrefix {
     <# The one address Start-SfApp listens on: 127.0.0.1 and the port, never a name or all addresses. #>
     [CmdletBinding()]
@@ -122,13 +155,14 @@ function Get-SfAppRequestCheck {
         1. The Host must be exactly 127.0.0.1:<port> (403).
         2. An Origin, when there is one, must be http://127.0.0.1:<port> (403).
         3. The address must be a path (400).
-        4. GET /?session=<token>: the right token gives the cookie (exchange,
-           303); a wrong one is refused (403).
-        5. Every other request needs the session cookie (403).
-        6. The route: the fixed list of files (GET), /api/snapshot (GET),
-           /api/action (POST, with an Origin and a JSON body; 403, 415). A
-           known path with another method is 405; any other path is 404.
-        Gives Outcome (refuse, exchange, file, snapshot or action), Status,
+        4. POST /api/session, with an Origin: the session (the dispatcher
+           checks the launch token, which works once).
+        5. Any other /api/ path needs the session token in the header
+           X-Sf-Session (403). Then /api/snapshot (GET) and /api/action
+           (POST, with an Origin and a JSON body; 403, 415).
+        6. The fixed list of files (GET), with no token.
+        A known path with another method is 405; any other path is 404.
+        Gives Outcome (refuse, session, file, snapshot or action), Status,
         Reason, and for a file its File and ContentType.
     #>
     [CmdletBinding()]
@@ -156,32 +190,33 @@ function Get-SfAppRequestCheck {
     if (-not $rawUrl.StartsWith('/')) { return (& $refuse 400 'The request does not name a path.') }
     $at = $rawUrl.IndexOf('?')
     $path = if ($at -ge 0) { $rawUrl.Substring(0, $at) } else { $rawUrl }
-    $query = if ($at -ge 0) { $rawUrl.Substring($at + 1) } else { '' }
     $method = [string]$Request['Method']
 
-    if ($path -ceq '/' -and $query -cmatch '^session=(.*)$') {
-        if ($method -ceq 'GET' -and (Test-SfAppSessionToken -Given $Matches[1] -Token $Session['Token'])) {
-            return (& $allow 'exchange' 303 $null $null)
-        }
-        return (& $refuse 403 'The session token in the address is wrong.')
-    }
-
-    $cookie = Get-SfAppCookieValue -CookieHeader $Request['Cookie'] -Name (Get-SfAppCookieName -Port $port)
-    if (-not (Test-SfAppSessionToken -Given $cookie -Token $Session['Token'])) {
-        return (& $refuse 403 'The request has no session token, or a wrong one.')
-    }
-
-    if ($path -ceq '/api/snapshot') {
-        if ($method -cne 'GET') { return (& $refuse 405 'Start-SfApp reads the snapshot only with GET.') }
-        return (& $allow 'snapshot' 200 $null $null)
-    }
-    if ($path -ceq '/api/action') {
-        if ($method -cne 'POST') { return (& $refuse 405 'Start-SfApp takes an action only with POST.') }
+    if ($path -ceq '/api/session') {
+        if ($method -cne 'POST') { return (& $refuse 405 'Start-SfApp gives a session only with POST.') }
         if (-not $hasOrigin) { return (& $refuse 403 'A POST must have the Origin of Start-SfApp.') }
-        $mediaType = ([string]$Request['ContentType'] -split ';')[0].Trim()
-        if ($mediaType -ne 'application/json') { return (& $refuse 415 'Start-SfApp takes an action only as JSON.') }
-        return (& $allow 'action' 200 $null $null)
+        return (& $allow 'session' 200 $null $null)
     }
+    if ($path.StartsWith('/api/', [System.StringComparison]::Ordinal)) {
+        # Every data read and every write needs the session token, in its
+        # header, before anything else is said about the request.
+        if (-not (Test-SfAppSessionToken -Given $Request['SessionHeader'] -Token $Session['Token'])) {
+            return (& $refuse 403 'The request has no session token, or a wrong one.')
+        }
+        if ($path -ceq '/api/snapshot') {
+            if ($method -cne 'GET') { return (& $refuse 405 'Start-SfApp reads the snapshot only with GET.') }
+            return (& $allow 'snapshot' 200 $null $null)
+        }
+        if ($path -ceq '/api/action') {
+            if ($method -cne 'POST') { return (& $refuse 405 'Start-SfApp takes an action only with POST.') }
+            if (-not $hasOrigin) { return (& $refuse 403 'A POST must have the Origin of Start-SfApp.') }
+            $mediaType = ([string]$Request['ContentType'] -split ';')[0].Trim()
+            if ($mediaType -ne 'application/json') { return (& $refuse 415 'Start-SfApp takes an action only as JSON.') }
+            return (& $allow 'action' 200 $null $null)
+        }
+        return (& $refuse 404 'Start-SfApp does not serve this path.')
+    }
+    # The page and its script hold no data, so they need no token.
     $map = Get-SfAppServerFileMap
     foreach ($key in $map.Keys) {
         if ($path -ceq $key) {
@@ -191,7 +226,6 @@ function Get-SfAppRequestCheck {
     }
     & $refuse 404 'Start-SfApp does not serve this path.'
 }
-
 function Get-SfAppActionNames {
     <# The owner actions Start-SfApp knows, in the order of the app-action schema. #>
     [CmdletBinding()]
@@ -253,21 +287,30 @@ function New-SfAppActionAnswer {
 }
 
 function Get-SfAppStartLines {
-    <# What Start-SfApp prints at the start, for the owner. #>
+    <#
+        What Start-SfApp prints at the start, for the owner. It never holds a
+        token: Write-Host output goes into a transcript (measured 2026-11-29).
+        Opened says whether the browser opened.
+    #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param(
         [Parameter(Mandatory)][string]$Repository,
         [Parameter(Mandatory)][int]$Port,
-        [Parameter(Mandatory)][string]$Token,
-        [Parameter(Mandatory)][datetime]$Until
+        [Parameter(Mandatory)][datetime]$Until,
+        [Parameter(Mandatory)][ValidateSet('opened', 'failed', 'not-asked')][string]$Browser
     )
     $stop = $Until.ToUniversalTime().ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
-    @(
-        "Start-SfApp serves the Software Factory app for $Repository on this PC only."
-        'Open this address in your browser:'
-        "$(Get-SfAppListenerPrefix -Port $Port)?session=$Token"
-        'Do not give this address to another person. It holds the session token.'
-        "Start-SfApp stops at $stop UTC. Press Ctrl+C to stop it before then."
-    )
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.Add("Start-SfApp serves the Software Factory app for $Repository on this PC only, at $(Get-SfAppListenerPrefix -Port $Port).")
+    if ($Browser -eq 'opened') {
+        $lines.Add('Start-SfApp opened the app in your browser. Its address works once.')
+    }
+    else {
+        if ($Browser -eq 'failed') { $lines.Add('Start-SfApp could not open the browser.') }
+        $lines.Add('Open the address below these lines in a browser on this PC. It works once.')
+        $lines.Add('Do not give it to another person. A transcript of this window does not keep it.')
+    }
+    $lines.Add("Start-SfApp stops at $stop UTC. Press Ctrl+C to stop it before then.")
+    $lines.ToArray()
 }

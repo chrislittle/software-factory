@@ -677,8 +677,8 @@ function pauseBody(p) {
       a.lines.map(line => '<p>' + esc(line) + '</p>').join('');
   }
   return '<p>The pause label on the control issue stops the factory from merging.</p>' +
-    '<p>Pause: The app adds the pause label to the control issue. The guard then refuses every merge.</p>' +
-    '<p>Remove the pause: The app removes the pause label from the control issue.</p>' +
+    '<p>Pause: Start-SfApp adds the pause label to the control issue. The guard then refuses every merge.</p>' +
+    '<p>Remove the pause: Start-SfApp removes the pause label from the control issue.</p>' +
     '<p>Start-SfApp writes with the GitHub account that gh uses. That account must be in owners in the settings file.</p>' +
     '<div class="actions"><button type="button" data-action="pause">Pause the factory</button>' +
     '<button type="button" data-action="resume">Remove the pause</button></div>';
@@ -709,7 +709,7 @@ function wireParts(doc, ui, close) {
 
 const ui = {
   snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
-  tab: 'actions', open: [], pending: null, openers: [], pause: null, served: false
+  tab: 'actions', open: [], pending: null, openers: [], pause: null, served: false, session: null
 };
 
 function paint() {
@@ -804,7 +804,7 @@ async function onChange(ev) {
   if (!ui.pending || !t) { return; }
   if (t.name === 'source') {
     const pick = t.value === 'live' ? liveSource()
-      : t.value === 'server' ? await openServerSource()
+      : t.value === 'server' ? await openServerSource(ui.session)
       : (ui.pending.snapshot && ui.pending.snapshot.kind === 'snapshot' ? ui.pending.snapshot : await openSnapshotSource('snapshot.json'));
     await pickSource(pick);
   } else if (t.name === 'repo') {
@@ -831,7 +831,7 @@ async function onClick(ev) {
     const pause = ui.pause;
     pause.state = 'sending';
     paintParts();
-    const answer = await sendOwnerAction(act.getAttribute('data-action'));
+    const answer = await sendOwnerAction(act.getAttribute('data-action'), ui.session && ui.session.token);
     if (ui.pause !== pause) { return; }
     pause.state = 'answer';
     pause.answer = answer;
@@ -852,7 +852,16 @@ async function start() {
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
   ui.served = servedByStartSfApp(window.location);
-  ui.snapshot = await openFirstSource(window.location);
+  // Served by Start-SfApp: the session first. It takes the one-time launch
+  // token out of the address bar before anything else reads the page.
+  if (ui.served) {
+    // The store never throws: a blocked sessionStorage reads as empty, and a
+    // write that fails makes the session Not known.
+    const kept = browserStore(window);
+    const store = { getItem: k => kept.get(k), setItem: (k, v) => { if (!kept.set(k, v)) { throw new Error('no store'); } } };
+    ui.session = await openServerSession(window.location, window.history, store);
+  }
+  ui.snapshot = await openFirstSource(window.location, ui.session);
   const list = await ui.snapshot.listRepositories();
   if (list.result === 'ok' && list.repositories.length === 1) {
     await showRepository(ui.snapshot, list, list.repositories[0]);

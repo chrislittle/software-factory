@@ -3,20 +3,25 @@
 # 11, The local server).
 #
 # The rules are pure functions, driven here with no listener and no network:
-# - the request check: the Host, the Origin, the session token (the first
-#   request in the address, then the cookie), the fixed list of paths, the
-#   method and the media type;
+# - the request check: the Host, the Origin, the fixed list of paths, the
+#   method and the media type; every /api/ request needs the session token in
+#   the header X-Sf-Session (never a cookie: a cookie is not kept apart by
+#   port, RFC 6265 section 8.5);
+# - the launch token: it works once in a run, and a wrong one does not spend it;
 # - the owner action: the request document (schema app-action), the fixed map
 #   from an action to one GitHub REST call, the gate (the settings file and
 #   owners) and the answer (schema app-action-answer), which says done only
 #   when the control issue read again gives what the owner asked for;
-# - the headers of every answer: no CORS header.
+# - the headers of every answer: no CORS header, no cookie;
+# - the time limit of one request, in a second runspace.
 # The boundary functions (Invoke-SfGitHubRest, Get-SfMergeProofFile,
-# Get-SfMergeProofList, Add-SfJobLabel, Remove-SfJobLabel and the snapshot
-# reads) are mocked. The listener loop is driven with a stand-in listener.
+# Get-SfMergeProofList, Add-SfJobLabel, Remove-SfJobLabel, the snapshot reads,
+# the browser start) are mocked. The listener loop is driven with a stand-in
+# listener.
 #
 # The data can disagree: the port is 50123 and the other port 50124; the
-# control issue is 8, while the settings sample names issue 1.
+# session token is a1..., the launch token b2...; the control issue is 8,
+# while the settings sample names issue 1.
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
@@ -26,20 +31,27 @@ BeforeAll {
 
     $script:port = 50123
     $script:token = 'a1' * 32
-    $script:cookieName = 'sf_session_50123'
+    $script:launch = 'b2' * 32
     $script:appRoot = Join-Path $script:repoRoot 'src/app'
-    $script:session = @{ Port = $script:port; Token = $script:token; Repository = 'contoso/factory-sandbox'; AppRoot = $script:appRoot }
     $script:actionSchema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/app-action.schema.json'))
     $script:answerSchema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/app-action-answer.schema.json'))
+    $script:sessionSchema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/app-session.schema.json'))
+
+    function New-SfSession {
+        @{ Port = $script:port; Token = $script:token; LaunchToken = $script:launch; LaunchSpent = $false; Repository = 'contoso/factory-sandbox'; AppRoot = $script:appRoot }
+    }
+    $script:session = New-SfSession
 
     function New-SfReq {
         <# A request as the listener hands it over, good by default. #>
         param(
             [string]$Method = 'GET', [string]$RawUrl = '/', [AllowNull()][string]$HostHeader = '127.0.0.1:50123',
-            [AllowNull()][string]$Origin = $null, [AllowNull()][string]$Cookie = 'sf_session_50123=' + ('a1' * 32),
+            [AllowNull()][string]$Origin = $null, [AllowNull()][string]$SessionHeader = ('a1' * 32),
+            [AllowNull()][string]$LaunchHeader = $null, [AllowNull()][string]$Cookie = $null,
             [AllowNull()][string]$ContentType = $null, [AllowNull()][string]$Body = $null, [bool]$BodyTooLarge = $false
         )
-        @{ Method = $Method; RawUrl = $RawUrl; HostHeader = $HostHeader; Origin = $Origin; Cookie = $Cookie; ContentType = $ContentType; Body = $Body; BodyTooLarge = $BodyTooLarge }
+        @{ Method = $Method; RawUrl = $RawUrl; HostHeader = $HostHeader; Origin = $Origin; SessionHeader = $SessionHeader; LaunchHeader = $LaunchHeader
+            Cookie = $Cookie; ContentType = $ContentType; Body = $Body; BodyTooLarge = $BodyTooLarge }
     }
 
     function Get-SfCheck {
@@ -48,32 +60,36 @@ BeforeAll {
     }
 
     function Invoke-SfReq {
-        param([hashtable]$Request)
-        InModuleScope SoftwareFactory -Parameters @{ r = $Request; s = $script:session } { param($r, $s) Invoke-SfAppRequest -Request $r -Session $s }
+        param([hashtable]$Request, [hashtable]$Session = $script:session)
+        InModuleScope SoftwareFactory -Parameters @{ r = $Request; s = $Session } { param($r, $s) Invoke-SfAppRequest -Request $r -Session $s }
     }
 
-    function Test-SfAnswerJson {
-        <# True when the app-action-answer schema accepts the text, with no error of any kind. #>
-        param([string]$Json)
+    function Test-SfSchemaJson {
+        <# True when the schema accepts the text, with no error of any kind. #>
+        param([string]$Json, [string]$Schema)
         $tjErrors = $null
-        $ok = Test-Json -Json $Json -Schema $script:answerSchema -ErrorAction SilentlyContinue -ErrorVariable tjErrors
+        $ok = Test-Json -Json $Json -Schema $Schema -ErrorAction SilentlyContinue -ErrorVariable tjErrors
         $ok -and -not @($tjErrors).Count
     }
+
+    function Test-SfAnswerJson { param([string]$Json) Test-SfSchemaJson -Json $Json -Schema $script:answerSchema }
 
     function Get-SfBodyText {
         param($Response)
         if ($Response.Body -is [byte[]]) { return [System.Text.Encoding]::UTF8.GetString($Response.Body) }
         [string]$Response.Body
     }
+
+    $script:post = @{ Method = 'POST'; Origin = 'http://127.0.0.1:50123'; ContentType = 'application/json' }
 }
 
 AfterAll {
     Unblock-SfExternalCalls
 }
 
-Describe 'Start-SfApp: the session token' {
+Describe 'Start-SfApp: the tokens' {
 
-    It 'is 32 random bytes, written as 64 lower-case hex characters, new at each start' {
+    It 'is 32 random bytes, written as 64 lower-case hex characters, new at each call' {
         $one = InModuleScope SoftwareFactory { New-SfAppSessionToken }
         $two = InModuleScope SoftwareFactory { New-SfAppSessionToken }
         $one | Should -MatchExactly '^[0-9a-f]{64}$'
@@ -92,51 +108,65 @@ Describe 'Start-SfApp: the session token' {
         InModuleScope SoftwareFactory -Parameters @{ g = $Given; t = ('a1' * 32) } { param($g, $t) Test-SfAppSessionToken -Given $g -Token $t } | Should -Be $Want
     }
 
-    It 'names its cookie after the port, so two runs do not mix' {
-        InModuleScope SoftwareFactory { Get-SfAppCookieName -Port 50123 } | Should -BeExactly 'sf_session_50123'
+    It 'the launch token works once, and then it is spent' {
+        $s = New-SfSession
+        $first = InModuleScope SoftwareFactory -Parameters @{ s = $s } { param($s) Use-SfAppLaunchToken -Session $s -Given ('b2' * 32) }
+        $first.Ok | Should -BeTrue
+        $s.LaunchSpent | Should -BeTrue
+        $second = InModuleScope SoftwareFactory -Parameters @{ s = $s } { param($s) Use-SfAppLaunchToken -Session $s -Given ('b2' * 32) }
+        $second.Ok | Should -BeFalse
+        $second.Reason | Should -BeLike '*works once*'
     }
 
-    It 'reads the cookie of this run from the Cookie header: <What>' -ForEach @(
-        @{ What = 'one cookie';                  Header = 'sf_session_50123=abc';                          Want = 'abc' }
-        @{ What = 'among other cookies';         Header = 'x=1; sf_session_50123=abc; y=2';                Want = 'abc' }
-        @{ What = 'the cookie of another port';  Header = 'sf_session_50124=abc';                          Want = $null }
-        @{ What = 'two cookies with the name';   Header = 'sf_session_50123=abc; sf_session_50123=def';    Want = $null }
-        @{ What = 'a name in other capitals';    Header = 'SF_SESSION_50123=abc';                          Want = $null }
-        @{ What = 'no header';                   Header = $null;                                           Want = $null }
+    It 'a wrong launch token is refused and does not spend the right one: <What>' -ForEach @(
+        @{ What = 'another token';  Given = ('b3' * 32) }
+        @{ What = 'the session token'; Given = ('a1' * 32) }
+        @{ What = 'no token';       Given = $null }
     ) {
-        InModuleScope SoftwareFactory -Parameters @{ h = $Header } { param($h) Get-SfAppCookieValue -CookieHeader $h -Name 'sf_session_50123' } | Should -Be $Want
+        $s = New-SfSession
+        (InModuleScope SoftwareFactory -Parameters @{ s = $s; g = $Given } { param($s, $g) Use-SfAppLaunchToken -Session $s -Given $g }).Ok | Should -BeFalse
+        $s.LaunchSpent | Should -BeFalse
+        (InModuleScope SoftwareFactory -Parameters @{ s = $s } { param($s) Use-SfAppLaunchToken -Session $s -Given ('b2' * 32) }).Ok | Should -BeTrue
+    }
+
+    It 'the address the browser opens holds the launch token in the fragment only' {
+        $url = InModuleScope SoftwareFactory { Get-SfAppLaunchUrl -Port 50123 -LaunchToken ('b2' * 32) }
+        $url | Should -BeExactly ('http://127.0.0.1:50123/#launch=' + ('b2' * 32))
     }
 }
 
 Describe 'Start-SfApp: the request check' {
 
-    It 'serves <Path> from the fixed list with the cookie' -ForEach @(
+    It 'serves <Path> from the fixed list with no token' -ForEach @(
         @{ Path = '/';                 File = 'index.html';       Type = 'text/html; charset=utf-8' }
         @{ Path = '/index.html';       File = 'index.html';       Type = 'text/html; charset=utf-8' }
         @{ Path = '/external/data.js'; File = 'external/data.js'; Type = 'text/javascript; charset=utf-8' }
     ) {
-        $check = Get-SfCheck (New-SfReq -RawUrl $Path)
+        $check = Get-SfCheck (New-SfReq -RawUrl $Path -SessionHeader $null)
         $check.Outcome | Should -Be 'file'
         $check.File | Should -BeExactly $File
         $check.ContentType | Should -BeExactly $Type
     }
 
-    It 'refuses a request with no cookie, HTTP 403' {
-        $check = Get-SfCheck (New-SfReq -Cookie $null)
+    It 'refuses <Path> with <What>, HTTP 403' -ForEach @(
+        @{ Path = '/api/snapshot'; What = 'no session token';             Header = $null;              Cookie = $null }
+        @{ Path = '/api/snapshot'; What = 'another session token';        Header = ('a2' * 32);        Cookie = $null }
+        @{ Path = '/api/snapshot'; What = 'the token in capitals';        Header = ('A1' * 32);        Cookie = $null }
+        @{ Path = '/api/snapshot'; What = 'the launch token';             Header = ('b2' * 32);        Cookie = $null }
+        @{ Path = '/api/snapshot'; What = 'the right token in a cookie only'; Header = $null;          Cookie = ('sf_session=' + ('a1' * 32)) }
+        @{ Path = '/api/other';    What = 'no session token';             Header = $null;              Cookie = $null }
+    ) {
+        $check = Get-SfCheck (New-SfReq -RawUrl $Path -SessionHeader $Header -Cookie $Cookie)
         $check.Outcome | Should -Be 'refuse'
         $check.Status | Should -Be 403
         $check.Reason | Should -BeLike '*session token*'
     }
 
-    It 'refuses a request whose cookie holds another token, HTTP 403' {
-        (Get-SfCheck (New-SfReq -Cookie ('sf_session_50123=' + ('a2' * 32)))).Status | Should -Be 403
+    It 'refuses POST /api/action with no session token, HTTP 403' {
+        (Get-SfCheck (New-SfReq @script:post -RawUrl '/api/action' -SessionHeader $null)).Status | Should -Be 403
     }
 
-    It 'refuses the right token in the cookie of another port, HTTP 403' {
-        (Get-SfCheck (New-SfReq -Cookie ('sf_session_50124=' + ('a1' * 32)))).Status | Should -Be 403
-    }
-
-    It 'refuses the Host <HostName>, HTTP 403, even with the right cookie' -ForEach @(
+    It 'refuses the Host <HostName>, HTTP 403' -ForEach @(
         @{ HostName = 'localhost:50123' }
         @{ HostName = '127.0.0.1:50124' }
         @{ HostName = '127.0.0.1' }
@@ -145,10 +175,12 @@ Describe 'Start-SfApp: the request check' {
         @{ HostName = '' }
         @{ HostName = $null }
     ) {
-        $check = Get-SfCheck (New-SfReq -HostHeader $HostName)
-        $check.Outcome | Should -Be 'refuse'
-        $check.Status | Should -Be 403
-        $check.Reason | Should -BeLike '*Host*'
+        foreach ($path in '/', '/api/snapshot') {
+            $check = Get-SfCheck (New-SfReq -RawUrl $path -HostHeader $HostName)
+            $check.Outcome | Should -Be 'refuse'
+            $check.Status | Should -Be 403
+            $check.Reason | Should -BeLike '*Host*'
+        }
     }
 
     It 'refuses the Origin <OriginName>, HTTP 403' -ForEach @(
@@ -168,25 +200,23 @@ Describe 'Start-SfApp: the request check' {
         (Get-SfCheck (New-SfReq -Origin $null)).Outcome | Should -Be 'file'
     }
 
-    It 'gives the cookie for the right token in the first address' {
-        $check = Get-SfCheck (New-SfReq -RawUrl ('/?session=' + ('a1' * 32)) -Cookie $null)
-        $check.Outcome | Should -Be 'exchange'
-        $check.Status | Should -Be 303
+    It 'routes POST /api/session with the launch header and its own Origin to the session, with no session token' {
+        $check = Get-SfCheck (New-SfReq @script:post -RawUrl '/api/session' -SessionHeader $null -LaunchHeader ('b2' * 32))
+        $check.Outcome | Should -Be 'session'
     }
 
-    It 'refuses a wrong token in the first address, HTTP 403' {
-        $check = Get-SfCheck (New-SfReq -RawUrl ('/?session=' + ('a2' * 32)) -Cookie $null)
-        $check.Outcome | Should -Be 'refuse'
+    It 'refuses POST /api/session with no Origin, HTTP 403' {
+        $check = Get-SfCheck (New-SfReq -Method POST -RawUrl '/api/session' -SessionHeader $null -LaunchHeader ('b2' * 32))
         $check.Status | Should -Be 403
+        $check.Reason | Should -BeLike '*Origin*'
     }
 
-    It 'takes the token in the address only for GET /' {
-        (Get-SfCheck (New-SfReq -RawUrl ('/index.html?session=' + ('a1' * 32)) -Cookie $null)).Status | Should -Be 403
-        (Get-SfCheck (New-SfReq -Method POST -RawUrl ('/?session=' + ('a1' * 32)) -Cookie $null -Origin 'http://127.0.0.1:50123')).Status | Should -Be 403
+    It 'refuses GET /api/session, HTTP 405' {
+        (Get-SfCheck (New-SfReq -RawUrl '/api/session' -SessionHeader $null -LaunchHeader ('b2' * 32))).Status | Should -Be 405
     }
 
-    It 'checks the Host before the token in the address' {
-        $check = Get-SfCheck (New-SfReq -RawUrl ('/?session=' + ('a1' * 32)) -Cookie $null -HostHeader 'evil.example.com:50123')
+    It 'checks the Host before the launch token' {
+        $check = Get-SfCheck (New-SfReq @script:post -RawUrl '/api/session' -LaunchHeader ('b2' * 32) -HostHeader 'evil.example.com:50123')
         $check.Status | Should -Be 403
         $check.Reason | Should -BeLike '*Host*'
     }
@@ -202,6 +232,7 @@ Describe 'Start-SfApp: the request check' {
         @{ Path = '//index.html' }
         @{ Path = '/external%2fdata.js' }
         @{ Path = '/favicon.ico' }
+        @{ Path = '/api/other' }
     ) {
         $check = Get-SfCheck (New-SfReq -RawUrl $Path)
         $check.Outcome | Should -Be 'refuse'
@@ -213,12 +244,13 @@ Describe 'Start-SfApp: the request check' {
         (Get-SfCheck (New-SfReq -RawUrl '')).Status | Should -Be 400
     }
 
-    It 'routes GET /api/snapshot to the snapshot' {
+    It 'routes GET /api/snapshot with the session token to the snapshot' {
         (Get-SfCheck (New-SfReq -RawUrl '/api/snapshot')).Outcome | Should -Be 'snapshot'
+        (Get-SfCheck (New-SfReq -RawUrl '/api/snapshot?x=1')).Outcome | Should -Be 'snapshot'
     }
 
-    It 'routes a POST of JSON with its own Origin to the action' {
-        (Get-SfCheck (New-SfReq -Method POST -RawUrl '/api/action' -Origin 'http://127.0.0.1:50123' -ContentType 'application/json')).Outcome | Should -Be 'action'
+    It 'routes a POST of JSON with its own Origin and the session token to the action' {
+        (Get-SfCheck (New-SfReq @script:post -RawUrl '/api/action')).Outcome | Should -Be 'action'
         (Get-SfCheck (New-SfReq -Method POST -RawUrl '/api/action' -Origin 'http://127.0.0.1:50123' -ContentType 'application/json; charset=utf-8')).Outcome | Should -Be 'action'
     }
 
@@ -247,10 +279,6 @@ Describe 'Start-SfApp: the request check' {
         @{ Method = 'HEAD';   Path = '/' }
     ) {
         (Get-SfCheck (New-SfReq -Method $Method -RawUrl $Path -Origin 'http://127.0.0.1:50123' -ContentType 'application/json')).Status | Should -Be 405
-    }
-
-    It 'checks the token before it says that a path is not there' {
-        (Get-SfCheck (New-SfReq -RawUrl '/snapshot.json' -Cookie $null)).Status | Should -Be 403
     }
 }
 
@@ -337,9 +365,9 @@ Describe 'Start-SfApp: the action map' {
 
 Describe 'Start-SfApp: the headers of every answer' {
 
-    It 'has no CORS header, and keeps the page to itself' {
+    It 'has no CORS header and no cookie, and keeps the page to itself' {
         $headers = InModuleScope SoftwareFactory { Get-SfAppResponseHeaders }
-        @($headers.Keys | Where-Object { $_ -like 'Access-Control-*' }) | Should -BeNullOrEmpty
+        @($headers.Keys | Where-Object { $_ -like 'Access-Control-*' -or $_ -eq 'Set-Cookie' }) | Should -BeNullOrEmpty
         $headers['X-Content-Type-Options'] | Should -BeExactly 'nosniff'
         $headers['Cache-Control'] | Should -BeExactly 'no-store'
         $headers['X-Frame-Options'] | Should -BeExactly 'DENY'
@@ -357,6 +385,13 @@ Describe 'Start-SfApp: the headers of every answer' {
         $code | Should -Match 'Get-SfAppListenerPrefix'
         $code | Should -Match '\[System\.Net\.IPAddress\]::Loopback'
     }
+
+    It 'no code of the server sets a cookie' {
+        foreach ($rel in 'Private/app/AppServer.ps1', 'Private/app/AppServerRequest.ps1', 'Private/external/AppServerListener.ps1', 'Public/Start-SfApp.ps1') {
+            $code = Get-SfCodeOnly -Path (Join-Path $script:repoRoot "src/SoftwareFactory/$rel") -Language PowerShell
+            $code | Should -Not -Match '(?i)Set-Cookie|\.Cookies|HttpOnly' -Because "$rel must not put a token in a cookie"
+        }
+    }
 }
 
 Describe 'Start-SfApp: one request' {
@@ -368,26 +403,36 @@ Describe 'Start-SfApp: one request' {
         }
     }
 
-    It 'gives the cookie and a redirect to / for the token in the first address' {
-        $answer = Invoke-SfReq (New-SfReq -RawUrl ('/?session=' + ('a1' * 32)) -Cookie $null)
-        $answer.Status | Should -Be 303
-        $answer.Headers['Location'] | Should -BeExactly '/'
-        $cookie = $answer.Headers['Set-Cookie']
-        $cookie | Should -BeLike ('sf_session_50123=' + ('a1' * 32) + ';*')
-        $cookie | Should -BeLike '*; HttpOnly*'
-        $cookie | Should -BeLike '*; SameSite=Strict*'
-        $cookie | Should -BeLike '*; Path=/*'
+    It 'gives the session token once for the launch token, in an app-session document' {
+        $s = New-SfSession
+        $answer = Invoke-SfReq (New-SfReq @script:post -RawUrl '/api/session' -SessionHeader $null -LaunchHeader ('b2' * 32)) -Session $s
+        $answer.Status | Should -Be 200
+        $text = Get-SfBodyText $answer
+        Test-SfSchemaJson -Json $text -Schema $script:sessionSchema | Should -BeTrue
+        ($text | ConvertFrom-Json).session | Should -BeExactly ('a1' * 32)
+        $again = Invoke-SfReq (New-SfReq @script:post -RawUrl '/api/session' -SessionHeader $null -LaunchHeader ('b2' * 32)) -Session $s
+        $again.Status | Should -Be 403
+        Get-SfBodyText $again | Should -BeLike '*works once*'
+        Get-SfBodyText $again | Should -Not -Match ('a1' * 32)
+    }
+
+    It 'refuses a wrong launch token with HTTP 403, and gives no session token' {
+        $s = New-SfSession
+        $answer = Invoke-SfReq (New-SfReq @script:post -RawUrl '/api/session' -SessionHeader $null -LaunchHeader ('b3' * 32)) -Session $s
+        $answer.Status | Should -Be 403
+        Get-SfBodyText $answer | Should -Not -Match ('a1' * 32)
+        $s.LaunchSpent | Should -BeFalse
     }
 
     It 'refuses with HTTP 403 and a sentence, and reads nothing' {
-        $answer = Invoke-SfReq (New-SfReq -RawUrl '/api/snapshot' -Cookie $null)
+        $answer = Invoke-SfReq (New-SfReq -RawUrl '/api/snapshot' -SessionHeader $null)
         $answer.Status | Should -Be 403
         Get-SfBodyText $answer | Should -BeLike 'Start-SfApp refused the request.*'
         Should -Invoke -ModuleName SoftwareFactory Get-SfAppSnapshotJson -Times 0 -Exactly
     }
 
     It 'serves the file of src/app itself' {
-        $answer = Invoke-SfReq (New-SfReq -RawUrl '/external/data.js')
+        $answer = Invoke-SfReq (New-SfReq -RawUrl '/external/data.js' -SessionHeader $null)
         $answer.Status | Should -Be 200
         $answer.ContentType | Should -BeExactly 'text/javascript; charset=utf-8'
         [System.Linq.Enumerable]::SequenceEqual([byte[]]$answer.Body, [System.IO.File]::ReadAllBytes((Join-Path $script:appRoot 'external/data.js'))) | Should -BeTrue
@@ -408,7 +453,7 @@ Describe 'Start-SfApp: one request' {
     }
 
     It 'runs the action the document names, and gives an answer the schema accepts' {
-        $answer = Invoke-SfReq (New-SfReq -Method POST -RawUrl '/api/action' -Origin 'http://127.0.0.1:50123' -ContentType 'application/json' -Body '{"schemaVersion":1,"action":"resume"}')
+        $answer = Invoke-SfReq (New-SfReq @script:post -RawUrl '/api/action' -Body '{"schemaVersion":1,"action":"resume"}')
         $answer.Status | Should -Be 200
         Test-SfAnswerJson (Get-SfBodyText $answer) | Should -BeTrue
         Should -Invoke -ModuleName SoftwareFactory Invoke-SfAppOwnerAction -Times 1 -Exactly -ParameterFilter { $Action -eq 'resume' -and $Repository -eq 'contoso/factory-sandbox' }
@@ -416,7 +461,7 @@ Describe 'Start-SfApp: one request' {
 
     It 'refuses an action document it cannot read with HTTP 400, writes nothing, and the schema accepts the answer' {
         Mock -ModuleName SoftwareFactory Invoke-SfAppOwnerAction { throw 'must not run' }
-        $answer = Invoke-SfReq (New-SfReq -Method POST -RawUrl '/api/action' -Origin 'http://127.0.0.1:50123' -ContentType 'application/json' -Body '{"schemaVersion":1,"action":"merge"}')
+        $answer = Invoke-SfReq (New-SfReq @script:post -RawUrl '/api/action' -Body '{"schemaVersion":1,"action":"merge"}')
         $answer.Status | Should -Be 400
         $text = Get-SfBodyText $answer
         Test-SfAnswerJson $text | Should -BeTrue
@@ -426,21 +471,22 @@ Describe 'Start-SfApp: one request' {
 
     It 'refuses a body over the limit with HTTP 413, and writes nothing' {
         Mock -ModuleName SoftwareFactory Invoke-SfAppOwnerAction { throw 'must not run' }
-        $answer = Invoke-SfReq (New-SfReq -Method POST -RawUrl '/api/action' -Origin 'http://127.0.0.1:50123' -ContentType 'application/json' -BodyTooLarge $true)
+        $answer = Invoke-SfReq (New-SfReq @script:post -RawUrl '/api/action' -BodyTooLarge $true)
         $answer.Status | Should -Be 413
         Should -Invoke -ModuleName SoftwareFactory Invoke-SfAppOwnerAction -Times 0 -Exactly
     }
 
-    It 'puts the fixed headers on every answer: <What>' -ForEach @(
-        @{ What = 'a refusal'; Url = '/'; Cookie = $null }
-        @{ What = 'the page';  Url = '/'; Cookie = ('sf_session_50123=' + ('a1' * 32)) }
-        @{ What = 'the snapshot'; Url = '/api/snapshot'; Cookie = ('sf_session_50123=' + ('a1' * 32)) }
-        @{ What = 'the cookie'; Url = ('/?session=' + ('a1' * 32)); Cookie = $null }
+    It 'puts the fixed headers on every answer, and never a cookie: <What>' -ForEach @(
+        @{ What = 'a refusal';    Url = '/api/snapshot'; Header = $null; Post = $false }
+        @{ What = 'the page';     Url = '/';             Header = $null; Post = $false }
+        @{ What = 'the snapshot'; Url = '/api/snapshot'; Header = ('a1' * 32); Post = $false }
+        @{ What = 'the session';  Url = '/api/session';  Header = $null; Post = $true }
     ) {
-        $answer = Invoke-SfReq (New-SfReq -RawUrl $Url -Cookie $Cookie)
+        $req = if ($Post) { New-SfReq @script:post -RawUrl $Url -SessionHeader $Header -LaunchHeader ('b2' * 32) } else { New-SfReq -RawUrl $Url -SessionHeader $Header }
+        $answer = Invoke-SfReq $req -Session (New-SfSession)
         $answer.Headers['X-Content-Type-Options'] | Should -BeExactly 'nosniff'
         $answer.Headers['Cache-Control'] | Should -BeExactly 'no-store'
-        @($answer.Headers.Keys | Where-Object { $_ -like 'Access-Control-*' }) | Should -BeNullOrEmpty
+        @($answer.Headers.Keys | Where-Object { $_ -like 'Access-Control-*' -or $_ -eq 'Set-Cookie' }) | Should -BeNullOrEmpty
     }
 }
 
@@ -464,7 +510,8 @@ Describe 'Start-SfApp: the snapshot' {
         $doc = $json | ConvertFrom-Json -AsHashtable
         @($doc.repositories).Count | Should -Be 1
         $doc.repositories[0].repository | Should -BeExactly 'contoso/factory-sandbox'
-        Should -Invoke -ModuleName SoftwareFactory Read-SfAppSnapshotReads -Times 1 -Exactly -ParameterFilter { $Repository -eq 'contoso/factory-sandbox' }
+        # The reasons in the snapshot name who read it (review note c).
+        Should -Invoke -ModuleName SoftwareFactory Read-SfAppSnapshotReads -Times 1 -Exactly -ParameterFilter { $Repository -eq 'contoso/factory-sandbox' -and $Reader -ceq 'Start-SfApp' }
     }
 }
 
@@ -639,7 +686,11 @@ Describe 'Start-SfApp: the start and the stop' {
     BeforeAll {
         Mock -ModuleName SoftwareFactory Open-SfAppListener { [pscustomobject]@{ Listener = 'stand-in'; Port = 50123 } }
         Mock -ModuleName SoftwareFactory Close-SfAppListener { }
+        Mock -ModuleName SoftwareFactory New-SfAppWorker { 'worker' }
+        Mock -ModuleName SoftwareFactory Close-SfAppWorker { }
         Mock -ModuleName SoftwareFactory Invoke-SfAppListenerLoop { }
+        Mock -ModuleName SoftwareFactory Open-SfAppBrowser { $true }
+        Mock -ModuleName SoftwareFactory Write-SfAppConsoleLine { }
     }
 
     It 'refuses <What>' -ForEach @(
@@ -652,13 +703,37 @@ Describe 'Start-SfApp: the start and the stop' {
         Should -Invoke -ModuleName SoftwareFactory Open-SfAppListener -Times 0 -Exactly
     }
 
-    It 'prints one address on 127.0.0.1 with the port and a new session token' {
+    It 'opens the browser at the address with the launch token, and prints the address with no token' {
         $said = @(Start-SfApp -Repository 'contoso/factory-sandbox' -Minutes 5 6>&1 | ForEach-Object { [string]$_ })
-        $address = @($said | Select-String -Pattern 'http://127\.0\.0\.1:50123/\?session=[0-9a-f]{64}' -AllMatches)
-        $address.Count | Should -Be 1
+        Should -Invoke -ModuleName SoftwareFactory Open-SfAppBrowser -Times 1 -Exactly -ParameterFilter { $Url -match '^http://127\.0\.0\.1:50123/#launch=[0-9a-f]{64}$' }
+        ($said -join ' ') | Should -Not -Match '[0-9a-f]{64}'
+        ($said -join ' ') | Should -Match 'http://127\.0\.0\.1:50123/'
         ($said -join ' ') | Should -Not -Match '(?i)localhost'
+        Should -Invoke -ModuleName SoftwareFactory Write-SfAppConsoleLine -Times 0 -Exactly
     }
 
+    It 'writes the address with the launch token to the console only when the browser does not open, and says so' {
+        Mock -ModuleName SoftwareFactory Open-SfAppBrowser { $false }
+        $said = @(Start-SfApp -Repository 'contoso/factory-sandbox' -Minutes 5 6>&1 | ForEach-Object { [string]$_ })
+        Should -Invoke -ModuleName SoftwareFactory Write-SfAppConsoleLine -Times 1 -Exactly -ParameterFilter { $Text -match '^http://127\.0\.0\.1:50123/#launch=[0-9a-f]{64}$' }
+        ($said -join ' ') | Should -Not -Match '[0-9a-f]{64}'
+        ($said -join ' ') | Should -BeLike '*could not open the browser*'
+    }
+
+    It 'with -NoBrowser, opens no browser and writes the address to the console' {
+        Start-SfApp -Repository 'contoso/factory-sandbox' -Minutes 5 -NoBrowser 6>$null
+        Should -Invoke -ModuleName SoftwareFactory Open-SfAppBrowser -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Write-SfAppConsoleLine -Times 1 -Exactly -ParameterFilter { $Text -match '#launch=[0-9a-f]{64}$' }
+    }
+
+    It 'makes a session with a launch token and a session token that differ, the launch token not spent' {
+        $s = InModuleScope SoftwareFactory { New-SfAppServerSession -Port 50123 -Repository 'contoso/factory-sandbox' -AppRoot 'C:\app' }
+        $s.Token | Should -MatchExactly '^[0-9a-f]{64}$'
+        $s.LaunchToken | Should -MatchExactly '^[0-9a-f]{64}$'
+        $s.Token | Should -Not -Be $s.LaunchToken
+        $s.LaunchSpent | Should -BeFalse
+        $s.Port | Should -Be 50123
+    }
     It 'stops at the time limit: the loop gets the start time plus the minutes' {
         $before = [DateTime]::UtcNow
         Start-SfApp -Repository 'contoso/factory-sandbox' -Minutes 7 6>$null
@@ -672,18 +747,109 @@ Describe 'Start-SfApp: the start and the stop' {
         Should -Invoke -ModuleName SoftwareFactory Open-SfAppListener -Times 1 -Exactly -ParameterFilter { $Port -eq 50200 }
     }
 
-    It 'closes the listener when the loop ends' {
+    It 'closes the listener and the worker when the loop ends' {
         Start-SfApp -Repository 'contoso/factory-sandbox' -Minutes 1 6>$null
         Should -Invoke -ModuleName SoftwareFactory Close-SfAppListener -Times 1 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Close-SfAppWorker -Times 1 -Exactly
     }
 
-    It 'closes the listener when the loop stops with an error, as Ctrl+C does' {
+    It 'closes the listener and the worker when the loop stops with an error, as Ctrl+C does' {
         # Ctrl+C stops the pipeline, and a finally block still runs. The test
         # throws another exception: a PipelineStoppedException here stops the
         # whole Pester run, not only Start-SfApp (measured 2026-11-29).
         Mock -ModuleName SoftwareFactory Invoke-SfAppListenerLoop { throw [System.OperationCanceledException]::new('stopped') }
         { Start-SfApp -Repository 'contoso/factory-sandbox' -Minutes 1 6>$null } | Should -Throw
         Should -Invoke -ModuleName SoftwareFactory Close-SfAppListener -Times 1 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Close-SfAppWorker -Times 1 -Exactly
+    }
+}
+
+Describe 'Start-SfApp: the time limit of one request' {
+
+    It 'the limit is 120 seconds, and never past the end of the run' {
+        $now = [datetime]::new(2026, 11, 29, 10, 0, 0, [DateTimeKind]::Utc)
+        InModuleScope SoftwareFactory -Parameters @{ n = $now } { param($n) Get-SfAppRequestDeadline -Until $n.AddMinutes(30) -Now $n } | Should -Be $now.AddSeconds(120)
+        InModuleScope SoftwareFactory -Parameters @{ n = $now } { param($n) Get-SfAppRequestDeadline -Until $n.AddSeconds(30) -Now $n } | Should -Be $now.AddSeconds(30)
+    }
+
+    It 'a request past its limit gives Not known: <What>' -ForEach @(
+        @{ What = 'the snapshot'; Url = '/api/snapshot'; Status = 504; Json = $false }
+        @{ What = 'an action';    Url = '/api/action';   Status = 504; Json = $true }
+    ) {
+        $req = New-SfReq -Method $(if ($Json) { 'POST' } else { 'GET' }) -RawUrl $Url
+        $answer = InModuleScope SoftwareFactory -Parameters @{ r = $req } { param($r) New-SfAppTimeoutAnswer -Request $r }
+        $answer.Status | Should -Be $Status
+        $text = Get-SfBodyText $answer
+        if ($Json) {
+            Test-SfAnswerJson $text | Should -BeTrue
+            $doc = $text | ConvertFrom-Json
+            $doc.result | Should -Be 'not-known'
+            ($doc.lines -join ' ') | Should -BeLike '*can have happened*'
+        }
+        else { $text | Should -BeLike 'Not known:*time limit*' }
+    }
+
+    Context 'with a real worker runspace' {
+
+        BeforeAll {
+            $script:worker = InModuleScope SoftwareFactory { New-SfAppWorker }
+        }
+
+        AfterAll {
+            InModuleScope SoftwareFactory -Parameters @{ w = $script:worker } { param($w) Close-SfAppWorker -Worker $w }
+        }
+
+        It 'runs a module function in the worker and gives its result' {
+            $out = InModuleScope SoftwareFactory -Parameters @{ w = $script:worker } {
+                param($w)
+                Invoke-SfAppOnWorker -Worker $w -Script { param($p) & (Get-Module SoftwareFactory) { param($q) Get-SfAppListenerPrefix -Port $q } $p } -Arguments @(50123) -Until ([DateTime]::UtcNow.AddSeconds(30))
+            }
+            $out.TimedOut | Should -BeFalse
+            $out.Result | Should -BeExactly 'http://127.0.0.1:50123/'
+        }
+
+        It 'stops a request at its limit, ends the child process in it, and the worker still answers after' {
+            $mark = 'sf-app-local-1-' + [guid]::NewGuid().ToString('n')
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $out = InModuleScope SoftwareFactory -Parameters @{ w = $script:worker; m = $mark } {
+                param($w, $m)
+                Invoke-SfAppOnWorker -Worker $w -Script { param($k) & pwsh -NoProfile -Command "Start-Sleep 60 # $k" } -Arguments @($m) -Until ([DateTime]::UtcNow.AddSeconds(3))
+            }
+            $watch.Stop()
+            $out.TimedOut | Should -BeTrue
+            $watch.Elapsed.TotalSeconds | Should -BeLessThan 15
+            Start-Sleep -Milliseconds 500
+            @(Get-Process -Name pwsh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like "*$mark*" }).Count | Should -Be 0
+            $again = InModuleScope SoftwareFactory -Parameters @{ w = $script:worker } {
+                param($w)
+                Invoke-SfAppOnWorker -Worker $w -Script { 'still here' } -Arguments @() -Until ([DateTime]::UtcNow.AddSeconds(30))
+            }
+            $again.Result | Should -BeExactly 'still here'
+        }
+
+        It 'gives the error of a script that throws, not a time-out' {
+            $out = InModuleScope SoftwareFactory -Parameters @{ w = $script:worker } {
+                param($w)
+                Invoke-SfAppOnWorker -Worker $w -Script { throw 'boom' } -Arguments @() -Until ([DateTime]::UtcNow.AddSeconds(30))
+            }
+            $out.TimedOut | Should -BeFalse
+            $out.Error | Should -BeLike '*boom*'
+        }
+    }
+
+    It 'answers one request through the worker, and a time-out with the Not known answer' {
+        Mock -ModuleName SoftwareFactory Invoke-SfAppOnWorker { [pscustomobject]@{ TimedOut = $true; Result = $null; Error = $null } }
+        $answer = InModuleScope SoftwareFactory -Parameters @{ r = (New-SfReq -RawUrl '/api/snapshot'); s = $script:session } {
+            param($r, $s) Invoke-SfAppWorkerRequest -Worker 'w' -Request $r -Session $s -Until ([DateTime]::UtcNow.AddMinutes(5))
+        }
+        $answer.Status | Should -Be 504
+        Mock -ModuleName SoftwareFactory Invoke-SfAppOnWorker { [pscustomobject]@{ TimedOut = $false; Result = @{ Status = 200; ContentType = 'text/plain; charset=utf-8'; Body = 'ok'; Headers = [ordered]@{} }; Error = $null } }
+        $answer = InModuleScope SoftwareFactory -Parameters @{ r = (New-SfReq -RawUrl '/api/snapshot'); s = $script:session } {
+            param($r, $s) Invoke-SfAppWorkerRequest -Worker 'w' -Request $r -Session $s -Until ([DateTime]::UtcNow.AddMinutes(5))
+        }
+        $answer.Status | Should -Be 200
+        # Both calls of this test, each with a limit of at most 120 seconds.
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfAppOnWorker -Times 2 -Exactly -ParameterFilter { ($Until - [DateTime]::UtcNow).TotalSeconds -le 121 }
     }
 }
 
@@ -726,5 +892,17 @@ Describe 'Start-SfApp: the listener loop' {
         }
         Should -Invoke -ModuleName SoftwareFactory Write-SfAppHttpResponse -Times 1 -Exactly -ParameterFilter { $Context -eq 'first' -and $Response.Status -eq 500 }
         Should -Invoke -ModuleName SoftwareFactory Write-SfAppHttpResponse -Times 1 -Exactly -ParameterFilter { $Context -eq 'second' -and $Response.Status -eq 200 }
+    }
+}
+
+Describe 'Start-SfApp: the reasons name who read' {
+
+    It 'a file read that could not start names <Reader> as the reader' -ForEach @(
+        @{ Reader = 'Start-SfApp' }
+        @{ Reader = 'The snapshot tool' }
+    ) {
+        $read = InModuleScope SoftwareFactory -Parameters @{ w = $Reader } { param($w) Read-SfAppFactoryFile -Repository 'contoso/factory-sandbox' -FilePath '.factory/settings.json' -Branch $null -BranchReason 'GitHub did not answer.' -Reader $w }
+        $read.result | Should -Be 'failed'
+        $read.reason | Should -BeLike "$Reader did not read .factory/settings.json, because the default branch is not known.*"
     }
 }

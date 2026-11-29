@@ -94,8 +94,9 @@ function Read-SfAppHttpRequest {
         Method       = $req.HttpMethod
         RawUrl       = $req.RawUrl
         HostHeader   = $req.Headers['Host']
-        Origin       = $req.Headers['Origin']
-        Cookie       = $req.Headers['Cookie']
+        Origin        = $req.Headers['Origin']
+        SessionHeader = $req.Headers['X-Sf-Session']
+        LaunchHeader  = $req.Headers['X-Sf-Launch']
         ContentType  = $req.ContentType
         Body         = $body
         BodyTooLarge = $tooLarge
@@ -151,4 +152,100 @@ function Invoke-SfAppListenerLoop {
         try { Write-SfAppHttpResponse -Context $context -Response $answer }
         catch { Write-Verbose "Start-SfApp could not write an answer: $($_.Exception.Message)" }
     }
+}
+
+# ---- The worker: each request runs in a second runspace, with a time limit ----
+#
+# A gh call that hangs must not keep Start-SfApp past its time limit
+# (SF-APP-LOCAL-1 review). The calls the server makes through the factory's
+# boundary functions have no time limit of their own, so the whole request
+# runs in a second runspace, and the loop stops it at its limit. Measured
+# 2026-11-29 (PowerShell 7.6.10, Windows 11): PowerShell.Stop() on a pipeline
+# that runs a native command ended that child process at once. The wait is in
+# slices of 250 ms, so Ctrl+C still stops the server during a request.
+
+function New-SfAppWorker {
+    <# A second runspace with this module in it, for the requests of one run. #>
+    [CmdletBinding()]
+    param()
+    $state = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault2()
+    $state.ImportPSModule([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' 'SoftwareFactory.psd1')))
+    $worker = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace($state)
+    $worker.Open()
+    $worker
+}
+
+function Close-SfAppWorker {
+    <# Closes the worker runspace. Safe to call with $null. #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Worker)
+    if ($Worker -is [System.Management.Automation.Runspaces.Runspace]) { $Worker.Dispose() }
+}
+
+function Invoke-SfAppOnWorker {
+    <#
+        Runs -Script with -Arguments in the worker, until -Until (UTC). Gives
+        TimedOut, Result and Error. At the limit, or on Ctrl+C, it stops the
+        script; the worker stays open for the next request.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][object]$Worker,
+        [Parameter(Mandatory)][scriptblock]$Script,
+        [Parameter()][object[]]$Arguments = @(),
+        [Parameter(Mandatory)][datetime]$Until
+    )
+    $shell = [System.Management.Automation.PowerShell]::Create()
+    $shell.Runspace = $Worker
+    # As text: a script block belongs to the runspace that made it.
+    $null = $shell.AddScript($Script.ToString())
+    foreach ($argument in $Arguments) { $null = $shell.AddArgument($argument) }
+    $handle = $null
+    $finished = $false
+    try {
+        $handle = $shell.BeginInvoke()
+        while (-not $handle.IsCompleted -and [DateTime]::UtcNow -lt $Until) { $null = $handle.AsyncWaitHandle.WaitOne(250) }
+        if (-not $handle.IsCompleted) {
+            return [pscustomobject]@{ TimedOut = $true; Result = $null; Error = $null }
+        }
+        $finished = $true
+        try {
+            $output = @($shell.EndInvoke($handle))
+            # PowerShell hands each item over without its PSObject wrapper.
+            $result = if ($output.Count -eq 1) { $output[0] } else { $output }
+            [pscustomobject]@{ TimedOut = $false; Result = $result; Error = $null }
+        }
+        catch {
+            [pscustomobject]@{ TimedOut = $false; Result = $null; Error = $_.Exception.Message }
+        }
+    }
+    finally {
+        if (-not $finished -and $null -ne $handle -and -not $handle.IsCompleted) { $shell.Stop() }
+        $shell.Dispose()
+    }
+}
+
+function Open-SfAppBrowser {
+    <#
+        Opens the default browser at the address. Gives $true when the system
+        took the address, $false when it did not. That the browser kept the
+        fragment is not seen here: the page says so when it has no session.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Url)
+    try { Start-Process -FilePath $Url -ErrorAction Stop; $true }
+    catch { $false }
+}
+
+function Write-SfAppConsoleLine {
+    <#
+        Writes one line straight to the console, not through PowerShell's
+        host output. Measured 2026-11-29 (PowerShell 7.6.10): a transcript
+        did not keep such a line, and did keep a Write-Host line. Only the
+        address with the launch token goes here.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Text)
+    [System.Console]::WriteLine($Text)
 }
