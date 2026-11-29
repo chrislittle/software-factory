@@ -10,7 +10,9 @@ SF-SETTINGS-1 made the reader: `Read-SfTargetSettings` takes the JSON text and
 refuses a file it cannot read, with every reason. It is pure on purpose, so
 nothing yet reads `.factory/settings.json` from the target.
 
-Design section 9 says a refused file is not known, so the jobs of that target
+SF-COORDINATOR-1 reads the lock issue number from this file; this item is
+the read itself and what a refused file does. Design section 9 says a refused
+file is not known, so the jobs of that target
 wait for the owner (CLAUDE.md hard rule 13). That needs:
 
 - a read of `.factory/settings.json` from the target's `main` through the

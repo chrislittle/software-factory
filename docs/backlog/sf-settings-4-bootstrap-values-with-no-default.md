@@ -14,7 +14,7 @@ into `.factory/settings.json`:
 - read from the target: the CI runners (the `runs-on` names of its
   workflows) and the release workflow;
 - made by the bootstrap: the lock issue of the coordinator (one issue for
-  each target; SF-ROUTINE-PROBES-1 measures the lock), and its number;
+  each target; design section 5), and its number;
 - asked of the owner in Your actions: whether the factory merges by itself,
   the spend limits, the paid tests, the risky paths and the layer-2 scan
   paths, and the Azure region when the coordinator is the Azure Functions

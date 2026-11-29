@@ -146,7 +146,7 @@
       "additionalProperties": false,
       "required": ["lockIssue"],
       "properties": {
-        "lockIssue": { "description": "The number of the issue that holds the coordinator's lock: a claim comment on one lock issue for each target (SF-ROUTINE-PROBES-1).", "type": "integer", "minimum": 1 },
+        "lockIssue": { "description": "The number of the issue that holds the coordinator's lock: one lock issue for each target, which holds the claim comments of the lock (design section 5).", "type": "integer", "minimum": 1 },
         "azureRegion": { "description": "The Azure region of the Azure Functions coordinator (design section 5). Required when roles.coordinator is azure-functions; no default.", "type": "string", "minLength": 1, "pattern": "^[a-z0-9]+$" }
       }
     }

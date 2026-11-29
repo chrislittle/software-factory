@@ -495,8 +495,8 @@ holds:
 - the builder share for later versions (section 4b);
 - whether the factory merges by itself (section 12);
 - the spend limits (CLAUDE.md hard rule 7);
-- the lock issue of the coordinator: the lock is a claim comment on one
-  issue for each target (SF-ROUTINE-PROBES-1);
+- the lock issue of the coordinator: one issue for each target, which holds
+  the claim comments of the lock (section 5);
 - the Azure region, when the coordinator is the Azure Functions app
   (section 5).
 

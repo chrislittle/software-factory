@@ -95,9 +95,10 @@ risky paths and the lock issue are required: a guess would be wrong for
 some target. Design section 9 now says this, and says that for these the
 default of design rule 10 comes from the bootstrap (SF-SETTINGS-4).
 
-**The lock issue.** The coordinator's lock is a claim comment on one lock
-issue for each target. This fact comes from the routine probes
-(SF-ROUTINE-PROBES-1, another branch). This branch does not measure it.
+**The lock issue.** The coordinator's lock is made of claim comments on one
+lock issue for each target, and design section 5 says its number is in the
+settings file. The routine probes measured it (SF-ROUTINE-PROBES-1, merged
+into this branch from main). This branch does not measure it.
 
 **Tests.** `tests/unit/Settings.Tests.ps1`, 146 tests: the samples read; the
 field table and the schema agree, and the comparison finds a planted
