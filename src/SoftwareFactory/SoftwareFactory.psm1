@@ -45,10 +45,16 @@ if ($badNames.Count) {
 
 # Stop on the first error a part file writes while it loads: a Write-Error at
 # the top of a file did not stop the import before (SF-MODULE-1 review), and a
-# module half loaded is worse than one that refuses.
-$ErrorActionPreference = 'Stop'
-foreach ($file in @($private + $public | Sort-Object FullName)) {
-    . $file.FullName
+# module half loaded is worse than one that refuses. The preference is put
+# back after: a module-scope Stop would change how every module function runs.
+$loadPreference = $ErrorActionPreference
+try {
+    $ErrorActionPreference = 'Stop'
+    foreach ($file in @($private + $public | Sort-Object FullName)) {
+        . $file.FullName
+    }
 }
+finally { $ErrorActionPreference = $loadPreference }
+Remove-Variable loadPreference
 
 Export-ModuleMember -Function $publicNames
