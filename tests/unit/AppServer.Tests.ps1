@@ -588,7 +588,11 @@ Describe 'Start-SfApp: the owner action against GitHub' {
 
     It 'refuses when the account that gh uses cannot be read, and writes nothing' {
         Set-SfWorld -UserFails
-        (Invoke-SfAction 'resume').result | Should -Be 'refused'
+        $answer = Invoke-SfAction 'resume'
+        $answer.result | Should -Be 'refused'
+        # The owner gate would refuse too, with a false sentence about an
+        # account that was never read (mutation M33 survived without this).
+        ($answer.lines -join ' ') | Should -BeLike 'Not known: Start-SfApp could not read the GitHub account that gh uses.*'
         Should -Invoke -ModuleName SoftwareFactory Remove-SfJobLabel -Times 0 -Exactly
     }
 
