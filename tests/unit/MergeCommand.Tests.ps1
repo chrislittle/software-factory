@@ -81,6 +81,9 @@ BeforeAll {
         }
         foreach ($page in $answers[$script:keys.headRuns]) {
             foreach ($run in $page.workflow_runs) { $run.html_url = $(if ($run.event -eq 'pull_request') { $script:prRunLink } else { 'https://github.com/contoso/factory-sandbox/actions/runs/7002' }) }
+            # The push run first: the link must come from the pull_request run
+            # by the rule, not by the order GitHub happened to give.
+            $page.workflow_runs = @($page.workflow_runs | Sort-Object { if ($_.event -eq 'push') { 0 } else { 1 } })
         }
         Set-SfMcLabels $answers @('factory:ci', 'round:1', 'worker:pc-claude')
         if (-not $NoStatus) {
@@ -347,6 +350,93 @@ Describe 'the merge command: each refusal merges nothing and says why' {
         $run.Outcome | Should -BeExactly 'not-known'
         $script:writes.Count | Should -Be 0
         $run.Lines[0] | Should -BeExactly $Want
+    }
+}
+
+Describe 'the merge command: what the status comment says, from the labels and the records' {
+
+    It 'takes the round and the work type from the labels, not from the old status comment' {
+        $answers = New-SfMcAnswers
+        Set-SfMcLabels $answers @('factory:ci', 'round:2', 'worker:copilot-agent')
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.round | Should -Be 2
+        $doc.workType | Should -BeExactly 'copilot-agent'
+    }
+
+    It 'takes the review link from the trusted record, never from a newer SHIP by another account' {
+        $answers = New-SfMcAnswers
+        $other = New-SfTestComment -Id 9000000050 -Login 'contoso-other' -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head)
+        $other.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000050'
+        $pages = $answers[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $other
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        (Get-SfMcStatusDoc).merge.reviewLink | Should -BeExactly $script:reviewLink
+    }
+
+    It 'a comment with the status marker from another account is not the status comment: the coordinator''s one is written' {
+        $answers = New-SfMcAnswers
+        $pages = $answers[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + (New-SfTestComment -Id 9000000102 -App $null -Body (New-SfMcStatusBody))
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        @($script:writes | Where-Object What -EQ 'status')[0].CommentId | Should -Be $script:statusId
+    }
+
+    It 'on a risky path, says the security pass was needed, and links the trusted security pass' {
+        $answers = New-SfMcAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.risk.securityPassPaths = @('src/**')
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        $pass = New-SfTestComment -Id 9000000060 -Body (New-SfTestRecordBody -Verdict CLEAN -Kind securityReviewer -Commit $script:head)
+        $pass.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000060'
+        $pages = $answers[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $pass
+        (Get-SfMcGuard $answers).decision | Should -BeExactly 'allow'
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.security.needed | Should -BeTrue
+        $doc.security.verdict | Should -BeExactly 'pass'
+        $doc.security.commit | Should -BeExactly $script:head
+        $doc.security.link | Should -BeExactly 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000060'
+    }
+
+    It 'a merged pull request on a job that waits for the owner keeps the flag in the status comment' {
+        $world = New-SfMcAnswers
+        Set-SfMcLabels $world @('factory:ci', 'round:1', 'worker:pc-claude', 'factory:needs-owner')
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        (Get-SfMcStatusDoc).needsOwner | Should -BeTrue
+        (Get-SfMcLabels $world) -join ',' | Should -BeExactly 'factory:merged,factory:needs-owner,round:1,worker:pc-claude'
+    }
+}
+
+Describe 'the merge command''s plan: the guard''s answer must be for this exact pull request and head' {
+
+    It 'an allow for <What> is Not known, and nothing merges' -ForEach @(
+        @{ What = 'another commit'; Commit = '9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a'; Pr = 16 }
+        @{ What = 'another pull request'; Commit = $null; Pr = 17 }
+    ) {
+        $answers = New-SfMcAnswers
+        Use-SfMcWorld -World $answers
+        $read = InModuleScope SoftwareFactory { Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7 }
+        $proof = InModuleScope SoftwareFactory -Parameters @{ a = $read } { param($a) New-SfMergeProof -Answers $a }
+        $commit = if ($Commit) { $Commit } else { $script:head }
+        $decision = @{ schemaVersion = 1; decision = 'allow'; headCommit = $commit; pullRequest = $Pr; reasons = @() }
+        $plan = InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $decision } {
+            param($a, $p, $d)
+            Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
+        }
+        $plan.Outcome | Should -BeExactly 'not-known'
+        $plan.Lines[0] | Should -BeExactly 'Not known: the guard decision is not for the head commit of this pull request.'
+        # The same plan with the real head and pull request merges: the case differs only in the field it changes.
+        $good = @{ schemaVersion = 1; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() }
+        (InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $good } { param($a, $p, $d) Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16 }).Outcome | Should -BeExactly 'merge'
     }
 }
 
