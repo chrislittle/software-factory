@@ -70,24 +70,27 @@ Build this after it merges, or merge it in first.
   `New-SfGhBodyFile` are removed.
 - The call sites: BootstrapGitHub.ps1, CoordinatorGitHub.ps1 and
   MergeProofGitHub.ps1 already called `Invoke-SfGitHubRest`, so they get the
-  retry with no change. FactoryReadyGitHub.ps1 and AppSnapshotGitHub.ps1 are
-  not on main. The comment in BootstrapGitHub.ps1 that said the general
+  retry with no change. FactoryReadyGitHub.ps1 came with main
+  (SF-INSTALL-NOVICE-1) and ran gh itself for the branch protection read:
+  `Invoke-SfGhReadAnswer` now reads the answer of the one call, and its
+  tests mock the wait. AppSnapshotGitHub.ps1 is not on main. The comment in BootstrapGitHub.ps1 that said the general
   call takes only GET and POST now says what is true.
 
-**Tests.** `tests/unit/GitHubRetry.Tests.ps1` (60 tests): a 502 twice, then
+**Tests.** `tests/unit/GitHubRetry.Tests.ps1` (61 tests): a 502 twice, then
 an answer, gives 3 calls and the answer; 4 failures throw after 4 calls; a
 failed new comment, new pull request, new issue, new label and new
 reference each give 1 call; the merge call gives 1 call for 502, 429 and no
 answer; 404, 409, 422, 401 and 400 give 1 call; `retry-after` 5 waits 5
 seconds; `x-ratelimit-reset` 30 seconds away waits 31; a rate limit with
 neither header waits 60 seconds; a wait over 60 seconds is not made; two
-writes have 1 second between them, the merge call too; only
+writes have 1 second between them, the merge call too; the branch
+protection read retries a 502 and gives the 403 answer as data; only
 `Invoke-SfGitHubCall` runs gh in src/. The gh mock has a hard stop after 8
 calls. MergeCommand.Tests.ps1: a label removal with 502 now gives 4 calls,
-and 401 gives 1. GitHubRest, MergeCommand and BootstrapRun tests mock the
+and 401 gives 1. GitHubRest, MergeCommand, BootstrapRun and InstallNovice tests mock the
 wait for the whole file.
 
-**Mutation checks: 33 applied, 32 caught, 1 equivalent.** Caught: the retry
+**Mutation checks: 34 applied, 33 caught, 1 equivalent.** Caught: the retry
 limit 3 to 2 and 3 to 4; the longest wait 60 to 600; the write gap 1 to 0;
 every POST safe; the merge PUT on the safe list; a label removal, a comment
 edit and a GET each taken off the safe list; the safe list ignored;
@@ -98,7 +101,8 @@ retried; 429 not retried; 5xx not retried; no answer not retried; every
 failure retried; no longest wait; no write gap; only POST a write; GET a
 write; no `--include`; the last write time not kept; a label removal 404 as
 a failure; the headers not read; the retry number not passed; the merge
-call forced safe. Equivalent: header names not lower-cased. The headers
+call forced safe; the branch protection read back to its own gh call.
+Equivalent: header names not lower-cased. The headers
 table is a PowerShell hashtable, which compares keys with no case, so the
 lower-casing changes nothing.
 
