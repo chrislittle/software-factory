@@ -402,6 +402,23 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
         $plan.Files | Should -BeNullOrEmpty
     }
 
+    It 'stops with Not known when the trigger is written on one line: <Name>' -ForEach @(
+        @{ Name = 'pull_request with paths'; On = "on:`n  pull_request: { paths: ['src/**'] }" }
+        @{ Name = 'pull_request with types'; On = "on:`n  pull_request: {types: [labeled]}" }
+        @{ Name = 'the whole on: mapping'; On = "on: {pull_request: {paths: ['src/**']}, push: {}}" }
+    ) {
+        $ci = "$On`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'Not known.*written on one line.*Write the trigger as a block, or add the CI result job by hand'
+        $plan.Files | Should -BeNullOrEmpty
+    }
+
+    It 'adds the job when the pull_request line holds only a comment' {
+        $ci = "on:`n  pull_request: # every pull request`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
+        (Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })).CiResult.State | Should -Be 'add'
+    }
+
     It 'stops with Not known when the top-level defaults set a working directory' {
         $ci = "on: pull_request`ndefaults:`n  run:`n    working-directory: app`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })

@@ -260,6 +260,13 @@ function Get-SfCiPlan {
         $u = $unreadable[0]
         return (& $result 'not-known' $u.Path "CI: Not known. The bootstrap cannot read $($u.Path): $($u.Read.Reason). It changed no workflow." $null)
     }
+    # A trigger this reader cannot read may run on pull requests, with
+    # filters: the plan stops as not known (review round 2).
+    $notRead = @($reads | Where-Object { $_.Read.TriggerNotRead })
+    if ($notRead.Count) {
+        $nr = $notRead[0]
+        return (& $result 'stop' $nr.Path "CI: Not known. $($nr.Path): $($nr.Read.TriggerNotRead), and the bootstrap does not read that form. It cannot tell which pull requests start a run. Write the trigger as a block, or add the CI result job by hand." $null)
+    }
     $onPr = @($reads | Where-Object { $_.Read.OnPullRequest })
     if ($onPr.Count -gt 1) {
         $names = ($onPr | ForEach-Object Path) -join ', '

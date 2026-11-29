@@ -120,7 +120,7 @@ function Read-SfWorkflowJobs {
     $lines = $split.Lines
     $notKnown = {
         param($why)
-        [pscustomobject]@{ Readable = $false; Reason = $why; OnPullRequest = $false; PullRequestFilters = @(); DefaultsWorkingDirectory = $false; Jobs = @(); JobIndent = 0; Unit = 2; InsertAt = -1; Lines = $lines; NewLine = $split.NewLine }
+        [pscustomobject]@{ Readable = $false; Reason = $why; OnPullRequest = $false; PullRequestFilters = @(); TriggerNotRead = $null; DefaultsWorkingDirectory = $false; Jobs = @(); JobIndent = 0; Unit = 2; InsertAt = -1; Lines = $lines; NewLine = $split.NewLine }
     }
     if (@($lines | Where-Object { $_ -match '^\s*\t' }).Count) { return (& $notKnown 'it has a tab at the start of a line') }
 
@@ -151,12 +151,16 @@ function Read-SfWorkflowJobs {
     # under pull_request (branches, paths, their -ignore forms, or types
     # without the default three) means some pull requests start no run.
     $pullRequestFilters = [System.Collections.Generic.List[string]]::new()
+    $triggerNotRead = $null
     $onPullRequest = $false
     if ($onAt -ge 0) {
         $null = $lines[$onAt] -match $topKey
         $rest = $Matches['rest']
         if ($rest -and ($rest -replace '\s+#.*$', '').Trim()) {
-            $onPullRequest = @(ConvertFrom-SfYamlList $rest) -contains 'pull_request'
+            # A flow mapping on the on: line ({pull_request: {...}}) can hold
+            # filters this reader does not parse: not known (review round 2).
+            if (($rest -replace '\s+#.*$', '').Trim().StartsWith('{')) { $triggerNotRead = 'its on: trigger is written on one line in braces' }
+            else { $onPullRequest = @(ConvertFrom-SfYamlList $rest) -contains 'pull_request' }
         }
         else {
             $block = Get-SfYamlBlock -Lines $lines -At $onAt
@@ -167,6 +171,9 @@ function Read-SfWorkflowJobs {
                 if ($name -ne 'pull_request') { continue }
                 $onPullRequest = $true
                 if ($t.StartsWith('- ')) { continue }
+                # Anything after "pull_request:" but a comment is a flow form
+                # ({ paths: [...] }) this reader does not parse: not known.
+                if (((($t -replace '^[^:]*:', '') -replace '(^|\s+)#.*$', '')).Trim()) { $triggerNotRead = 'its pull_request trigger is written on one line' }
                 $sub = Get-SfYamlBlock -Lines $lines -At $i
                 for ($j = $sub.Start; $j -lt $sub.End; $j++) {
                     if (-not (Test-SfYamlContent $lines[$j]) -or (Get-SfYamlIndent $lines[$j]) -ne $sub.ChildIndent) { continue }
@@ -233,6 +240,7 @@ function Read-SfWorkflowJobs {
         Reason                   = $null
         OnPullRequest            = $onPullRequest
         PullRequestFilters       = $pullRequestFilters.ToArray()
+        TriggerNotRead           = $triggerNotRead
         DefaultsWorkingDirectory = $defaultsWorkingDirectory
         Jobs          = $jobs.ToArray()
         JobIndent     = $jobIndent
