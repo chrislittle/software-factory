@@ -815,7 +815,7 @@ Describe 'Invoke-SfCoordinatorRun: two runs at once, a slow winner, a stale clai
         (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
     }
 
-    It 'a slow winner that finds a release after its claim stops before its next step, and writes nothing more' {
+    It 'a slow winner that finds a release after its claim during its one step writes nothing more and posts no release' {
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         # Another run takes the lock over during the first step.
@@ -830,6 +830,24 @@ Describe 'Invoke-SfCoordinatorRun: two runs at once, a slow winner, a stale clai
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
         @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0 -Because 'a run that lost the lock posts no release'
         $r.Summary | Should -Match 'release'
+    }
+
+    It 'a slow winner whose first step was a label repair finds the takeover before its second step, and starts no worker' {
+        # Step 1 is the label repair (write 2, after the claim). A step that
+        # starts a worker ends the run's steps, so only a step before it can
+        # show the lock check before each step.
+        $gh = New-SfFakeGitHub
+        $gh.issues['7'].labels.Add('factory:building'); $gh.issues['7'].labels.Add('round:1')
+        Use-SfFakeGitHub $gh
+        $gh.afterWrite[2] = {
+            $claim = @($script:gh.issues['1'].comments | Where-Object { $_.body -like 'claim job 7 *' })[0]
+            $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body "release job 7 stale $($claim.id)"
+        }
+        $r = Invoke-SfRun
+        $gh.writes | Should -Be 2 -Because 'the claim and the repair, then nothing'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
+        $r.Summary | Should -Match 'A release came after the claim of this run. The run stopped after 1 steps.'
     }
 
     It 'a claim with no release after the time limit is taken over, with the stale claim''s id' {
@@ -997,6 +1015,26 @@ Describe 'Invoke-SfCoordinatorRun: review round 1 findings' {
         }
     }
 
+    It 'the run keeps the id of each comment it posts on a job ticket: the start record and a new status comment (finding 1)' {
+        # The late-list test above holds while either id is kept; this test
+        # holds each one on its own.
+        $statusText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json'))
+        $kept = InModuleScope SoftwareFactory -Parameters @{ reg = $script:registryText; pc = $script:pcBuilder; st = $statusText } {
+            param($reg, $pc, $st)
+            Mock Add-SfCoordinatorComment { [ordered]@{ id = [long]901; body = $Body } }
+            Mock Set-SfCoordinatorStatusComment { [ordered]@{ id = [long]902; body = $Body } }
+            $ctx = @{ Repository = 'contoso/target'; Registry = (ConvertFrom-SfWorkTypeRegistry -Json $reg).Registry; Posted = @{} }
+            $read = [pscustomobject]@{ Job = [ordered]@{ item = 'SF-DEMO-1'; labels = @('factory:ready', "worker:$pc") }; StatusCommentId = $null }
+            Invoke-SfCoordinatorAction -Context $ctx -Job 7 -Read $read -Action ([ordered]@{ do = 'start-worker'; kind = 'builder'; round = 1; startCommit = $null; findings = @() })
+            $afterStart = @($ctx.Posted[[long]7])
+            $status = $st | ConvertFrom-Json -AsHashtable
+            Invoke-SfCoordinatorAction -Context $ctx -Job 7 -Read $read -Action ([ordered]@{ do = 'write-status'; status = $status })
+            @{ AfterStart = $afterStart; AfterStatus = @($ctx.Posted[[long]7]) }
+        }
+        @($kept.AfterStart) | Should -Be @(901)
+        @($kept.AfterStatus) | Should -Be @(901, 902)
+    }
+
     It 'an event on a closed issue does nothing, whatever its labels (finding 2)' {
         $gh = New-SfFakeGitHub
         $gh.issues['7'].state = 'closed'
@@ -1143,12 +1181,20 @@ Describe 'Invoke-SfCoordinatorRun: kill and resume (hard rule 3)' {
     }
 
     It 'the clean life has the writes this test stops between' {
-        # claim, label add, label remove, worker start, status, needs-owner
-        # label, status edit, release: each is a stop point below.
+        # claim, label add, label remove, worker start, status, release: each
+        # is a stop point below. The run does no more steps after the start.
         $g = New-SfFakeGitHub
         Use-SfFakeGitHub $g
         $null = Invoke-SfRun
         $g.writes | Should -Be $script:cleanWrites
+        @($g.calls | Where-Object { $_ -notlike 'GET *' }) | Should -Be @(
+            'POST repos/contoso/target/issues/1/comments'
+            'POST repos/contoso/target/issues/7/labels'
+            'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
+            'POST repos/contoso/target/issues/7/comments'
+            'POST repos/contoso/target/issues/7/comments'
+            'POST repos/contoso/target/issues/1/comments'
+        )
     }
 
     It 'a run stopped before write <K> ends, after later runs, in the clean end state with one worker start and the lock released' -ForEach @(1..6 | ForEach-Object { @{ K = $_ } }) {

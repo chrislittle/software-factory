@@ -128,11 +128,57 @@ other accounts, other jobs, two pages, the footer, Not known),
 to Building, the lock released, two runs at once, an event while the lock
 is held, a slow winner, a stale takeover, a failed step, the step limit, the
 time limit, failed reads as Not known, the settings, the hourly run, and
-kill-resume at each of the 8 writes of a run, each followed by later runs:
+kill-resume at each of the 6 writes of a run, each followed by later runs:
 one end state, one worker start, the lock released),
 `tests/unit/GitHubRest.Tests.ps1` (every PATCH and DELETE pair),
 `tests/unit/CoordinatorRoutine.Tests.ps1` (the prompt and the routine's
 settings), and the stop reason in `tests/unit/StepTable.Tests.ps1`.
+
+**Review round 1 (independent review of the branch).** Each finding is fixed
+with a test that fails on the old code (the mutation named after it puts
+the old code back, and the test fails):
+
+1. A comment list that shows new comments late could start a worker twice
+   and post two status comments. Now the run keeps the id of each comment
+   it posts on a job ticket (`Add-SfPostedComment`). A read that does not
+   list one of them is Not known, and the run stops
+   (`Test-SfPostedCommentsListed`). After a step that starts a worker, the
+   run does no more steps for that job. Tests: "a comment list that shows
+   new comments late starts the worker once and writes one status comment",
+   "a run that started a worker does no more steps for that job", "a read
+   that does not list a comment this run posted is Not known". Mutations
+   N1, N2, N7, N8, N10.
+2. An event on a closed issue could step a job. Now it does nothing. Test:
+   "an event on a closed issue does nothing, whatever its labels". Mutation
+   N4.
+3. An event after the winner's last read of the job, and before its
+   release, was lost: its run was refused, and the winner did not see the
+   change. Now the winner reads the lock issue after its release; a claim
+   between its last read and its release makes it claim again (at most 3
+   rounds, within the time limit). `docs/design.md` section 5 says this,
+   and no more. Tests: "a change after the winner's last read, while a
+   third run is refused, is acted on before the release", and the lock
+   tests of `Test-SfLockClaimBetween`. Mutations N3, N6, N9, N11.
+4. The control issue could be stepped as a job (it has a `factory:` label).
+   Now it is skipped like the lock issue, on an event and in the hourly
+   run. Tests: "the control issue is never a job", "the pick leaves out
+   every issue it is told to skip". Mutations N5, J12, P2.
+5. This file had a placeholder for the mutation results. The results are
+   below.
+
+**The tests cannot hang.** The first mutation run hung for hours: with the
+step limit removed, the run looped, and `Coordinator.Tests.ps1` never
+ended. Now the model of GitHub in that file throws after 1000 calls, marks
+the run as a loop, and fails the test in the AfterEach of every Describe.
+A normal run makes fewer than 100 calls. Tests: "the model of GitHub ends a
+run that does not stop", "a run with a step table that never answers wait
+ends at the step limit in far fewer calls than the model's call limit". Two
+loops had no test of their limit, and now each has one: "a label repair
+that never ends stops at the step limit too" (mutation R14) and "claims
+that keep coming before each release give at most 3 rounds" (mutation
+R15). That test found a false line: after the third round the run said it
+claimed again. Now the last round says that the run reached its limit of 3
+rounds and the next run steps the job.
 
 **Mutation checks.** MUTATION-RESULTS
 
