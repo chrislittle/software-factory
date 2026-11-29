@@ -230,11 +230,10 @@ function Build-SfNextStepResult {
         # and a whole-body compare would write the status again on every run.
         $endMarker = (Get-SfJobStatusMarker).End
         $cut = { param($text) if ($null -eq $text) { return $null }; $t = ([string]$text) -replace "`r`n", "`n"; $i = $t.IndexOf($endMarker, [System.StringComparison]::Ordinal); if ($i -lt 0) { $t } else { $t.Substring(0, $i + $endMarker.Length) } }
-        if ((& $cut $body) -cne (& $cut $Context.statusComment)) {
-            $write = [ordered]@{ do = 'write-status'; status = $doc }
-            if ($readWait) { $all.Insert(0, $write) } else { $all.Add($write) }
-        }
+        if ((& $cut $body) -cne (& $cut $Context.statusComment)) { $all.Add([ordered]@{ do = 'write-status'; status = $doc }) }
     }
+    # A read wait has no other action: its status write is first, and the
+    # needs-owner label of the third run comes after it.
     if ($readWait -and $owner) { $all.Add([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }) }
     [pscustomobject]@{
         Step       = $Step

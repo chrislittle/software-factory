@@ -1618,7 +1618,7 @@ Describe 'Invoke-SfCoordinatorRun: a failed read waits for the next run (SF-READ
 
     BeforeAll {
         function Set-SfBranchReadFails { param($Gh) $Gh.failOn = { param($m, $p) $p -like '*/git/matching-refs/*' } }
-        function Invoke-SfLaterRun { param($Gh) $Gh.clock = $Gh.clock.AddMinutes(31); Invoke-SfRun }
+        function Invoke-SfLaterRun { param($Gh, [string]$Issue = '7') $Gh.clock = $Gh.clock.AddMinutes(31); Invoke-SfRun -Issue $Issue }
     }
 
     It 'one failed read: no builder, no label change, the status comment holds the count 1, and the lock is released' {
@@ -1741,6 +1741,53 @@ Describe 'Invoke-SfCoordinatorRun: a failed read waits for the next run (SF-READ
         @(Get-SfLockLines $gh | Where-Object { $_ -ceq 'release job 7' }).Count | Should -Be 2
     }
 
+    It 'a failed read of the job ticket in the hourly run: with a status comment, the count is written and the state is kept' {
+        $gh = New-SfFakeGitHub
+        $gh.issues['7'].labels.Clear()
+        foreach ($l in 'factory:ready', "worker:$script:pcBuilder") { $gh.issues['7'].labels.Add($l) }
+        Set-SfBranchReadFails $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+        # The hourly run reads the open issues; then the read of the job
+        # ticket itself fails.
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/7' }
+        $null = Invoke-SfLaterRun $gh -Issue 'none'
+        $doc = Get-SfStatusDoc $gh
+        $doc.failedReadRuns | Should -Be 2
+        $doc.state | Should -BeExactly 'ready'
+        $doc.reason | Should -BeLike 'Not known: the coordinator could not read the job ticket.*'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
+    It 'a failed read of the job ticket with no status comment: the count cannot be written, so nothing is written' {
+        $gh = New-SfFakeGitHub
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/7' }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun -Issue 'none'
+        $gh.issues['7'].comments.Count | Should -Be 0
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:ready,worker:$script:pcBuilder"
+        [string]$r.Jobs[0] | Should -Match 'wrote nothing'
+    }
+
+    It 'a failed step whose stop cannot read the comment list writes nothing more: no needs-owner label, no new status comment' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        # The worker start fails; from then on the comment list of the job
+        # cannot be read, so the stop cannot find the status comment.
+        $script:startFailed = $false
+        $gh.failOn = {
+            param($m, $p)
+            if (-not $script:startFailed -and $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/comments') { $script:startFailed = $true; return $true }
+            $script:startFailed -and $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/7/comments'
+        }
+        $r = Invoke-SfRun
+        $script:startFailed | Should -BeTrue
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $gh.issues['7'].comments.Count | Should -Be 0
+        $r.Summary | Should -Match 'could not write that to the job ticket'
+    }
     It 'two status comments from the coordinator: the job waits for the owner, and no third status comment is written' {
         $gh = New-SfFakeGitHub
         $body = InModuleScope SoftwareFactory -Parameters @{ j = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) } {
