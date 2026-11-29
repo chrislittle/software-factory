@@ -355,7 +355,7 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
 
     It 'when the <What> read fails, exactly <Want> are null' -ForEach @(
         @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, version' }
-        @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded' }
+        @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
         @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
         @{ What = 'check runs on the head'; Key = 'headChecks'; Want = 'ciResult' }
@@ -845,6 +845,10 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
                 @{ Case = 'off, set by O and removed by S'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
                 @{ Case = 'off, set and removed by S'; On = $false; Ev = @(@('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $false }
                 @{ Case = 'off, set by O, set again by S, removed by S'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, set by O, removed by S, set by S, removed by S (the removal stays Not known)'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, set by O, removed by S, set by S, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, set and removed by S two times, no owner ever'; On = $false; Ev = @(@('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $false }
+                @{ Case = 'off, set by O, removed by S, set by O, removed by O (the owner clears it)'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
                 @{ Case = 'off, set by O, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner')); Want = $null }
                 @{ Case = 'off, set by S, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-stranger')); Want = $false }
                 @{ Case = 'off, removed by S, then set and removed by O'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
@@ -1106,6 +1110,37 @@ Describe 'the merge proof: the version of the item (SF-MERGE-PROOF-2)' {
         $answers.itemFile.path = 'docs/backlog/x-9-other.md'
         $bad = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
         $bad.version | Should -BeNullOrEmpty
+    }
+
+    It 'gives <Want> when the pull request <Case> the item file the job ticket names (SF-JOB-TICKET-ITEM-PATH-1)' -ForEach @(
+        @{ Case = 'changes'; Status = 'modified'; Want = '{"hasVersion":true,"itemVersion":"1.1.2","versionInWork":"1.1.2"}' }
+        @{ Case = 'adds'; Status = 'added'; Want = '{"hasVersion":true,"itemVersion":"1.1.2","versionInWork":"1.1.2"}' }
+        @{ Case = 'renames'; Status = 'renamed'; Want = 'null' }
+        @{ Case = 'removes'; Status = 'removed'; Want = 'null' }
+        @{ Case = 'does not change'; Status = $null; Want = 'null' }
+    ) {
+        $answers = New-SfTestAnswers
+        Set-SfTestItemText -Answers $answers -Text "# X-1: x`n`n> **Version** | 1.1.2 |`n"
+        $entry = @($answers[$script:keys.files][0] | Where-Object { $_.filename -eq $script:itemPath })
+        $entry.Count | Should -Be 1 -Because 'the recorded pull request changes its item file'
+        if ($Status) { $entry[0].status = $Status } else { $entry[0].filename = 'docs/backlog/x-9-other.md' }
+        (ConvertTo-Json (Invoke-SfTestProof $answers).version -Compress) | Should -BeExactly $Want
+    }
+
+    It 'gives a null version when the job ticket text was edited to name an item file the pull request does not change' {
+        $answers = New-SfTestAnswers
+        $answers[$script:keys.jobIssue].body = 'The item file is the spec: `docs/backlog/x-9-other.md`.'
+        $answers["$script:repo/contents/docs/backlog/x-9-other.md?ref=$script:mainHead"] = New-SfTestContent -Path 'docs/backlog/x-9-other.md' -Text "# X-9: x`n"
+        (Invoke-SfTestProof $answers).version | Should -BeNullOrEmpty
+    }
+
+    It 'gives a null version when the list of changed files is not whole' {
+        $answers = New-SfTestAnswers
+        Set-SfTestItemText -Answers $answers -Text "# X-1: x`n`n> **Version** | 1.1.2 |`n"
+        $answers[$script:keys.pull].changed_files = 4
+        $proof = Invoke-SfTestProof $answers
+        $proof.changedFiles | Should -BeNullOrEmpty
+        $proof.version | Should -BeNullOrEmpty
     }
 
     It 'gives a null version when main does not hold the item file' {

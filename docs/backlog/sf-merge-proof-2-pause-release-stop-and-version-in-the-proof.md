@@ -97,7 +97,7 @@ pull request. `tests/unit/Settings.Tests.ps1`, `tests/unit/Bootstrap.Tests.ps1`,
 `tests/unit/BootstrapRun.Tests.ps1` and `tests/unit/Guard.Tests.ps1` follow
 version 2.
 
-**Mutation checks: 50 applied; 49 caught, and 1 changed nothing.** Each was applied
+**Mutation checks: 50 applied; 49 caught, and 1 survived.** Each was applied
 alone and restored with `git checkout`. The reader: version 1 accepted, no
 sentence for version 1, no owner, an owner of any form, a null control issue
 refused, the control issue optional, a loose version in work, a line break
@@ -116,8 +116,10 @@ that goes on after .md (3), the same path two times, no settings. The
 layer-2 need: the old path left out, an empty list. The reads: the item file
 at the head, the job ticket's events, the job ticket's labels, the pull
 request read as the job ticket. Found on the way: one mutation (an old
-removal kept after an owner sets the label again) changed nothing, because
-no reader needed that line; the line is gone. Two survived at first (the
+removal kept after an owner sets the label again) survived. It was written
+up here as a line no reader needed, and the line was removed. That was
+wrong: it was a missing test, and the rule itself was too weak (the review
+round below). Two survived at first (the
 same path two times; a full stop after a path): the path rule now ends a
 path at a full stop, and two tests were added. Both are caught now.
 
@@ -128,3 +130,23 @@ for a job ticket); SF-OWNER-LABEL-APP-1 (a write through a GitHub App with
 the owner's login counts; the owner decides); SF-JOB-TICKET-ITEM-PATH-1 (the
 issue text that names the item file can be edited, and no writer names the
 path yet). The shape of an `unlabeled` event goes to SF-MERGE-PROOF-SANDBOX-1.
+
+## Review round 1 (2026-11-29)
+
+The independent review said FIX FIRST.
+
+- **MUST FIX, done.** Another account could clear an owner's pause: owner
+  on, other off, other on, other off read as false. A removal by another
+  account after an owner set the label is now sticky: only an owner's own
+  event clears it. A label that went with no event after such a removal is
+  Not known too. New cases, for both labels: those four events (Not known);
+  owner on, other off, other on, with no unlabeled event (Not known); other
+  on and off two times with no owner (false); owner on, other off, owner on,
+  owner off (false).
+- **Taken from the notes, done.** The item file the job ticket names must be
+  in the pull request's changed files, added or modified; otherwise the
+  version is Not known. A list of changed files that is not whole gives Not
+  known too. Design section 8 says so. SF-JOB-TICKET-ITEM-PATH-1 now holds
+  only the job ticket writer.
+- **Mutation checks of this round:** listed in the next commit's notes
+  below.

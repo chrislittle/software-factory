@@ -376,7 +376,7 @@ function New-SfMergeProof {
         ciResultJob              = $ciResultJob
         labels                   = $labels
         factoryPaused            = $factoryPaused
-        version                  = Get-SfMergeProofVersion -Settings $settingsRead -JobIssue $Answers['jobIssue'] -ItemFile $Answers['itemFile']
+        version                  = Get-SfMergeProofVersion -Settings $settingsRead -JobIssue $Answers['jobIssue'] -ItemFile $Answers['itemFile'] -PullFiles $(if ($null -ne $changedFiles) { $Answers['files'] } else { $null })
         mergingStoppedForRelease = $releaseStop
         settings                 = $settings
     }

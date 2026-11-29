@@ -96,16 +96,36 @@ function Get-SfMergeProofVersion {
     param(
         [Parameter()][AllowNull()][object]$Settings,
         [Parameter()][AllowNull()][object]$JobIssue,
-        [Parameter()][AllowNull()][object]$ItemFile
+        [Parameter()][AllowNull()][object]$ItemFile,
+        [Parameter()][AllowNull()][object]$PullFiles
     )
     if ($null -eq $Settings) { return $null }
     $path = Get-SfJobTicketItemPath -Issue $JobIssue
     if (-not $path) { return $null }
     if ($ItemFile -isnot [System.Collections.IDictionary] -or $ItemFile['path'] -cne $path) { return $null }
     if ($ItemFile['found'] -ne $true -or $ItemFile['text'] -isnot [string]) { return $null }
+    # The item file is bound to the pull request (SF-JOB-TICKET-ITEM-PATH-1):
+    # the pull request closes the item, so it adds or changes that file. An
+    # issue text edited to name another item file gives no version.
+    if (-not (Test-SfPullChangesItem -PullFiles $PullFiles -Path $path)) { return $null }
     $line = Get-SfItemVersionLine -Text $ItemFile['text']
     if ($null -eq $line -or -not $line['hasVersion']) { return $line }
     [ordered]@{ hasVersion = $true; itemVersion = $line['itemVersion']; versionInWork = $Settings.versionInWork }
+}
+
+function Test-SfPullChangesItem {
+    <#
+        True when the pull request's changed files (GitHub's list, read whole)
+        hold the item file as added or modified. A rename, a removal, a list
+        that is not readable, or no such file: false.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$PullFiles, [Parameter(Mandatory)][string]$Path)
+    if ($PullFiles -isnot [System.Collections.IList]) { return $false }
+    [bool]@($PullFiles | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_['filename'] -ceq $Path -and $_['status'] -cin 'added', 'modified'
+        }).Count
 }
 
 function ConvertTo-SfControlEventTime {
@@ -141,7 +161,8 @@ function Get-SfControlLabelState {
           the events say the label is on; otherwise $null.
         - Not on the issue: $false, unless the events say an owner set it and
           no owner removed it: another account removed it ($null), or no
-          unlabeled event follows the owner's ($null).
+          unlabeled event follows the owner's ($null). A removal by another
+          account stays Not known until an owner's own event.
         - Any list not readable, or an event of this label not in GitHub's
           shape (no id, no time): $null.
     #>
@@ -182,13 +203,17 @@ function Get-SfControlLabelState {
     $removedByOther = $false
     $newestLabeledByOwner = $false
     foreach ($one in @($mine | Sort-Object Time, Id)) {
+        # removedByOther is sticky (SF-MERGE-PROOF-2 review): only an owner's
+        # event clears it. Otherwise another account could remove the owner's
+        # label, set it again and remove it again, and it would read as off.
+        if ($one.ByOwner) { $removedByOther = $false }
+        elseif ($one.Kind -ceq 'unlabeled' -and $ownerSet) { $removedByOther = $true }
         if ($one.Kind -ceq 'labeled') {
             $eventsOn = $true
             $newestLabeledByOwner = $one.ByOwner
             if ($one.ByOwner) { $ownerSet = $true }
         }
         else {
-            $removedByOther = $ownerSet -and -not $one.ByOwner
             $eventsOn = $false
             $ownerSet = $false
         }
@@ -202,7 +227,7 @@ function Get-SfControlLabelState {
     if ($eventsOn) {
         # The events say it is on, and it is not: it went with no unlabeled
         # event. If an owner had set it, nobody can say who took it away.
-        if ($ownerSet) { return $null }
+        if ($ownerSet -or $removedByOther) { return $null }
         return $false
     }
     if ($removedByOther) { return $null }

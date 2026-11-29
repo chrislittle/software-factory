@@ -146,7 +146,7 @@ events, and gives for each label:
 | on the issue | an owner made the newest `labeled` event | true |
 | on the issue | another account made the newest `labeled` event, or no `labeled` event | Not known |
 | not on the issue | nobody removed it after an owner set it | false |
-| not on the issue | another account removed it after an owner set it | Not known |
+| not on the issue | another account removed it after an owner set it, and no owner's event came after | Not known |
 | not on the issue | an owner set it, and no `unlabeled` event follows | Not known |
 | either | a read failed, or `controlIssue` is null | Not known |
 
@@ -410,7 +410,7 @@ needs it, never an empty answer.
   their issue events (section 4, The control issue). The owner sets them.
 - The version comes from the item file that the job ticket's text names,
   read from main at `mainHeadCommit`, and from `versionInWork` in main's
-  settings (section 8). An issue text that names no item file, or two, is
+  settings (section 8). The pull request must add or change that file. An issue text that names no item file, or two, is
   Not known. An item file that main does not hold is Not known.
 - `layer2ScanNeeded` is a rule, not a decider answer (SF-MERGE-PROOF-2): it is
   true when a changed path, or the old path of a renamed file, is on a
@@ -599,7 +599,10 @@ version lines are Not known. A line inside a fenced code block is not read.
 While `versionInWork` is null, only items with no version may merge. The
 guard says Not known for the others until SF-GUARD-VERSION-NONE-1 gives them
 their own refusal. The issue text can be edited, so the item file it names
-is not bound to the job yet (SF-JOB-TICKET-ITEM-PATH-1).
+is bound to the pull request: the pull request must add or change that file,
+because it closes the item. A pull request that does not, or that renames or
+removes it, gives Not known. No job ticket writer names the path yet
+(SF-JOB-TICKET-ITEM-PATH-1).
 
 | Kind | When |
 |---|---|
