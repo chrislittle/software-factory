@@ -21,8 +21,14 @@ boundary reads and writes the entry point needs, in
 - The review verdicts carry their commit, their source and `trusted`
   (SF-VERDICT-SOURCE-1 decides how `trusted` is proven).
 - The workers come from each work type's status script, keyed by kind, round
-  and start commit. `builderRoom` and `mergeCall` come from the registry and
-  the settings file (SF-REGISTRY-1, SF-SETTINGS-1).
+  and start commit. `builderRoom` comes from the registry (SF-REGISTRY-1).
+- The step table's `mergeCall` is `allowed` only when the part that runs it is
+  the one the settings file names in its `mergeCall` field (SF-SETTINGS-1:
+  `coordinator-routine`, `azure-functions` or `owner-command`). It is
+  `not-allowed` for any other part, and also for `not-decided`. It is
+  `not-known` when the settings file cannot be read.
+- A verdict's `trusted` starts from the settings file's `trustedSources`, and
+  SF-VERDICT-SOURCE-1 decides what more it needs.
 - "Main merged in" is read for the pull request head, or it is `$null`.
 
 ## What it must prove
