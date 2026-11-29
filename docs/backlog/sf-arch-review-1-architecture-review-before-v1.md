@@ -41,6 +41,10 @@ The review covers nine questions:
    - Security comes first. The app is never on a public web page.
    - The app needs no Azure. A team that uses only Anthropic must be able to
      run it, and so must a team that uses only Microsoft.
+   - More than one install type is allowed, but each must be clean, easy and
+     simple. One method that meets many needs (for example one desktop app
+     that installs, bootstraps and shows the control panel) is better than
+     several different install types.
    - A change to where the app lives is an architecture decision: it goes
      into docs/design.md first, with the reasons, and gets the security pass.
 
