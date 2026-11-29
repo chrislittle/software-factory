@@ -248,3 +248,34 @@ refused write at the step "write the files".
   write the trigger as a block or add the CI result job by hand. Tests for
   each shape, and for a `pull_request:` line with only a comment (adds the
   job). **Mutations: 4 applied, 4 caught.**
+
+## Security pass (2026-11-29)
+
+- **MUST FIX: the bootstrap adopted any open pull request from
+  `factory/bootstrap` by its branch name, and told the owner to merge it.**
+  Anybody with write access could open one whose `.factory/settings.json`
+  names them as a trusted source. Fixed: the reader also reads the account
+  gh runs as (`GET user`, the one path outside `repos/` that
+  `Invoke-SfGitHubRest` now takes), and for the open pull request its
+  author, its commits, whether its one commit starts from a commit of the
+  default branch (the compare of that parent with the default branch:
+  "ahead" or "identical"; not verified, the sandbox run proves it), and its
+  files with their text at its head. The plan vouches for it only when the
+  author is the gh account, it has exactly one commit from the default
+  branch, and its files are exactly the planned paths, added or modified,
+  with exactly the planned text. Otherwise the plan stops, makes nothing,
+  says in plain words that the bootstrap did not make it or it changed,
+  gives each reason, and tells the owner to check it before any merge.
+  Tests: another author, an author and an account that are not known, an
+  extra commit, a commit that does not start from the default branch, an
+  extra file, a missing file, a changed text, a removed file, files that
+  could not be read, and an exact match (the merge is asked for).
+- **NOTE: control characters.** Issue titles and backlog first lines lose
+  every control and format character before the report prints them (test).
+
+**Mutations of the security fixes: 13 applied, 13 caught** (the author
+check, a login that is not known, one commit, the commit from the default
+branch, no extra file, no missing file, the exact text, added or modified
+only, the stop, the title clean-up, and in the reader: the compare decides
+the parent, the parent is read only for one commit, the files are read at
+the pull request's head).
