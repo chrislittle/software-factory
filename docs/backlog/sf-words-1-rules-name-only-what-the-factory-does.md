@@ -97,7 +97,7 @@ SHOULD FIX
 - **The SAML line in az-cli-traps** is now a general fact about organizations
   with SAML single sign-on, marked as measured in an earlier project.
 - **The words gate**: every list entry has its own planted text, tested by
-  index (hypervisor and guest script included), and a count test fails when a
+  index (each of the 11 entries, the two the review named included), and a count test fails when a
   new entry has no planted text. The separate repository-name entry is
   removed: its first word is in the first entry, so it could never be the only
   match; a comment says so, and a test proves the first entry catches the
@@ -130,4 +130,7 @@ NOTES
 Tests after the fix round: FactoryWords (16), Ledger, CopilotInstructions,
 SourceHygiene, NoLiveIdentifiers, CodeOnly and CiResult pass;
 `tools/Update-SfCopilotInstructions.ps1` was run. Mutation checks on the
-words gate: 15 applied, 15 caught: each of the 11 entries set to match nothing (its planted test fails); `lab` and `operator` without word bounds and `customer` cut to `custom` (the ordinary-words test fails); a 12th entry with no planted text (the count test fails).
+words gate: 15 applied, 15 caught: each of the 11 entries set to match
+nothing (its planted test fails); entries 8 and 9 without word bounds, and
+entry 10 cut to its first six letters (the ordinary-words test fails); a 12th
+entry with no planted text (the count test fails).

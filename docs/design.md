@@ -71,7 +71,7 @@ target is the owner's choice at cut-over (section 10).
 
 ## 3a. Roles and the tools that can fill them
 
-Each role has more than one tool. The registry (section 7) and the settings
+Each role except the app has more than one tool. The registry (section 7) and the settings
 file (section 9) say which tool fills each role for a target. The bootstrap
 (section 13) sets each choice to off when the owner does not have its tool.
 Every choice is proven in the sandbox (section 10) before a real target uses
@@ -88,7 +88,8 @@ it. "To prove" means that no probe has measured that choice yet.
 
 An owner with only GitHub Copilot has these limits in version 1:
 
-- The coordinator is the Azure Functions app.
+- The coordinator is the Azure Functions app. Version 1 builds it only if a
+  routine probe fails; otherwise, for this owner, it is to prove.
 - The decider is Copilot CLI after its probe passes. Until then, every item
   at intake waits for the owner.
 - The reviewers are Copilot code review and the Copilot CLI reviewer, after
