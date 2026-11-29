@@ -1,6 +1,8 @@
 # One coordinator run for one job (design section 5; SF-COORDINATOR-1).
 #
 # The order, each part safe to run again (CLAUDE.md hard rule 3):
+#   0. read the job and run the step table with no lock; when the answer is
+#      a wait with nothing to write, stop: no claim (SF-COORDINATOR-EVENTS-1);
 #   1. claim the lock for the job on the lock issue, wait, read every page of
 #      the lock issue, and decide (Get-SfLockDecision); take a stale claim
 #      over once;
@@ -256,6 +258,27 @@ function Invoke-SfCoordinatorJobRound {
     # 14.5): no claim, no lock read before each step, and no release. The
     # run checked the registry for that host before it came here.
     $noLock = ($Context.Contains('Lock') -and $Context.Lock -ceq 'none')
+
+    # ---- 0. read the job before any claim (SF-COORDINATOR-EVENTS-1) ----
+    # A run claims the lock only when the step table gives an action: a job
+    # that only waits gets no lock comment (design section 5). The read here
+    # decides only whether to claim; after the claim the run reads the job
+    # again and decides on that read. Anything that throws here claims, and
+    # the steps below decide. With no lock there is no claim to spare.
+    if (-not $noLock) {
+        $need = $null
+        try {
+            $pre = Read-SfCoordinatorJob -Context $Context -Job $Job
+            $preNext = $null
+            if (-not $pre.PostedMissing -and $pre.CommentsRead -and -not (@($pre.Repair).Count -and -not @($pre.Job['failedReads']).Count)) {
+                $preNext = Get-SfNextStep -Job $pre.Job
+            }
+            $counted = ($Context.Contains('Counted') -and $Context.Counted.Contains($Job))
+            $need = Get-SfCoordinatorClaimNeed -Read $pre -Next $preNext -Counted $counted
+        }
+        catch { $need = $null }
+        if ($null -ne $need -and -not $need.Act) { return (& $done $need.Line 0 0) }
+    }
 
     # ---- 1. the lock ----
     if ($noLock) { $claimId = [long]0; $lock = [pscustomobject]@{ Result = 'held'; LastClaim = [long]0 } }

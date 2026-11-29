@@ -385,6 +385,7 @@ apply. Every change of priority shows in Activity with who made it.
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
 | CI | `CI result` passed on the head, main merged in | the guard checks, then merge → Merged |
 | CI | `CI result` failed | back to the builder with the failing test |
+| CI | no `CI result` on the head, and main is not merged in | the same answer as for a passed `CI result` with main not merged in: Waits for the owner (SF-CONFLICT-NO-CI-1, section 14.3) |
 
 Every step is safe to run again: the coordinator reads the state fresh each
 time, and does not start a worker that is already running for a job.
@@ -572,13 +573,16 @@ https://code.claude.com/docs/en/cloud-environments.md), and the probes in
 | Stability | research preview | may change |
 
 **The lock.** One lock issue for each target (its number is in the settings
-file). A run that acts on job N posts `claim job N token <random>`, waits 10
+file). A run reads job N first, with no lock, and runs the step table on that
+read. If the answer is a wait with nothing to write, the run posts no claim
+and does nothing more for job N (SF-COORDINATOR-EVENTS-1). Only a run that
+acts on job N posts `claim job N token <random>`, waits 10
 seconds and reads every page of the lock issue's comments. It counts only
 comments the coordinator wrote (the coordinator's account and
 `performed_via_github_app`): on a public repository anybody can comment. After
 the last `release job N`, the claim with the lowest comment id wins, and every
-other run does nothing for job N. The winner reads the job again and runs
-the step table until it answers "wait", at most a fixed number of steps in
+other run does nothing for job N. The winner reads the job again, decides
+again on that read, and runs the step table until it answers "wait", at most a fixed number of steps in
 one run, then posts `release job N`. An event that arrives while it holds
 the lock is not lost: its run posts a claim and does nothing. After its
 release, the winner reads the lock issue again. A claim for job N after the
@@ -619,10 +623,26 @@ none for the hourly run, and reports its one line. The run:
   GitHub Actions host lets one run go at a time. Each choice does nothing
   when the registry names another host, or when the registry cannot be read
   (section 14.5);
-- steps the job the event names, when the issue is open. An event on a pull
-  request, and the hourly run, step every open job ticket at Ready,
-  Building, Review or CI. The lock issue and the control issue are never
-  job tickets;
+- steps the job the event names, when the issue is open. The lock issue and
+  the control issue are never job tickets;
+- steps, for an event on a pull request, only the job of that pull request
+  (SF-COORDINATOR-EVENTS-1). The head branch `factory/job-<n>` names job n.
+  A pull request on another branch names each job that a `Closes #<n>` line
+  of its text names. Each named job must be an open job ticket. A pull
+  request that names no job steps nothing. The pull request only wakes the
+  run: the run reads each job fresh, so a pull request from any account can
+  only start a run that finds nothing to do;
+- steps, in the hourly run, every open job ticket at Ready, Building, Review
+  or CI, or with state labels the step table cannot read. The list is in
+  issue order, and the run starts at a place that moves with the hour: the
+  hour number since 1970 (UTC), times 10, modulo the count of jobs. The run
+  goes round the list from that place until the list ends or the time
+  limit comes. So when every hourly run reaches at least 10 jobs, every job
+  is reached within (count of jobs / 10, rounded up) hourly runs in a row.
+  A run that reaches fewer jobs says so in its line;
+- reads each job before it claims the lock (the lock, above), and claims
+  only when the step table gives an action. With `-Lock none` there is no
+  claim, so the run reads the job only once before each step;
 - uses fixed limits: a 10 second wait after a claim, no step after 7
   minutes (cloud commands stop at 10 minutes, section 7), a claim stale
   after 30 minutes, and 5 steps for one job in one run. A run that reaches
@@ -1493,6 +1513,20 @@ run a `pull_request` workflow while the pull request has a merge conflict
 read 2026-11-29). Then no `CI result` comes, and the job waits with no
 reason. SF-WORKER-TIME-LIMIT-1 builds the limit, and SF-CONFLICT-NO-CI-1 the
 answer for a pull request with no CI result.
+
+**A pull request with no CI result** (SF-CONFLICT-NO-CI-1, `Get-SfNextStep`).
+At CI, with an open pull request and no `CI result` on the head, the step
+table reads "main merged in":
+
+- If it is false, the answer is the answer for a branch that does not hold
+  main (SF-MAIN-MERGE-1): the job waits for the owner with "Main is not
+  merged into the branch." A merge conflict is one cause of it, and the
+  coordinator does not wait in silence for a CI run that GitHub does not
+  start.
+- If it is true, or Not known, the job waits for the `CI result`, as
+  before. A wait with no end is SF-WORKER-TIME-LIMIT-1.
+- Not measured yet: that a pull request with a merge conflict in
+  `factory-sandbox` gets no CI run (SF-CONFLICT-NO-CI-PROBE-1).
 
 ### 14.4 Every worker ends with a wake label
 
