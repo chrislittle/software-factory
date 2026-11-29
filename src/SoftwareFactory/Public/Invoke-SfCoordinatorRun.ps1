@@ -15,7 +15,9 @@ function Invoke-SfCoordinatorRun {
         writes nothing, and its result says Not known with the reason.
 
         -Issue is the number the event names, or none for the hourly run:
-        - the lock issue: nothing to do;
+        - the lock issue or the control issue: nothing to do;
+        - a closed issue: nothing to do (the hourly run reads open issues
+          only, and so does an event);
         - a pull request: the event names the pull request, not the job, so
           the run steps every open job ticket;
         - an issue with no factory: state label: nothing to do;
@@ -60,6 +62,10 @@ function Invoke-SfCoordinatorRun {
     $context = @{
         Repository = $Repository
         LockIssue  = [long]$settings.coordinator.lockIssue
+        # Neither the lock issue nor the control issue (it holds the owner's
+        # switches, design section 4) is ever a job ticket.
+        SkipIssues = @([long]$settings.coordinator.lockIssue) + @(if ($null -ne $settings.controlIssue) { [long]$settings.controlIssue })
+        Posted     = @{}
         Sources    = $sources
         Registry   = $registry
         MergeCall  = Get-SfCoordinatorMergeCall -MergeCallSetting ([string]$settings.mergeCall)
@@ -71,17 +77,18 @@ function Invoke-SfCoordinatorRun {
     $every = ($Issue -ceq 'none')
     if (-not $every) {
         $number = [long]$Issue
-        if ($number -eq $context.LockIssue) { return (& $done "Issue $number is the lock issue. Nothing to do.") }
+        if ($context.SkipIssues -contains $number) { return (& $done "Issue $number is the lock issue or the control issue. Nothing to do.") }
         try { $one = Read-SfCoordinatorIssue -Repository $Repository -Issue $number }
         catch { return (& $done "Not known: the coordinator could not read issue $number. It did nothing.") }
         if ($one -is [System.Collections.IDictionary] -and $one.Contains('pull_request') -and $null -ne $one['pull_request']) { $every = $true }
+        elseif ($one -isnot [System.Collections.IDictionary] -or $one['state'] -cne 'open') { return (& $done "Issue $number is closed, or its state is not known. Nothing to do.") }
         elseif (-not (Test-SfAppJobIssue -Issue $one)) { return (& $done "Issue $number is not a job ticket. Nothing to do.") }
         else { $jobs = @($number) }
     }
     if ($every) {
         try { $open = Read-SfCoordinatorOpenIssues -Repository $Repository }
         catch { return (& $done 'Not known: the coordinator could not read the open issues. It did nothing.') }
-        $jobs = @(Select-SfJobsToStep -Issues $open -LockIssue $context.LockIssue)
+        $jobs = @(Select-SfJobsToStep -Issues $open -SkipIssues $context.SkipIssues)
         if (-not $jobs.Count) { return (& $done 'No open job ticket needs a step.') }
     }
 

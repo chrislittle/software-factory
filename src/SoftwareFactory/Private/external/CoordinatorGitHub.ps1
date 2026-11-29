@@ -92,7 +92,7 @@ function Add-SfCoordinatorComment {
 function Set-SfCoordinatorStatusComment {
     <#
         Writes the one status comment of a job ticket: an edit in place when
-        the job has one (CommentId), else a new comment.
+        the job has one (CommentId), else a new comment, which it gives back.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][long]$Issue, [AllowNull()][object]$CommentId, [Parameter(Mandatory)][string]$Body)
@@ -100,7 +100,8 @@ function Set-SfCoordinatorStatusComment {
         $null = Invoke-SfGitHubRest -Method PATCH -Path "repos/$Repository/issues/comments/$([long]$CommentId)" -Body @{ body = $Body }
     }
     else {
-        $null = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/issues/$Issue/comments" -Body @{ body = $Body }
+        # The new comment goes back to the caller: the run keeps its id.
+        return (Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/issues/$Issue/comments" -Body @{ body = $Body })
     }
 }
 

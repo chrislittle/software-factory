@@ -84,7 +84,23 @@ function Read-SfCoordinatorJob {
         try { $read['running'] = Get-SfRunningBuilderCount -Issues (Read-SfCoordinatorOpenIssues -Repository $repo) -Registry $Context.Registry }
         catch { $read['running'] = Get-SfRunningBuilderCount -Issues @() -Registry $Context.Registry -ReadFailed }
     }
-    ConvertTo-SfCoordinatorJob -Read $read
+    $built = ConvertTo-SfCoordinatorJob -Read $read
+    # Every comment this run posted on the job ticket must be in the list:
+    # a list without one is not the job as it is (GitHub may list a comment
+    # late; not verified, design section 5).
+    $posted = @(if ($Context.Contains('Posted') -and $Context.Posted.ContainsKey($Job)) { $Context.Posted[$Job] })
+    $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue (-not (Test-SfPostedCommentsListed -Posted $posted -Comments $read['comments']))
+    $built
+}
+
+function Add-SfPostedComment {
+    <# Keeps the id of a comment this run posted on a job ticket. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter()][AllowNull()][object]$Comment)
+    if ($Comment -isnot [System.Collections.IDictionary] -or ($Comment['id'] -isnot [long] -and $Comment['id'] -isnot [int])) { return }
+    if (-not $Context.Contains('Posted')) { $Context['Posted'] = @{} }
+    if (-not $Context.Posted.ContainsKey($Job)) { $Context.Posted[$Job] = [System.Collections.Generic.List[long]]::new() }
+    $Context.Posted[$Job].Add([long]$Comment['id'])
 }
 
 function Invoke-SfCoordinatorAction {
@@ -100,7 +116,8 @@ function Invoke-SfCoordinatorAction {
         'labels' { Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($Action['add']) -Remove @($Action['remove']) }
         'write-status' {
             $body = ConvertTo-SfStatusComment -Status $Action['status']
-            Set-SfCoordinatorStatusComment -Repository $repo -Issue $Job -CommentId $Read.StatusCommentId -Body $body
+            $made = Set-SfCoordinatorStatusComment -Repository $repo -Issue $Job -CommentId $Read.StatusCommentId -Body $body
+            if ($null -ne $made) { Add-SfPostedComment -Context $Context -Job $Job -Comment $made }
         }
         'start-worker' {
             # The job's work type is its worker:<type> label, set at routing:
@@ -113,7 +130,8 @@ function Invoke-SfCoordinatorAction {
             if ($null -eq $entry) { throw 'Not known: the registry has no work type for this worker.' }
             $body = New-SfWorkerStartRecord -Issue $Job -Item ([string]$Read.Job['item']) -Kind ([string]$Action['kind']) -Round ([int]$Action['round']) `
                 -StartCommit ([string]$Action['startCommit']) -WorkType ([string]$entry['key']) -StartScript ([string]$entry['scripts']['start']) -Findings @($Action['findings'])
-            $null = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $body
+            $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $body
+            Add-SfPostedComment -Context $Context -Job $Job -Comment $made
         }
         # SF-COORDINATOR-2 opens the pull request (the job branch is named in
         # design section 4) and SF-COORDINATOR-GUARD-1 makes the merge call
@@ -149,6 +167,7 @@ function Stop-SfCoordinatorJob {
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][string]$Reason)
     $all = $true
     $read = Read-SfCoordinatorJob -Context $Context -Job $Job
+    if ($read.PostedMissing) { return $false }
     if (@($read.Repair).Count) {
         # A label change the failed step left half done: repair it first, so
         # the step table can read one state and write the status.
@@ -169,21 +188,18 @@ function Stop-SfCoordinatorJob {
     $all
 }
 
-function Invoke-SfCoordinatorJob {
+function Invoke-SfCoordinatorJobRound {
     <#
-    .SYNOPSIS
-        One run for one job: the lock, the steps until wait, the release.
-    .DESCRIPTION
-        -Context: Repository, LockIssue, Sources (the coordinator's trusted
-        sources), Registry, MergeCall, Limits and Started (the run's start
-        time). Returns one plain line that says what the run did.
+        One round for one job: the claim, the lock, the steps, the release.
+        Returns Line (what the round did), Released (the id of the release
+        it posted, or 0) and SeenClaim (the newest claim for the job that the
+        round saw before its last read of the job).
     #>
     [CmdletBinding()]
-    [OutputType([string])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job)
     $repo = $Context.Repository
     $limits = $Context.Limits
-    $say = { param($text) "Job ${Job}: $text" }
+    $done = { param($text, $released, $seen) [pscustomobject]@{ Line = $text; Released = [long]$released; SeenClaim = [long]$seen } }
     $claimOnce = {
         $posted = Add-SfCoordinatorComment -Repository $repo -Issue $Context.LockIssue -Body (New-SfLockLine -Claim -Job $Job -Token (New-SfLockToken))
         [long]$posted['id']
@@ -191,7 +207,7 @@ function Invoke-SfCoordinatorJob {
 
     # ---- 1. the lock ----
     try { $claimId = & $claimOnce }
-    catch { return (& $say 'Not known: the coordinator could not post its claim on the lock issue. It did nothing.') }
+    catch { return (& $done 'Not known: the coordinator could not post its claim on the lock issue. It did nothing.' 0 0) }
     Wait-SfCoordinatorSeconds -Seconds $limits.ClaimWaitSeconds
     $lock = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
     if ($lock.Result -eq 'stale') {
@@ -199,20 +215,20 @@ function Invoke-SfCoordinatorJob {
             $null = Add-SfCoordinatorComment -Repository $repo -Issue $Context.LockIssue -Body (New-SfLockLine -Release -Job $Job -StaleClaim $lock.Winner)
             $claimId = & $claimOnce
         }
-        catch { return (& $say 'Not known: the coordinator could not take over a stale claim. It did nothing.') }
+        catch { return (& $done 'Not known: the coordinator could not take over a stale claim. It did nothing.' 0 0) }
         Wait-SfCoordinatorSeconds -Seconds $limits.ClaimWaitSeconds
         $lock = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
     }
     if ($lock.Result -ne 'held') {
         # A second stale answer after a takeover is not taken over again.
         $why = if ($lock.Result -eq 'not-known') { "$($lock.Reason) It did nothing." } else { 'another coordinator run holds the lock. It did nothing.' }
-        return (& $say $why)
+        return (& $done $why 0 0)
     }
 
     # ---- 2 to 4. the steps ----
     $steps = 0
     $outcome = $null
-    $release = $true
+    $seen = [long]$lock.LastClaim
     while ($true) {
       try {
         if (((Get-SfCoordinatorClock) - $Context.Started).TotalSeconds -ge $limits.RunBudgetSeconds) {
@@ -221,11 +237,21 @@ function Invoke-SfCoordinatorJob {
         }
         $again = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
         if ($again.Result -ne 'held') {
-            $release = $false
             $outcome = if ($again.Result -eq 'not-known') { "$($again.Reason) The run stopped after $steps steps." } else { "A release came after the claim of this run. The run stopped after $steps steps." }
             break
         }
+        # Every claim seen here came from an event before this read of the
+        # job, so this read covers it. A claim after it is read again
+        # before the lock goes (Invoke-SfCoordinatorJob).
+        $seen = [long]$again.LastClaim
         $read = Read-SfCoordinatorJob -Context $Context -Job $Job
+        if ($read.PostedMissing) {
+            # GitHub did not list a comment this run posted (a start record or
+            # the status comment): the read is Not known, and nothing is done
+            # on it, so no worker starts twice and no second status is made.
+            $outcome = "Not known: GitHub did not list a comment that this run posted on the job ticket. The run stopped after $steps steps."
+            break
+        }
 
         if (@($read.Repair).Count) {
             if ($steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
@@ -249,14 +275,24 @@ function Invoke-SfCoordinatorJob {
         if (-not $next.Wait -and $steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
 
         $failed = $null
+        $started = $false
         foreach ($a in @($next.Actions)) {
             if ($a.do -eq 'ask-guard') { continue }
             try { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read }
             catch { $failed = Get-SfCoordinatorActionWords -Action $a; break }
+            if ($a.do -eq 'start-worker') { $started = $true }
         }
         if ($failed) { $outcome = @{ failed = $failed }; break }
         if ($next.Wait) { $outcome = "The job waits: $($next.Reason)"; break }
         $steps++
+        if ($started) {
+            # After a worker start the run does no more steps for this job: a
+            # later read in the same run could miss the new start record
+            # (GitHub may list it late), and the worker's own events wake the
+            # next run.
+            $outcome = "$($next.Reason) The next run reads the worker."
+            break
+        }
       }
       catch {
         # Nothing above should throw; if it does, the step stops like a
@@ -276,10 +312,53 @@ function Invoke-SfCoordinatorJob {
         $outcome = "$($outcome.failed) The run stopped after $steps steps, and the job waits for the owner." + $(if (-not $written) { ' The coordinator could not write that to the job ticket.' } else { '' })
     }
 
-    # ---- 5. the release ----
-    if ($release) {
-        try { $null = Add-SfCoordinatorComment -Repository $repo -Issue $Context.LockIssue -Body (New-SfLockLine -Release -Job $Job) }
-        catch { $outcome += ' The coordinator could not post its release; the claim is stale after the time limit.' }
+    # ---- 5. the release, only while the run still holds the lock ----
+    $final = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
+    if ($final.Result -ne 'held') {
+        if ($outcome -notmatch 'release came after') { $outcome += ' A release came after the claim of this run, so it posted no release.' }
+        return (& $done $outcome 0 $seen)
     }
-    & $say $outcome
+    try {
+        $posted = Add-SfCoordinatorComment -Repository $repo -Issue $Context.LockIssue -Body (New-SfLockLine -Release -Job $Job)
+        return (& $done $outcome ([long]$posted['id']) $seen)
+    }
+    catch { return (& $done ($outcome + ' The coordinator could not post its release; the claim is stale after the time limit.') 0 $seen) }
+}
+
+function Invoke-SfCoordinatorJob {
+    <#
+    .SYNOPSIS
+        One run for one job: rounds of the lock, the steps and the release.
+    .DESCRIPTION
+        -Context: Repository, LockIssue, Sources (the coordinator's trusted
+        sources), Registry, MergeCall, Limits, Started (the run's start time)
+        and Posted (the comment ids the run posted, by job).
+
+        An event that comes while a run holds the lock is not lost (design
+        section 5): its run posts a claim and does nothing. After the winner
+        posts its release, it reads the lock issue again. A claim for the job
+        after the winner's last read of the job and before its release came
+        from an event the winner did not read, and that release made the
+        claim count for nothing. So the winner claims again and runs one more
+        round. A claim after the release is not voided: its own run acts.
+        At most 3 rounds, and none after the time limit.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job)
+    $lines = [System.Collections.Generic.List[string]]::new()
+    for ($round = 1; $round -le 3; $round++) {
+        $r = Invoke-SfCoordinatorJobRound -Context $Context -Job $Job
+        $lines.Add($r.Line)
+        if ($r.Released -le 0) { break }
+        try { $comments = Read-SfCoordinatorComments -Repository $Context.Repository -Issue $Context.LockIssue }
+        catch { $lines.Add('Not known: the coordinator could not read the lock issue after its release.'); break }
+        if (-not (Test-SfLockClaimBetween -Comments $comments -Job $Job -After $r.SeenClaim -Before $r.Released -Sources $Context.Sources)) { break }
+        if (((Get-SfCoordinatorClock) - $Context.Started).TotalSeconds -ge $Context.Limits.RunBudgetSeconds) {
+            $lines.Add('A claim came before the release, and the run reached its time limit. The next run steps the job.')
+            break
+        }
+        $lines.Add('A claim came before the release. The coordinator claims the job again.')
+    }
+    "Job ${Job}: " + ($lines -join ' ')
 }

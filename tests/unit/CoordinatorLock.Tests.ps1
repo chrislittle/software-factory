@@ -237,3 +237,31 @@ Describe 'the lock decision' {
         $d.Result | Should -Not -Be 'held'
     }
 }
+
+Describe 'a claim between the last read and the release (review round 1, finding 3)' {
+
+    It 'finds a trusted claim for the job strictly between the two ids, and nothing else' {
+        $comments = @(
+            (New-SfLockComment -Id 10 -Body 'claim job 7 token aaaaaaaaaaaaaaaa')
+            (New-SfLockComment -Id 15 -Body 'claim job 7 token bbbbbbbbbbbbbbbb' -Login 'contoso-visitor' -App $null)
+            (New-SfLockComment -Id 16 -Body 'claim job 8 token cccccccccccccccc')
+            (New-SfLockComment -Id 20 -Body 'release job 7')
+        )
+        $between = { param($c, $after, $before) InModuleScope SoftwareFactory -Parameters @{ c = $c; a = $after; b = $before; s = $script:sources } { param($c, $a, $b, $s) Test-SfLockClaimBetween -Comments $c -Job 7 -After $a -Before $b -Sources $s } }
+        & $between $comments 9 20 | Should -BeTrue
+        & $between $comments 10 20 | Should -BeFalse -Because 'a claim the run saw before its last read is covered by that read'
+        & $between $comments 5 10 | Should -BeFalse -Because 'a claim at the release id or after it is not voided'
+        $more = $comments + @((New-SfLockComment -Id 18 -Body 'claim job 7 token dddddddddddddddd'))
+        & $between $more 10 20 | Should -BeTrue
+    }
+
+    It 'the lock decision gives the newest trusted claim of the job' {
+        $comments = @(
+            (New-SfLockComment -Id 30 -Body 'claim job 7 token aaaaaaaaaaaaaaaa')
+            (New-SfLockComment -Id 31 -Body 'claim job 7 token bbbbbbbbbbbbbbbb')
+            (New-SfLockComment -Id 40 -Body 'claim job 7 token zzzzzzzzzzzzzzzz' -Login 'contoso-visitor' -App $null)
+            (New-SfLockComment -Id 41 -Body 'claim job 8 token cccccccccccccccc')
+        )
+        (Get-SfDecision -Comments $comments -ClaimId 30).LastClaim | Should -Be 31
+    }
+}

@@ -131,7 +131,7 @@ function Find-SfCoordinatorStatusComment {
     param([Parameter()][AllowNull()][object[]]$Comments, [Parameter()][AllowNull()][object[]]$Sources)
     $marker = (Get-SfJobStatusMarker).Start
     $mine = @(@($Comments) | Where-Object {
-            $_ -is [System.Collections.IDictionary] -and ([string]$_['body']).Contains($marker) -and (Test-SfAppCoordinatorAuthor -Comment $_ -Sources $Sources)
+            $_ -is [System.Collections.IDictionary] -and ([string]$_['body']).Contains($marker) -and (Test-SfTrustedCommentAuthor -Comment $_ -Sources $Sources -Kind coordinator)
         })
     if (-not $mine.Count) { return [pscustomobject]@{ Result = 'none'; Comment = $null; Count = 0 } }
     if ($mine.Count -gt 1) { return [pscustomobject]@{ Result = 'not-known'; Comment = $null; Count = $mine.Count } }
@@ -261,7 +261,8 @@ function Get-SfStartWorkType {
 function Select-SfJobsToStep {
     <#
         The job tickets an hourly run steps, lowest number first: every open
-        job ticket (not a pull request, not the lock issue) at Ready,
+        job ticket (not a pull request, not an issue in -SkipIssues: the lock
+        issue and the control issue) at Ready,
         Building, Review or CI, or with state labels the step table cannot
         read (the run repairs them or makes the job wait for the owner). A
         job that waits for the owner, or is at To sort, Merged or Stopped, is
@@ -269,11 +270,11 @@ function Select-SfJobsToStep {
     #>
     [CmdletBinding()]
     [OutputType([long[]])]
-    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Issues, [Parameter(Mandatory)][long]$LockIssue)
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Issues, [Parameter(Mandatory)][long[]]$SkipIssues)
     $picked = foreach ($issue in @($Issues)) {
         if (-not (Test-SfAppJobIssue -Issue $issue)) { continue }
         $number = $issue['number']
-        if (($number -isnot [int] -and $number -isnot [long]) -or [long]$number -eq $LockIssue) { continue }
+        if (($number -isnot [int] -and $number -isnot [long]) -or $SkipIssues -contains [long]$number) { continue }
         $state = Get-SfJobLabelState -Labels ([string[]](Get-SfAppLabelName -Issue $issue))
         if ($state.NeedsOwner) { continue }
         if ($state.Problem -or $state.State -in 'ready', 'building', 'review', 'ci') { [long]$number }
@@ -320,7 +321,7 @@ function ConvertTo-SfCoordinatorJob {
             $statusKnown = $true
             if ($found.Result -eq 'one') { $statusBody = [string]$found.Comment['body']; $statusId = $found.Comment['id'] }
         }
-        $records = @(@($Read['comments']) | Where-Object { $_ -is [System.Collections.IDictionary] -and (Test-SfAppCoordinatorAuthor -Comment $_ -Sources $Read['sources']) } |
+        $records = @(@($Read['comments']) | Where-Object { $_ -is [System.Collections.IDictionary] -and (Test-SfTrustedCommentAuthor -Comment $_ -Sources $Read['sources'] -Kind coordinator) } |
                 ForEach-Object { ConvertFrom-SfWorkerStartRecord -Body ([string]$_['body']) } | Where-Object { $null -ne $_ })
     }
 

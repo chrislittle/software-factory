@@ -462,9 +462,14 @@ comments the coordinator wrote (the coordinator's account and
 the last `release job N`, the claim with the lowest comment id wins, and every
 other run does nothing for job N. The winner reads the job again and runs
 the step table until it answers "wait", at most a fixed number of steps in
-one run, then posts `release job N`, so an event that arrives while it holds
-the lock is not lost. A step that fails stops the run, and the job waits for
-the owner.
+one run, then posts `release job N`. An event that arrives while it holds
+the lock is not lost: its run posts a claim and does nothing. After its
+release, the winner reads the lock issue again. A claim for job N after the
+winner's last read of the job and before its release came from an event the
+winner did not read, and the release made that claim count for nothing, so
+the winner claims again and runs once more (at most 3 rounds, within the
+time limit). A claim after the release is not voided: its own run acts. A
+step that fails stops the run, and the job waits for the owner.
 
 A claim with no release after a time limit is stale. The limit is longer than
 the longest run the coordinator allows itself, and a run stops before it
@@ -487,13 +492,19 @@ none for the hourly run, and reports its one line. The run:
 
 - reads the settings file and the registry from the default branch. With no
   lock issue or no coordinator source it takes no lock and writes nothing;
-- steps the job the event names. An event on a pull request, and the hourly
-  run, step every open job ticket at Ready, Building, Review or CI;
+- steps the job the event names, when the issue is open. An event on a pull
+  request, and the hourly run, step every open job ticket at Ready,
+  Building, Review or CI. The lock issue and the control issue are never
+  job tickets;
 - uses fixed limits: a 10 second wait after a claim, no step after 7
   minutes (cloud commands stop at 10 minutes, section 7), a claim stale
   after 30 minutes, and 5 steps for one job in one run. A run that reaches
   5 steps makes the job wait for the owner;
-- reads the job fresh before each step, and asks the lock again;
+- reads the job fresh before each step, and asks the lock again. A read that
+  does not list every comment this run posted on the job ticket is Not
+  known: the run stops and does nothing on it;
+- does no more steps for a job in this run after a step that started a
+  worker; the next run reads the worker;
 - writes a label change as two calls (add, then remove), because GitHub has
   no single call that does both without replacing every label. If a run
   stops between them, the next run removes the old state label when the

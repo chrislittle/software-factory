@@ -19,6 +19,9 @@
 # order, and lists every comment 10 seconds after it was posted. One trial
 # agreed; SF-FLOWS-1 proves it under load. A run whose own claim is not in
 # the list says Not known and acts on nothing.
+#
+# Whose comment counts is one rule for the factory: Test-SfTrustedCommentAuthor
+# with the kind coordinator.
 
 function New-SfLockLine {
     <# The first line of a lock comment, in the exact words of design section 5. #>
@@ -104,6 +107,8 @@ function Get-SfLockDecision {
                      limit with no release: the run may take it over;
           not-known  GitHub did not list the claim of this run, or a trusted
                      lock comment has no id. Nothing is done (hard rule 13).
+        LastClaim is the newest trusted claim id for the job (0 when none):
+        the run keeps it to find a claim that comes after its last read.
     #>
     [CmdletBinding()]
     param(
@@ -114,12 +119,13 @@ function Get-SfLockDecision {
         [Parameter(Mandatory)][DateTimeOffset]$Now,
         [Parameter(Mandatory)][int]$StaleAfterSeconds
     )
-    $answer = { param($result, $winner, $why) [pscustomobject]@{ Result = $result; Winner = $winner; Reason = $why } }
+    $lastClaim = [long]0
+    $answer = { param($result, $winner, $why) [pscustomobject]@{ Result = $result; Winner = $winner; Reason = $why; LastClaim = $lastClaim } }
 
     $lines = [System.Collections.Generic.List[object]]::new()
     foreach ($c in @($Comments)) {
         if ($c -isnot [System.Collections.IDictionary]) { continue }
-        if (-not (Test-SfAppCoordinatorAuthor -Comment $c -Sources $Sources)) { continue }
+        if (-not (Test-SfTrustedCommentAuthor -Comment $c -Sources $Sources -Kind coordinator)) { continue }
         $line = ConvertFrom-SfLockLine -Body ([string]$c['body'])
         if ($null -eq $line -or $line.Job -ne $Job) { continue }
         if ($c['id'] -isnot [long] -and $c['id'] -isnot [int]) {
@@ -128,6 +134,8 @@ function Get-SfLockDecision {
         $lines.Add([pscustomobject]@{ Id = [long]$c['id']; Line = $line; Created = $c['created_at'] })
     }
 
+    $allClaims = @($lines | Where-Object { $_.Line.Verb -ceq 'claim' })
+    if ($allClaims.Count) { $lastClaim = [long](($allClaims | Measure-Object -Property Id -Maximum).Maximum) }
     $releases = @($lines | Where-Object { $_.Line.Verb -ceq 'release' })
     $lastRelease = if ($releases.Count) { ($releases | Measure-Object -Property Id -Maximum).Maximum } else { 0 }
     if ($ClaimId -le $lastRelease) {
@@ -145,4 +153,49 @@ function Get-SfLockDecision {
         return (& $answer 'stale' $winner.Id 'Another claim holds the lock, and it is older than the time limit.')
     }
     & $answer 'not-held' $winner.Id 'Another coordinator run holds the lock for this job.'
+}
+
+function Test-SfLockClaimBetween {
+    <#
+        True when the lock issue holds a trusted claim for the job whose id is
+        after -After and before -Before: a claim from an event that the run
+        holding the lock did not read, and that its release made count for
+        nothing (Invoke-SfCoordinatorJob claims again).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter()][AllowNull()][object[]]$Comments,
+        [Parameter(Mandatory)][long]$Job,
+        [Parameter(Mandatory)][long]$After,
+        [Parameter(Mandatory)][long]$Before,
+        [Parameter()][AllowNull()][object[]]$Sources
+    )
+    foreach ($c in @($Comments)) {
+        if ($c -isnot [System.Collections.IDictionary]) { continue }
+        if ($c['id'] -isnot [long] -and $c['id'] -isnot [int]) { continue }
+        if (-not (Test-SfTrustedCommentAuthor -Comment $c -Sources $Sources -Kind coordinator)) { continue }
+        $line = ConvertFrom-SfLockLine -Body ([string]$c['body'])
+        if ($null -eq $line -or $line.Verb -cne 'claim' -or $line.Job -ne $Job) { continue }
+        if ([long]$c['id'] -gt $After -and [long]$c['id'] -lt $Before) { return $true }
+    }
+    $false
+}
+
+function Test-SfPostedCommentsListed {
+    <#
+        True when every comment id the run posted on a job ticket is in the
+        list GitHub gave. A list that lacks one is not the job as it is.
+        $null (the read failed) is never "listed".
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowEmptyCollection()][long[]]$Posted = @(), [Parameter()][AllowNull()][object[]]$Comments)
+    $mine = @($Posted | Where-Object { $null -ne $_ })
+    if (-not $mine.Count) { return $true }
+    if ($null -eq $Comments) { return $false }
+    $ids = @{}
+    foreach ($c in @($Comments)) { if ($c -is [System.Collections.IDictionary] -and $null -ne $c['id']) { $ids[[long]$c['id']] = $true } }
+    foreach ($postedId in $mine) { if (-not $ids.ContainsKey([long]$postedId)) { return $false } }
+    $true
 }
