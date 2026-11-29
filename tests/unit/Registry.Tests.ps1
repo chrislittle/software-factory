@@ -1,0 +1,507 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-REGISTRY-1: the work-type registry (design section 7, design rules 9 and
+# 10, section 3a and section 13). One document with the schema work-types: one
+# entry for each choice of each role. The reader refuses a document it cannot
+# read, by name. Routing picks a builder by the rules of section 7, from the
+# entries' own data, so a new entry changes nothing else. The role check tells
+# the bootstrap which role has no choice that is on.
+#
+# The test registries are built from schemas/samples/work-types.json and go
+# through the reader, so every one of them is a document the schema accepts.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    $script:sampleText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json'))
+    $script:copilotOnlyText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.copilot-only.json'))
+
+    function Read-SfRegistryText { param([string]$Json) InModuleScope SoftwareFactory -Parameters @{ j = $Json } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j } }
+
+    function Get-SfSampleDoc {
+        param([string]$Text = $script:sampleText)
+        $Text | ConvertFrom-Json -AsHashtable
+    }
+
+    function Get-SfEntry {
+        param($Doc, [string]$Key)
+        $found = @($Doc.workTypes | Where-Object { $_.key -eq $Key })
+        if ($found.Count -ne 1) { throw "The test data has no single entry '$Key'." }
+        $found[0]
+    }
+
+    function New-SfRegistry {
+        <#
+            The sample registry with changes: @{ '<key>' = @{ field = value } }.
+            The result goes through the reader, and the test fails at once if
+            the reader does not accept it.
+        #>
+        param([hashtable]$Changes = @{}, [string]$Text = $script:sampleText)
+        $doc = Get-SfSampleDoc -Text $Text
+        foreach ($k in $Changes.Keys) {
+            $entry = Get-SfEntry -Doc $doc -Key $k
+            foreach ($field in $Changes[$k].Keys) { $entry[$field] = $Changes[$k][$field] }
+        }
+        $r = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
+        if ($r.Result -ne 'ok') { throw "The test registry is not accepted: $($r.Reason)" }
+        $r.Registry
+    }
+
+    function Select-SfType {
+        param($Registry, [hashtable]$Job, [hashtable]$Running = @{})
+        InModuleScope SoftwareFactory -Parameters @{ reg = $Registry; jb = $Job; run = $Running } {
+            param($reg, $jb, $run) Select-SfWorkType -Registry $reg -Job $jb -Running $run
+        }
+    }
+
+    function New-SfJob {
+        param([string]$Size = 'S', [bool]$Risky = $false, [bool]$PcTool = $false, [bool]$Suite = $false)
+        @{ size = $Size; riskyPath = $Risky; needsPcTool = $PcTool; needsLocalSuite = $Suite }
+    }
+
+    function Test-SfRoles { param($Registry) InModuleScope SoftwareFactory -Parameters @{ reg = $Registry } { param($reg) Test-SfRegistryRoles -Registry $reg } }
+    function Compare-SfRegistries {
+        param($Before, $After, [hashtable]$Running)
+        InModuleScope SoftwareFactory -Parameters @{ b = $Before; a = $After; run = $Running } {
+            param($b, $a, $run) Compare-SfWorkTypeRegistry -Before $b -After $a -Running $run
+        }
+    }
+
+    # The keys of the sample. A key is data, never a word in a sentence.
+    $script:pcClaude = 'claude-code-pc-builder'
+    $script:pcCopilot = 'copilot-cli-pc-builder'
+    $script:agent = 'copilot-coding-agent'
+    $script:cloud = 'claude-cloud-builder'
+    # Copilot CLI on the PC and the Claude cloud builder are "to prove" in the
+    # sample (design section 7). These changes make each one usable.
+    $script:accept = @{ ownerAcceptsUnproven = $true }
+}
+
+AfterAll {
+    Remove-Module SoftwareFactory -Force -ErrorAction SilentlyContinue
+    Unblock-SfExternalCalls
+}
+
+Describe 'work-type registry: the reader' {
+
+    It 'reads the sample, with every work type of design section 7 and every role of section 3a' {
+        $r = Read-SfRegistryText $script:sampleText
+        $r.Result | Should -Be 'ok'
+        $keys = @($r.Registry.workTypes | ForEach-Object { $_.key })
+        foreach ($k in @($script:pcClaude, $script:pcCopilot, $script:agent, $script:cloud,
+                'claude-reviewer', 'claude-security-reviewer', 'copilot-code-review', 'copilot-cli-reviewer',
+                'copilot-cli-security-reviewer', 'routines-coordinator', 'azure-functions-coordinator',
+                'routine-decider', 'claude-api-decider', 'copilot-cli-decider',
+                'claude-security-layer-2-scan', 'claude-security-release-scan', 'code-scanning-release-scan')) {
+            $keys | Should -Contain $k
+        }
+        $roles = @($r.Registry.workTypes | ForEach-Object { $_.roles } | Sort-Object -Unique)
+        @($roles) | Should -Be @('builder', 'coordinator', 'decider', 'layer-2-scan', 'release-security-scan', 'reviewer', 'security-reviewer')
+    }
+
+    It 'reads the second sample (an owner with only GitHub Copilot)' {
+        (Read-SfRegistryText $script:copilotOnlyText).Result | Should -Be 'ok'
+    }
+
+    It 'gives not-known, never a registry, for <What>' -ForEach @(
+        @{ What = 'text that is not JSON'; Edit = { param($d) $null }; Raw = '{"schemaVersion":'; Want = '*not valid JSON*' }
+        @{ What = 'a JSON array'; Edit = { param($d) $null }; Raw = '[1,2]'; Want = '*not one JSON object*' }
+        @{ What = 'no schema version'; Edit = { param($d) $d.Remove('schemaVersion') }; Want = '*has no schema version*' }
+        @{ What = 'a schema version that is text'; Edit = { param($d) $d['schemaVersion'] = '1' }; Want = '*not a number*' }
+        @{ What = 'an unknown schema version'; Edit = { param($d) $d['schemaVersion'] = 2 }; Want = '*schema version 2. This factory reads version 1.*' }
+        @{ What = 'no workTypes list'; Edit = { param($d) $d.Remove('workTypes') }; Want = "*has no field 'workTypes'*" }
+        @{ What = 'an entry with no key'; Edit = { param($d) $d.workTypes[0].Remove('key') }; Want = "*work type 1 has no field 'key'*" }
+        @{ What = 'an entry with no on field'; Edit = { param($d) (Get-SfEntry $d 'claude-reviewer').Remove('on') }; Want = "*claude-reviewer has no field 'on'*" }
+        @{ What = 'an entry with no scripts'; Edit = { param($d) (Get-SfEntry $d 'routine-decider').Remove('scripts') }; Want = "*routine-decider has no field 'scripts'*" }
+        @{ What = 'a builder with no limit'; Edit = { param($d) (Get-SfEntry $d 'copilot-coding-agent').Remove('limit') }; Want = "*copilot-coding-agent has no field 'limit'*" }
+        @{ What = 'a builder with no routing order'; Edit = { param($d) (Get-SfEntry $d 'claude-cloud-builder').Remove('order') }; Want = "*claude-cloud-builder has no field 'order'*" }
+        @{ What = 'a builder with no canDo list'; Edit = { param($d) (Get-SfEntry $d 'claude-code-pc-builder').Remove('canDo') }; Want = "*claude-code-pc-builder has no field 'canDo'*" }
+        @{ What = 'a reviewer with a limit'; Edit = { param($d) (Get-SfEntry $d 'claude-reviewer')['limit'] = @{ scope = 'each-job'; reason = 'x' } }; Want = '*does not match the work-types schema*' }
+        @{ What = 'an unknown role'; Edit = { param($d) (Get-SfEntry $d 'claude-reviewer')['roles'] = @('tester') }; Want = '*does not match the work-types schema*' }
+        @{ What = 'an unknown field'; Edit = { param($d) (Get-SfEntry $d 'claude-reviewer')['colour'] = 'red' }; Want = '*does not match the work-types schema*' }
+        @{ What = 'two entries with one key'; Edit = { param($d) (Get-SfEntry $d 'claude-api-decider')['key'] = 'routine-decider' }; Want = '*two work types have the key routine-decider*' }
+        @{ What = 'two builders with one routing order'; Edit = { param($d) (Get-SfEntry $d 'claude-cloud-builder')['order'] = (Get-SfEntry $d 'copilot-coding-agent')['order'] }; Want = '*two builders have the routing order 10*' }
+        @{ What = 'one shared limit with two sizes'; Edit = { param($d) (Get-SfEntry $d 'copilot-cli-pc-builder').limit['max'] = 3 }; Want = '*shared limit pc has two sizes*' }
+    ) {
+        if ($Raw) { $json = $Raw }
+        else {
+            $doc = Get-SfSampleDoc
+            & $Edit $doc
+            $json = $doc | ConvertTo-Json -Depth 10
+        }
+        $r = Read-SfRegistryText $json
+        $r.Result | Should -Be 'not-known'
+        $r.Registry | Should -BeNullOrEmpty
+        $r.Reason | Should -BeLike 'Not known:*'
+        $r.Reason | Should -BeLike $Want
+    }
+
+    It 'the fields it asks for by name are the fields the schema requires (read from the schema, not written twice)' {
+        $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/work-types.schema.json')) | ConvertFrom-Json -AsHashtable
+        $asked = 0
+        foreach ($field in @($schema['$defs']['workType']['required'])) {
+            $doc = Get-SfSampleDoc
+            (Get-SfEntry $doc 'claude-reviewer').Remove($field)
+            # With no key, the reader names the entry by its place in the list.
+            $who = if ($field -eq 'key') { 'work type [0-9]*' } else { 'claude-reviewer' }
+            (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Reason | Should -BeLike "*$who has no field '$field'*"
+            $asked++
+        }
+        $asked | Should -BeGreaterThan 10 -Because 'the schema names more than ten fields for each entry'
+    }
+
+    It 'the fields it asks of a builder by name are the fields the schema requires of a builder' {
+        $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/work-types.schema.json')) | ConvertFrom-Json -AsHashtable
+        $builderFields = @($schema['$defs']['workType']['then']['required'])
+        $builderFields.Count | Should -BeGreaterThan 2
+        foreach ($field in $builderFields) {
+            $doc = Get-SfSampleDoc
+            (Get-SfEntry $doc 'copilot-coding-agent').Remove($field)
+            (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Reason | Should -BeLike "*copilot-coding-agent has no field '$field'*"
+        }
+    }
+}
+
+Describe 'work-type registry: routing (design section 7)' {
+
+    Context 'rule 1: a tool only the PC has, a local suite run or a risky path goes to a PC builder that is on' {
+
+        It 'a job that needs <What> goes to the first PC builder, not to the Copilot coding agent' -ForEach @(
+            @{ What = 'a tool only the PC has'; Job = @{ size = 'S'; riskyPath = $false; needsPcTool = $true; needsLocalSuite = $false } }
+            @{ What = 'a local suite run'; Job = @{ size = 'S'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $true } }
+            @{ What = 'a risky path'; Job = @{ size = 'S'; riskyPath = $true; needsPcTool = $false; needsLocalSuite = $false } }
+        ) {
+            # The cloud builder is usable here, so only the rule keeps the job off it.
+            $reg = New-SfRegistry @{ $script:cloud = $script:accept }
+            $r = Select-SfType $reg $Job
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:pcClaude
+        }
+
+        It 'when the first PC builder is off, a job that needs <What> goes to the other PC builder that is on' -ForEach @(
+            @{ What = 'a tool only the PC has'; Job = @{ size = 'S'; riskyPath = $false; needsPcTool = $true; needsLocalSuite = $false } }
+            @{ What = 'a local suite run'; Job = @{ size = 'S'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $true } }
+            @{ What = 'a risky path'; Job = @{ size = 'M'; riskyPath = $true; needsPcTool = $false; needsLocalSuite = $false } }
+        ) {
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:pcCopilot = $script:accept; $script:cloud = $script:accept }
+            $r = Select-SfType $reg $Job
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:pcCopilot
+        }
+
+        It 'when every PC builder is off, the job waits and says why; it never goes to a cloud type' {
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:cloud = $script:accept }
+            $r = Select-SfType $reg (New-SfJob -Size 'S' -Risky $true)
+            $r.Result | Should -Be 'waits'
+            $r.WorkType | Should -BeNullOrEmpty
+            $r.Reason | Should -BeLike '*Claude Code builder on the PC*'
+            $r.Reason | Should -BeLike '*GitHub Copilot CLI builder on the PC*'
+            $r.Reason | Should -BeLike '*off or not proven*'
+        }
+
+        It 'the routing order in each entry decides between two PC builders, not their place in the file' {
+            # Copilot CLI first by its order, while it stays second in the list.
+            $reg = New-SfRegistry @{ $script:pcCopilot = @{ ownerAcceptsUnproven = $true; order = 25 } }
+            $before = @($reg.workTypes.key).IndexOf($script:pcClaude) -lt @($reg.workTypes.key).IndexOf($script:pcCopilot)
+            $before | Should -BeTrue -Because 'the test data must disagree with the order field'
+            (Select-SfType $reg (New-SfJob -Size 'L')).WorkType | Should -Be $script:pcCopilot
+        }
+    }
+
+    Context 'rule 2: size S or M with no risky path goes to the Copilot coding agent, then the Claude cloud builder' {
+
+        It 'a size <Size> job goes to the Copilot coding agent' -ForEach @(@{ Size = 'S' }, @{ Size = 'M' }) {
+            $reg = New-SfRegistry @{ $script:cloud = $script:accept }
+            $r = Select-SfType $reg (New-SfJob -Size $Size)
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:agent
+        }
+
+        It 'when the Copilot coding agent is off, a size <Size> job goes to the Claude cloud builder' -ForEach @(@{ Size = 'S' }, @{ Size = 'M' }) {
+            $reg = New-SfRegistry @{ $script:agent = @{ on = $false }; $script:cloud = $script:accept }
+            $r = Select-SfType $reg (New-SfJob -Size $Size)
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:cloud
+        }
+
+        It 'when both cloud types are off, a size <Size> job goes to a PC builder' -ForEach @(@{ Size = 'S' }, @{ Size = 'M' }) {
+            $reg = New-SfRegistry @{ $script:agent = @{ on = $false }; $script:cloud = @{ on = $false } }
+            $r = Select-SfType $reg (New-SfJob -Size $Size)
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:pcClaude
+        }
+    }
+
+    Context 'rule 3: anything else goes to a PC builder' {
+
+        It 'a size L job goes to a PC builder, even with both cloud types on' {
+            $reg = New-SfRegistry @{ $script:cloud = $script:accept }
+            $r = Select-SfType $reg (New-SfJob -Size 'L')
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:pcClaude
+        }
+
+        It 'when the first PC builder is off, a size L job goes to the other PC builder' {
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:pcCopilot = $script:accept }
+            (Select-SfType $reg (New-SfJob -Size 'L')).WorkType | Should -Be $script:pcCopilot
+        }
+
+        It 'when every PC builder is off, a size L job waits and names the types that can take it' {
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:cloud = $script:accept }
+            $r = Select-SfType $reg (New-SfJob -Size 'L')
+            $r.Result | Should -Be 'waits'
+            $r.NeedsOwner | Should -BeFalse -Because 'the job waits for a PC builder, not for a decision'
+            $r.Reason | Should -BeLike 'The job waits.*Claude Code builder on the PC*'
+        }
+
+        It 'when no entry in the registry can take the job at all, it waits for the owner' {
+            $doc = Get-SfSampleDoc
+            $doc.workTypes = @($doc.workTypes | Where-Object { $_.key -notin @($script:pcClaude, $script:pcCopilot) })
+            $reg = (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Registry
+            $r = Select-SfType $reg (New-SfJob -Size 'L')
+            $r.Result | Should -Be 'waits'
+            $r.NeedsOwner | Should -BeTrue
+            $r.Reason | Should -BeLike '*No work type in the registry can take a job like this*'
+        }
+    }
+
+    Context 'a type that is off or not proven' {
+
+        It 'a type that is off never gets a new job' {
+            $reg = New-SfRegistry @{ $script:agent = @{ on = $false } }
+            foreach ($job in @((New-SfJob -Size 'S'), (New-SfJob -Size 'M'), (New-SfJob -Size 'L'), (New-SfJob -Risky $true))) {
+                (Select-SfType $reg $job).WorkType | Should -Not -Be $script:agent
+            }
+        }
+
+        It 'a type that is on but not proven is skipped' {
+            # The sample: the cloud builder is on and "to prove".
+            $reg = New-SfRegistry @{ $script:agent = @{ on = $false } }
+            (Get-SfEntry $reg $script:cloud).on | Should -BeTrue
+            (Get-SfEntry $reg $script:cloud).proof | Should -Be 'to-prove'
+            (Select-SfType $reg (New-SfJob -Size 'S')).WorkType | Should -Be $script:pcClaude
+        }
+
+        It 'a type the owner set on knowingly, though not proven, is used' {
+            $reg = New-SfRegistry @{ $script:agent = @{ on = $false }; $script:cloud = $script:accept }
+            (Select-SfType $reg (New-SfJob -Size 'S')).WorkType | Should -Be $script:cloud
+        }
+
+        It 'the owner''s knowing choice does not switch on a type that is off' {
+            $reg = New-SfRegistry @{ $script:agent = @{ on = $false }; $script:cloud = @{ on = $false; ownerAcceptsUnproven = $true } }
+            (Select-SfType $reg (New-SfJob -Size 'S')).WorkType | Should -Be $script:pcClaude
+        }
+
+        It 'a non-builder entry never takes a build job' {
+            # A reviewer entry that could match nothing it was not built for.
+            $reg = New-SfRegistry
+            $r = Select-SfType $reg (New-SfJob -Size 'S')
+            (Get-SfEntry $reg $r.WorkType).roles | Should -Contain 'builder'
+        }
+    }
+
+    Context 'builder limits (the shared PC limit of 4)' {
+
+        It 'with 3 PC builders at work, the next PC job starts' {
+            $reg = New-SfRegistry @{ $script:pcCopilot = $script:accept }
+            $r = Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 2; $script:pcCopilot = 1 }
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:pcClaude
+        }
+
+        It 'with 4 PC builders at work across both PC types, the next PC job waits and says the limit' {
+            $reg = New-SfRegistry @{ $script:pcCopilot = $script:accept }
+            $r = Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 3; $script:pcCopilot = 1 }
+            $r.Result | Should -Be 'waits'
+            $r.WorkType | Should -BeNullOrEmpty
+            $r.NeedsOwner | Should -BeFalse
+            $r.Reason | Should -BeLike '*The limit is 4, and 4 run.*'
+        }
+
+        It 'the jobs of a PC type that is off still count against the shared limit' {
+            $reg = New-SfRegistry @{ $script:pcCopilot = @{ on = $false } }
+            $r = Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 2; $script:pcCopilot = 2 }
+            $r.Result | Should -Be 'waits'
+            $r.Reason | Should -BeLike '*The limit is 4, and 4 run.*'
+        }
+
+        It 'more running jobs than the limit (from before a change) also waits, never starts a fifth' {
+            $reg = New-SfRegistry
+            (Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 5 }).Result | Should -Be 'waits'
+        }
+
+        It 'a job at the limit waits for its chosen type; it does not move to a later type' {
+            # The Claude PC builder is first and full; the Copilot CLI PC builder
+            # has its own limit here, with room. The job still waits.
+            $reg = New-SfRegistry @{
+                $script:pcClaude  = @{ limit = @{ scope = 'type'; max = 1; reason = 'One at a time for this test.' } }
+                $script:pcCopilot = @{ ownerAcceptsUnproven = $true; limit = @{ scope = 'type'; max = 2; reason = 'Two at a time for this test.' } }
+            }
+            $r = Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 1 }
+            $r.Result | Should -Be 'waits'
+            $r.Reason | Should -BeLike '*Claude Code builder on the PC*The limit is 1, and 1 run.*'
+        }
+
+        It 'a limit of one type counts only that type' {
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ limit = @{ scope = 'type'; max = 2; reason = 'Two at a time for this test.' } } }
+            (Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 1; $script:pcCopilot = 5 }).Result | Should -Be 'chosen'
+            (Select-SfType $reg (New-SfJob -Size 'L') @{ $script:pcClaude = 2 }).Result | Should -Be 'waits'
+        }
+
+        It 'the PC limit does not hold back a job for the Copilot coding agent' {
+            $reg = New-SfRegistry
+            $r = Select-SfType $reg (New-SfJob -Size 'S') @{ $script:pcClaude = 4; $script:agent = 9 }
+            $r.Result | Should -Be 'chosen'
+            $r.WorkType | Should -Be $script:agent
+        }
+    }
+
+    Context 'unknown is its own answer' {
+
+        It 'gives not-known for <What>' -ForEach @(
+            @{ What = 'a job with no size'; Job = @{ riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{}; Want = '*size*' }
+            @{ What = 'a job with an unknown size'; Job = @{ size = 'XL'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{}; Want = '*size*' }
+            @{ What = 'a job with no risky path answer'; Job = @{ size = 'S'; needsPcTool = $false; needsLocalSuite = $false }; Running = @{}; Want = '*risky path*' }
+            @{ What = 'a job with no PC tool answer'; Job = @{ size = 'S'; riskyPath = $false; needsLocalSuite = $false }; Running = @{}; Want = '*tool that only the PC has*' }
+            @{ What = 'a job with no local suite answer'; Job = @{ size = 'S'; riskyPath = $false; needsPcTool = $false }; Running = @{}; Want = '*local suite*' }
+            @{ What = 'a risky path answer that is text'; Job = @{ size = 'S'; riskyPath = 'no'; needsPcTool = $false; needsLocalSuite = $false }; Running = @{}; Want = '*risky path*' }
+            @{ What = 'a running count that could not be read'; Job = @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'claude-code-pc-builder' = $null }; Want = '*running jobs*' }
+            @{ What = 'running jobs of a type the registry does not hold'; Job = @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'old-builder' = 1 }; Want = '*not in the registry*' }
+        ) {
+            $r = Select-SfType (New-SfRegistry) $Job $Running
+            $r.Result | Should -Be 'not-known'
+            $r.WorkType | Should -BeNullOrEmpty
+            $r.NeedsOwner | Should -BeTrue
+            $r.Reason | Should -BeLike 'Not known:*'
+            $r.Reason | Should -BeLike $Want
+        }
+
+        It 'no running count at all means none run (a type with no jobs has no entry)' {
+            (Select-SfType (New-SfRegistry) (New-SfJob -Size 'L') @{}).Result | Should -Be 'chosen'
+        }
+    }
+
+    It 'a reason names work types by name, never by key' {
+        $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false } }
+        foreach ($job in @((New-SfJob -Size 'S'), (New-SfJob -Size 'L'))) {
+            $r = Select-SfType $reg $job
+            foreach ($entry in $reg.workTypes) { $r.Reason | Should -Not -BeLike "*$($entry.key)*" }
+        }
+    }
+}
+
+Describe 'work-type registry: a type turned off' {
+
+    It 'its running jobs are not stopped: they are reported to finish' {
+        $before = New-SfRegistry @{ $script:cloud = $script:accept }
+        $after = New-SfRegistry @{ $script:cloud = @{ ownerAcceptsUnproven = $true; on = $false } }
+        $changes = @(Compare-SfRegistries $before $after @{ $script:cloud = 2; $script:agent = 1 })
+        $changes.Count | Should -Be 1
+        $changes[0].WorkType | Should -Be $script:cloud
+        $changes[0].Running | Should -Be 2
+        $changes[0].Stop | Should -BeFalse
+        $changes[0].Reason | Should -BeLike 'Claude cloud builder is off. It gets no new job. Its 2 running jobs finish.'
+    }
+
+    It 'a type taken out of the registry: its running jobs finish too' {
+        $before = New-SfRegistry @{ $script:cloud = $script:accept }
+        $doc = Get-SfSampleDoc
+        $doc.workTypes = @($doc.workTypes | Where-Object { $_.key -ne $script:cloud })
+        $after = (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Registry
+        $c = @(Compare-SfRegistries $before $after @{ $script:cloud = 1 })
+        $c.Count | Should -Be 1
+        $c[0].Stop | Should -BeFalse
+        $c[0].Reason | Should -BeLike 'Claude cloud builder is no longer in the registry. It gets no new job. Its 1 running job finishes.'
+    }
+
+    It 'a running count that could not be read is said as not known, never as none' {
+        $before = New-SfRegistry
+        $after = New-SfRegistry @{ $script:agent = @{ on = $false } }
+        $c = @(Compare-SfRegistries $before $after @{ $script:agent = $null })
+        $c[0].Running | Should -BeNullOrEmpty
+        $c[0].Reason | Should -BeLike '*How many run is not known.'
+    }
+
+    It 'a type that was on and stays on is not reported, and one turned on is not reported' {
+        $before = New-SfRegistry @{ $script:agent = @{ on = $false } }
+        $after = New-SfRegistry
+        @(Compare-SfRegistries $before $after @{ $script:agent = 1 }).Count | Should -Be 0
+    }
+
+    It 'a type turned off with no running jobs says so' {
+        $before = New-SfRegistry
+        $after = New-SfRegistry @{ $script:agent = @{ on = $false } }
+        $c = @(Compare-SfRegistries $before $after @{})
+        $c[0].Running | Should -Be 0
+        $c[0].Reason | Should -BeLike '*It has no running job.'
+    }
+
+    It 'after the change, routing gives the turned-off type no new job while its jobs still run' {
+        $after = New-SfRegistry @{ $script:agent = @{ on = $false } }
+        $r = Select-SfType $after (New-SfJob -Size 'S') @{ $script:agent = 3 }
+        $r.WorkType | Should -Not -Be $script:agent
+        $r.Result | Should -Be 'chosen'
+    }
+}
+
+Describe 'work-type registry: every role has a choice (the bootstrap check, design section 13)' {
+
+    It 'the sample has a choice that is on for every role' {
+        $r = Test-SfRoles (New-SfRegistry)
+        $r.Complete | Should -BeTrue
+        @($r.MissingRoles).Count | Should -Be 0
+    }
+
+    It 'names the missing role <Role> and the tools that can fill it, when every choice for it is off' -ForEach @(
+        @{ Role = 'coordinator'; Off = @('routines-coordinator', 'azure-functions-coordinator'); Words = 'the coordinator'; Names = @('Claude Code routines', 'Azure Functions app') }
+        @{ Role = 'decider'; Off = @('routine-decider', 'claude-api-decider', 'copilot-cli-decider'); Words = 'the decider'; Names = @('Claude API') }
+        @{ Role = 'builder'; Off = @('claude-code-pc-builder', 'copilot-cli-pc-builder', 'copilot-coding-agent', 'claude-cloud-builder'); Words = 'a builder'; Names = @('GitHub Copilot coding agent') }
+        @{ Role = 'reviewer'; Off = @('claude-reviewer', 'copilot-code-review', 'copilot-cli-reviewer'); Words = 'a reviewer'; Names = @('Copilot code review') }
+        @{ Role = 'release-security-scan'; Off = @('claude-security-release-scan', 'code-scanning-release-scan'); Words = 'the release security scan'; Names = @('code scanning') }
+    ) {
+        $changes = @{}
+        foreach ($k in $Off) { $changes[$k] = @{ on = $false } }
+        $r = Test-SfRoles (New-SfRegistry $changes)
+        $r.Complete | Should -BeFalse
+        @($r.MissingRoles) | Should -Be @($Role)
+        $r.Reasons -join ' ' | Should -BeLike "*No choice is on for $Words.*"
+        foreach ($n in $Names) { $r.Reasons -join ' ' | Should -BeLike "*$n*" }
+    }
+
+    It 'a role whose only choice that is on is not proven is missing' {
+        $r = Test-SfRoles (New-SfRegistry @{ 'claude-reviewer' = @{ on = $false }; 'copilot-cli-reviewer' = @{ on = $true } })
+        @($r.MissingRoles) | Should -Be @('reviewer')
+    }
+
+    It 'a role filled only by a choice the owner set on knowingly is complete, and the check says it is unproven' {
+        $r = Test-SfRoles (New-SfRegistry @{ 'claude-reviewer' = @{ on = $false }; 'copilot-cli-reviewer' = @{ on = $true; ownerAcceptsUnproven = $true } })
+        $r.Complete | Should -BeTrue
+        # The sample's coordinator and decider are "to prove" choices the owner
+        # accepts; the reviewer joins them only after the change.
+        @((Test-SfRoles (New-SfRegistry)).UnprovenRoles) | Should -Be @('coordinator', 'decider')
+        @($r.UnprovenRoles) | Should -Be @('coordinator', 'decider', 'reviewer')
+        $r.Reasons -join ' ' | Should -BeLike '*a reviewer*not proven*'
+    }
+
+    It 'a missing <Role> does not stop the bootstrap: jobs that need it wait for the owner' -ForEach @(
+        @{ Role = 'security-reviewer'; Off = @('claude-security-reviewer', 'copilot-cli-security-reviewer'); Words = 'the security reviewer' }
+        @{ Role = 'layer-2-scan'; Off = @('claude-security-layer-2-scan'); Words = 'the layer-2 scan' }
+    ) {
+        $changes = @{}
+        foreach ($k in $Off) { $changes[$k] = @{ on = $false } }
+        $r = Test-SfRoles (New-SfRegistry $changes)
+        $r.Complete | Should -BeTrue
+        @($r.MissingRoles).Count | Should -Be 0
+        @($r.WaitingRoles) | Should -Be @($Role)
+        $r.Reasons -join ' ' | Should -BeLike "*No choice is on for $Words. Each job that needs it waits for the owner.*"
+    }
+
+    It 'the second sample (only GitHub Copilot) names every role it has no proven choice for' {
+        $reg = (Read-SfRegistryText $script:copilotOnlyText).Registry
+        $r = Test-SfRoles $reg
+        $r.Complete | Should -BeFalse
+        @($r.MissingRoles | Sort-Object) | Should -Be @('coordinator', 'decider', 'release-security-scan', 'reviewer')
+        @($r.WaitingRoles | Sort-Object) | Should -Be @('layer-2-scan', 'security-reviewer')
+    }
+}

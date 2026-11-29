@@ -1,0 +1,115 @@
+# Two pure checks on the work-type registry (SF-REGISTRY-1).
+#
+# Test-SfRegistryRoles: the bootstrap's check (design section 13, step 3).
+# Every role must have at least one choice that is on: the coordinator, the
+# decider, a builder, a reviewer and the release security scan. A "to prove"
+# choice counts only when the owner set it on knowingly, and the check then
+# says that it is unproven. A missing security reviewer or layer-2 scan does
+# not stop the bootstrap: each job that needs one waits for the owner (design
+# section 3a).
+#
+# Compare-SfWorkTypeRegistry: what a change to the registry does to running
+# jobs (design section 7). A type turned off, or taken out, gets no new job,
+# and its running jobs finish. Nothing here stops a job.
+
+function Get-SfRegistryRole {
+    <# The roles in the order the check names them, with the words the owner reads. #>
+    [CmdletBinding()]
+    param()
+    @(
+        [pscustomobject]@{ Role = 'coordinator'; Words = 'the coordinator'; Required = $true }
+        [pscustomobject]@{ Role = 'decider'; Words = 'the decider'; Required = $true }
+        [pscustomobject]@{ Role = 'builder'; Words = 'a builder'; Required = $true }
+        [pscustomobject]@{ Role = 'reviewer'; Words = 'a reviewer'; Required = $true }
+        [pscustomobject]@{ Role = 'release-security-scan'; Words = 'the release security scan'; Required = $true }
+        [pscustomobject]@{ Role = 'security-reviewer'; Words = 'the security reviewer'; Required = $false }
+        [pscustomobject]@{ Role = 'layer-2-scan'; Words = 'the layer-2 scan'; Required = $false }
+    )
+}
+
+function Test-SfRegistryRoles {
+    <#
+    .SYNOPSIS
+        Says whether every role has a choice that is on.
+    .DESCRIPTION
+        Returns Complete (no required role is missing), MissingRoles (required
+        roles with no usable choice: the bootstrap stops and names them),
+        WaitingRoles (the security reviewer or the layer-2 scan with no usable
+        choice: jobs that need one wait for the owner), UnprovenRoles (roles
+        filled only by a "to prove" choice the owner set on knowingly), and
+        Reasons (one plain sentence group for each).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Registry)
+
+    $entries = @($Registry['workTypes'])
+    $missing = [System.Collections.Generic.List[string]]::new()
+    $waiting = [System.Collections.Generic.List[string]]::new()
+    $unproven = [System.Collections.Generic.List[string]]::new()
+    $reasons = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($roleInfo in Get-SfRegistryRole) {
+        $choices = @($entries | Where-Object { @($_['roles']) -contains $roleInfo.Role })
+        $usable = @($choices | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
+        if (-not $usable.Count) {
+            $tools = if ($choices.Count) { ' The tools that can fill it: ' + (Join-SfWorkTypeName -Entries $choices -Word 'and') + '.' } else { ' No entry in the registry fills it.' }
+            if ($roleInfo.Required) {
+                $missing.Add($roleInfo.Role)
+                $reasons.Add("No choice is on for $($roleInfo.Words).$tools")
+            }
+            else {
+                $waiting.Add($roleInfo.Role)
+                $reasons.Add("No choice is on for $($roleInfo.Words). Each job that needs it waits for the owner.$tools")
+            }
+            continue
+        }
+        if (-not @($usable | Where-Object { $_['proof'] -eq 'proven' }).Count) {
+            $unproven.Add($roleInfo.Role)
+            $reasons.Add("The owner set a choice on for $($roleInfo.Words) that is not proven: $(Join-SfWorkTypeName -Entries $usable -Word 'and').")
+        }
+    }
+
+    [pscustomobject]@{
+        Complete      = ($missing.Count -eq 0)
+        MissingRoles  = $missing.ToArray()
+        WaitingRoles  = $waiting.ToArray()
+        UnprovenRoles = $unproven.ToArray()
+        Reasons       = $reasons.ToArray()
+    }
+}
+
+function Compare-SfWorkTypeRegistry {
+    <#
+    .SYNOPSIS
+        Says what a registry change does to running jobs.
+    .DESCRIPTION
+        One result for each type that was on before and is off, or gone, now:
+        WorkType (the key), Running (its running jobs; $null when the count
+        could not be read), Stop (always false: its running jobs finish), and
+        Reason. A type that stays on, or is turned on, gives no result.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Before,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$After,
+        [Parameter()][System.Collections.IDictionary]$Running = @{}
+    )
+
+    $afterByKey = @{}
+    foreach ($entry in @($After['workTypes'])) { $afterByKey[$entry['key']] = $entry }
+
+    foreach ($old in @($Before['workTypes'])) {
+        if ($old['on'] -ne $true) { continue }
+        $new = $afterByKey[$old['key']]
+        if ($new -and $new['on'] -eq $true) { continue }
+
+        $first = if ($new) { "$($old['name']) is off. It gets no new job." } else { "$($old['name']) is no longer in the registry. It gets no new job." }
+        $count = if ($Running.Contains($old['key'])) { $Running[$old['key']] } else { 0 }
+        $tail = if ($null -eq $count) { 'Its running jobs finish. How many run is not known.' }
+        elseif ($count -eq 0) { 'It has no running job.' }
+        elseif ($count -eq 1) { 'Its 1 running job finishes.' }
+        else { "Its $count running jobs finish." }
+
+        [pscustomobject]@{ WorkType = $old['key']; Running = $count; Stop = $false; Reason = "$first $tail" }
+    }
+}

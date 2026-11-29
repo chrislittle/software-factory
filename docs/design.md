@@ -329,9 +329,12 @@ The judgement steps all have a fixed set of answers:
 
 One registry. Each entry: key, name, product, model, where it runs, what it can
 do, its CI runners, its limit and the reason, what pays for it, on or off, and
-three scripts (start, status, stop). To add a type: one entry and its scripts.
-To stop one: set it to off; its new jobs go to the next type the rules allow,
-and its current jobs finish.
+three scripts (start, status, stop). Each entry also names the roles it fills
+(section 3a) and says whether it is proven or to prove. A builder entry also
+says what jobs it can take and its place in the routing order. The registry
+is `.factory/work-types.json` in the target (schema `work-types`). To add a
+type: one entry and its scripts. To stop one: set it to off; its new jobs go
+to the next type the rules allow, and its current jobs finish.
 
 Each entry names the CI runners its jobs use. The names come from the target's
 CI runners in its settings file (section 9), not from the factory.
@@ -360,7 +363,12 @@ which reviewer tools find what the Claude reviewer on the PC finds.
 Routing (first match wins; a type that is off is skipped): a tool only the PC
 has, a local suite run or a risky path → a PC builder that is on; size S or M with no
 risky path → the Copilot coding agent, then the Claude cloud builder; anything
-else → a PC builder. Jobs that only a PC builder can take wait while the PC is
+else → a PC builder. These rules come from the entries' data: the first
+builder in the routing order that is on and can take the job gets it. A type
+that is to prove is skipped, unless the owner set it on knowingly. If the
+chosen type is at its limit, the job waits and does not go to a later type.
+The running jobs of a type that is off still count against its limit. Jobs
+that only a PC builder can take wait while the PC is
 off. How the two PC builders split work while both are on is decided when
 Copilot CLI is proven. The owner can change the work type of one job in the app.
 

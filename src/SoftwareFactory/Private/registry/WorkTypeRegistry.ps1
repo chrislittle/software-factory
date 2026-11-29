@@ -1,0 +1,141 @@
+# The work-type registry reader (design section 7; SF-REGISTRY-1).
+#
+# The registry is data with the schema schemas/work-types.schema.json (CLAUDE.md
+# hard rule 1). The bootstrap writes it into the target as
+# .factory/work-types.json (design section 13); the owner changes it through
+# the app. Reading the file from the target is the boundary's job; this reader
+# takes the text and is pure.
+#
+# It gives back "ok" with the registry, or "not-known" with a reason (hard rule
+# 13). An unknown schemaVersion, a missing field (named), a field the schema
+# refuses, two entries with one key, two builders with one routing order, or
+# one shared limit with two sizes is never read as a guess.
+
+function Get-SfWorkTypeSchemaText {
+    <# The work-types schema, read from schemas/ in the same clone as the module. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'work-types.schema.json'))
+    [System.IO.File]::ReadAllText($schemaPath)
+}
+
+function Test-SfWorkTypeDocument {
+    <#
+        Checks one JSON text against the work-types schema. Returns the
+        problems, one string each; empty means the schema accepts it.
+        Test-Json's answer alone is not enough: it can answer True and still
+        write an error (measured in tests/unit/Schemas.Tests.ps1, SF-MODULE-1),
+        so every error it writes counts.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Json, [Parameter(Mandatory)][string]$SchemaText)
+    $tjErrors = $null
+    $ok = Test-Json -Json $Json -Schema $SchemaText -ErrorAction SilentlyContinue -ErrorVariable tjErrors
+    $messages = @($tjErrors | ForEach-Object { $_.Exception.Message })
+    if (-not $ok -and -not $messages.Count) { $messages = @('Test-Json refused the document.') }
+    $messages
+}
+
+function ConvertFrom-SfWorkTypeRegistry {
+    <#
+    .SYNOPSIS
+        Reads the work-type registry from its JSON text.
+    .DESCRIPTION
+        Returns an object with Result ('ok' or 'not-known'), Registry (the
+        document as a hashtable, only when Result is 'ok') and Reason (a plain
+        sentence that starts "Not known:", only when Result is 'not-known').
+        The fields it asks for by name are read from the schema, so the two
+        lists cannot drift apart.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Json)
+
+    $notKnown = { param($why) [pscustomobject]@{ Result = 'not-known'; Registry = $null; Reason = "Not known: $why" } }
+
+    try { $doc = $Json | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+    catch { return (& $notKnown 'the work-type registry is not valid JSON.') }
+    if ($doc -isnot [System.Collections.IDictionary]) { return (& $notKnown 'the work-type registry is not one JSON object.') }
+
+    # The version first, by name: a document of another version is never read
+    # field by field (schemas-and-contracts skill).
+    $version = $doc['schemaVersion']
+    if ($null -eq $version) { return (& $notKnown 'the work-type registry has no schema version.') }
+    if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the work-type registry has a schema version that is not a number.') }
+    if ($version -ne 1) { return (& $notKnown "the work-type registry has schema version $version. This factory reads version 1.") }
+
+    $schemaText = Get-SfWorkTypeSchemaText
+    $schema = $schemaText | ConvertFrom-Json -AsHashtable
+    foreach ($field in @($schema['required'])) {
+        if (-not $doc.Contains($field)) { return (& $notKnown "the work-type registry has no field '$field'.") }
+    }
+    $entryRequired = @($schema['$defs']['workType']['required'])
+    $builderRequired = @($schema['$defs']['workType']['then']['required'])
+
+    $entries = @($doc['workTypes'])
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        $entry = $entries[$i]
+        if ($entry -isnot [System.Collections.IDictionary]) { return (& $notKnown "work type $($i + 1) is not one JSON object.") }
+        $label = if ($entry['key'] -is [string] -and $entry['key']) { $entry['key'] } else { "work type $($i + 1)" }
+        foreach ($field in $entryRequired) {
+            if (-not $entry.Contains($field)) { return (& $notKnown "$label has no field '$field'.") }
+        }
+        if (@($entry['roles']) -contains 'builder') {
+            foreach ($field in $builderRequired) {
+                if (-not $entry.Contains($field)) { return (& $notKnown "$label has no field '$field'.") }
+            }
+        }
+    }
+
+    if (@(Test-SfWorkTypeDocument -Json $Json -SchemaText $schemaText).Count) {
+        return (& $notKnown 'the work-type registry does not match the work-types schema.')
+    }
+
+    # What one schema cannot say: keys are unique, builders have distinct
+    # routing orders (first match wins needs one first), and every entry of
+    # one shared limit gives the same size.
+    $seenKeys = @{}
+    $seenOrders = @{}
+    $groupMax = @{}
+    foreach ($entry in $entries) {
+        if ($seenKeys.ContainsKey($entry['key'])) { return (& $notKnown "two work types have the key $($entry['key']).") }
+        $seenKeys[$entry['key']] = $true
+        if (@($entry['roles']) -contains 'builder') {
+            $order = [long]$entry['order']
+            if ($seenOrders.ContainsKey($order)) { return (& $notKnown "two builders have the routing order $order.") }
+            $seenOrders[$order] = $true
+            $limit = $entry['limit']
+            if ($limit['scope'] -eq 'shared') {
+                $group = $limit['group']
+                if ($groupMax.ContainsKey($group) -and $groupMax[$group] -ne [long]$limit['max']) {
+                    return (& $notKnown "the shared limit $group has two sizes.")
+                }
+                $groupMax[$group] = [long]$limit['max']
+            }
+        }
+    }
+
+    [pscustomobject]@{ Result = 'ok'; Registry = $doc; Reason = $null }
+}
+
+function Test-SfWorkTypeUsable {
+    <#
+        True when an entry may get new work: it is on, and it is proven or the
+        owner set it on knowingly (design section 13, step 3). The owner's
+        knowing choice never switches on an entry that is off.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Entry)
+    ($Entry['on'] -eq $true) -and ($Entry['proof'] -eq 'proven' -or $Entry['ownerAcceptsUnproven'] -eq $true)
+}
+
+function Join-SfWorkTypeName {
+    <# The names of some entries as one plain list: "A", "A or B", "A, B or C". #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Entries, [string]$Word = 'or')
+    $names = @($Entries | ForEach-Object { $_['name'] })
+    if ($names.Count -le 1) { return ($names -join '') }
+    (($names[0..($names.Count - 2)]) -join ', ') + " $Word " + $names[-1]
+}
