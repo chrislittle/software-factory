@@ -31,10 +31,110 @@ function Get-SfCoordinatorLimits {
           loses its lock to a takeover.
         - MaxSteps: the steps one run does for one job. A step table that
           gives no wait in that many steps makes the job wait for the owner.
+        - SweepStride: how far the start of the hourly run moves each hour
+          (Get-SfSweepOrder; SF-COORDINATOR-EVENTS-1). It is the count of
+          jobs one hourly run is sure to reach: a job that the run claims
+          takes the 10 second wait and a few reads, and most jobs only wait
+          and take no claim, so 10 jobs fit well inside RunBudgetSeconds.
+        - MaxPullRequestJobs: the issues of one pull request's "Closes"
+          lines that its event reads. Any account can write the text; a job
+          pull request closes one job. The rest are left, and the run says so.
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ ClaimWaitSeconds = 10; RunBudgetSeconds = 420; StaleAfterSeconds = 1800; MaxSteps = 5 }
+    [pscustomobject]@{ ClaimWaitSeconds = 10; RunBudgetSeconds = 420; StaleAfterSeconds = 1800; MaxSteps = 5; SweepStride = 10; MaxPullRequestJobs = 10 }
+}
+
+function Get-SfPullRequestJobNumber {
+    <#
+    .SYNOPSIS
+        The job tickets a pull request names, for its event
+        (design section 5; SF-COORDINATOR-EVENTS-1).
+    .DESCRIPTION
+        -PullRequest is the pull request as GitHub's REST interface gives it
+        (head.ref, body). The head branch factory/job-<n> (Get-SfJobBranchName)
+        names job n alone. A pull request on any other branch names each
+        issue that a "Closes #<n>" line of its text names
+        (Get-SfClosedIssueNumber, the one reader of that line, which leaves
+        out a number outside 1 to 9999999999). The caller reads at most
+        MaxPullRequestJobs of them, and checks that each number is an open
+        job ticket. The pull request
+        only wakes the run: the run reads each job fresh, so a pull request
+        from any account can start only a run that finds nothing to do.
+    #>
+    [CmdletBinding()]
+    [OutputType([long[]])]
+    param([Parameter()][AllowNull()][object]$PullRequest)
+    if ($PullRequest -isnot [System.Collections.IDictionary]) { return }
+    $head = $PullRequest['head']
+    $ref = if ($head -is [System.Collections.IDictionary]) { [string]$head['ref'] } else { '' }
+    # The form of Get-SfJobBranchName exactly; a test holds the two together.
+    if ($ref -cmatch '^factory/job-([1-9][0-9]{0,9})$') { return [long]$Matches[1] }
+    @(Get-SfClosedIssueNumber -Body ([string]$PullRequest['body']))
+}
+
+function Get-SfSweepOrder {
+    <#
+    .SYNOPSIS
+        The order in which the hourly run steps its jobs
+        (design section 5; SF-COORDINATOR-EVENTS-1).
+    .DESCRIPTION
+        -Jobs in issue order (Select-SfJobsToStep). The run starts at the
+        place (Hour x Stride) modulo the count of jobs, and goes round the
+        list. Hour is the hour number since 1970 (UTC) of the run's start.
+        Two hourly runs in a row start Stride places apart. So if the count
+        of jobs does not change and each run reaches at least Stride jobs,
+        every job is reached within (count / Stride, rounded up) runs in a
+        row. If the count changes between runs, the places move and there is
+        no bound today: a job can wait many runs (SF-SWEEP-SHORT-RUN-1).
+        Nothing is stored: the place comes from the clock (CLAUDE.md hard
+        rule 3).
+    #>
+    [CmdletBinding()]
+    [OutputType([long[]])]
+    param([Parameter()][AllowEmptyCollection()][long[]]$Jobs, [Parameter(Mandatory)][long]$Hour, [Parameter(Mandatory)][ValidateRange(1, 1000)][int]$Stride)
+    $all = @($Jobs)
+    $count = $all.Count
+    if ($count -eq 0) { return }
+    $start = [int]((($Hour % $count) * $Stride) % $count)
+    @(@($all[$start..($count - 1)]) + @(if ($start -gt 0) { $all[0..($start - 1)] }))
+}
+
+function Get-SfCoordinatorClaimNeed {
+    <#
+    .SYNOPSIS
+        Whether a run claims the lock for a job, from a read of the job made
+        before any claim (design section 5; SF-COORDINATOR-EVENTS-1).
+    .DESCRIPTION
+        -Read is Read-SfCoordinatorJob's answer, -Next the step table's
+        answer on it ($null when the run did not ask: a read it cannot act
+        on), -Counted whether this run counted a failed read for the job.
+        Act is $true when the run would write something for the job: a label
+        repair, the guard to ask, a step that is not a wait, or a wait with
+        an action (a status write, the needs-owner label). The run then
+        claims, and decides again on a fresh read after the claim. Act is
+        $false, with Line, when the run would write nothing: GitHub did not
+        list a comment this run posted, the comments could not be read, a
+        failed read this run already counted, or a wait with no action. A
+        job that only waits then gets no lock comment.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Read, [Parameter()][AllowNull()][object]$Next, [Parameter()][bool]$Counted = $false)
+    $skip = { param($line) [pscustomobject]@{ Act = $false; Line = $line } }
+    $act = [pscustomobject]@{ Act = $true; Line = $null }
+    if ($Read.PostedMissing) { return (& $skip 'Not known: GitHub did not list a comment that this run posted on the job ticket. It posted no claim.') }
+    if (-not $Read.CommentsRead) {
+        return (& $skip 'Not known: the coordinator could not read the comments of the job ticket. It cannot read the count of failed reads, so it wrote nothing for the job. It posted no claim.')
+    }
+    # A run with a failed read repairs no label (design section 14.1).
+    if (@($Read.Repair).Count -and -not @($Read.Job['failedReads']).Count) { return $act }
+    if ($null -eq $Next) { return $act }
+    if (@($Next.Actions | Where-Object { $_['do'] -ceq 'ask-guard' }).Count) { return $act }
+    if ($Next.Step -ceq 'read-wait' -and $Counted) {
+        return (& $skip "The job waits: $($Next.Reason) This run counted the failed read before, so it wrote nothing more.")
+    }
+    if (-not $Next.Wait -or @($Next.Actions).Count) { return $act }
+    & $skip "The job waits: $($Next.Reason) It posted no claim."
 }
 
 function Get-SfJobBranchName {

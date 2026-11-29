@@ -151,6 +151,24 @@ Describe 'app snapshot: which issue is a job ticket' {
             @(Get-SfAppClosedIssue -Body $null) | Should -BeNullOrEmpty
         }
     }
+
+    It 'a number in a pull request text that is not an issue number is left out, never a throw (SF-COORDINATOR-EVENTS-1 review)' {
+        # Any account can write a pull request text. A number past the range
+        # once made an Int32 cast throw and stopped the whole coordinator run.
+        InModuleScope SoftwareFactory {
+            { Get-SfAppClosedIssue -Body 'Closes #99999999999999999999' } | Should -Not -Throw
+            @(Get-SfAppClosedIssue -Body "Closes #99999999999999999999`nCloses #0`nCloses #42") | Should -Be @(42)
+            # The app keeps its Int32 numbers: a number past Int32 is left out.
+            @(Get-SfAppClosedIssue -Body "Closes #4294967296`nCloses #2147483647") | Should -Be @(2147483647)
+            $one = @(Get-SfAppClosedIssue -Body 'Closes #42')
+            $one[0] | Should -BeOfType [int]
+            # The one reader of the line gives every number from 1 to
+            # 9999999999 (the range of the coordinator's -Issue), as [long].
+            @(Get-SfClosedIssueNumber -Body "Closes #9999999999`nCloses #10000000000`nCloses #4294967296`nCloses #00`nCloses #7") | Should -Be @(9999999999, 4294967296, 7)
+            @(Get-SfClosedIssueNumber -Body 'Closes #7')[0] | Should -BeOfType [long]
+            @(Get-SfClosedIssueNumber -Body $null).Count | Should -Be 0
+        }
+    }
 }
 
 Describe 'app snapshot: the status comment' {

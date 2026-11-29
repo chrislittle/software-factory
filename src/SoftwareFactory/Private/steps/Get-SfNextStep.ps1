@@ -597,8 +597,18 @@ function Get-SfNextStep {
             if ($pr['state'] -ceq 'closed') { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The pull request is closed and not merged.') }
             if ($pr['state'] -cne 'open') { return (& $notKnown 'Not known: the pull request state is not open, merged or closed.') }
 
+            # One answer for a branch that does not hold main (SF-MAIN-MERGE-1),
+            # with or without a CI result: GitHub runs no pull_request workflow
+            # while the pull request has a merge conflict, so a wait for the CI
+            # result would have no end (design section 14.3; SF-CONFLICT-NO-CI-1).
+            $mainNotMergedIn = ($pr['mainMergedIn'] -is [bool] -and $pr['mainMergedIn'] -eq $false)
+            $mainAnswer = { Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'Main is not merged into the branch.' }
+
             switch ($ci.Result) {
-                'none' { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'CI result: no result yet on the head commit.') }
+                'none' {
+                    if ($mainNotMergedIn) { return (& $mainAnswer) }
+                    return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'CI result: no result yet on the head commit.')
+                }
                 'running' { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'CI runs on the head commit.') }
                 'not-known' { return (& $notKnown "Not known: CI result has the conclusion $($ci.Conclusion) on the head commit.") }
                 'failed' {
@@ -610,9 +620,7 @@ function Get-SfNextStep {
             }
 
             # CI result passed on the head.
-            if ($pr['mainMergedIn'] -eq $false -and $pr['mainMergedIn'] -is [bool]) {
-                return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'Main is not merged into the branch.')
-            }
+            if ($mainNotMergedIn) { return (& $mainAnswer) }
             if ($pr['mainMergedIn'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not check that main is merged into the branch.') }
             if ($rv.Verdict -eq 'not-known') { return (& $notKnown $rv.Why) }
             if ($rv.Verdict -ne 'ship') { return (& $notKnown 'Not known: the review verdict for the head commit is missing.') }
