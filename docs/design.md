@@ -113,7 +113,7 @@ joins them: one merge closes the issue and marks the item DONE.
   `> **Factory** | #<issue> |`.
 - The issue text names the item file and says that file is the spec.
 - Labels: `factory:to-sort`, `factory:ready`, `factory:building`,
-  `factory:review`, `factory:ci`, `factory:ready-to-merge`, `factory:needs-owner`, `factory:merged`,
+  `factory:review`, `factory:ci`, `factory:needs-owner`, `factory:merged`,
   `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`.
 - One status comment, rewritten at each step: state, work type, CI runners,
   rounds, review and security results, CI result, whether the owner is needed,
@@ -275,9 +275,9 @@ https://code.claude.com/docs/en/cloud-environments.md), and the probes in
 | Wake when CI finishes | no such trigger; the target's last CI job adds a label with its job token, and that label event wakes the routine in about 12 seconds | measured: works |
 | Backstop timer | once an hour at most; an hourly run found a labelled issue that no event had reached | measured: works |
 | Run the guard | runs the guard code in its own clone | yes |
-| GitHub writes | `gh pr` and `gh issue` are refused (GraphQL); the REST interface (`gh api`) writes issues, comments and labels; the cloud proxy refuses writes to git references (HTTP 403); comments carry the owner's GitHub user | measured |
+| GitHub writes | `gh issue create` was refused with "GitHub GraphQL is not available from Claude Code sessions" (first probe, 2026-11-29); the REST interface (`gh api`) wrote issues and comments; a label write from a routine is not measured yet; the cloud proxy refuses writes to git references (HTTP 403); comments carry the owner's GitHub user, with `performed_via_github_app: claude` | measured, except labels |
 | Merge | GitHub merges at a named commit and refuses when the head moved (HTTP 409); but the routine's auto mode safety check refused the merge call before it reached GitHub | measured: blocked by default; the owner's decision (below) |
-| Two events at once | each event starts its own run, and runs overlap within a second; a lock made of claim comments lets exactly one act | measured: works with the comment lock |
+| Two events at once | each event starts its own run, and runs overlap; in one trial of two runs, a lock made of claim comments let exactly one act | measured once; proven under load in SF-FLOWS-1 |
 | Speed | each run clones the repository: about 20 seconds for a small step | measured |
 | Limits | 100 runs an hour per account, 30 an hour per routine for API fires; GitHub event caps not published; every label the coordinator writes is itself an event | measure on the first batch (SF-FLOWS-1) |
 | Connectors | a routine made with no connector list gets every connector of the account | measured: the factory makes every routine with none |
@@ -285,28 +285,42 @@ https://code.claude.com/docs/en/cloud-environments.md), and the probes in
 
 **The lock.** One lock issue for each target (its number is in the settings
 file). A run that acts on job N posts `claim job N token <random>`, waits 10
-seconds and reads the lock issue: after the last `release job N`, the claim
-with the lowest comment id wins, and every other run does nothing for job N.
-The winner posts `release job N` when its step ends. Tested code decides the
-winner from the comments' first lines (Claude Code adds a footer to each
-comment it posts). A git reference would be a cleaner lock, but the cloud
-proxy refuses that write.
+seconds and reads every page of the lock issue's comments. It counts only
+comments the coordinator wrote (the coordinator's account and
+`performed_via_github_app`): on a public repository anybody can comment. After
+the last `release job N`, the claim with the lowest comment id wins, and every
+other run does nothing for job N. A claim with no release after a time limit
+is stale, and the next run takes the lock. The winner reads the job again and
+runs the step table until it answers "wait", then posts `release job N`, so
+an event that arrives while it holds the lock is not lost. Tested code
+decides all of this from the comments' first lines (Claude Code adds a
+footer to each comment it posts), never a model. Not verified: that GitHub
+gives comment ids in creation order and lists every comment after 10 seconds;
+the trial agreed, and SF-FLOWS-1 proves it under load. A git reference would
+be a cleaner lock, but the cloud proxy refuses that write. SF-COORDINATOR-1
+builds the lock.
 
 **Who makes the merge call.** A routine cannot, with default settings: its auto
-mode safety check refuses the call. The build session does not change a Claude
-safety setting. Until the owner decides (docs/owner-actions.md), the
-coordinator does every step up to the merge, the guard decides, and the guard's
-allow waits for the merge with the label `factory:ready-to-merge`. Then:
+mode safety check refused the call. Changing a Claude safety setting is the
+owner's decision (docs/owner-actions.md). Whoever makes the call, the merge
+path is the same: the guard runs again on the pull request's head at that
+moment, and the merge call carries the commit id the guard allowed, so GitHub
+refuses it if anyone pushed after the check. Until the owner decides, a job
+the guard allows stays at `factory:ci` and its status comment says it waits
+for the merge call. The ways the owner can choose:
 
-- if the owner allows the one merge call in the coordinator routine's
-  settings, the routine makes it;
-- or the Azure Functions app makes it with the factory's GitHub App;
-- or the owner presses merge, at the commit the guard named.
+- allow the one merge call in the coordinator routine's settings, so the
+  routine makes it;
+- the Azure Functions app makes it with the factory's GitHub App;
+- the owner runs the factory's merge command on a PC, which runs the guard
+  and merges at the commit it names (GitHub's merge button names no commit,
+  so it is not one of the ways).
 
-Five of the six probes passed; the sixth (limits) is measured on the first
-batch. Routines stay the coordinator. The Azure Functions app is the fallback
-for the merge call, and for an owner with no Claude plan (section 3a): an
-Azure Functions app (Flex Consumption) in its own resource group:
+Probes 1, 2, 4b and 5 passed; probe 3 failed at the merge call; probe 6
+(limits) is measured on the first batch. By the rule above, the coordinator
+is not settled until the owner decides how the merge call is made. If any
+probe fails for good, the coordinator is an Azure Functions app (Flex
+Consumption) in its own resource group:
 GitHub webhooks for every label, pull request and finished CI run, a timer, and
 merging with the GitHub App. The region is a setting. In the owner's current
 region (westus3), the on-demand rate is $0.000037 per GB-second (Azure retail

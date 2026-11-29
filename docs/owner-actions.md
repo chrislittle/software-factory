@@ -11,13 +11,16 @@ and what waits for it.
      refuses when the head moved. A Claude Code routine could not make that
      call: its auto mode safety check refused it before it reached GitHub.
    - The build session does not change a Claude safety setting.
+   - Every choice runs the guard again on the head at merge time, and the
+     merge carries the commit id the guard allowed.
    - Choice A (recommended): in the coordinator routine's settings on
      claude.ai, allow the one call `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge`
-     for the sandbox repositories. The guard still decides every merge first.
+     for the sandbox repositories. Then the build session runs probe 3 again.
    - Choice B: the Azure Functions coordinator makes the merge with the
      factory's GitHub App (about $2.50 to $10 a month, design section 5).
-   - What waits: the factory's own merges in the sandbox. Everything else goes
-     on.
+   - Choice C: you run the factory's merge command on your PC for each merge.
+   - What waits: the factory's own merges in the sandbox. Until you choose, a
+     job the guard allows waits at `factory:ci`. Everything else goes on.
 
 ## Done
 
