@@ -134,3 +134,34 @@ words gate: 15 applied, 15 caught: each of the 11 entries set to match
 nothing (its planted test fails); entries 8 and 9 without word bounds, and
 entry 10 cut to its first six letters (the ordinary-words test fails); a 12th
 entry with no planted text (the count test fails).
+
+### Re-review: FIX FIRST, 2 must fix, 1 should fix, 3 notes
+
+1. **Copilot code review could not give the SHIP the guard needs.** The step
+   table reviews before the pull request exists, and Copilot code review reads
+   only a pull request. Fixed in design section 5: for such a reviewer the
+   coordinator opens a draft pull request at Building to Review; the verdict
+   is the reviewer's own `Verdict:` line, mapped by a fixed rule; no verdict
+   line means no verdict, and the job waits for the owner; "no must-fix
+   comment" is never SHIP; a push after the review makes it old. The whole
+   path is to prove in the review bake-off (section 10 and
+   SF-REVIEW-BAKEOFF-1). Section 3a now has the security reviewer and the
+   layer-2 scan: without Claude, version 1 has neither, so a job on a risky
+   path, or one that needs a layer-2 scan, waits for the owner. A Copilot CLI
+   security reviewer is to prove.
+2. **One owner's setup in two items**: SF-CLOUD-BUILDER-1 says "the owner's
+   Claude plan"; SF-FUNCTION-FALLBACK-1 says scripts deploy from a PC the owner
+   chooses.
+3. **The words gate failed ordinary code comments.** Entry 9 now matches only
+   the project phrases ("the" or "a/an" before the word, and the manual
+   phrase). A new test proves a code comment with the software word passes;
+   two more planted texts cover the other phrases. The reworded comment in
+   `tests/unit/_CodeOnly.ps1` stays: its old text held one of the project
+   phrases. Mutation checks: 3 applied, 3 caught (the broad word back, the
+   manual phrase removed, only the manual phrase).
+4. Notes: section 13 step 3 adds the release security scan, and says a "to
+   prove" choice is not on until its probe passed (the owner can set it on
+   knowingly, and the bootstrap says it is unproven); the App's need for write
+   access to issues to set labels is to prove, measured by the App probe;
+   when the existing backlog is GitHub issues, each original issue becomes the
+   job ticket. SF-BOOTSTRAP-1 says the same.
