@@ -102,7 +102,32 @@ Describe 'the module loader' {
             'Private/guard/A.ps1' = 'function Get-SfX { ''a'' }'
             'Private/steps/B.ps1' = 'if ($true) { function Get-SfX { ''b'' } }'
         }
-        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*defined more than once*Get-SfX*'
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*replaced or removed the function Get-SfX*'
+    }
+
+    It 'refuses a later file that replaces or removes a part''s function by <Case>' -ForEach @(
+        @{ Case = 'Set-Item';          Code = 'Set-Item -Path function:Get-SfX -Value ([scriptblock]::Create("''b''"))' }
+        @{ Case = 'Invoke-Expression'; Code = 'Invoke-Expression "function Get-SfX { ''b'' }"' }
+        @{ Case = 'Remove-Item';       Code = 'Remove-Item -Path function:Get-SfX' }
+        @{ Case = 'a helper file dot-sourced from outside src'; Code = '. (Join-Path $PSScriptRoot ''..\..\..\helper.ps1'')' }
+    ) {
+        # Each loaded with no error before, and the earlier part's function
+        # was replaced or gone (measured by the SF-MODULE-1 re-review).
+        $psd = New-SfPlantedModule @{ 'Private/guard/A.ps1' = 'function Get-SfX { ''a'' }'; 'Private/steps/B.ps1' = $Code }
+        [System.IO.File]::WriteAllText((Join-Path (Split-Path (Split-Path $psd -Parent) -Parent) 'helper.ps1'), 'function Get-SfX { ''helper'' }')
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*replaced or removed the function Get-SfX*'
+    }
+
+    It 'keeps a part''s own top-level variables, whatever their names' {
+        # The loader once used $file, $key and $approvedVerbs itself and
+        # removed them after loading, so a part's variable of that name was
+        # lost (measured by the SF-MODULE-1 re-review).
+        $psd = New-SfPlantedModule @{
+            'Private/steps/Vars.ps1'   = '$approvedVerbs = ''kept''; $file = ''kept too'''
+            'Public/Get-SfVars.ps1'    = 'function Get-SfVars { "$approvedVerbs|$file" }'
+        }
+        Import-Module $psd -Force
+        Get-SfVars | Should -Be 'kept|kept too'
     }
 
     It 'leaves module functions on the caller''s error preference after loading' {

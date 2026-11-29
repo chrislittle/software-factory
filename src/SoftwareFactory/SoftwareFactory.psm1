@@ -8,67 +8,73 @@
 # A new part adds files only; it never edits this file. Two builders working
 # at once therefore never meet here - except by giving two functions one name,
 # which the loader refuses below.
+#
+# Every variable of the loader itself starts with $sfLoad, and all of them are
+# removed at the end. The part files are dot-sourced into this same scope, so a
+# shorter name ($file, $key) would overwrite a part's own variable, and the
+# clean-up would remove it (found by the SF-MODULE-1 re-review). No part may
+# name a variable $sfLoad*.
 
-$private = @(Get-ChildItem -Path (Join-Path $PSScriptRoot 'Private') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue)
-$public = @(Get-ChildItem -Path (Join-Path $PSScriptRoot 'Public') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue)
+$sfLoadPrivate = @(Get-ChildItem -Path (Join-Path $PSScriptRoot 'Private') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue)
+$sfLoadPublic = @(Get-ChildItem -Path (Join-Path $PSScriptRoot 'Public') -Filter '*.ps1' -Recurse -File -ErrorAction SilentlyContinue)
+$sfLoadFiles = @($sfLoadPrivate + $sfLoadPublic | Sort-Object FullName)
 
-# Read every file's top-level functions through the parser BEFORE loading any.
+# Read every file through the parser BEFORE loading any of them.
 # Top-level statements only: a helper nested in a function body is not a
 # module function. The exported names come from the code, not the file names.
-$defined = foreach ($file in @($private + $public)) {
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
-    foreach ($fn in @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] })) {
-        [pscustomobject]@{
-            Name     = $fn.Name
-            File     = [System.IO.Path]::GetRelativePath($PSScriptRoot, $file.FullName)
-            IsPublic = ($public.FullName -contains $file.FullName)
+$sfLoadDefined = @(foreach ($sfLoadFile in $sfLoadFiles) {
+        $sfLoadAst = [System.Management.Automation.Language.Parser]::ParseFile($sfLoadFile.FullName, [ref]$null, [ref]$null)
+        foreach ($sfLoadFn in @($sfLoadAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] })) {
+            [pscustomobject]@{
+                Name     = $sfLoadFn.Name
+                File     = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
+                IsPublic = ($sfLoadPublic.FullName -contains $sfLoadFile.FullName)
+            }
         }
-    }
-}
-$defined = @($defined)
+    })
 
 # One name in two places: the definition loaded last would replace the other
 # with no error, and its callers would run the wrong code (found by the
 # SF-MODULE-1 review). Function names ignore case, so this check does too.
 # This first check reads the plain top-level functions before anything loads,
 # so it names both files; the check while loading (below) catches the rest.
-$twice = @($defined | Group-Object { $_.Name.ToLowerInvariant() } | Where-Object Count -gt 1)
-if ($twice.Count) {
-    $where = foreach ($g in $twice) { '{0} ({1})' -f $g.Group[0].Name, (($g.Group.File) -join ', ') }
-    throw ('SoftwareFactory: one function name is defined more than once. Rename one: ' + ($where -join '; '))
+$sfLoadTwice = @($sfLoadDefined | Group-Object { $_.Name.ToLowerInvariant() } | Where-Object Count -gt 1)
+if ($sfLoadTwice.Count) {
+    $sfLoadWhere = foreach ($sfLoadGroup in $sfLoadTwice) { '{0} ({1})' -f $sfLoadGroup.Group[0].Name, (($sfLoadGroup.Group.File) -join ', ') }
+    throw ('SoftwareFactory: one function name is defined more than once. Rename one: ' + ($sfLoadWhere -join '; '))
 }
 
 # A part defines its functions with a plain "function Name". A scoped name
 # (function global:X) or an assignment to ${function:X} reaches past this
 # module or past the checks here (SF-MODULE-1 re-review), so it is refused.
-$scoped = foreach ($file in @($private + $public)) {
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
-    $rel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $file.FullName)
-    foreach ($fn in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
-        if ($fn.Name -match '^(global|script|local|private):') { "$rel defines $($fn.Name)" }
-    }
-    foreach ($as in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
-        $left = $as.Left
-        if ($left -is [System.Management.Automation.Language.ConvertExpressionAst]) { $left = $left.Child }
-        if ($left -is [System.Management.Automation.Language.VariableExpressionAst] -and $left.VariablePath.DriveName -eq 'function') {
-            "$rel assigns $($left.Extent.Text)"
+$sfLoadScoped = @(foreach ($sfLoadFile in $sfLoadFiles) {
+        $sfLoadAst = [System.Management.Automation.Language.Parser]::ParseFile($sfLoadFile.FullName, [ref]$null, [ref]$null)
+        $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
+        foreach ($sfLoadFn in $sfLoadAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+            if ($sfLoadFn.Name -match '^(global|script|local|private):') { "$sfLoadRel defines $($sfLoadFn.Name)" }
         }
-    }
-}
-if (@($scoped).Count) {
-    throw ('SoftwareFactory: a part file must define each function with a plain "function Name": ' + (@($scoped) -join '; '))
+        foreach ($sfLoadAssign in $sfLoadAst.FindAll({ $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+            $sfLoadLeft = $sfLoadAssign.Left
+            if ($sfLoadLeft -is [System.Management.Automation.Language.ConvertExpressionAst]) { $sfLoadLeft = $sfLoadLeft.Child }
+            if ($sfLoadLeft -is [System.Management.Automation.Language.VariableExpressionAst] -and $sfLoadLeft.VariablePath.DriveName -eq 'function') {
+                "$sfLoadRel assigns $($sfLoadLeft.Extent.Text)"
+            }
+        }
+    })
+if ($sfLoadScoped.Count) {
+    throw ('SoftwareFactory: a part file must define each function with a plain "function Name": ' + ($sfLoadScoped -join '; '))
 }
 
 # CLAUDE.md hard rule 8: an exported cmdlet is Verb-SfNoun, with an approved
 # verb (Get-Verb), in this case. ConvertTo and ConvertFrom are approved verbs
 # with an inner capital letter (SF-MODULE-1 re-review).
-$approvedVerbs = @((Get-Verb).Verb)
-$publicNames = @($defined | Where-Object IsPublic | ForEach-Object Name)
-$badNames = @($publicNames | Where-Object {
-        -not ($_ -cmatch '^(?<verb>[A-Za-z]+)-Sf[A-Z][A-Za-z0-9]*$' -and $approvedVerbs -ccontains $Matches['verb'])
+$sfLoadVerbs = @((Get-Verb).Verb)
+$sfLoadPublicNames = @($sfLoadDefined | Where-Object IsPublic | ForEach-Object Name)
+$sfLoadBadNames = @($sfLoadPublicNames | Where-Object {
+        -not ($_ -cmatch '^(?<verb>[A-Za-z]+)-Sf[A-Z][A-Za-z0-9]*$' -and $sfLoadVerbs -ccontains $Matches['verb'])
     })
-if ($badNames.Count) {
-    throw ('SoftwareFactory: an exported function must be named Verb-SfNoun with an approved verb (CLAUDE.md hard rule 8): ' + ($badNames -join ', '))
+if ($sfLoadBadNames.Count) {
+    throw ('SoftwareFactory: an exported function must be named Verb-SfNoun with an approved verb (CLAUDE.md hard rule 8): ' + ($sfLoadBadNames -join ', '))
 }
 
 # Stop on the first error a part file writes while it loads: a Write-Error at
@@ -79,30 +85,42 @@ if ($badNames.Count) {
 # functions follow the caller's preference. The one made for the load is
 # removed after it, or every module function would keep the load-time value
 # (measured by the SF-MODULE-1 re-review).
-$hadPreference = [bool](Get-Variable -Name ErrorActionPreference -Scope Script -ErrorAction Ignore)
-$loadPreference = $ErrorActionPreference
+$sfLoadHadPreference = [bool](Get-Variable -Name ErrorActionPreference -Scope Script -ErrorAction Ignore)
+$sfLoadPreference = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Stop'
-    # While loading: every function a file leaves behind, read by the file
-    # its code came from. A name a second file defines again (in a nested
-    # block, for example) is refused, so no part replaces another's function.
-    $ownerOf = @{}
-    foreach ($file in @($private + $public | Sort-Object FullName)) {
-        . $file.FullName
-        foreach ($item in @(Get-ChildItem -Path function: | Where-Object { $_.ScriptBlock.File -eq $file.FullName })) {
-            $key = $item.Name.ToLowerInvariant()
-            if ($ownerOf.ContainsKey($key) -and $ownerOf[$key] -ne $file.FullName) {
-                throw ('SoftwareFactory: one function name is defined more than once. Rename one: {0} ({1}, {2})' -f $item.Name,
-                    [System.IO.Path]::GetRelativePath($PSScriptRoot, $ownerOf[$key]), [System.IO.Path]::GetRelativePath($PSScriptRoot, $file.FullName))
+    # While loading: each function a part leaves behind is owned by that part,
+    # with the exact script block it has. After every later file, each owned
+    # function must still be there with the same script block. A file that
+    # replaces or removes another part's function, by any means (a nested
+    # block, Set-Item, Invoke-Expression, a helper dot-sourced from elsewhere,
+    # Remove-Item), is refused (SF-MODULE-1 re-reviews).
+    $sfLoadOwned = @{}
+    foreach ($sfLoadFile in $sfLoadFiles) {
+        $sfLoadBefore = @{}
+        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadBefore[$sfLoadItem.Name.ToLowerInvariant()] = $true }
+
+        . $sfLoadFile.FullName
+
+        $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
+        foreach ($sfLoadKey in @($sfLoadOwned.Keys)) {
+            $sfLoadNow = Get-Item -Path "function:$($sfLoadOwned[$sfLoadKey].Name)" -ErrorAction Ignore
+            if (-not $sfLoadNow -or -not [object]::ReferenceEquals($sfLoadNow.ScriptBlock, $sfLoadOwned[$sfLoadKey].ScriptBlock)) {
+                throw ('SoftwareFactory: {0} replaced or removed the function {1} that {2} defines. Rename one.' -f $sfLoadRel, $sfLoadOwned[$sfLoadKey].Name, $sfLoadOwned[$sfLoadKey].File)
             }
-            $ownerOf[$key] = $file.FullName
+        }
+        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) {
+            $sfLoadKey = $sfLoadItem.Name.ToLowerInvariant()
+            if (-not $sfLoadBefore.ContainsKey($sfLoadKey) -and -not $sfLoadOwned.ContainsKey($sfLoadKey)) {
+                $sfLoadOwned[$sfLoadKey] = [pscustomobject]@{ Name = $sfLoadItem.Name; ScriptBlock = $sfLoadItem.ScriptBlock; File = $sfLoadRel }
+            }
         }
     }
 }
 finally {
-    if ($hadPreference) { $ErrorActionPreference = $loadPreference }
+    if ($sfLoadHadPreference) { $ErrorActionPreference = $sfLoadPreference }
     else { Remove-Variable -Name ErrorActionPreference -Scope Script -ErrorAction Ignore }
 }
-Remove-Variable -Name hadPreference, loadPreference, ownerOf, item, key, file, ast, rel, fn, as, left, scoped, twice, approvedVerbs, badNames -ErrorAction Ignore
 
-Export-ModuleMember -Function $publicNames
+Export-ModuleMember -Function $sfLoadPublicNames
+Get-Variable -Name 'sfLoad*' -Scope Script | Remove-Variable -Scope Script
