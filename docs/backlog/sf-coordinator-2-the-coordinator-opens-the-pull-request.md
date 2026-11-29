@@ -159,3 +159,9 @@ made one space; no cut; a cut at 201; every failure a refusal; no failure a
 refusal; a 5xx as a refusal; the second Not known sentence not mapped; an
 open pull request to another base left out; a closed one to another base
 Not known. In all, 29 applied, 29 caught.
+- The full suite after the merge of main found one old test in
+  `tests/unit/JobReader.Tests.ps1` that held the old rule ("a pull request
+  to another base is left out"). It is rewritten to the new rule with a
+  comment: an open one to another base is Not known; a merged or closed one
+  to another base is still left out. A push of the branch went before that
+  failure was read; the fix is the next commit.
