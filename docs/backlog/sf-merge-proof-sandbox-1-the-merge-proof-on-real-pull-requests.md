@@ -32,3 +32,4 @@ sandbox pull request for each case. Record the answers into
   gives that job in `ciResultJob.missingNeeds`, and the guard refuses with a
   sentence that names it.
 - Each recorded answer passes `tests/unit/NoLiveIdentifiers.Tests.ps1`.
+- Two separate runs of the CI workflow on one commit, the older failed or cancelled (for example by a concurrency group): the guard refuses that commit for good, a safe false refusal. Measure whether GitHub's run list shows only the newest attempt of a re-run, and decide whether an older separate run should still count (re-check of SF-MERGE-PROOF-1).
