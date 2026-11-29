@@ -16,6 +16,8 @@
     "mainHeadCommit",
     "mergeBaseCommit",
     "mainCiResult",
+    "ciWorkflowPath",
+    "ciResultJob",
     "labels",
     "factoryPaused",
     "version",
@@ -24,7 +26,7 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "pullRequest": {
       "description": "The pull request number the merge call is for, or null when it could not be read. A null or a value that is not a whole number above 0 is Not known, and the guard refuses.",
       "type": ["integer", "null"],
@@ -35,7 +37,7 @@
       "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ]
     },
     "ciResult": {
-      "description": "Every check run named CI result on the head commit. A commit can have more than one (one from a push, one from a pull request); every one must be completed with success.",
+      "description": "Every check run named CI result on the head commit, with the GitHub App that made it and the workflow file of its run. A commit can have more than one (one from a push, one from a pull request: measured in factory-sandbox). The guard counts only runs that GitHub Actions made in the CI workflow (ciWorkflowPath), and every one of those must be completed with success.",
       "oneOf": [ { "$ref": "#/$defs/ciRuns" }, { "type": "null" } ]
     },
     "review": {
@@ -76,8 +78,35 @@
       "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ]
     },
     "mainCiResult": {
-      "description": "Every check run named CI result on the head commit of main.",
+      "description": "Every check run named CI result on the head commit of main, in the same form as ciResult. The guard counts them by the same rule.",
       "oneOf": [ { "$ref": "#/$defs/ciRuns" }, { "type": "null" } ]
+    },
+    "ciWorkflowPath": {
+      "description": "The CI workflow: the one workflow file on main, at mainHeadCommit, that has a job named CI result (for example .github/workflows/ci.yml). Null when it could not be read, when no workflow file on main has that job, or when more than one has it.",
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "ciResultJob": {
+      "description": "The CI result job of the CI workflow, as the head commit holds it (SF-CI-RESULT-NEEDS-1). found false: the file at the head commit has no job named CI result, or the file is not there. missingNeeds: each other job of the workflow that the CI result job does not need. hasAlways: the job runs with if: always(). Null when it could not be read.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["found"],
+          "additionalProperties": false,
+          "properties": { "found": { "const": false } }
+        },
+        {
+          "type": "object",
+          "required": ["found", "missingNeeds", "hasAlways"],
+          "additionalProperties": false,
+          "properties": {
+            "found": { "const": true },
+            "missingNeeds": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" } },
+            "hasAlways": { "type": "boolean" }
+          }
+        },
+        { "type": "null" }
+      ]
     },
     "labels": {
       "description": "Every label on the job ticket.",
@@ -126,19 +155,36 @@
     },
     "ciRuns": {
       "type": "object",
-      "required": ["runs"],
+      "required": ["runs", "workflowRuns"],
       "additionalProperties": false,
       "properties": {
+        "workflowRuns": {
+          "description": "Every GitHub Actions workflow run of the commit, with its workflow file and its result. The guard needs at least one run of the CI workflow, and every run of it completed with success: a step can make a check run named CI result through the Checks API, so the check run alone is not proof (SF-MERGE-PROOF-1 review).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["commit", "workflowPath", "status", "conclusion"],
+            "additionalProperties": false,
+            "properties": {
+              "commit": { "$ref": "#/$defs/commit" },
+              "workflowPath": { "type": ["string", "null"], "minLength": 1 },
+              "status": { "type": "string", "minLength": 1 },
+              "conclusion": { "type": ["string", "null"] }
+            }
+          }
+        },
         "runs": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["commit", "status", "conclusion"],
+            "required": ["commit", "status", "conclusion", "app", "workflowPath"],
             "additionalProperties": false,
             "properties": {
               "commit": { "$ref": "#/$defs/commit" },
               "status": { "type": "string", "minLength": 1 },
-              "conclusion": { "type": ["string", "null"] }
+              "conclusion": { "type": ["string", "null"] },
+              "app": { "description": "The slug of the GitHub App that made the check run (github-actions for GitHub Actions), or null when GitHub gives none.", "type": ["string", "null"], "minLength": 1 },
+              "workflowPath": { "description": "The workflow file of the GitHub Actions run whose check suite holds this check run, or null when no run of the commit has that check suite.", "type": ["string", "null"], "minLength": 1 }
             }
           }
         }

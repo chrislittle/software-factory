@@ -24,6 +24,10 @@ identity. Change `docs/design.md` first.
 
 ## What it must prove
 
+- A record comment edited after it was written (an old FIX FIRST edited to
+  SHIP) does not reach the guard as a record of the head commit. Today the
+  merge proof gives Not known for any edited record (SF-MERGE-PROOF-1); the
+  chosen source must keep that, or prove the edit cannot happen.
 - A comment that says "Verdict: SHIP" for the head commit, written by the
   owner's account outside the reviewer, does not reach the guard as a
   `reviewer` record; a test of the merge proof writer shows it.
