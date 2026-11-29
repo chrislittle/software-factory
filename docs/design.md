@@ -463,7 +463,7 @@ and says who starts it.
 | Step | What happens | Who |
 |---|---|---|
 | 1 | `CI result` passed on the head of main | checked |
-| 2 | Release security scan of last tag to main, record committed: Claude Security at medium, or the target's own code scanning, as the settings file says | the owner, in his own session |
+| 2 | Release security scan of last tag to main, record committed: Claude Security at medium, or the target's own code scanning, as the work-type registry says | the owner, in his own session |
 | 3 | No open code scanning alert in each repository the settings file names | checked |
 | 4 | Every item closed since the last tag has its release note line | checked |
 | 5 | Every Must item of the version is DONE | checked |
@@ -482,14 +482,54 @@ Its settings file can name four later steps:
 A target with one repository names no later steps. The Release button in the
 app cannot be pressed while a check fails or is not known.
 
-The per-target settings file holds what is special to a target:
+The per-target settings file holds what is special to a target. It is
+`.factory/settings.json` in the target, with the schema `target-settings`. It
+holds:
 
 - its risky paths, and when the security pass and the layer-2 scan are needed;
 - the version limits, and what a paid test is;
 - its CI runners;
 - its release workflows, which release steps apply, and any second
   repository;
-- which tool fills each role (section 3a).
+- the builder share for later versions (section 4b);
+- whether the factory merges by itself (section 12);
+- who makes the merge call: not decided, the coordinator routine, the Azure
+  Functions app, or the owner's merge command (section 5);
+- the spend limits (CLAUDE.md hard rule 7);
+- the trusted sources: the GitHub login and GitHub App of each account whose
+  comments count as the coordinator, the reviewer, the security reviewer and
+  the layer-2 scan record (section 5). A comment from any other account
+  counts for nothing;
+- the lock issue of the coordinator routine: one issue for each target, which
+  holds the claim comments of the lock (section 5);
+- the Azure region of the Azure Functions app, when the coordinator or the
+  merge call uses it (section 5).
+
+Which tool fills each role is not in this file. The work-type registry holds
+each role choice (section 7). The reader does not know the coordinator, so a
+separate check reads the registry's coordinator choice with this file. The
+coordinator routine needs the lock issue. The Azure Functions app needs the
+Azure region.
+
+A path pattern names a file or a folder from the root of the repository, with
+/ between folders. A pattern with no `*` and no `?` matches that path and
+every path under it. The reader refuses a pattern that cannot match a path,
+and says how to write one. One function answers "is this path risky" for the
+whole factory, from this file.
+
+The reader fills a default only where this document names one:
+
+- the version limits (section 8);
+- a builder share of 1 (section 4b);
+- one repository with no later release steps (above);
+- the merge call: not decided (section 5).
+
+Every other setting is required. For those settings, the default of design
+rule 10 comes from the bootstrap: it reads the target or asks the owner
+(section 13), and writes the value into the file. The reader refuses a file
+with a schema version it does not know, or with a required setting missing.
+It names each reason. A refused file is not known, so the jobs of that
+target wait for the owner.
 
 ## 10. Proving it: the sandbox
 

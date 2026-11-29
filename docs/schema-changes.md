@@ -31,3 +31,36 @@ writer.
 writes over a status comment it cannot read. Tests:
 `tests/unit/JobStatusComment.Tests.ps1`, `tests/unit/StepTable.Tests.ps1`, and
 the two samples in `tests/unit/Schemas.Tests.ps1`.
+
+## target-settings v1 new (2026-11-28, SF-SETTINGS-1)
+
+**Change.** New schema `schemas/target-settings.schema.json`: what is special
+to one target (design section 9). The bootstrap writes it as
+`.factory/settings.json` in the target, and the owner changes it through the
+app. `Read-SfTargetSettings` reads it for the coordinator, the guard and the
+decider. It holds the risky paths, the version limits, the paid tests, the CI
+runners, the release steps, the builder share for later versions, whether the
+factory merges by itself, who makes the merge call (`mergeCall`), the spend
+limits, the trusted sources (`trustedSources`: the accounts whose comments
+count as the factory's own) and the coordinator's lock issue and Azure
+region. It holds no role choices: the work-type registry holds those. A path
+pattern that can never match a path is refused by the schema and the reader.
+Samples: `target-settings.json` (the sandbox, with a public repository),
+`target-settings.minimal.json` (the required fields only) and
+`target-settings.azure-functions.json` (the Azure Functions app makes the
+merge call, with no lock issue).
+
+The independent review changed v1 before it reached `main`, so no version
+was bumped: `roles` was removed, `trustedSources` and `mergeCall` were added,
+`coordinator` and its lock issue became optional (the coordinator settings
+are checked against the registry's choice), and the path pattern rule became
+strict.
+
+**Why.** Design rule 10: the factory names no target, so every target fact is
+a setting. Before this item the factory had no place for them.
+
+**Old documents.** None: this is the first version. The reader refuses any
+other `schemaVersion` by name and reads nothing else of that file.
+`tests/unit/Settings.Tests.ps1` holds the reader and the schema to each
+other, field by field, and `tests/unit/Schemas.Tests.ps1` checks the three
+samples.

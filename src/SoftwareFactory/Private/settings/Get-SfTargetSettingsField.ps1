@@ -1,0 +1,113 @@
+function Get-SfTargetSettingsField {
+    <#
+    .SYNOPSIS
+        The fields of the target settings file, schema target-settings v1, as
+        the reader checks them.
+    .DESCRIPTION
+        One entry for each field: its name, its kind, whether it is required,
+        its default (only where docs/design.md names one), and the plain words
+        a refusal uses for it. schemas/target-settings.schema.json says the
+        same thing for other readers; tests/unit/Settings.Tests.ps1 compares
+        the two, field by field, so neither can change alone.
+
+        Kinds: object, objects (a list of objects), integer, number, boolean,
+        string, enum, strings (a list of texts), globs (a list of path
+        patterns).
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable[]])]
+    param()
+
+    # A path pattern that can match a path GitHub reports. It is a list of
+    # folder names with / between them, from the root of the repository. Each
+    # name is ** alone, or characters with no /, no backslash and no **, and
+    # is not . or .. . No space at either end. So ./infra/**, /infra/**,
+    # infra/, infra//x, a**/b and src\x are refused: each one was read before
+    # and matched nothing (SF-SETTINGS-1 review). Test-SfRiskyPath is the one
+    # classifier of risky paths for the factory, so a pattern it cannot match
+    # must not get in.
+    # A control character (a tab, a line break) is refused inside a name too.
+    $globSegment = '(?:\*\*|(?!\.{1,2}(?:/|$))(?:[^/\\*\x00-\x1F\x7F]|\*(?!\*))+)'
+    $globPattern = '^(?!\s)(?!.*\s$)' + $globSegment + '(?:/' + $globSegment + ')*$'
+
+    # Design section 8: the first defaults of the version limits.
+    $limits = {
+        param([string]$Kind, [int]$Must)
+        @(
+            @{ Name = 'mustItems'; Kind = 'integer'; Min = 0; Required = $false; Default = $Must; Words = "the Must items of a $Kind version" }
+            @{ Name = 'paidTestItems'; Kind = 'integer'; Min = 0; Required = $false; Default = 1; Words = "the items of a $Kind version that owe a paid test" }
+            @{ Name = 'securityPassItems'; Kind = 'integer'; Min = 0; Required = $false; Default = 4; Words = "the items of a $Kind version that need a security pass" }
+            @{ Name = 'mustItemsInOneArea'; Kind = 'integer'; Min = 0; Required = $false; Default = 3; Words = "the Must items of one area in a $Kind version" }
+        )
+    }
+
+    @(
+        @{ Name = 'risk'; Kind = 'object'; Required = $true; Words = 'the risky paths'; Fields = @(
+                @{ Name = 'securityPassPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $true; Words = 'the paths that need the security pass' }
+                @{ Name = 'layer2ScanPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $true; Words = 'the paths that need the layer-2 scan' }
+            )
+        }
+        @{ Name = 'versionLimits'; Kind = 'object'; Required = $false; Words = 'the version limits'; Fields = @(
+                @{ Name = 'patch'; Kind = 'object'; Required = $false; Words = 'the limits of a patch version'; Fields = (& $limits 'patch' 15) }
+                @{ Name = 'minor'; Kind = 'object'; Required = $false; Words = 'the limits of a minor version'; Fields = (& $limits 'minor' 30) }
+            )
+        }
+        @{ Name = 'paidTests'; Kind = 'objects'; Required = $true; Words = 'the paid tests'; Fields = @(
+                @{ Name = 'name'; Kind = 'string'; Required = $true; Words = 'the name of a paid test' }
+                @{ Name = 'what'; Kind = 'string'; Required = $true; Words = 'what a paid test does' }
+            )
+        }
+        @{ Name = 'ciRunners'; Kind = 'strings'; MinItems = 1; Required = $true; Words = 'the CI runners' }
+        @{ Name = 'release'; Kind = 'object'; Required = $true; Words = 'the release steps'; Fields = @(
+                @{ Name = 'workflow'; Kind = 'string'; Required = $true; Words = 'the release workflow' }
+                # Design section 9: a target with one repository names no
+                # second repository and no later steps.
+                @{ Name = 'publicRepository'; Kind = 'string'; Pattern = '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'; Form = '<owner>/<name>'; Nullable = $true; Required = $false; Default = $null; Words = 'the public repository' }
+                @{ Name = 'laterSteps'; Kind = 'objects'; Required = $false; Default = @(); Words = 'the later release steps'; Fields = @(
+                        @{ Name = 'what'; Kind = 'string'; Required = $true; Words = 'what a later release step does' }
+                        @{ Name = 'workflow'; Kind = 'string'; Nullable = $true; Required = $true; Words = 'the workflow of a later release step' }
+                        @{ Name = 'repository'; Kind = 'enum'; Values = @('target', 'public'); Required = $true; Words = 'the repository of a later release step' }
+                        @{ Name = 'startedBy'; Kind = 'enum'; Values = @('owner', 'factory', 'event'); Required = $true; Words = 'who starts a later release step' }
+                    )
+                }
+            )
+        }
+        # Design section 4b: one builder slot kept for later versions.
+        @{ Name = 'laterVersionBuilderShare'; Kind = 'integer'; Min = 0; Required = $false; Default = 1; Words = 'the builder slots kept for later versions' }
+        # Design section 12: the owner decides. No default: a guess either way
+        # is wrong for somebody.
+        @{ Name = 'factoryMergesByItself'; Kind = 'boolean'; Required = $true; Words = 'whether the factory merges by itself' }
+        @{ Name = 'spendLimits'; Kind = 'object'; Required = $true; Words = 'the spend limits'; Fields = @(
+                @{ Name = 'azureUsdPerMonth'; Kind = 'number'; Min = 0; Required = $true; Words = 'the Azure spend limit' }
+                @{ Name = 'claudeApiUsdPerMonth'; Kind = 'number'; Min = 0; Required = $true; Words = 'the Claude API spend limit' }
+                @{ Name = 'paidReviewsPerMonth'; Kind = 'integer'; Min = 0; Required = $true; Words = 'the paid reviews limit' }
+                @{ Name = 'routineRunsPerHour'; Kind = 'integer'; Min = 0; Required = $true; Words = 'the routine runs limit' }
+                @{ Name = 'paidTestUsdPerMonth'; Kind = 'number'; Min = 0; Required = $true; Words = 'the paid test spend limit' }
+            )
+        }
+        # Which tool fills each role is in the work-type registry (design
+        # section 7), not here. Who makes the merge call is a decision the owner
+        # makes for each target (design section 5); until then it is not
+        # decided.
+        @{ Name = 'mergeCall'; Kind = 'enum'; Values = @('not-decided', 'coordinator-routine', 'azure-functions', 'owner-command'); Required = $false; Default = 'not-decided'; Words = 'who makes the merge call' }
+        # The accounts whose comments count as the factory's own (design
+        # section 5: the lock counts only the coordinator's comments; on a
+        # public repository anybody can comment). Measured: a routine's comment
+        # carries the owner's GitHub user with performed_via_github_app
+        # "claude". No default: the accounts are the target's own.
+        @{ Name = 'trustedSources'; Kind = 'objects'; Required = $true; Words = 'the trusted sources'; Fields = @(
+                @{ Name = 'kind'; Kind = 'enum'; Values = @('coordinator', 'reviewer', 'securityReviewer', 'layer2ScanRecord'); Required = $true; Words = 'the kind of a trusted source' }
+                @{ Name = 'login'; Kind = 'string'; Pattern = '^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?$'; Form = '<login>, or <app>[bot] for a GitHub App'; Required = $true; Words = 'the login of a trusted source' }
+                @{ Name = 'performedViaGitHubApp'; Kind = 'string'; Pattern = '^[a-z0-9-]+$'; Form = 'the GitHub App name in lower-case letters, digits and dashes, such as claude'; Nullable = $true; Required = $true; Words = 'the GitHub App of a trusted source' }
+            )
+        }
+        # The coordinator role is chosen in the registry, so the reader cannot
+        # tell which of these two the target needs. Get-SfCoordinatorSettingsProblem
+        # checks them against the registry's choice. The design names no default.
+        @{ Name = 'coordinator'; Kind = 'object'; Required = $false; Words = 'the coordinator settings'; Fields = @(
+                @{ Name = 'lockIssue'; Kind = 'integer'; Min = 1; Required = $false; Words = 'the lock issue of the coordinator' }
+                @{ Name = 'azureRegion'; Kind = 'string'; Pattern = '^[a-z0-9]+$'; Form = 'eastus2, in lower-case letters and digits only'; Required = $false; Words = 'the Azure region of the Azure Functions app' }
+            )
+        }
+    )
+}
