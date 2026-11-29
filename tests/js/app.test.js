@@ -352,9 +352,10 @@ test('each part says Cancel or Close by what it holds', () => {
   // SF-APP-MOCKUP-1 made Connections a screen of the rail, as in the mock-up,
   // and added the job panel, the work type panel and the search results; each
   // only shows information, so each says Close (tests/js/app-console.test.js).
-  eq(Object.keys(global.PARTS).sort(), ['job', 'pause', 'picker', 'search', 'type'], 'the parts that open');
+  // Review round 1 of SF-APP-MOCKUP-1: the message after the pause answer is a part, with Close.
+  eq(Object.keys(global.PARTS).sort(), ['job', 'pause', 'picker', 'search', 'toast', 'type'], 'the parts that open');
   eq(global.PARTS.picker.button, 'Cancel', 'the picker holds a choice that is not saved');
-  for (const id of ['job', 'type', 'search']) { eq(global.PARTS[id].button, 'Close', id + ' only shows information'); }
+  for (const id of ['job', 'type', 'search', 'toast']) { eq(global.PARTS[id].button, 'Close', id + ' only shows information'); }
   eq(global.PARTS.pause.button, 'Cancel', 'the Pause part holds a choice that is not saved');
   eq(global.PARTS.pause.doneButton, 'Close', 'the Pause part with its answer only shows information');
 });

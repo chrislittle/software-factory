@@ -75,6 +75,10 @@ function entries() {
   full.reads.registry = { result: 'ok', readAt: '2026-11-28T12:00:07Z', reason: null };
   full.registry = { result: 'ok', document: REGISTRY, reason: null };
   full.settings = { result: 'ok', document: SETTINGS, reason: null };
+  // A closed issue that kept live labels: its History row and panel words.
+  full.jobs.push({ issue: 90, title: 'A closed job ticket', link: 'https://github.com/contoso/target/issues/90', open: false,
+    labels: ['factory:building', 'factory:needs-owner', 'worker:claude-code-pc-builder', 'round:2'], updatedAt: '2026-11-28T06:00:00Z',
+    status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } });
   return SAMPLE.repositories.concat([full]);
 }
 
@@ -99,7 +103,7 @@ function paintedText() {
       }
     }
     for (const v of board.jobs) {
-      for (const tab of ['overview', 'issue']) { html.push(app.drawerHTML('job', v.title, 'Job ticket #' + v.issue, app.jobDrawerBody(v, entry, tab))); }
+      for (const tab of ['overview', 'issue', 'file']) { html.push(app.drawerHTML('job', v.title, 'Job ticket #' + v.issue, app.jobDrawerBody(v, entry, tab))); }
     }
     for (const g of app.workTypeRows(entry, board).groups) { for (const r of g.rows) { html.push(app.drawerHTML('type', r.name, 'Work type', app.typeDrawerBody(r))); } }
     html.push(app.searchHTML(app.searchJobs(board, 'the'), 'the'));

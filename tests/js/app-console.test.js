@@ -433,7 +433,8 @@ test('the job panel shows the labels, the status comment and the GitHub links, a
 });
 
 test('every part that opens has its button, and Escape closes the one on top', () => {
-  eq(Object.keys(global.PARTS).sort(), ['job', 'pause', 'picker', 'search', 'type'], 'the parts');
+  // Review round 1: the message after the pause answer is a part too (Close and Escape).
+  eq(Object.keys(global.PARTS).sort(), ['job', 'pause', 'picker', 'search', 'toast', 'type'], 'the parts');
   eq(global.PARTS.job.button, 'Close', 'the job panel only shows information');
   eq(global.PARTS.type.button, 'Close', 'the work type panel only shows information');
   eq(global.PARTS.search.button, 'Close', 'the search results only show information');

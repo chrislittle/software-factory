@@ -288,7 +288,14 @@ pre.rec { font-family: var(--f-mono); font-size: 12px; line-height: 1.5; backgro
 .dlg label { display: block; padding: 3px 0; }
 .dlg .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
 .scrim.s2 { z-index: 40; }
-.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--surface); padding: 8px 14px; border-radius: 5px; font-size: 13px; z-index: 50; max-width: calc(100% - 32px); box-shadow: var(--shadow); }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--surface); padding: 8px 10px 8px 14px; display: flex; gap: 12px; align-items: center; border-radius: 5px; font-size: 13px; z-index: 50; max-width: calc(100% - 32px); box-shadow: var(--shadow); }
+.toast button { border: 1px solid var(--surface); background: none; color: var(--surface); border-radius: 3px; padding: 2px 8px; font-size: 12.5px; white-space: nowrap; }
+.st-l { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.st-l.nkline { background-image: repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 6px); border-radius: 3px; padding: 2px 5px; color: var(--fg); }
+.pips { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+.pip { width: 11px; height: 11px; border-radius: 2px; border: 1.5px solid var(--line-2); }
+.pip.on { background: var(--fg); border-color: var(--fg); }
+.station.you .st-l { color: var(--accent-on); }
 .conn { width: 100%; border-collapse: collapse; }
 .state-ok { color: var(--ok); font-weight: 600; }
 .state-quiet { color: var(--warn); font-weight: 600; }
@@ -405,7 +412,8 @@ const PARTS = {
   pause: { title: 'Pause the factory', button: 'Cancel', doneButton: 'Close', apply: null },
   job: { title: 'Job ticket', button: 'Close', apply: null },
   type: { title: 'Work type', button: 'Close', apply: null },
-  search: { title: 'Search results', button: 'Close', apply: null }
+  search: { title: 'Search results', button: 'Close', apply: null },
+  toast: { title: 'Message', button: 'Close', apply: null }
 };
 
 /* The name of each source on screen. */
@@ -476,6 +484,12 @@ const ROLE_GROUPS = [
   { key: 'scan', label: 'Security scans', roles: ['layer-2-scan', 'release-security-scan'] }
 ];
 
+/* The views of the filter bar, as in the mock-up: each one sets the filters.
+ * The mock-up's saved views are left out (SF-APP-SAVED-VIEWS-1). */
+const VIEWS = [
+  ['all', 'All jobs'], ['you', 'Waits for you'], ['problems', 'Problems'], ['back', 'Sent back'], ['risk', 'Risky paths']
+];
+
 /* What a builder can take (canDo of the work-types schema), in words. */
 const CAN_DO_WORDS = {
   'pc-tools': 'A tool only the PC has', 'local-suite': 'A local suite run', 'risky-path': 'A risky path',
@@ -495,7 +509,8 @@ const NOT_KNOWN_YET = {
   history: 'Time from start to merge: Not known yet. The snapshot holds no start time.',
   machines: 'The machines of the CI runners: Not known yet. The snapshot does not read them.',
   signins: 'Sign-ins, tokens and local tools: Not known yet. The app checks only its own reads.',
-  found: 'Found by a worker: Not known. No record of new items is in the snapshot.'
+  found: 'Found by a worker: Not known. No record of new items is in the snapshot.',
+  itemFile: 'The item file: Not known yet. The snapshot holds the item ID only, not the file name.'
 };
 
 /* The drawings of the icons, one path each (16 by 16). */
@@ -672,6 +687,9 @@ function jobView(job, pulls) {
     issue: job.issue,
     title: String(job.title === undefined || job.title === null ? '' : job.title),
     link: job.link,
+    // A closed issue keeps the labels it had: the coordinator does not read
+    // closed issues (design section 11). Only an open issue is live work.
+    open: job.open !== false,
     labels: labels ? labels.map(l => String(l)) : null,
     updatedAt: typeof job.updatedAt === 'string' ? job.updatedAt : null,
     stage: st.stage,
@@ -723,10 +741,11 @@ function boardOf(entry, why) {
   return { known: true, readFailed: false, why: null, columns, jobs };
 }
 
-/* Your actions: each job that waits for the owner, with the reason from its
- * status comment, or why the reason is not known. */
+/* Your actions: each open job that waits for the owner, with the reason from
+ * its status comment, or why the reason is not known. A closed issue waits
+ * for nobody, whatever labels it kept. */
 function actionsOf(board) {
-  return board.jobs.filter(j => j.needsOwner).map(j => ({
+  return board.jobs.filter(j => j.needsOwner && j.open !== false).map(j => ({
     issue: j.issue,
     title: j.title,
     link: j.link,
@@ -759,6 +778,8 @@ function problemsOf(board, entry) {
     }
   }
   for (const j of board.jobs) {
+    // A closed issue is history, not a problem of the work now.
+    if (j.open === false) { continue; }
     if (j.stage === 'not-known') { out.push({ text: 'Job #' + j.issue + ': the state is Not known. ' + j.stageWhy, link: j.link, issue: j.issue }); }
     if (j.statusResult !== 'none' && !j.statusKnown) {
       out.push({ text: 'Job #' + j.issue + ': the status is Not known. ' + j.statusWhy, link: j.link, issue: j.issue });
@@ -890,6 +911,19 @@ function isOpenStage(stage) {
   return stage !== 'merged' && stage !== 'stopped';
 }
 
+/* True for live work: an open issue at a stage that is not Merged or
+ * Stopped. A closed issue keeps its last labels, and is history (design
+ * section 11). */
+function isLive(v) {
+  return v.open !== false && isOpenStage(v.stage);
+}
+
+/* The labels a closed issue kept, said as history. */
+function lastLabelsWords(v) {
+  if (v.stage === 'not-known') { return 'Last labels: Not known'; }
+  return 'Last labels: ' + STATE_WORDS[v.stage] + (v.needsOwner ? ', waits for the owner' : '');
+}
+
 /* The filter bar of the Live view. filter: workType ('all' or a key), show
  * ('all', 'you', 'problems', 'back', 'risk') and q (words to find). */
 function matchJob(v, filter) {
@@ -915,8 +949,26 @@ function stationOfJobs(key, name, sub, jobs, filter, extra) {
   const limit = x.closed ? LIMITS.shownClosedJobs : Infinity;
   return {
     key, name, sub, you: !!x.you, closed: !!x.closed, icon: x.icon || null,
-    jobs: shown.slice(0, limit), more: Math.max(0, shown.length - limit), hidden: jobs.length - shown.length, total: jobs.length
+    jobs: shown.slice(0, limit), more: Math.max(0, shown.length - limit), hidden: jobs.length - shown.length, total: jobs.length,
+    running: x.running === undefined ? null : x.running, limit: x.limit || null, pips: x.pips || null, extra: x.extra || null
   };
+}
+
+/* The limit line and the slots of one builder station (the mock-up's
+ * "Running now" and its pips). running: the open jobs at Build of this work
+ * type. A shared limit counts every work type of its group. With no registry
+ * the limit is Not known, and no slot is drawn. */
+function builderLimit(reg, key, board) {
+  const building = k => board.jobs.filter(v => isLive(v) && v.stage === 'building' && (v.workType || '') === k).length;
+  const running = building(key);
+  if (!reg.known) { return { running, limit: 'Limit: Not known. The work-type registry was not read.', pips: null }; }
+  const t = reg.types.find(x => x.key === key);
+  if (!t) { return { running, limit: key ? 'Limit: Not known. The registry does not name this work type.' : 'Limit: Not known.', pips: null }; }
+  const l = t.limit && typeof t.limit === 'object' ? t.limit : null;
+  const words = limitWords(l) + (l && l.reason ? '. ' + l.reason : '');
+  if (!l || !Number.isInteger(l.max) || l.max > 8) { return { running, limit: words, pips: null }; }
+  const group = l.scope === 'shared' ? reg.types.filter(x => x.limit && x.limit.scope === 'shared' && x.limit.group === l.group).map(x => x.key) : [key];
+  return { running, limit: words, pips: { max: l.max, used: group.reduce((n, k) => n + building(k), 0) } };
 }
 
 /* The Live view arranged by stage: the stages of the mock-up, each with its
@@ -926,14 +978,16 @@ function liveStages(board, entry, filter) {
   const reg = registryOf(entry);
   const order = (a, b) => (Number(b.needsOwner) - Number(a.needsOwner)) || (b.issue - a.issue);
   const stages = LIVE_STAGES.map(def => {
-    const here = board.jobs.filter(v => def.states.includes(v.stage)).sort(order);
+    // Merged and Stopped hold closed issues; every other stage holds open
+    // issues only: a closed issue's other labels are history.
+    const here = board.jobs.filter(v => def.states.includes(v.stage) && (v.open !== false || !isOpenStage(v.stage))).sort(order);
     const work = here.filter(v => !v.needsOwner);
     const you = here.filter(v => v.needsOwner);
     const stations = [];
     for (const sd of def.stations) {
       const jobs = work.filter(v => v.stage === sd.state);
       if (!sd.byWorkType) {
-        stations.push(stationOfJobs(sd.key, sd.name, sd.sub, jobs, filter, { closed: sd.closed }));
+        stations.push(stationOfJobs(sd.key, sd.name, sd.sub, jobs, filter, { closed: sd.closed, extra: sd.key === 'ci' ? NOT_KNOWN_YET.machines : null }));
         continue;
       }
       // One station for each builder that is on in the registry, then one for
@@ -944,7 +998,9 @@ function liveStages(board, entry, filter) {
       for (const k of keys) {
         const t = reg.types.find(x => x.key === k);
         const sub = !k ? 'The job ticket names no work type.' : t ? (RUNS_ON_WORDS[t.runsOn] || 'Where it runs: Not known') + '. ' + String(t.product || '') : 'The work type is not in the registry.';
-        stations.push(stationOfJobs('building:' + k, workTypeName(entry, k), sub, jobs.filter(v => (v.workType || '') === k), filter, { icon: t && t.runsOn === 'pc' ? 'pc' : 'cloud' }));
+        const lim = builderLimit(reg, k, board);
+        stations.push(stationOfJobs('building:' + k, workTypeName(entry, k), sub, jobs.filter(v => (v.workType || '') === k), filter,
+          { icon: t && t.runsOn === 'pc' ? 'pc' : 'cloud', running: lim.running, limit: lim.limit, pips: lim.pips }));
       }
     }
     if (you.length) {
@@ -952,7 +1008,7 @@ function liveStages(board, entry, filter) {
     }
     return { key: def.key, label: def.label, notKnownYet: def.notKnownYet || null, stations, count: here.length };
   });
-  const unknown = board.jobs.filter(v => v.stage === 'not-known').sort(order);
+  const unknown = board.jobs.filter(v => v.stage === 'not-known' && v.open !== false).sort(order);
   if (unknown.length) {
     stages.push({ key: 'not-known', label: 'Not known', notKnownYet: null, count: unknown.length,
       stations: [stationOfJobs('not-known', 'State: Not known', 'The labels do not give one state. Problems says why.', unknown, filter, {})] });
@@ -968,7 +1024,7 @@ function placesOf(board, entry, filter) {
   if (!board.known) { return []; }
   const types = registryOf(entry).types;
   const order = (a, b) => b.issue - a.issue;
-  const open = board.jobs.filter(v => isOpenStage(v.stage)).sort(order);
+  const open = board.jobs.filter(isLive).sort(order);
   const you = open.filter(v => v.needsOwner);
   const rest = open.filter(v => !v.needsOwner);
   const queue = rest.filter(v => v.stage === 'to-sort' || v.stage === 'ready');
@@ -999,7 +1055,7 @@ function placesOf(board, entry, filter) {
 function returnCounts(board) {
   if (!board.known) { return { sentBack: null, found: null }; }
   return {
-    sentBack: board.jobs.filter(v => ['building', 'review', 'ci'].includes(v.stage) && v.round > 1).length,
+    sentBack: board.jobs.filter(v => isLive(v) && ['building', 'review', 'ci'].includes(v.stage) && v.round > 1).length,
     found: null
   };
 }
@@ -1135,26 +1191,32 @@ function computeRows(entry, board) {
   return { known: true, why: null, places, ciRunners };
 }
 
-/* The tabs of the Backlog screen: the job tickets by state. A count is null
- * when the jobs could not be read. */
+/* The tabs of the Backlog screen: the job tickets by state. A closed issue is
+ * under Closed, whatever labels it kept. A count is null when the jobs could
+ * not be read. */
 function backlogTabsOf(board) {
-  const n = keys => (board.known ? board.jobs.filter(v => keys.includes(v.stage)).length : null);
+  const n = keys => (board.known ? board.jobs.filter(v => backlogTabOfJob(v) === keys).length : null);
   const tabs = [
-    { key: 'to-sort', label: 'To sort', count: n(['to-sort']) },
-    { key: 'ready', label: 'Ready', count: n(['ready']) },
-    { key: 'in-job', label: 'In a job', count: n(['building', 'review', 'ci']) },
-    { key: 'closed', label: 'Closed', count: n(['merged', 'stopped']) },
-    { key: 'not-known', label: 'Not known', count: n(['not-known']) },
+    { key: 'to-sort', label: 'To sort', count: n('to-sort') },
+    { key: 'ready', label: 'Ready', count: n('ready') },
+    { key: 'in-job', label: 'In a job', count: n('in-job') },
+    { key: 'closed', label: 'Closed', count: n('closed') },
+    { key: 'not-known', label: 'Not known', count: n('not-known') },
     { key: 'all', label: 'All', count: board.known ? board.jobs.length : null }
   ];
   return tabs.filter(t => t.key !== 'not-known' || t.count);
 }
 
+/* The Backlog tab of one job ticket. */
+function backlogTabOfJob(v) {
+  if (!isLive(v)) { return 'closed'; }
+  return { 'to-sort': 'to-sort', ready: 'ready', building: 'in-job', review: 'in-job', ci: 'in-job', 'not-known': 'not-known' }[v.stage] || 'not-known';
+}
+
 /* The job tickets of one Backlog tab. */
 function backlogRows(board, tab) {
   if (!board.known) { return []; }
-  const states = { 'to-sort': ['to-sort'], ready: ['ready'], 'in-job': ['building', 'review', 'ci'], closed: ['merged', 'stopped'], 'not-known': ['not-known'] }[tab];
-  return board.jobs.filter(v => !states || states.includes(v.stage));
+  return board.jobs.filter(v => tab === 'all' || backlogTabOfJob(v) === tab);
 }
 
 /* A copy of the rows in order of one field, up (1) or down (-1). A missing
@@ -1179,13 +1241,15 @@ function pageRows(rows, page, per) {
   return { rows: slice, page: at, pages, total: rows.length, from: rows.length ? at * size + 1 : 0, to: at * size + slice.length };
 }
 
-/* History: each merged or stopped job, newest job ticket first. The merge
- * time comes from the merged pull request that closes it. */
+/* History: each job that ended, newest job ticket first: merged, stopped, or
+ * a closed issue with other labels (Closed, with its last labels as history).
+ * The merge time comes from the merged pull request that closes it. */
 function historyRows(board) {
   if (!board.known) { return []; }
-  return board.jobs.filter(v => v.stage === 'merged' || v.stage === 'stopped').map(v => {
+  return board.jobs.filter(v => !isLive(v)).map(v => {
     const merged = v.pulls.find(p => p.state === 'merged' && p.mergedAt);
-    return Object.assign({}, v, { result: v.stage === 'merged' ? 'Merged' : 'Stopped', mergedAt: merged ? merged.mergedAt : null });
+    const result = v.stage === 'merged' ? 'Merged' : v.stage === 'stopped' ? 'Stopped' : 'Closed';
+    return Object.assign({}, v, { result, mergedAt: merged ? merged.mergedAt : null });
   }).sort((a, b) => b.issue - a.issue);
 }
 
@@ -1218,7 +1282,7 @@ function searchJobs(board, q) {
  * Not known. null is Not known. */
 function navCounts(board, entry) {
   return {
-    live: board.known ? board.jobs.filter(v => isOpenStage(v.stage)).length : null,
+    live: board.known ? board.jobs.filter(isLive).length : null,
     connections: entry ? connectionsOf('snapshot', null, entry, 0).filter(r => r.state === 'Not known').length : null
   };
 }
@@ -1265,12 +1329,19 @@ function jobHTML(v) {
 
 /* One station of the Live view. */
 function stationHTML(st) {
-  const count = st.closed && st.more ? st.jobs.length + ' of ' + (st.jobs.length + st.more) : String(st.total);
+  const count = st.running !== null && st.running !== undefined ? 'Running now: ' + st.running
+    : st.closed && st.more ? st.jobs.length + ' of ' + (st.jobs.length + st.more) : String(st.total);
+  let pips = '';
+  if (st.pips) {
+    for (let i = 0; i < st.pips.max; i++) { pips += '<i class="pip' + (i < st.pips.used ? ' on' : '') + '"></i>'; }
+    pips = '<div class="pips" aria-hidden="true">' + pips + '</div><div class="note">' + st.pips.used + ' of the ' + st.pips.max + ' slots are in use.</div>';
+  }
   const body = st.jobs.map(tokHTML).join('') ||
     (st.hidden ? '' : '<div class="empty">' + (st.you ? 'Nothing waits for you here.' : 'No job is here.') + '</div>');
   return '<section class="station' + (st.you ? ' you' : '') + '" aria-label="' + esc(st.name) + '">' +
     '<div class="st-h"><span>' + esc(st.name) + '</span><span class="st-c">' + esc(count) + '</span></div>' +
-    '<div class="st-s">' + ic(st.you ? 'you' : st.icon || 'dot') + '<span>' + esc(st.sub) + '</span></div>' + body +
+    '<div class="st-s">' + ic(st.you ? 'you' : st.icon || 'dot') + '<span>' + esc(st.sub) + '</span></div>' +
+    (st.limit ? '<div class="st-l">' + esc(st.limit) + '</div>' : '') + pips + (st.extra ? '<div class="st-l nkline">' + esc(st.extra) + '</div>' : '') + body +
     (st.more ? '<div class="note">The station shows the ' + st.jobs.length + ' newest. ' + st.more + ' more are on GitHub.</div>' : '') +
     (st.hidden ? '<div class="hid">' + st.hidden + ' hidden by the filters</div>' : '') + '</section>';
 }
@@ -1306,15 +1377,31 @@ function filterBarHTML(board, entry, filter, arrange) {
   const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(l) + '</option>';
   const shown = board.known ? board.jobs.filter(v => matchJob(v, filter)).length : null;
   const filtered = filter.workType !== 'all' || filter.show !== 'all' || !!filter.q;
-  return '<label class="fl" for="lv-b">Work type</label><select class="sel" id="lv-b" data-c="lvtype">' + opt('all', 'All work types', filter.workType) +
+  const view = viewOf(filter);
+  return '<label class="fl" for="lv-view">View</label><select class="sel" id="lv-view" data-c="lvview">' + VIEWS.map(([k, l]) => opt(k, l, view)).join('') +
+    (view === 'custom' ? opt('custom', 'Not saved', view) : '') + '</select>' +
+    '<label class="fl" for="lv-b">Builder</label><select class="sel" id="lv-b" data-c="lvtype">' + opt('all', 'All builders', filter.workType) +
     types.map(k => opt(k, workTypeName(entry, k), filter.workType)).join('') + '</select>' +
+    '<label class="fl" for="lv-v">Version</label><select class="sel" id="lv-v" disabled title="' + esc(NOT_KNOWN_YET.versions) + '"><option>Not known yet</option></select>' +
     '<div class="seg" role="group" aria-label="Which jobs">' + [['all', 'All'], ['you', 'Waits for you'], ['problems', 'Problems'], ['back', 'Sent back'], ['risk', 'Risky path']]
       .map(([k, l]) => '<button type="button" data-a="show" data-v="' + k + '" aria-pressed="' + (filter.show === k) + '">' + l + '</button>').join('') + '</div>' +
     '<label class="sr" for="lv-q">Find in the Live view</label><input class="inp q" type="search" id="lv-q" placeholder="Find a job in the Live view" value="' + esc(filter.q) + '" data-i="lvq">' +
     '<button type="button" class="btn sm" data-a="clear">Clear the filters</button>' +
-    '<span class="note" id="lv-shown">' + (shown === null ? 'Jobs: Not known' : filtered ? shown + ' of ' + board.jobs.length + ' jobs shown' : board.jobs.length + ' jobs in the read') + '</span>' +
+    '<span class="note" id="lv-shown">' + (shown === null ? 'Jobs: Not known' : filtered ? shown + ' of ' + board.jobs.length + ' job tickets shown' : board.jobs.length + ' job tickets in the read') + '</span>' +
     '<span class="grow"></span><span class="fl">Arrange by</span><div class="seg" role="group" aria-label="Arrange the Live view by">' +
     [['stage', 'Stage'], ['place', 'Where it runs']].map(([k, l]) => '<button type="button" data-a="arrange" data-v="' + k + '" aria-pressed="' + (arrange === k) + '">' + l + '</button>').join('') + '</div>';
+}
+
+/* The filters of one view of the filter bar (the mock-up's View). */
+function viewFilter(key) {
+  const show = VIEWS.some(([k]) => k === key) && key !== 'all' ? key : 'all';
+  return { workType: 'all', show, q: '' };
+}
+
+/* The view that the filters hold, or custom when no view holds them. */
+function viewOf(filter) {
+  if (filter.workType !== 'all' || filter.q) { return 'custom'; }
+  return VIEWS.some(([k]) => k === filter.show) ? filter.show : 'custom';
 }
 
 /* The side panel. lists.known false means the jobs could not be read. */
@@ -1370,13 +1457,17 @@ function barHTML(model) {
   const paused = model.paused === true ? 'On' : model.paused === false ? 'Off' : 'Not known';
   const acts = model.actions;
   return '<button type="button" class="tbtn" data-open="picker" aria-haspopup="dialog" title="Choose a repository">' + ic('lock') + '<span class="mono">' + esc(model.repository || 'Choose a repository') + '</span>' + ic('caret') + '</button>' +
-    '<button type="button" class="tchip' + (model.inWork === 'Not known' ? ' unk' : '') + '" data-a="nav" data-s="versions" title="Open Versions">' + ic('tag') + 'Working on ' + esc(model.inWork || 'Not known') + '</button>' +
+    '<button type="button" class="tchip' + (model.inWork === 'Not known' ? ' unk' : '') + '" data-a="nav" data-s="versions" title="Open Versions">' + ic('tag') + 'Released Not known yet · Working on ' + esc(model.inWork || 'Not known') + '</button>' +
     '<span class="tgrp">Factory <span class="tchip' + (paused === 'Not known' ? ' unk' : paused === 'On' ? ' bad' : ' ok') + '">' + ic(paused === 'On' ? 'pause' : paused === 'Off' ? 'ok' : 'unk') + 'Pause: ' + paused + '</span>' +
     (model.sourceKind === 'server' ? '<button type="button" class="tbtn" data-open="pause">Pause</button>' : '') + '</span>' +
     '<button type="button" class="tchip' + (model.coordinator === 'Not known' ? ' unk' : model.coordinator === 'Wrote in the last hour' ? ' ok' : '') + '" data-a="nav" data-s="connections" title="The newest status comment the coordinator wrote">' +
     ic(model.coordinator === 'Wrote in the last hour' ? 'ok' : model.coordinator === 'Not known' ? 'unk' : 'dot') + 'Coordinator: ' + esc(model.coordinator || 'Not known') + '</button>' +
     '<button type="button" class="tchip' + (model.problems ? ' bad' : ' ok') + '" data-jump="problems">' + ic(model.problems ? 'bad' : 'ok') + 'Problems: ' + count(model.problems) + '</button>' +
     '<button type="button" class="tchip you' + (acts ? '' : ' none') + '" data-jump="actions">' + ic('you') + 'Your actions: ' + count(acts) + '</button>' +
+    '<button type="button" class="tchip unk" data-a="nav" data-s="repository" title="' + esc(NOT_KNOWN_YET.main) + '">' + ic('unk') + 'main: CI result Not known yet</button>' +
+    '<button type="button" class="tchip' + (model.notKnownReads ? ' bad' : model.notKnownReads === 0 ? ' ok' : ' unk') + '" data-a="nav" data-s="connections">' +
+    ic(model.notKnownReads ? 'bad' : model.notKnownReads === 0 ? 'ok' : 'unk') + 'Connections: ' +
+    (typeof model.notKnownReads !== 'number' ? 'Not known' : model.notKnownReads === 0 ? 'every read passed' : model.notKnownReads + ' Not known') + '</button>' +
     '<span class="tchip" title="Where the app reads">Source: ' + esc(source) + '</span>' +
     '<span class="tgrp">' + (model.readAt ? 'GitHub was read at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
 }
@@ -1423,6 +1514,7 @@ function tableHTML(cols, rowsHTML, st, table) {
 
 /* The pill of a job's stage. */
 function stagePill(v) {
+  if (v.open === false && isOpenStage(v.stage)) { return pill('idle', 'Closed'); }
   if (v.needsOwner) { return pill('you', STATE_WORDS[v.stage] + ', waits for you'); }
   if (v.stage === 'not-known') { return pill('unk', 'Not known'); }
   if (v.stage === 'merged') { return pill('ok', 'Merged'); }
@@ -1523,7 +1615,7 @@ function sHistory(m) {
   const body = !m.board.known ? '<tr><td colspan="7">' + nkYet('Not known', m.board.why) + '</td></tr>'
     : p.rows.map(v => '<tr data-row="' + esc(v.issue) + '"><td class="mono">#' + esc(v.issue) + '</td><td><div class="item"><b>' + esc(v.title) + '</b><span class="jid">' + esc(v.item || 'Item: Not known') + '</span></div></td>' +
       '<td>' + (v.pulls.length ? v.pulls.map(x => '#' + esc(x.number)).join(', ') : '<span class="note">None</span>') + '</td><td class="r">' + (v.round || 'Not known') + '</td><td>' + esc(workTypeName(m.entry, v.workType)) + '</td>' +
-      '<td>' + (v.result === 'Merged' ? pill('ok', 'Merged') : pill('idle', 'Stopped')) + '</td><td class="num">' +
+      '<td>' + (v.result === 'Merged' ? pill('ok', 'Merged') : v.result === 'Stopped' ? pill('idle', 'Stopped') : pill('idle', 'Closed') + '<br><span class="note">' + esc(lastLabelsWords(v)) + '</span>') + '</td><td class="num">' +
       (v.mergedAt ? esc(fmtTime(v.mergedAt)) : v.result === 'Merged' ? pill('unk', 'Not known') : '<span class="note">None</span>') + '</td></tr>').join('') ||
       '<tr><td colspan="7"><span class="note">No job ended in this read.</span></td></tr>';
   return '<div class="screen"><div class="sh"><h1>History</h1><p>' + (m.board.known ? 'Each job that ended. ' + all.length + ' jobs: ' + merged + ' merged, ' + (all.length - merged) + ' stopped.' : 'Each job that ended. The jobs: Not known.') + '</p></div>' +
@@ -1534,11 +1626,11 @@ function sHistory(m) {
 
 function sTrends(m) {
   const b = m.board;
-  const n = keys => (b.known ? String(b.jobs.filter(v => keys.includes(v.stage)).length) : 'Not known');
+  const n = keys => (b.known ? String(b.jobs.filter(v => keys.includes(v.stage) && (v.open !== false || !isOpenStage(v.stage))).length) : 'Not known');
   const box = title => '<div class="cbox"><h3>' + esc(title) + '</h3>' + nkYet('Not known yet', NOT_KNOWN_YET.trends) + '</div>';
   return '<div class="sh"><h1>Trends</h1><p>One point for each week. The facts below are from one read.</p></div>' +
     '<div style="margin:12px 0">' + facts([[n(['to-sort', 'ready', 'building', 'review', 'ci', 'not-known']), 'Open job tickets now', !b.known], [n(['merged']), 'Merged job tickets in the read', !b.known],
-      [n(['stopped']), 'Stopped job tickets in the read', !b.known], [b.known ? String(b.jobs.filter(v => v.needsOwner).length) : 'Not known', 'Waits for you now', !b.known]]) + '</div>' +
+      [n(['stopped']), 'Stopped job tickets in the read', !b.known], [b.known ? String(b.jobs.filter(v => isLive(v) && v.needsOwner).length) : 'Not known', 'Waits for you now', !b.known]]) + '</div>' +
     '<div class="charts">' + box('Open job tickets at the end of each week') + box('Jobs merged and items filed, for each week') +
       box('Hours from job start to merge, median of each week') + box('Jobs sent back 1 time or more, percent of each week') + '</div>';
 }
@@ -1629,13 +1721,45 @@ function screenHTML(key, model) {
   return view(model);
 }
 
-/* The job panel: Overview and the GitHub issue. */
+/* Where a job is, as the mock-up's job panel says it: the stage and the
+ * station. A closed issue is closed, whatever labels it kept. */
+function whereWords(v, entry) {
+  if (v.open === false && isOpenStage(v.stage)) { return 'Closed'; }
+  const words = {
+    'to-sort': 'Intake: To sort', ready: 'Build: Ready, waits for a builder', review: 'Review', ci: 'CI',
+    merged: 'Merge: Merged', stopped: 'Merge: Stopped', 'not-known': 'Not known'
+  };
+  if (v.stage === 'building') { return 'Build: ' + workTypeName(entry, v.workType); }
+  return (words[v.stage] || 'Not known') + (v.needsOwner && v.open !== false ? ', waits for you' : '');
+}
+
+/* The builder of a job: the work type's name and model from the registry. */
+function builderWords(v, entry) {
+  if (!v.workType) { return 'Not known'; }
+  const t = registryOf(entry).types.find(x => x.key === v.workType);
+  return workTypeName(entry, v.workType) + (t && t.model ? ', ' + t.model : '');
+}
+
+/* The CI runners of a job: from its status comment, else from its work type
+ * in the registry, else Not known. */
+function ciRunnerWords(v, entry) {
+  const fromDoc = { fixed: 'Fixed CI runners', 'on-demand': 'On-demand CI runners' }[v.doc && v.doc.ciRunners];
+  if (fromDoc) { return fromDoc; }
+  const t = v.workType ? registryOf(entry).types.find(x => x.key === v.workType) : null;
+  return t && Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'Not known';
+}
+
+/* The job panel: Overview, the GitHub issue and the backlog file. */
 function jobDrawerBody(v, entry, tab) {
-  const tabs = '<div class="tabs" role="tablist" aria-label="Parts of this job">' + [['overview', 'Overview'], ['issue', 'GitHub issue']].map(([k, l]) =>
+  const tabs = '<div class="tabs" role="tablist" aria-label="Parts of this job">' + [['overview', 'Overview'], ['issue', 'GitHub issue'], ['file', 'Backlog file']].map(([k, l]) =>
     '<button type="button" role="tab" data-a="dtab" data-t="' + k + '" aria-selected="' + (tab === k) + '">' + l + '</button>').join('') + '</div>';
   const link = (url, words) => (href(url) ? '<a href="' + href(url) + '" target="_blank" rel="noopener">' + esc(words) + '</a>' : esc(words));
   let body;
-  if (tab === 'issue') {
+  if (tab === 'file') {
+    body = '<div class="blk"><h3>Item</h3><dl class="kv"><dt>Item ID</dt><dd class="mono">' + esc(v.item || 'Not known') + '</dd>' +
+      '<dt>Where it comes from</dt><dd>' + (v.item ? 'The status comment of the job ticket.' : 'The status comment gives no item ID.') + '</dd></dl></div>' +
+      nkYet('Not known yet', NOT_KNOWN_YET.itemFile);
+  } else if (tab === 'issue') {
     body = '<div class="blk"><h3>Labels</h3><div class="labels">' + (v.labels ? v.labels.map(l => '<span class="lbl">' + esc(l) + '</span>').join('') || '<span class="note">None</span>' : pill('unk', 'Not known')) + '</div></div>' +
       '<div class="blk"><h3>Status comment' + (v.statusAt ? ', written ' + esc(fmtTime(v.statusAt)) : '') + '</h3><pre class="rec">' + esc(statusRecord(v).join('\n')) + '</pre>' +
       (href(v.statusLink) ? '<p class="note">' + link(v.statusLink, 'Open the status comment on GitHub') + '</p>' : '') + '</div>' +
@@ -1644,12 +1768,15 @@ function jobDrawerBody(v, entry, tab) {
     const gates = gatesOf(v).map(([n, w]) => '<div class="gate"><span>' + esc(n) + '</span>' + (w === 'Not known' ? pill('unk', w) : w === 'SHIP' || w === 'PASS' || w === 'Passed' || w === 'Merged' ? pill('ok', w)
       : w === 'Failed' || w === 'Fix' ? pill('bad', w) : w === 'Running' ? pill('run', w) : w === 'Not needed' ? '<span class="note">Not needed</span>' : pill('idle', w)) + '</div>').join('');
     const pulls = !v.pullsKnown ? pill('unk', 'Not known') : v.pulls.length ? v.pulls.map(p => '<div class="gate"><span>' + link(p.link, 'Pull request #' + p.number) + (p.draft ? ' <span class="tag">Draft</span>' : '') + '</span><span class="note">CI result runs: ' +
-      (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></div>').join('') : '<span class="note">No pull request closes this job ticket yet.</span>';
-    body = (v.needsOwner ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
+      (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></div>').join('') : '<span class="note">Not known: no pull request read for this job ticket.</span>';
+    body = (v.open === false && isOpenStage(v.stage) ? '<div class="nkbox"><b>Closed</b><p>The issue is closed. Its labels are from before it closed. ' + esc(lastLabelsWords(v)) + '.</p></div>' : '') +
+      (v.needsOwner && v.open !== false ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
       '<p class="note">The app cannot act on this job yet. Act on GitHub.</p></div></div></div>' : '') +
       (!v.statusKnown && v.statusResult !== 'none' ? '<div class="nkbox"><b>Status: Not known</b><p>' + esc(v.statusWhy) + '</p></div>' : '') +
       '<div class="blk"><h3>Now</h3><dl class="kv"><dt>Stage</dt><dd>' + stagePill(v) + (v.stage === 'not-known' ? '<br><span class="note">' + esc(v.stageWhy) + '</span>' : '') + '</dd>' +
-      '<dt>Round</dt><dd>' + (v.round ? v.round + ' of 3' : 'Not known') + '</dd><dt>Work type</dt><dd>' + esc(workTypeName(entry, v.workType)) + '</dd>' +
+      '<dt>Where</dt><dd>' + esc(whereWords(v, entry)) + '</dd>' +
+      '<dt>Round</dt><dd>' + (v.round ? v.round + ' of 3' : 'Not known') + '</dd><dt>Builder</dt><dd>' + esc(builderWords(v, entry)) + '</dd>' +
+      '<dt>CI runners</dt><dd>' + esc(ciRunnerWords(v, entry)) + '</dd>' +
       '<dt>Item</dt><dd class="mono">' + esc(v.item || 'Not known') + '</dd><dt>Risky path</dt><dd>' + (v.risky ? 'Yes' : 'No') + '</dd>' +
       '<dt>Reason</dt><dd>' + esc(v.statusKnown ? v.reason : v.statusWhy) + '</dd>' + (v.disagree ? '<dt>Labels and status</dt><dd>' + esc(v.disagree) + '</dd>' : '') + '</dl></div>' +
       '<div class="blk"><h3>Checks before the merge</h3>' + gates + '</div>' +
@@ -1743,7 +1870,7 @@ function pauseBody(p) {
 
 /* The message at the bottom after an answer of Start-SfApp. */
 function toastHTML(text) {
-  return '<div class="toast" role="status">' + esc(text) + '</div>';
+  return '<div class="toast" role="status" data-part="toast"><span>' + esc(text) + '</span><button type="button" data-close="toast">' + esc(PARTS.toast.button) + '</button></div>';
 }
 
 /* Escape closes the part on top. "Esc" is the old name of the key. */
@@ -1811,6 +1938,7 @@ function paint() {
     sourceKind: m.sourceKind,
     inWork: versionFacts(ui.entry).inWork,
     coordinator: coord ? coord.state : 'Not known',
+    notKnownReads: ui.entry ? connectionsOf(m.sourceKind, ui.list, ui.entry, m.now).filter(r => r.state === 'Not known').length : null,
     paused: ui.paused
   });
   document.getElementById('nav').innerHTML = navHTML(ui.screen, navCounts(m.board, ui.entry));
@@ -1851,7 +1979,7 @@ function drawReturns() {
 
 function paintParts() {
   const board = boardOf(ui.entry, ui.readWhy);
-  document.getElementById('parts').innerHTML = ui.open.filter(id => id !== 'search').map(id => {
+  document.getElementById('parts').innerHTML = ui.open.filter(id => id !== 'search' && id !== 'toast').map(id => {
     if (id === 'picker') {
       const p = ui.pending;
       return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen, serverOffered: ui.served }));
@@ -1875,7 +2003,7 @@ function paintParts() {
   }).join('');
   document.getElementById('gres').innerHTML = ui.open.includes('search') ? searchHTML(searchJobs(board, ui.search), ui.search) : '';
   const top = ui.open[ui.open.length - 1];
-  if (top && top !== 'search') {
+  if (top && top !== 'search' && top !== 'toast') {
     const first = document.querySelector('[data-part="' + top + '"] input, [data-part="' + top + '"] button');
     if (first) { first.focus(); }
   }
@@ -1899,6 +2027,7 @@ function closePart(id) {
   if (id === 'pause') { ui.pause = null; }
   if (id === 'job' || id === 'type') { ui.drawer = null; }
   if (id === 'search') { ui.search = ''; const q = document.getElementById('gq'); if (q) { q.value = ''; } }
+  if (id === 'toast') { clearTimeout(showToast.timer); const host = document.getElementById('toasthost'); if (host) { host.innerHTML = ''; } }
   paintParts();
   if (opener && typeof opener.focus === 'function' && document.contains(opener)) { opener.focus(); }
 }
@@ -1951,6 +2080,7 @@ async function onChange(ev) {
   if (!t) { return; }
   const c = t.getAttribute && t.getAttribute('data-c');
   if (c === 'lvtype') { ui.filter.workType = t.value; paint(); return; }
+  if (c === 'lvview') { if (t.value !== 'custom') { ui.filter = viewFilter(t.value); paint(); } return; }
   if (c === 'per') { const st = ui.tables[t.getAttribute('data-o')]; if (st) { st.per = Number(t.value) || 25; st.page = 0; paint(); } return; }
   if (!ui.pending) { return; }
   if (t.name === 'source') {
@@ -2052,18 +2182,21 @@ function onAction(a) {
   if (name === 'page' && st) { const d = a.getAttribute('data-d'); st.page = d === 'first' ? 0 : d === 'last' ? 1e9 : Math.max(0, st.page + Number(d)); paint(); }
 }
 
+/* The message at the bottom is a part that opens: Close and Escape close it
+ * (hard rule 10), and it closes by itself after 8 seconds. */
 function showToast(text) {
   const host = document.getElementById('toasthost');
   if (!host) { return; }
   host.innerHTML = toastHTML(text);
+  if (!ui.open.includes('toast')) { ui.open.push('toast'); ui.openers.push(null); }
   clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => { host.innerHTML = ''; }, 6000);
+  showToast.timer = setTimeout(() => { closePart('toast'); }, 8000);
 }
 
 /* The keyboard stays inside the panel or the dialog that is open. */
 function onTab(ev) {
   if (ev.key !== 'Tab') { return; }
-  const top = ui.open.filter(id => id !== 'search').slice(-1)[0];
+  const top = ui.open.filter(id => id !== 'search' && id !== 'toast').slice(-1)[0];
   const layer = top ? document.querySelector('[data-part="' + top + '"]') : null;
   if (!layer) { return; }
   const f = Array.from(layer.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),a[href]'));

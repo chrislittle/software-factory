@@ -16,6 +16,11 @@ are "Not known yet".
 The approval of an item and the change of its version or priority are owner
 actions (SF-APP-ACTIONS-1). This item is the read only.
 
+The job panel's Backlog file tab has the same gap: it shows the item ID from
+the status comment, and the item file itself as "Not known yet". The same
+read fills it: the file name, its link on GitHub, its status line and its
+version line.
+
 ## What it must prove
 
 - A schema change of `app-snapshot` carries the item files of the target's

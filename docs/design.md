@@ -1152,6 +1152,12 @@ a person: yours, sent back, failed, merged, and the hatch for Not known.
   missing. The page never shows example data.
 - A button for an owner action that the page does not have yet is disabled
   with the reason, or left out.
+- A closed issue is history, not live work. It keeps the labels it had when
+  it closed, because the coordinator does not read closed issues. So the
+  Live view, Your actions, Problems and every count of open jobs show only
+  open issues. A closed issue with a Merged or Stopped label shows as merged
+  or stopped; any other closed issue shows in History as Closed, with its
+  last labels said as history.
 - The Content-Security-Policy of `Start-SfApp` loads no font from the web.
   The page asks for the IBM Plex fonts of the mock-up only when the PC has
   them, then the system fonts (SF-APP-FONTS-1).
