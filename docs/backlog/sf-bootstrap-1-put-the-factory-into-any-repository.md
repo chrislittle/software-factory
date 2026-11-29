@@ -237,3 +237,14 @@ there or maybe there, the path pattern, and the non-409 tree failure).
 a workflow file when the gh token has no `workflow` scope. This is not
 verified; the sandbox run decides it. Until then, such a refusal shows as a
 refused write at the step "write the files".
+
+## Review round 2 (2026-11-29)
+
+- **MUST FIX: a trigger written on one line was planned as "add".**
+  `pull_request: { paths: [...] }`, `pull_request: {types: [labeled]}` and
+  `on: {pull_request: {...}}` hold filters the reader does not parse. Fixed:
+  anything after `pull_request:` but a comment, or an `on:` line in braces,
+  makes the trigger not read, and the plan stops as Not known and says to
+  write the trigger as a block or add the CI result job by hand. Tests for
+  each shape, and for a `pull_request:` line with only a comment (adds the
+  job). **Mutations: 4 applied, 4 caught.**
