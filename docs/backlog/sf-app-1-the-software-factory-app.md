@@ -39,9 +39,11 @@ prove".
 
 **What was built.**
 
-- `src/app/index.html`: one page, plain JavaScript, no build step, light and
-  dark, one column at phone width with no page scroll sideways. The window
-  title is "Software Factory · <repository>". Screens:
+- `src/app/index.html`: one page, plain JavaScript, no build step. The CSS
+  holds light and dark colours, and one column under 860 pixels with no page
+  scroll sideways. No test measures these: the coordinating session measures
+  them in a browser and records the result here. The window title is
+  "Software Factory · <repository>". Screens:
   - the repository picker (Cancel and Escape), with the source (snapshot
     file, or GitHub read by the app) and the repositories the source lists;
   - the Live view: one column for each state label, in the step table's
@@ -123,3 +125,38 @@ and 1 mutation that did not apply; each got a test, and the 4 were run again.
   can tell a quiet coordinator from one that stopped.
 - SF-APP-LIVE-2: return paths with counts, the filter bar, arrange by where
   a job runs, and paged lists.
+
+### Review round 1 (2026-11-29)
+
+The independent review said FIX FIRST. Each finding and what was done:
+
+1. **The app and the step table read labels two ways.** The step table counts
+   every `factory:` label except `factory:needs-owner` as a state label, and
+   takes only `round:1` to `round:3`. The app counted only the seven known
+   state labels and any round. Fixed: the step table's label reading moved,
+   unchanged, into `Get-SfJobLabelState`, which `Get-SfNextStep` now calls.
+   The app's `stageOf` follows the same rule, and gives the round too (round
+   1 with no round label at To sort, Ready, Merged and Stopped; Not known at
+   any other stage). `tests/fixtures/job-labels.json` (19 cases) holds both:
+   `tests/unit/StepTable.Tests.ps1` drives `Get-SfJobLabelState` and
+   `Get-SfNextStep`, and `tests/js/app.test.js` drives `stageOf`.
+   `docs/design.md` section 11 says the rule.
+2. **A tab count showed `?` when the jobs were not read.** It now shows "Not
+   known", with a test.
+3. **The light, dark and phone width claim was not measured.** The text above
+   now says that the CSS holds it and that the coordinating session measures
+   it.
+
+Notes, each done: the `performed_via_github_app.slug` fact is recorded as
+measured (2026-11-29, `factory-sandbox` issue 17) in the code and in
+SF-APP-SNAPSHOT-BOUNDARY-1; the tool reads the repository's
+`default_branch` and reads both factory files with `?ref=<that branch>`, and
+a repository read that fails makes both files a failed read; SF-APP-WORDS-1
+now holds the scan of every string literal in the page's script; the
+picker's source change does nothing when the picker closed while the list
+was read.
+
+**Mutation checks of this round: 13 applied, 13 caught.** The label rule in
+PowerShell (4) and in JavaScript (5), the step table's use of the reader
+(1), the tab count (1), and the default branch in the tool (2). With the
+first round: 86 applied, 86 caught.
