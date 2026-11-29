@@ -279,6 +279,14 @@ Describe 'the job parts the coordinator reads (pure)' {
         $room | Should -Be $Room
     }
 
+    It 'a work type that may get no new work (off) has no room, even with no job running' {
+        $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+        @($doc.workTypes | Where-Object { $_.key -eq 'claude-code-pc-builder' })[0].on = $false
+        $reg = InModuleScope SoftwareFactory -Parameters @{ t = ($doc | ConvertTo-Json -Depth 10) } { param($t) (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }
+        $reg | Should -Not -BeNullOrEmpty
+        InModuleScope SoftwareFactory -Parameters @{ r = $reg } { param($r) Test-SfBuilderRoom -Registry $r -WorkType 'claude-code-pc-builder' -Running @{ 'claude-code-pc-builder' = [long]0 } } | Should -BeFalse
+    }
+
     It 'builder room is Not known for a work type that is not a builder in the registry, or with no registry' {
         $reg = InModuleScope SoftwareFactory -Parameters @{ t = $script:registryText } { param($t) (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }
         InModuleScope SoftwareFactory -Parameters @{ r = $reg } {
@@ -328,6 +336,24 @@ Describe 'the job parts the coordinator reads (pure)' {
         )
         $picked = InModuleScope SoftwareFactory -Parameters @{ i = $issues } { param($i) Select-SfJobsToStep -Issues $i -LockIssue 1 }
         @($picked) | Should -Be @(2, 3, 10)
+    }
+}
+
+Describe 'the label writes' {
+
+    It 'adds first, then removes; a label that is already gone counts as removed, any other failure throws' {
+        InModuleScope SoftwareFactory {
+            $script:seen = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-SfGitHubRest {
+                $script:seen.Add("$Method $Path")
+                if ($Method -eq 'DELETE' -and $Path -like '*gone') { throw "GitHub answered HTTP 404 for DELETE $Path." }
+                if ($Method -eq 'DELETE' -and $Path -like '*broken') { throw "GitHub answered HTTP 500 for DELETE $Path." }
+            }
+            { Set-SfCoordinatorLabels -Repository 'contoso/target' -Issue 7 -Add @('factory:building') -Remove @('gone', 'factory:ready') } | Should -Not -Throw
+            $script:seen[0] | Should -BeExactly 'POST repos/contoso/target/issues/7/labels'
+            $script:seen | Should -Contain 'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
+            { Set-SfCoordinatorLabels -Repository 'contoso/target' -Issue 7 -Remove @('broken') } | Should -Throw '*HTTP 500*'
+        }
     }
 }
 
@@ -510,6 +536,16 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the review verdicts*'
     }
 
+    It 'a job at Review waits for the owner: the pull request is not read yet' {
+        $gh = New-SfFakeGitHub
+        $gh.issues['7'].labels.Clear()
+        foreach ($l in 'factory:review', 'round:1', "worker:$script:pcBuilder") { $gh.issues['7'].labels.Add($l) }
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the pull request.'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
     It 'a branch read that fails is Not known, never "not pushed"' {
         $gh = New-SfFakeGitHub
         $gh.failOn = { param($m, $p) $p -like '*/git/matching-refs/*' }
@@ -590,8 +626,9 @@ Describe 'Invoke-SfCoordinatorRun: settings, registry and which jobs' {
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
     }
 
-    It 'an event on the lock issue does nothing' {
+    It 'an event on the lock issue does nothing, even when the lock issue has a factory label' {
         $gh = New-SfFakeGitHub
+        $gh.issues['1'].labels.Add('factory:ready')
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun -Issue '1'
         $gh.writes | Should -Be 0
