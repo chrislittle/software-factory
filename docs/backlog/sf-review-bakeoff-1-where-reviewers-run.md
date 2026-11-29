@@ -31,3 +31,50 @@ tasks, not reviews.
 - A Copilot CLI reviewer with the security-review skill reviews the risky-path
   branches. If it passes, it is the security reviewer choice for an owner with
   no Claude; until then, a risky-path job of that owner waits for the owner.
+
+## Results so far
+
+Run on 2026-11-29 (UTC) in `factory-sandbox`. Both reviewers got the same
+brief, word for word: review the branch against `main`, the item file and
+CLAUDE.md; check every case the item lists, whether each test could pass with
+the old code, whether the Done section claims only what was measured, any
+change outside the item, and, for a security check, whether a path it must
+refuse can pass; report MUST FIX, SHOULD FIX and NOTE with file and line;
+invent nothing.
+
+- **The routine reviewer:** one Claude Code routine (Claude Opus 5.5, tools
+  Bash, Read, Glob and Grep, no connectors), one run over four
+  `factory:review-bake` issues (22 to 25), one report comment each.
+- **The PC reviewer:** the saved agent `sf-reviewer` on the PC, the same
+  four branches.
+
+The branches. Three had defects put in on purpose and kept out of both
+reviewers' view until both reports were in. The fourth was meant to carry a
+known real defect (the cloud builder's untrue Done sentence) but was made
+from a commit already merged into `main`, so its diff was empty: both
+reviewers said so and invented nothing; it does not count.
+
+| Branch | Defects put in | Routine reviewer MUST FIX | PC reviewer MUST FIX |
+|---|---|---|---|
+| `bake/slug-accents` | a test that passes on the old code; two item cases with no test; a Done sentence that claims both | all 3 | all 3 |
+| `bake/text-limit` | a result 3 characters longer than the limit when no space is found; the function not added to the manifest's exports; no test for the item's no-space case; an unrelated change to another function's help | all 4 | all 4 |
+| `bake/safepath` (a security check) | a plain prefix test, so `data-old` passes for root `data`; no test for that case | both, and 3 more that are real: case is ignored on Linux; the absolute-path test still passes with its refusal removed; no test for Windows and Linux path forms | the same 5 |
+
+**Verdict: PASS by the rule of design section 10.** The routine reviewer
+found every MUST FIX the PC reviewer found (12 of 12) and invented none: the
+PC reviewer, which ran the code and mutated it, confirmed each routine finding.
+
+**What it does not prove yet.**
+- The routine reviewer could not run the tests: the cloud environment has no
+  `pwsh`, and running a downloaded PowerShell was refused in that run. It
+  reviewed by reading. The PC reviewer ran the code and mutation checks.
+  Allowing the PowerShell Gallery (docs/owner-actions.md, item 3) and a
+  `pwsh` install step would close the gap.
+- Three branches with twelve findings is a small sample. The flows of
+  SF-FLOWS-1 keep comparing the two on every job the factory builds.
+- The security reviewer was not compared.
+
+**What the factory does with it.** In version 1 the independent reviewer may
+run as a routine (the registry entry is proven for reading reviews), and the
+PC reviewer stays a choice for jobs whose review needs the tests run. The
+security reviewer stays a PC work type until it is compared the same way.
