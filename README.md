@@ -113,12 +113,14 @@ Every coordinator runs the same module, so each team has these limits today:
 ./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools claude -PlanOnly
 ```
 
-- The coordinator is a Claude Code routine. It is built, and it is not proven (SF-COORDINATOR-1).
+- The coordinator is a Claude Code cloud scheduled task (formerly routine). It is built, and it is not proven (SF-COORDINATOR-1).
   It has the limits in [What no coordinator does yet](#what-no-coordinator-does-yet).
 - The Claude Code builder on the PC, the Claude reviewer and the Claude security reviewer are proven.
-- The bootstrap does not make the routine. Make it on claude.ai, as `src/routines/README.md` says.
-- Use the prompt `src/routines/coordinator.prompt.md`. Remove every connector from the routine.
-- The routine reads two repositories: this repository and the target.
+- The bootstrap does not make the cloud scheduled task. Make it on claude.ai, as `src/routines/README.md` says.
+  In some accounts, the claude.ai page shows the old label `Routines`
+  (https://code.claude.com/docs/en/routines.md, read 2026-11-29).
+- Use the prompt `src/routines/coordinator.prompt.md`. Remove every connector from the cloud scheduled task.
+- The cloud scheduled task reads two repositories: this repository and the target.
 - Install the Claude GitHub App on the target. You can do this when you own the target or administer it.
 - You cannot install a GitHub App on a repository of another personal account.
   GitHub's page lets a person install an App only on their own account, or in an organization
@@ -126,14 +128,14 @@ Every coordinator runs the same module, so each team has these limits today:
   (https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party, read 2026-11-29).
 - So for this repository, its owner installs the Claude GitHub App. Or you use a copy of the factory in your own account.
 - Neither way is proven for a second account (SF-ROUTINE-OTHER-ACCOUNT-1).
-- In one measurement, a routine could not read this private repository (design section 14.5).
-  That a routine reaches both repositories is not proven (SF-BOOTSTRAP-ROUTINE-1).
+- In one measurement, a cloud scheduled task could not read this private repository (design section 14.5).
+  That a cloud scheduled task reaches both repositories is not proven (SF-BOOTSTRAP-ROUTINE-1).
 - The GitHub Actions coordinator does not read this repository. The bootstrap puts a copy of the module into the target.
 - Write the number of the lock issue as `coordinator.lockIssue` in `.factory/settings.json`.
   The control issue can be the lock issue.
-- The routine cannot make the merge call: its safety check refused it. You run the merge command.
+- The cloud scheduled task cannot make the merge call: its safety check refused it. You run the merge command.
 
-You can choose the GitHub Actions coordinator instead of the routine. Add
+You can choose the GitHub Actions coordinator instead of the cloud scheduled task. Add
 `-AcceptUnproven github-actions-coordinator`. Then the coordinator lines of Copilot only
 apply to you.
 
@@ -163,12 +165,12 @@ apply to you.
 ./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools both -PlanOnly
 ```
 
-- Only one coordinator can be on. The bootstrap sets the Claude Code routine on, and the GitHub Actions workflow off.
+- Only one coordinator can be on. The bootstrap sets the Claude Code cloud scheduled task on, and the GitHub Actions workflow off.
 - To choose the GitHub Actions workflow, add `-AcceptUnproven github-actions-coordinator`.
 - The Claude reviewer and the Claude security reviewer are on.
 - The GitHub Copilot CLI builder on the PC and the GitHub Copilot CLI decider are on. Neither is proven.
-- The lines of Claude only apply to the routine. The lines of Copilot only apply to the GitHub Actions workflow.
-- The bootstrap reads the Copilot coding agent from the assignees of the target. That read is to prove.
+- The lines of Claude only apply to the cloud scheduled task. The lines of Copilot only apply to the GitHub Actions workflow.
+- The bootstrap reads the Copilot cloud agent (formerly Copilot coding agent) from the assignees of the target. That read is to prove.
 
 ## After the bootstrap pull request is merged
 

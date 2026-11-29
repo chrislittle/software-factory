@@ -33,7 +33,7 @@ branch, or is not built yet.
 flowchart LR
   owner([Owner])
   github[("GitHub: job tickets, labels, comments, pull requests")]
-  coordinator["Coordinator: a Claude Code routine"]
+  coordinator["Coordinator: a Claude Code cloud scheduled task"]
   guard["Guard: tested code"]
   workers["Builders and reviewers"]
   ci["The target's CI: CI result"]
@@ -81,7 +81,7 @@ flowchart LR
   owner([Owner])
   local["App page on 127.0.0.1, from Start-SfApp"]
   github[("GitHub")]
-  host["Coordinator host, a registry choice: routine, GitHub Actions workflow or Azure Functions app"]
+  host["Coordinator host, a registry choice: cloud scheduled task, GitHub Actions workflow or Azure Functions app"]
   guard["Guard"]
   workers["Workers: each ends with one wake label"]
   ci["The target's CI: CI result"]
@@ -126,7 +126,7 @@ target is the owner's choice at cut-over (section 10).
    - the coordinator;
    - the heartbeat workflow (SF-COORDINATOR-HEARTBEAT-1);
    - a worker whose work type says it runs on a GitHub-hosted runner, for
-     example the Copilot coding agent (section 7).
+     example the Copilot cloud agent (formerly Copilot coding agent; section 7).
 
    A decider on a GitHub-hosted runner is not decided: section 6 says where
    the decider runs. The old rule was: "The CI runners are for CI only. No
@@ -162,9 +162,9 @@ target is the owner's choice at cut-over (section 10).
 |---|---|---|
 | Backlog item files | The spec and the record, one file per item (`docs/backlog` in the target) | The target repository |
 | Job tickets | One GitHub issue per job; labels hold the state; one status comment | GitHub, the target repository |
-| Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | A choice in the registry: a Claude Code routine, a GitHub Actions workflow in the target (to prove), or an Azure Functions app (sections 3a, 5 and 14.5) |
+| Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | A choice in the registry: a Claude Code cloud scheduled task (formerly a routine), a GitHub Actions workflow in the target (to prove), or an Azure Functions app (sections 3a, 5 and 14.5) |
 | Guard | Tested code that refuses any move without its proof | With the coordinator |
-| Decider | Answers the judgement questions (section 6) | A Claude Code routine, the Claude API, or GitHub Copilot CLI (section 3a) |
+| Decider | Answers the judgement questions (section 6) | A Claude Code cloud scheduled task, the Claude API, or GitHub Copilot CLI (section 3a) |
 | Workers | Builders and reviewers, by work type (section 7) | Their own places (section 7) |
 | CI runners | The runners the target's CI uses, named in its settings file | GitHub-hosted, or the target's own |
 | Software Factory app | The control panel (section 11): a page that `Start-SfApp` serves on 127.0.0.1, and a Claude artifact as a second home (section 14.6) | The owner's PC |
@@ -180,8 +180,8 @@ it. "To prove" means that no probe has measured that choice yet.
 
 | Role | Choices | What version 1 proves |
 |---|---|---|
-| Coordinator | Claude Code routines; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Routines, by six probes. The GitHub Actions workflow: built and to prove; probes 1, 2, 3 and 5 passed (SF-ACTIONS-HOST-1), and probe 4 waits for the owner (SF-ACTIONS-HOST-MERGE-1). The Azure Functions app: not built. |
-| Decider | A Claude Code routine; the Claude API; GitHub Copilot CLI (section 6) | The routine and the Claude API first. Copilot CLI: to prove, in the decider probes. |
+| Coordinator | Claude Code cloud scheduled tasks; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Cloud scheduled tasks, by six probes. The GitHub Actions workflow: built and to prove; probes 1, 2, 3 and 5 passed (SF-ACTIONS-HOST-1), and probe 4 waits for the owner (SF-ACTIONS-HOST-MERGE-1). The Azure Functions app: not built. |
+| Decider | A Claude Code cloud scheduled task; the Claude API; GitHub Copilot CLI (section 6) | The cloud scheduled task and the Claude API first. Copilot CLI: to prove, in the decider probes. |
 | Builders | The four builder work types of section 7 | As section 7 says for each |
 | Reviewer | The Claude reviewer; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude reviewer first. Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
 | Security reviewer (risky paths) | The Claude security reviewer; a Copilot CLI reviewer with the security-review skill | The Claude security reviewer. The Copilot CLI security reviewer: to prove, in the review bake-off. |
@@ -227,7 +227,7 @@ joins them: one merge closes the issue and marks the item DONE.
   `start worker <kind> round <n> commit <commit or none> type <work type>`.
   The lines after it tell the worker the item, the branch, the start commit,
   the start script of the work type and the findings. The worker reads the
-  record; the job's details are never in a routine prompt (SF-COORDINATOR-1).
+  record; the job's details are never in a cloud scheduled task prompt (SF-COORDINATOR-1).
 - A worker ends with one comment on the job ticket, the end record
   (SF-STEP-INPUT-1). Its first line is
   `end worker <kind> round <n> commit <commit or none> result <finished or failed>`.
@@ -282,10 +282,10 @@ A label event counts as the owner's only when its login is in `owners` and
 it has no `performed_via_github_app`: the owner made it directly, not
 through a GitHub App (SF-OWNER-LABEL-APP-1, decided 2026-11-29). An event
 with an owner's login made through a GitHub App counts as another account's.
-Why: a Claude Code routine writes with the owner's login and
+Why: a Claude Code cloud scheduled task writes with the owner's login and
 `performed_via_github_app: claude` (measured on comments, section 5). A
-routine, or a model in it, must not lift the pause or the release stop. A
-routine can still set a label; the proof then reads it as Not known, which
+cloud scheduled task, or a model in it, must not lift the pause or the release stop. A
+cloud scheduled task can still set a label; the proof then reads it as Not known, which
 stops merges. Measured 2026-11-29 in `factory-sandbox` (issues 8 and 17):
 every issue event carries the field, null for the owner's own label writes.
 An event of the label with no such field is Not known. If the owner's app
@@ -560,25 +560,25 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1 (the owner can reverse it): the
 coordinator host is a choice in the registry, of three. A GitHub Actions
 workflow in the target is the third choice, to prove. Section 14.5 holds the
 three choices, their locks and the GitHub Actions facts. The text below
-describes the routine and the Azure Functions app.
+describes the cloud scheduled task and the Azure Functions app.
 
 From the Claude Code documentation, checked 2026-11-28
 (https://code.claude.com/docs/en/routines.md,
 https://code.claude.com/docs/en/cloud-environments.md), and the probes in
 `factory-sandbox` on 2026-11-29 (SF-ROUTINE-PROBES-1 holds each measurement):
 
-| Need | Claude Code routines | Verdict |
+| Need | Claude Code cloud scheduled tasks | Verdict |
 |---|---|---|
 | Wake on a label or a pull request | an issue or pull request event starts a run in 7 to 12 seconds; the event names the issue or pull request, not the label | measured: works |
-| Wake when CI finishes | no such trigger; the target's last CI job adds a label with its job token, and that label event wakes the routine in about 12 seconds | measured: works |
+| Wake when CI finishes | no such trigger; the target's last CI job adds a label with its job token, and that label event wakes the cloud scheduled task in about 12 seconds | measured: works |
 | Backstop timer | once an hour at most; an hourly run found a labelled issue that no event had reached | measured: works |
 | Run the guard | runs the guard code in its own clone | yes |
-| GitHub writes | `gh issue create` was refused with "GitHub GraphQL is not available from Claude Code sessions" (first probe, 2026-11-29); the REST interface (`gh api`) wrote issues and comments; a label write from a routine is not measured yet; the cloud proxy refuses writes to git references (HTTP 403); comments carry the owner's GitHub user, with `performed_via_github_app: claude` | measured, except labels |
-| Merge | GitHub merges at a named commit and refuses when the head moved (HTTP 409); but the routine's auto mode safety check refused the merge call before it reached GitHub | measured: blocked by default; the owner's decision (below) |
+| GitHub writes | `gh issue create` was refused with "GitHub GraphQL is not available from Claude Code sessions" (first probe, 2026-11-29); the REST interface (`gh api`) wrote issues and comments; a label write from a cloud scheduled task is not measured yet; the cloud proxy refuses writes to git references (HTTP 403); comments carry the owner's GitHub user, with `performed_via_github_app: claude` | measured, except labels |
+| Merge | GitHub merges at a named commit and refuses when the head moved (HTTP 409); but the cloud scheduled task's auto mode safety check refused the merge call before it reached GitHub | measured: blocked by default; the owner's decision (below) |
 | Two events at once | each event starts its own run, and runs overlap; in one trial of two runs, a lock made of claim comments let exactly one act | measured once; proven under load in SF-FLOWS-1 |
 | Speed | each run clones the repository: about 20 seconds for a small step | measured |
-| Limits | 100 runs an hour per account, 30 an hour per routine for API fires; GitHub events have an hourly cap for each routine and each account, and events over it are dropped (routines page, read again 2026-11-29); the page gives no value for the caps; every label the coordinator writes is itself an event | measure on the first batch (SF-FLOWS-1) |
-| Connectors | a routine made with no connector list gets every connector of the account | measured: the factory makes every routine with none |
+| Limits | 100 runs an hour per account, 30 an hour per cloud scheduled task for API fires; GitHub events have an hourly cap for each cloud scheduled task and each account, and events over it are dropped (cloud scheduled tasks page, read again 2026-11-29); the page gives no value for the caps; every label the coordinator writes is itself an event | measure on the first batch (SF-FLOWS-1) |
+| Connectors | a cloud scheduled task made with no connector list gets every connector of the account | measured: the factory makes every cloud scheduled task with none |
 | Stability | research preview | may change |
 
 **The lock.** One lock issue for each target (its number is in the settings
@@ -621,14 +621,14 @@ be a cleaner lock, but the cloud proxy refuses that write. SF-COORDINATOR-1
 builds the lock.
 
 **The coordinator run** (SF-COORDINATOR-1, `Invoke-SfCoordinatorRun`). The
-routine's prompt is fixed (`src/routines/coordinator.prompt.md`): it runs
+cloud scheduled task's prompt is fixed (`src/routines/coordinator.prompt.md`): it runs
 this one entry point with the target and the issue number of the event, or
 none for the hourly run, and reports its one line. The run:
 
 - reads the settings file and the registry from the default branch. With no
   lock issue or no coordinator source it takes no lock and writes nothing;
 - takes the comment lock above with `-Lock comments` (the default, for the
-  routine). With `-Lock none` it takes no lock and needs no lock issue: the
+  cloud scheduled task). With `-Lock none` it takes no lock and needs no lock issue: the
   GitHub Actions host lets one run go at a time. Each choice does nothing
   when the registry names another host, or when the registry cannot be read
   (section 14.5);
@@ -698,7 +698,7 @@ job wait for the owner at once.
 - Whose end record counts: a reviewer's or a security reviewer's comes from
   a trusted source of that kind in the settings file. A builder's comes from
   an account in `owners`, with or without a GitHub App. The settings file
-  has no builder source, so a Copilot coding agent's own end record does
+  has no builder source, so a Copilot cloud agent's own end record does
   not count yet (SF-BUILDER-SOURCE-1). Any other comment with the line
   counts for nothing: on a public repository anybody can comment.
 - An end record that was edited after it was made is Not known, as an
@@ -741,7 +741,7 @@ request, and a job at CI with a passed `CI result`, wait for the owner. The
 merge proof and the app snapshot still read a job with their own reads
 (SF-JOB-READER-1).
 
-**Who makes the merge call.** A routine cannot, with default settings: its auto
+**Who makes the merge call.** A cloud scheduled task cannot, with default settings: its auto
 mode safety check refused the call. Changing a Claude safety setting is the
 owner's decision (docs/owner-actions.md). Whoever makes the call, the merge
 path is the same: the guard runs again on the pull request's head at that
@@ -750,8 +750,8 @@ refuses it if anyone pushed after the check. Until the owner decides, a job
 the guard allows stays at `factory:ci` and its status comment says it waits
 for the merge call. The ways the owner can choose:
 
-- allow the one merge call in the coordinator routine's settings, so the
-  routine makes it. Measured 2026-11-29: a narrow `permissions.allow` rule in
+- allow the one merge call in the coordinator cloud scheduled task's settings, so the
+  cloud scheduled task makes it. Measured 2026-11-29: a narrow `permissions.allow` rule in
   the target's `.claude/settings.json` did not stop the refusal, and claude.ai
   has no documented control for it, so this way does not work today;
 - the Azure Functions app makes it with the factory's GitHub App;
@@ -775,7 +775,7 @@ Vault. It needs the owner's go. Scripts deploy it from a PC the owner chooses.
 on a PC. The run is the owner's decision, so nothing asks a question.
 
 - It merges only when `mergeCall` in main's settings is `owner-command` or
-  `not-decided`. When the coordinator routine or the Azure Functions app
+  `not-decided`. When the coordinator cloud scheduled task or the Azure Functions app
   makes the merge call, it refuses: two parts would merge one job.
 - It reads the job fresh from GitHub with the merge proof reads, and runs the
   guard on the pull request's head. The job ticket must be at CI.
@@ -788,7 +788,7 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   comment cannot be built, it does not merge.
 - It edits the status comment in place. Measured 2026-11-29 in
   `factory-sandbox` (SF-MERGE-COMMAND-EDIT-PROBE-1): after an edit from the
-  owner's PC, a routine's comment keeps its login and
+  owner's PC, a cloud scheduled task's comment keeps its login and
   `performed_via_github_app: claude`, so it is still the coordinator's.
 - Measured 2026-11-29 in `factory-sandbox` (SF-MERGE-COMMAND-1): it merged a
   job at the commit the guard allowed, and refused a job after a later push,
@@ -832,8 +832,8 @@ The judgement steps all have a fixed set of answers:
   answer: a changed path on a `layer2ScanPaths` pattern of the settings file
   needs it (section 5, How the coordinator builds the merge proof;
   SF-MERGE-PROOF-2).
-- First choice: a Claude Code routine, "Factory intake decider", on the
-  owner's Claude plan. The coordinator fires it with the item ID; the routine
+- First choice: a Claude Code cloud scheduled task, "Factory intake decider", on the
+  owner's Claude plan. The coordinator fires it with the item ID; the cloud scheduled task
   reads the item, writes its answer and a one-line reason to GitHub (a label
   and a comment) or "not sure", and that change wakes the coordinator. A "not
   sure" item waits for the owner.
@@ -869,9 +869,9 @@ CI runners in its settings file (section 9), not from the factory.
 |---|---|---|---|---|
 | Claude Code builder on the PC | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
 | GitHub Copilot CLI builder on the PC (to be proven) | GitHub Copilot CLI | the model chosen in Copilot CLI (to be measured) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
-| GitHub Copilot coding agent | GitHub Copilot coding agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job on a GitHub-hosted Ubuntu runner | One per issue |
-| Claude cloud builder (to be proven) | A Claude Code routine (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
-| Independent reviewer | the target's reviewer agent | Claude Opus | To be proven: a routine; otherwise Managed Agents, or the PC | One per item in review |
+| GitHub Copilot cloud agent | GitHub Copilot cloud agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job on a GitHub-hosted Ubuntu runner | One per issue |
+| Claude cloud builder (to be proven) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
+| Independent reviewer | the target's reviewer agent | Claude Opus | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
 | Security reviewer | the target's security reviewer agent | Claude Opus | as the Independent reviewer | One per item in review on a risky path |
 | Copilot code review at Max (to be proven as a reviewer) | GitHub Copilot code review, effort Max | several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol), about $10 each | A GitHub Actions job | One per pull request |
 | Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model chosen in Copilot CLI (to be measured) | To be proven, in the review bake-off | One per item in review |
@@ -879,7 +879,7 @@ CI runners in its settings file (section 9), not from the factory.
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
 
-**Reviews are the most doubtful part.** The routines documentation describes
+**Reviews are the most doubtful part.** The cloud scheduled tasks documentation describes
 tasks, not reviews. A review needs the target's rules (CLAUDE.md, AGENTS.md, the
 review skills), the reviewer agent definition, the review-traps skill (in the
 repository, design rule 4), and time to trace code (cloud commands stop at 10
@@ -888,7 +888,7 @@ which reviewer tools find what the Claude reviewer on the PC finds.
 
 Routing (first match wins; a type that is off is skipped): a tool only the PC
 has, a local suite run or a risky path → a PC builder that is on; size S or M with no
-risky path → the Copilot coding agent, then the Claude cloud builder; anything
+risky path → the Copilot cloud agent, then the Claude cloud builder; anything
 else → a PC builder. These rules come from the entries' data: the first
 builder in the routing order that is on and can take the job gets it. A type
 that is to prove is skipped, unless the owner set it on knowingly. If no
@@ -997,14 +997,14 @@ holds:
   repository;
 - the builder share for later versions (section 4b);
 - whether the factory merges by itself (section 12);
-- who makes the merge call: not decided, the coordinator routine, the Azure
+- who makes the merge call: not decided, the coordinator cloud scheduled task, the Azure
   Functions app, or the owner's merge command (section 5);
 - the spend limits (CLAUDE.md hard rule 7);
 - the trusted sources: the GitHub login and GitHub App of each account whose
   comments count as the coordinator, the reviewer, the security reviewer and
   the layer-2 scan record (section 5). A comment from any other account
   counts for nothing;
-- the lock issue of the coordinator routine: one issue for each target, which
+- the lock issue of the coordinator cloud scheduled task: one issue for each target, which
   holds the claim comments of the lock (section 5);
 - the Azure region of the Azure Functions app, when the coordinator or the
   merge call uses it (section 5);
@@ -1020,7 +1020,7 @@ holds:
 Which tool fills each role is not in this file. The work-type registry holds
 each role choice (section 7). The reader does not know the coordinator, so a
 separate check reads the registry's coordinator choice with this file. The
-coordinator routine needs the lock issue. The Azure Functions app needs the
+coordinator cloud scheduled task needs the lock issue. The Azure Functions app needs the
 Azure region.
 
 A path pattern names a file or a folder from the root of the repository, with
@@ -1048,7 +1048,7 @@ target wait for the owner.
 | Repository (all private) | Role |
 |---|---|
 | `software-factory` | the factory itself and its tests |
-| `factory-sandbox` | a small practice project: a few PowerShell functions with Pester tests, a quick CI on GitHub-hosted runners (a minute or two a run), about 20 made-up items in the factory's item format, its own GitHub App and routines |
+| `factory-sandbox` | a small practice project: a few PowerShell functions with Pester tests, a quick CI on GitHub-hosted runners (a minute or two a run), about 20 made-up items in the factory's item format, its own GitHub App and cloud scheduled tasks |
 | `factory-sandbox-public` | plays the public repository, to prove a release across two repositories |
 | `factory-sandbox-new` | an empty repository (made 2026-11-29 with the owner's approval), to prove the bootstrap into a new project |
 | the first real target | not touched until cut-over |
@@ -1058,11 +1058,11 @@ Stages, each passing before the next:
 0. **The bootstrap (section 13):** into `factory-sandbox` as an existing project (its own code, CI and items stay as they were; its CI still passes) and into `factory-sandbox-new` as a new project; a second run changes nothing; a run with only Claude Code, and one with only GitHub Copilot, each set on only the work types that tool has, and each has a tool for every role (section 3a) or stops and names the role that has none. Every later stage runs on the sandbox the bootstrap made, so each flow proves the bootstrap too.
 1. **Pieces (probes), each with a pass test:**
    - the GitHub App merges at a named commit, is refused when the head moved, and sets labels;
-   - routines as coordinator: a label and a pull request event each wake it; the last CI job's label wakes it; it merges at a named commit and is refused when the head moved; two events at once do not both act on one job; the hourly run picks up a missed event; one version of 15 items stays inside the limits (all six pass, or the coordinator is the Function);
-   - the coordinator fires the decider routine and the answer comes back through GitHub; the same through the Claude API; the same through GitHub Copilot CLI (to prove: where it runs, and that its answers stay inside the fixed set);
-   - a Claude cloud builder as a routine and through Managed Agents builds one item to a pull request; the cheaper one that works is used;
-   - the review bake-off: the routine reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the routine finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
-   - assigning an issue starts the Copilot coding agent;
+   - cloud scheduled tasks as coordinator: a label and a pull request event each wake it; the last CI job's label wakes it; it merges at a named commit and is refused when the head moved; two events at once do not both act on one job; the hourly run picks up a missed event; one version of 15 items stays inside the limits (all six pass, or the coordinator is the Function);
+   - the coordinator fires the decider cloud scheduled task and the answer comes back through GitHub; the same through the Claude API; the same through GitHub Copilot CLI (to prove: where it runs, and that its answers stay inside the fixed set);
+   - a Claude cloud builder as a cloud scheduled task and through Managed Agents builds one item to a pull request; the cheaper one that works is used;
+   - the review bake-off: the cloud scheduled task reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the cloud scheduled task finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
+   - assigning an issue starts the Copilot cloud agent;
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;
    - the app reads GitHub and the coordinator health;
    - a GitHub Actions workflow as coordinator (the five probes of section 14.5: probes 1, 2, 3 and 5 passed in SF-ACTIONS-HOST-1; probe 4 is SF-ACTIONS-HOST-MERGE-1);
@@ -1240,8 +1240,8 @@ as the owner, so the server does not defend against such a program.
 | Decision | Recommendation |
 |---|---|
 | Who presses merge | the factory, after the guard; or the owner for the first batch |
-| Who makes the merge call (section 5) | the owner's merge command (SF-MERGE-COMMAND-1) until the owner chooses the Azure Functions app, or the GitHub Actions workflow after its probe 4 passes (section 14.5); the routine way was measured not to work (2026-11-29) |
-| The coordinator host for each target (section 14.5): a routine, a GitHub Actions workflow or the Azure Functions app | a routine for an owner with Claude, with the owner's merge command as the merge call; the GitHub Actions workflow when its five probes pass; the Azure Functions app only if the owner wants merges with no person and the GitHub Actions workflow cannot make them safely (a private repository on GitHub Free, section 14.5) |
+| Who makes the merge call (section 5) | the owner's merge command (SF-MERGE-COMMAND-1) until the owner chooses the Azure Functions app, or the GitHub Actions workflow after its probe 4 passes (section 14.5); the cloud scheduled task way was measured not to work (2026-11-29) |
+| The coordinator host for each target (section 14.5): a cloud scheduled task, a GitHub Actions workflow or the Azure Functions app | a cloud scheduled task for an owner with Claude, with the owner's merge command as the merge call; the GitHub Actions workflow when its five probes pass; the Azure Functions app only if the owner wants merges with no person and the GitHub Actions workflow cannot make them safely (a private repository on GitHub Free, section 14.5) |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
 | A licence, and whether the factory's repository goes public (section 14.6) | the owner's choice; a public repository also gets branch protection with no paid plan |
@@ -1272,10 +1272,10 @@ The steps:
    commit and runs it again.
 2. **Tools.** The bootstrap reads the tools on the PC it runs on: `gh`
    (required), Claude Code and GitHub Copilot CLI. It asks GitHub whether the
-   target has the Copilot coding agent, and whether a Claude routine can reach
-   the target. It reads the Copilot coding agent from the target's assignees
+   target has the Copilot cloud agent, and whether a Claude cloud scheduled task can reach
+   the target. It reads the Copilot cloud agent from the target's assignees
    list; that this read is right is to prove (SF-BOOTSTRAP-1). Whether a
-   routine can reach the target is not read yet (SF-BOOTSTRAP-ROUTINE-1).
+   cloud scheduled task can reach the target is not read yet (SF-BOOTSTRAP-ROUTINE-1).
 3. **Roles.** Each work type whose product is missing is off in the target's
    registry. The PC that runs the bootstrap is not always the builder PC, so
    the owner confirms the PC work types in Your actions. Every role must have
@@ -1293,7 +1293,7 @@ The steps:
    (SF-ACTIONS-BOOTSTRAP-1): two hosts with two locks could act on one job,
    and a run of either host does nothing while the other is on (section
    14.5). The coordinator the owner names with `-AcceptUnproven` wins; else
-   the first in the catalogue's order, so the routine coordinator comes
+   the first in the catalogue's order, so the cloud scheduled task coordinator comes
    before the GitHub Actions workflow. The bootstrap sets the others off and
    says so. If the owner names two coordinators, the bootstrap stops.
 4. **Labels.** The bootstrap makes each factory label (section 4) that is
@@ -1336,11 +1336,11 @@ The steps:
      (section 10, stage 1) measures it. Merging waits until the App is
      installed.
    - When a Claude choice is on: install the Claude GitHub App, and approve
-     the routine's connection to GitHub. The Claude Code documentation
+     the cloud scheduled task's connection to GitHub. The Claude Code documentation
      (https://code.claude.com/docs/en/github-actions, read 2026-11-28)
      installs the App with `/install-github-app` in Claude Code, or at
      https://github.com/apps/claude. That these steps are enough for a
-     routine is to prove (SF-BOOTSTRAP-1).
+     cloud scheduled task is to prove (SF-BOOTSTRAP-1).
    - Confirm the PC work types (step 3).
    - Name the version in work (section 8) in the settings file. A new
      settings file names the account `gh` runs as as the one owner, and
@@ -1634,7 +1634,7 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
   for example `wake:builder` or `wake:reviewer`.
 - A `wake:` label is not a `factory:` label, so it is not a state label
   (section 11). The step table never reads it.
-- The label event starts a coordinator run. A label event starts a routine
+- The label event starts a coordinator run. A label event starts a cloud scheduled task
   in about 12 seconds (measured, section 5).
 - The coordinator removes the wake label in the run that the label started.
   If the remove fails, a later run removes it.
@@ -1642,7 +1642,7 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
   Anybody with write access can set the label, and that only starts a run
   that finds nothing to do.
 
-Why: a routine has GitHub triggers for pull requests, releases and issues,
+Why: a cloud scheduled task has GitHub triggers for pull requests, releases and issues,
 and a schedule of once an hour at most
 (https://code.claude.com/docs/en/routines.md, read 2026-11-29). A builder's
 push and a reviewer's verdict comment start nothing. So each hand-off waits
@@ -1659,27 +1659,37 @@ the same step table:
 
 | Host | The lock | Needs | State |
 |---|---|---|---|
-| A Claude Code routine | the comment lock of section 5 | a Claude plan | built; to prove in factory-sandbox (SF-COORDINATOR-1, SF-FLOWS-1) |
+| A Claude Code cloud scheduled task | the comment lock of section 5 | a Claude plan | built; to prove in factory-sandbox (SF-COORDINATOR-1, SF-FLOWS-1) |
 | A GitHub Actions workflow in the target | the workflow's concurrency group | GitHub only: no Azure and no model | built (SF-ACTIONS-HOST-1); the bootstrap writes it (SF-ACTIONS-BOOTSTRAP-1); probes 1, 2, 3 and 5 measured; probe 4 and the merge call wait for the owner (SF-ACTIONS-HOST-MERGE-1) |
 | The Azure Functions app | as SF-FUNCTION-FALLBACK-1 decides | Azure | not built |
 
-Claude's page now says "scheduled tasks, formerly routines"
-(https://code.claude.com/docs/en/routines.md, read 2026-11-29 by the
-review). The factory says "routine" until SF-PRODUCT-NAMES-1.
+Claude's page calls the feature "scheduled tasks, formerly routines", and a
+"cloud scheduled task, formerly a routine"
+(https://code.claude.com/docs/en/routines.md, read 2026-11-29). The factory
+says "cloud scheduled task" since SF-PRODUCT-NAMES-1. The old name stays in
+the web address, the `/routines` command, the fire API and the factory's own
+identifiers (`src/routines/`, `routines-coordinator`).
+
+GitHub's changelog says "Copilot cloud agent (formerly known as Copilot
+coding agent)"
+(https://github.blog/changelog/2026-04-01-research-plan-and-code-with-copilot-cloud-agent/,
+read 2026-11-29). The factory says "Copilot cloud agent" since
+SF-PRODUCT-NAMES-1. The registry key `copilot-coding-agent` keeps the old
+name, so a registry written before still reads.
 
 Design rule 3 changed with this decision: the target's own CI runners run
 only CI, and a GitHub-hosted runner may run the coordinator, in its own
 workflow. The GitHub Actions host suits a team with only Microsoft tools,
 and a team with only Anthropic tools that wants no Azure.
 
-Why: the review traced most coordinator defects to the routine host. The
+Why: the review traced most coordinator defects to the cloud scheduled task host. The
 first three facts come from https://code.claude.com/docs/en/routines.md
 (read 2026-11-29):
 
-- A routine belongs to one account and is not shared with teammates.
-- After a lost GitHub connection, a routine skips runs for up to 72 hours,
+- A cloud scheduled task belongs to one account and is not shared with teammates.
+- After a lost GitHub connection, a cloud scheduled task skips runs for up to 72 hours,
   then turns off.
-- GitHub events over the hourly cap of the routine or the account are
+- GitHub events over the hourly cap of the cloud scheduled task or the account are
   dropped.
 - The safety check refused the merge call (measured, section 5).
 - The comment lock rests on two facts that are not verified (section 5).
@@ -1765,7 +1775,7 @@ first three facts come from https://code.claude.com/docs/en/routines.md
   API key (https://code.claude.com/docs/en/github-actions.md).
 
 **How the workflow gets the factory code** (SF-ACTIONS-HOST-1). The
-factory repository can be private. Measured 2026-11-29: a Claude routine
+factory repository can be private. Measured 2026-11-29: a Claude cloud scheduled task
 could not use the private factory repository as a source (HTTP 403
 `repo_access_denied`). A workflow in the target cannot check out a private
 factory repository with its own `GITHUB_TOKEN`, because that token reaches
@@ -1954,10 +1964,10 @@ registry does not match its lock:
   nothing. It never reads that as "the GitHub Actions host is off" (CLAUDE.md
   hard rule 13).
 - `-Lock none` needs no lock issue in the settings file.
-- Turn the routine off before the GitHub Actions coordinator goes on. The
-  check runs when a run starts: a routine run that started before the
+- Turn the cloud scheduled task off before the GitHub Actions coordinator goes on. The
+  check runs when a run starts: a cloud scheduled task run that started before the
   change still holds its comment lock and acts, while a GitHub Actions run
-  takes no lock. Stop the routine, wait until its last run ends, then set the GitHub Actions coordinator on in the registry
+  takes no lock. Stop the cloud scheduled task, wait until its last run ends, then set the GitHub Actions coordinator on in the registry
   (SF-ONE-COORDINATOR-1).
 
 **The coordinator's identity on this host.** A comment or a label that the
@@ -1967,7 +1977,7 @@ probe 3 below). The settings file names it as a trusted source of kind
 `coordinator`, with that GitHub App. Every workflow in the target can write with that
 identity, including a workflow file that a builder adds in its job branch
 and that runs on `push`. So on this host, a comment from
-`github-actions[bot]` proves less than a routine's comment, whose account is
+`github-actions[bot]` proves less than a cloud scheduled task's comment, whose account is
 the owner's. SF-ACTIONS-HOST-IDENTITY-1 decides what the coordinator trusts
 on this host.
 
@@ -2145,7 +2155,7 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 - Each coordinator host runs that release, not the newest commit of `main`.
 - The PowerShell Gallery module has the same version.
 
-Why: today each routine run clones the factory's default branch, so every
+Why: today each cloud scheduled task run clones the factory's default branch, so every
 target runs the newest commit. A change to `main` reaches every target at
 once, with no way back for one target. SF-FACTORY-RELEASES-1 builds it.
 

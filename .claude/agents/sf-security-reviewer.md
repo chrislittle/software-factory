@@ -1,6 +1,6 @@
 ---
 name: sf-security-reviewer
-description: Read-only security pass over one SoftwareFactory branch whose diff touches a risky path (the GitHub App and its key, the guard and the merge code, anything that writes to GitHub, the Azure Functions app and its infra, routine prompts or worker scripts that can act, CI). Runs after sf-reviewer, before the PR. The task names the worktree and the diff range.
+description: Read-only security pass over one SoftwareFactory branch whose diff touches a risky path (the GitHub App and its key, the guard and the merge code, anything that writes to GitHub, the Azure Functions app and its infra, cloud scheduled task prompts or worker scripts that can act, CI). Runs after sf-reviewer, before the PR. The task names the worktree and the diff range.
 model: opus
 skills: [security-review, review-rules, review-traps, az-cli-traps, powershell-traps, schemas-and-contracts]
 tools: Read, Grep, Glob, Bash
@@ -29,7 +29,7 @@ range, ignore the rest and say so in your report. Read the diff cold.
 - CLAUDE.md (hard rules 2, 11 and 12) and AGENTS.md section 8.
 - `docs/design.md` sections 4 and 5: the job ticket, the guard and merging.
 - The diff: `git -C <worktree> diff <range>` (`main...HEAD` when the task
-  names no range). Product code, routine prompts, scripts and workflows; skip
+  names no range). Product code, cloud scheduled task prompts, scripts and workflows; skip
   tests and docs.
 - How the factory already guards what the diff touches: the boundary folder,
   the guard's refusals, who can set each label the step table reads.

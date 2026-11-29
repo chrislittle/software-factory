@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-STEP-INPUT-1. Kind: code and schema.
 
-> **Open board** | Open work | 91 | **SF-BUILDER-SOURCE-1** | **Any GitHub App that acts with an owner's login can end a builder, and a Copilot coding agent's own end record does not count** |
+> **Open board** | Open work | 91 | **SF-BUILDER-SOURCE-1** | **Any GitHub App that acts with an owner's login can end a builder, and a Copilot cloud agent's own end record does not count** |
 
 ## What it is
 
@@ -17,12 +17,12 @@ What happens:
 - A PC builder posts with `gh` as the owner: measured 2026-11-29 in
   `factory-sandbox-new` (issue 6), the comment has the owner's login and
   `performed_via_github_app` null. It counts.
-- A Claude Code routine posts with the owner's login and the GitHub App
+- A cloud scheduled task (formerly routine) posts with the owner's login and the GitHub App
   `claude` (design section 5). It counts, and so does any other GitHub App
   that the owner let act with the owner's login. A wrong end record starts
   the reviewer early on a branch the builder did not finish. It cannot merge:
   the guard still needs a trusted SHIP and a passed `CI result` on the head.
-- A Copilot coding agent posts with its own account, which is not an owner.
+- A Copilot cloud agent posts with its own account, which is not an owner.
   Its end record counts for nothing, and the builder reads as running.
 
 Decide the builder's source: a `builder` kind of trusted source in the
@@ -34,6 +34,6 @@ registry. Change `docs/design.md` first.
 
 - A test: an end record from the builder source counts, and one from an
   owner through another GitHub App does not.
-- A test: a Copilot coding agent's end record counts when its account is the
+- A test: a Copilot cloud agent's end record counts when its account is the
   builder source of its work type.
 - The bootstrap writes the source for each builder it sets on.

@@ -13,7 +13,7 @@ for the exact commit. The owner watches and acts from one app.
 
 The parts, from the design:
 - **Factory coordinator** - moves each job one step by the step table, starts workers,
-  merges. First choice Claude Code routines; fallback an Azure Functions app.
+  merges. First choice Claude Code cloud scheduled tasks (formerly routines); fallback an Azure Functions app.
 - **Guard** - tested code that refuses any job move without its proof.
 - **Step table**, **work-type registry**, **version rule**, **per-target settings file**.
 - **Decider** - answers the judgement questions from a fixed set of answers, or "not sure".
@@ -52,8 +52,8 @@ tools, and plain JavaScript (node tests, no build step) for the app.
    decision. Never pass live PowerShell objects across a boundary. Any schema change bumps
    `schemaVersion` and ships with an entry in `docs/schema-changes.md` and a test.
 
-2. **The external call boundary.** Every call the product makes that leaves the process - <!-- copilot-rule: Put every external call (gh, GitHub REST, git push, az, Azure, Claude routine fire or the Claude API, fetch in the app) in src/SoftwareFactory/Private/external/ or src/app/external/; a call anywhere else is a review-blocking defect. -->
-   `gh`, the GitHub REST interface, a `git push`, `az`, any Azure call, a Claude routine
+2. **The external call boundary.** Every call the product makes that leaves the process - <!-- copilot-rule: Put every external call (gh, GitHub REST, git push, az, Azure, Claude cloud scheduled task fire or the Claude API, fetch in the app) in src/SoftwareFactory/Private/external/ or src/app/external/; a call anywhere else is a review-blocking defect. -->
+   `gh`, the GitHub REST interface, a `git push`, `az`, any Azure call, a Claude cloud scheduled task
    fire or the Claude API - lives in `src/SoftwareFactory/Private/external/`. In the app,
    every `fetch` lives in `src/app/external/`. A call anywhere else in `src/` is a
    review-blocking defect, and `tests/unit/Boundary.Tests.ps1` fails on one. This boundary
@@ -79,7 +79,7 @@ tools, and plain JavaScript (node tests, no build step) for the app.
    waits with `factory:needs-owner`, or a stop.
 
 7. **Spend discipline.** Azure resources, paid reviews (Copilot code review at Max), the <!-- copilot-rule: Never start an Azure deployment, a paid review or a Claude API run outside the limits the owner set; tests never need Azure, GitHub or Claude. -->
-   Claude API credit and routine runs cost money or a limited allowance. Use them only
+   Claude API credit and cloud scheduled task runs cost money or a limited allowance. Use them only
    within the limits the owner set in the settings file and the registry. Never deploy to
    Azure without the owner's explicit go-ahead in the conversation. Unit tests never need
    Azure, GitHub or Claude.
@@ -91,7 +91,7 @@ tools, and plain JavaScript (node tests, no build step) for the app.
    per sentence, active voice, 20 words for an instruction and 25 for a description. Use
    only real terms: the factory's own nouns (job ticket, work type, step table, guard,
    decider, coordinator, Your actions) and GitHub's, Azure's and Claude's own names (pull
-   request, label, issue, GitHub App, CI result, Key Vault, routine, Managed Agents).
+   request, label, issue, GitHub App, CI result, Key Vault, cloud scheduled task, Managed Agents).
    Never invent a softer word for a thing that has a name. **Rejected words:** belt,
    inbox, numbers, GitHub cloud, Delivery Desk. The owner-words skill holds the rules.
 
@@ -122,7 +122,7 @@ tools, and plain JavaScript (node tests, no build step) for the app.
 
 14. **Facts need a source.** Never state how GitHub, Azure or Claude behave from memory. <!-- copilot-rule: Never state how GitHub, Azure or Claude behave from memory; cite their documentation, the factory's code or a sandbox measurement, or say it is not verified. -->
     Cite the documentation page (with the date you read it), the factory's code, or a
-    measurement in the sandbox, or say it is not verified. Routines are a research
+    measurement in the sandbox, or say it is not verified. Cloud scheduled tasks are a research
     preview: a fact about them is true only as of the date it was read.
 
 15. **Source hygiene.** No control character in any file this repository writes. Do not <!-- copilot-rule: Write no control character into any file, and never put a backslash escape through Bash; edit with the file tools or PowerShell single-quoted here-strings. -->

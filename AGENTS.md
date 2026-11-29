@@ -255,7 +255,7 @@ review and before the pull request:
 - anything that writes to GitHub: `src/SoftwareFactory/Private/external/` and
   `src/app/external/`;
 - the Azure Functions app and its infrastructure (`src/function/`, `infra/`);
-- a routine prompt or a worker start script that can act (push, label, merge,
+- a cloud scheduled task (formerly routine) prompt or a worker start script that can act (push, label, merge,
   comment) (`src/routines/`, the start scripts of the work-type registry);
 - CI: anything under `.github/`.
 
