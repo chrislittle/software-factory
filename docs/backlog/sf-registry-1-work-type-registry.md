@@ -153,3 +153,51 @@ The samples also pass `tests/unit/Schemas.Tests.ps1`.
 - SF-REGISTRY-PROOF-1: `proof` is typed by hand, not set by a passed probe.
 - SF-WORKTYPE-SCRIPTS-1: the start, status and stop scripts named in the
   registry do not exist yet, and nothing checks them.
+
+**Independent review, round 1: FIX FIRST (1 must fix, 4 notes). Each was fixed.**
+
+- MUST FIX: when no usable type could take a job, "off" and "on but to
+  prove, not accepted" gave one reason with no owner action. Fixed in
+  `Select-SfWorkType`:
+  - A type that is on but not proven: the job waits for the owner. The reason
+    names the type and says the owner can accept it, or its probe must pass.
+  - Types that are only off: the job waits without the owner. The reason
+    names them and says to set one on.
+  - Names now have an article ("the Claude Code builder on the PC"), also in
+    the reason for a type turned off.
+  - Tests: the copilot-only sample with a size L job and a size S job on a
+    risky path; every PC builder off; two unproven types.
+- Note: routing answered "No work type can take it" from a hand-built `@{}`.
+  Now the reader marks each registry it accepts. `Select-SfWorkType` gives
+  "Not known" for a registry without the mark (a copy loses it), and
+  `Test-SfRegistryRoles` and `Compare-SfWorkTypeRegistry` refuse one.
+- Note: a schemaVersion of 1.0 was said to be "not a number". It is now "not
+  a whole number", with a test.
+- Note: the coordinating session decided on 2026-11-29 that the registry is
+  the one place that says which tool fills each role. It is recorded in
+  SF-ROLE-CHOICE-1, and design section 3a says so. Section 9 stays with the
+  settings branch.
+- Note: SF-COORDINATOR-1 now has to prove that a failed read of running jobs
+  is Not known, never 0 running.
+- The Copilot CLI builder stays to prove and not accepted: its sandbox build
+  is not recorded in SF-COPILOT-CLI-1 yet.
+- Design section 7 says when a job waits for the owner, and when it waits
+  until a type is set on.
+
+**Mutation checks for the fixes: 11 applied, 11 caught.**
+
+| Mutation | Result |
+|---|---|
+| F01 an unproven type read as off | caught |
+| F02 an unproven type does not need the owner | caught |
+| F03 off types not named beside an unproven one | caught |
+| F04 an off type read as unproven | caught |
+| F05 routing reads a registry without the mark | caught |
+| F06 the role check reads a registry without the mark | caught |
+| F07 the comparison reads a "before" without the mark | caught |
+| F08 the comparison reads an "after" without the mark | caught |
+| F09 the reader does not mark | caught |
+| F10 no article before a name | caught |
+| F11 schemaVersion 1.0 read | caught |
+
+Registry tests: 90.
