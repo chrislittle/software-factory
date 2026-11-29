@@ -135,3 +135,33 @@ file restored in a `finally`, `git status` clean after):
 
 **Left.** SF-READ-WAIT-UNCOUNTED-1 (new): a job whose comments, or whose labels
 with no status comment, GitHub never gives waits with no word to the owner.
+
+**Independent review (commit 38a9d73): FIX FIRST, 3 to fix, 3 notes. Each
+fixed with a test that failed first (the reviewer's probes became tests),
+and a mutation each: 5 applied, 5 caught.**
+
+- MUST FIX 1, fixed. Two status comments and a failed read gave a read wait
+  whose status write the run skips: the run said "run 1 of 3" and counted
+  nothing, in every run. A part that cannot be read (`readErrors`) now comes
+  before the read wait, so the job waits for the owner at once (design 14.1).
+  Tests: the step table, and the run on the model (needs-owner label, still
+  two status comments, no "run 1 of 3"). Mutation: the read wait first again,
+  caught.
+- MUST FIX 2, fixed. At To sort, Stopped and Merged a good run wrote
+  nothing, so the count never reset, and failed reads that were not in a row
+  could reach the owner with "in 3 runs in a row". Such a run now writes the
+  count 0 on the status comment as it was. A test for each state, and one
+  that a count of 0 writes nothing. Mutation: no reset, caught.
+- MUST FIX 3, fixed. The `else` that takes the branch head hung off the new
+  pause check, so a failed pause read dropped a good branch head. Moved back;
+  a test that a pause error keeps the head and a branch error gives none.
+  Mutation: the `else` back on the pause check, caught.
+- Note a, fixed. At run 3, a count write that works and a needs-owner label
+  that fails now says that the label failed. Test and mutation, caught.
+- Note b, fixed. A run with a failed read repairs no label. Through the real
+  reads the two cannot meet (two state labels give no state, so no branch,
+  pause or builder read), so the test gives the run a mocked read with both.
+  Mutation: the repair again, caught.
+- Note c, done in design 14.1: while the job waits for the owner the count
+  does not change; if the owner removes the label while GitHub still fails,
+  the count stays at 3 and the next failed read asks the owner again.
