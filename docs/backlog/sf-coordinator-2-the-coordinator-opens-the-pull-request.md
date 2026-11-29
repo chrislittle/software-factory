@@ -77,7 +77,7 @@ the branch and the pull request); issue 42 and pull request 43 are closed.
 The run from a cloud scheduled task was not made: the sandbox coordinator
 copy is old (SF-PR-OPEN-ROUTINE-1).
 
-**Tests** (`tests/unit/Coordinator.Tests.ps1`, now 297): one pull request
+**Tests** (`tests/unit/Coordinator.Tests.ps1`, 297 at the first build, 303 after review round 1): one pull request
 from `factory/job-7` to the default branch with the exact path and the four
 body fields; the base read fresh; a failed default branch read posts
 nothing; a second and third run open no second one; CI with no pull request
@@ -116,3 +116,46 @@ on the retry list; the title not trimmed; the title from the read not used.
   `pull-requests: read` and writes with `GITHUB_TOKEN`, so its POST can be
   refused, or its pull request's CI runs can wait for an approval.
 - SF-REST-POST-PATHS-1 now names the coordinator's POST path in its list.
+
+**Review round 1 (verdict FIX FIRST at 3096a88), and what was done.**
+
+- MUST FIX: no test failed when the job ticket's title went into the
+  pull request text. Fixed: the tests assert the exact fixed text, also
+  for a hostile title with a verdict line, an HTML comment, a claim line,
+  a worker start line and a release line. The title is now one clean line:
+  each control character (line breaks too) becomes a space, each run of
+  white space one space, and it is cut to 200 characters, the factory's
+  own limit (GitHub's limit is not verified). Tests: the pure text test and
+  a run with a hostile job ticket title.
+- Note 1: after no answer, a 5xx or an answer with no number, a list that
+  does not show the pull request was read as a refusal. Fixed: only a 4xx
+  answer is a refusal ("The coordinator could not open the pull request.").
+  Any other failure is Not known ("Not known: GitHub did not answer the call
+  that opens the pull request, and the list does not show a pull request
+  yet."). The model of GitHub now answers a failed call with a chosen
+  status. Tests: 422 is a refusal; 500 and 502 are Not known; a lost answer
+  with a list that does not show the pull request yet is Not known.
+- Note 2: `Select-SfJobPullRequest` left out an open pull request from the
+  job branch to another base, so the coordinator opened a second one beside
+  it. Fixed: such a pull request is Not known, and the job waits for the
+  owner. A merged or closed one to another base is still not the job's.
+  Design section 5 (How the coordinator reads a job) says so. Tests: an open
+  pull request to `develop` gets no POST; a closed one to `develop` does not
+  stop the open.
+- Note 3, kept as the design says: a job ticket at CI opens its pull request
+  with no check of a SHIP. Only the coordinator sets `factory:ci` in normal
+  work; a person who sets it by hand gets a pull request, and the guard
+  still checks the review before any merge. Design section 5 now says it.
+- Note 4, not changed: the default branch is read once more for the pull
+  request. The settings read (`Read-SfCoordinatorTargetFile`) reads it but
+  does not give it back, and sharing it changes that read's contract and
+  its tests. One more GET for each pull request opened is small, and it is
+  a fresh read.
+- Main merged in (SF-ROUTINE-PWSH-1).
+
+**Mutation checks of the round: 11 applied, 11 caught:** the title in the
+text (the reviewer's mutation); control characters kept; white space not
+made one space; no cut; a cut at 201; every failure a refusal; no failure a
+refusal; a 5xx as a refusal; the second Not known sentence not mapped; an
+open pull request to another base left out; a closed one to another base
+Not known. In all, 29 applied, 29 caught.
