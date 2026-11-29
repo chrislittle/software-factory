@@ -1,0 +1,436 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-APP-1: the app snapshot (schema app-snapshot). tools/Export-SfAppSnapshot.ps1
+# reads a target with gh and writes the document the app's snapshot source
+# reads. The pure part is in src/SoftwareFactory/Private/app/AppSnapshot.ps1;
+# these tests drive it with GitHub-shaped records and check every document it
+# writes against the schema (CLAUDE.md hard rule 1).
+#
+# What is proven here:
+# - the sample's own documents are the real shapes: each status document is a
+#   valid job-status, the settings file passes the settings reader;
+# - a job ticket is an issue with a factory: label, never a pull request;
+# - the status comment is the one comment with the status block that a
+#   trusted coordinator account wrote; anything else is Not known (hard rule
+#   13), and so is a status when the settings file was not read;
+# - a read that failed is null with its reason, never an empty list;
+# - the tool itself, run with a stand-in for gh, follows every page and writes
+#   a document the schema accepts, and a failed gh call is Not known.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    $script:schemaText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/app-snapshot.schema.json'))
+    $script:sample = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
+    $script:jobStatusText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json'))
+    $script:settingsText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
+    $script:registryText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json'))
+    $script:start = '<!-- software-factory:job-status -->'
+    $script:end = '<!-- /software-factory:job-status -->'
+
+    function Test-SfSnapshotJson {
+        param([string]$Json)
+        $tjErrors = $null
+        $ok = Test-Json -Json $Json -Schema $script:schemaText -ErrorAction SilentlyContinue -ErrorVariable tjErrors
+        $ok -and -not @($tjErrors).Count
+    }
+    function New-SfStatusBody {
+        param([string]$Json = $script:jobStatusText)
+        "State: Review.`n$script:start`n" + '```json' + "`n$Json`n" + '```' + "`n$script:end`n"
+    }
+    # The coordinator account of target-settings.json: a routine's comment
+    # carries the owner's user with the claude GitHub App (design section 5).
+    function New-SfComment {
+        param([string]$Body, [string]$Login = 'contoso-owner', [AllowNull()][string]$App = 'claude', [int]$Id = 1001)
+        $comment = @{ id = $Id; body = $Body; user = @{ login = $Login }; html_url = "https://github.com/contoso/target/issues/42#issuecomment-$Id"; updated_at = '2026-11-28T11:40:00Z' }
+        $comment['performed_via_github_app'] = if ($App) { @{ slug = $App; name = 'Claude' } } else { $null }
+        $comment
+    }
+    function New-SfIssue {
+        param([int]$Number, [string[]]$Labels, [switch]$PullRequest)
+        $issue = @{ number = $Number; title = "Job $Number"; html_url = "https://github.com/contoso/target/issues/$Number"; state = 'open'; updated_at = '2026-11-28T11:00:00Z'
+            labels = @($Labels | ForEach-Object { @{ name = $_ } }) }
+        if ($PullRequest) { $issue['pull_request'] = @{ url = 'https://api.github.com/x' } }
+        $issue
+    }
+    function New-SfReads {
+        $sha = '2222222222222222222222222222222222222222'
+        @{
+            repository = 'contoso/target'
+            readAt     = '2026-11-28T12:00:00Z'
+            issues     = @{ result = 'ok'; readAt = '2026-11-28T12:00:01Z'; reason = $null; items = @(
+                    (New-SfIssue -Number 42 -Labels 'factory:review', 'round:2'),
+                    (New-SfIssue -Number 7 -Labels 'bug'),
+                    (New-SfIssue -Number 50 -Labels 'factory:review' -PullRequest)) }
+            comments   = @{ 42 = @{ result = 'ok'; reason = $null; items = @((New-SfComment -Body 'A builder note.' -Id 1000), (New-SfComment -Body (New-SfStatusBody))) } }
+            pulls      = @{ result = 'ok'; readAt = '2026-11-28T12:00:02Z'; reason = $null; items = @(
+                    @{ number = 50; title = 'SF-DEMO-1: one line'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $false; merged_at = $null; body = "The fix.`n`nCloses #42"; head = @{ sha = $sha } },
+                    @{ number = 60; title = 'Not a job'; html_url = 'https://github.com/contoso/target/pull/60'; state = 'open'; draft = $false; merged_at = $null; body = 'Closes #7'; head = @{ sha = '6666666666666666666666666666666666666666' } }) }
+            checkRuns  = @{ readAt = '2026-11-28T12:00:03Z'; bySha = @{ $sha = @{ result = 'ok'; reason = $null; items = @(
+                            @{ name = 'CI result'; head_sha = $sha; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/contoso/target/runs/1' },
+                            @{ name = 'unit tests'; head_sha = $sha; status = 'completed'; conclusion = 'failure'; html_url = 'https://github.com/contoso/target/runs/2' }) } } }
+            settings   = @{ result = 'ok'; readAt = '2026-11-28T12:00:04Z'; reason = $null; text = $script:settingsText }
+            registry   = @{ result = 'ok'; readAt = '2026-11-28T12:00:05Z'; reason = $null; text = $script:registryText }
+        }
+    }
+    function ConvertTo-SfEntry { param($Reads) InModuleScope SoftwareFactory -Parameters @{ r = $Reads } { param($r) ConvertTo-SfAppSnapshotEntry -Reads $r } }
+    function Merge-SfSnapshot { param($Existing, $Entry) InModuleScope SoftwareFactory -Parameters @{ e = $Existing; n = $Entry } { param($e, $n) Merge-SfAppSnapshot -ExistingJson $e -Entry $n } }
+    function Select-SfStatus { param($Comments, $Sources, [int]$Issue = 42) InModuleScope SoftwareFactory -Parameters @{ c = $Comments; s = $Sources; i = $Issue } { param($c, $s, $i) Select-SfStatusComment -Comments $c -CoordinatorSources $s -Issue $i } }
+    $script:coordinator = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
+}
+
+AfterAll {
+    Unblock-SfExternalCalls
+}
+
+Describe 'app snapshot: the sample is the real shape' {
+
+    It 'each status document the sample marks ok is a valid job-status' {
+        $docs = @(foreach ($r in $script:sample.repositories) { foreach ($j in @($r.jobs)) { if ($j -and $j.status.result -eq 'ok') { $j.status.document } } })
+        $docs.Count | Should -Be 3
+        foreach ($d in $docs) {
+            $problems = InModuleScope SoftwareFactory -Parameters @{ j = ($d | ConvertTo-Json -Depth 10) } { param($j) Test-SfJobStatusDocument -Json $j }
+            @($problems) | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'the settings file the sample marks ok passes the settings reader' {
+        $doc = $script:sample.repositories[0].settings.document
+        { Read-SfTargetSettings -Json ($doc | ConvertTo-Json -Depth 10) } | Should -Not -Throw
+    }
+}
+
+Describe 'app snapshot: the schema refuses what it must' {
+
+    It 'accepts the sample' {
+        Test-SfSnapshotJson ($script:sample | ConvertTo-Json -Depth 30) | Should -BeTrue
+    }
+
+    It 'refuses <What>' -ForEach @(
+        @{ What = 'a failed read with no reason'; Change = { param($d) $d.repositories[0].reads.registry.reason = $null } }
+        @{ What = 'an ok read with a reason'; Change = { param($d) $d.repositories[0].reads.issues.reason = 'x' } }
+        @{ What = 'an ok document that is null'; Change = { param($d) $d.repositories[0].settings.document = $null } }
+        @{ What = 'a not-known document with no reason'; Change = { param($d) $d.repositories[0].registry.reason = $null } }
+        @{ What = 'a none status with a document'; Change = { param($d) $d.repositories[0].jobs[3].status.document = @{ schemaVersion = 1 } } }
+        @{ What = 'a field it does not know on a job'; Change = { param($d) $d.repositories[0].jobs[0]['stage'] = 'review' } }
+        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 2 } }
+        @{ What = 'a pull request that closes no issue'; Change = { param($d) $d.repositories[0].pullRequests[0].closesIssues = @() } }
+        @{ What = 'a time with an offset'; Change = { param($d) $d.repositories[0].readAt = '2026-11-28T12:00:00+01:00' } }
+    ) {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
+        & $Change $doc
+        Test-SfSnapshotJson ($doc | ConvertTo-Json -Depth 30) | Should -BeFalse
+    }
+}
+
+Describe 'app snapshot: which issue is a job ticket' {
+
+    It 'an issue with a factory: label is a job ticket; a pull request and another issue are not' {
+        InModuleScope SoftwareFactory -Parameters @{ a = (New-SfIssue -Number 1 -Labels 'factory:ready'); b = (New-SfIssue -Number 2 -Labels 'factory:ready' -PullRequest); c = (New-SfIssue -Number 3 -Labels 'bug', 'factoryish') } {
+            param($a, $b, $c)
+            Test-SfAppJobIssue -Issue $a | Should -BeTrue
+            Test-SfAppJobIssue -Issue $b | Should -BeFalse
+            Test-SfAppJobIssue -Issue $c | Should -BeFalse
+        }
+    }
+
+    It 'reads "Closes #<issue>" from a pull request text, and nothing else' {
+        InModuleScope SoftwareFactory {
+            @(Get-SfAppClosedIssue -Body "Text.`nCloses #42") | Should -Be @(42)
+            @(Get-SfAppClosedIssue -Body 'closes #42 and Closes #43, closes #42') | Should -Be @(42, 43)
+            @(Get-SfAppClosedIssue -Body 'Fixes #42. Refs #9. encloses #5') | Should -BeNullOrEmpty
+            @(Get-SfAppClosedIssue -Body $null) | Should -BeNullOrEmpty
+        }
+    }
+}
+
+Describe 'app snapshot: the status comment' {
+
+    It 'no comment with the status block is none' {
+        (Select-SfStatus -Comments @((New-SfComment -Body 'Hello.')) -Sources $script:coordinator).result | Should -Be 'none'
+    }
+
+    It 'the one status comment of the trusted coordinator is read' {
+        $s = Select-SfStatus -Comments @((New-SfComment -Body 'Hello.' -Id 1000), (New-SfComment -Body (New-SfStatusBody))) -Sources $script:coordinator
+        $s.result | Should -Be 'ok'
+        $s.document['item'] | Should -Be 'SF-DEMO-1'
+        $s.commentLink | Should -Be 'https://github.com/contoso/target/issues/42#issuecomment-1001'
+        $s.updatedAt | Should -Be '2026-11-28T11:40:00Z'
+    }
+
+    It 'is Not known when <What>' -ForEach @(
+        @{ What = 'another account wrote it'; Comments = { @((New-SfComment -Body (New-SfStatusBody) -Login 'someone-else')) }; Sources = 'coordinator'; Want = '*no status comment comes from a coordinator account*' }
+        @{ What = 'the trusted login wrote it with no GitHub App'; Comments = { @((New-SfComment -Body (New-SfStatusBody) -App $null)) }; Sources = 'coordinator'; Want = '*no status comment comes from a coordinator account*' }
+        @{ What = 'the coordinator wrote two'; Comments = { @((New-SfComment -Body (New-SfStatusBody) -Id 1), (New-SfComment -Body (New-SfStatusBody) -Id 2)) }; Sources = 'coordinator'; Want = '*2 status comments*' }
+        @{ What = 'the settings file was not read'; Comments = { @((New-SfComment -Body (New-SfStatusBody))) }; Sources = 'none'; Want = '*settings file was not read*' }
+        @{ What = 'the settings file trusts no coordinator'; Comments = { @((New-SfComment -Body (New-SfStatusBody))) }; Sources = 'empty'; Want = '*no status comment comes from a coordinator account*' }
+        @{ What = 'the block is broken'; Comments = { @((New-SfComment -Body (New-SfStatusBody -Json '{ broken'))) }; Sources = 'coordinator'; Want = '*not valid JSON*' }
+        @{ What = 'the block names another issue'; Comments = { @((New-SfComment -Body (New-SfStatusBody -Json ($script:jobStatusText -replace '"issue": 42', '"issue": 43')))) }; Sources = 'coordinator'; Want = '*names issue #43*' }
+        @{ What = 'only a reviewer source has that account'; Comments = { @((New-SfComment -Body (New-SfStatusBody))) }; Sources = 'reviewer'; Want = '*no status comment comes from a coordinator account*' }
+    ) {
+        # Not a switch: a switch gives back an empty array as nothing, which is $null.
+        if ($Sources -eq 'reviewer') { $Sources = 'x'; $reviewer = , @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }) }
+        else { $reviewer = $null }
+        $sources = if ($Sources -eq 'coordinator') { $script:coordinator } elseif ($Sources -eq 'empty') { , @() } elseif ($reviewer) { $reviewer } else { $null }
+        $s = Select-SfStatus -Comments (& $Comments) -Sources $sources
+        $s.result | Should -Be 'not-known'
+        $s.document | Should -BeNullOrEmpty
+        $s.reason | Should -BeLike $Want
+        $s.reason | Should -BeLike 'Not known: *'
+    }
+}
+
+Describe 'app snapshot: one repository from the reads' {
+
+    It 'writes the jobs, the pull requests that close them and their CI result runs' {
+        $entry = ConvertTo-SfEntry (New-SfReads)
+        @($entry.jobs).Count | Should -Be 1 -Because 'issue 7 has no factory: label and 50 is a pull request'
+        $entry.jobs[0].issue | Should -Be 42
+        @($entry.jobs[0].labels) | Should -Be @('factory:review', 'round:2')
+        $entry.jobs[0].status.result | Should -Be 'ok'
+        @($entry.pullRequests).Count | Should -Be 1 -Because 'pull request 60 closes an issue that is not a job ticket'
+        $entry.pullRequests[0].closesIssues | Should -Be @(42)
+        @($entry.pullRequests[0].ciResultRuns).Count | Should -Be 1 -Because 'only the run named CI result counts'
+        $entry.pullRequests[0].ciResultRuns[0].conclusion | Should -Be 'success'
+        $entry.settings.result | Should -Be 'ok'
+        $entry.registry.result | Should -Be 'ok'
+        $json = Merge-SfSnapshot $null $entry
+        Test-SfSnapshotJson $json | Should -BeTrue
+    }
+
+    It 'a failed issues read is null with its reason, never an empty list' {
+        $reads = New-SfReads
+        $reads.issues = @{ result = 'failed'; readAt = '2026-11-28T12:00:01Z'; reason = 'GitHub refused the read: HTTP 403.'; items = $null }
+        $entry = ConvertTo-SfEntry $reads
+        $null -eq $entry.jobs | Should -BeTrue
+        $entry.reads.issues.result | Should -Be 'failed'
+        $entry.reads.issues.reason | Should -Be 'GitHub refused the read: HTTP 403.'
+        @($entry.pullRequests).Count | Should -Be 2 -Because 'with no job list, every pull request that closes an issue is kept'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'a failed comments read makes that status Not known' {
+        $reads = New-SfReads
+        $reads.comments[42] = @{ result = 'failed'; reason = 'GitHub refused the read: HTTP 502.'; items = $null }
+        $entry = ConvertTo-SfEntry $reads
+        $entry.jobs[0].status.result | Should -Be 'not-known'
+        $entry.jobs[0].status.reason | Should -Be 'Not known: GitHub did not give the comments of issue #42. GitHub refused the read: HTTP 502.'
+    }
+
+    It 'a failed CI result runs read is null, and the read says which pull request' {
+        $reads = New-SfReads
+        $reads.checkRuns.bySha['2222222222222222222222222222222222222222'] = @{ result = 'failed'; reason = 'GitHub refused the read: HTTP 502.'; items = $null }
+        $entry = ConvertTo-SfEntry $reads
+        $null -eq $entry.pullRequests[0].ciResultRuns | Should -BeTrue
+        $entry.reads.ciResultRuns.result | Should -Be 'failed'
+        $entry.reads.ciResultRuns.reason | Should -Be 'GitHub did not give the CI result runs of pull request #50.'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'a failed pull requests read is null, and the runs were not read' {
+        $reads = New-SfReads
+        $reads.pulls = @{ result = 'failed'; readAt = '2026-11-28T12:00:02Z'; reason = 'GitHub refused the read: HTTP 502.'; items = $null }
+        $entry = ConvertTo-SfEntry $reads
+        $null -eq $entry.pullRequests | Should -BeTrue
+        $entry.reads.ciResultRuns.result | Should -Be 'failed'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'a settings file that is not there is none; its status comments are then Not known' {
+        $reads = New-SfReads
+        $reads.settings = @{ result = 'none'; readAt = '2026-11-28T12:00:04Z'; reason = $null; text = $null }
+        $entry = ConvertTo-SfEntry $reads
+        $entry.settings.result | Should -Be 'none'
+        $entry.reads.settings.result | Should -Be 'ok'
+        $entry.jobs[0].status.result | Should -Be 'not-known'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'takes only the coordinator sources of the settings file' {
+        # target-settings.json trusts one login for the coordinator, the
+        # reviewer and the security reviewer: only the coordinator entry counts.
+        $read = @{ result = 'ok'; readAt = '2026-11-28T12:00:04Z'; reason = $null; text = $script:settingsText }
+        $out = InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertTo-SfAppDocumentRead -Read $r -Kind settings }
+        @($out.CoordinatorSources).Count | Should -Be 1
+        $out.CoordinatorSources[0]['kind'] | Should -Be 'coordinator'
+    }
+
+    It 'a settings file that trusts no coordinator makes every status comment Not known' {
+        $reads = New-SfReads
+        $reads.settings.text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.minimal.json'))
+        $entry = ConvertTo-SfEntry $reads
+        $entry.settings.result | Should -Be 'ok'
+        $entry.jobs[0].status.result | Should -Be 'not-known'
+        $entry.jobs[0].status.reason | Should -BeLike '*no status comment comes from a coordinator account*'
+    }
+
+    It 'a settings file the reader refuses is Not known with the reader''s reason' {
+        $reads = New-SfReads
+        $reads.settings.text = '{ "schemaVersion": 9 }'
+        $entry = ConvertTo-SfEntry $reads
+        $entry.settings.result | Should -Be 'not-known'
+        $entry.settings.reason | Should -BeLike 'The settings file is refused.*'
+        $entry.jobs[0].status.result | Should -Be 'not-known'
+    }
+
+    It 'a registry the reader refuses is Not known with the reader''s reason' {
+        $reads = New-SfReads
+        $reads.registry.text = '{ "schemaVersion": 9 }'
+        $entry = ConvertTo-SfEntry $reads
+        $entry.registry.result | Should -Be 'not-known'
+        $entry.registry.reason | Should -BeLike 'Not known: *schema version 9*'
+    }
+
+    It 'a failed settings read is a failed read and a Not known document' {
+        $reads = New-SfReads
+        $reads.settings = @{ result = 'failed'; readAt = '2026-11-28T12:00:04Z'; reason = 'GitHub refused the read: HTTP 500.'; text = $null }
+        $entry = ConvertTo-SfEntry $reads
+        $entry.reads.settings.result | Should -Be 'failed'
+        $entry.settings.result | Should -Be 'not-known'
+        $entry.settings.reason | Should -Be 'GitHub refused the read: HTTP 500.'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+}
+
+Describe 'app snapshot: one file for several repositories' {
+
+    It 'adds a new repository and replaces the same one' {
+        $first = ConvertTo-SfEntry (New-SfReads)
+        $json = Merge-SfSnapshot $null $first
+        $other = ConvertTo-SfEntry (New-SfReads)
+        $other.repository = 'contoso/second-target'
+        $json = Merge-SfSnapshot $json $other
+        $again = ConvertTo-SfEntry (New-SfReads)
+        $again.repository = 'Contoso/Target'
+        $again.readAt = '2026-11-28T13:00:00Z'
+        $json = Merge-SfSnapshot $json $again
+        $doc = $json | ConvertFrom-Json -AsHashtable
+        @($doc.repositories.repository) | Should -Be @('Contoso/Target', 'contoso/second-target')
+        # The file is read again on each merge, and ConvertFrom-Json makes a
+        # [datetime] of each time: the text written must still be the schema's.
+        $json | Should -Match '"readAt": "2026-11-28T13:00:00Z"'
+        $json | Should -Match '"readAt": "2026-11-28T12:00:00Z"' -Because 'the entry kept from the old file keeps its time as text'
+        $json | Should -Not -Match '\.0000000'
+    }
+
+    It 'turns a [datetime] of any kind back into the schema''s UTC text' {
+        # ConvertFrom-Json makes a local [datetime] of a time with an offset;
+        # ConvertTo-Json would then write the offset, which the schema refuses.
+        InModuleScope SoftwareFactory {
+            $local = [datetimeoffset]::Parse('2026-11-28T14:00:00+02:00').LocalDateTime
+            $out = ConvertTo-SfAppPlainValue @{ a = @(@{ t = $local }) }
+            $out['a'][0]['t'] | Should -Be '2026-11-28T12:00:00Z'
+        }
+    }
+
+    It 'refuses to write over a file of another schema version, by name' {
+        { Merge-SfSnapshot '{ "schemaVersion": 2, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 2*'
+    }
+
+    It 'refuses to write over a file that is not JSON' {
+        { Merge-SfSnapshot '{ broken' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*not valid JSON*'
+    }
+
+    It 'refuses to write a document the schema refuses' {
+        $entry = ConvertTo-SfEntry (New-SfReads)
+        $entry.readAt = 'yesterday'
+        { Merge-SfSnapshot $null $entry } | Should -Throw '*app-snapshot schema refuses*'
+    }
+}
+
+Describe 'app snapshot: the tool, with a stand-in for gh' {
+
+    BeforeAll {
+        $script:tool = Join-Path $script:repoRoot 'tools/Export-SfAppSnapshot.ps1'
+        $sha = '2222222222222222222222222222222222222222'
+        $b64 = { param($t) [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($t)) }
+        $issue42 = New-SfIssue -Number 42 -Labels 'factory:review'
+        $issue43 = New-SfIssue -Number 43 -Labels 'factory:ready'
+        # Each answer by the path gh is asked for. A paged list answers with
+        # two pages, so a tool that reads one page loses job #43.
+        $script:answers = @{
+            'repos/contoso/target/issues?state=all&per_page=100'           = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@($issue42), @($issue43))) }
+            'repos/contoso/target/issues/42/comments?per_page=100'         = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @((New-SfComment -Body (New-SfStatusBody))))) }
+            'repos/contoso/target/issues/43/comments?per_page=100'         = @{ code = 1; err = 'gh: Server Error (HTTP 502)' }
+            'repos/contoso/target/pulls?state=all&per_page=100'            = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @(@{ number = 50; title = 't'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $true; merged_at = $null; body = 'Closes #42'; head = @{ sha = $sha } }))) }
+            "repos/contoso/target/commits/$sha/check-runs?check_name=CI%20result&per_page=100" = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@{ total_count = 1; check_runs = @(@{ name = 'CI result'; head_sha = $sha; status = 'in_progress'; conclusion = $null; html_url = 'https://github.com/contoso/target/runs/5' }) })) }
+            # The default branch is not named main here, so a tool that reads
+            # another branch, or none, finds no answer.
+            'repos/contoso/target'                                         = @{ code = 0; out = (@{ full_name = 'contoso/target'; default_branch = 'trunk' } | ConvertTo-Json) }
+            'repos/contoso/target/contents/.factory/settings.json?ref=trunk' = @{ code = 0; out = (@{ encoding = 'base64'; content = (& $b64 $script:settingsText) } | ConvertTo-Json) }
+            'repos/contoso/target/contents/.factory/work-types.json?ref=trunk' = @{ code = 1; err = 'gh: Not Found (HTTP 404)' }
+        }
+        $global:SfFakeGhAnswers = $script:answers
+        $global:SfFakeGhAsked = [System.Collections.Generic.List[string]]::new()
+        # The stand-in takes the place of the guard's gh for this block only.
+        function global:gh {
+            $path = [string]$args[-1]
+            $global:SfFakeGhAsked.Add((($args | ForEach-Object { [string]$_ }) -join ' '))
+            $answer = $global:SfFakeGhAnswers[$path]
+            if (-not $answer) { $global:LASTEXITCODE = 1; Write-Error "gh: no stand-in answer for $path"; return }
+            if ($answer.code) { $global:LASTEXITCODE = $answer.code; Write-Error $answer.err; return }
+            $global:LASTEXITCODE = 0
+            $answer.out
+        }
+        $script:out = Join-Path $TestDrive 'snapshot.json'
+        & $script:tool -Repository 'contoso/target' -OutFile $script:out
+        $script:written = [System.IO.File]::ReadAllText($script:out)
+        $script:doc = $script:written | ConvertFrom-Json -AsHashtable
+    }
+
+    AfterAll {
+        Remove-Item -Path function:global:gh -ErrorAction Ignore
+        Remove-Variable -Name SfFakeGhAnswers, SfFakeGhAsked -Scope Global -ErrorAction Ignore
+        Block-SfExternalCalls
+    }
+
+    It 'writes a document the schema accepts' {
+        Test-SfSnapshotJson $script:written | Should -BeTrue
+    }
+
+    It 'asks for every page of each list' {
+        @($global:SfFakeGhAsked | Where-Object { $_ -like '*issues?state=all*' }) | Should -BeLike '*--paginate --slurp*'
+        @($script:doc.repositories[0].jobs.issue) | Should -Be @(42, 43)
+    }
+
+    It 'reads only GitHub: every call is gh api with a GET' {
+        @($global:SfFakeGhAsked | Where-Object { $_ -notlike 'api *' }) | Should -BeNullOrEmpty
+        @($global:SfFakeGhAsked | Where-Object { $_ -match '(?i)-X|--method|-f |--field|--input' }) | Should -BeNullOrEmpty
+    }
+
+    It 'reads the settings file and the registry from the default branch the repository names' {
+        @($global:SfFakeGhAsked | Where-Object { $_ -like '*contents/.factory/*' }) | Should -Be @(
+            'api -H Accept: application/vnd.github+json repos/contoso/target/contents/.factory/settings.json?ref=trunk',
+            'api -H Accept: application/vnd.github+json repos/contoso/target/contents/.factory/work-types.json?ref=trunk')
+    }
+
+    It 'with no default branch name, the files are a failed read, never a guess' {
+        $global:SfFakeGhAnswers = $script:answers.Clone()
+        $global:SfFakeGhAnswers['repos/contoso/target'] = @{ code = 1; err = 'gh: Server Error (HTTP 502)' }
+        $other = Join-Path $TestDrive 'no-branch.json'
+        try { & $script:tool -Repository 'contoso/target' -OutFile $other }
+        finally { $global:SfFakeGhAnswers = $script:answers }
+        $doc = [System.IO.File]::ReadAllText($other) | ConvertFrom-Json -AsHashtable
+        $doc.repositories[0].reads.settings.result | Should -Be 'failed'
+        $doc.repositories[0].reads.settings.reason | Should -BeLike '*default branch is not known*HTTP 502*'
+        $doc.repositories[0].settings.result | Should -Be 'not-known'
+    }
+
+    It 'turns a failed gh call into Not known with its reason' {
+        $job43 = $script:doc.repositories[0].jobs | Where-Object issue -eq 43
+        $job43.status.result | Should -Be 'not-known'
+        $job43.status.reason | Should -BeLike '*HTTP 502*'
+    }
+
+    It 'reads a file that is not there as none, and decodes the settings file' {
+        $script:doc.repositories[0].registry.result | Should -Be 'none'
+        $script:doc.repositories[0].settings.result | Should -Be 'ok'
+        ($script:doc.repositories[0].jobs | Where-Object issue -eq 42).status.result | Should -Be 'ok'
+    }
+
+    It 'reads the CI result runs of each pull request' {
+        $script:doc.repositories[0].pullRequests[0].ciResultRuns[0].status | Should -Be 'in_progress'
+        $script:doc.repositories[0].pullRequests[0].draft | Should -BeTrue
+    }
+}

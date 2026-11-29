@@ -1,0 +1,127 @@
+/* SF-APP-1: the plain-English gate for the app's visible text (CLAUDE.md
+ * hard rule 9, the owner-words skill).
+ *
+ * The text is the page's own text nodes and the words a person reads in an
+ * attribute (aria-label, title, placeholder), from the static page AND from
+ * every screen the app paints, painted with the app-snapshot sample, a failed
+ * read and the live source. The checks:
+ * - no rejected word and no target product word, from the one list in
+ *   tests/fixtures/factory-words.json that tests/unit/FactoryWords.Tests.ps1
+ *   reads too (one rule, one fixture);
+ * - no sentence longer than 25 words (a description; ASD-STE100 rule 5).
+ *
+ * WHAT THIS CANNOT CATCH: the 20-word limit of an instruction (the gate cannot
+ * tell an instruction from a description), passive voice, -ing nouns and an
+ * invented word that is not in the list. SF-APP-WORDS-1 holds those.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { liftAll, liftConst, source, test, eq, ok, run, REPO } = Object.assign({}, require('./_harness'), {
+  source: file => fs.readFileSync(path.join(REPO, file), 'utf8').replace(/\r\n/g, '\n'),
+});
+
+const PAGE = 'src/app/index.html';
+const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8'));
+const WORDS = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/factory-words.json'), 'utf8'));
+const MAX_WORDS = 25;
+
+const app = liftAll(PAGE, ['stageOf', 'workTypeOf', 'plainReason', 'statusOf', 'runWords', 'jobView', 'boardOf',
+  'actionsOf', 'problemsOf', 'activityOf', 'connectionsOf', 'newestStatusWrite', 'fmtTime', 'ageWords', 'windowTitle',
+  'esc', 'href', 'partHTML', 'pickerBody', 'connectionsBody', 'liveHTML', 'jobHTML', 'panelHTML', 'barHTML']);
+for (const c of ['STAGE_ORDER', 'STATE_WORDS', 'CI_WORDS', 'REVIEW_WORDS', 'RUN_WORDS', 'PARTS', 'LIMITS']) {
+  global[c] = liftConst(PAGE, c);
+}
+global.LIVE = liftConst('src/app/external/data.js', 'LIVE');
+
+const rx = w => new RegExp(w.pattern, w.caseSensitive ? '' : 'i');
+const banned = WORDS.productWords.map(w => ({ kind: 'product word', re: rx(w) }))
+  .concat(WORDS.rejectedWords.map(w => ({ kind: 'rejected word', re: rx(w) })));
+
+/* The words a person reads in one piece of HTML, one segment per text node or
+ * attribute. Script, style and comments are not read. */
+function segments(html) {
+  const out = [];
+  const body = html.replace(/<script[\s\S]*?<\/script>/gi, '\n').replace(/<style[\s\S]*?<\/style>/gi, '\n').replace(/<!--[\s\S]*?-->/g, '\n');
+  for (const m of body.matchAll(/\b(?:aria-label|title|placeholder)="([^"]*)"/g)) { out.push(m[1]); }
+  for (const part of body.replace(/<[^>]*>/g, '\n').split('\n')) { out.push(part); }
+  return out.map(s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&middot;/g, '·').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
+function sentences(text) { return text.split(/(?<=[.!?])\s+/).filter(Boolean); }
+function wordCount(sentence) { return sentence.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)).length; }
+
+/* Every problem with the words of these segments, one string each. */
+function wordProblems(segs) {
+  const found = [];
+  for (const seg of segs) {
+    for (const b of banned) { if (b.re.test(seg)) { found.push(`${b.kind} in "${seg}"`); } }
+    for (const s of sentences(seg)) {
+      const n = wordCount(s);
+      if (n > MAX_WORDS) { found.push(`${n} words in "${s}"`); }
+    }
+  }
+  return found;
+}
+
+/* Every screen of the app, painted. */
+function paintedText() {
+  const html = [source(PAGE)];
+  for (const entry of SAMPLE.repositories) {
+    const board = app.boardOf(entry);
+    const lists = { actions: app.actionsOf(board), problems: app.problemsOf(board, entry), activity: app.activityOf(entry) };
+    html.push(app.liveHTML(board));
+    for (const tab of ['actions', 'problems', 'activity']) { html.push(app.panelHTML(lists, tab)); }
+    html.push(app.barHTML({ repository: entry.repository, actions: lists.actions.length, problems: lists.problems.length, readAt: entry.readAt }));
+    html.push(app.partHTML('connections', app.connectionsBody(app.connectionsOf('snapshot', null, entry, Date.parse('2026-11-28T12:30:00Z')))));
+  }
+  const empty = { actions: [], problems: [], activity: [] };
+  for (const tab of ['actions', 'problems', 'activity']) { html.push(app.panelHTML(empty, tab)); }
+  html.push(app.barHTML({ repository: null, actions: 0, problems: 0, readAt: null }));
+  const live = { result: 'not-known', reason: global.LIVE.reason, repositories: [] };
+  html.push(app.partHTML('connections', app.connectionsBody(app.connectionsOf('live', live, null, Date.now()))));
+  html.push(app.liveHTML(app.boardOf(null)));
+  const list = { result: 'ok', reason: null, repositories: SAMPLE.repositories.map(r => r.repository) };
+  html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'snapshot', list, chosen: 'contoso/target' })));
+  html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'live', list: live, chosen: null })));
+  return html.flatMap(segments);
+}
+
+test('the matcher catches each planted word', () => {
+  const planted = [
+    'Schema ' + 'migr' + 'ations', 'a virtual ' + 'machine', 'the V' + 'Ms', 'two di' + 'sks', 'the guest ' + 'script runs',
+    'the hyper' + 'visor host', 'wa' + 've 1', 'Lift ' + 'and shift', 'the l' + 'ab test', 'what the opera' + 'tor sees',
+    'a custo' + 'mer\'s machine',
+    'the conveyor ' + 'belt', 'Your ' + 'inbox', 'the ' + 'numbers', 'GitHub ' + 'cloud', 'Delivery ' + 'Desk',
+  ];
+  eq(planted.length, WORDS.productWords.length + WORDS.rejectedWords.length, 'one planted text for each entry of the list');
+  planted.forEach((text, i) => {
+    eq(banned[i].re.test(text), true, `entry ${i} catches "${text}"`);
+    eq(wordProblems([text]).length, 1, `"${text}" is one problem`);
+  });
+});
+
+test('the matcher leaves ordinary words alone', () => {
+  eq(wordProblems(['A label, the number of jobs, VMSS, a beltway? schema v1 -> vM. Waits for the owner.']), [], 'ordinary words');
+});
+
+test('the matcher catches a long sentence, and counts words, not marks', () => {
+  const long = Array.from({ length: MAX_WORDS + 1 }, (_, i) => 'word' + i).join(' ') + '.';
+  eq(wordProblems([long]).length, 1, 'a sentence of 26 words');
+  const limit = Array.from({ length: MAX_WORDS }, (_, i) => 'word' + i).join(' ') + '. · · ·';
+  eq(wordProblems([limit]), [], 'a sentence of 25 words, and marks that are not words');
+});
+
+test('the segments come from text nodes and the attributes a person reads', () => {
+  eq(segments('<p title="A tip.">One. <b>Two</b></p><script>const x = "belt";</script><!-- note -->'), ['A tip.', 'One.', 'Two'], 'segments');
+});
+
+test('the app\'s visible text has no rejected word, no product word and no long sentence', () => {
+  const segs = paintedText();
+  ok(segs.length > 100, `the gate read the page (${segs.length} segments)`);
+  ok(segs.includes('Waits for the owner'), 'the painted screens are in the text');
+  eq(wordProblems(segs), [], 'problems');
+});
+
+run('app words');

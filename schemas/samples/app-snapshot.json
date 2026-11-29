@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "repositories": [
+    {
+      "repository": "contoso/target",
+      "readAt": "2026-11-28T12:00:00Z",
+      "reads": {
+        "issues": { "result": "ok", "readAt": "2026-11-28T12:00:01Z", "reason": null },
+        "pullRequests": { "result": "ok", "readAt": "2026-11-28T12:00:03Z", "reason": null },
+        "ciResultRuns": { "result": "ok", "readAt": "2026-11-28T12:00:05Z", "reason": null },
+        "settings": { "result": "ok", "readAt": "2026-11-28T12:00:06Z", "reason": null },
+        "registry": { "result": "failed", "readAt": "2026-11-28T12:00:07Z", "reason": "GitHub answered HTTP 502 for the work-type registry." }
+      },
+      "jobs": [
+        {
+          "issue": 42,
+          "title": "The report tool writes one summary line",
+          "link": "https://github.com/contoso/target/issues/42",
+          "open": true,
+          "labels": ["factory:review", "worker:pc-claude", "round:2", "risk:src", "size:S"],
+          "updatedAt": "2026-11-28T11:40:00Z",
+          "status": {
+            "result": "ok",
+            "document": {
+              "schemaVersion": 1,
+              "issue": 42,
+              "item": "SF-DEMO-1",
+              "state": "review",
+              "round": 2,
+              "workType": "pc-claude",
+              "ciRunners": "fixed",
+              "review": { "verdict": "ship", "commit": "2222222222222222222222222222222222222222", "link": "https://github.com/contoso/target/issues/42#issuecomment-1002" },
+              "security": { "needed": true, "verdict": "none", "commit": null, "link": null },
+              "ciResult": { "result": "none", "commit": null, "link": null },
+              "needsOwner": false,
+              "reason": "The security reviewer runs on the head commit.",
+              "merge": null
+            },
+            "reason": null,
+            "commentLink": "https://github.com/contoso/target/issues/42#issuecomment-1001",
+            "updatedAt": "2026-11-28T11:40:00Z"
+          }
+        },
+        {
+          "issue": 43,
+          "title": "The sample script checks its input file",
+          "link": "https://github.com/contoso/target/issues/43",
+          "open": false,
+          "labels": ["factory:merged", "worker:pc-claude", "round:1"],
+          "updatedAt": "2026-11-28T10:15:00Z",
+          "status": {
+            "result": "ok",
+            "document": {
+              "schemaVersion": 1,
+              "issue": 43,
+              "item": "SF-DEMO-2",
+              "state": "merged",
+              "round": 1,
+              "workType": "pc-claude",
+              "ciRunners": "fixed",
+              "review": { "verdict": "ship", "commit": "3333333333333333333333333333333333333333", "link": "https://github.com/contoso/target/issues/43#issuecomment-1003" },
+              "security": { "needed": false, "verdict": "none", "commit": null, "link": null },
+              "ciResult": { "result": "passed", "commit": "3333333333333333333333333333333333333333", "link": "https://github.com/contoso/target/actions/runs/9001" },
+              "needsOwner": false,
+              "reason": "The pull request is merged at commit 3333333.",
+              "merge": {
+                "commit": "3333333333333333333333333333333333333333",
+                "reviewLink": "https://github.com/contoso/target/issues/43#issuecomment-1003",
+                "ciRunLink": "https://github.com/contoso/target/actions/runs/9001"
+              }
+            },
+            "reason": null,
+            "commentLink": "https://github.com/contoso/target/issues/43#issuecomment-1010",
+            "updatedAt": "2026-11-28T10:15:00Z"
+          }
+        },
+        {
+          "issue": 44,
+          "title": "The help text lists every parameter",
+          "link": "https://github.com/contoso/target/issues/44",
+          "open": true,
+          "labels": ["factory:ci", "factory:needs-owner", "worker:copilot-agent", "round:3"],
+          "updatedAt": "2026-11-28T09:30:00Z",
+          "status": {
+            "result": "ok",
+            "document": {
+              "schemaVersion": 1,
+              "issue": 44,
+              "item": "SF-DEMO-3",
+              "state": "ci",
+              "round": 3,
+              "workType": "copilot-agent",
+              "ciRunners": "fixed",
+              "review": { "verdict": "ship", "commit": "4444444444444444444444444444444444444444", "link": "https://github.com/contoso/target/issues/44#issuecomment-1020" },
+              "security": { "needed": false, "verdict": "none", "commit": null, "link": null },
+              "ciResult": { "result": "not-known", "commit": "4444444444444444444444444444444444444444", "link": "https://github.com/contoso/target/actions/runs/9002" },
+              "needsOwner": true,
+              "reason": "The CI result run on the head commit was cancelled. The job waits for the owner.",
+              "merge": null
+            },
+            "reason": null,
+            "commentLink": "https://github.com/contoso/target/issues/44#issuecomment-1021",
+            "updatedAt": "2026-11-28T09:30:00Z"
+          }
+        },
+        {
+          "issue": 45,
+          "title": "The log file names the day it was written",
+          "link": "https://github.com/contoso/target/issues/45",
+          "open": true,
+          "labels": ["factory:ready", "size:M"],
+          "updatedAt": "2026-11-28T08:00:00Z",
+          "status": { "result": "none", "document": null, "reason": null, "commentLink": null, "updatedAt": null }
+        },
+        {
+          "issue": 46,
+          "title": "The test file covers an empty input",
+          "link": "https://github.com/contoso/target/issues/46",
+          "open": true,
+          "labels": ["factory:ready", "factory:building", "worker:pc-claude", "round:1"],
+          "updatedAt": "2026-11-28T11:00:00Z",
+          "status": { "result": "none", "document": null, "reason": null, "commentLink": null, "updatedAt": null }
+        },
+        {
+          "issue": 47,
+          "title": "The output folder is made when it is missing",
+          "link": "https://github.com/contoso/target/issues/47",
+          "open": true,
+          "labels": ["factory:building", "worker:pc-claude", "round:1"],
+          "updatedAt": "2026-11-28T11:20:00Z",
+          "status": { "result": "not-known", "document": null, "reason": "Not known: the status block is not valid JSON.", "commentLink": "https://github.com/contoso/target/issues/47#issuecomment-1030", "updatedAt": "2026-11-28T11:20:00Z" }
+        },
+        {
+          "issue": 48,
+          "title": "The old export step is removed",
+          "link": "https://github.com/contoso/target/issues/48",
+          "open": false,
+          "labels": ["factory:stopped"],
+          "updatedAt": "2026-11-27T16:00:00Z",
+          "status": { "result": "none", "document": null, "reason": null, "commentLink": null, "updatedAt": null }
+        },
+        {
+          "issue": 49,
+          "title": "The settings reader refuses an empty file",
+          "link": "https://github.com/contoso/target/issues/49",
+          "open": true,
+          "labels": ["factory:to-sort"],
+          "updatedAt": "2026-11-28T07:00:00Z",
+          "status": { "result": "none", "document": null, "reason": null, "commentLink": null, "updatedAt": null }
+        }
+      ],
+      "pullRequests": [
+        {
+          "number": 50,
+          "title": "SF-DEMO-1: the report tool writes one summary line",
+          "link": "https://github.com/contoso/target/pull/50",
+          "state": "open",
+          "draft": false,
+          "headCommit": "2222222222222222222222222222222222222222",
+          "closesIssues": [42],
+          "mergedAt": null,
+          "ciResultRuns": [
+            { "status": "in_progress", "conclusion": null, "commit": "2222222222222222222222222222222222222222", "link": "https://github.com/contoso/target/actions/runs/9010" }
+          ]
+        },
+        {
+          "number": 51,
+          "title": "SF-DEMO-2: the sample script checks its input file",
+          "link": "https://github.com/contoso/target/pull/51",
+          "state": "merged",
+          "draft": false,
+          "headCommit": "3333333333333333333333333333333333333333",
+          "closesIssues": [43],
+          "mergedAt": "2026-11-28T10:14:00Z",
+          "ciResultRuns": [
+            { "status": "completed", "conclusion": "success", "commit": "3333333333333333333333333333333333333333", "link": "https://github.com/contoso/target/actions/runs/9001" }
+          ]
+        },
+        {
+          "number": 52,
+          "title": "SF-DEMO-3: the help text lists every parameter",
+          "link": "https://github.com/contoso/target/pull/52",
+          "state": "open",
+          "draft": false,
+          "headCommit": "4444444444444444444444444444444444444444",
+          "closesIssues": [44],
+          "mergedAt": null,
+          "ciResultRuns": [
+            { "status": "completed", "conclusion": "cancelled", "commit": "4444444444444444444444444444444444444444", "link": "https://github.com/contoso/target/actions/runs/9002" }
+          ]
+        }
+      ],
+      "settings": {
+        "result": "ok",
+        "document": {
+          "schemaVersion": 1,
+          "risk": { "securityPassPaths": [".github/**"], "layer2ScanPaths": [] },
+          "paidTests": [],
+          "ciRunners": ["ubuntu-latest"],
+          "release": { "workflow": "release.yml" },
+          "factoryMergesByItself": false,
+          "spendLimits": { "azureUsdPerMonth": 0, "claudeApiUsdPerMonth": 0, "paidReviewsPerMonth": 0, "routineRunsPerHour": 10, "paidTestUsdPerMonth": 0 },
+          "trustedSources": [ { "kind": "coordinator", "login": "contoso-owner", "performedViaGitHubApp": "claude" } ]
+        },
+        "reason": null
+      },
+      "registry": { "result": "not-known", "document": null, "reason": "GitHub answered HTTP 502 for the work-type registry." }
+    },
+    {
+      "repository": "contoso/second-target",
+      "readAt": "2026-11-28T12:01:00Z",
+      "reads": {
+        "issues": { "result": "failed", "readAt": "2026-11-28T12:01:01Z", "reason": "GitHub answered HTTP 403 for the issues of contoso/second-target." },
+        "pullRequests": { "result": "ok", "readAt": "2026-11-28T12:01:02Z", "reason": null },
+        "ciResultRuns": { "result": "ok", "readAt": "2026-11-28T12:01:02Z", "reason": null },
+        "settings": { "result": "ok", "readAt": "2026-11-28T12:01:03Z", "reason": null },
+        "registry": { "result": "ok", "readAt": "2026-11-28T12:01:03Z", "reason": null }
+      },
+      "jobs": null,
+      "pullRequests": [],
+      "settings": { "result": "none", "document": null, "reason": null },
+      "registry": { "result": "none", "document": null, "reason": null }
+    }
+  ]
+}
