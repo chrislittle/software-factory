@@ -59,6 +59,14 @@ function Test-SfRegistryRoles {
         $usable = @($choices | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
         if (-not $usable.Count) {
             $tools = if ($choices.Count) { ' The tools that can fill it: ' + (Join-SfWorkTypeName -Entries $choices -Word 'and') + '.' } else { ' No entry in the registry fills it.' }
+            # A not-built choice can never be on, so the owner learns that
+            # accepting it does not help (SF-INSTALL-NOVICE-1).
+            $notBuilt = @($choices | Where-Object { $_['proof'] -eq 'not-built' })
+            if ($notBuilt.Count) {
+                $verb = if ($notBuilt.Count -eq 1) { 'is' } else { 'are' }
+                $first = Join-SfWorkTypeName -Entries $notBuilt -Word 'and' -Article
+                $tools += ' ' + $first.Substring(0, 1).ToUpperInvariant() + $first.Substring(1) + " $verb not built. No owner can accept it."
+            }
             if ($roleInfo.Required) {
                 $missing.Add($roleInfo.Role)
                 $reasons.Add("No choice is on for $($roleInfo.Words).$tools")

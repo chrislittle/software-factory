@@ -1,13 +1,40 @@
 @{
     RootModule        = 'SoftwareFactory.psm1'
     ModuleVersion     = '0.1.0'
+    # No GUID yet: tests/unit/NoLiveIdentifiers.Tests.ps1 refuses any id that
+    # is not a placeholder. SF-MODULE-PACKAGE-1 adds it before the first publish.
+    # The project's name, never a person (CLAUDE.md hard rule 11).
     Author            = 'Software Factory'
-    Description       = 'The Software Factory: the guard, the step table, the work-type registry, the version rule and the per-target settings file.'
+    CompanyName       = 'Software Factory'
+    Copyright         = 'The Software Factory project.'
+    Description       = 'The Software Factory works the backlog of one GitHub repository with AI workers. It holds the bootstrap that puts the factory into a repository, the check of what a repository still needs, the guard, the step table, the work-type registry and the owner''s merge command.'
     PowerShellVersion = '7.2'
-    # Public/ holds one exported cmdlet per file; the .psm1 exports every
-    # function defined there by name, so this list stays open.
-    FunctionsToExport = '*'
+    CompatiblePSEditions = @('Core')
+    # Every function of Public/, by name (SF-INSTALL-NOVICE-1). The PowerShell
+    # Gallery lists the commands from this list. tests/unit/ModulePackage.Tests.ps1
+    # fails when a Public/ function is not here, or a name here is not in
+    # Public/: a new cmdlet adds its name here.
+    FunctionsToExport = @(
+        'Get-SfCoordinatorSettingsProblem'
+        'Invoke-SfBootstrap'
+        'Invoke-SfCoordinatorRun'
+        'Invoke-SfJobMerge'
+        'Read-SfTargetSettings'
+        'Start-SfApp'
+        'Test-SfFactoryReady'
+        'Test-SfMergeAllowed'
+        'Test-SfRiskyPath'
+    )
     CmdletsToExport   = @()
     VariablesToExport = @()
     AliasesToExport   = @()
+    PrivateData       = @{
+        PSData = @{
+            Tags       = @('GitHub', 'automation', 'CI', 'backlog', 'PSEdition_Core')
+            # A placeholder until the owner chooses where the project is
+            # public (design section 12). LicenseUri is left out until the
+            # owner chooses a licence.
+            ProjectUri = 'https://example.com/software-factory'
+        }
+    }
 }

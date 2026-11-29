@@ -20,10 +20,21 @@ function Invoke-SfBootstrap {
 
         -AcceptUnproven names the to-prove work types the owner sets on
         knowingly (design section 13, step 3).
+
+        -Tools claude, copilot or both (SF-INSTALL-NOVICE-1): the tools the
+        owner has. Only their work types can be on, and the to-prove ones a
+        sandbox probe measured are accepted, each named in the report as not
+        proven. No internal key is needed.
+
+        It also reads the branch protection of the default branch (one line
+        in Your actions), and the pull request step makes the control issue
+        when the settings file it proposes names none.
     .OUTPUTS
         Plan, Applied, PullRequestUrl, Error, Made (the labels made, the step that
-        failed and whether it was a read or a write, BranchMade, PullRequestMade)
-        and Report (the lines the owner reads).
+        failed and whether it was a read or a write, BranchMade, PullRequestMade,
+        ControlIssueNumber) and Report (the lines the owner reads).
+    .EXAMPLE
+        Invoke-SfBootstrap -Repository contoso/app -Tools claude -PlanOnly
     .EXAMPLE
         Invoke-SfBootstrap -Repository contoso/app -AcceptUnproven routines-coordinator, routine-decider -PlanOnly
     #>
@@ -31,32 +42,38 @@ function Invoke-SfBootstrap {
     param(
         [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
         [string[]]$AcceptUnproven = @(),
+        [ValidateSet('claude', 'copilot', 'both')][string]$Tools,
         [switch]$PlanOnly
     )
 
+    $owner = @{ acceptUnproven = $AcceptUnproven; tools = $Tools }
     $local = Get-SfLocalTools
     if ($local['gh'] -ne $true) {
-        $plan = New-SfBootstrapPlan -Target @{ repository = $Repository } -Tools @{ gh = $false } -Owner @{ acceptUnproven = $AcceptUnproven }
+        $plan = New-SfBootstrapPlan -Target @{ repository = $Repository } -Tools @{ gh = $false } -Owner $owner
     }
     else {
         $target = $null
         try { $target = Read-SfBootstrapTarget -Repository $Repository }
         catch { $plan = New-SfBootstrapStop -Repository $Repository -Reason "Not known: the bootstrap could not read $Repository. $($_.Exception.Message)" }
         if ($target) {
-            $tools = @{
+            # A failed read of branch protection is not known; it never
+            # stops the bootstrap (SF-INSTALL-NOVICE-1).
+            try { $target['branchProtection'] = Get-SfBranchProtectionState -Repository $Repository -Branch ([string]$target['defaultBranch']) }
+            catch { $target['branchProtection'] = @{ State = 'not-known'; Reason = "GitHub did not answer. $($_.Exception.Message)" } }
+            $foundTools = @{
                 gh                 = $true
                 claudeCode         = ($local['claudeCode'] -eq $true)
                 copilotCli         = ($local['copilotCli'] -eq $true)
                 copilotCodingAgent = (Get-SfCopilotCodingAgentState -Repository $Repository)
             }
-            $plan = New-SfBootstrapPlan -Target $target -Tools $tools -Owner @{ acceptUnproven = $AcceptUnproven }
+            $plan = New-SfBootstrapPlan -Target $target -Tools $foundTools -Owner $owner
         }
     }
 
     # What each step really made, so a failed write is reported as it is: the
     # labels made before it, and whether the branch or the pull request may
     # now be there (SF-BOOTSTRAP-1 review).
-    $made = [ordered]@{ Labels = [System.Collections.Generic.List[string]]::new(); Step = $null; Kind = $null; BranchMade = $false; PullRequestMade = $false; Error = $null }
+    $made = [ordered]@{ Labels = [System.Collections.Generic.List[string]]::new(); Step = $null; Kind = $null; BranchMade = $false; PullRequestMade = $false; ControlIssueNumber = $null; Error = $null }
     $applied = $false
     $url = $null
     if (-not $PlanOnly -and -not $plan.Stop) {
@@ -68,13 +85,18 @@ function Invoke-SfBootstrap {
             }
             if ($plan.PullRequest) {
                 $progress = @{}
+                $prArgs = @{
+                    Repository = $Repository; Base = $plan.PullRequest.base; Branch = $plan.PullRequest.branch
+                    Files = $plan.Files; Title = $plan.PullRequest.title; Body = $plan.PullRequest.body; Progress = $progress
+                }
+                if ($plan.ControlIssue -and $plan.ControlIssue.Make) { $prArgs['ControlIssue'] = @{ title = $plan.ControlIssue.Title; body = $plan.ControlIssue.Body } }
                 try {
-                    $pr = New-SfBootstrapPullRequest -Repository $Repository -Base $plan.PullRequest.base -Branch $plan.PullRequest.branch `
-                        -Files $plan.Files -Title $plan.PullRequest.title -Body $plan.PullRequest.body -Progress $progress
+                    $pr = New-SfBootstrapPullRequest @prArgs
                     $url = $pr.url
                 }
                 finally {
                     if ($progress['Step']) { $made.Step = $progress['Step']; $made.Kind = $progress['Kind'] }
+                    $made.ControlIssueNumber = $progress['ControlIssueNumber']
                     $made.BranchMade = ($progress['BranchMade'] -eq $true)
                     $made.PullRequestMade = ($progress['PullRequestMade'] -eq $true)
                 }
