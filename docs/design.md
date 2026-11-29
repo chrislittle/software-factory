@@ -245,8 +245,10 @@ the failed CI result.
 
 **Waits for the owner.** `factory:needs-owner` is a flag beside the state
 label, not a state. The job keeps its state. While the flag is set, the step
-table moves nothing. It writes the status comment only when the comment does
-not show the wait.
+table moves nothing. A status comment that shows the wait is not written
+again, so it keeps the reason the owner was asked for. If the comment does
+not show the wait, the step table writes it with the reason of the owner
+wait, or "The job waits for the owner." when there is none.
 
 **The guard's answer.** An allow counts only for the head commit, in the same
 run. A refusal of checks that the guard read makes the job wait. A refusal

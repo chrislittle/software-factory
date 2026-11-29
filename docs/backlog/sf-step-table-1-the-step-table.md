@@ -174,3 +174,21 @@ Mutation checks in this round: 10 applied, 9 caught.
   then. The shortcut was removed.
 - The reverse mutation, which adds the shortcut back, is caught by the new
   test.
+
+### Second review round (2026-11-29): FIX FIRST, one must-fix
+
+- **The finding.** With the label set and no owner wait left, the first fix
+  rewrote the status to "The job waits for the owner.". That lost the real
+  reason when the cause was gone on a later run: a guard Not known, a read
+  error, or a failed status write.
+- **The fix.** If the status comment reads OK and shows `needsOwner: true`,
+  nothing is written, and its reason stays. If the comment does not show the
+  wait, it is written with the reason of the owner wait (worked out without
+  the label), else "The job waits for the owner.". The step table never
+  writes over an unreadable comment. Design section 5 now says the same.
+- **Tests.** Two second-run cases: a guard refusal with a Not known check
+  followed by a run with no guard answer, and a read error followed by a read
+  that works. The test of the first fix was rewritten to the new rule.
+  `tests/unit/StepTable.Tests.ps1` has 119 tests.
+- **Mutation F03, rewritten.** It removes the "status shows the wait" check.
+  1 applied, 1 caught (2 tests fail).
