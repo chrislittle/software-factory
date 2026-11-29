@@ -36,7 +36,7 @@ suite once, mutation checks). This skill holds the traps.
 
 ## Tests that cannot fail
 
-Each of these shapes has passed a broken change in the target repository:
+Each of these shapes has passed a broken change in an earlier project:
 
 - **A loose bound that admits the defect.** "Fewer than eight reads" when the
   defect is exactly eight. Assert the exact number.

@@ -2,7 +2,7 @@
 # that escaped.
 #
 # Tests never call GitHub, Azure or Claude (CLAUDE.md hard rules 2 and 7). In
-# the target repository nothing enforced the same rule at first: one new call
+# an earlier project nothing enforced the same rule at first: one new call
 # in a step sent 22 existing tests straight to the real service, and they
 # failed with HTTP 404s from it, not from a mock.
 #

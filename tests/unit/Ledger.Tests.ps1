@@ -3,7 +3,7 @@
 # and, while it is open, one Open board line (CLAUDE.md hard rule 5,
 # docs/backlog/README.md).
 #
-# In the target repository every item was once appended to one file at one
+# In an earlier project every item was once appended to one file at one
 # anchor, and two open pull requests collided there six times in one day; then
 # the board was a committed table, and collided five times in one day. Two
 # files that are never the same file cannot conflict, so each item is a file

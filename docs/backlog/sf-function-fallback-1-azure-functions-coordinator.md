@@ -11,8 +11,8 @@ coordinator is an Azure Functions app (Flex Consumption) in its own resource
 group: GitHub webhooks for every label, pull request and finished CI run, a
 timer, and merging with the GitHub App. The design's estimate is about $2.50 to
 $10 a month before storage and Key Vault (Azure retail price list, read
-2026-11-28). It needs the owner's go (CLAUDE.md hard rule 7) and is deployed
-from the owner's work PC by scripts.
+2026-11-28). It needs the owner's go (CLAUDE.md hard rule 7) and scripts
+deploy it from a PC the owner chooses.
 
 The step table, the guard and the registry are the same code as with routines;
 only the boundary folder and the trigger change.

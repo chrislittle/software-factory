@@ -1,7 +1,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
 # Get-SfCodeOnly is what every "this code no longer calls X" check reads, so a
 # check is only as good as the removal. These are the cases that broke the
-# helper's first versions in the target repository.
+# helper's first versions in an earlier project.
 BeforeAll {
     . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
 }

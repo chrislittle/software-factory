@@ -6,9 +6,9 @@
 
 ## What it is
 
-Design section 5, "Merging", and CLAUDE.md hard rule 12. GitHub does not
-enforce branch rules on a personal private repository, so the guard is the only
-gate. It is plain tested code with no external call: it takes the proof as a
+Design section 5, "Merging", and CLAUDE.md hard rule 12. The guard is the
+gate, whatever branch rules the target's GitHub plan enforces. Whether a plan
+enforces branch rules on a private repository is not verified. It is plain tested code with no external call: it takes the proof as a
 document (schema `guard-decision`, hard rule 1) and answers allow or refuse,
 with each reason.
 

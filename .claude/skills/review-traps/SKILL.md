@@ -1,12 +1,12 @@
 ---
 name: review-traps
-description: The kinds of defect that independent reviews found in the target repository, written as generic kinds with how to spot each - sibling places left with the old words, failure branches that undo a new rule, removals that leave readers, unknown turned into an answer, old evidence, races and locks, guards that reach less than their rule, CI jobs that pass only on the happy path. Use when you review a branch, a pull request or your own finished change here, together with the review-rules skill.
+description: The kinds of defect that independent reviews found in an earlier project, written as generic kinds with how to spot each - sibling places left with the old words, failure branches that undo a new rule, removals that leave readers, unknown turned into an answer, old evidence, races and locks, guards that reach less than their rule, CI jobs that pass only on the happy path. Use when you review a branch, a pull request or your own finished change here, together with the review-rules skill.
 ---
 
 # Review traps
 
 Each line is a kind of defect, then how to spot it. The kinds come from the
-reviews of the target repository; they are written here for a factory, where
+reviews of an earlier project; they are written here for a factory, where
 the thing that can go wrong is a job, a label, a comment or a merge. The
 test-writing shapes (tests that cannot fail, mutation checks) are in the
 writing-tests skill. Add a new kind here when a review finds one (the
@@ -59,7 +59,7 @@ reviewer reports it under NEW TRAP KINDS).
 - Two open branches take the same next schema version. Spot: search the
   `schemaVersion` const in every open branch.
 - A schema narrowed to one writer: check every writer.
-- A field dropped as "legacy" has no entry in `docs/schema-migrations.md`.
+- A field dropped as "legacy" has no entry in `docs/schema-changes.md`.
 - A generator that hard-codes a value passes tests that re-read the same
   rule: mutate the value in the generator and regenerate.
 - A static AST gate that reads a named argument passes a splatted call, or a

@@ -46,11 +46,11 @@ tools, and plain JavaScript (node tests, no build step) for the app.
 
 ## Hard rules
 
-1. **Contract-first.** Every document that crosses a part boundary has a JSON schema in <!-- copilot-rule: Pass every document that crosses a part boundary (job ticket status, settings file, work-type registry, guard decision) through a JSON schema in /schemas; any schema change bumps schemaVersion and ships with a note in docs/schema-migrations.md and a test. -->
+1. **Contract-first.** Every document that crosses a part boundary has a JSON schema in <!-- copilot-rule: Pass every document that crosses a part boundary (job ticket status, settings file, work-type registry, guard decision) through a JSON schema in /schemas; any schema change bumps schemaVersion and ships with a note in docs/schema-changes.md and a test. -->
    `/schemas` (draft 2020-12) with a valid sample in `schemas/samples/`: the job ticket
    status comment, the per-target settings file, the work-type registry, and the guard's
    decision. Never pass live PowerShell objects across a boundary. Any schema change bumps
-   `schemaVersion` and ships with an entry in `docs/schema-migrations.md` and a test.
+   `schemaVersion` and ships with an entry in `docs/schema-changes.md` and a test.
 
 2. **The external call boundary.** Every call the product makes that leaves the process - <!-- copilot-rule: Put every external call (gh, GitHub REST, git push, az, Azure, Claude routine fire or the Claude API, fetch in the app) in src/SoftwareFactory/Private/external/ or src/app/external/; a call anywhere else is a review-blocking defect. -->
    `gh`, the GitHub REST interface, a `git push`, `az`, any Azure call, a Claude routine
