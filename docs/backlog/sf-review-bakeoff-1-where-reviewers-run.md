@@ -23,3 +23,11 @@ tasks, not reviews.
   agent) review the same branches, against the same pass rule. Each one that
   passes becomes a reviewer choice for an owner with no Claude (design
   section 3a). Each result is written in the table.
+- Copilot code review reads only a pull request, so its path is proven end to
+  end: the coordinator opens a draft pull request at Building to Review; the
+  reviewer's own `Verdict:` line is mapped by a fixed rule to SHIP or fix on
+  the head commit it read; a review with no verdict line has no verdict, and
+  the job waits for the owner; a push after the review makes it old.
+- A Copilot CLI reviewer with the security-review skill reviews the risky-path
+  branches. If it passes, it is the security reviewer choice for an owner with
+  no Claude; until then, a risky-path job of that owner waits for the owner.

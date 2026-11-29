@@ -82,7 +82,9 @@ it. "To prove" means that no probe has measured that choice yet.
 | Coordinator | Claude Code routines; the Azure Functions app, which needs no Claude (section 5) | Routines, by six probes. If a probe fails, the Azure Functions app. |
 | Decider | A Claude Code routine; the Claude API; GitHub Copilot CLI (section 6) | The routine and the Claude API first. Copilot CLI: to prove, in the decider probes. |
 | Builders | The four builder work types of section 7 | As section 7 says for each |
-| Reviewers | The Claude reviewer and security reviewer; Copilot code review; a Copilot CLI reviewer | The Claude reviewers first. Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
+| Reviewer | The Claude reviewer; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude reviewer first. Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
+| Security reviewer (risky paths) | The Claude security reviewer; a Copilot CLI reviewer with the security-review skill | The Claude security reviewer. The Copilot CLI security reviewer: to prove, in the review bake-off. |
+| Layer-2 scan (the owner's branch scan) | Claude Security | Only this choice. |
 | Release security scan | Claude Security; the target's own code scanning (a setting) | Claude Security. Code scanning as the only scan: to prove. |
 | App | A Claude desktop artifact (section 11) | Only this choice. The factory runs the same without the app (design rule 1). A viewer that needs no Claude is a later item (SF-APP-ANY-1). |
 
@@ -94,6 +96,11 @@ An owner with only GitHub Copilot has these limits in version 1:
   at intake waits for the owner.
 - The reviewers are Copilot code review and the Copilot CLI reviewer, after
   the review bake-off passes for them.
+- The release security scan is the target's own code scanning, which is to
+  prove as the only scan.
+- No security reviewer and no layer-2 scan is proven without Claude. So a
+  job on a risky path waits for the owner, and a job that needs a layer-2
+  scan waits for the owner.
 - The app needs Claude, so the owner works from GitHub until SF-APP-ANY-1 is
   done.
 
@@ -206,14 +213,28 @@ apply. Every change of priority shows in Activity with who made it.
 | Job is at | When | It does |
 |---|---|---|
 | Ready | a builder of its work type has room | starts the builder → Building |
-| Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review |
-| Review | the verdict is SHIP | opens the pull request → CI |
+| Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
+| Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
 | CI | `CI result` passed on the head, main merged in | the guard checks, then merge → Merged |
 | CI | `CI result` failed | back to the builder with the failing test |
 
 Every step is safe to run again: the coordinator reads the state fresh each
 time, and does not start a worker that is already running for a job.
+
+**A reviewer that reads only a pull request** (Copilot code review). This
+whole path is to prove, in the review bake-off (section 10, stage 1):
+
+- At Building → Review, the coordinator opens the job's pull request as a
+  draft. The reviewer reads the draft.
+- The verdict is the reviewer's own words, mapped by a fixed rule. The
+  review-rules skill gives every reviewer one report shape, which starts with
+  `Verdict: SHIP` or `Verdict: FIX FIRST`. The rule reads only that line.
+- A review with no verdict line, or with any other words, has no verdict.
+  The job waits for the owner. The coordinator never reads "no must-fix
+  comment" as SHIP.
+- The verdict counts only for the head commit the reviewer read. A push after
+  it makes the verdict old, and the guard refuses it (Merging, below).
 
 ### Merging
 
@@ -440,7 +461,7 @@ Stages, each passing before the next:
    - routines as coordinator: a label and a pull request event each wake it; the last CI job's label wakes it; it merges at a named commit and is refused when the head moved; two events at once do not both act on one job; the hourly run picks up a missed event; one version of 15 items stays inside the limits (all six pass, or the coordinator is the Function);
    - the coordinator fires the decider routine and the answer comes back through GitHub; the same through the Claude API; the same through GitHub Copilot CLI (to prove: where it runs, and that its answers stay inside the fixed set);
    - a Claude cloud builder as a routine and through Managed Agents builds one item to a pull request; the cheaper one that works is used;
-   - the review bake-off: the routine reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the routine finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a);
+   - the review bake-off: the routine reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the routine finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
    - assigning an issue starts the Copilot coding agent;
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;
    - the app reads GitHub and the coordinator health.
@@ -505,9 +526,13 @@ The steps:
 3. **Roles.** Each work type whose product is missing is off in the target's
    registry. The PC that runs the bootstrap is not always the builder PC, so
    the owner confirms the PC work types in Your actions. Every role must have
-   at least one choice that is on: the coordinator, the decider, a builder and
-   a reviewer (section 3a). If a role has none, the bootstrap stops and names
-   that role and the tools that can fill it.
+   at least one choice that is on: the coordinator, the decider, a builder, a
+   reviewer and the release security scan (section 3a). If a role has none,
+   the bootstrap stops and names that role and the tools that can fill it.
+   A "to prove" choice does not count as on until its probe passed. The owner
+   can set one on knowingly; the bootstrap then says that it is unproven.
+   A missing security reviewer or layer-2 scan does not stop the bootstrap:
+   each job that needs one waits for the owner (section 3a).
 4. **Labels.** The bootstrap makes each factory label (section 4) that is
    missing, through the GitHub REST interface. It never deletes or renames a
    label.
@@ -527,8 +552,10 @@ The steps:
    target:
    - Make or install the factory's GitHub App on the target (section 5). The
      bootstrap prints the exact steps and the permissions section 5 needs:
-     write access to contents and pull requests. Merging waits until the App
-     is installed.
+     write access to contents and pull requests. Whether setting labels on
+     issues also needs write access to issues is to prove: the App probe
+     (section 10, stage 1) measures it. Merging waits until the App is
+     installed.
    - When a Claude choice is on: install the Claude GitHub App, and approve
      the routine's connection to GitHub. The exact steps are to prove
      (SF-BOOTSTRAP-1).
@@ -541,7 +568,9 @@ the issues or the files it found in step 1. The owner approves the import in
 Your actions. Then one import pull request writes one item file for each
 entry, in the factory's format, with a link back to the source. From then on,
 the item file is the spec. Intake then sorts each item: each becomes a job
-ticket at `factory:to-sort`, and the decider sorts it.
+ticket at `factory:to-sort`, and the decider sorts it. When the existing
+backlog is GitHub issues, intake uses each original issue as the job ticket
+and makes no second issue.
 
 **An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
 that needs them all. If the target's CI already has a job by that name, the

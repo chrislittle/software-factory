@@ -27,8 +27,10 @@ It needs the schemas `target-settings` (SF-SETTINGS-1) and `work-types`
 - Pester tests of the pure parts with no external call: the plan of what to
   add, from what the target holds (new project, existing project, a second
   run); the tool check (only Claude Code, only GitHub Copilot, both, none);
-  the role check (coordinator, decider, a builder, a reviewer: each missing
-  role stops the run and is named); the `CI result` job added to an existing
+  the role check (coordinator, decider, a builder, a reviewer, the release
+  security scan: each missing role stops the run and is named; a "to prove"
+  choice does not count as on unless the owner set it on, and then the
+  bootstrap says it is unproven); the `CI result` job added to an existing
   workflow and to none. A mutation for each rule.
 - Your actions lists the factory's GitHub App with its exact steps and the
   permissions design section 5 needs, and the coordinator does not merge on
@@ -37,7 +39,9 @@ It needs the schemas `target-settings` (SF-SETTINGS-1) and `work-types`
   files in another format): the bootstrap lists every entry; after the
   owner's approval, one import pull request writes one item file per entry
   in the factory's format, with a link back to the source; intake then sorts
-  each. A second run imports nothing twice.
+  each. When the backlog is GitHub issues, each original issue becomes the
+  job ticket, and no second issue is made. A second run imports nothing
+  twice.
 - Probes, to prove (design section 13, hard rule 14): how the bootstrap reads
   from GitHub that the Copilot coding agent is on for the target, and that a
   Claude routine can reach the target; the exact steps to install the Claude

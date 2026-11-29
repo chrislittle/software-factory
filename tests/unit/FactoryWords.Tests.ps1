@@ -33,7 +33,10 @@ BeforeAll {
         ('\bwa' + 'ves?\b'),
         ('lift ' + 'and shift'),
         ('\bl' + 'ab\b'),               # "the lab test": say "a paid test"
-        ('\bopera' + 'tors?\b'),        # "the operator": say "the target's users"
+        # "the operator", "an operator sees", "operator manual": say "the target's
+        # users". Only the project phrases: "the -and operator" in a code comment
+        # is an ordinary software word and passes.
+        ('\b(?:the|an?) opera' + 'tors?\b|\bopera' + 'tor manual'),
         ('\bcusto' + 'mers?\b')         # "a customer's machine": say "the target's users"
     )
 
@@ -77,6 +80,8 @@ Describe 'factory words: the scan reads something' {
         @{ Index = 7;  Text = ('Lift ' + 'and shift') }
         @{ Index = 8;  Text = ('the l' + 'ab test') }
         @{ Index = 9;  Text = ('what the opera' + 'tor sees') }
+        @{ Index = 9;  Text = ('an opera' + 'tor sees it') }
+        @{ Index = 9;  Text = ('read the user opera' + 'tor manual') }
         @{ Index = 10; Text = ('a custo' + 'mer''s machine') }
     ) {
         $Text -match "(?i)$($script:productWords[$Index])" | Should -BeTrue -Because "entry $Index of the list must catch its own planted text"
@@ -91,6 +96,11 @@ Describe 'factory words: the scan reads something' {
 
     It 'finds the earlier project''s repository name' {
         @(Find-SfProductWord -Files @([pscustomobject]@{ Rel = 'x.md'; Text = ('The target is vm-' + 'migr' + 'ation-factory.') })).Count | Should -Be 1
+    }
+
+    It 'leaves alone the software word in a code comment' {
+        $text = ('# A slash after the -and opera' + 'tor, or after a comparison opera' + 'tor, opens a regex.')
+        @(Find-SfProductWord -Files @([pscustomobject]@{ Rel = 'x.ps1'; Text = $text })) | Should -BeNullOrEmpty
     }
 
     It 'leaves alone ordinary words that contain the letters' {

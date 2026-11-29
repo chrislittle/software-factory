@@ -7,7 +7,7 @@
 ## What it is
 
 Design section 7 ("Claude cloud builder, to be proven") and section 10, stage 1.
-Two ways: a Claude Code routine (the Ultra plan), or Claude Managed Agents (API
+Two ways: a Claude Code routine (the owner's Claude plan), or Claude Managed Agents (API
 credit). The cheaper one that works is used.
 
 ## What it must prove
