@@ -78,6 +78,32 @@ function Get-SfCiResultOnCommit {
     [pscustomobject]@{ Result = 'passed'; Link = [string]$first['link']; Conclusion = 'success' }
 }
 
+function Test-SfGuardDecisionShape {
+    <#
+        True when a guard answer has the fields the step table reads, in the
+        shape of the schema guard-decision v1 (SF-GUARD-1): schemaVersion 1,
+        headCommit (a commit id, or null when the guard could not read it),
+        and reasons as objects, each with an outcome (refused or notKnown) and
+        a text. The decision word is checked by the step table itself.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][AllowNull()][object]$Decision)
+    if ($Decision -isnot [System.Collections.IDictionary]) { return $false }
+    $version = $Decision['schemaVersion']
+    if (($version -isnot [int] -and $version -isnot [long]) -or $version -ne 1) { return $false }
+    if (-not $Decision.Contains('headCommit')) { return $false }
+    $head = $Decision['headCommit']
+    if ($null -ne $head -and ($head -isnot [string] -or $head -cnotmatch '^[0-9a-f]{40}$')) { return $false }
+    if (-not $Decision.Contains('reasons')) { return $false }
+    foreach ($r in @($Decision['reasons'])) {
+        if ($r -isnot [System.Collections.IDictionary]) { return $false }
+        if ($r['outcome'] -cnotin 'refused', 'notKnown') { return $false }
+        if ($r['text'] -isnot [string] -or -not $r['text']) { return $false }
+    }
+    $true
+}
+
 function Build-SfNextStepResult {
     <#
         Builds the step table's answer: the step, its reason, its ordered
@@ -176,8 +202,10 @@ function Get-SfNextStep {
           ciRunners      fixed, on-demand, or $null
           lock           held, not-held or not-known (the lock between two
                          coordinator runs, SF-ROUTINE-PROBES-1)
-          guardDecision  $null, or the guard's answer for one commit:
-                         @{ decision = allow|refuse; commit; reasons }
+          guardDecision  $null, or the guard's answer for one commit, in the
+                         schema guard-decision v1 (SF-GUARD-1): decision =
+                         allow|refuse; headCommit; reasons = objects with
+                         check, outcome = refused|notKnown, and text
           readErrors     plain names of what could not be read
           mergeCall      allowed (this coordinator makes the merge call),
                          not-allowed (another part makes it: the owner or the
@@ -446,14 +474,30 @@ function Get-SfNextStep {
             # The merge needs the guard's allow for this exact commit (hard
             # rule 12). The step table never decides a merge: no decision, or a
             # decision for another commit, sends the coordinator to the guard.
+            #
+            # The guard's answer has the schema guard-decision v1 (SF-GUARD-1):
+            # the commit is headCommit, and each reason is an object whose text
+            # the owner reads. A document of another shape is Not known: read
+            # by the wrong field, a real decision would never match the head
+            # and the job would ask the guard again forever (found by review).
             $guard = $Job['guardDecision']
-            if ($null -eq $guard -or $guard['commit'] -cne $branchHead) {
+            if ($null -ne $guard -and -not (Test-SfGuardDecisionShape -Decision $guard)) {
+                return (& $notKnown 'Not known: the guard decision does not match the guard-decision schema.')
+            }
+            $guardText = if ($null -ne $guard) { (@($guard['reasons'] | ForEach-Object { [string]$_['text'] }) -join ' ') } else { '' }
+            if ($null -ne $guard -and $null -eq $guard['headCommit']) {
+                # The guard could not read the commit: asking again would loop.
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ("The guard refused the merge. $guardText").Trim())
+            }
+            if ($null -eq $guard -or $guard['headCommit'] -cne $branchHead) {
                 return (Build-SfNextStepResult -Context $ctx -Step 'ask-guard' -Reason 'CI result passed on the head commit. The coordinator asks the guard.' `
                         -Actions @([ordered]@{ do = 'ask-guard'; commit = $branchHead }))
             }
             if ($guard['decision'] -ceq 'refuse') {
-                $why = (@($guard['reasons'] | Where-Object { $_ }) -join ' ')
-                return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason ("The guard refused the merge. $why").Trim())
+                # A check the guard could not read is unknown (hard rule 13):
+                # the job waits for the owner. A plain refusal only waits.
+                $refuseStep = if (@($guard['reasons'] | Where-Object { $_['outcome'] -ceq 'notKnown' }).Count) { 'wait-for-owner' } else { 'wait' }
+                return (Build-SfNextStepResult -Context $ctx -Step $refuseStep -Reason ("The guard refused the merge. $guardText").Trim())
             }
             if ($guard['decision'] -cne 'allow') { return (& $notKnown 'Not known: the guard decision is not allow or refuse.') }
 

@@ -55,6 +55,27 @@ BeforeAll {
         param([string]$Kind = 'builder', [int]$Round = 1, $StartCommit = $null, [string]$State = 'finished')
         @{ kind = $Kind; round = $Round; startCommit = $StartCommit; state = $State }
     }
+    # The guard's answer, in the guard-decision v1 shape of SF-GUARD-1: the
+    # commit is headCommit, and each reason is an object with its text. The
+    # shape comes from schemas/ once the guard has merged, and until then from
+    # the copy in tests/fixtures/guard-decision (its README says where from).
+    function Get-SfGuardFile {
+        param([ValidateSet('schema', 'allow', 'refuse')][string]$Which)
+        $real = @{ schema = 'schemas/guard-decision.schema.json'; allow = 'schemas/samples/guard-decision.json'; refuse = 'schemas/samples/guard-decision.refuse.json' }[$Which]
+        $copy = @{ schema = 'guard-decision.schema.json'; allow = 'guard-decision.json'; refuse = 'guard-decision.refuse.json' }[$Which]
+        $path = Join-Path $script:repoRoot $real
+        if (-not (Test-Path -LiteralPath (Join-Path $script:repoRoot 'schemas/guard-decision.schema.json'))) { $path = Join-Path $script:repoRoot "tests/fixtures/guard-decision/$copy" }
+        [System.IO.File]::ReadAllText($path)
+    }
+    function New-SfGuard {
+        param([string]$Decision, [AllowNull()][object]$Commit, [object[]]$Reasons = @(), [string]$Outcome = 'refused')
+        $doc = (Get-SfGuardFile 'allow') | ConvertFrom-Json -AsHashtable
+        foreach ($k in 'decision', 'headCommit', 'reasons') { if (-not $doc.Contains($k)) { throw "the guard-decision sample has no field $k" } }
+        $doc.decision = $Decision
+        $doc.headCommit = $Commit
+        $doc.reasons = @($Reasons | ForEach-Object { [ordered]@{ check = 'mainGreen'; outcome = $Outcome; text = [string]$_ } })
+        $doc
+    }
     function Get-SfStep {
         param($Job)
         InModuleScope SoftwareFactory -Parameters @{ j = $Job } { param($j) Get-SfNextStep -Job $j }
@@ -192,7 +213,7 @@ Describe 'the step table: one test for each row' {
     }
 
     It 'CI, CI result passed on the head, main merged in, the guard allows the head: merges, then moves to Merged' {
-        $job = New-SfCiJob @{ guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } }
+        $job = New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
         $out = Get-SfStep $job
         $out.Step | Should -Be 'merge'
         Get-SfDoOrder $out | Should -Be 'merge,labels,write-status' -Because 'the label says Merged only after the merge call'
@@ -242,13 +263,13 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     }
 
     It 'an allow for an older commit: asks the guard again, and does not merge' {
-        $out = Get-SfStep (New-SfCiJob @{ guardDecision = @{ decision = 'allow'; commit = $script:B; reasons = @() } })
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:B -Reasons @()) })
         $out.Step | Should -Be 'ask-guard'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
     It 'a refuse for the head: waits with the guard''s reason, and does not merge' {
-        $out = Get-SfStep (New-SfCiJob @{ guardDecision = @{ decision = 'refuse'; commit = $script:C; reasons = @('Main is not green.') } })
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.')) })
         $out.Step | Should -Be 'wait'
         $out.Reason | Should -Be 'The guard refused the merge. Main is not green.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
@@ -260,7 +281,7 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     # The job stays at CI; whoever makes the merge call runs this step with
     # mergeCall = allowed and the guard's answer for the head at that moment.
     It 'the guard allows the head, and another part makes the merge call: stays at CI, waits for the merge call' {
-        $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'not-allowed'; guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } })
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'not-allowed'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
         $out.Step | Should -Be 'wait'
         $out.Reason | Should -Be 'The guard allowed the merge at commit ccccccc. The job waits for the merge call.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
@@ -269,14 +290,14 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     }
 
     It 'who makes the merge call is not known (<Value>): Not known, no merge call' -ForEach @(@{ Value = 'not-known' }, @{ Value = $null }, @{ Value = 'yes' }) {
-        $out = Get-SfStep (New-SfCiJob @{ mergeCall = $Value; guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } })
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = $Value; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
         $out.Step | Should -Be 'wait-for-owner'
         $out.Reason | Should -Be 'Not known: the settings do not say who makes the merge call.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
     It 'the head moved after an allow (a push while the job waits for the merge call): no merge call, CI starts again' {
-        $job = New-SfCiJob @{ mergeCall = 'allowed'; guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } }
+        $job = New-SfCiJob @{ mergeCall = 'allowed'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
         $job.branch = @{ head = $script:A }
         $job.pullRequest.head = $script:A
         $out = Get-SfStep $job
@@ -285,15 +306,71 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
+    It 'the guard answers this test builds are documents its schema accepts (<Decision>)' -ForEach @(
+        @{ Decision = 'allow'; Reasons = @() }, @{ Decision = 'refuse'; Reasons = @('Main is not green.') }
+    ) {
+        $json = New-SfGuard -Decision $Decision -Commit $script:C -Reasons $Reasons | ConvertTo-Json -Depth 5
+        $tjErrors = $null
+        Test-Json -Json $json -Schema (Get-SfGuardFile 'schema') -ErrorVariable tjErrors -ErrorAction SilentlyContinue | Should -BeTrue
+        @($tjErrors).Count | Should -Be 0
+    }
+
+    It 'the guard''s own refuse sample: waits for the owner (it holds a Not known check), and the reason is each reason''s text' {
+        $refuse = (Get-SfGuardFile 'refuse') | ConvertFrom-Json -AsHashtable
+        $refuse.headCommit = $script:C
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $refuse })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be ('The guard refused the merge. ' + (@($refuse.reasons | ForEach-Object { $_.text }) -join ' '))
+        $out.Reason | Should -Not -Match 'Hashtable|Dictionary'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'the guard''s own allow sample, for the head: merges at the head' {
+        $allow = (Get-SfGuardFile 'allow') | ConvertFrom-Json -AsHashtable
+        $allow.headCommit = $script:C
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $allow })
+        $out.Step | Should -Be 'merge'
+        (Get-SfDo $out 'merge')[0].commit | Should -Be $script:C
+    }
+
+    It 'the guard''s own allow sample as it is (another commit): asks the guard again, no merge call' {
+        $allow = (Get-SfGuardFile 'allow') | ConvertFrom-Json -AsHashtable
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $allow })
+        $out.Step | Should -Be 'ask-guard'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'a guard decision with no commit (the guard could not read it): Not known, waits for the owner' {
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $null -Reasons @('Proof: Not known. The guard could not read the head commit.') -Outcome 'notKnown') })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'The guard refused the merge. Proof: Not known. The guard could not read the head commit.'
+        (Get-SfDo $out 'ask-guard').Count | Should -Be 0
+    }
+
+    It 'a guard decision that does not match the guard-decision schema (<What>): Not known, no merge call' -ForEach @(
+        @{ What = 'schema version 2'; Change = { param($g) $g.schemaVersion = 2 } }
+        @{ What = 'a reason as plain text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @('Main is not green.') } }
+        @{ What = 'a reason with no text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'refused' }) } }
+        @{ What = 'a reason outcome outside the set'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'maybe'; text = 'x' }) } }
+        @{ What = 'the commit as commit'; Change = { param($g) $g.Remove('headCommit'); $g['commit'] = $script:C } }
+    ) {
+        $g = New-SfGuard -Decision 'allow' -Commit $script:C
+        & $Change $g
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $g })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Not known: the guard decision does not match the guard-decision schema.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
     It 'a guard answer that is not allow or refuse: Not known, waits for the owner' {
-        $out = Get-SfStep (New-SfCiJob @{ guardDecision = @{ decision = 'yes'; commit = $script:C; reasons = @() } })
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'yes' -Commit $script:C -Reasons @()) })
         $out.Step | Should -Be 'wait-for-owner'
         $out.Reason | Should -BeLike 'Not known:*'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
     It 'main not merged into the branch: waits for the owner; no guard, no merge' {
-        $job = New-SfCiJob @{ guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } }
+        $job = New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
         $job.pullRequest.mainMergedIn = $false
         $out = Get-SfStep $job
         $out.Step | Should -Be 'wait-for-owner'
@@ -303,7 +380,7 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     }
 
     It 'main merged in not known: Not known, no merge' {
-        $job = New-SfCiJob @{ guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } }
+        $job = New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
         $job.pullRequest.mainMergedIn = $null
         $out = Get-SfStep $job
         $out.Reason | Should -BeLike 'Not known:*main*'
@@ -311,14 +388,15 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     }
 
     It 'SHIP only on an older commit: Not known, no merge, even with an allow for the head' {
-        $out = Get-SfStep (New-SfCiJob @{ verdicts = @((New-SfVerdict -Commit $script:B)); guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } })
+        $out = Get-SfStep (New-SfCiJob @{ verdicts = @((New-SfVerdict -Commit $script:B)); guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
         $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Not known: the review verdict for the head commit is missing.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
     It 'a guard reason too long for the status comment: waits for the owner, writes no status, does not merge' {
         $long = @(1..80 | ForEach-Object { 'The guard refused this one.' })
-        $out = Get-SfStep (New-SfCiJob @{ guardDecision = @{ decision = 'refuse'; commit = $script:C; reasons = $long } })
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons $long) })
         $out.Step | Should -Be 'wait-for-owner'
         (Get-SfDo $out 'write-status').Count | Should -Be 0
         (Get-SfDo $out 'merge').Count | Should -Be 0
@@ -480,7 +558,7 @@ Describe 'the step table: Review' {
     }
 
     It 'an untrusted SHIP on the head at CI: no merge, even with an allow' {
-        $out = Get-SfStep (New-SfCiJob @{ verdicts = @((New-SfVerdict -Commit $script:C -Id 21 -Trusted $false)); guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } })
+        $out = Get-SfStep (New-SfCiJob @{ verdicts = @((New-SfVerdict -Commit $script:C -Id 21 -Trusted $false)); guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
         $out.Step | Should -Be 'wait-for-owner'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
@@ -492,7 +570,7 @@ Describe 'the step table: Review' {
 
     It 'a verdict word outside the fixed set: Not known' {
         $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'looks good' -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
-        (Get-SfStep $job).Reason | Should -BeLike 'Not known:*'
+        (Get-SfStep $job).Reason | Should -Be 'Not known: the reviewer verdicts on the head commit do not give one answer.'
     }
 
     It 'the branch has no commit at Review: Not known' {
@@ -631,17 +709,18 @@ Describe 'the step table: unknown is its own answer' {
     }
 
     It '<What>: Not known, no status written' -ForEach @(
-        @{ What = 'no state label';     Labels = @('worker:pc-claude') }
-        @{ What = 'two state labels';   Labels = @('factory:ready', 'factory:building', 'worker:pc-claude') }
-        @{ What = 'an unknown state label'; Labels = @('factory:flying', 'worker:pc-claude') }
-        @{ What = 'no round label after Ready'; Labels = @('factory:review', 'worker:pc-claude') }
-        @{ What = 'round 4';            Labels = @('factory:review', 'worker:pc-claude', 'round:4') }
-        @{ What = 'two round labels';   Labels = @('factory:review', 'worker:pc-claude', 'round:1', 'round:2') }
-        @{ What = 'two work type labels'; Labels = @('factory:ready', 'worker:pc-claude', 'worker:cloud') }
+        @{ What = 'no state label';     Labels = @('worker:pc-claude'); Want = 'Not known: the job ticket has no state label.' }
+        @{ What = 'two state labels';   Labels = @('factory:ready', 'factory:building', 'worker:pc-claude'); Want = 'Not known: the job ticket has more than one state label.' }
+        @{ What = 'an unknown state label'; Labels = @('factory:flying', 'worker:pc-claude'); Want = 'Not known: the job ticket has a state label that the step table does not know.' }
+        @{ What = 'no round label after Ready'; Labels = @('factory:review', 'worker:pc-claude'); Want = 'Not known: the job ticket has no round label.' }
+        @{ What = 'round 4';            Labels = @('factory:review', 'worker:pc-claude', 'round:4'); Want = 'Not known: the round label is not round 1, 2 or 3.' }
+        @{ What = 'two round labels';   Labels = @('factory:review', 'worker:pc-claude', 'round:1', 'round:2'); Want = 'Not known: the job ticket has more than one round label.' }
+        @{ What = 'two work type labels'; Labels = @('factory:ready', 'worker:pc-claude', 'worker:cloud'); Want = 'Not known: the job ticket has more than one work type label.' }
     ) {
         $out = Get-SfStep (New-SfJob @{ labels = $Labels; branch = @{ head = $script:A } })
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -BeLike 'Not known:*'
+        # The exact reason: the status write's own catch also gives a Not known.
+        $out.Reason | Should -Be $Want
         (Get-SfDo $out 'write-status').Count | Should -Be 0
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
@@ -727,7 +806,7 @@ Describe 'the step table: the status write' {
 
     It 'every status the step table writes is accepted by the writer (schema job-status)' {
         $jobs = @(
-            (New-SfJob), (New-SfCiJob), (New-SfCiJob @{ guardDecision = @{ decision = 'allow'; commit = $script:C; reasons = @() } }),
+            (New-SfJob), (New-SfCiJob), (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }),
             (New-SfJob @{ readErrors = @('the labels') })
         )
         foreach ($j in $jobs) {
@@ -775,7 +854,7 @@ Describe 'the step table: kill and resume (hard rule 3)' {
                     $World.workers.Add(@{ kind = $Action.kind; round = $Action.round; startCommit = $Action.startCommit; state = 'running' })
                 }
                 'open-pull-request' { $World.pr = @{ state = 'open' } }
-                'ask-guard' { $World.guard = @{ decision = 'allow'; commit = $Action.commit; reasons = @() } }
+                'ask-guard' { $World.guard = (New-SfGuard -Decision 'allow' -Commit $Action.commit -Reasons @()) }
                 'merge' { if ($Action.commit -ne $World.head) { throw 'merge at a commit that is not the head' }; $World.merges++; $World.pr.state = 'merged' }
                 'write-status' { $World.statusComment = Write-SfBody $Action.status; $World.writes++ }
                 default { throw "unknown action $($Action.do)" }
