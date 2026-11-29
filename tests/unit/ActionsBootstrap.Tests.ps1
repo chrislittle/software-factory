@@ -445,6 +445,16 @@ Describe 'a second run, and a newer factory commit' {
         ((Get-SfCopilotPlan).YourActions -join "`n") | Should -Not -Match 'More than one coordinator'
     }
 
+    It 'says that -Tools changes nothing in a registry the target has, and only when a choice was given' {
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfPlan $target -Choice 'claude')
+        $plan = Get-SfPlan $after -Choice 'copilot'
+        ($plan.Notes -join "`n") | Should -Match 'contoso/app has its own \.factory/work-types\.json\. The bootstrap does not change it, so -Tools and -AcceptUnproven change nothing in it\.'
+        Get-SfPlanFile $plan '.factory/work-types.json' | Should -BeNullOrEmpty
+        $none = InModuleScope SoftwareFactory -Parameters @{ t = $after; tl = $script:allTools } { param($t, $tl) New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{} }
+        ($none.Notes -join "`n") | Should -Not -Match 'has its own'
+    }
+
     It 'never writes over a coordinator workflow the target has, and says when it differs' {
         $mine = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'Other' }
         $files = @{ 'README.md' = "# A`n"; $script:workflowPath = $mine }

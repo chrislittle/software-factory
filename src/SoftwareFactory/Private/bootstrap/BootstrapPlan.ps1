@@ -673,6 +673,11 @@ function New-SfBootstrapPlan {
             return (& $stopped $null)
         }
         $registry = $read.Registry
+        # The target's registry is the owner's: -Tools and -AcceptUnproven
+        # change nothing in it, and the owner reads that (SF-ACTIONS-BOOTSTRAP-1).
+        if ($toolChoice -or $accept.Count) {
+            $notes.Add("$repo has its own $registryPath. The bootstrap does not change it, so -Tools and -AcceptUnproven change nothing in it.")
+        }
     }
     else {
         $made = New-SfBootstrapRegistryText -Tools $Tools -Accept $accept -CiRunners $ci.Runners -ToolChoice $toolChoice
