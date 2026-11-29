@@ -1,0 +1,1117 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-STEP-TABLE-1: the step table (design section 5), CLAUDE.md hard rules 3,
+# 12 and 13. Get-SfNextStep is a pure function: it takes a job's state read
+# from GitHub as one document and gives back the one next step - its ordered
+# actions (label change, worker start, pull request, guard, merge, status
+# write) - or a wait with its reason.
+#
+# Test data can disagree: three commits (A, B, C), two CI result runs on one
+# commit (push and pull_request, measured in factory-sandbox), verdicts and CI
+# runs on an older commit beside the head.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    $script:A = 'a' * 40
+    $script:B = 'b' * 40
+    $script:C = 'c' * 40
+    $script:link = 'https://github.com/contoso/target/issues/7#issuecomment-'
+    $script:runLink = 'https://github.com/contoso/target/actions/runs/'
+
+    function New-SfJob {
+        <# A job state document with every field the step table reads. #>
+        param([hashtable]$Change = @{})
+        $job = [ordered]@{
+            issue         = 7
+            item          = 'SF-DEMO-1'
+            labels        = @('factory:ready', 'worker:pc-claude')
+            statusComment = $null
+            branch        = @{ head = $null }
+            pullRequest   = $null
+            ciRuns        = @()
+            verdicts      = @()
+            workers       = @()
+            builderRoom   = $true
+            ciRunners     = 'fixed'
+            lock          = 'held'
+            guardDecision = $null
+            readErrors    = @()
+            mergeCall     = 'allowed'
+        }
+        foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
+        $job
+    }
+    function New-SfRun {
+        param([string]$Commit, [string]$Conclusion = 'success', [string]$RunEvent = 'pull_request', [string]$Status = 'completed', [string]$Name = 'CI result', [int]$Id = 1)
+        @{ name = $Name; event = $RunEvent; commit = $Commit; status = $Status; conclusion = $(if ($Status -eq 'completed') { $Conclusion } else { $null }); link = "$script:runLink$Id" }
+    }
+    function New-SfVerdict {
+        param([string]$Kind = 'reviewer', [string]$Verdict = 'ship', [string]$Commit, [int]$Id = 1, [object]$Trusted = $true)
+        @{ kind = $Kind; verdict = $Verdict; commit = $Commit; link = "$script:link$Id"; source = "$Kind worker"; trusted = $Trusted }
+    }
+    function New-SfWorker {
+        param([string]$Kind = 'builder', [int]$Round = 1, $StartCommit = $null, [string]$State = 'finished')
+        @{ kind = $Kind; round = $Round; startCommit = $StartCommit; state = $State }
+    }
+    # The guard's answer, in the guard-decision v1 shape of SF-GUARD-1: the
+    # commit is headCommit, and each reason is an object with its text. The
+    # shape comes from schemas/ once the guard has merged, and until then from
+    # the copy in tests/fixtures/guard-decision (its README says where from).
+    function Get-SfGuardFile {
+        param([ValidateSet('schema', 'allow', 'refuse')][string]$Which)
+        $real = @{ schema = 'schemas/guard-decision.schema.json'; allow = 'schemas/samples/guard-decision.json'; refuse = 'schemas/samples/guard-decision.refuse.json' }[$Which]
+        $copy = @{ schema = 'guard-decision.schema.json'; allow = 'guard-decision.json'; refuse = 'guard-decision.refuse.json' }[$Which]
+        $path = Join-Path $script:repoRoot $real
+        if (-not (Test-Path -LiteralPath (Join-Path $script:repoRoot 'schemas/guard-decision.schema.json'))) { $path = Join-Path $script:repoRoot "tests/fixtures/guard-decision/$copy" }
+        [System.IO.File]::ReadAllText($path)
+    }
+    function New-SfGuard {
+        param([string]$Decision, [AllowNull()][object]$Commit, [object[]]$Reasons = @(), [string]$Outcome = 'refused')
+        $doc = (Get-SfGuardFile 'allow') | ConvertFrom-Json -AsHashtable
+        foreach ($k in 'decision', 'headCommit', 'reasons') { if (-not $doc.Contains($k)) { throw "the guard-decision sample has no field $k" } }
+        $doc.decision = $Decision
+        $doc.headCommit = $Commit
+        $doc.reasons = @($Reasons | ForEach-Object { [ordered]@{ check = 'mainGreen'; outcome = $Outcome; text = [string]$_ } })
+        $doc
+    }
+    function Get-SfStep {
+        param($Job)
+        InModuleScope SoftwareFactory -Parameters @{ j = $Job } { param($j) Get-SfNextStep -Job $j }
+    }
+    function Get-SfDo {
+        <# The actions of one kind, in order. #>
+        param($Out, [string]$Do)
+        # Returned whole: one action alone would unroll, and [0] on an ordered
+        # dictionary is its first VALUE, not the action.
+        , @($Out.Actions | Where-Object { $_.do -eq $Do })
+    }
+    function Get-SfDoOrder { param($Out) @($Out.Actions | ForEach-Object { $_.do }) -join ',' }
+    function Read-SfBody { param($Body) InModuleScope SoftwareFactory -Parameters @{ b = $Body } { param($b) ConvertFrom-SfStatusComment -Body $b } }
+    function Write-SfBody { param($Status) InModuleScope SoftwareFactory -Parameters @{ s = $Status } { param($s) ConvertTo-SfStatusComment -Status $s } }
+
+    # A job in CI with every proof for commit C: two passing CI result runs,
+    # SHIP on C, main merged in, an open pull request at C.
+    function New-SfCiJob {
+        param([hashtable]$Change = @{})
+        $base = @{
+            labels      = @('factory:ci', 'worker:pc-claude', 'round:2')
+            branch      = @{ head = $script:C }
+            pullRequest = @{ number = 11; state = 'open'; head = $script:C; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' }
+            ciRuns      = @((New-SfRun -Commit $script:C -RunEvent 'push' -Id 31), (New-SfRun -Commit $script:C -RunEvent 'pull_request' -Id 32))
+            verdicts    = @((New-SfVerdict -Commit $script:C -Id 21))
+            workers     = @((New-SfWorker -Round 2 -StartCommit $script:B), (New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:C))
+        }
+        foreach ($k in $Change.Keys) { $base[$k] = $Change[$k] }
+        New-SfJob $base
+    }
+}
+
+AfterAll {
+    Remove-Module SoftwareFactory -Force -ErrorAction SilentlyContinue
+    Unblock-SfExternalCalls
+}
+
+Describe 'the step table: one test for each row' {
+
+    It 'Ready, a builder has room: starts the builder and moves to Building, round 1' {
+        $out = Get-SfStep (New-SfJob)
+        $out.Step | Should -Be 'start-builder'
+        $out.Wait | Should -BeFalse
+        Get-SfDoOrder $out | Should -Be 'labels,start-worker,write-status'
+        $l = (Get-SfDo $out 'labels')[0]
+        @($l.remove) | Should -Be @('factory:ready')
+        @($l.add) | Should -Be @('factory:building', 'round:1')
+        $w = (Get-SfDo $out 'start-worker')[0]
+        $w.kind | Should -Be 'builder'
+        $w.round | Should -Be 1
+        $w.startCommit | Should -BeNullOrEmpty
+        $out.Status.state | Should -Be 'building'
+        $out.Status.round | Should -Be 1
+        $out.Status.workType | Should -Be 'pc-claude'
+    }
+
+    It 'Building, the builder finished and pushed: starts the reviewer and moves to Review' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:A }; workers = @((New-SfWorker -Round 1 -StartCommit $null)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'start-reviewers'
+        Get-SfDoOrder $out | Should -Be 'labels,start-worker,write-status'
+        @((Get-SfDo $out 'labels')[0].remove) | Should -Be @('factory:building')
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:review')
+        $w = (Get-SfDo $out 'start-worker')[0]
+        $w.kind | Should -Be 'reviewer'
+        $w.startCommit | Should -Be $script:A
+        $out.Status.security.needed | Should -BeFalse
+    }
+
+    It 'Building on a risky path: starts the reviewer AND the security reviewer' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:A }; workers = @((New-SfWorker -Round 1)) }
+        $out = Get-SfStep $job
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer', 'security-reviewer')
+        $out.Status.security.needed | Should -BeTrue
+    }
+
+    It 'Review, the verdict is SHIP: opens the pull request and moves to CI' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:A -Id 1), (New-SfVerdict -Commit $script:B -Id 2)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'open-pull-request'
+        Get-SfDoOrder $out | Should -Be 'labels,open-pull-request,write-status'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:ci')
+        $out.Status.state | Should -Be 'ci'
+        $out.Status.review.verdict | Should -Be 'ship'
+        $out.Status.review.link | Should -Be "${script:link}2"
+    }
+
+    It 'Review on a risky path: SHIP alone does not move; SHIP and the security pass do' {
+        $base = @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B), (New-SfWorker -Kind 'security-reviewer' -StartCommit $script:B -State 'running')); verdicts = @((New-SfVerdict -Commit $script:B)) }
+        $out = Get-SfStep (New-SfJob $base)
+        $out.Wait | Should -BeTrue
+        (Get-SfDo $out 'open-pull-request').Count | Should -Be 0
+        $base.verdicts += (New-SfVerdict -Kind 'security-reviewer' -Verdict 'pass' -Commit $script:B -Id 3)
+        $base.workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B), (New-SfWorker -Kind 'security-reviewer' -StartCommit $script:B))
+        (Get-SfStep (New-SfJob $base)).Step | Should -Be 'open-pull-request'
+    }
+
+    It 'Review, the verdict is fix: back to the same builder with the findings, round + 1' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 5)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'back-to-builder'
+        Get-SfDoOrder $out | Should -Be 'labels,start-worker,write-status'
+        $l = (Get-SfDo $out 'labels')[0]
+        @($l.remove | Sort-Object) | Should -Be @('factory:review', 'round:1')
+        @($l.add | Sort-Object) | Should -Be @('factory:building', 'round:2')
+        $w = (Get-SfDo $out 'start-worker')[0]
+        $w.kind | Should -Be 'builder'
+        $w.round | Should -Be 2
+        $w.startCommit | Should -Be $script:B
+        @($w.findings) | Should -Be @("${script:link}5")
+        $out.Status.round | Should -Be 2
+        $out.Status.state | Should -Be 'building'
+    }
+
+    It 'Review, the security verdict is fix: back to the builder with the security findings' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:2', 'risk:guard'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B -Id 5), (New-SfVerdict -Kind 'security-reviewer' -Verdict 'fix' -Commit $script:B -Id 6)); workers = @((New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:B), (New-SfWorker -Kind 'security-reviewer' -Round 2 -StartCommit $script:B)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'back-to-builder'
+        @((Get-SfDo $out 'start-worker')[0].findings) | Should -Be @("${script:link}6")
+        (Get-SfDo $out 'start-worker')[0].round | Should -Be 3
+    }
+
+    It 'Review, both reviewers say fix: the builder gets both findings' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 5), (New-SfVerdict -Kind 'security-reviewer' -Verdict 'fix' -Commit $script:B -Id 6)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B), (New-SfWorker -Kind 'security-reviewer' -StartCommit $script:B)) }
+        @((Get-SfDo (Get-SfStep $job) 'start-worker')[0].findings) | Should -Be @("${script:link}5", "${script:link}6")
+    }
+
+    It 'Review, fix on the head while a CI result on the head failed: the same findings with or without a stop after the label write' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 5)); ciRuns = @((New-SfRun -Commit $script:B -RunEvent 'push' -Conclusion 'failure' -Id 41)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+        $direct = Get-SfStep $job
+        $direct.Step | Should -Be 'back-to-builder'
+        $want = @("${script:link}5", "${script:runLink}41")
+        @((Get-SfDo $direct 'start-worker')[0].findings) | Should -Be $want
+        # The run stopped after the label write: Building, round 2, no builder.
+        $job.labels = @('factory:building', 'worker:pc-claude', 'round:2')
+        $resumed = Get-SfStep $job
+        $resumed.Step | Should -Be 'start-builder'
+        @((Get-SfDo $resumed 'start-worker')[0].findings) | Should -Be $want
+        (Get-SfDo $resumed 'start-worker')[0].round | Should -Be 2
+    }
+
+    It 'Review, the verdict is fix in round 3: waits for the owner; round 4 never starts' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:3'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -Round 3 -StartCommit $script:B)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0
+        $out.Status.round | Should -Be 3
+        $out.Status.state | Should -Be 'review'
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Reason | Should -BeLike '*round 3 of 3*Round 4 does not start*'
+    }
+
+    It 'CI, CI result passed on the head, main merged in, the guard allows the head: merges, then moves to Merged' {
+        $job = New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'merge'
+        Get-SfDoOrder $out | Should -Be 'merge,labels,write-status' -Because 'the label says Merged only after the merge call'
+        (Get-SfDo $out 'merge')[0].commit | Should -Be $script:C
+        @((Get-SfDo $out 'labels')[0].remove) | Should -Be @('factory:ci')
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:merged')
+        $out.Status.state | Should -Be 'merged'
+        $out.Status.merge.commit | Should -Be $script:C
+        $out.Status.merge.reviewLink | Should -Be "${script:link}21"
+        $out.Status.merge.ciRunLink | Should -Be "${script:runLink}32" -Because 'the pull_request run is the one linked'
+    }
+
+    It 'CI, CI result failed: back to the builder with the failing test, same round' {
+        $job = New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -RunEvent 'push' -Id 31), (New-SfRun -Commit $script:C -Conclusion 'failure' -Id 33)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'back-to-builder'
+        Get-SfDoOrder $out | Should -Be 'labels,start-worker,write-status'
+        @((Get-SfDo $out 'labels')[0].remove) | Should -Be @('factory:ci')
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:building')
+        $w = (Get-SfDo $out 'start-worker')[0]
+        $w.round | Should -Be 2
+        $w.startCommit | Should -Be $script:C
+        @($w.findings) | Should -Be @("${script:runLink}33")
+        $out.Status.ciResult.result | Should -Be 'failed'
+    }
+
+    It 'wait: no row applies (the builder runs), so no label change and no worker start' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Wait | Should -BeTrue
+        $out.NeedsOwner | Should -BeFalse
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        $out.Reason | Should -Be 'The builder runs for round 1 of 3.'
+    }
+}
+
+Describe 'the step table: a merge needs the guard''s allow for the head commit' {
+
+    It 'no guard decision: asks the guard for the head commit, and does not merge' {
+        $out = Get-SfStep (New-SfCiJob)
+        $out.Step | Should -Be 'ask-guard'
+        (Get-SfDo $out 'ask-guard')[0].commit | Should -Be $script:C
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    It 'an allow for an older commit: asks the guard again, and does not merge' {
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:B -Reasons @()) })
+        $out.Step | Should -Be 'ask-guard'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'a refuse for the head: waits with the guard''s reason, and does not merge' {
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.')) })
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'The guard refused the merge. Main is not green.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    # A routine cannot make the merge call with default settings (design
+    # section 5 "Who makes the merge call", branch feat/sf-routine-probes-1).
+    # The job stays at CI; whoever makes the merge call runs this step with
+    # mergeCall = allowed and the guard's answer for the head at that moment.
+    It 'the guard allows the head, and another part makes the merge call: stays at CI, waits for the merge call' {
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'not-allowed'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'The guard allowed the merge at commit ccccccc. The job waits for the merge call.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        $out.Status.state | Should -Be 'ci'
+    }
+
+    It 'who makes the merge call is not known (<Value>): Not known, no merge call' -ForEach @(@{ Value = 'not-known' }, @{ Value = $null }, @{ Value = 'yes' }) {
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = $Value; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Not known: the settings do not say who makes the merge call.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'the head moved after an allow (a push while the job waits for the merge call): no merge call, CI starts again' {
+        $job = New-SfCiJob @{ mergeCall = 'allowed'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        $job.branch = @{ head = $script:A }
+        $job.pullRequest.head = $script:A
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'CI result: no result yet on the head commit.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'the guard answers this test builds are documents its schema accepts (<Decision>)' -ForEach @(
+        @{ Decision = 'allow'; Reasons = @() }, @{ Decision = 'refuse'; Reasons = @('Main is not green.') }
+    ) {
+        $json = New-SfGuard -Decision $Decision -Commit $script:C -Reasons $Reasons | ConvertTo-Json -Depth 5
+        $tjErrors = $null
+        Test-Json -Json $json -Schema (Get-SfGuardFile 'schema') -ErrorVariable tjErrors -ErrorAction SilentlyContinue | Should -BeTrue
+        @($tjErrors).Count | Should -Be 0
+    }
+
+    It 'the guard''s own refuse sample: waits for the owner (it holds a Not known check), and the reason is each reason''s text' {
+        $refuse = (Get-SfGuardFile 'refuse') | ConvertFrom-Json -AsHashtable
+        $refuse.headCommit = $script:C
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $refuse })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be ('The guard refused the merge. ' + (@($refuse.reasons | ForEach-Object { $_.text }) -join ' '))
+        $out.Reason | Should -Not -Match 'Hashtable|Dictionary'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'the guard''s own allow sample, for the head: merges at the head' {
+        $allow = (Get-SfGuardFile 'allow') | ConvertFrom-Json -AsHashtable
+        $allow.headCommit = $script:C
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $allow })
+        $out.Step | Should -Be 'merge'
+        (Get-SfDo $out 'merge')[0].commit | Should -Be $script:C
+    }
+
+    It 'the guard''s own allow sample as it is (another commit): asks the guard again, no merge call' {
+        $allow = (Get-SfGuardFile 'allow') | ConvertFrom-Json -AsHashtable
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $allow })
+        $out.Step | Should -Be 'ask-guard'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'a guard decision with no commit (the guard could not read it): Not known, waits for the owner' {
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $null -Reasons @('Proof: Not known. The guard could not read the head commit.') -Outcome 'notKnown') })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'The guard refused the merge. Proof: Not known. The guard could not read the head commit.'
+        (Get-SfDo $out 'ask-guard').Count | Should -Be 0
+    }
+
+    It 'a guard decision that does not match the guard-decision schema (<What>): Not known, no merge call' -ForEach @(
+        @{ What = 'schema version 2'; Change = { param($g) $g.schemaVersion = 2 } }
+        @{ What = 'a reason as plain text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @('Main is not green.') } }
+        @{ What = 'a reason with no text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'refused' }) } }
+        @{ What = 'a reason outcome outside the set'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'maybe'; text = 'x' }) } }
+        @{ What = 'the commit as commit'; Change = { param($g) $g.Remove('headCommit'); $g['commit'] = $script:C } }
+    ) {
+        $g = New-SfGuard -Decision 'allow' -Commit $script:C
+        & $Change $g
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $g })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Not known: the guard decision does not match the guard-decision schema.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'a guard answer that is not allow or refuse: Not known, waits for the owner' {
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'yes' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeLike 'Not known:*'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'main not merged into the branch: waits for the owner; no guard, no merge' {
+        $job = New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        $job.pullRequest.mainMergedIn = $false
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Main is not merged into the branch.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'ask-guard').Count | Should -Be 0
+    }
+
+    It 'main merged in not known: Not known, no merge' {
+        $job = New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        $job.pullRequest.mainMergedIn = $null
+        $out = Get-SfStep $job
+        $out.Reason | Should -BeLike 'Not known:*main*'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'SHIP only on an older commit: Not known, no merge, even with an allow for the head' {
+        $out = Get-SfStep (New-SfCiJob @{ verdicts = @((New-SfVerdict -Commit $script:B)); guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Not known: the review verdict for the head commit is missing.'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'a guard reason too long for the status comment: waits for the owner, writes no status, does not merge' {
+        $long = @(1..80 | ForEach-Object { 'The guard refused this one.' })
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons $long) })
+        $out.Step | Should -Be 'wait-for-owner'
+        (Get-SfDo $out 'write-status').Count | Should -Be 0
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        Get-SfDoOrder $out | Should -Be 'labels' -Because 'only the needs-owner label is left'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+    }
+}
+
+Describe 'the step table: the CI result runs on the head commit' {
+
+    It 'two runs on the head, one push success and one pull_request failure: failed' {
+        $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -RunEvent 'push' -Id 31), (New-SfRun -Commit $script:C -RunEvent 'pull_request' -Conclusion 'failure' -Id 32)) })
+        $out.Step | Should -Be 'back-to-builder'
+    }
+
+    It 'CI result failed while a worker still runs for the job: no builder starts' {
+        $job = New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -Conclusion 'failure' -Id 33)) }
+        $job.workers = @($job.workers) + @((New-SfWorker -Kind 'security-reviewer' -Round 2 -StartCommit $script:C -State 'running'))
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'A worker runs for this job.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a failed run on an older commit does not count; the head passed' {
+        $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:B -Conclusion 'failure' -Id 30), (New-SfRun -Commit $script:C -Id 32)) })
+        $out.Step | Should -Be 'ask-guard'
+    }
+
+    It 'a passed run on an older commit does not count; nothing on the head yet: waits' {
+        $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:B -Id 30)) })
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'CI result: no result yet on the head commit.'
+        $out.Status.ciResult.result | Should -Be 'none'
+    }
+
+    It 'one run passed and one still runs on the head: waits' {
+        $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -RunEvent 'push' -Id 31), (New-SfRun -Commit $script:C -Status 'in_progress' -Id 32)) })
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'CI runs on the head commit.'
+        $out.Status.ciResult.result | Should -Be 'running'
+    }
+
+    It 'a run that is not success or failure (<Conclusion>): Not known, never a pass or a fail' -ForEach @(
+        @{ Conclusion = 'cancelled' }, @{ Conclusion = 'timed_out' }, @{ Conclusion = 'skipped' }
+    ) {
+        $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -RunEvent 'push' -Id 31), (New-SfRun -Commit $script:C -Conclusion $Conclusion -Id 32)) })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeLike 'Not known:*'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        $out.Status.ciResult.result | Should -Be 'not-known'
+    }
+
+    It 'a failed run of another name is not the CI result' {
+        $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -Name 'unit tests' -Conclusion 'failure' -Id 30), (New-SfRun -Commit $script:C -Id 32)) })
+        $out.Step | Should -Be 'ask-guard'
+    }
+
+    It 'the pull request head is not the branch head: Not known' {
+        $job = New-SfCiJob
+        $job.pullRequest.head = $script:B
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeLike 'Not known:*'
+    }
+
+    It 'no pull request yet at CI: opens it, with no label change' {
+        $out = Get-SfStep (New-SfCiJob @{ pullRequest = $null })
+        $out.Step | Should -Be 'open-pull-request'
+        Get-SfDoOrder $out | Should -Be 'open-pull-request,write-status'
+    }
+
+    It 'the pull request is merged: moves to Merged, with no second merge call' {
+        $job = New-SfCiJob
+        $job.pullRequest.state = 'merged'
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'record-merge'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:merged')
+        $out.Status.merge.commit | Should -Be $script:C
+    }
+
+    It 'the pull request is closed and not merged: waits for the owner' {
+        $job = New-SfCiJob
+        $job.pullRequest.state = 'closed'
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'The pull request is closed and not merged.'
+    }
+}
+
+Describe 'the step table: Review' {
+
+    It 'the security reviewer has not started (a run stopped after the reviewer start): starts only the security reviewer' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B -State 'running')) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'start-reviewers'
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('security-reviewer')
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    It 'SHIP only on an older commit: the head has no review, so the reviewer starts for the head' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:A)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:A)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'start-reviewers'
+        (Get-SfDo $out 'start-worker')[0].startCommit | Should -Be $script:B
+    }
+
+    It 'a reviewer still runs for an older commit: no second reviewer starts' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:A -State 'running')) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'the verdict is fix while a worker still runs for the job: no builder starts' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B), (New-SfWorker -Round 1 -StartCommit $script:A -State 'running')) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'A worker runs for this job.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    It 'the reviewer runs: waits' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B -State 'running')) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.Reason | Should -Be 'The reviewer runs on the head commit.'
+    }
+
+    It 'the reviewer <State> and wrote no verdict: waits for the owner' -ForEach @(@{ State = 'finished' }, @{ State = 'failed' }) {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B -State $State)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'The reviewer stopped and wrote no verdict on the head commit.'
+    }
+
+    It 'two reviewer verdicts on the head that do not agree: Not known' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B -Id 1), (New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 2)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeLike 'Not known:*'
+    }
+
+    It 'a verdict on the head from a source the boundary did not trust (<Trusted>): Not known, never SHIP' -ForEach @(
+        @{ Trusted = $false }, @{ Trusted = $null }, @{ Trusted = 'yes' }
+    ) {
+        # Routine comments carry the owner's GitHub user, so the account alone
+        # does not prove which reviewer wrote a verdict (security pass on
+        # another branch, 2026-11-29). The boundary says trusted; nothing else
+        # counts.
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B -Trusted $Trusted)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Not known: a reviewer verdict on the head commit comes from a source that the factory does not trust.'
+        (Get-SfDo $out 'open-pull-request').Count | Should -Be 0
+        $out.Status.review.verdict | Should -Be 'not-known'
+    }
+
+    It 'an untrusted SHIP on the head at CI: no merge, even with an allow' {
+        $out = Get-SfStep (New-SfCiJob @{ verdicts = @((New-SfVerdict -Commit $script:C -Id 21 -Trusted $false)); guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -Be 'wait-for-owner'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'an untrusted verdict on an older commit does not count' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:A -Trusted $false), (New-SfVerdict -Commit $script:B -Id 2)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+        (Get-SfStep $job).Step | Should -Be 'open-pull-request'
+    }
+
+    It 'a verdict word outside the fixed set: Not known' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'looks good' -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+        (Get-SfStep $job).Reason | Should -Be 'Not known: the reviewer verdicts on the head commit do not give one answer.'
+    }
+
+    It 'the branch has no commit at Review: Not known' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1') }
+        (Get-SfStep $job).Reason | Should -BeLike 'Not known:*no commit*'
+    }
+
+    It 'SHIP with a pull request already open (a second pass after a CI failure): moves to CI, opens no second pull request' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)); pullRequest = @{ number = 11; state = 'open'; head = $script:B; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' } }
+        $out = Get-SfStep $job
+        Get-SfDoOrder $out | Should -Be 'labels,write-status'
+    }
+}
+
+Describe 'the step table: Building' {
+
+    It 'the builder <State> without a push: waits for the owner' -ForEach @(
+        @{ State = 'failed'; Want = 'The builder stopped with an error.' }
+        @{ State = 'finished'; Want = 'The builder finished, and the branch did not change.' }
+    ) {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:2'); branch = @{ head = $script:A }; workers = @((New-SfWorker -Round 2 -StartCommit $script:A -State $State)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be $Want
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'no builder for this round (a run stopped after the label write): starts the builder, no label change' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:2'); branch = @{ head = $script:A }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:A -Id 9)); workers = @((New-SfWorker -Round 1)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'start-builder'
+        Get-SfDoOrder $out | Should -Be 'start-worker,write-status'
+        $w = (Get-SfDo $out 'start-worker')[0]
+        $w.round | Should -Be 2
+        $w.startCommit | Should -Be $script:A
+        @($w.findings) | Should -Be @("${script:link}9")
+    }
+
+    It 'CI result failed on the head and no builder started from it: starts the builder with the failing test' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; ciRuns = @((New-SfRun -Commit $script:B -Conclusion 'failure' -Id 40)); workers = @((New-SfWorker -Round 1)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'start-builder'
+        (Get-SfDo $out 'start-worker')[0].startCommit | Should -Be $script:B
+        @((Get-SfDo $out 'start-worker')[0].findings) | Should -Be @("${script:runLink}40")
+    }
+
+    It 'never starts a builder while another worker runs for the job' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:2'); branch = @{ head = $script:A }; workers = @((New-SfWorker -Kind 'security-reviewer' -Round 1 -StartCommit $script:A -State 'running')) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        $out.Reason | Should -Be 'A worker runs for this job.'
+    }
+}
+
+Describe 'the step table: Ready' {
+
+    It 'no builder of its work type has room: waits' {
+        $out = Get-SfStep (New-SfJob @{ builderRoom = $false })
+        $out.Step | Should -Be 'wait'
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        $out.Reason | Should -Be 'No builder of this work type has room.'
+    }
+
+    It 'the free builders are not known: Not known' {
+        $out = Get-SfStep (New-SfJob @{ builderRoom = $null })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeLike 'Not known:*'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'no work type label: Not known' {
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready') })
+        $out.Reason | Should -BeLike 'Not known:*work type*'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a worker already runs for the job at Ready: waits for the owner; no second worker' {
+        $out = Get-SfStep (New-SfJob @{ workers = @((New-SfWorker -State 'running')) })
+        $out.Step | Should -Be 'wait-for-owner'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'keeps a round label the job already has' {
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude', 'round:2') })
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:building')
+        (Get-SfDo $out 'start-worker')[0].round | Should -Be 2
+    }
+}
+
+Describe 'the step table: unknown is its own answer' {
+
+    It 'something could not be read: Not known, waits for the owner, starts nothing' {
+        $out = Get-SfStep (New-SfJob @{ readErrors = @('the CI result runs') })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -Be 'Not known: the coordinator could not read the CI result runs.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Status.state | Should -Be 'ready' -Because 'the state does not move'
+    }
+
+    It 'a field of the job state is missing (<Key>): Not known, starts nothing' -ForEach @(
+        @{ Key = 'workers' }, @{ Key = 'ciRuns' }, @{ Key = 'verdicts' }, @{ Key = 'guardDecision' }, @{ Key = 'labels' }, @{ Key = 'mergeCall' }
+    ) {
+        $job = New-SfJob
+        $job.Remove($Key)
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeLike 'Not known:*'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        (Get-SfDo $out 'write-status').Count | Should -Be 0
+    }
+
+    It 'a worker state outside the fixed set: Not known, starts nothing' {
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'maybe')) })
+        $out.Reason | Should -BeLike 'Not known:*'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a status comment that cannot be read: Not known, and it is not written over' {
+        $out = Get-SfStep (New-SfJob @{ statusComment = 'State: Ready. No block here.' })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeLike 'Not known:*'
+        (Get-SfDo $out 'write-status').Count | Should -Be 0
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a status comment of an unknown schema version: Not known, not written over' {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+        $body = Write-SfBody $doc
+        $body = $body -replace '"schemaVersion": 1', '"schemaVersion": 2'
+        $out = Get-SfStep (New-SfJob @{ statusComment = $body })
+        $out.Reason | Should -BeLike 'Not known:*schema version 2*'
+        (Get-SfDo $out 'write-status').Count | Should -Be 0
+    }
+
+    It '<What>: Not known, no status written' -ForEach @(
+        @{ What = 'no state label';     Labels = @('worker:pc-claude'); Want = 'Not known: the job ticket has no state label.' }
+        @{ What = 'two state labels';   Labels = @('factory:ready', 'factory:building', 'worker:pc-claude'); Want = 'Not known: the job ticket has more than one state label.' }
+        @{ What = 'an unknown state label'; Labels = @('factory:flying', 'worker:pc-claude'); Want = 'Not known: the job ticket has a state label that the step table does not know.' }
+        @{ What = 'no round label after Ready'; Labels = @('factory:review', 'worker:pc-claude'); Want = 'Not known: the job ticket has no round label.' }
+        @{ What = 'round 4';            Labels = @('factory:review', 'worker:pc-claude', 'round:4'); Want = 'Not known: the round label is not round 1, 2 or 3.' }
+        @{ What = 'two round labels';   Labels = @('factory:review', 'worker:pc-claude', 'round:1', 'round:2'); Want = 'Not known: the job ticket has more than one round label.' }
+        @{ What = 'two work type labels'; Labels = @('factory:ready', 'worker:pc-claude', 'worker:cloud'); Want = 'Not known: the job ticket has more than one work type label.' }
+    ) {
+        $out = Get-SfStep (New-SfJob @{ labels = $Labels; branch = @{ head = $script:A } })
+        $out.Step | Should -Be 'wait-for-owner'
+        # The exact reason: the status write's own catch also gives a Not known.
+        $out.Reason | Should -Be $Want
+        (Get-SfDo $out 'write-status').Count | Should -Be 0
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    # A run that stopped after the needs-owner label and before the status
+    # write left a status that does not show the wait (review finding). The
+    # next run writes that status, and nothing else.
+    It 'the job waits for the owner and its status does not show it: writes the status with the reason, and nothing else' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:3'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -Round 3 -StartCommit $script:B)) }
+        $before = Get-SfStep $job
+        $job.statusComment = Write-SfBody (Get-SfStep (New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:3'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -Round 3 -StartCommit $script:B -State 'running')) })).Status
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        $out.NeedsOwner | Should -BeTrue
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Reason | Should -Be $before.Reason
+        (Write-SfBody $out.Status) | Should -BeExactly (Write-SfBody $before.Status) -Because 'the same status as the run that did not stop'
+    }
+
+    It 'the job waits for the owner and its status shows it: no action at all' {
+        $job = New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude'); readErrors = @('the CI result runs') }
+        $job.statusComment = Write-SfBody (Get-SfStep $job).Status
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'wait'
+        @($out.Actions).Count | Should -Be 0
+    }
+
+    It 'the owner set the label by hand: the status shows the wait once, then nothing' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner'); workers = @((New-SfWorker -State 'running')) }
+        $out = Get-SfStep $job
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Status.state | Should -Be 'building'
+        $out.Reason | Should -Be 'The job waits for the owner.'
+        $job.statusComment = Write-SfBody $out.Status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+    }
+
+    # A status that shows the wait keeps the reason the owner was asked for,
+    # even when that cause is gone on a later run (second review finding).
+    It 'a read error asked the owner, and on the next run the read works: nothing is written, the reason stays' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')); readErrors = @('the CI result runs') }
+        $first = Get-SfStep $job
+        foreach ($a in $first.Actions) { if ($a.do -eq 'write-status') { $job.statusComment = Write-SfBody $a.status } }
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $job.readErrors = @()
+        $out = Get-SfStep $job
+        @($out.Actions).Count | Should -Be 0
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -Be 'Not known: the coordinator could not read the CI result runs.'
+        (Read-SfBody $job.statusComment).Status.reason | Should -Be $out.Reason
+    }
+
+    It 'a guard refusal with a Not known check asked the owner, and the next run has no guard answer: nothing is written, the reason stays' {
+        $refuse = (Get-SfGuardFile 'refuse') | ConvertFrom-Json -AsHashtable
+        $refuse.headCommit = $script:C
+        $job = New-SfCiJob @{ guardDecision = $refuse }
+        $first = Get-SfStep $job
+        $first.Step | Should -Be 'wait-for-owner'
+        foreach ($a in $first.Actions) { if ($a.do -eq 'write-status') { $job.statusComment = Write-SfBody $a.status } }
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $job.guardDecision = $null
+        $out = Get-SfStep $job
+        @($out.Actions).Count | Should -Be 0
+        $out.Reason | Should -Be $first.Reason
+        (Read-SfBody $job.statusComment).Status.reason | Should -BeLike 'The guard refused the merge.*'
+    }
+
+    It 'the owner flag is not a second state label' {
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner'); workers = @((New-SfWorker -State 'running')) })
+        $out.Reason | Should -Not -BeLike 'Not known*'
+    }
+
+    It 'the lock is <Lock>: no action at all' -ForEach @(
+        @{ Lock = 'not-held'; Want = 'Another coordinator run holds the lock for this job.' }
+        @{ Lock = 'not-known'; Want = 'Not known: the coordinator could not read the lock for this job.' }
+        @{ Lock = 'yes'; Want = 'Not known: the coordinator could not read the lock for this job.' }
+    ) {
+        $out = Get-SfStep (New-SfJob @{ lock = $Lock })
+        $out.Step | Should -Be 'wait'
+        @($out.Actions).Count | Should -Be 0
+        $out.Reason | Should -Be $Want
+    }
+
+    It 'the job is <State>: waits, moves nothing' -ForEach @(
+        @{ State = 'to-sort'; Want = 'The decider sorts the item first.' }
+        @{ State = 'merged'; Want = 'The job is merged.' }
+        @{ State = 'stopped'; Want = 'The job is stopped.' }
+    ) {
+        $out = Get-SfStep (New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1') })
+        $out.Step | Should -Be 'wait'
+        @($out.Actions).Count | Should -Be 0
+        $out.Reason | Should -Be $Want
+    }
+}
+
+Describe 'the step table: the status write' {
+
+    It 'a wait whose status is already written writes nothing' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')) }
+        $first = Get-SfStep $job
+        (Get-SfDo $first 'write-status').Count | Should -Be 1
+        $job.statusComment = Write-SfBody (Get-SfDo $first 'write-status')[0].status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+    }
+
+    It 'a status comment with Windows line ends that holds the same document writes nothing' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')) }
+        $first = Get-SfStep $job
+        $job.statusComment = (Write-SfBody (Get-SfDo $first 'write-status')[0].status) -replace "`n", "`r`n"
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+    }
+
+    It 'a footer after the end marker (Claude Code adds one to every routine comment) does not make a new write' {
+        # Measured in the routine probes, 2026-11-29: a footer is added to
+        # every comment. A compare of the whole body would write the status
+        # again on every run.
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')) }
+        $first = Get-SfStep $job
+        $job.statusComment = (Write-SfBody (Get-SfDo $first 'write-status')[0].status) + "`n---`nA footer line.`n"
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+        (Read-SfBody $job.statusComment).Result | Should -Be 'ok'
+    }
+
+    It 'a changed status is written even when the old comment has a footer' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')) }
+        $first = Get-SfStep $job
+        $old = (Get-SfDo $first 'write-status')[0].status
+        $old.reason = 'An older reason.'
+        $job.statusComment = (Write-SfBody $old) + "`n---`nA footer line.`n"
+        (Get-SfDo (Get-SfStep $job) 'write-status').Count | Should -Be 1
+    }
+
+    It 'the Merged state writes the merge record when the status comment still shows CI (a run stopped before the last write)' {
+        $job = New-SfCiJob
+        $job.pullRequest.state = 'merged'
+        $job.labels = @('factory:merged', 'worker:pc-claude', 'round:2')
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'record-merge'
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $out.Status.merge.commit | Should -Be $script:C
+        $job.statusComment = Write-SfBody $out.Status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+    }
+
+    It 'every status the step table writes is accepted by the writer (schema job-status)' {
+        $jobs = @(
+            (New-SfJob), (New-SfCiJob), (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }),
+            (New-SfJob @{ readErrors = @('the labels') })
+        )
+        foreach ($j in $jobs) {
+            foreach ($a in (Get-SfDo (Get-SfStep $j) 'write-status')) { { Write-SfBody $a.status } | Should -Not -Throw }
+        }
+    }
+}
+
+Describe 'the step table: kill and resume (hard rule 3)' {
+
+    BeforeAll {
+        # A model of GitHub and the workers for one job, and of the coordinator's
+        # step: it does the step table's actions in order. -KillAt N stops the
+        # run before its Nth action (counted over the whole life of the job),
+        # as a crash would. The next run reads the state fresh.
+        function New-SfWorld {
+            param([switch]$Risky, [ValidateSet('merge', 'owner')][string]$Script = 'merge')
+            $labels = [System.Collections.Generic.List[string]]::new()
+            foreach ($l in @('factory:ready', 'worker:pc-claude')) { $labels.Add($l) }
+            if ($Risky) { $labels.Add('risk:guard') }
+            @{
+                labels = $labels; statusComment = $null; head = $null; pr = $null
+                ciRuns = [System.Collections.Generic.List[object]]::new()
+                verdicts = [System.Collections.Generic.List[object]]::new()
+                workers = [System.Collections.Generic.List[object]]::new()
+                guard = $null; starts = [System.Collections.Generic.List[string]]::new()
+                merges = 0; commits = 0; reviews = 0; ciRounds = 0; actionCount = 0; writes = 0; script = $Script
+            }
+        }
+        function Get-SfWorldJob {
+            param($World, [string]$Lock = 'held', [string]$MergeCall = 'allowed')
+            New-SfJob @{
+                labels = @($World.labels); statusComment = $World.statusComment; branch = @{ head = $World.head }
+                pullRequest = $(if ($World.pr) { @{ number = 11; state = $World.pr.state; head = $World.head; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' } } else { $null })
+                ciRuns = @($World.ciRuns); verdicts = @($World.verdicts); workers = @($World.workers | ForEach-Object { @{} + $_ })
+                guardDecision = $World.guard; lock = $Lock; mergeCall = $MergeCall
+            }
+        }
+        function Invoke-SfWorldAction {
+            param($World, $Action)
+            switch ($Action.do) {
+                'labels' { foreach ($r in @($Action.remove)) { [void]$World.labels.Remove($r) }; foreach ($a in @($Action.add)) { if (-not $World.labels.Contains($a)) { $World.labels.Add($a) } } }
+                'start-worker' {
+                    $World.starts.Add(('{0}/{1}/{2}/{3}' -f $Action.kind, $Action.round, $Action.startCommit, (@($Action.findings) -join '+')))
+                    $World.workers.Add(@{ kind = $Action.kind; round = $Action.round; startCommit = $Action.startCommit; state = 'running' })
+                }
+                'open-pull-request' { $World.pr = @{ state = 'open' } }
+                'ask-guard' { $World.guard = (New-SfGuard -Decision 'allow' -Commit $Action.commit -Reasons @()) }
+                'merge' { if ($Action.commit -ne $World.head) { throw 'merge at a commit that is not the head' }; $World.merges++; $World.pr.state = 'merged' }
+                'write-status' { $World.statusComment = Write-SfBody $Action.status; $World.writes++ }
+                default { throw "unknown action $($Action.do)" }
+            }
+        }
+        function Step-SfWorldEvent {
+            <#
+                What happens outside the coordinator while it waits: a worker
+                finishes, CI ends. The script: review round 1 says fix; review
+                round 2 says SHIP (and the security pass); the first CI fails,
+                the builder fixes it, the second review says SHIP, CI passes.
+                Returns $false when nothing is left to happen.
+            #>
+            param($World)
+            $running = @($World.workers | Where-Object { $_.state -eq 'running' })
+            if ($running.Count) {
+                $w = $running[0]
+                if ($w.kind -eq 'builder') {
+                    $World.commits++
+                    $World.head = ([string]$World.commits) * 40
+                }
+                else {
+                    $World.reviews++
+                    # The owner life: the reviewer says fix in every round.
+                    $kindVerdict = if ($w.kind -eq 'reviewer') { if ($w.round -eq 1 -or $World.script -eq 'owner') { 'fix' } else { 'ship' } } else { 'pass' }
+                    # A push CI result on the reviewed commit fails while the round 1
+                    # review runs: the builder must get both findings (review finding).
+                    if ($w.kind -eq 'reviewer' -and $w.round -eq 1) { $World.ciRuns.Add((New-SfRun -Commit $w.startCommit -RunEvent 'push' -Conclusion 'failure' -Id 300)) }
+                    $World.verdicts.Add(@{ kind = $w.kind; verdict = $kindVerdict; commit = $w.startCommit; link = "$script:link$($World.reviews)"; source = "$($w.kind) worker"; trusted = $true })
+                }
+                $w.state = 'finished'
+                return $true
+            }
+            if ($World.pr -and $World.pr.state -eq 'open' -and -not @($World.ciRuns | Where-Object { $_.commit -eq $World.head }).Count) {
+                $World.ciRounds++
+                $conclusion = if ($World.ciRounds -eq 1) { 'failure' } else { 'success' }
+                $World.ciRuns.Add((New-SfRun -Commit $World.head -RunEvent 'push' -Id (100 + $World.ciRounds)))
+                $World.ciRuns.Add((New-SfRun -Commit $World.head -RunEvent 'pull_request' -Conclusion $conclusion -Id (200 + $World.ciRounds)))
+                return $true
+            }
+            $false
+        }
+        function Invoke-SfWorldLife {
+            <# Runs the job to its end. Returns the world. #>
+            param([int]$KillAt = 0, [switch]$Risky, [string]$Script = 'merge')
+            $world = New-SfWorld -Risky:$Risky -Script $Script
+            $killed = $false
+            for ($i = 0; $i -lt 300; $i++) {
+                $out = Get-SfStep (Get-SfWorldJob $world)
+                if (@($out.Actions).Count) {
+                    foreach ($a in $out.Actions) {
+                        $world.actionCount++
+                        if (-not $killed -and $world.actionCount -eq $KillAt) { $killed = $true; break }
+                        Invoke-SfWorldAction $world $a
+                    }
+                    continue
+                }
+                if ($out.Step -ne 'wait' -or ($out.NeedsOwner -and $Script -ne 'owner')) { throw "the job stopped at $($out.Step): $($out.Reason)" }
+                if (-not (Step-SfWorldEvent $world)) { $world['last'] = $out; return $world }
+            }
+            throw 'the job did not end in 300 runs'
+        }
+        $script:clean = Invoke-SfWorldLife -Risky
+        $script:cleanActions = $script:clean.actionCount
+        $script:cleanOwner = Invoke-SfWorldLife -Risky -Script 'owner'
+    }
+
+    It 'a run with no stop ends Merged, with one merge at the head and the expected workers' {
+        $script:clean.labels | Should -Contain 'factory:merged'
+        $script:clean.labels | Should -Not -Contain 'factory:needs-owner'
+        $script:clean.merges | Should -Be 1
+        # Round 1: builder, reviewer, security reviewer (fix). Round 2: builder,
+        # reviewer, security reviewer (SHIP), CI fails, builder, reviewer,
+        # security reviewer, CI passes.
+        $script:clean.starts.Count | Should -Be 9
+        @($script:clean.starts | Where-Object { $_ -like 'builder/*' }).Count | Should -Be 3
+        (Read-SfBody $script:clean.statusComment).Status.state | Should -Be 'merged'
+        $script:cleanActions | Should -BeGreaterThan 20
+    }
+
+    It 'a run stopped before any one action ends in the same state, with no worker started twice' {
+        # Every action of the clean run is a stop point: before the label
+        # write, after it, after the worker start, before the status write.
+        $problems = [System.Collections.Generic.List[string]]::new()
+        $tried = 0
+        for ($k = 1; $k -le $script:cleanActions; $k++) {
+            $tried++
+            $w = Invoke-SfWorldLife -KillAt $k -Risky
+            if ((@($w.labels | Sort-Object) -join ',') -ne (@($script:clean.labels | Sort-Object) -join ',')) { $problems.Add("stop $k : labels $(@($w.labels) -join ',')") }
+            if ($w.merges -ne 1) { $problems.Add("stop $k : $($w.merges) merges") }
+            if ((@($w.starts) -join ' ') -ne (@($script:clean.starts) -join ' ')) { $problems.Add("stop $k : starts $(@($w.starts) -join ' ')") }
+            if ($w.statusComment -cne $script:clean.statusComment) {
+                $got = (Read-SfBody $w.statusComment).Status | ConvertTo-Json -Depth 5 -Compress
+                $problems.Add("stop $k : another status comment: $got")
+            }
+            if ($w.last.Step -ne 'wait') { $problems.Add("stop $k : ended at $($w.last.Step)") }
+        }
+        $tried | Should -Be $script:cleanActions
+        $problems -join '; ' | Should -BeNullOrEmpty
+    }
+
+    It 'the clean life gives the round 2 builder both findings: the review and the CI result that failed during it' {
+        $round2 = @($script:clean.starts | Where-Object { $_ -like 'builder/2/*' })[0]
+        $round2 | Should -BeLike "*/${script:link}1+${script:runLink}300"
+    }
+
+    It 'a life where every review says fix ends at Waits for the owner after round 3, with a status that shows it' {
+        $o = $script:cleanOwner
+        $o.labels | Should -Contain 'factory:needs-owner'
+        $o.labels | Should -Contain 'factory:review'
+        $o.labels | Should -Contain 'round:3'
+        $o.merges | Should -Be 0
+        @($o.starts | Where-Object { $_ -like 'builder/*' }).Count | Should -Be 3 -Because 'round 4 never starts'
+        $st = (Read-SfBody $o.statusComment).Status
+        $st.needsOwner | Should -BeTrue
+        $st.reason | Should -Be 'The review asked for changes in round 3 of 3. Round 4 does not start.'
+    }
+
+    It 'the owner life stopped before any one action ends in the same state, with the same worker inputs' {
+        $problems = [System.Collections.Generic.List[string]]::new()
+        $total = $script:cleanOwner.actionCount
+        for ($k = 1; $k -le $total; $k++) {
+            $w = Invoke-SfWorldLife -KillAt $k -Risky -Script 'owner'
+            if ((@($w.labels | Sort-Object) -join ',') -ne (@($script:cleanOwner.labels | Sort-Object) -join ',')) { $problems.Add("stop $k : labels $(@($w.labels) -join ',')") }
+            if ((@($w.starts) -join ' ') -ne (@($script:cleanOwner.starts) -join ' ')) { $problems.Add("stop $k : starts $(@($w.starts) -join ' ')") }
+            if ($w.statusComment -cne $script:cleanOwner.statusComment) { $problems.Add("stop $k : another status comment: $((Read-SfBody $w.statusComment).Status.reason)") }
+        }
+        $total | Should -BeGreaterThan 15
+        $problems -join '; ' | Should -BeNullOrEmpty
+    }
+
+    It 'a stop really stops the run: the run after it does the action that was cut' {
+        # Proves the model: with a stop at the first action (the label write
+        # of Ready), the world after that one run still says Ready.
+        $world = New-SfWorld
+        $out = Get-SfStep (Get-SfWorldJob $world)
+        $out.Actions[0].do | Should -Be 'labels'
+        $world.labels | Should -Contain 'factory:ready'
+        Invoke-SfWorldAction $world $out.Actions[0]
+        $again = Get-SfStep (Get-SfWorldJob $world)
+        $again.Step | Should -Be 'start-builder'
+        Get-SfDoOrder $again | Should -Be 'start-worker,write-status'
+    }
+
+    It 'a coordinator that may not make the merge call stops at CI after the allow; after the owner merges, the job moves to Merged' {
+        $world = New-SfWorld
+        $merged = $false
+        for ($i = 0; $i -lt 300; $i++) {
+            $out = Get-SfStep (Get-SfWorldJob $world -MergeCall 'not-allowed')
+            if (@($out.Actions).Count) { foreach ($a in $out.Actions) { Invoke-SfWorldAction $world $a }; continue }
+            if (Step-SfWorldEvent $world) { continue }
+            if (-not $merged) {
+                $world.labels | Should -Contain 'factory:ci'
+                $world.merges | Should -Be 0 -Because 'this coordinator never makes the merge call'
+                (Read-SfBody $world.statusComment).Status.reason | Should -BeLike 'The guard allowed the merge at commit*The job waits for the merge call.'
+                $world.pr.state = 'merged'   # the owner presses merge at the commit the guard named
+                $merged = $true
+                continue
+            }
+            break
+        }
+        $merged | Should -BeTrue
+        $world.labels | Should -Contain 'factory:merged'
+        $world.labels | Should -Not -Contain 'factory:ci'
+        (Read-SfBody $world.statusComment).Status.state | Should -Be 'merged'
+    }
+
+    It 'two coordinator runs at once: only the run that holds the lock acts' {
+        $world = New-SfWorld
+        $a = Get-SfStep (Get-SfWorldJob $world -Lock 'held')
+        $b = Get-SfStep (Get-SfWorldJob $world -Lock 'not-held')
+        foreach ($act in @($a.Actions) + @($b.Actions)) { Invoke-SfWorldAction $world $act }
+        $world.starts.Count | Should -Be 1
+        @($b.Actions).Count | Should -Be 0
+    }
+}

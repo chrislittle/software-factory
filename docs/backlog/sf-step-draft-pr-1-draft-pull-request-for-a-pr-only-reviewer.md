@@ -1,0 +1,27 @@
+# SF-STEP-DRAFT-PR-1: the step table opens a draft pull request for a reviewer that reads only a pull request
+
+**OPEN.** Filed 2026-11-29 by SF-STEP-TABLE-1. Kind: code.
+
+> **Open board** | Open work | 30 | **SF-STEP-DRAFT-PR-1** | **A reviewer that reads only a pull request gets no draft pull request yet** |
+
+## What it is
+
+Design section 5 says: if a reviewer of the job reads only a pull request
+(Copilot code review), the coordinator opens the pull request as a draft at
+Building to Review, and marks it ready at the SHIP. The design calls this
+whole path "to prove" in the review bake-off (SF-REVIEW-BAKEOFF-1).
+
+SF-STEP-TABLE-1 does not build it. No input yet says which reviewer reads
+only a pull request: that is a work-type registry or settings value
+(SF-REGISTRY-1, SF-SETTINGS-1). The verdict rule (`Verdict: SHIP` or
+`Verdict: FIX FIRST`, nothing else) belongs to the boundary that reads the
+verdicts (SF-COORDINATOR-1, SF-VERDICT-SOURCE-1).
+
+## What it must prove
+
+- With a reviewer that reads only a pull request: Building to Review opens a
+  draft pull request before the reviewer starts; a run stopped after the
+  label write opens it at Review; SHIP marks the draft ready.
+- Without one: no draft, as today.
+- The kill-resume test in `tests/unit/StepTable.Tests.ps1` passes for both.
+- One mutation for each new rule.

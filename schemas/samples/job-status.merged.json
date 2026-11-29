@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "issue": 42,
+  "item": "SF-DEMO-1",
+  "state": "merged",
+  "round": 2,
+  "workType": "pc-claude",
+  "ciRunners": "fixed",
+  "review": {
+    "verdict": "ship",
+    "commit": "3333333333333333333333333333333333333333",
+    "link": "https://github.com/contoso/target/issues/42#issuecomment-1003"
+  },
+  "security": {
+    "needed": true,
+    "verdict": "pass",
+    "commit": "3333333333333333333333333333333333333333",
+    "link": "https://github.com/contoso/target/issues/42#issuecomment-1004"
+  },
+  "ciResult": {
+    "result": "passed",
+    "commit": "3333333333333333333333333333333333333333",
+    "link": "https://github.com/contoso/target/actions/runs/9001"
+  },
+  "needsOwner": false,
+  "reason": "The pull request is merged at commit 3333333.",
+  "merge": {
+    "commit": "3333333333333333333333333333333333333333",
+    "reviewLink": "https://github.com/contoso/target/issues/42#issuecomment-1003",
+    "ciRunLink": "https://github.com/contoso/target/actions/runs/9001"
+  }
+}
