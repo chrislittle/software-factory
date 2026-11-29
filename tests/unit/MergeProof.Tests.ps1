@@ -850,6 +850,7 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
                 @{ Case = 'off, removed by S, then set and removed by O'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
                 @{ Case = 'off, set by O and removed by S, listed in the other order'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T03:00:00Z', '2026-11-29T02:00:00Z'); Want = $null }
                 @{ Case = 'off, set by O and removed by S in one second, in the order of their ids'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T02:00:00Z', '2026-11-29T02:00:00Z'); Ids = @(2, 1); Want = $null }
+                @{ Case = 'on, set by S then by O, the later one with the lower id: time comes first'; On = $true; Ev = @(@('labeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T02:00:00Z', '2026-11-29T03:00:00Z'); Ids = @(2, 1); Want = $true }
                 @{ Case = 'on, removed by S and set again by O in one second, in the order of their ids'; On = $true; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger')); Times = @('2026-11-29T02:00:00Z', '2026-11-29T02:00:00Z'); Ids = @(2, 1); Want = $true }
             ) | ForEach-Object { $_.Label = $l; $_.Field = $pair.Field; $_ }
         }
@@ -924,6 +925,28 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
         $answers["$script:repo/issues/9/events?per_page=100"] = @(, @(New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001))
         (Invoke-SfTestProof $answers).factoryPaused | Should -BeExactly $true
         @($script:calls | Where-Object { $_.Key -like "$script:repo/issues/8/*" }).Count | Should -Be 0
+    }
+
+    It 'gives null for both when the control issue answer is for another issue than main''s settings name' {
+        $answers = InModuleScope SoftwareFactory -Parameters @{ rec = (New-SfTestAnswers) } {
+            param($rec)
+            $script:rec = $rec
+            Mock Invoke-SfGitHubRest {
+                $queryText = @($Query.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $Query[$_] }) -join '&'
+                $key = if ($queryText) { "${Path}?$queryText" } else { $Path }
+                if (-not $script:rec.Contains($key)) { throw "GitHub answered HTTP 404 for $Method $Path." }
+                if ($Paginate) { return @(foreach ($page in $script:rec[$key]) { foreach ($item in @($page)) { $item } }) }
+                $script:rec[$key]
+            }
+            Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 16
+        }
+        $answers.controlIssue | Should -Be 8
+        $good = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
+        $good.factoryPaused | Should -BeExactly $false
+        $answers.controlIssue = 9
+        $bad = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
+        $bad.factoryPaused | Should -BeNullOrEmpty
+        $bad.mergingStoppedForRelease | Should -BeNullOrEmpty
     }
 
     It 'reads the events from every page: an owner''s label on page 1 removed by another account on page 2 is Not known' {
@@ -1042,6 +1065,8 @@ Describe 'the merge proof: the version of the item (SF-MERGE-PROOF-2)' {
         @{ Case = 'names two item files'; Body = 'The item file is `docs/backlog/x-1-a.md`. See also `docs/backlog/x-2-b.md`.' }
         @{ Case = 'is empty'; Body = $null }
         @{ Case = 'names a file in a folder under docs/backlog'; Body = 'The item file is `docs/backlog/old/x-1-a.md`.' }
+        @{ Case = 'names a docs/backlog folder inside another folder'; Body = 'The item file is `other/docs/backlog/x-1-a.md`.' }
+        @{ Case = 'names a file whose name goes on after .md'; Body = 'The item file is `docs/backlog/x-1-a.md.bak`.' }
     ) {
         $answers = New-SfTestAnswers
         $answers[$script:keys.jobIssue].body = $Body
@@ -1054,6 +1079,27 @@ Describe 'the merge proof: the version of the item (SF-MERGE-PROOF-2)' {
         $answers = New-SfTestAnswers
         $answers[$script:keys.jobIssue].body = "Item: ``$script:itemPath``. The item file is the spec: $script:itemPath."
         (ConvertTo-Json (Invoke-SfTestProof $answers).version -Compress) | Should -BeExactly '{"hasVersion":false}'
+    }
+
+    It 'gives a null version when the item file answer is for another path than the job ticket names' {
+        $answers = InModuleScope SoftwareFactory -Parameters @{ rec = (New-SfTestAnswers); k = $script:keys } {
+            param($rec, $k)
+            $script:rec = $rec
+            Mock Invoke-SfGitHubRest {
+                $queryText = @($Query.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $Query[$_] }) -join '&'
+                $key = if ($queryText) { "${Path}?$queryText" } else { $Path }
+                if (-not $script:rec.Contains($key)) { throw "GitHub answered HTTP 404 for $Method $Path." }
+                if ($Paginate) { return @(foreach ($page in $script:rec[$key]) { foreach ($item in @($page)) { $item } }) }
+                $script:rec[$key]
+            }
+            Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 16
+        }
+        $answers.itemFile.path | Should -BeExactly $script:itemPath
+        $good = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
+        (ConvertTo-Json $good.version -Compress) | Should -BeExactly '{"hasVersion":false}'
+        $answers.itemFile.path = 'docs/backlog/x-9-other.md'
+        $bad = InModuleScope SoftwareFactory -Parameters @{ a = $answers } { param($a) New-SfMergeProof -Answers $a }
+        $bad.version | Should -BeNullOrEmpty
     }
 
     It 'gives a null version when main does not hold the item file' {
