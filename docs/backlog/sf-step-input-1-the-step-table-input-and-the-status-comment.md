@@ -34,8 +34,21 @@ boundary reads and writes the entry point needs, in
   `branch.head` comes from the pull request's head commit. A merged job
   whose branch was deleted after the merge must not read as "no commit".
 
+**One job reader (from the architecture review, 2026-11-29,
+SF-ARCH-REVIEW-1, finding Q2.3).** Today three parts read a job in three
+ways: `Read-SfCoordinatorJob` (on the coordinator branch),
+`Read-SfMergeProofAnswer`, and `tools/Export-SfAppSnapshot.ps1` with its own
+`gh` call. This item builds one reader, `Read-SfJob`, in the boundary, with
+one schema, and the three parts use it. GitHub stays the one store: no
+second store and no cache. The merge proof stays fresh for each merge. Later,
+conditional requests can save reads (the review read that a 304 answer does
+not count against the primary rate limit).
+
 ## What it must prove
 
+- The coordinator, the merge proof writer and the app snapshot read a job
+  through `Read-SfJob` only: a Pester test finds no other job read in
+  `src/` and `tools/`.
 - A worker the run started shows in the next read of the same run, so the
   step table does not start it again before the run ends.
 - A deleted head branch with a pull request gives `branch.head` from the

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-INSTALL-NOVICE-1. Kind: design and probe.
 
-> **Open board** | Waiting on the owner | 25 | **SF-TOOLS-COPILOT-1** | **The bootstrap stops for an owner with only GitHub Copilot: no coordinator has code for him** |
+> **Open board** | Open work | 47 | **SF-TOOLS-COPILOT-1** | **The bootstrap stops for an owner with only GitHub Copilot: no coordinator has code for him** |
 
 ## What is wrong
 
@@ -12,15 +12,14 @@ coordinator without Claude is the Azure Functions app, which is not built
 `-AcceptUnproven`, the plan also has no measured choice for a reviewer or the
 release security scan: Copilot code review, the Copilot CLI reviewer and the
 target's code scanning have no sandbox measurement yet
-(SF-REVIEW-BAKEOFF-1). The architecture review (SF-ARCH-REVIEW-1, Q8)
-proposes a coordinator in a GitHub Actions workflow of the target, which
-needs no Azure and no Claude. That is the owner's decision.
+(SF-REVIEW-BAKEOFF-1). SF-ACTIONS-HOST-1 builds a coordinator in a GitHub
+Actions workflow of the target (design section 14.5), which needs no Azure
+and no Claude.
 
 ## What it must prove
 
-- The owner chooses the coordinator for an owner with only GitHub Copilot.
-- The chosen coordinator is built, and its catalogue entry is `to-prove`
-  with `measuredBy` after its sandbox probe.
+- SF-ACTIONS-HOST-1's catalogue entry has `needs` that the copilot choice
+  covers, and `measuredBy` after its sandbox probes.
 - A Copilot reviewer and a release security scan are measured in the sandbox.
 - Then `-Tools copilot` gives a plan that does not stop (the test in
   `tests/unit/InstallNovice.Tests.ps1` that says it stops changes to say so).

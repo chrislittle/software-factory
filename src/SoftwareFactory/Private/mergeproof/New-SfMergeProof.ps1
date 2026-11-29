@@ -358,6 +358,12 @@ function New-SfMergeProof {
     }
 
     $changedFiles = ConvertTo-SfMergeProofChangedFile -Files $Answers['files'] -ExpectedCount (Get-SfMergeProofValue -Object $pull -Keys 'changed_files')
+    # The list itself, never through $( ): a subexpression unrolls a list of
+    # one file to the file, and the version reader then finds no list
+    # (found by the SF-MERGE-COMMAND-1 sandbox proof, factory-sandbox pull
+    # request 34).
+    $pullFiles = $null
+    if ($null -ne $changedFiles) { $pullFiles = $Answers['files'] }
 
     [ordered]@{
         schemaVersion            = 2
@@ -376,7 +382,7 @@ function New-SfMergeProof {
         ciResultJob              = $ciResultJob
         labels                   = $labels
         factoryPaused            = $factoryPaused
-        version                  = Get-SfMergeProofVersion -Settings $settingsRead -JobIssue $Answers['jobIssue'] -ItemFile $Answers['itemFile'] -PullFiles $(if ($null -ne $changedFiles) { $Answers['files'] } else { $null })
+        version                  = Get-SfMergeProofVersion -Settings $settingsRead -JobIssue $Answers['jobIssue'] -ItemFile $Answers['itemFile'] -PullFiles $pullFiles
         mergingStoppedForRelease = $releaseStop
         settings                 = $settings
     }
