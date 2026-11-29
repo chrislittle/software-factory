@@ -1275,7 +1275,7 @@ the same step table:
 
 | Host | The lock | Needs | State |
 |---|---|---|---|
-| A Claude Code routine | the comment lock of section 5 | a Claude plan | built (SF-COORDINATOR-1); under load, to prove (SF-FLOWS-1) |
+| A Claude Code routine | the comment lock of section 5 | a Claude plan | built; to prove in factory-sandbox (SF-COORDINATOR-1, SF-FLOWS-1) |
 | A GitHub Actions workflow in the target | the workflow's concurrency group | GitHub only: no Azure and no model | to prove (SF-ACTIONS-HOST-1) |
 | The Azure Functions app | as SF-FUNCTION-FALLBACK-1 decides | Azure | not built |
 

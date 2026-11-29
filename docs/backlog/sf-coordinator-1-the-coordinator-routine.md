@@ -243,6 +243,18 @@ The 69, each with the rule it breaks:
   (`Select-SfWorkType.ps1`): other work types' running jobs are not
   counted.
 
+**Re-review (2026-11-29, head 26f21d6): SHIP after one Low fix.** When the
+lock read just before the release failed, the run said "A release came
+after the claim of this run", which was false: nothing was measured. Now a
+failed read there says "Not known: the coordinator could not read the lock
+issue before its release. It posted no release." Test: "a lock read that
+fails just before the release is Not known, never a release by another
+run". Mutation R16 (the Not known branch removed) is caught: 70 applied,
+70 caught. The run posts no release then, so the job waits until its claim
+is stale (30 minutes): that is filed in SF-LOCK-UNKNOWN-1. The re-review
+also noted that the coordinator half of SF-CONTROL-ISSUE-JOBS-1 is done
+here; that item now says only the app snapshot half remains.
+
 **Filed for what is left:** SF-COORDINATOR-2, SF-COORDINATOR-GUARD-1,
 SF-LIMIT-RACE-1, SF-LOCK-SIZE-1, SF-ROUTINE-PWSH-1. Already filed:
 SF-STEP-INPUT-1 (the reads), SF-LOCK-UNKNOWN-1 (a lock read that keeps
