@@ -33,6 +33,25 @@ and what waits for it.
      refused to change it. Or approve the two waiting runs on pull request 12.
    - What waits: CI on every Copilot coding agent pull request in the sandbox.
 
+3. **Allow the PowerShell Gallery in the routine environment** (SF-CLOUD-BUILDER-1).
+   - What was measured: the cloud builder could not install the analyzer, because
+     the environment's network refuses `www.powershellgallery.com`.
+   - Do this: in claude.ai, the routine environment "Default", network
+     settings: allow `www.powershellgallery.com` (and its download host
+     `psg-prod-eastus.azureedge.net`, not verified). This changes a network
+     security setting, so it is your decision.
+   - What waits: nothing; CI runs the analyzer meanwhile. With it, a cloud
+     builder runs the full suite before it pushes, as a PC builder does.
+
+4. **Make a Claude API key for the decider's fallback, if you want that path**
+   (SF-DECIDER-1).
+   - What was measured: the routine decider and the Copilot CLI decider both
+     answered five sandbox items correctly on size and version kind.
+   - Do this only if you want the Claude API path proven: make a key in the
+     Claude Console and store it in the Claude or GitHub secret store yourself.
+     The build session never handles a key.
+   - What waits: only the Claude API decider probe.
+
 ## Done
 
 - 2026-11-29: `factory-sandbox-new` made (private, empty), with the owner's

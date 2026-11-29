@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Work-type registry",
+  "description": "The work-type registry of one target (design section 7, design rules 9 and 10). One entry for each choice of each role (design section 3a). The bootstrap writes it as .factory/work-types.json in the target (design section 13); the owner changes it through the app. The coordinator and the app read it.",
+  "type": "object",
+  "required": ["schemaVersion", "workTypes"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "workTypes": {
+      "description": "Every choice of every role. Adding or removing an entry changes nothing else (design rule 9).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/workType" }
+    }
+  },
+  "$defs": {
+    "workType": {
+      "type": "object",
+      "required": ["key", "name", "roles", "product", "model", "runsOn", "canDo", "ciRunners", "paidBy", "on", "proof", "ownerAcceptsUnproven", "scripts"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "description": "The entry's own key: lower case letters, digits and dashes. It is data, never a word the owner reads; the worker:<type> label uses it.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "name": { "description": "The name the owner reads.", "type": "string", "minLength": 1 },
+        "roles": {
+          "description": "The roles this entry fills (design section 3a).",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["coordinator", "decider", "builder", "reviewer", "security-reviewer", "layer-2-scan", "release-security-scan"] }
+        },
+        "product": { "description": "The product that does the work, by its own name.", "type": "string", "minLength": 1 },
+        "model": { "description": "The model, as its maker writes it, or what is still to be measured.", "type": "string", "minLength": 1 },
+        "runsOn": {
+          "description": "Where it runs. pc: the owner's PC. github-hosted-runner: a GitHub Actions job. anthropic-cloud: Anthropic's cloud. azure-functions: the factory's Azure Functions app. owner-session: the owner runs it in his own session. to-prove: not measured yet.",
+          "enum": ["pc", "github-hosted-runner", "anthropic-cloud", "azure-functions", "owner-session", "to-prove"]
+        },
+        "canDo": {
+          "description": "What a builder can take, for routing (design section 7): pc-tools (a tool only the PC has), local-suite (a local suite run), risky-path, and each size. Empty for an entry that is not a builder.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["pc-tools", "local-suite", "risky-path", "size-S", "size-M", "size-L"] }
+        },
+        "ciRunners": {
+          "description": "The CI runners its jobs use, by the names in the target's settings file (design section 9).",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "limit": {
+          "description": "Only a builder has a limit, and it has a reason (design section 7). each-job: one per job, with no cap across jobs. type: at most max jobs of this entry at once. shared: at most max jobs at once across every entry with the same group.",
+          "type": "object",
+          "required": ["scope", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "scope": { "enum": ["each-job", "type", "shared"] },
+            "group": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+            "max": { "type": "integer", "minimum": 1 },
+            "reason": { "type": "string", "minLength": 1 }
+          },
+          "allOf": [
+            { "if": { "properties": { "scope": { "const": "shared" } } }, "then": { "required": ["group", "max"] } },
+            { "if": { "properties": { "scope": { "const": "type" } } }, "then": { "required": ["max"], "not": { "required": ["group"] } } },
+            { "if": { "properties": { "scope": { "const": "each-job" } } }, "then": { "allOf": [ { "not": { "required": ["group"] } }, { "not": { "required": ["max"] } } ] } }
+          ]
+        },
+        "order": {
+          "description": "A builder's place in the routing order: the lowest number that can take a job and is on gets it (design section 7, first match wins).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "paidBy": { "description": "What pays for it.", "type": "string", "minLength": 1 },
+        "on": { "description": "Off: it gets no new job, and its running jobs finish.", "type": "boolean" },
+        "proof": {
+          "description": "proven: its probe passed, or the factory already works with it. to-prove: no probe has measured it yet (design section 3a). Routing and the role check skip a to-prove entry unless the owner accepts it.",
+          "enum": ["proven", "to-prove"]
+        },
+        "ownerAcceptsUnproven": {
+          "description": "True when the owner set a to-prove choice on knowingly (design section 13, step 3). It never switches on an entry that is off.",
+          "type": "boolean"
+        },
+        "scripts": {
+          "description": "The three scripts of the entry, as paths in the target repository.",
+          "type": "object",
+          "required": ["start", "status", "stop"],
+          "additionalProperties": false,
+          "properties": {
+            "start": { "type": "string", "minLength": 1 },
+            "status": { "type": "string", "minLength": 1 },
+            "stop": { "type": "string", "minLength": 1 }
+          }
+        }
+      },
+      "if": { "properties": { "roles": { "contains": { "const": "builder" } } } },
+      "then": { "required": ["limit", "order", "canDo"], "properties": { "canDo": { "minItems": 1 } } },
+      "else": { "allOf": [ { "not": { "required": ["limit"] } }, { "not": { "required": ["order"] } } ] }
+    }
+  }
+}
