@@ -1,0 +1,462 @@
+# The step table (design section 5; SF-STEP-TABLE-1).
+#
+# A pure function: no call leaves the process (CLAUDE.md hard rule 2). The
+# coordinator reads the job's state from GitHub through the boundary, passes it
+# here as one document, and does the actions that come back, in their order,
+# through the boundary.
+#
+# HOW A STEP STAYS SAFE TO RUN AGAIN (hard rule 3). The labels hold the state
+# and the round. Each step writes its labels FIRST, then starts its worker or
+# opens its pull request, then writes the status comment. A run that stops
+# after the label write leaves the job at the new state with no worker; the
+# next run reads that and starts the worker. A run that stops after the worker
+# start sees the worker running and waits. The one exception is the merge: the
+# merge call goes BEFORE the label, so the label never says Merged for a pull
+# request that is not merged. A run that stops after the merge sees the pull
+# request merged and only moves the label. tests/unit/StepTable.Tests.ps1
+# stops a whole job at every action and proves one end state and no worker
+# started twice.
+#
+# A worker start is keyed by its kind, its round and the commit it starts from
+# (startCommit), so "has this worker started" is a fact on GitHub, not a memory.
+#
+# UNKNOWN IS ITS OWN ANSWER (hard rule 13). A part of the state that could not
+# be read, a value outside its fixed set, or a status comment that cannot be
+# read gives "Not known": the job waits for the owner (factory:needs-owner) and
+# nothing moves.
+
+function Get-SfVerdictOnCommit {
+    <#
+        The verdict of one reviewer kind on one commit: ship, fix, pass, none
+        or not-known, with Why (a "Not known:" sentence) for not-known. A
+        verdict on another commit does not count. Not known:
+        - a verdict whose source the boundary did not mark trusted ($true and
+          nothing else): routine comments carry the owner's GitHub user, so
+          the account alone does not prove which reviewer wrote it (security
+          pass on another branch, 2026-11-29);
+        - two verdicts that do not agree, or a word outside the fixed set.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object[]]$Verdicts, [Parameter(Mandatory)][string]$Kind, [AllowNull()][string]$Commit)
+    $allowed = if ($Kind -eq 'reviewer') { @('ship', 'fix') } else { @('pass', 'fix') }
+    $who = if ($Kind -eq 'reviewer') { 'reviewer' } else { 'security reviewer' }
+    $mine = @($Verdicts | Where-Object { $_ -and $_['kind'] -ceq $Kind -and $Commit -and $_['commit'] -ceq $Commit })
+    if (-not $mine.Count) { return [pscustomobject]@{ Verdict = 'none'; Link = $null; Why = $null } }
+    if (@($mine | Where-Object { $_['trusted'] -isnot [bool] -or $_['trusted'] -ne $true }).Count) {
+        return [pscustomobject]@{ Verdict = 'not-known'; Link = $null; Why = "Not known: a $who verdict on the head commit comes from a source that the factory does not trust." }
+    }
+    $words = @($mine | ForEach-Object { [string]$_['verdict'] } | Sort-Object -Unique)
+    if ($words.Count -ne 1 -or $allowed -cnotcontains $words[0]) {
+        return [pscustomobject]@{ Verdict = 'not-known'; Link = $null; Why = "Not known: the $who verdicts on the head commit do not give one answer." }
+    }
+    [pscustomobject]@{ Verdict = $words[0]; Link = [string]$mine[-1]['link']; Why = $null }
+}
+
+function Get-SfCiResultOnCommit {
+    <#
+        The CI result runs on one commit as one answer. A commit can have two
+        CI result runs (push and pull_request, measured in factory-sandbox),
+        and every one of them counts:
+        - any run failed: failed, with the link of the failed run;
+        - any run not completed: running;
+        - any conclusion that is not success or failure (cancelled, timed_out,
+          skipped and the rest): not-known - never a pass or a fail;
+        - every run succeeded: passed, with the pull_request run's link first.
+        A run on another commit, or a run of another name, does not count.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object[]]$Runs, [AllowNull()][string]$Commit)
+    $mine = @($Runs | Where-Object { $_ -and $_['name'] -ceq 'CI result' -and $Commit -and $_['commit'] -ceq $Commit })
+    if (-not $mine.Count) { return [pscustomobject]@{ Result = 'none'; Link = $null; Conclusion = $null } }
+    $failed = @($mine | Where-Object { $_['status'] -ceq 'completed' -and $_['conclusion'] -ceq 'failure' })
+    if ($failed.Count) { return [pscustomobject]@{ Result = 'failed'; Link = [string]$failed[0]['link']; Conclusion = 'failure' } }
+    $open = @($mine | Where-Object { $_['status'] -cne 'completed' })
+    if ($open.Count) { return [pscustomobject]@{ Result = 'running'; Link = [string]$open[0]['link']; Conclusion = $null } }
+    $odd = @($mine | Where-Object { $_['conclusion'] -cne 'success' })
+    if ($odd.Count) { return [pscustomobject]@{ Result = 'not-known'; Link = [string]$odd[0]['link']; Conclusion = [string]$odd[0]['conclusion'] } }
+    $first = @($mine | Sort-Object { if ($_['event'] -ceq 'pull_request') { 0 } else { 1 } })[0]
+    [pscustomobject]@{ Result = 'passed'; Link = [string]$first['link']; Conclusion = 'success' }
+}
+
+function Build-SfNextStepResult {
+    <#
+        Builds the step table's answer: the step, its reason, its ordered
+        actions, and the status document. It adds the write-status action when
+        the status may be written and its text changed. If the status document
+        cannot be written (the schema refuses it), the answer becomes Not known
+        and every other action is dropped.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][hashtable]$Context,
+        [Parameter(Mandatory)][string]$Step,
+        [Parameter(Mandatory)][string]$Reason,
+        [object[]]$Actions = @(),
+        [string]$State,
+        [int]$Round,
+        [AllowNull()][object]$Merge = $null
+    )
+    $owner = ($Step -eq 'wait-for-owner')
+    $all = [System.Collections.Generic.List[object]]::new()
+    if ($owner) { $all.Add([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }) }
+    foreach ($a in $Actions) { $all.Add($a) }
+
+    $doc = $null
+    if ($Context.canWriteStatus) {
+        if (-not $State) { $State = $Context.state }
+        if (-not $Round) { $Round = $Context.round }
+        $head = $Context.head
+        $rv = Get-SfVerdictOnCommit -Verdicts $Context.verdicts -Kind 'reviewer' -Commit $head
+        $sv = Get-SfVerdictOnCommit -Verdicts $Context.verdicts -Kind 'security-reviewer' -Commit $head
+        $ci = Get-SfCiResultOnCommit -Runs $Context.ciRuns -Commit $head
+        $doc = [ordered]@{
+            schemaVersion = 1
+            issue         = $Context.issue
+            item          = $Context.item
+            state         = $State
+            round         = $Round
+            workType      = $Context.workType
+            ciRunners     = $Context.ciRunners
+            review        = [ordered]@{ verdict = $rv.Verdict; commit = $(if ($rv.Verdict -in 'ship', 'fix') { $head } else { $null }); link = $(if ($rv.Link) { $rv.Link } else { $null }) }
+            security      = [ordered]@{ needed = [bool]$Context.securityNeeded; verdict = $sv.Verdict; commit = $(if ($sv.Verdict -in 'pass', 'fix') { $head } else { $null }); link = $(if ($sv.Link) { $sv.Link } else { $null }) }
+            ciResult      = [ordered]@{ result = $ci.Result; commit = $(if ($ci.Result -ne 'none') { $head } else { $null }); link = $(if ($ci.Link) { $ci.Link } else { $null }) }
+            needsOwner    = $owner
+            reason        = $Reason
+            merge         = $Merge
+        }
+        try { $body = ConvertTo-SfStatusComment -Status $doc }
+        catch {
+            return [pscustomobject]@{
+                Step = 'wait-for-owner'; Wait = $true; NeedsOwner = $true
+                Reason = 'Not known: the coordinator could not write the status comment.'
+                Actions = @([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() })
+                Status = $null
+            }
+        }
+        # Compare up to the end marker only: Claude Code adds a footer to every
+        # comment a routine posts (measured in the routine probes, 2026-11-29),
+        # and a whole-body compare would write the status again on every run.
+        $endMarker = (Get-SfJobStatusMarker).End
+        $cut = { param($text) if ($null -eq $text) { return $null }; $t = ([string]$text) -replace "`r`n", "`n"; $i = $t.IndexOf($endMarker, [System.StringComparison]::Ordinal); if ($i -lt 0) { $t } else { $t.Substring(0, $i + $endMarker.Length) } }
+        if ((& $cut $body) -cne (& $cut $Context.statusComment)) { $all.Add([ordered]@{ do = 'write-status'; status = $doc }) }
+    }
+    [pscustomobject]@{
+        Step       = $Step
+        Wait       = ($Step -in 'wait', 'wait-for-owner')
+        NeedsOwner = $owner
+        Reason     = $Reason
+        Actions    = @($all)
+        Status     = $doc
+    }
+}
+
+function Get-SfNextStep {
+    <#
+    .SYNOPSIS
+        The step table: the one next step for a job, or a wait with its reason.
+    .DESCRIPTION
+        -Job is the job's state read from GitHub, a hashtable with every key
+        below (a value may be empty, never missing):
+          issue          the job ticket number
+          item           the backlog item ID
+          labels         every label on the job ticket
+          statusComment  the body of the factory's status comment, or $null
+          branch         @{ head = <commit id, or $null when not pushed> }
+          pullRequest    $null, or @{ number; state = open|merged|closed;
+                         head; mainMergedIn = $true|$false|$null; link }
+          ciRuns         every CI result run on the branch:
+                         @{ name; event; commit; status; conclusion; link }
+          verdicts       every review verdict: @{ kind = reviewer|
+                         security-reviewer; verdict = ship|fix|pass; commit;
+                         link }
+          workers        every worker started for the job: @{ kind =
+                         builder|reviewer|security-reviewer; round;
+                         startCommit; state = running|finished|failed }
+          builderRoom    $true, $false, or $null when not known
+          ciRunners      fixed, on-demand, or $null
+          lock           held, not-held or not-known (the lock between two
+                         coordinator runs, SF-ROUTINE-PROBES-1)
+          guardDecision  $null, or the guard's answer for one commit:
+                         @{ decision = allow|refuse; commit; reasons }
+          readErrors     plain names of what could not be read
+        Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
+        Actions (in the order the coordinator does them) and Status (the
+        job-status document, or $null when it may not be written).
+
+        The actions: labels (add, remove); start-worker (kind, round,
+        startCommit, findings); open-pull-request; ask-guard (commit: the
+        coordinator runs the guard for that commit and runs this step again
+        with its decision); merge (commit: the merge call carries it);
+        write-status (status).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Job)
+
+    $ownerLabel = 'factory:needs-owner'
+    $noStatus = @{ canWriteStatus = $false }
+    $required = @('issue', 'item', 'labels', 'statusComment', 'branch', 'pullRequest', 'ciRuns', 'verdicts', 'workers',
+        'builderRoom', 'ciRunners', 'lock', 'guardDecision', 'readErrors')
+    if (@($required | Where-Object { -not $Job.Contains($_) }).Count) {
+        return (Build-SfNextStepResult -Context $noStatus -Step 'wait-for-owner' -Reason 'Not known: the coordinator did not read every part of the job.')
+    }
+
+    # The lock first: a run that does not hold it does nothing at all, not
+    # even the needs-owner label. The hourly run tries again.
+    if ($Job['lock'] -cne 'held') {
+        $lockReason = if ($Job['lock'] -ceq 'not-held') { 'Another coordinator run holds the lock for this job.' } else { 'Not known: the coordinator could not read the lock for this job.' }
+        return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = $lockReason; Actions = @(); Status = $null }
+    }
+
+    $labels = @($Job['labels'] | ForEach-Object { [string]$_ })
+    if ($labels -ccontains $ownerLabel) {
+        return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'; Actions = @(); Status = $null }
+    }
+
+    $stateNames = @('to-sort', 'ready', 'building', 'review', 'ci', 'merged', 'stopped')
+    $stateLabels = @($labels | Where-Object { $_ -clike 'factory:*' })
+    $roundLabels = @($labels | Where-Object { $_ -clike 'round:*' })
+    $workerLabels = @($labels | Where-Object { $_ -clike 'worker:*' })
+    $state = $null
+    $problem = $null
+    if ($stateLabels.Count -eq 0) { $problem = 'Not known: the job ticket has no state label.' }
+    elseif ($stateLabels.Count -gt 1) { $problem = 'Not known: the job ticket has more than one state label.' }
+    else {
+        $state = $stateLabels[0].Substring('factory:'.Length)
+        if ($stateNames -cnotcontains $state) { $problem = 'Not known: the job ticket has a state label that the step table does not know.'; $state = $null }
+    }
+
+    # The round: from the round:<n> label. Before the first build it may be
+    # missing, and the step adds round:1. Round 4 never exists.
+    $round = 0
+    $roundMissing = $false
+    if (-not $problem) {
+        if ($roundLabels.Count -gt 1) { $problem = 'Not known: the job ticket has more than one round label.' }
+        elseif ($roundLabels.Count -eq 1) {
+            if ($roundLabels[0] -cmatch '^round:([1-3])$') { $round = [int]$Matches[1] }
+            else { $problem = 'Not known: the round label is not round 1, 2 or 3.' }
+        }
+        elseif ($state -in 'to-sort', 'ready') { $round = 1; $roundMissing = $true }
+        elseif ($state -notin 'merged', 'stopped') { $problem = 'Not known: the job ticket has no round label.' }
+        else { $round = 1 }
+    }
+    if (-not $problem -and $workerLabels.Count -gt 1) { $problem = 'Not known: the job ticket has more than one work type label.' }
+
+    $read = ConvertFrom-SfStatusComment -Body $Job['statusComment']
+    $branchHead = if ($Job['branch'] -is [System.Collections.IDictionary]) { $Job['branch']['head'] } else { $null }
+    $ctx = @{
+        canWriteStatus = (-not $problem -and $read.Result -in 'none', 'ok')
+        issue          = $Job['issue']
+        item           = $Job['item']
+        state          = $state
+        round          = $round
+        workType       = $(if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null })
+        ciRunners      = $Job['ciRunners']
+        securityNeeded = [bool]@($labels | Where-Object { $_ -clike 'risk:*' }).Count
+        head           = $branchHead
+        verdicts       = @($Job['verdicts'])
+        ciRuns         = @($Job['ciRuns'])
+        statusComment  = $Job['statusComment']
+    }
+    $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why }
+
+    $readErrors = @($Job['readErrors'] | Where-Object { $_ })
+    if ($readErrors.Count) { return (& $notKnown ('Not known: the coordinator could not read {0}.' -f ($readErrors -join ' and '))) }
+    if ($problem -and -not $state) { return (& $notKnown $problem) }
+
+    # The states the step table does not move.
+    $still = @{ 'to-sort' = 'The decider sorts the item first.'; 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
+    $nothing = { param($why) [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = @(); Status = $null } }
+    if ($state -in 'to-sort', 'stopped') { return (& $nothing $still[$state]) }
+    if ($state -eq 'merged' -and ($read.Result -ne 'ok' -or $read.Status['state'] -cne 'merged')) {
+        # A run that stopped after the Merged label and before the status
+        # write: the status comment still shows CI. If the pull request is
+        # merged with its proof, the merge record is written now (found by the
+        # kill-resume test). Otherwise the job stays as it is.
+        $mpr = $Job['pullRequest']
+        if ($read.Result -ne 'not-known' -and -not $problem -and $branchHead -and $mpr -is [System.Collections.IDictionary] -and $mpr['state'] -ceq 'merged' -and $mpr['head'] -ceq $branchHead) {
+            $mrv = Get-SfVerdictOnCommit -Verdicts $ctx.verdicts -Kind 'reviewer' -Commit $branchHead
+            $mci = Get-SfCiResultOnCommit -Runs $ctx.ciRuns -Commit $branchHead
+            if ($mrv.Verdict -eq 'ship' -and $mci.Result -eq 'passed') {
+                return (Build-SfNextStepResult -Context $ctx -Step 'record-merge' -State 'merged' `
+                        -Reason ('The pull request is merged at commit {0}.' -f $branchHead.Substring(0, [Math]::Min(7, $branchHead.Length))) `
+                        -Merge ([ordered]@{ commit = $branchHead; reviewLink = $mrv.Link; ciRunLink = $mci.Link }))
+            }
+        }
+    }
+    if ($state -eq 'merged') { return (& $nothing $still[$state]) }
+    if ($read.Result -eq 'not-known') { return (& $notKnown $read.Reason) }
+    if ($problem) { return (& $notKnown $problem) }
+
+    $workers = @($Job['workers'] | Where-Object { $null -ne $_ })
+    foreach ($w in $workers) {
+        if ($w['kind'] -cnotin 'builder', 'reviewer', 'security-reviewer' -or $w['state'] -cnotin 'running', 'finished', 'failed') {
+            return (& $notKnown 'Not known: a worker of this job has a kind or a state that the step table does not know.')
+        }
+    }
+    $running = @($workers | Where-Object { $_['state'] -ceq 'running' })
+    $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
+    $neededKinds = @('reviewer') + @(if ($ctx.securityNeeded) { 'security-reviewer' })
+    $startBuilder = {
+        param($forRound, $findings)
+        [ordered]@{ do = 'start-worker'; kind = 'builder'; round = $forRound; startCommit = $branchHead; findings = $findings }
+    }
+
+    switch ($state) {
+        'ready' {
+            if ($workerLabels.Count -eq 0) { return (& $notKnown 'Not known: the job ticket has no work type label.') }
+            if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'A worker runs for this job, and the job is at Ready.') }
+            if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not count the free builders.') }
+            if (-not $Job['builderRoom']) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'No builder of this work type has room.') }
+            $add = @('factory:building') + @(if ($roundMissing) { 'round:1' })
+            return (Build-SfNextStepResult -Context $ctx -Step 'start-builder' -State 'building' `
+                    -Reason ('The coordinator started the builder for round {0} of 3.' -f $round) `
+                    -Actions @([ordered]@{ do = 'labels'; add = $add; remove = @('factory:ready') }, (& $startBuilder $round $null)))
+        }
+
+        'building' {
+            if (@($running | Where-Object { $_['kind'] -ceq 'builder' }).Count) {
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason ('The builder runs for round {0} of 3.' -f $round))
+            }
+            $builders = @($workers | Where-Object { $_['kind'] -ceq 'builder' -and [int]$_['round'] -eq $round })
+            $fromHead = @($builders | Where-Object { $_['startCommit'] -ceq $branchHead -or ($null -eq $_['startCommit'] -and $null -eq $branchHead) })
+            if (@($fromHead | Where-Object { $_['state'] -ceq 'failed' }).Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The builder stopped with an error.') }
+            if (@($fromHead | Where-Object { $_['state'] -ceq 'finished' }).Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The builder finished, and the branch did not change.') }
+            # Never start a worker while another runs for the job.
+            if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
+
+            $ciHead = Get-SfCiResultOnCommit -Runs $ctx.ciRuns -Commit $branchHead
+            $finished = @($builders | Where-Object { $_['state'] -ceq 'finished' })
+            if (-not $branchHead -or -not $finished.Count -or $ciHead.Result -eq 'failed') {
+                # The builder of this round has not started (a run stopped after
+                # the label write), or CI failed on the head and no builder
+                # started from it yet.
+                $findings = $null
+                if ($ciHead.Result -eq 'failed') { $findings = $ciHead.Link }
+                else {
+                    foreach ($k in $neededKinds) {
+                        $v = Get-SfVerdictOnCommit -Verdicts $ctx.verdicts -Kind $k -Commit $branchHead
+                        if ($v.Verdict -eq 'fix') { $findings = $v.Link; break }
+                    }
+                }
+                return (Build-SfNextStepResult -Context $ctx -Step 'start-builder' `
+                        -Reason ('The coordinator started the builder for round {0} of 3.' -f $round) `
+                        -Actions @(& $startBuilder $round $findings))
+            }
+            $starts = @($neededKinds | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = $null } })
+            $who = if ($ctx.securityNeeded) { 'the reviewer and the security reviewer' } else { 'the reviewer' }
+            return (Build-SfNextStepResult -Context $ctx -Step 'start-reviewers' -State 'review' -Reason "The coordinator started $who." `
+                    -Actions (@([ordered]@{ do = 'labels'; add = @('factory:review'); remove = @('factory:building') }) + $starts))
+        }
+
+        'review' {
+            if (-not $branchHead) { return (& $notKnown 'Not known: the branch has no commit.') }
+            $toStart = [System.Collections.Generic.List[string]]::new()
+            $runningKinds = [System.Collections.Generic.List[string]]::new()
+            $fixLink = $null
+            $haveFix = $false
+            foreach ($k in $neededKinds) {
+                $v = Get-SfVerdictOnCommit -Verdicts $ctx.verdicts -Kind $k -Commit $branchHead
+                if ($v.Verdict -eq 'not-known') { return (& $notKnown $v.Why) }
+                if ($v.Verdict -ne 'none') {
+                    if ($v.Verdict -eq 'fix') { $haveFix = $true; if (-not $fixLink) { $fixLink = $v.Link } }
+                    continue
+                }
+                $mine = @($workers | Where-Object { $_['kind'] -ceq $k -and $_['startCommit'] -ceq $branchHead })
+                if (@($mine | Where-Object { $_['state'] -ceq 'running' }).Count) { $runningKinds.Add($k) }
+                elseif ($mine.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The $($kindWords[$k]) stopped and wrote no verdict on the head commit.") }
+                elseif (@($running | Where-Object { $_['kind'] -ceq $k }).Count) { $runningKinds.Add($k) }
+                else { $toStart.Add($k) }
+            }
+            if ($toStart.Count) {
+                $starts = @($toStart | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = $null } })
+                $who = (@($toStart | ForEach-Object { 'the ' + $kindWords[$_] }) -join ' and ')
+                return (Build-SfNextStepResult -Context $ctx -Step 'start-reviewers' -Reason "The coordinator started $who." -Actions $starts)
+            }
+            if ($runningKinds.Count) {
+                $who = (@($runningKinds | ForEach-Object { $kindWords[$_] }) -join ' and the ')
+                $verb = if ($runningKinds.Count -gt 1) { 'run' } else { 'runs' }
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason "The $who $verb on the head commit.")
+            }
+            if ($haveFix) {
+                if ($round -ge 3) {
+                    return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The review asked for changes in round 3 of 3. Round 4 does not start.')
+                }
+                if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
+                $next = $round + 1
+                return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' -Round $next `
+                        -Reason ('The review asked for changes. The coordinator started the builder for round {0} of 3.' -f $next) `
+                        -Actions @([ordered]@{ do = 'labels'; add = @('factory:building', "round:$next"); remove = @('factory:review', "round:$round") }, (& $startBuilder $next $fixLink)))
+            }
+            $toCi = @([ordered]@{ do = 'labels'; add = @('factory:ci'); remove = @('factory:review') })
+            if ($null -eq $Job['pullRequest']) {
+                return (Build-SfNextStepResult -Context $ctx -Step 'open-pull-request' -State 'ci' -Reason 'The review said SHIP. The coordinator opened the pull request.' `
+                        -Actions ($toCi + @([ordered]@{ do = 'open-pull-request' })))
+            }
+            return (Build-SfNextStepResult -Context $ctx -Step 'open-pull-request' -State 'ci' -Reason 'The review said SHIP. The pull request is open.' -Actions $toCi)
+        }
+
+        'ci' {
+            if (-not $branchHead) { return (& $notKnown 'Not known: the branch has no commit.') }
+            $pr = $Job['pullRequest']
+            if ($null -eq $pr) {
+                return (Build-SfNextStepResult -Context $ctx -Step 'open-pull-request' -Reason 'The coordinator opened the pull request.' -Actions @([ordered]@{ do = 'open-pull-request' }))
+            }
+            if ($pr['head'] -cne $branchHead) { return (& $notKnown 'Not known: the pull request head and the branch head are not the same commit.') }
+            $ci = Get-SfCiResultOnCommit -Runs $ctx.ciRuns -Commit $branchHead
+            $rv = Get-SfVerdictOnCommit -Verdicts $ctx.verdicts -Kind 'reviewer' -Commit $branchHead
+            $short = $branchHead.Substring(0, [Math]::Min(7, $branchHead.Length))
+            $toMerged = [ordered]@{ do = 'labels'; add = @('factory:merged'); remove = @('factory:ci') }
+            $mergedReason = "The pull request is merged at commit $short."
+
+            if ($pr['state'] -ceq 'merged') {
+                # A run that stopped after the merge call: only the label and
+                # the status are left. No second merge call.
+                if ($rv.Verdict -ne 'ship' -or $ci.Result -ne 'passed') {
+                    return (& $notKnown 'Not known: the pull request is merged, and the review or the CI result for its head commit is missing.')
+                }
+                return (Build-SfNextStepResult -Context $ctx -Step 'record-merge' -State 'merged' -Reason $mergedReason -Actions @($toMerged) `
+                        -Merge ([ordered]@{ commit = $branchHead; reviewLink = $rv.Link; ciRunLink = $ci.Link }))
+            }
+            if ($pr['state'] -ceq 'closed') { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The pull request is closed and not merged.') }
+            if ($pr['state'] -cne 'open') { return (& $notKnown 'Not known: the pull request state is not open, merged or closed.') }
+
+            switch ($ci.Result) {
+                'none' { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'CI result: no result yet on the head commit.') }
+                'running' { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'CI runs on the head commit.') }
+                'not-known' { return (& $notKnown "Not known: CI result has the conclusion $($ci.Conclusion) on the head commit.") }
+                'failed' {
+                    if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
+                    return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' `
+                            -Reason 'CI result failed on the head commit. The coordinator started the builder with the failing test.' `
+                            -Actions @([ordered]@{ do = 'labels'; add = @('factory:building'); remove = @('factory:ci') }, (& $startBuilder $round $ci.Link)))
+                }
+            }
+
+            # CI result passed on the head.
+            if ($pr['mainMergedIn'] -eq $false -and $pr['mainMergedIn'] -is [bool]) {
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'Main is not merged into the branch.')
+            }
+            if ($pr['mainMergedIn'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not check that main is merged into the branch.') }
+            if ($rv.Verdict -eq 'not-known') { return (& $notKnown $rv.Why) }
+            if ($rv.Verdict -ne 'ship') { return (& $notKnown 'Not known: the review verdict for the head commit is missing.') }
+
+            # The merge needs the guard's allow for this exact commit (hard
+            # rule 12). The step table never decides a merge: no decision, or a
+            # decision for another commit, sends the coordinator to the guard.
+            $guard = $Job['guardDecision']
+            if ($null -eq $guard -or $guard['commit'] -cne $branchHead) {
+                return (Build-SfNextStepResult -Context $ctx -Step 'ask-guard' -Reason 'CI result passed on the head commit. The coordinator asks the guard.' `
+                        -Actions @([ordered]@{ do = 'ask-guard'; commit = $branchHead }))
+            }
+            if ($guard['decision'] -ceq 'refuse') {
+                $why = (@($guard['reasons'] | Where-Object { $_ }) -join ' ')
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason ("The guard refused the merge. $why").Trim())
+            }
+            if ($guard['decision'] -cne 'allow') { return (& $notKnown 'Not known: the guard decision is not allow or refuse.') }
+            return (Build-SfNextStepResult -Context $ctx -Step 'merge' -State 'merged' -Reason $mergedReason `
+                    -Actions @([ordered]@{ do = 'merge'; commit = $branchHead }, $toMerged) `
+                    -Merge ([ordered]@{ commit = $branchHead; reviewLink = $rv.Link; ciRunLink = $ci.Link }))
+        }
+    }
+    & $notKnown 'Not known: the step table has no row for this job.'
+}
