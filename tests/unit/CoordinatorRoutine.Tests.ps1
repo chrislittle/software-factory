@@ -48,7 +48,74 @@ Describe 'the coordinator routine prompt' {
     }
 
     It 'says how the routine gets pwsh: from the PowerShell GitHub release' {
-        $script:prompt | Should -Match ([regex]::Escape('https://github.com/PowerShell/PowerShell/releases'))
+        $script:prompt | Should -Match ([regex]::Escape('https://github.com/PowerShell/PowerShell/releases/download/'))
+    }
+}
+
+# SF-ROUTINE-PWSH-1: measured 2026-11-29 in the factory-sandbox coordinator
+# cloud scheduled task (formerly a routine): the "Default" cloud environment has
+# no pwsh on PATH; the releases/latest page answers HTTP 403 through the egress
+# proxy, and the GitHub REST interface for that repository is refused; the direct
+# asset URL answers 200. So the prompt installs one pinned version from its exact
+# asset URL, checks the file's SHA256 hash before it extracts it, and stops on
+# any failure. The version and the hash are written once, on two lines.
+Describe 'how the coordinator routine installs PowerShell' {
+
+    BeforeAll {
+        $script:assetPattern = '^https://github\.com/PowerShell/PowerShell/releases/download/v(?<tag>[0-9]+\.[0-9]+\.[0-9]+)/powershell-(?<file>[0-9]+\.[0-9]+\.[0-9]+)-linux-x64\.tar\.gz$'
+        $script:urls = @([regex]::Matches($script:prompt, 'https?://[^\s"''`)]+') | ForEach-Object { $_.Value })
+    }
+
+    It 'names exactly one download address: the exact Linux x64 asset of one pinned version' {
+        $script:urls.Count | Should -Be 1
+        $script:urls[0] | Should -Match $script:assetPattern
+        $m = [regex]::Match($script:urls[0], $script:assetPattern)
+        $m.Groups['tag'].Value | Should -Be $m.Groups['file'].Value
+    }
+
+    It 'writes the version in one place only: the asset address line' {
+        $lines = @($script:prompt -split "`r?`n" | Where-Object { $_ -match '\b[0-9]+\.[0-9]+\.[0-9]+\b' })
+        $lines.Count | Should -Be 1
+        $lines[0].Trim() | Should -BeExactly ('url=' + $script:urls[0] + ' &&')
+    }
+
+    It 'writes the SHA256 hash in one place only, and the check reads that one value' {
+        $hashes = @([regex]::Matches($script:prompt, '\b[0-9a-f]{64}\b'))
+        $hashes.Count | Should -Be 1
+        $script:prompt | Should -Match ('(?m)^\s*sha256=' + $hashes[0].Value + ' &&\s*$')
+        $script:prompt | Should -Match ([regex]::Escape('echo "$sha256  $dir/pwsh.tar.gz" | sha256sum -c -'))
+    }
+
+    It 'downloads the file from that one address, and checks it before it extracts it' {
+        @([regex]::Matches($script:prompt, '\bcurl\b')).Count | Should -Be 1
+        $script:prompt | Should -Match ([regex]::Escape('curl -fsSL -o "$dir/pwsh.tar.gz" "$url" &&'))
+        $download = $script:prompt.IndexOf('curl -fsSL')
+        $check = $script:prompt.IndexOf('sha256sum -c -')
+        $extract = $script:prompt.IndexOf('tar -xzf')
+        $download | Should -BeGreaterThan -1
+        $check | Should -BeGreaterThan $download
+        $extract | Should -BeGreaterThan $check
+        # The commands run as one chain: a failed download or check stops the chain.
+        $script:prompt | Should -Match ([regex]::Escape('sha256sum -c - &&'))
+    }
+
+    It 'never asks for the newest release, and names no other download source' {
+        $script:prompt | Should -Not -Match '(?i)\blatest\b|\bnewest\b'
+        $script:prompt | Should -Not -Match '(?i)\bwget\b|\bapt(-get)?\b|\bsnap\b|\bbrew\b|dotnet tool|aka\.ms|Install-Module|PowerShell Gallery|powershellgallery|api\.github\.com'
+    }
+
+    It 'stops on a failed download or check, and never tries another address' {
+        $script:prompt | Should -Match ([regex]::Escape('If a command in this step fails, report its error message and stop. Do not do step 4.'))
+        $script:prompt | Should -Match ([regex]::Escape('Never download PowerShell from another address or in another version.'))
+    }
+}
+
+Describe 'the coordinator routine prompt rules' {
+
+    It 'sends no push notification: the only words about a push notification forbid it' {
+        # Measured 2026-11-29: both factory-sandbox runs sent a push notification on their own.
+        $script:prompt | Should -Match '(?m)^- Do not send a push notification\.\s*$'
+        @([regex]::Matches($script:prompt, '(?i)notif')).Count | Should -Be 1
     }
 
     It 'never lets the routine decide a step, write to GitHub itself or merge' {
@@ -71,6 +138,15 @@ Describe 'the coordinator routine prompt' {
 }
 
 Describe 'how the coordinator routine is made' {
+
+    It 'says where the pinned PowerShell version and its SHA256 hash come from, and that only the prompt holds them' {
+        # SF-ROUTINE-PWSH-1: one place for the version; the README names no version or hash of its own.
+        $script:readme | Should -Match '(?m)^## The pinned PowerShell version$'
+        $script:readme | Should -Not -Match '\b[0-9a-f]{64}\b'
+        $script:readme | Should -Not -Match '\bv?[0-9]+\.[0-9]+\.[0-9]+\b'
+        $script:readme | Should -Match 'hashes\.sha256'
+        $script:readme | Should -Match 'read 2026-11-29'
+    }
 
     It 'names the prompt file' {
         $script:readme | Should -Match ([regex]::Escape('src/routines/coordinator.prompt.md'))
