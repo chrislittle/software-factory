@@ -41,10 +41,10 @@ edit, and one contract test for every schema.
   each add lines to them; the session brief asks for both before that work
   starts.
 
-**Tests.** Module 14, Schemas 11 (planted cases first, because `schemas/` is
+**Tests.** Module 22, Schemas 12 (planted cases first, because `schemas/` is
 empty until the parts land).
 
-**Mutation checks: 16 applied, 15 caught, 1 equivalent.**
+**Mutation checks: 23 applied, 22 caught, 1 equivalent.**
 
 | # | Mutation | Result |
 |---|---|---|
@@ -57,6 +57,12 @@ empty until the parts land).
 | 14 | The loader: no Stop while part files load | caught (1 failed) |
 | 15 | The loader exports every function it read | caught (2 failed) |
 | 16 | The schema checker calls a broken schema a refused sample | caught (1 failed) |
+| 17-18 | The loader: no check of scoped definitions; the function drive not read | caught (3, 1 failed) |
+| 19 | The loader: no duplicate check while loading | caught (1 failed) |
+| 20-21 | The loader: the verb list not read; the old verb pattern | caught (1, 2 failed) |
+| 22 | The loader keeps the load-time error preference as a module variable | caught (1 failed) |
+| 23 | The schema checker reads Test-Json errors only on a False answer | caught (1 failed) |
+
 **Independent review: FIX FIRST, 3 must fix, all fixed.**
 
 1. The Sf-prefix test read the real module's exports, which are empty, so it
@@ -71,3 +77,19 @@ Its notes, also fixed: the log's heading and wording; the file title "Owner
 actions" (the app's panel is "Your actions"); the external-call guard in
 `Module.Tests.ps1`; a broken schema reported as broken; a `Write-Error` while
 a part file loads now stops the import (test).
+
+**Re-review of the fixes: FIX FIRST, 1 must fix, 3 should fix, all fixed.**
+
+1. `Test-Json` answers True for a schema it cannot parse and only writes the
+   error "Cannot parse the JSON schema." (measured). The checker read errors
+   only on False, so an unchecked contract reported clean. Fixed: every error
+   is read, whatever the answer; test with `"type":"objekt"`.
+2. The load-time error preference stayed as a module variable, so module
+   functions stopped following the caller. Fixed: the variable made for the
+   load is removed after it; test.
+3. The name rule refused the approved verbs ConvertTo and ConvertFrom. Fixed:
+   the verb must be in `Get-Verb`; tests for both and for an unapproved verb.
+4. `function global:X`, `${function:X} = {}` and a function inside a
+   top-level block passed the duplicate check. Fixed: scoped definitions and
+   function-drive assignments are refused, and a second check while loading
+   refuses any name a second file leaves behind; tests for each.
