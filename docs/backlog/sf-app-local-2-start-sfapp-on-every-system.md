@@ -22,6 +22,11 @@ not measured or not built:
   clone. A module installed from the PowerShell Gallery (the install item)
   has no `src/app` unless the package holds it.
 
+SF-INSTALL-CLEAN-PC-1 installs the module on the same three systems and
+records the dialogs; the probe here can run on those PCs in the same session.
+The third proof needs SF-GALLERY-PUBLISH-1 (the module on the PowerShell
+Gallery).
+
 ## What it must prove
 
 - On macOS and on Ubuntu: the live probe of SF-APP-LOCAL-1 (no token, wrong
