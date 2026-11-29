@@ -65,7 +65,9 @@ function ConvertTo-SfBootstrapReport {
         $out.Add('')
         if (@($Plan.Files).Count) {
             $out.Add("Files in the bootstrap pull request ($verb): $(@($Plan.Files).Count).")
-            foreach ($f in $Plan.Files) { $out.Add("- $($f.path) ($(if ($f.change -eq 'add') { 'new' } else { 'changed' }))") }
+            # SF-ACTIONS-BOOTSTRAP-1: the module copy is one line, and a
+            # removed file says removed.
+            foreach ($line in @(Get-SfBootstrapFileLine -Files @($Plan.Files))) { $out.Add("- $line") }
             if ($PullRequestUrl) { $out.Add("The pull request: $PullRequestUrl") }
         }
         else { $out.Add('Files: the bootstrap adds no file.') }

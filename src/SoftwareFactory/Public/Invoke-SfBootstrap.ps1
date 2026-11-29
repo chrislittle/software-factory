@@ -67,6 +67,15 @@ function Invoke-SfBootstrap {
                 copilotCodingAgent = (Get-SfCopilotCodingAgentState -Repository $Repository)
             }
             $plan = New-SfBootstrapPlan -Target $target -Tools $foundTools -Owner $owner
+            # SF-ACTIONS-BOOTSTRAP-1: when the GitHub Actions coordinator is
+            # on, the plan needs the module files of the factory commit and
+            # the blob ids of the commit the target's copy names. The pure
+            # plan runs again with them; a failed read is Not known there.
+            if ($plan.NeedsFactorySource) {
+                $recorded = if ($target['files'] -is [System.Collections.IDictionary]) { ([string]$target['files']['.factory/module/factory-commit.txt']).Trim() } else { '' }
+                $source = Read-SfFactoryModuleSource -RecordedCommit $recorded
+                $plan = New-SfBootstrapPlan -Target $target -Tools $foundTools -Owner $owner -FactorySource $source
+            }
         }
     }
 

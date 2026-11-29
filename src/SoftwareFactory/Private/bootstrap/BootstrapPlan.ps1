@@ -198,10 +198,31 @@ function New-SfBootstrapRegistryText {
         if ($accepted -and $present) {
             $entry['on'] = $true
             if ($entry['proof'] -eq 'to-prove') { $entry['ownerAcceptsUnproven'] = $true }
-            if ($chosen) { $notes.Add("You chose -Tools $ToolChoice, so the bootstrap set the $($entry['name']) on. It is not proven. A sandbox probe measured it.") }
         }
         if (-not $present) { $entry['on'] = $false }
         if (@($entry['roles']) -contains 'builder') { $entry['ciRunners'] = @($CiRunners) }
+    }
+
+    # At most one coordinator is on (SF-ACTIONS-BOOTSTRAP-1, design section
+    # 13): two hosts with two locks could act on one job at once, and a run
+    # of either host does nothing while the other is on
+    # (Get-SfCoordinatorHostProblem). The one the owner named with
+    # -AcceptUnproven wins; else the first in catalogue order. A coordinator
+    # that only the catalogue sets on (a proven one) counts like a chosen one.
+    $coordinators = @($doc['workTypes'] | Where-Object { $_['on'] -eq $true -and @($_['roles']) -contains 'coordinator' })
+    if ($coordinators.Count -gt 1) {
+        $named = @($coordinators | Where-Object { $Accept -ccontains $_['key'] })
+        $keep = if ($named.Count) { $named[0] } else { $coordinators[0] }
+        foreach ($c in $coordinators) {
+            if ([object]::ReferenceEquals($c, $keep)) { continue }
+            $c['on'] = $false
+            $c['ownerAcceptsUnproven'] = $false
+            $notes.Add("The bootstrap set the $($c['name']) off. Only one coordinator can be on, and the $($keep['name']) is on.")
+        }
+    }
+    # The -Tools note only for a choice that stayed on.
+    foreach ($entry in @($doc['workTypes'] | Where-Object { $_['on'] -eq $true -and $byChoice -ccontains $_['key'] })) {
+        $notes.Add("You chose -Tools $ToolChoice, so the bootstrap set the $($entry['name']) on. It is not proven. A sandbox probe measured it.")
     }
     [pscustomobject]@{ Text = (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"; Notes = $notes.ToArray() }
 }
@@ -296,12 +317,36 @@ function Get-SfDefaultTrustedSource {
         pair. The layer-2 scan record is the owner's own comment, with no
         GitHub App. These are the four sources factory-sandbox works with.
         No Copilot source is measured, so a Copilot-only choice gets none.
+
+        -ActionsHost (SF-ACTIONS-BOOTSTRAP-1): the GitHub Actions coordinator
+        is on, so the coordinator's source is github-actions[bot] through the
+        GitHub App github-actions (measured by probe 3 of SF-ACTIONS-HOST-1,
+        design section 14.5), for every -Tools choice. The Claude coordinator
+        source is then left out: no routine coordinator is on.
     #>
     [CmdletBinding()]
-    param([string]$ToolChoice, [Parameter(Mandatory)][string]$Login)
-    if ($ToolChoice -notin 'claude', 'both') { return @() }
-    foreach ($kind in 'coordinator', 'reviewer', 'securityReviewer') { [ordered]@{ kind = $kind; login = $Login; performedViaGitHubApp = 'claude' } }
+    param([string]$ToolChoice, [Parameter(Mandatory)][string]$Login, [switch]$ActionsHost)
+    if ($ActionsHost) { [ordered]@{ kind = 'coordinator'; login = (Get-SfActionsHostLogin); performedViaGitHubApp = (Get-SfActionsHostApp) } }
+    if ($ToolChoice -notin 'claude', 'both') { return }
+    $kinds = if ($ActionsHost) { @('reviewer', 'securityReviewer') } else { @('coordinator', 'reviewer', 'securityReviewer') }
+    foreach ($kind in $kinds) { [ordered]@{ kind = $kind; login = $Login; performedViaGitHubApp = 'claude' } }
     [ordered]@{ kind = 'layer2ScanRecord'; login = $Login; performedViaGitHubApp = $null }
+}
+
+function Get-SfActionsHostLogin {
+    <# The login of a comment the coordinator workflow writes with GITHUB_TOKEN (design section 14.5, probe 3). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'github-actions[bot]'
+}
+
+function Get-SfActionsHostApp {
+    <# The performed_via_github_app slug of such a comment (design section 14.5, probe 3). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'github-actions'
 }
 
 function Set-SfSettingsControlIssue {
@@ -555,7 +600,11 @@ function New-SfBootstrapPlan {
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Target,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Tools,
-        [System.Collections.IDictionary]$Owner = @{}
+        [System.Collections.IDictionary]$Owner = @{},
+        # SF-ACTIONS-BOOTSTRAP-1: what Read-SfFactoryModuleSource read from
+        # the factory clone. Read only when the GitHub Actions coordinator is
+        # on; none, or a failed read, is Not known.
+        [AllowNull()][System.Collections.IDictionary]$FactorySource = $null
     )
     $repo = [string]$Target['repository']
     $accept = @($Owner['acceptUnproven'] | Where-Object { $_ })
@@ -563,11 +612,15 @@ function New-SfBootstrapPlan {
     $stopReasons = [System.Collections.Generic.List[string]]::new()
     $actions = [System.Collections.Generic.List[string]]::new()
     $notes = [System.Collections.Generic.List[string]]::new()
+    # NeedsFactorySource: the GitHub Actions coordinator is on, so the
+    # caller reads the factory source and plans again (SF-ACTIONS-BOOTSTRAP-1).
+    $needsSource = $false
     $stopped = {
         param($roleCheck)
         [pscustomobject]@{
             Repository = $repo; Stop = $true; StopReasons = $stopReasons.ToArray(); Labels = @(); Files = @(); CiResult = $null
             Import = @(); PullRequest = $null; ControlIssue = $null; YourActions = $actions.ToArray(); Notes = $notes.ToArray(); RoleCheck = $roleCheck
+            NeedsFactorySource = $needsSource
         }
     }
     $toolChoice = [string]$Owner['tools']
@@ -595,6 +648,12 @@ function New-SfBootstrapPlan {
     foreach ($c in @($catalog['workTypes'] | Where-Object { $_['proof'] -eq 'not-built' -and $accept -ccontains $_['key'] })) {
         $roleWords = @(Get-SfRegistryRole | Where-Object { @($c['roles']) -contains $_.Role } | ForEach-Object Words) -join ' and '
         $stopReasons.Add("You accepted the $($c['name']) for $roleWords. It is not built, so no owner can accept it. Remove it from -AcceptUnproven.")
+    }
+    # Only one coordinator can be on (SF-ACTIONS-BOOTSTRAP-1): the plan does
+    # not choose between two the owner named.
+    $namedCoordinators = @($catalog['workTypes'] | Where-Object { @($_['roles']) -contains 'coordinator' -and $accept -ccontains $_['key'] })
+    if ($namedCoordinators.Count -gt 1) {
+        $stopReasons.Add("You accepted $($namedCoordinators.Count) coordinators: $(Join-SfWorkTypeName -Entries $namedCoordinators -Word 'and' -Article). Only one coordinator can be on. Name one in -AcceptUnproven.")
     }
     if ($stopReasons.Count) { return (& $stopped $null) }
 
@@ -631,6 +690,27 @@ function New-SfBootstrapPlan {
     }
     foreach ($r in $roleCheck.Reasons) { $notes.Add($r) }
 
+    # The GitHub Actions coordinator (SF-ACTIONS-BOOTSTRAP-1, design section
+    # 14.5): when it is on in the registry, new or the target's own, the pull
+    # request holds its workflow and the module copy it runs.
+    $actionsKey = 'github-actions-coordinator'
+    $actionsOn = [bool]@($registry['workTypes'] | Where-Object { $_['key'] -ceq $actionsKey -and (Test-SfWorkTypeUsable -Entry $_) }).Count
+    $workflowPlan = $null
+    $copyPlan = $null
+    if ($actionsOn) {
+        $needsSource = $true
+        $workflowPlan = Get-SfCoordinatorWorkflowPlan -Target $Target -Ci $ci
+        if ($workflowPlan.State -eq 'stop') {
+            $stopReasons.Add($workflowPlan.Sentence)
+            return (& $stopped $roleCheck)
+        }
+        $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource
+        if ($copyPlan.Stop) {
+            $stopReasons.Add($copyPlan.Sentence)
+            return (& $stopped $roleCheck)
+        }
+    }
+
     # The settings file: the target's own when it has one, else a new one.
     # A version 1 file is moved to version 2 in the pull request
     # (SF-INSTALL-NOVICE-1): every reader refuses version 1, and the three
@@ -652,7 +732,7 @@ function New-SfBootstrapPlan {
     # step makes one when a proposed settings file has none (Make).
     $ownerLogins = @($ownerLogin) + @(if ($existingDoc -is [System.Collections.IDictionary]) { @($existingDoc['owners'] | Where-Object { $_ -is [string] }) })
     $foundControl = Find-SfControlIssue -Issues @($Target['issues']) -Logins $ownerLogins
-    $trusted = @(if ($ownerLogin) { Get-SfDefaultTrustedSource -ToolChoice $toolChoice -Login $ownerLogin })
+    $trusted = @(if ($ownerLogin) { Get-SfDefaultTrustedSource -ToolChoice $toolChoice -Login $ownerLogin -ActionsHost:$actionsOn })
     if ($newSettings -or $isVersion1) {
         # The owner of a proposed settings file is the account gh runs as.
         # With no account, the file would name nobody, so the bootstrap stops.
@@ -693,6 +773,8 @@ function New-SfBootstrapPlan {
         if ($paths -notcontains $a.path) { $files.Add([pscustomobject]@{ path = $a.path; text = $a.text; change = 'add' }) }
     }
     if ($ci.File) { $files.Add($ci.File) }
+    if ($workflowPlan -and $workflowPlan.File) { $files.Add($workflowPlan.File) }
+    if ($copyPlan) { foreach ($f in $copyPlan.Files) { $files.Add($f) } }
 
     $ownIssues = @($foundControl, $settings.controlIssue, $settings.coordinator.lockIssue | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
     $import = @(Get-SfBacklogImport -Target $Target -ExcludeIssues $ownIssues)
@@ -769,7 +851,45 @@ function New-SfBootstrapPlan {
         $actions.Add("Add the trusted sources to $settingsPath after the GitHub App is installed. Until then, no comment counts as the coordinator's or a reviewer's.")
     }
     elseif ($proposed -and -not $branchInTheWay -and $trusted.Count -and @($settings.trustedSources).Count -eq $trusted.Count) {
-        $actions.Add("Check the trusted sources in ${settingsPath}. The bootstrap wrote $ownerLogin through the Claude GitHub App for the coordinator, the reviewer and the security reviewer. It wrote $ownerLogin with no GitHub App for the layer-2 scan record.")
+        $wrote = [System.Collections.Generic.List[string]]::new()
+        if ($actionsOn) { $wrote.Add("The bootstrap wrote $(Get-SfActionsHostLogin) through the GitHub App $(Get-SfActionsHostApp) for the coordinator.") }
+        if (@($trusted | Where-Object { $_['performedViaGitHubApp'] -eq 'claude' }).Count) {
+            $who = if ($actionsOn) { 'It wrote' } else { 'The bootstrap wrote' }
+            $for = if ($actionsOn) { 'the reviewer and the security reviewer' } else { 'the coordinator, the reviewer and the security reviewer' }
+            $wrote.Add("$who $ownerLogin through the Claude GitHub App for $for. It wrote $ownerLogin with no GitHub App for the layer-2 scan record.")
+        }
+        $actions.Add("Check the trusted sources in ${settingsPath}. " + ($wrote -join ' '))
+    }
+    if (@($settings.trustedSources).Count) {
+        # SF-ACTIONS-BOOTSTRAP-1: a -Tools copilot file names the coordinator
+        # only, because no Copilot reviewer source is measured.
+        if (-not @($settings.trustedSources | Where-Object { $_.kind -eq 'reviewer' }).Count) {
+            $actions.Add("Add a trusted source for the reviewer to $settingsPath. Until then, no comment counts as a reviewer's.")
+        }
+        if ($actionsOn -and -not @($settings.trustedSources | Where-Object { $_.kind -eq 'coordinator' -and $_.login -ceq (Get-SfActionsHostLogin) -and $_.performedViaGitHubApp -ceq (Get-SfActionsHostApp) }).Count) {
+            $actions.Add("Add $(Get-SfActionsHostLogin) through the GitHub App $(Get-SfActionsHostApp) as the coordinator's trusted source in $settingsPath. Until then, no comment of the GitHub Actions coordinator counts as its own.")
+        }
+    }
+    if ($actionsOn) {
+        # SF-ACTIONS-HOST-IDENTITY-1 stays visible to the owner (design
+        # section 14.5, The coordinator's identity on this host).
+        $actions.Add((@(
+                    "The GitHub Actions coordinator writes as $(Get-SfActionsHostLogin), and the factory trusts that account as the coordinator."
+                    "Any workflow in $repo writes as $(Get-SfActionsHostLogin), also a workflow that a builder adds in its branch."
+                    "If a builder can push a workflow file to $repo, keep the GitHub Actions coordinator off until the factory closes this risk (SF-ACTIONS-HOST-IDENTITY-1)."
+                ) -join ' '))
+        switch ($workflowPlan.State) {
+            'differs' { $actions.Add($workflowPlan.Sentence) }
+        }
+        switch ($copyPlan.State) {
+            'update' { $notes.Add($copyPlan.Sentence) }
+            'changed' { $actions.Add($copyPlan.Sentence) }
+            'not-known' { $actions.Add($copyPlan.Sentence) }
+        }
+    }
+    $usableCoordinators = @($usable | Where-Object { @($_['roles']) -contains 'coordinator' })
+    if ($usableCoordinators.Count -gt 1) {
+        $actions.Add("More than one coordinator is on in ${registryPath}: $(Join-SfWorkTypeName -Entries $usableCoordinators -Word 'and'). A coordinator run does nothing while two are on. Set one off.")
     }
     if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")
@@ -811,12 +931,13 @@ function New-SfBootstrapPlan {
     elseif ($files.Count) {
         $actions.Add('Merge the bootstrap pull request. Nothing starts until it is merged.')
         $controlLines = @(if ($makeControl) { "The bootstrap made the issue '$controlTitle' for the labels factory:paused and factory:release-stop. Its number is controlIssue in $settingsPath."; '' })
+        $fileLines = @(Get-SfBootstrapFileLine -Files $files.ToArray() | ForEach-Object { "- $_" })
         $body = @(
             @(
-                'The Software Factory bootstrap made this pull request. It adds only factory files and the CI result job. It changes no other file.'
+                'The Software Factory bootstrap made this pull request. It writes only factory files and the CI result job. It changes no other file.'
                 ''
                 '## Files'
-                ($files | ForEach-Object { "- $($_.path) ($(if ($_.change -eq 'add') { 'new' } else { 'changed' }))" })
+                $fileLines
                 ''
             ) + $controlLines + @(
                 '## Your actions'
@@ -839,6 +960,7 @@ function New-SfBootstrapPlan {
         YourActions = $actions.ToArray()
         Notes       = $notes.ToArray()
         RoleCheck   = $roleCheck
+        NeedsFactorySource = $needsSource
     }
 }
 
@@ -896,13 +1018,23 @@ function Test-SfBootstrapPullRequestOwn {
         $byPath = @{}
         foreach ($pf in @($prFiles)) { $byPath[[string]$pf['path']] = $pf }
         $planned = @{}
-        foreach ($f in $Files) { $planned[[string]$f.path] = [string]$f.text }
+        $deleted = @{}
+        foreach ($f in $Files) {
+            $planned[[string]$f.path] = [string]$f.text
+            # SF-ACTIONS-BOOTSTRAP-1: an update of the module copy removes
+            # the files the newer factory commit no longer has.
+            if ($f.change -eq 'delete') { $deleted[[string]$f.path] = $true }
+        }
         $extra = @($byPath.Keys | Where-Object { -not $planned.ContainsKey($_) } | Sort-Object)
         $missing = @($planned.Keys | Where-Object { -not $byPath.ContainsKey($_) } | Sort-Object)
         if ($extra.Count) { $reasons.Add("It changes files the bootstrap did not plan: $($extra -join ', ').") }
         if ($missing.Count) { $reasons.Add("It lacks files the bootstrap plans: $($missing -join ', ').") }
         foreach ($path in @($planned.Keys | Where-Object { $byPath.ContainsKey($_) } | Sort-Object)) {
             $pf = $byPath[$path]
+            if ($deleted.ContainsKey($path)) {
+                if ($pf['status'] -cne 'removed') { $reasons.Add("It keeps $path, which the bootstrap plans to remove.") }
+                continue
+            }
             if ($pf['status'] -notin 'added', 'modified' -or $null -eq $pf['text'] -or [string]$pf['text'] -cne $planned[$path]) {
                 $reasons.Add("The text of $path in it is not the text the bootstrap plans.")
             }
