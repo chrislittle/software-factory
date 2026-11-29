@@ -343,6 +343,20 @@ Describe 'the job parts the coordinator reads (pure)' {
         }
     }
 
+    It 'a failed pause read keeps a good branch head, and a failed branch read gives none (review finding 3)' {
+        $got = InModuleScope SoftwareFactory {
+            $rd = @{ number = 7; sources = @(); registry = $null; mergeCall = 'allowed'; issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = 'factory:review' }, @{ name = 'worker:pc-claude' }, @{ name = 'round:1' }) }
+                comments = @(); branchHead = ('a' * 40); branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $true }
+            $one = ConvertTo-SfCoordinatorJob -Read $rd
+            $rd.pauseError = $false; $rd.branchError = $true
+            $two = ConvertTo-SfCoordinatorJob -Read $rd
+            @{ PauseHead = $one.Job.branch.head; PauseFailed = @($one.Job.failedReads); BranchHead = $two.Job.branch.head; BranchFailed = @($two.Job.failedReads) }
+        }
+        $got.PauseHead | Should -BeExactly ('a' * 40)
+        $got.PauseFailed | Should -Be @('the pause on the control issue')
+        $got.BranchHead | Should -BeNullOrEmpty
+        $got.BranchFailed | Should -Be @('the branch')
+    }
     It 'the running builders are counted from the open job tickets at Building, by work type' {
         $reg = InModuleScope SoftwareFactory -Parameters @{ t = $script:registryText } { param($t) (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }
         $issues = @(
@@ -1788,6 +1802,68 @@ Describe 'Invoke-SfCoordinatorRun: a failed read waits for the next run (SF-READ
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
         $gh.issues['7'].comments.Count | Should -Be 0
         $r.Summary | Should -Match 'could not write that to the job ticket'
+    }
+    It 'two status comments and a failed read: the job waits for the owner at once, and the run line says only what was written (review finding 1)' {
+        $gh = New-SfFakeGitHub
+        $body = InModuleScope SoftwareFactory -Parameters @{ j = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) } {
+            param($j)
+            $d = $j | ConvertFrom-Json -AsHashtable
+            $d.issue = 7; $d.state = 'ready'; $d.round = 1
+            ConvertTo-SfStatusComment -Status $d
+        }
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $body
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $body
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/1/events' }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') }).Count | Should -Be 2
+        $r.Summary | Should -Not -Match 'run 1 of 3'
+        $r.Summary | Should -Match 'could not read the status comment'
+    }
+
+    It 'at run 3, a count write that works and a needs-owner label that fails: the run says the label failed, not the count (review note a)' {
+        $gh = New-SfFakeGitHub
+        Set-SfBranchReadFails $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $null = Invoke-SfLaterRun $gh
+        $gh.failOn = { param($m, $p) ($p -like '*/git/matching-refs/*') -or ($m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/labels') }
+        $r = Invoke-SfLaterRun $gh
+        (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 3
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $r.Summary | Should -Match 'It wrote the count of failed reads\. It could not change the labels\. It wrote nothing more for the job\.'
+        $r.Summary | Should -Not -Match 'could not write the count'
+    }
+
+    It 'a run with a failed read does not repair labels: the status comment is its only write (review note b)' {
+        # Through the real reads this cannot meet: two state labels give no
+        # state, so the run reads no branch, pause or builder count. The
+        # guard holds the design rule for any read that does: a read whose
+        # job has a repair AND a failed read.
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        $statusBody = InModuleScope SoftwareFactory -Parameters @{ j = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) } {
+            param($j)
+            $d = $j | ConvertFrom-Json -AsHashtable
+            $d.issue = 7; $d.state = 'ready'; $d.round = 1; $d.failedReadRuns = 1
+            ConvertTo-SfStatusComment -Status $d
+        }
+        $made = Add-SfFakeComment -Gh $gh -Issue 7 -Body $statusBody
+        $script:statusId = $made.id
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob {
+            $job = [ordered]@{
+                issue = 7; item = 'SF-DEMO-1'; labels = @('factory:ready', 'factory:building', 'round:1', "worker:$script:pcBuilder"); statusComment = (Get-SfStatusBody $script:gh)
+                branch = @{ head = $null }; pullRequest = $null; ciRuns = @(); verdicts = @(); workers = @(); builderRoom = $true; ciRunners = $null
+                lock = 'held'; guardDecision = $null; readErrors = @(); mergeCall = 'not-allowed'; paused = $null; failedReads = @('the pause on the control issue')
+            }
+            @{ Job = $job; Repair = @('factory:ready'); StatusCommentId = $script:statusId; CommentsRead = $true; StatusKnown = $true }
+        }
+        $gh.calls.Clear()
+        $null = Invoke-SfRun
+        @($gh.calls | Where-Object { $_ -like '* repos/contoso/target/issues/7/labels*' -and $_ -notlike 'GET *' }).Count | Should -Be 0
+        (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 2
+        (Get-SfStatusDoc $gh).state | Should -BeExactly 'ready'
     }
     It 'two status comments from the coordinator: the job waits for the owner, and no third status comment is written' {
         $gh = New-SfFakeGitHub

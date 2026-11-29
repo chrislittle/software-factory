@@ -1401,19 +1401,31 @@ with a failed read for the job, from 0 to 3.
 - A part that the coordinator does not read yet (SF-STEP-INPUT-1) is not a
   failed read. A document that the coordinator cannot read is not a failed
   read either: two status comments, or a status block that the reader
-  refuses. Each of these makes the job wait for the owner at once.
+  refuses. Each of these makes the job wait for the owner at once, also in
+  a run with a failed read: the count cannot live in a status comment that
+  the coordinator does not know.
 - If a run has a failed read, it adds 1 to the count. It writes the status
   comment first, and the reason names the read. Under 3, the status comment
   is the only write: no label, and no worker.
 - At 3, the run writes the status comment with the owner flag. Then it adds
   `factory:needs-owner`.
-- If the reads of a run all work, the step writes the count 0.
+- If the reads of a run all work, the step writes the count 0. At a state
+  that the step table does not move (To sort, Stopped, Merged), the run
+  writes the count 0 on the status comment as it was.
+- A run with a failed read repairs no label that a stopped run left half
+  done. The status comment is its only write.
+- While the job waits for the owner, the count does not change. If the owner
+  removes `factory:needs-owner` while GitHub still fails, the count stays at
+  3: the next run with a failed read makes the job wait for the owner again.
+  The first run whose reads all work writes 0.
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
   and starts nothing. It does not add `factory:needs-owner`. The next run
   reads the count as it is. So a long outage never moves a job, and the count
   goes on when GitHub answers again.
+- If the count is written and the needs-owner label after it fails, the run
+  writes nothing more, and its line says that the label failed.
 - If the comments of the job ticket could not be read, the run cannot read
   the count. A new status comment would be a second one, so the run writes
   nothing for the job. SF-COORDINATOR-HEARTBEAT-1 tells the owner that the

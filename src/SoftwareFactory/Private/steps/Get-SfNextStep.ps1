@@ -400,9 +400,17 @@ function Get-SfNextStep {
         }
     }
 
+    # A part the coordinator cannot read (not read yet, SF-STEP-INPUT-1; or a
+    # document it cannot read, such as two status comments) makes the job
+    # wait for the owner at once, before a failed read: the count of failed
+    # reads cannot live in a status comment that is not known, so a read wait
+    # would count nothing in every run (design section 14.1; review finding 1).
+    $readErrors = @($Job['readErrors'] | Where-Object { $_ })
+    if ($readErrors.Count) { return (& $notKnown ('Not known: the coordinator could not read {0}.' -f ($readErrors -join ' and '))) }
+
     # A failed read (design section 14.1; SF-READ-WAIT-1): the job waits for
     # the next run, and the owner only after 3 runs in a row. It comes before
-    # every other answer: with a part of the job not read, no step is sure.
+    # every step: with a part of the job not read, no step is sure.
     # Never a pass (hard rule 13): no label moves and no worker starts on it.
     if ($failedReads.Count) {
         $readWaitLimit = 3
@@ -422,13 +430,26 @@ function Get-SfNextStep {
         return (Build-SfNextStepResult -Context $countCtx -Step 'read-wait' -Reason $why -OwnerFlag:$toOwner -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
     }
 
-    $readErrors = @($Job['readErrors'] | Where-Object { $_ })
-    if ($readErrors.Count) { return (& $notKnown ('Not known: the coordinator could not read {0}.' -f ($readErrors -join ' and '))) }
     if ($problem -and -not $state) { return (& $notKnown $problem) }
 
     # The states the step table does not move.
     $still = @{ 'to-sort' = 'The decider sorts the item first.'; 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
-    $nothing = { param($why) [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = @(); Status = $null } }
+    # A state the step table does not move still starts the count of failed
+    # reads again: a run whose reads all work writes 0 (design section 14.1;
+    # review finding 2). The rest of the status comment stays as it was.
+    $nothing = {
+        param($why)
+        $reset = @()
+        $resetDoc = $null
+        if (-not $failedReads.Count -and $read.Result -eq 'ok' -and $oldCount -gt 0) {
+            $resetDoc = [ordered]@{}
+            foreach ($k in $read.Status.Keys) { $resetDoc[$k] = $read.Status[$k] }
+            $resetDoc['schemaVersion'] = 2
+            $resetDoc['failedReadRuns'] = 0
+            $reset = @([ordered]@{ do = 'write-status'; status = $resetDoc })
+        }
+        [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = $reset; Status = $resetDoc }
+    }
     if ($state -in 'to-sort', 'stopped') { return (& $nothing $still[$state]) }
     if ($state -eq 'merged' -and ($read.Result -ne 'ok' -or $read.Status['state'] -cne 'merged')) {
         # A run that stopped after the Merged label and before the status

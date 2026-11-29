@@ -1369,10 +1369,48 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         }
     }
 
-    It 'a failed read comes before a part that is not read yet, and before the pause' {
-        $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); readErrors = @('the CI result'); paused = $true })
+    It 'a failed read comes before the pause' {
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); paused = $true })
         $out.Step | Should -Be 'read-wait'
         $out.Reason | Should -BeLike '*the branch*'
+    }
+
+    It 'a part that cannot be read comes before a failed read: the job waits for the owner at once (review finding 1)' {
+        # Two status comments (readErrors 'the status comment') and a failed
+        # read: the coordinator cannot write the count to a status comment it
+        # does not know, so a read wait would count nothing in every run and
+        # never reach the owner. Design section 14.1: the owner at once.
+        $out = Get-SfStep (New-SfJob @{ failedReads = @('the pause on the control issue'); readErrors = @('the status comment') })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the status comment.'
+        $other = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); readErrors = @('the CI result') })
+        $other.Step | Should -Be 'wait-for-owner'
+    }
+
+    It 'a good read writes the count 0 at <State>, a state the step table does not move, and keeps the rest (review finding 2)' -ForEach @(
+        @{ State = 'to-sort' }
+        @{ State = 'stopped' }
+        @{ State = 'merged' }
+    ) {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $(if ($State -eq 'merged') { 'schemas/samples/job-status.merged.json' } else { 'schemas/samples/job-status.json' }))) | ConvertFrom-Json -AsHashtable
+        $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.state = $State; $doc.round = 1; $doc.failedReadRuns = 2
+        $body = Write-SfBody $doc
+        $labels = @("factory:$State", 'worker:pc-claude')
+        $out = Get-SfStep (New-SfJob @{ labels = $labels; statusComment = $body; branch = @{ head = $(if ($State -eq 'merged') { $doc.merge.commit } else { $null }) } })
+        $out.Wait | Should -BeTrue
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $w = (Get-SfDo $out 'write-status')[0].status
+        $w.failedReadRuns | Should -Be 0
+        $w.state | Should -Be $State
+        $w.reason | Should -BeExactly $doc.reason
+        ($w.merge | ConvertTo-Json -Compress) | Should -BeExactly ($doc.merge | ConvertTo-Json -Compress)
+        { Write-SfBody $w } | Should -Not -Throw
+        # With the count already 0, nothing is written.
+        $doc.failedReadRuns = 0
+        @((Get-SfStep (New-SfJob @{ labels = $labels; statusComment = (Write-SfBody $doc); branch = @{ head = $(if ($State -eq 'merged') { $doc.merge.commit } else { $null }) } })).Actions).Count | Should -Be 0
     }
 
     It 'labels that could not be read: the count is written from the status comment as it was, and the state is kept' {

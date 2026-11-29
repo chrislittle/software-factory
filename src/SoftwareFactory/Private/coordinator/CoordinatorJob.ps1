@@ -344,9 +344,9 @@ function ConvertTo-SfCoordinatorJob {
     $state = $labelState.State
     $head = $null
     if ($Read['branchError']) { $failedReads.Add('the branch') }
+    else { $head = $Read['branchHead'] }
     if ($Read['runningError']) { $failedReads.Add('the open job tickets') }
     if ($Read['pauseError']) { $failedReads.Add('the pause on the control issue') }
-    else { $head = $Read['branchHead'] }
 
     # The parts SF-STEP-INPUT-1 reads. A verdict and a CI run count only on
     # the branch head, so with no head there is nothing to read.

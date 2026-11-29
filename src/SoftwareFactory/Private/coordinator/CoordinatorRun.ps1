@@ -317,7 +317,11 @@ function Invoke-SfCoordinatorJobRound {
             break
         }
 
-        if (@($read.Repair).Count) {
+        # A run with a failed read repairs no label: its one write is the
+        # count of failed reads (design section 14.1; review note b). The
+        # step table reads the two state labels as Not known and writes the
+        # count on the status comment as it was.
+        if (@($read.Repair).Count -and -not @($read.Job['failedReads']).Count) {
             if ($steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
             try { Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Remove @($read.Repair) }
             catch { $outcome = @{ failed = (Get-SfCoordinatorActionWords -Action @{ do = 'repair' }) }; break }
@@ -349,17 +353,26 @@ function Invoke-SfCoordinatorJobRound {
 
         $failed = $null
         $started = $false
+        $wroteStatus = $false
         foreach ($a in @($next.Actions)) {
             if ($a.do -eq 'ask-guard') { continue }
             try { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read }
             catch { $failed = Get-SfCoordinatorActionWords -Action $a; break }
             if ($a.do -eq 'start-worker') { $started = $true }
+            # A status write is skipped when the status comment is not known.
+            if ($a.do -eq 'write-status' -and $read.StatusKnown) { $wroteStatus = $true }
         }
         if ($failed -and $readWait) {
             # A run that cannot write the count writes nothing more for the
             # job and starts nothing: no needs-owner label either. The next
-            # run reads the count as it is (design section 14.1).
-            $outcome = "$($next.Reason) The coordinator could not write the count of failed reads. It wrote nothing more for the job."
+            # run reads the count as it is (design section 14.1). At run 3 the
+            # count can be written and the label after it fail: the line says
+            # which (review note a).
+            if ($wroteStatus) {
+                $what = ($failed -replace '^The coordinator could not ', '') -replace ' The step stopped\.$', ''
+                $outcome = "$($next.Reason) It wrote the count of failed reads. It could not $what It wrote nothing more for the job."
+            }
+            else { $outcome = "$($next.Reason) The coordinator could not write the count of failed reads. It wrote nothing more for the job." }
             break
         }
         if ($failed) { $outcome = @{ failed = $failed }; break }
