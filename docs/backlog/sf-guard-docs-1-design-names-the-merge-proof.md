@@ -9,11 +9,11 @@
 SF-GUARD-1 added a fifth document that crosses a part boundary: the merge
 proof (`schemas/merge-proof.schema.json`), from the coordinator to the guard.
 `docs/design.md` section 5 ("Merging") and the table in the
-schemas-and-contracts skill name only four documents. Both files belong to
-the open branch `chore/schema-changes-wording` while SF-GUARD-1 is open, so
-SF-GUARD-1 did not change them.
+schemas-and-contracts skill name only four documents. While SF-GUARD-1 was
+built, both files belonged to another open branch, so SF-GUARD-1 did not
+change them. That branch has merged.
 
-After that branch merges:
+To do:
 
 - name the merge proof in design section 5, with the rule that a null value
   is Not known and refuses;

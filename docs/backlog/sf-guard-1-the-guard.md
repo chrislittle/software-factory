@@ -1,8 +1,8 @@
 # SF-GUARD-1: the guard refuses any job move without its proof for the exact commit
 
-**OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: code.
+**DONE 2026-11-28.** PR: feat/sf-guard-1-the-guard. Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 10 | **SF-GUARD-1** | **Nothing yet refuses a merge without proof for the exact commit** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-GUARD-1** | 2026-11-28. **The guard refuses a merge unless every proof is there, readable and for the exact head commit.** |
 
 ## What it is
 
@@ -38,3 +38,84 @@ that id.
 - An unknown proof (CI status not readable) refuses, and the reason says
   "Not known", never "failed".
 - The schema `guard-decision` with a sample, and a contract test.
+
+## Done (2026-11-28)
+
+**What was built.**
+
+- `schemas/merge-proof.schema.json`: what the guard reads. The coordinator
+  writes it. A null value means "could not read" (Not known). `found: false`
+  means "read, and none exists". Every found record names its commit and its
+  source (the kind of writer and the GitHub account). `trustedSources` lists
+  the sources the settings file trusts. Samples: `merge-proof.json` (allow)
+  and `merge-proof.refuse.json`.
+- `schemas/guard-decision.schema.json`: what the guard writes. `allow` has no
+  reason and names a commit; `refuse` has every reason, each with a check
+  code, an outcome (`refused` or `notKnown`) and a plain sentence. Samples:
+  `guard-decision.json` and `guard-decision.refuse.json`, written by the guard
+  from the proof samples.
+- `src/SoftwareFactory/Private/guard/` (pure, no external call) and the entry
+  point `Test-SfMergeAllowed -ProofJson <json>`, which gives the decision as
+  JSON and never throws.
+- The refusals, each for the exact head commit:
+  - every `CI result` run on the head is completed with success; a commit can
+    have two runs, and one failure or one unfinished run refuses; a run on
+    another commit is not proof; no run refuses;
+  - the review says exactly SHIP on the head commit, from a trusted reviewer;
+  - when a changed file matches a risky-path pattern (PowerShell wildcard,
+    case ignored), a CLEAN security pass on the head from a trusted security
+    reviewer;
+  - when the job needs one, a CLEAN layer-2 scan record on the head from a
+    trusted layer-2 scan source;
+  - the merge base of the head and main is the head of main;
+  - no `factory:needs-owner` label (case ignored);
+  - the factory is not paused;
+  - every `CI result` run on the head of main passed;
+  - the item's version is the version in work, or the item has none; a
+    version that is not x.y.z digits is Not known and never goes into a
+    sentence;
+  - merging is not stopped for a release.
+- Not known (hard rule 13): every proof that is missing, null or of the wrong
+  type refuses with "Not known", never "failed". A merge proof version other
+  than 1, a head commit that is not 40 lower-case hex characters, or text that
+  is not a JSON object refuses with one reason and checks nothing else. A
+  field the guard does not know refuses (no "override" or "confidence" can
+  open it). An error nothing foresaw refuses as Not known.
+- A record counts only from a trusted source of its own kind. This came from
+  a security pass on another branch: a comment that says "Verdict: SHIP" from
+  another account, or for another commit, must not count.
+- Entries for both schemas in `docs/schema-changes.md`.
+
+**Tests.** `tests/unit/Guard.Tests.ps1`, 106 tests. Each case starts from the
+passing sample and changes one thing, and asserts the exact set of reasons
+and the exact sentence. The data can disagree: four different commit ids (the
+head, an older commit of the branch, the head of main, an older merge base),
+two `CI result` runs on the head, and an old SHIP on the earlier commit. Every
+decision is checked against the guard-decision schema. The contract test
+checks that the guard answers each proof sample with the decision sample of
+the same name.
+
+**Mutation checks: 61 applied, 60 caught, 1 equivalent.** Each rule above was
+broken alone, the guard tests run, and the file restored:
+
+| Rules mutated | Result |
+|---|---|
+| CI result on the head: refusal removed; only the first run checked; unfinished allowed; a run on another commit counted; no run allowed; conclusion case ignored; unreadable read as passed; runs not a list allowed; status and conclusion types not checked (M01-M07, M50-M52) | all caught |
+| Review, security pass and layer-2 records: each refusal removed; verdict not checked; verdict case ignored; commit not checked; none found allowed; unreadable read as passed; found, verdict and commit types not checked (M08-M17, M21, M22) | all caught |
+| Risky paths: case kept; invalid pattern read as not risky; list items not checked (M18-M20) | all caught |
+| Main merged in, waits for the owner, pause, main green, version, release stop: each refusal removed and each Not known turned into a pass; label case kept; main green read on the branch head (M23-M39) | all caught (M27 first survived; a test for a label list given as one text was added, then caught) |
+| Head commit, commit id case, proof version, unknown field, allow without a head, catch-all, JSON list, bad JSON, pull request 0 (M40-M48) | all caught |
+| Source: untrusted account accepted; record kind not checked; trusted entry of another kind accepted; account case ignored; whole trust check removed; missing source; trusted list unreadable or not checked; review checked as another kind (M53-M61) | all caught |
+| M49: a run that is not a hashtable is not refused by its own check | equivalent: indexing it gives null, so the commit check gives Not known with the same reason |
+
+**Found on the way.**
+
+- The account alone cannot tell the reviewer from the owner: a routine posts
+  as the owner's GitHub user. The guard now needs a trusted source of the
+  right kind, but the writer of the proof sets the kind. SF-VERDICT-SOURCE-1.
+- Nothing writes the merge proof yet, and the pause and the release stop have
+  no home. SF-MERGE-PROOF-1.
+- The security pass result and the layer-2 scan record have no fixed form.
+  SF-SCAN-RECORD-1.
+- `docs/design.md` section 5 and the schemas-and-contracts skill do not name
+  the merge proof; both belonged to another open branch. SF-GUARD-DOCS-1.

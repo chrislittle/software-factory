@@ -21,7 +21,7 @@ the coordinator, the status comment and the app. The schema holds the rules
 that every reader trusts: `allow` has no reason and names a commit; `refuse`
 has at least one reason; Not known is its own outcome (hard rule 13).
 
-**Migrating.** No earlier version exists. `tests/unit/Guard.Tests.ps1` checks
+**Old documents.** No earlier version exists. `tests/unit/Guard.Tests.ps1` checks
 every decision the guard writes against the schema, and checks that the guard
 answers each merge proof sample with the guard decision sample of the same
 name.
@@ -44,6 +44,6 @@ exists" keep Not known apart from a refusal (hard rule 13). The source and the
 trusted list stop a comment with the same words from another account, or for
 another commit, from counting as a verdict.
 
-**Migrating.** No earlier version exists. The guard refuses a proof of any
+**Old documents.** No earlier version exists. The guard refuses a proof of any
 other `schemaVersion` as Not known, and refuses a field it does not know.
 `tests/unit/Guard.Tests.ps1` checks the samples against the schema.
