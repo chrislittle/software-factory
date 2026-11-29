@@ -1,6 +1,6 @@
 ---
 name: schemas-and-contracts
-description: How a document that crosses a part boundary is defined and changed - the JSON schemas in schemas/ (job ticket status, per-target settings file, work-type registry, guard decision), their samples, the schemaVersion bump, and the entry in docs/schema-changes.md. Use when you add or change a schema in schemas/, a sample in schemas/samples, a document the coordinator, the guard, a worker, a routine or the app writes or reads, or docs/schema-changes.md.
+description: How a document that crosses a part boundary is defined and changed - the JSON schemas in schemas/ (job ticket status, per-target settings file, work-type registry, guard decision), their samples, the schemaVersion bump, and the entry in docs/schema-changes.md. Use when you add or change a schema in schemas/, a sample in schemas/samples, a document the coordinator, the guard, a worker, a cloud scheduled task or the app writes or reads, or docs/schema-changes.md.
 ---
 
 # Schemas and contracts

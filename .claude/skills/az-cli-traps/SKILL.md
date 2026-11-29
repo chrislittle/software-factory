@@ -53,7 +53,7 @@ go-ahead (hard rule 7).
   table output. A field you did not ask for is not there.
 - **A GitHub list has pages.** `gh api --paginate`, or follow the `next` link;
   one page read as the whole set is a defect (review-traps).
-- **Design section 5:** the cloud proxy of Claude Code routines refuses
+- **Design section 5:** the cloud proxy of Claude Code cloud scheduled tasks (formerly routines) refuses
   `gh pr` and `gh issue` (documentation read 2026-11-28). Whether a merge
-  through the REST interface works from a routine is not verified; the probe
+  through the REST interface works from a cloud scheduled task is not verified; the probe
   SF-ROUTINE-PROBES-1 decides it.

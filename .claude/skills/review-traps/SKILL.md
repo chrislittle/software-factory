@@ -16,7 +16,7 @@ reviewer reports it under NEW TRAP KINDS).
 
 - A changed fact is fixed in the file the diff teaches it in, but a sibling
   keeps the old sentence: `docs/design.md`, the app's text, a status comment
-  template, a routine prompt, a skill. Spot: search the whole repository for
+  template, a cloud scheduled task prompt, a skill. Spot: search the whole repository for
   the OLD phrase family and the removed names.
 - A removal leaves a sentence, a label or a button that still names the
   removed step. Spot: search src/, schemas/ and docs/ for the exact name.
@@ -51,7 +51,7 @@ reviewer reports it under NEW TRAP KINDS).
   replacement route now skips them. Spot: search for the removed value.
 - A new field written and never read does not stop a repeat. Spot: search src
   for the field: only the writer and the test use it.
-- An endpoint, a routine or a script keeps inputs after its callers stopped
+- An endpoint, a cloud scheduled task or a script keeps inputs after its callers stopped
   sending them, and some of them skip a check the main path makes.
 
 ## Data, schemas and generators
