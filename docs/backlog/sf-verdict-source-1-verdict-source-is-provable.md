@@ -22,6 +22,11 @@ or a commit status that only the factory's GitHub App can write; a record
 signed with a key in Key Vault; a reviewer that runs under its own GitHub App
 identity. Change `docs/design.md` first.
 
+**The bootstrap writes these sources by default (SF-INSTALL-NOVICE-1).** With
+`-Tools claude` or `both`, the bootstrap writes the owner's login with
+`performedViaGitHubApp` claude as the coordinator, reviewer and security
+reviewer sources (`Get-SfDefaultTrustedSource`). When this item changes the
+source of a record, change those bootstrap defaults in the same pull request.
 ## What it must prove
 
 - A record comment edited after it was written (an old FIX FIRST edited to

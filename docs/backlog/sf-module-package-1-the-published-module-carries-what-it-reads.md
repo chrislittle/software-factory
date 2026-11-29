@@ -17,10 +17,10 @@ Gallery. Two things stop a package built from `src/SoftwareFactory` alone:
 - The manifest has no GUID. `tests/unit/NoLiveIdentifiers.Tests.ps1` refuses
   every id that is not a placeholder, so a module id needs its own allowance
   in that test, for the manifest only.
-- `FunctionsToExport` names each Public function by hand. When
-  feat/sf-coordinator-1 merges, its `Invoke-SfCoordinatorRun` must be added
-  to the list in the same merge, or `tests/unit/ModulePackage.Tests.ps1`
-  fails (review round 1 of SF-INSTALL-NOVICE-1).
+- `FunctionsToExport` names each Public function by hand, and
+  `tests/unit/ModulePackage.Tests.ps1` fails when one is missing. Done for
+  `Invoke-SfCoordinatorRun`: SF-INSTALL-NOVICE-1 added it when it merged
+  feat/sf-coordinator-1 from main (2026-11-29).
 
 Publishing itself is SF-GALLERY-PUBLISH-1.
 
@@ -31,5 +31,4 @@ Publishing itself is SF-GALLERY-PUBLISH-1.
   (mocked boundary) and `Test-SfFactoryReady` (mocked boundary).
 - A test that the manifest's GUID is the one allowed id, with a planted
   second id in another file that still fails the identifier test.
-- After feat/sf-coordinator-1 merges, `ModulePackage.Tests.ps1` passes with
-  `Invoke-SfCoordinatorRun` in `FunctionsToExport`.
+

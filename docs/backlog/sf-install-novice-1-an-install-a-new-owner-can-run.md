@@ -155,8 +155,8 @@ the install tool drops -Tools. The first mutation run read no counts
   which is true for claude and both only.
 - `Get-SfCoordinatorSettingsProblem` keeps its fixed set of coordinator
   keys; it is unchanged here and stays in SF-CATALOGUE-NEEDS-1.
-- When feat/sf-coordinator-1 merges, `Invoke-SfCoordinatorRun` must be added
-  to FunctionsToExport, or `ModulePackage.Tests.ps1` fails.
+- When feat/sf-coordinator-1 merged, `Invoke-SfCoordinatorRun` was added to
+  FunctionsToExport in the merge of main (merge round below).
 
 **Review round 1 (independent review of c9ae5a2: FIX FIRST).**
 
@@ -187,3 +187,12 @@ the install tool drops -Tools. The first mutation run read no counts
 - Note (e): filed SF-SANDBOX-REGISTRY-V2-1 (version 1 registries keep the
   Azure Functions coordinator to-prove).
 - Mutation checks of this round: 11 applied, 11 caught.
+
+**Merge round (feat/sf-coordinator-1 on main).** `origin/main` merged with no
+conflict. `Invoke-SfCoordinatorRun` is in `FunctionsToExport`, and
+SF-MODULE-PACKAGE-1 says so. The security pass of a2b5a23 was CLEAN. Its one
+note: the bootstrap now writes the owner's login with the Claude GitHub App
+as the default trusted sources (`-Tools claude` or `both`), so when
+SF-VERDICT-SOURCE-1 changes the source of a record, the bootstrap defaults
+(`Get-SfDefaultTrustedSource`) must change too. That sentence is now in
+SF-VERDICT-SOURCE-1.
