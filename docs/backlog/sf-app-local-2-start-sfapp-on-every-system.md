@@ -1,0 +1,34 @@
+# SF-APP-LOCAL-2: Start-SfApp is measured on a Mac and on Ubuntu, stops on Ctrl+C, and ships with its page
+
+**OPEN.** Filed 2026-11-29 by SF-APP-LOCAL-1. Kind: probe and code.
+
+> **Open board** | Open work | 21 | **SF-APP-LOCAL-2** | **Start-SfApp is measured on Windows only, its Ctrl+C stop is not measured, and an installed module has no page to serve** |
+
+## What it is
+
+SF-APP-LOCAL-1 built `Start-SfApp` (design section 11, The local server) and
+measured it on one Windows 11 PC with PowerShell 7.6.10. Three things are
+not measured or not built:
+
+- On Windows, the HTTP layer of the system answered some requests before
+  Start-SfApp saw them: a path with `..` got HTTP 403 "Forbidden URL" from it.
+  A request with another Host reached Start-SfApp, which refused it. On macOS
+  and Linux, .NET has its own listener. How it treats the Host, a path with
+  `..` and the port is not measured.
+- A stop on Ctrl+C runs the `finally` block that closes the listener. A unit
+  test proves the close on an error. A live Ctrl+C in a PowerShell window is
+  not measured. The stop at the time limit was measured.
+- `Start-SfApp` finds the page in `src/app` beside the module in the same
+  clone. A module installed from the PowerShell Gallery (the install item)
+  has no `src/app` unless the package holds it.
+
+## What it must prove
+
+- On macOS and on Ubuntu: the live probe of SF-APP-LOCAL-1 (no token, wrong
+  Host, a path outside the list, a POST from another Origin, the snapshot)
+  gives the same refusals, and the port is closed after the stop.
+- On Windows: Ctrl+C in the PowerShell window stops Start-SfApp, the port is
+  closed, and no process remains.
+- A module installed the way the install item installs it serves the page,
+  and a Pester test fails when a file of the fixed list is not in the
+  package.
