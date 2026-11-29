@@ -92,6 +92,38 @@ bootstrap's branch, and `Start-SfApp` to the local app server's branch, the
 same day. This item stays OPEN until those branches and the summary page
 are done.
 
+**Independent read of the documents part (FIX FIRST), and what changed:**
+
+1. The PowerShell Gallery key was a repository secret. Now the owner
+   publishes from his own PC; the threat and the rule are in design section
+   14.6, owner action 8 and SF-GALLERY-PUBLISH-1.
+2. "No code signing is needed" was stated as fact. It is now to prove by
+   SF-INSTALL-CLEAN-PC-1, with signed scripts as the fallback.
+3. Vendor facts with no page. The build session read each GitHub and Claude
+   page again on 2026-11-29 and added it. Two facts changed: a pull request
+   opened with `GITHUB_TOKEN` gets runs that wait for an approval, and
+   required reviewers work only in a public repository. `gh` on runners is
+   now "not verified". Section 5's event caps now match the routines page.
+4. The recommended diagram now has dotted lines and its own legend.
+5. Design rule 3 quotes the old rule and names the coordinator, the
+   heartbeat workflow and the workers on a GitHub-hosted runner; the
+   decider is not decided. SF-COORDINATOR-HEARTBEAT-1 matches.
+6. The Azure Functions app is "not built" in every place.
+7. Section 12 names the GitHub Actions host and the real condition for the
+   Azure Functions app.
+8. "One command installs every tool" now says PowerShell 7 and `gh` come
+   first. The PowerShell Gallery's trust prompt is recorded by
+   SF-INSTALL-CLEAN-PC-1 and is the owner's call (owner action 10).
+9. Owner actions 6, 7, 9 and 10 say where to answer; action 7 has a "Do
+   this" line.
+
+Notes put into items: SF-ACTIONS-HOST-1 (probe 4 needs a public sandbox or
+a paid plan: every sandbox repository is private, measured 2026-11-29),
+SF-WAKE-LABEL-1 (the remove is a second run), SF-READ-WAIT-1 (the count
+write fails while GitHub is down), SF-RETRY-1 (the waits from GitHub's page).
+The section 5 heading and the system map (the app reads a snapshot) are
+fixed.
+
 ## What it must prove
 
 - The review report, with each finding and what happened to it.

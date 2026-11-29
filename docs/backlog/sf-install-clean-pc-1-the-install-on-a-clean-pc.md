@@ -12,7 +12,13 @@ security warning on the PC. Two facts are not verified:
 
 - whether a file from the PowerShell Gallery carries the mark of the
   internet zone, so that the `RemoteSigned` policy asks for a signature;
-- whether Smart App Control on Windows 11 blocks a module's scripts.
+- whether Smart App Control on Windows 11 blocks a module's scripts;
+- whether `Install-PSResource` shows its prompt to trust the PowerShell
+  Gallery (`-TrustRepository` skips it). Whether that prompt meets the
+  owner's limit is the owner's decision (docs/owner-actions.md, action 10).
+
+PowerShell 7 and `gh` come first, each by the PC's own package manager.
+Then one command installs the factory.
 
 This item installs PowerShell 7, `gh` and the module on a clean Windows 11
 PC, a Mac and an Ubuntu PC, each by its own package manager, then runs
@@ -22,9 +28,9 @@ It needs SF-GALLERY-PUBLISH-1 (the module on the PowerShell Gallery).
 
 ## What it must prove
 
-- On each of the three, no dialog shows except the package manager's own.
-  Each dialog that shows is written here with a screenshot kept outside the
-  repository.
+- On each of the three, every dialog and prompt that shows is written here,
+  the PowerShell Gallery's trust prompt too, with a screenshot kept outside
+  the repository. The owner then decides whether each one meets his limit.
 - The zone mark of an installed module file is read and written here.
 - On Windows 11 with Smart App Control on, the module's commands run, or the
   block is written here and the owner decides about signing.

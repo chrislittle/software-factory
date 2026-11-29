@@ -24,8 +24,12 @@ the same module, with no Azure and no model.
   14.5).
 - A `mergeCall` value for this host in the `target-settings` schema, with
   its `schemaVersion` bump.
-- Cite each GitHub Actions fact of design section 14.5 that the review did
-  not name a page for, with the date read, before the build.
+- Read each page of design section 14.5 again before the build. Whether
+  `gh` is on GitHub-hosted runners is not verified: read the runner image's
+  software list, or install `gh` in the workflow.
+- A pull request that the workflow opens with `GITHUB_TOKEN` gets runs that
+  wait for an approval, and a merge pushed with it starts no workflow
+  (design section 14.5). Use the App's installation token.
 - A Copilot cloud agent assignment needs a user token; an installation token
   does not work. Say in the design what this host does for a Copilot builder.
 
@@ -43,5 +47,11 @@ The five probes of design section 14.5, in `factory-sandbox`:
 
 Then Pester tests of the template and of `-Lock none`, each with a mutation,
 and a flow from Ready to Merged in `factory-sandbox` with the routine off.
-Probe 4 needs the owner's go for the App's key in an environment secret; the
-build session never handles the key.
+
+Probe 4 needs an environment secret. A private repository on GitHub Free
+cannot have one, and every sandbox repository is private (read 2026-11-29,
+`factory-sandbox-public` too). So probe 4 waits for the owner: a public
+sandbox repository, or GitHub Pro or Team (docs/owner-actions.md, action 7).
+The owner puts the App's key in the environment secret himself; the build
+session never handles the key. Probes 1, 2, 3 and 5 need no secret and can
+run in `factory-sandbox` now.

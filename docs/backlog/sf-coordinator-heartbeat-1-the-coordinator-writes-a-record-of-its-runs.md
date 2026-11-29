@@ -28,8 +28,8 @@ over its hourly limit. The review recommends a heartbeat that does not run
 on the coordinator's host: a scheduled GitHub Actions workflow in the target
 that compares the newest coordinator write with the jobs that can move, and
 sets a problem on the control issue when the coordinator is quiet. Design
-rule 3 now allows a GitHub-hosted runner to run such a workflow (design
-section 14.5). The recommended shape in `docs/design.md` (The pictures)
+rule 3 now names the heartbeat workflow as one that a GitHub-hosted runner
+may run, in its own workflow (decided 2026-11-29 from SF-ARCH-REVIEW-1). The recommended shape in `docs/design.md` (The pictures)
 shows it.
 
 ## What it must prove

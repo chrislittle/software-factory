@@ -18,7 +18,18 @@ The count lives on GitHub (design rule 4). This item decides where, in
 issue's release comment. SF-LOCK-UNKNOWN-1 is the same rule for the lock
 read; build both on one counter if it fits.
 
+**When GitHub is down.** The write of the count can fail too. This item
+defines that case in `docs/design.md` first. The rule to write: a run that
+cannot write the count writes nothing else for that job and starts nothing;
+the next run reads the count as it is. So a long outage never moves a job,
+and the count goes on after GitHub answers again. If the count cannot be
+read, the job waits, and SF-COORDINATOR-HEARTBEAT-1 tells the owner that the
+coordinator is quiet.
+
 ## What it must prove
+
+- A test: the count write fails, and the run starts no worker and writes no
+  label for that job.
 
 - Pester tests: one failed read leaves the job with no owner flag; 3 runs in
   a row with a failed read set the flag with the read's name in the reason;

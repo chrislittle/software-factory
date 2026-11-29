@@ -72,7 +72,9 @@ and what waits for it.
    - What was found: the repository is private, with no licence, no
      `SECURITY.md` and no `CONTRIBUTING.md`. Nobody else can use the factory
      today.
-   - Do this: name a licence, and say public or private.
+   - Do this: name a licence, and say public or private. Answer in the build
+     session, or in a comment on the factory's pull request for
+     SF-SHARING-FILES-1.
    - What waits: SF-SHARING-FILES-1, and sharing the factory with any other
      team.
 
@@ -87,15 +89,22 @@ and what waits for it.
      costs nothing.
    - Choice B: move to GitHub Pro or Team. This costs money.
    - Choice C: keep it as it is. The guard stays the only gate.
+   - Do this: choose A, B or C, and answer in the build session. For A, the
+     build session makes the repository public only after action 6. For B,
+     change the plan in GitHub's billing settings yourself.
    - The same holds for each target repository.
    - What waits: a merge with no person present on a private repository
-     (design section 14.5). The owner's merge command works meanwhile.
+     (design section 14.5), and probe 4 of SF-ACTIONS-HOST-1, which needs an
+     environment secret. The owner's merge command works meanwhile.
 
 8. **Make a PowerShell Gallery account and an API key** (SF-GALLERY-PUBLISH-1).
    - Why: the one install method is `Install-PSResource SoftwareFactory`
      (design section 14.6).
-   - Do this: make the account and the API key yourself. Keep the key in a
-     GitHub secret of the factory's repository. The build session never holds
+   - Do this: make the account and the API key yourself. Keep the key on your
+     own PC, in your own keeping. Never put it in a repository secret: any
+     account with write access can read one, and a leaked key can publish a
+     bad module to every owner who installs the factory (design section 14.6).
+   - You publish each release from your own PC. The build session never holds
      the key.
    - What waits: SF-GALLERY-PUBLISH-1, then SF-INSTALL-CLEAN-PC-1. Until
      then, the factory runs from a clone of its repository.
@@ -104,9 +113,11 @@ and what waits for it.
    - What was found: the factory's CI tests on Linux only. The owner and most
      builders use Windows.
    - The cost: a Windows runner is $0.010 a minute, and a Linux runner
-     $0.006 (GitHub's billing page, read 2026-11-29 by the review).
+     $0.006 (https://docs.github.com/en/billing/concepts/product-billing/github-actions,
+     read 2026-11-29).
    - Do this: say yes or no to one `windows-latest` job that `CI result`
      needs.
+   - Answer in the build session.
    - What waits: SF-CI-WINDOWS-1 only.
 
 10. **Read the decisions of the architecture review** (SF-ARCH-REVIEW-1,
@@ -114,7 +125,10 @@ and what waits for it.
     - The build session made nine decisions on 2026-11-29, by your direction
       to improve the factory the same day.
     - Each one is marked "the owner can reverse it". Say which, if any, you
-      reverse.
+      reverse. Answer in the build session.
+    - Also say whether the PowerShell Gallery's prompt to trust it during the
+      install meets your limit of no security warning (design section 14.6).
+      SF-INSTALL-CLEAN-PC-1 records whether it shows.
     - What waits: nothing. Each decision stands until you reverse it.
 
 ## Done

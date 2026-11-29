@@ -6,10 +6,10 @@
 
 ## What it is
 
-Design section 14.3. The review read that GitHub does not start a
-`pull_request` workflow while the pull request has a merge conflict. The
-review did not name the page, so this item cites it first, or measures it in
-`factory-sandbox` (CLAUDE.md hard rule 14).
+Design section 14.3. GitHub does not run a `pull_request` workflow while
+the pull request has a merge conflict
+(https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
+read 2026-11-29). This item also measures it once in `factory-sandbox`.
 
 Then the step table: at CI, with an open pull request, no `CI result` and
 "main merged in" false, the answer is the same as for a branch that does not
@@ -18,7 +18,8 @@ SF-MAIN-MERGE-1 is built before the first batch.
 
 ## What it must prove
 
-- The GitHub fact has a source with its date, or a sandbox measurement.
+- A pull request with a merge conflict in `factory-sandbox` gets no CI run,
+  measured.
 - A Pester test of `Get-SfNextStep`: at CI, no `CI result` and main not
   merged in gives the main-merge answer; with main merged in, it stays a
   wait.

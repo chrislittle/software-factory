@@ -13,8 +13,16 @@ of section 14.1 in that one call:
 
 - A GET, a label add, a label remove and a comment edit are retried at most
   3 times (at most 4 calls).
-- The wait before a retry is the `retry-after` header, or 2, then 4, then 8
-  seconds.
+- The wait before a retry is the `retry-after` header. With
+  `x-ratelimit-remaining` at 0, it is the time in `x-ratelimit-reset`. For a
+  rate limit with neither header, it is at least one minute, then longer
+  for each retry. For no answer or a 5xx, it is 2, then 4, then 8 seconds.
+- Read GitHub's best-practices page again before the build
+  (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api;
+  read 2026-11-29: "wait at least one minute" with neither header, back off
+  exponentially, stop after a set number of retries). Check the 2, 4, 8
+  second waits for a 5xx against it, and change design section 14.1 first
+  if the page asks for more.
 - A retry follows no answer, a 5xx, a 429, or a 403 for a rate limit. No
   other answer is retried (for example 404, 409 or 422).
 - A new comment (POST), a new pull request (POST) and the merge call (PUT)

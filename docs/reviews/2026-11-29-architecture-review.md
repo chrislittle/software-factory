@@ -49,7 +49,7 @@ review read on 2026-11-29. A fact with no page is marked "not verified".
 | Q1.2 `main` is protected only by the factory's rules. GitHub's plans page lists protected branches for private repositories under Pro and Team, not Free (https://docs.github.com/en/get-started/learning-about-github/githubs-plans). Claude's routines page says to use branch protection or rulesets to control where a run can push (https://code.claude.com/docs/en/routines.md). The bootstrap should read the protection and write one true line in Your actions. | High | Owner, Build now | Owner action 7 in `docs/owner-actions.md`. The read in the bootstrap goes to the bootstrap's branch today. |
 | Q1.3 The routine host has single points of failure. A routine belongs to one account. After a lost GitHub connection it skips runs, then turns off. GitHub events over the hourly limit are dropped. A safety check can hold a run until somebody answers. The hourly backstop is the same routine. | High | Design | Decided: design section 14.5 (the host is a choice). The independent heartbeat is in SF-COORDINATOR-HEARTBEAT-1. |
 | Q1.4 Any pull request event steps every open job, lowest issue first, inside a run budget of 420 seconds. The claim comes before the first read. Above about 20 jobs, some jobs are never reached. | High above about 20 jobs | Build now | Filed: SF-COORDINATOR-EVENTS-1 (it needs the coordinator branch merged). |
-| Q1.5 No worker has a time limit. GitHub does not start a `pull_request` workflow while the pull request has a merge conflict (not verified: the review named no page). Then no `CI result` comes, and the job waits with no reason. | Medium | Design, Build now | Decided: design section 14.3. Filed: SF-WORKER-TIME-LIMIT-1 and SF-CONFLICT-NO-CI-1. |
+| Q1.5 No worker has a time limit. GitHub does not run a `pull_request` workflow while the pull request has a merge conflict (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows, read again 2026-11-29 by the build session). Then no `CI result` comes, and the job waits with no reason. | Medium | Design, Build now | Decided: design section 14.3. Filed: SF-WORKER-TIME-LIMIT-1 and SF-CONFLICT-NO-CI-1. |
 | Q1.6 The pause does not stop new workers. Only the merge proof and the guard read `factory:paused`. | Medium | Design, then code | Decided: design sections 4 and 14.2. Filed: SF-PAUSE-WORKERS-1. |
 | Q1.7 Every target runs the newest factory commit, because each routine run clones the default branch. The module version stays 0.1.0, with no tag, release or change log. | High for sharing | Design | Decided: design section 14.8. Filed: SF-FACTORY-RELEASES-1. |
 
@@ -70,7 +70,7 @@ The review counted the GitHub reads of one run, from the code:
 | Finding | Impact | Mark | What happened |
 |---|---|---|---|
 | Q2.2 Nothing wakes the coordinator when a worker ends. A routine's GitHub triggers are pull requests, releases and issues, and its schedule is once an hour at most. A builder's push and a reviewer's verdict comment start nothing, so each hand-off waits for the hourly run. | High | Design | Decided: design section 14.4 (the wake label). Filed: SF-WAKE-LABEL-1. |
-| Q2.3 Keep GitHub as the one store, with no second store. Three parts read a job in three ways. Build one job reader in the boundary, with one schema. Keep the merge proof fresh. A 304 answer to a conditional request does not count against the primary rate limit. | Medium | Build now | Added to SF-STEP-INPUT-1. The lock issue growth is SF-LOCK-SIZE-1 (coordinator branch); the extra reads are in SF-COORDINATOR-EVENTS-1. |
+| Q2.3 Keep GitHub as the one store, with no second store. Three parts read a job in three ways. Build one job reader in the boundary, with one schema. Keep the merge proof fresh. A 304 answer to a conditional request does not count against the primary rate limit (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api). | Medium | Build now | Added to SF-STEP-INPUT-1. The lock issue growth is SF-LOCK-SIZE-1 (coordinator branch); the extra reads are in SF-COORDINATOR-EVENTS-1. |
 | Q2.4 The app snapshot reads every job ticket ever made (`state=all`), so it grows with the history. Read open job tickets, and closed ones only since the last tag. | Low | | Filed: SF-APP-READ-GROWTH-1. |
 
 ## Q3. Diagrams
@@ -130,12 +130,13 @@ passed, 6 replaced by a newer run, none failed).
 
 ## Q8. Portability: GitHub Actions as the coordinator host
 
-Not measured. The facts the review read:
+Not measured. The facts the review read. The build session read each GitHub
+page again on 2026-11-29, and two corrections from that read are marked.
 
 - `issues` (labeled, unlabeled), `issue_comment` and `workflow_run` start a
   workflow. Each run uses the workflow file of the default branch, so a job
-  branch cannot change the coordinator. Not verified: the review named no
-  page for these.
+  branch cannot change the coordinator
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
 - A `schedule` runs at most every 5 minutes, and a run can start late. GitHub
   disables it after 60 days with no activity in a public repository.
 - A concurrency group lets one run go and keeps one pending. A newer pending
@@ -146,21 +147,29 @@ Not measured. The facts the review read:
 - An event made with `GITHUB_TOKEN` starts no new run, except
   `workflow_dispatch` and `repository_dispatch`
   (https://docs.github.com/en/actions/concepts/security/github_token).
-- A trap: a pull request opened or merged with `GITHUB_TOKEN` starts no CI.
-  Use a GitHub App installation token
-  (https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/making-authenticated-api-requests-with-a-github-app-in-a-github-actions-workflow),
-  or start the CI by a dispatch.
-- Anybody with write access can read a repository secret. An environment
-  secret on a private repository needs GitHub Pro, Team or Enterprise
+- A trap: work done with `GITHUB_TOKEN` does not start CI as usual. Use a
+  GitHub App installation token, or start the CI by a dispatch.
+  Correction from the read again: a pull request opened with `GITHUB_TOKEN`
+  gets runs that wait for an approval (the `GITHUB_TOKEN` page above); a
+  commit or merge pushed with it starts no workflow
+  (https://code.claude.com/docs/en/github-actions.md).
+- Any user with write access can read every repository secret
+  (https://docs.github.com/en/actions/reference/security/secure-use). An
+  environment secret on a private repository needs GitHub Pro, Team or
+  Enterprise; correction from the read again: required reviewers work only
+  in a public repository
   (https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
   So an unattended merge on a private repository on GitHub Free is not safe
   by this path. The owner's merge command stays for that case.
-- `gh` is installed on GitHub-hosted runners.
-- Cost: a public repository pays nothing. A private repository on GitHub
-  Free includes about $12 a month of use; a Linux 2-core runner costs
-  $0.006 a minute.
+- `gh` on GitHub-hosted runners: not verified. The runners page does not say
+  it.
+- Cost: a public repository pays nothing for standard runners. A private
+  repository on GitHub Free includes $12 a month of use; a Linux 2-core
+  runner costs $0.006 a minute
+  (https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 - `GITHUB_TOKEN` has 1,000 requests an hour for each repository; a GitHub
-  App installation has at least 5,000.
+  App installation has at least 5,000
+  (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 - A Copilot assignment needs a user token; an installation token does not
   work.
 - Copilot CLI runs in GitHub Actions with `copilot-requests: write`, when
@@ -210,8 +219,9 @@ The facts the review read:
   Google Fonts. Live data comes only through the viewer's connectors. A
   person with no Claude account has no control panel. That an artifact
   installs as a desktop app is not verified.
-- GitHub Pages for a private site needs GitHub Enterprise Cloud, which fails
-  "never public". Azure Static Web Apps needs Azure, which fails "no Azure".
+- A private GitHub Pages site needs GitHub Enterprise Cloud
+  (https://docs.github.com/en/pages/getting-started-with-github-pages/changing-the-visibility-of-your-github-pages-site),
+  so the review refused it: without that plan, a Pages site is public. Azure Static Web Apps needs Azure, which fails "no Azure".
 
 The recommendation: one PowerShell Gallery module (`Install-PSResource
 SoftwareFactory`) that gives the bootstrap, the readiness check, the merge

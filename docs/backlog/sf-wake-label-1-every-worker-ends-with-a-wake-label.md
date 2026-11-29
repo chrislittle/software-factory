@@ -16,6 +16,10 @@ ends with one label write on its job ticket: `wake:<kind>` (`wake:builder`,
 - The coordinator removes the label in the run it started. A failed remove
   is done by a later run.
 - The label is never proof: the run reads the job fresh.
+- The remove is itself a label event, so each hand-off starts two runs: the
+  one the wake label starts, and one more that the remove starts and that
+  finds nothing to do. The spend limit counts both (SF-SPEND-LIMIT-1). This
+  item measures the runs for one hand-off and writes the count here.
 - The bootstrap makes the `wake:` labels (design section 13, step 4).
 - The app's label fixture (`tests/fixtures/job-labels.json`) gets a case
   that shows a `wake:` label beside a state label is not a second state.
