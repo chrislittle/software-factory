@@ -414,9 +414,10 @@ has, a local suite run or a risky path → a PC builder that is on; size S or M 
 risky path → the Copilot coding agent, then the Claude cloud builder; anything
 else → a PC builder. These rules come from the entries' data: the first
 builder in the routing order that is on and can take the job gets it. A type
-that is to prove is skipped, unless the owner set it on knowingly. If only
-types that are on but to prove can take a job, it waits for the owner. If
-only types that are off can take it, it waits until one is set on. If the
+that is to prove is skipped, unless the owner set it on knowingly. If no
+usable type can take a job and one that can needs the owner's acceptance, the
+job waits for the owner. If each one only needs to be set on, the job waits
+until one is. If the
 chosen type is at its limit, the job waits and does not go to a later type.
 The running jobs of a type that is off still count against its limit. Jobs
 that only a PC builder can take wait while the PC is

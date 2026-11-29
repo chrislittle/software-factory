@@ -179,8 +179,9 @@ The samples also pass `tests/unit/Schemas.Tests.ps1`.
   settings branch.
 - Note: SF-COORDINATOR-1 now has to prove that a failed read of running jobs
   is Not known, never 0 running.
-- The Copilot CLI builder stays to prove and not accepted: its sandbox build
-  is not recorded in SF-COPILOT-CLI-1 yet.
+- The Copilot CLI builder stays to prove and not accepted. Its sandbox build
+  is recorded in SF-COPILOT-CLI-1 on main (build, review and CI passed). But
+  its place in the shared PC limit is not proven yet.
 - Design section 7 says when a job waits for the owner, and when it waits
   until a type is set on.
 

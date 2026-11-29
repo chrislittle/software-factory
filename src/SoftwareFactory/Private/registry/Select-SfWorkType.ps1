@@ -96,25 +96,37 @@ function Select-SfWorkType {
 
     $usable = @($capable | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
     if (-not $usable.Count) {
-        # Two causes, two answers (SF-REGISTRY-1 review). A type that is on but
-        # not proven needs the owner: he accepts it, or its probe must pass.
-        # A type that is off needs only to be set on again.
-        $unproven = @($capable | Where-Object { $_['on'] -eq $true })
-        $off = @($capable | Where-Object { $_['on'] -ne $true })
-        if ($unproven.Count) {
-            $names = Join-SfWorkTypeName -Entries $unproven -Article
-            $state = if ($unproven.Count -eq 1) { 'it is on but not proven' } else { 'each is on but not proven' }
-            $why = "The job waits for the owner. Only $names can take it, and $state. The owner can accept it, or its probe must pass."
-            if ($off.Count) {
-                $offNames = Join-SfWorkTypeName -Entries $off -Article
-                $offState = if ($off.Count -eq 1) { 'is off' } else { 'are off' }
-                $why += " Also $offNames can take it, but $offState."
-            }
-            return (& $answer 'waits' $null $true $why)
+        # Each capable type has two facts: on or off, and proven (or accepted)
+        # or not (SF-REGISTRY-1 reviews). The reason says, for each type, what
+        # it still needs: to be set on, the owner's acceptance (or its probe),
+        # or both. Only the owner can accept, so the job waits for the owner
+        # when any capable type needs acceptance; a sentence that says "set it
+        # on" alone for a type that would still wait is false.
+        $typeFacts = foreach ($entry in $capable) {
+            $isOn = ($entry['on'] -eq $true)
+            $needsAccept = -not ($entry['proof'] -eq 'proven' -or $entry['ownerAcceptsUnproven'] -eq $true)
+            $state = if (-not $isOn -and $needsAccept) { 'off and not proven' } elseif (-not $isOn) { 'off' } else { 'on but not proven' }
+            [pscustomobject]@{ Entry = $entry; IsOn = $isOn; NeedsAccept = $needsAccept; State = $state }
         }
-        $names = Join-SfWorkTypeName -Entries $off -Article
-        $state = if ($off.Count -eq 1) { 'it is off' } else { 'each is off' }
-        return (& $answer 'waits' $null $false "The job waits. Only $names can take it, and $state. Set one of them on to start the job.")
+        $typeFacts = @($typeFacts)
+        $needsOwner = @($typeFacts | Where-Object NeedsAccept).Count -gt 0
+        $first = if ($needsOwner) { 'The job waits for the owner.' } else { 'The job waits.' }
+        $actionFor = {
+            param($fact, [string]$who)
+            if (-not $fact.IsOn -and $fact.NeedsAccept) { "set $who on, and the owner accepts it or its probe passes" }
+            elseif (-not $fact.IsOn) { "set $who on" }
+            else { "the owner accepts $who, or its probe passes" }
+        }
+        if ($typeFacts.Count -eq 1) {
+            $only = $typeFacts[0]
+            $why = "$first Only $(Join-SfWorkTypeName -Entries @($only.Entry) -Article) can take it, and it is $($only.State). To start the job, $(& $actionFor $only 'it')."
+        }
+        else {
+            $listed = @($typeFacts | ForEach-Object { '{0} ({1})' -f (Join-SfWorkTypeName -Entries @($_.Entry) -Article), $_.State }) -join ', '
+            $actions = @($typeFacts | ForEach-Object { & $actionFor $_ (Join-SfWorkTypeName -Entries @($_.Entry) -Article) }) -join '; or '
+            $why = "$first The work types that can take it are $listed. To start the job, $actions."
+        }
+        return (& $answer 'waits' $null $needsOwner $why)
     }
 
     # ---- first match wins; its limit is never passed ----

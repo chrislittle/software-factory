@@ -191,35 +191,70 @@ Describe 'work-type registry: routing (design section 7)' {
             $r.WorkType | Should -Be $script:pcCopilot
         }
 
-        It 'when every PC builder is off, the job waits without the owner, names them, and never goes to a cloud type' {
-            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:pcCopilot = @{ on = $false }; $script:cloud = $script:accept }
-            $r = Select-SfType $reg (New-SfJob -Size 'S' -Risky $true)
-            $r.Result | Should -Be 'waits'
-            $r.WorkType | Should -BeNullOrEmpty
-            $r.NeedsOwner | Should -BeFalse -Because 'a type that is off needs only to be set on again'
-            $r.Reason | Should -BeExactly 'The job waits. Only the Claude Code builder on the PC or the GitHub Copilot CLI builder on the PC can take it, and each is off. Set one of them on to start the job.'
-        }
+        Context 'when no type that can take the job is usable, the reason comes from each type''s two facts' {
 
-        It 'when the only PC builders that can take it are on but not proven, the job waits for the owner (<What>, an owner with only GitHub Copilot)' -ForEach @(
-            @{ What = 'a size L job'; Job = @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false } }
-            @{ What = 'a size S job on a risky path'; Job = @{ size = 'S'; riskyPath = $true; needsPcTool = $false; needsLocalSuite = $false } }
-        ) {
-            # The second sample: the Claude Code builder on the PC is off, and
-            # the Copilot CLI builder on the PC is on and to prove.
-            $reg = New-SfRegistry -Text $script:copilotOnlyText
-            $r = Select-SfType $reg $Job
-            $r.Result | Should -Be 'waits'
-            $r.WorkType | Should -BeNullOrEmpty
-            $r.NeedsOwner | Should -BeTrue -Because 'only the owner can accept an unproven type'
-            $r.Reason | Should -BeExactly 'The job waits for the owner. Only the GitHub Copilot CLI builder on the PC can take it, and it is on but not proven. The owner can accept it, or its probe must pass. Also the Claude Code builder on the PC can take it, but is off.'
-        }
+            BeforeAll {
+                # A registry with one PC builder only: the Copilot CLI builder
+                # on the PC is taken out, then the Claude one is changed.
+                function New-SfOnePcRegistry {
+                    param([hashtable]$Claude)
+                    $doc = Get-SfSampleDoc
+                    $doc.workTypes = @($doc.workTypes | Where-Object { $_.key -ne $script:pcCopilot })
+                    $entry = Get-SfEntry -Doc $doc -Key $script:pcClaude
+                    foreach ($field in $Claude.Keys) { $entry[$field] = $Claude[$field] }
+                    $r = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
+                    if ($r.Result -ne 'ok') { throw "The test registry is not accepted: $($r.Reason)" }
+                    $r.Registry
+                }
+            }
 
-        It 'two unproven types and none off: the reason names both and says nothing is off' {
-            $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'to-prove' } }
-            $r = Select-SfType $reg (New-SfJob -Size 'L')
-            $r.NeedsOwner | Should -BeTrue
-            $r.Reason | Should -BeLike '*Only the Claude Code builder on the PC or the GitHub Copilot CLI builder on the PC can take it, and each is on but not proven.*'
-            $r.Reason | Should -Not -BeLike '*off*'
+            It 'one type, off and proven: the job waits without the owner and says to set it on' {
+                $r = Select-SfType (New-SfOnePcRegistry @{ on = $false }) (New-SfJob -Size 'L')
+                $r.Result | Should -Be 'waits'
+                $r.NeedsOwner | Should -BeFalse -Because 'setting it on is enough'
+                $r.Reason | Should -BeExactly 'The job waits. Only the Claude Code builder on the PC can take it, and it is off. To start the job, set it on.'
+            }
+
+            It 'one type, off and not proven: the job waits for the owner and says both things it needs' {
+                $r = Select-SfType (New-SfOnePcRegistry @{ on = $false; proof = 'to-prove' }) (New-SfJob -Size 'L')
+                $r.Result | Should -Be 'waits'
+                $r.NeedsOwner | Should -BeTrue -Because 'set on, it would still wait for the owner''s acceptance'
+                $r.Reason | Should -BeExactly 'The job waits for the owner. Only the Claude Code builder on the PC can take it, and it is off and not proven. To start the job, set it on, and the owner accepts it or its probe passes.'
+            }
+
+            It 'one type, off and not proven but accepted: setting it on is enough' {
+                $r = Select-SfType (New-SfOnePcRegistry @{ on = $false; proof = 'to-prove'; ownerAcceptsUnproven = $true }) (New-SfJob -Size 'L')
+                $r.NeedsOwner | Should -BeFalse
+                $r.Reason | Should -BeLike '*and it is off. To start the job, set it on.'
+            }
+
+            It 'one type, on and not proven: the job waits for the owner' {
+                $r = Select-SfType (New-SfOnePcRegistry @{ proof = 'to-prove' }) (New-SfJob -Size 'L')
+                $r.Result | Should -Be 'waits'
+                $r.NeedsOwner | Should -BeTrue
+                $r.Reason | Should -BeExactly 'The job waits for the owner. Only the Claude Code builder on the PC can take it, and it is on but not proven. To start the job, the owner accepts it, or its probe passes.'
+            }
+
+            It 'mixed, an owner with only GitHub Copilot (<What>): each type with its own state and what it needs' -ForEach @(
+                @{ What = 'a size L job'; Job = @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false } }
+                @{ What = 'a size S job on a risky path'; Job = @{ size = 'S'; riskyPath = $true; needsPcTool = $false; needsLocalSuite = $false } }
+            ) {
+                # The second sample: the Claude Code builder on the PC is off
+                # and proven; the Copilot CLI builder on the PC is on and to prove.
+                $r = Select-SfType (New-SfRegistry -Text $script:copilotOnlyText) $Job
+                $r.Result | Should -Be 'waits'
+                $r.WorkType | Should -BeNullOrEmpty
+                $r.NeedsOwner | Should -BeTrue -Because 'one of the two needs the owner''s acceptance'
+                $r.Reason | Should -BeExactly 'The job waits for the owner. The work types that can take it are the Claude Code builder on the PC (off), the GitHub Copilot CLI builder on the PC (on but not proven). To start the job, set the Claude Code builder on the PC on; or the owner accepts the GitHub Copilot CLI builder on the PC, or its probe passes.'
+            }
+
+            It 'two types, both off and proven: the job waits without the owner, and never goes to a cloud type' {
+                $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:pcCopilot = @{ on = $false; ownerAcceptsUnproven = $true }; $script:cloud = $script:accept }
+                $r = Select-SfType $reg (New-SfJob -Size 'S' -Risky $true)
+                $r.Result | Should -Be 'waits'
+                $r.NeedsOwner | Should -BeFalse
+                $r.Reason | Should -BeExactly 'The job waits. The work types that can take it are the Claude Code builder on the PC (off), the GitHub Copilot CLI builder on the PC (off). To start the job, set the Claude Code builder on the PC on; or set the GitHub Copilot CLI builder on the PC on.'
+            }
         }
 
         It 'the routing order in each entry decides between two PC builders, not their place in the file' {
@@ -270,11 +305,11 @@ Describe 'work-type registry: routing (design section 7)' {
         }
 
         It 'when every PC builder is off, a size L job waits and names the types that can take it' {
-            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:pcCopilot = @{ on = $false }; $script:cloud = $script:accept }
+            $reg = New-SfRegistry @{ $script:pcClaude = @{ on = $false }; $script:pcCopilot = @{ on = $false; ownerAcceptsUnproven = $true }; $script:cloud = $script:accept }
             $r = Select-SfType $reg (New-SfJob -Size 'L')
             $r.Result | Should -Be 'waits'
             $r.NeedsOwner | Should -BeFalse -Because 'the job waits for a PC builder that is off, not for a decision'
-            $r.Reason | Should -BeLike 'The job waits. Only the Claude Code builder on the PC or the GitHub Copilot CLI builder on the PC can take it, and each is off.*'
+            $r.Reason | Should -BeLike 'The job waits. The work types that can take it are the Claude Code builder on the PC (off), the GitHub Copilot CLI builder on the PC (off).*'
         }
 
         It 'when no entry in the registry can take the job at all, it waits for the owner' {
