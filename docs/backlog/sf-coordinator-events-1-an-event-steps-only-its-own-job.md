@@ -63,8 +63,10 @@ changed first: the lock paragraph and the coordinator run bullets.
 - **The hourly run moves with the hour.** `Get-SfSweepOrder` starts the
   list of jobs at (hour number since 1970 x 10) modulo the count, and goes
   round it. The stride is `SweepStride` (10) in `Get-SfCoordinatorLimits`.
-  Two hourly runs in a row start 10 places apart, so when each run reaches
-  10 jobs, N jobs are all reached within N / 10 (rounded up) runs.
+  Two hourly runs in a row start 10 places apart. If the count of jobs does
+  not change and each run reaches 10 jobs, N jobs are all reached within
+  N / 10 (rounded up) runs. If the count changes, there is no bound today
+  (SF-SWEEP-SHORT-RUN-1; corrected by the review, below).
 
 **Tests** (`tests/unit/Coordinator.Tests.ps1`): a pull request from
 `factory/job-7` steps only job 7 (with the comment lock and with
@@ -119,6 +121,48 @@ on the file with a 600 second limit and restored in a `finally`.
   the repository first. Design section 5 needs the read before each step to
   find a takeover, so one read for each run needs a design change first:
   SF-COORDINATOR-READS-1.
-- The bound holds only when each hourly run reaches 10 jobs: a run cut by
-  its time limit can leave the same jobs again a cycle later:
-  SF-SWEEP-SHORT-RUN-1.
+- The bound holds only when the count of jobs does not change and each
+  hourly run reaches 10 jobs: SF-SWEEP-SHORT-RUN-1 holds both other cases.
+
+**The independent review (b4ef40d): FIX FIRST, 2 to fix and notes.** Each
+finding and what was done:
+
+- **Must fix 1: the bound was false when the count of jobs changes** (the
+  reviewer simulated a job that went 8 runs, and more than 40 with jobs that
+  left and came back). Design section 5 and the help of `Get-SfSweepOrder`
+  now give the condition (an unchanged count) and say plainly that a
+  changing count has no bound today. SF-SWEEP-SHORT-RUN-1 now holds the
+  changing count, with a test in its What it must prove, and proposes two
+  ways: keep the place on GitHub, or a stateless order keyed on issue
+  numbers (a bound of highest issue number / 10 runs, whatever the count
+  does). Not built here.
+- **Must fix 2: no test proved that a read before the claim that does not
+  list a comment this run posted posts no claim** (the mutation survived).
+  New test: round 1 starts the builder, GitHub lists its comments late, a
+  claim makes the run go to round 2, and round 2 posts no claim. Mutation
+  R01 (`if ($false)`) is now caught.
+- **Note, fixed: a crash from text any account writes.** The `[int]` cast in
+  the app's "Closes" reader threw on "Closes #99999999999" and stopped the
+  run with no line. `Get-SfClosedIssueNumber` (`AppSnapshot.ps1`) is now
+  the one reader of the line: a TryParse, and a number outside 1 to
+  9999999999 is left out. `Get-SfAppClosedIssue` keeps its [int] numbers for
+  the app and leaves out a number past Int32. The coordinator reads at most
+  10 named issues (`MaxPullRequestJobs`), and its line says when it left the
+  rest. The call is in a try: a failure is Not known, with a line. Tests in
+  `AppSnapshot.Tests.ps1` (the parse, the Int32 edge, the long range) and
+  `Coordinator.Tests.ps1` (a number past the range, a number past Int32,
+  12 named issues).
+- **Note, recorded:** the read before the claim comes right after the event,
+  with no 10 second wait, so a comment that GitHub lists late can make an
+  event start nothing; the next event or the hourly run steps the job.
+  Design section 5 says so.
+
+**Mutation checks of the review fixes: 6 applied, 6 caught.**
+
+- R01 a read that misses a posted comment claims: caught (1).
+- R02 the parse back to an `[int]` cast: caught.
+- R03 no range check: caught.
+- R04 the app keeps a number past Int32: caught.
+- R05 no cap on named issues: caught (1).
+- R06 the coordinator reads the app's [int] numbers: first survived; a
+  test with "Closes #4294967296" was added, and it is now caught (1).
