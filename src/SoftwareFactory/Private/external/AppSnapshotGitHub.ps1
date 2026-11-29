@@ -8,7 +8,7 @@
 # pure part (which issue is a job ticket, the status comment, the document)
 # stays in Private/app/AppSnapshot.ps1.
 #
-# Every call is gh api with a GET. Facts about gh, from `gh api --help` (gh
+# Every call is a GET through Invoke-SfGitHubCall (SF-RETRY-1). Facts about gh, from `gh api --help` (gh
 # 2.98.0, read 2026-11-28): --paginate follows every page, and --slurp puts
 # the pages in one outer JSON array. A failed call never throws here: its
 # stderr text is the reason, and the snapshot shows the read as Not known
@@ -24,26 +24,30 @@ function Get-SfAppNowText {
 
 function Invoke-SfAppSnapshotRead {
     <#
-        One GET through gh api. Gives back Ok, NotFound, Reason and Data.
+        One GET through Invoke-SfGitHubCall, which retries it (SF-RETRY-1).
+        Gives back Ok, NotFound, Reason and Data.
         With -Paginate, gh follows every page and --slurp puts the pages in
         one array; Data is then the items of every page. A failed call never
-        throws: its stderr text is the reason (az-cli-traps: check the exit
-        code of every gh call).
+        throws for an answer: the reason names GitHub's HTTP status, or says
+        that GitHub did not answer, with what gh said.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [switch]$Paginate, [string]$PageField)
-    $ghArgs = @('api', '-H', 'Accept: application/vnd.github+json')
-    if ($Paginate) { $ghArgs += @('--paginate', '--slurp') }
-    $ghArgs += $Path
+    param(
+        # A repository path only: the repository itself, or a path under it.
+        [Parameter(Mandatory)][ValidatePattern('^repos/[^/]+/[^/]+(/|$)')][string]$Path,
+        [switch]$Paginate,
+        [string]$PageField
+    )
+    # Through the one call that runs gh (SF-RETRY-1): a GET is retried by the
+    # rule of design section 14.1. Inside Start-SfApp, a retry wait that would
+    # pass the request's time limit is not made (Set-SfGitHubDeadline).
     $ErrorActionPreference = 'Continue'
-    $lines = @(& gh @ghArgs 2>&1)
-    $code = $LASTEXITCODE
-    $errText = (@($lines | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() }) -join ' ').Trim()
-    $outText = @($lines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { [string]$_ }) -join "`n"
-    if ($code -ne 0) {
-        $why = if ($errText) { $errText } else { "gh ended with exit code $code." }
-        return [pscustomobject]@{ Ok = $false; NotFound = ($errText -match 'HTTP 404'); Reason = "GitHub refused the read: $why"; Data = $null }
+    $answer = Invoke-SfGitHubCall -Method GET -Path $Path -Paginate:$Paginate
+    if (-not $answer.Ok) {
+        $reason = if ($answer.Status) { "GitHub refused the read: HTTP $($answer.Status)." } else { ("GitHub did not answer the read. $($answer.Said)").Trim() }
+        return [pscustomobject]@{ Ok = $false; NotFound = ($answer.Status -eq 404); Reason = $reason; Data = $null }
     }
+    $outText = $answer.Text
     try { $data = $outText | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 100 -ErrorAction Stop }
     catch { return [pscustomobject]@{ Ok = $false; NotFound = $false; Reason = 'GitHub gave an answer that is not JSON.'; Data = $null } }
     if ($Paginate) {

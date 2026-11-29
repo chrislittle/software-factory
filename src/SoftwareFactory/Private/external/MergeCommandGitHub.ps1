@@ -3,11 +3,12 @@
 # process, so it lives in the boundary folder.
 #
 # THE MERGE CALL IS HERE AND NOWHERE ELSE. Invoke-SfGitHubRest
-# (GitHubRest.ps1) sends GET and POST only: the general call has no PUT.
-# Invoke-SfGitHubMergeCall is the one function that sends PUT, and it can
-# reach one path only, the merge of one pull request, with the commit id the
-# guard allowed as a required field. tests/unit/MergeCommand.Tests.ps1 fails
-# when PUT, in any case, appears anywhere else in src/.
+# (GitHubRest.ps1) has no PUT. Invoke-SfGitHubMergeCall is the one function
+# that names PUT, and it can reach one path only, the merge of one pull
+# request, with the commit id the guard allowed as a required field. It sends
+# it through Invoke-SfGitHubCall, the one place that runs gh, which never
+# retries it (SF-RETRY-1). tests/unit/MergeCommand.Tests.ps1 fails when PUT,
+# in any case, appears anywhere else in src/.
 #
 # A POST can also merge: GitHub's REST reference has "Merge a branch",
 # POST /repos/{owner}/{repo}/merges, with base and head (a branch name or a
@@ -29,38 +30,8 @@
 # performed"; 409 "if sha was provided and pull request head did not match".
 # Measured in factory-sandbox on 2026-11-29 (SF-ROUTINE-PROBES-1): a merge at
 # a named commit works, and a moved head gives HTTP 409.
-# Facts about gh, from `gh api --help` (gh 2.98.0, read 2026-11-29):
-# --method sets the method, --input <file> sends the body; a failed call
-# writes the HTTP status to standard error (the form Invoke-SfGitHubRest
-# reads).
-
-function ConvertFrom-SfGhOutput {
-    <#
-        Splits what gh gave into its text, its error lines and the HTTP status
-        it named (or $null). No call: the three writes below share it.
-    #>
-    [CmdletBinding()]
-    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Lines)
-    $out = @($Lines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
-    $errorLines = @($Lines | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { $_.ToString() })
-    $said = ($errorLines + @($out | ForEach-Object { [string]$_ })) -join ' '
-    $status = [regex]::Match($said, 'HTTP (\d{3})').Groups[1].Value
-    [pscustomobject]@{
-        Text   = (@($out | ForEach-Object { [string]$_ }) -join "`n").Trim()
-        Said   = $said
-        Status = $(if ($status) { [int]$status } else { $null })
-    }
-}
-
-function New-SfGhBodyFile {
-    <# Writes one JSON body to a new temporary file and gives its absolute path. #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Body)
-    $bodyFile = Join-Path ([System.IO.Path]::GetTempPath()) ('sf-gh-body-' + [guid]::NewGuid().ToString('n') + '.json')
-    [System.IO.File]::WriteAllText($bodyFile, (ConvertTo-Json -InputObject $Body -Depth 5 -Compress), [System.Text.UTF8Encoding]::new($false))
-    $bodyFile
-}
+# Every call here goes through Invoke-SfGitHubCall (GitHubRest.ps1), which
+# reads what gh gives (ConvertFrom-SfGhAnswer).
 
 function Invoke-SfGitHubMergeCall {
     <#
@@ -88,21 +59,16 @@ function Invoke-SfGitHubMergeCall {
         # would merge whatever the head is at that moment (hard rule 12).
         [Parameter(Mandatory)][ValidateScript({ $_ -cmatch '^[0-9a-f]{40}$' })][string]$Commit
     )
-    $bodyFile = New-SfGhBodyFile -Body ([ordered]@{ sha = $Commit })
+    # Through the one call (SF-RETRY-1): it is a write, so it keeps 1 second
+    # after the last write, and PUT is not on the safe list, so it is made
+    # once and never retried (design section 14.1).
     try {
-        $ghArgs = @('api', '--method', 'PUT', '-H', 'Accept: application/vnd.github+json', '-H', 'X-GitHub-Api-Version: 2022-11-28',
-            '--input', $bodyFile, "repos/$Repository/pulls/$PullRequest/merge")
-        $allLines = @(& gh @ghArgs 2>&1)
-        $exitCode = $LASTEXITCODE
+        $answer = Invoke-SfGitHubCall -Method 'PUT' -Path "repos/$Repository/pulls/$PullRequest/merge" -Body ([ordered]@{ sha = $Commit })
     }
     catch {
         return [pscustomobject]@{ Outcome = 'not-known'; Status = $null; MergeCommit = $null; Said = $_.Exception.Message }
     }
-    finally {
-        if (Test-Path -LiteralPath $bodyFile) { Remove-Item -LiteralPath $bodyFile -Force }
-    }
-    $answer = ConvertFrom-SfGhOutput -Lines $allLines
-    if ($exitCode -ne 0) {
+    if (-not $answer.Ok) {
         $outcome = if ($answer.Status -in 405, 409) { 'refused' } else { 'not-known' }
         return [pscustomobject]@{ Outcome = $outcome; Status = $answer.Status; MergeCommit = $null; Said = $answer.Said }
     }
@@ -145,10 +111,10 @@ function Remove-SfJobLabel {
         [Parameter(Mandatory)][ValidateScript({ $_ -cmatch '^[a-z0-9][a-z0-9:-]*$' })][string]$Name
     )
     $path = "repos/$Repository/issues/$Issue/labels/$([uri]::EscapeDataString($Name))"
-    $allLines = @(& gh api --method DELETE -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' $path 2>&1)
-    if ($LASTEXITCODE -eq 0) { return }
-    $answer = ConvertFrom-SfGhOutput -Lines $allLines
-    if ($answer.Status -eq 404) { return }
+    # Through the one call: a label removal is on the safe list, so a 5xx is
+    # retried, and a 404 after a retry means the first call removed it.
+    $answer = Invoke-SfGitHubCall -Method DELETE -Path $path
+    if ($answer.Ok -or $answer.Status -eq 404) { return }
     if ($answer.Status) { throw "GitHub answered HTTP $($answer.Status) for DELETE $path." }
     throw "GitHub did not answer DELETE ${path}: $($answer.Said)"
 }
@@ -166,17 +132,6 @@ function Set-SfJobStatusCommentBody {
         [Parameter(Mandatory)][ValidateRange(1, [long]::MaxValue)][long]$CommentId,
         [Parameter(Mandatory)][string]$Body
     )
-    $path = "repos/$Repository/issues/comments/$CommentId"
-    $bodyFile = New-SfGhBodyFile -Body ([ordered]@{ body = $Body })
-    try {
-        $allLines = @(& gh api --method PATCH -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' --input $bodyFile $path 2>&1)
-        $exitCode = $LASTEXITCODE
-    }
-    finally {
-        if (Test-Path -LiteralPath $bodyFile) { Remove-Item -LiteralPath $bodyFile -Force }
-    }
-    if ($exitCode -eq 0) { return }
-    $answer = ConvertFrom-SfGhOutput -Lines $allLines
-    if ($answer.Status) { throw "GitHub answered HTTP $($answer.Status) for PATCH $path." }
-    throw "GitHub did not answer PATCH ${path}: $($answer.Said)"
+    # Through the general call, which retries a comment edit (SF-RETRY-1).
+    $null = Invoke-SfGitHubRest -Method PATCH -Path "repos/$Repository/issues/comments/$CommentId" -Body ([ordered]@{ body = $Body })
 }

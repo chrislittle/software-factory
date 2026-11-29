@@ -19,6 +19,9 @@ BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
+    # SF-RETRY-1: the boundary waits before a retry and between two writes.
+    # No test here sleeps: the wait is mocked for the whole file.
+    Mock -ModuleName SoftwareFactory Wait-SfGitHubSeconds { }
 
     . (Join-Path $PSScriptRoot '_MergeProofAnswers.ps1')
 
@@ -758,9 +761,17 @@ Describe 'the label and status comment writes of the merge command' {
     }
 
     It 'a label removal GitHub refuses with another status throws' {
+        # SF-RETRY-1: a label removal is safe to retry, so a 502 every time
+        # gives 4 calls before the throw (was 1 call). A 401 is not retried.
         InModuleScope SoftwareFactory {
-            Mock gh { $global:LASTEXITCODE = 1; Write-Error 'gh: Server Error (HTTP 502)' -ErrorAction Continue; '' }
+            $script:ghCount = 0
+            Mock gh { $script:ghCount++; $global:LASTEXITCODE = 1; Write-Error 'gh: Server Error (HTTP 502)' -ErrorAction Continue; '' }
             { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:ci' } | Should -Throw '*HTTP 502*'
+            $script:ghCount | Should -Be 4
+            $script:ghCount = 0
+            Mock gh { $script:ghCount++; $global:LASTEXITCODE = 1; Write-Error 'gh: Bad credentials (HTTP 401)' -ErrorAction Continue; '' }
+            { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:ci' } | Should -Throw '*HTTP 401*'
+            $script:ghCount | Should -Be 1
         }
     }
 
