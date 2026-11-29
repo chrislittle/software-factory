@@ -705,7 +705,13 @@ The steps:
      and the factory's AGENTS.md section 3), added to the target's CI, or a
      small CI workflow when the target has none. When more than one workflow
      runs on pull requests, or a workflow cannot be read, the bootstrap
-     changes no workflow and says so in Your actions.
+     changes no workflow and says so in Your actions. The bootstrap stops,
+     as Not known, where an added `CI result` job would fail on every pull
+     request or not run on some: a job with its own `if:` condition, a
+     `pull_request` trigger with a branch, path or type filter, or a working
+     directory in the workflow's top-level defaults. It names each one, and
+     the owner adds the job by hand or changes the workflow. A job added
+     later is the guard's to check (SF-CI-RESULT-NEEDS-1).
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
    commit. While that pull request is open, or that branch is there, the

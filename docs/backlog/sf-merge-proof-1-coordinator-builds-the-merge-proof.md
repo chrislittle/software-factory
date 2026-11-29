@@ -45,6 +45,10 @@ stops after one page is not a complete read.
   target's own CI workflow on main, so a branch that edits its workflow cannot
   make a `CI result` that always passes (security pass note on SF-GUARD-1).
 
+- The proof carries whether the target's `CI result` job needs every other
+  job of its workflow on the head commit, and the guard refuses when it does
+  not (SF-CI-RESULT-NEEDS-1).
+
 - A pull request that edits `.factory/settings.json` (for example, removes a risky
   path or adds a trusted source) is judged by the settings on main at
   `mainHeadCommit`, never by its own branch (test, and a sandbox run).

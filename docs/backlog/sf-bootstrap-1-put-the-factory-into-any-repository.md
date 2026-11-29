@@ -193,3 +193,47 @@ the bootstrap does not write them yet).
 
 **Still to do for this item:** the sandbox runs in "What it must prove", by
 the coordinating session after review.
+
+## Review round 1 (2026-11-29)
+
+The independent review said FIX FIRST: 2 to fix, and notes.
+
+- **MUST FIX 1: an added CI result job could fail on every pull request, or
+  not run on some.** A job with its own `if:` is skipped on some pull
+  requests, and CI result fails a skipped job; a `pull_request` trigger with
+  a `branches`, `paths` (or `-ignore`) or `types` filter starts no run for
+  some pull requests, the bootstrap's own among them; a working directory in
+  the top-level `defaults` breaks the CI result step, which has no checkout.
+  Fixed: the reader reads each one, and the plan stops as Not known, names
+  the job or the filter, and says what the owner can do (add the job by
+  hand, or change the workflow). `if: always()` and `types` with opened,
+  synchronize and reopened do not stop it. Design section 13 says so. A job
+  added to the CI later is filed as SF-CI-RESULT-NEEDS-1 (the merge proof
+  reads the workflow on the head commit and the guard refuses), with a line
+  in SF-MERGE-PROOF-1's "What it must prove".
+- **MUST FIX 2: after a failed write the report said nothing was made.**
+  Fixed: the run counts the labels it made, and `New-SfBootstrapPullRequest`
+  fills a progress record (the step in progress, read or write, branch made,
+  pull request made). The report names the step and whether it was a read or
+  a write, gives "N of M labels", and says when the branch is there, or may
+  be there (an error on the branch write can come after GitHub made it), and
+  what to do. Tests: a pull request POST that fails after the labels; a
+  branch write that fails; a read that fails inside the pull request step; a
+  second label write that fails; and the progress record for a failure at
+  each call.
+- **Notes, done:** a tree read that fails with 404 or 502 throws and never
+  says "no commit" (tests); `Invoke-SfGitHubRest -Path` takes only
+  `repos/<owner>/<name>...` (tests); a new workflow goes to `ci.yml` or
+  `factory-ci.yml` only when the name is free, and the plan stops when both
+  are taken (test).
+
+**Mutation checks of the review fixes: 21 applied, 21 caught** (each new
+stop, each filter, `if: always()` and the default types allowed, the defaults
+working directory, the CI stop stopping the plan, both names taken, the
+progress record, the label count, read or write in the report, the branch
+there or maybe there, the path pattern, and the non-409 tree failure).
+
+**Still to prove (added):** a change to a workflow file needs a token with
+the `workflow` scope (or the App's workflows permission). Whether the
+owner's gh token has it is for the sandbox run to decide; until then a
+refused tree write shows as a refused write at "write the files".
