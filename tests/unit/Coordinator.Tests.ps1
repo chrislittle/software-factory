@@ -2836,6 +2836,16 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             (Get-SfPullPosts $gh).Count | Should -Be 1
         }
 
+        It 'Review: a pull request read that fails is a failed read: no pull request opens, no label moves, and the job waits for the next run' {
+            $gh = New-SfShipJob
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/pulls' }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            (Get-SfPullPosts $gh).Count | Should -Be 0
+            Get-SfLabelsSorted $gh | Should -BeExactly "factory:review,round:1,worker:$script:pcBuilder"
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the pull request. This is run 1 of 3*'
+        }
+
         It 'a refused POST, and a list read again that shows only a closed pull request: the closed one does not count as opened, and the job waits for the owner' {
             $gh = New-SfShipJob
             # Another account closes a pull request of the branch between the read and the POST.
