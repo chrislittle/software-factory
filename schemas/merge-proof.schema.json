@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Merge proof",
+  "description": "What the guard reads before a merge (design section 5, Merging). The coordinator writes it from GitHub and the settings file; the guard (Test-SfMergeAllowed) reads it. A null value means the writer could not read that proof: the guard reads it as Not known and refuses (CLAUDE.md hard rule 13). Every commit id is the full 40-character id in lower case.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "pullRequest",
+    "headCommit",
+    "ciResult",
+    "review",
+    "riskyPaths",
+    "changedFiles",
+    "securityPass",
+    "layer2ScanNeeded",
+    "layer2Scan",
+    "mainHeadCommit",
+    "mergeBaseCommit",
+    "mainCiResult",
+    "labels",
+    "factoryPaused",
+    "version",
+    "mergingStoppedForRelease"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "pullRequest": {
+      "description": "The pull request number, or null when it could not be read. The guard copies it into its decision.",
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "headCommit": {
+      "description": "The head commit of the pull request. Every proof must be for this commit, and the merge call carries it.",
+      "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ]
+    },
+    "ciResult": {
+      "description": "Every check run named CI result on the head commit. A commit can have more than one (one from a push, one from a pull request); every one must be completed with success.",
+      "oneOf": [ { "$ref": "#/$defs/ciRuns" }, { "type": "null" } ]
+    },
+    "review": {
+      "description": "The verdict of the independent review for the job's current round.",
+      "oneOf": [ { "$ref": "#/$defs/record" }, { "type": "null" } ]
+    },
+    "riskyPaths": {
+      "description": "The risky-path patterns from the settings file. A pattern is a PowerShell wildcard: * matches any characters, slashes too; ? matches one character; case is ignored.",
+      "type": ["array", "null"],
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "changedFiles": {
+      "description": "Every file path the pull request changes, relative to the repository root, with forward slashes.",
+      "type": ["array", "null"],
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "securityPass": {
+      "description": "The security reviewer's result. It is necessary only when a changed file matches a risky path.",
+      "oneOf": [ { "$ref": "#/$defs/record" }, { "type": "null" } ]
+    },
+    "layer2ScanNeeded": {
+      "description": "True when the job needs the owner's layer-2 scan (the decider's intake answer or the settings file).",
+      "type": ["boolean", "null"]
+    },
+    "layer2Scan": {
+      "description": "The layer-2 scan record. It is necessary only when layer2ScanNeeded is true.",
+      "oneOf": [ { "$ref": "#/$defs/record" }, { "type": "null" } ]
+    },
+    "mainHeadCommit": {
+      "description": "The head commit of main.",
+      "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ]
+    },
+    "mergeBaseCommit": {
+      "description": "The merge base of the head commit and main. Main is merged into the branch when it is the head commit of main.",
+      "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ]
+    },
+    "mainCiResult": {
+      "description": "Every check run named CI result on the head commit of main.",
+      "oneOf": [ { "$ref": "#/$defs/ciRuns" }, { "type": "null" } ]
+    },
+    "labels": {
+      "description": "Every label on the job ticket.",
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "factoryPaused": {
+      "description": "True when the owner paused the factory.",
+      "type": ["boolean", "null"]
+    },
+    "version": {
+      "description": "The item's target version and the version being worked on (design section 8). An item with no version line may merge.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["hasVersion"],
+          "additionalProperties": false,
+          "properties": { "hasVersion": { "const": false } }
+        },
+        {
+          "type": "object",
+          "required": ["hasVersion", "itemVersion", "versionInWork"],
+          "additionalProperties": false,
+          "properties": {
+            "hasVersion": { "const": true },
+            "itemVersion": { "type": "string", "minLength": 1 },
+            "versionInWork": { "type": ["string", "null"], "minLength": 1 }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "mergingStoppedForRelease": {
+      "description": "True between the release security scan and the Release press (design section 5).",
+      "type": ["boolean", "null"]
+    }
+  },
+  "$defs": {
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "ciRuns": {
+      "type": "object",
+      "required": ["runs"],
+      "additionalProperties": false,
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["commit", "status", "conclusion"],
+            "additionalProperties": false,
+            "properties": {
+              "commit": { "$ref": "#/$defs/commit" },
+              "status": { "type": "string", "minLength": 1 },
+              "conclusion": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "record": {
+      "description": "A review, a security pass or a scan record. found false means the writer read GitHub and found none.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["found"],
+          "additionalProperties": false,
+          "properties": { "found": { "const": false } }
+        },
+        {
+          "type": "object",
+          "required": ["found", "verdict", "commit"],
+          "additionalProperties": false,
+          "properties": {
+            "found": { "const": true },
+            "verdict": { "type": "string", "minLength": 1 },
+            "commit": { "$ref": "#/$defs/commit" }
+          }
+        }
+      ]
+    }
+  }
+}
