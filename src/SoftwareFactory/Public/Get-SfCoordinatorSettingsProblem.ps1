@@ -8,10 +8,15 @@ function Get-SfCoordinatorSettingsProblem {
         section 7), so Read-SfTargetSettings cannot know which coordinator a
         target uses. The caller gives that choice here. Pure: no external call.
 
+        -Coordinator takes the registry's own names for the coordinator work
+        types, so the factory has one vocabulary for them. The names come
+        from the registry branch (feat/sf-registry-1-work-types, not on main
+        when this was written); SF-SETTINGS-5 checks them when it lands.
+
         Design section 5:
-        - the coordinator routine (claude-routines) takes a lock on one lock
-          issue for each target, so it needs coordinator.lockIssue;
-        - the Azure Functions app (azure-functions) is deployed into an Azure
+        - the coordinator routine (routines-coordinator) takes a lock on one
+          lock issue for each target, so it needs coordinator.lockIssue;
+        - the Azure Functions app (azure-functions-coordinator) is deployed into an Azure
           region, so it needs coordinator.azureRegion. A target whose
           mergeCall is azure-functions uses that app for the merge call, so it
           needs the region too.
@@ -21,21 +26,21 @@ function Get-SfCoordinatorSettingsProblem {
         not known, never a default: the caller lets the jobs of that target
         wait for the owner (CLAUDE.md hard rule 13).
     .EXAMPLE
-        Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator claude-routines
+        Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator routines-coordinator
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param(
         [Parameter(Mandatory)][PSTypeName('SoftwareFactory.TargetSettings')]$Settings,
-        [Parameter(Mandatory)][ValidateSet('claude-routines', 'azure-functions')][string]$Coordinator
+        [Parameter(Mandatory)][ValidateSet('routines-coordinator', 'azure-functions-coordinator', IgnoreCase = $false)][string]$Coordinator
     )
 
     $lockIssue = $Settings.coordinator.lockIssue
     $region = $Settings.coordinator.azureRegion
-    if ($Coordinator -ceq 'claude-routines' -and $null -eq $lockIssue) {
+    if ($Coordinator -ceq 'routines-coordinator' -and $null -eq $lockIssue) {
         'The coordinator is a Claude Code routine. The settings file does not give its lock issue (coordinator.lockIssue).'
     }
-    if ($Coordinator -ceq 'azure-functions' -and $null -eq $region) {
+    if ($Coordinator -ceq 'azure-functions-coordinator' -and $null -eq $region) {
         'The coordinator is the Azure Functions app. The settings file does not give its Azure region (coordinator.azureRegion).'
     }
     elseif ($Settings.mergeCall -ceq 'azure-functions' -and $null -eq $region) {

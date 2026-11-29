@@ -26,7 +26,8 @@ function Get-SfTargetSettingsField {
     # and matched nothing (SF-SETTINGS-1 review). Test-SfRiskyPath is the one
     # classifier of risky paths for the factory, so a pattern it cannot match
     # must not get in.
-    $globSegment = '(?:\*\*|(?!\.{1,2}(?:/|$))(?:[^/\\*]|\*(?!\*))+)'
+    # A control character (a tab, a line break) is refused inside a name too.
+    $globSegment = '(?:\*\*|(?!\.{1,2}(?:/|$))(?:[^/\\*\x00-\x1F\x7F]|\*(?!\*))+)'
     $globPattern = '^(?!\s)(?!.*\s$)' + $globSegment + '(?:/' + $globSegment + ')*$'
 
     # Design section 8: the first defaults of the version limits.

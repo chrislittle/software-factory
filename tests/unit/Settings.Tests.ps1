@@ -508,46 +508,49 @@ Describe 'target settings: the coordinator settings for the registry''s choice' 
         # Design section 5: the lock of the coordinator routine is on one lock
         # issue for each target.
         $s = Read-SfSettingsWithCoordinator -Coordinator $Coordinator
-        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines) |
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator routines-coordinator) |
             Should -Be @('The coordinator is a Claude Code routine. The settings file does not give its lock issue (coordinator.lockIssue).')
     }
 
     It 'a routine coordinator with its lock issue has no problem' {
         $s = Read-SfSettingsWithCoordinator -Coordinator @{ lockIssue = 3 }
-        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines).Count | Should -Be 0
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator routines-coordinator).Count | Should -Be 0
     }
 
     It 'the Azure Functions coordinator needs its Azure region, and not the lock issue' {
         $s = Read-SfSettingsWithCoordinator -Coordinator @{ lockIssue = 3 }
-        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions) |
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions-coordinator) |
             Should -Be @('The coordinator is the Azure Functions app. The settings file does not give its Azure region (coordinator.azureRegion).')
         $s = Read-SfSettingsWithCoordinator -Coordinator @{ azureRegion = 'northeurope' }
-        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions).Count | Should -Be 0
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions-coordinator).Count | Should -Be 0
         $s.coordinator.azureRegion | Should -Be 'northeurope'
     }
 
     It 'a merge call made by the Azure Functions app needs the Azure region, whatever the coordinator' {
         $s = Read-SfSettingsWithCoordinator -Coordinator @{ lockIssue = 3 } -MergeCall 'azure-functions'
-        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines) |
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator routines-coordinator) |
             Should -Be @('The Azure Functions app makes the merge call. The settings file does not give its Azure region (coordinator.azureRegion).')
         $s = Read-SfSettingsWithCoordinator -Coordinator @{ lockIssue = 3; azureRegion = 'eastus2' } -MergeCall 'azure-functions'
-        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines).Count | Should -Be 0
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator routines-coordinator).Count | Should -Be 0
     }
 
     It 'names both problems when both are missing' {
         $s = Read-SfSettingsWithCoordinator -Coordinator $null -MergeCall 'azure-functions'
-        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator claude-routines).Count | Should -Be 2
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator routines-coordinator).Count | Should -Be 2
     }
 
     It 'refuses a coordinator the registry does not name, and settings that did not come from the reader' {
         $s = Read-SfTargetSettings -Json $script:sampleText
         { Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator 'cron' } | Should -Throw
-        { Get-SfCoordinatorSettingsProblem -Settings ([pscustomobject]@{ coordinator = @{} }) -Coordinator claude-routines } | Should -Throw
+        # Only the registry's own names: one vocabulary for the coordinator.
+        { Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator 'claude-routines' } | Should -Throw
+        { Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator 'Routines-Coordinator' } | Should -Throw
+        { Get-SfCoordinatorSettingsProblem -Settings ([pscustomobject]@{ coordinator = @{} }) -Coordinator routines-coordinator } | Should -Throw
     }
 
     It 'the Azure Functions sample has what its coordinator needs' {
         $s = Read-SfTargetSettings -Json ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.azure-functions.json')))
-        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions).Count | Should -Be 0
+        @(Get-SfCoordinatorSettingsProblem -Settings $s -Coordinator azure-functions-coordinator).Count | Should -Be 0
     }
 }
 
@@ -567,6 +570,9 @@ Describe 'target settings: a path pattern that can never match is refused' {
         # the two above also hold a ** inside a name, so they could not show
         # the rule alone (two mutation survivors in the fix round).
         @{ Pattern = 'infra/main.bicep ' }
+        # A control character inside a name (built here, so this file holds none).
+        @{ Pattern = "infra$([char]9)x/**" }
+        @{ Pattern = "infra/a$([char]10)b" }
         @{ Pattern = 'src\guard\main.ps1' }
         @{ Pattern = 'a**/b' }
         @{ Pattern = 'src/**b' }
@@ -760,6 +766,15 @@ Describe 'target settings: is this path risky' {
         @{ Pattern = 'infra/**';            Path = './infra/a.json';             Want = $true }
         @{ Pattern = 'infra/**';            Path = '/infra/a.json';              Want = $true }
         @{ Pattern = 'a+b/(x)/**';          Path = 'a+b/(x)/c';                  Want = $true }
+        # A pattern with no * and no ? names a file or a folder: it matches the
+        # path and everything under it (design section 9; SF-SETTINGS-1
+        # re-review: .github matched nothing under .github).
+        @{ Pattern = '.github';             Path = '.github/workflows/ci.yml';   Want = $true }
+        @{ Pattern = 'infra';               Path = 'infra';                      Want = $true }
+        @{ Pattern = 'infra';               Path = 'infra/main.bicep';           Want = $true }
+        @{ Pattern = 'infra';               Path = 'infrastructure/a.json';      Want = $false }
+        @{ Pattern = 'src/guard';           Path = 'src/guard/a/b.ps1';          Want = $true }
+        @{ Pattern = 'docs/*.md';           Path = 'docs/a.md/b';                Want = $false }
         @{ Pattern = 'a+b/(x)/**';          Path = 'aab/x/c';                    Want = $false }
     ) {
         # Patterns are whole paths from the root of the repository. Case is

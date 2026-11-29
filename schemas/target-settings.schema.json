@@ -167,9 +167,9 @@
   ],
   "$defs": {
     "globs": {
-      "description": "A list of path patterns that can match a path: folder names with / between them, from the root of the repository. Each name is ** alone, or characters with no /, no backslash and no **, and is not . or ... No space at either end.",
+      "description": "A list of path patterns that can match a path: folder names with / between them, from the root of the repository. Each name is ** alone, or characters with no /, no backslash, no control character and no **, and is not . or ... No space at either end. A pattern with no * and no ? names a file or a folder, and matches everything under it too.",
       "type": "array",
-      "items": { "type": "string", "minLength": 1, "pattern": "^(?!\\s)(?!.*\\s$)(?:\\*\\*|(?!\\.{1,2}(?:/|$))(?:[^/\\\\*]|\\*(?!\\*))+)(?:/(?:\\*\\*|(?!\\.{1,2}(?:/|$))(?:[^/\\\\*]|\\*(?!\\*))+))*$" }
+      "items": { "type": "string", "minLength": 1, "pattern": "^(?!\\s)(?!.*\\s$)(?:\\*\\*|(?!\\.{1,2}(?:/|$))(?:[^/\\\\*\\x00-\\x1F\\x7F]|\\*(?!\\*))+)(?:/(?:\\*\\*|(?!\\.{1,2}(?:/|$))(?:[^/\\\\*\\x00-\\x1F\\x7F]|\\*(?!\\*))+))*$" }
     }
   }
 }

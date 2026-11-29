@@ -10,6 +10,11 @@ function ConvertFrom-SfPathGlob {
         - * is any characters inside one folder or file name;
         - ? is one character that is not /;
         - every other character means itself.
+        A pattern with no * and no ? names a file or a folder (design section
+        9), so it matches that path and every path under it, as if /** were
+        added: "infra" matches "infra" and "infra/main.bicep", not
+        "infrastructure/a" (SF-SETTINGS-1 re-review: ".github" matched nothing
+        under .github).
         The caller matches the expression with case ignored (Test-SfRiskyPath).
     #>
     [CmdletBinding()]
@@ -38,6 +43,7 @@ function ConvertFrom-SfPathGlob {
         else { [void]$rx.Append([regex]::Escape([string]$c)) }
         $i++
     }
+    if ($Pattern.IndexOfAny([char[]]'*?') -lt 0) { [void]$rx.Append('(?:/.*)?') }
     [void]$rx.Append('$')
     $rx.ToString()
 }
