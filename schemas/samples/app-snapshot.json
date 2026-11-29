@@ -22,7 +22,7 @@
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 1,
+              "schemaVersion": 2,
               "issue": 42,
               "item": "SF-DEMO-1",
               "state": "review",
@@ -33,6 +33,7 @@
               "security": { "needed": true, "verdict": "none", "commit": null, "link": null },
               "ciResult": { "result": "none", "commit": null, "link": null },
               "needsOwner": false,
+              "failedReadRuns": 0,
               "reason": "The security reviewer runs on the head commit.",
               "merge": null
             },

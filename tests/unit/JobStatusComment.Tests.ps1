@@ -67,7 +67,11 @@ Describe 'job status comment: the writer' {
         @{ What = 'round 4';              Change = { param($d) $d.round = 4 } }
         @{ What = 'merged with no merge'; Change = { param($d) $d.state = 'merged' } }
         @{ What = 'a missing field';      Change = { param($d) $d.Remove('ciResult') } }
-        @{ What = 'schema version 2';     Change = { param($d) $d.schemaVersion = 2 } }
+        @{ What = 'schema version 1';     Change = { param($d) $d.schemaVersion = 1 } }
+        @{ What = 'schema version 3';     Change = { param($d) $d.schemaVersion = 3 } }
+        @{ What = 'no failed read count'; Change = { param($d) $d.Remove('failedReadRuns') } }
+        @{ What = 'a count of 4';         Change = { param($d) $d.failedReadRuns = 4 } }
+        @{ What = 'a count below 0';      Change = { param($d) $d.failedReadRuns = -1 } }
     ) {
         $doc = Get-SfSample
         & $Change $doc
@@ -124,7 +128,9 @@ Describe 'job status comment: the reader' {
         @{ What = 'broken JSON';            Body = 'JSON:{"schemaVersion": 1,';                               Want = '*not valid JSON*' }
         @{ What = 'a JSON array';           Body = 'JSON:[1,2]';                                              Want = '*not one JSON object*' }
         @{ What = 'no schemaVersion';       Body = 'JSON:{"state":"ready"}';                                  Want = '*schema version*' }
-        @{ What = 'schemaVersion 2';        Body = 'V2';                                                      Want = '*schema version 2*' }
+        @{ What = 'schemaVersion 3';        Body = 'V3';                                                      Want = '*schema version 3*' }
+        @{ What = 'version 1 with a count'; Body = 'V1COUNT';                                                 Want = '*version 1*failedReadRuns*' }
+        @{ What = 'version 2 with no count'; Body = 'V2NOCOUNT';                                              Want = '*does not match the job-status schema*' }
         @{ What = 'schemaVersion "1"';      Body = 'VSTRING';                                                 Want = '*schema version*' }
         @{ What = 'a field the schema refuses'; Body = 'BADSTATE';                                            Want = '*does not match the job-status schema*' }
         @{ What = 'an empty body';          Body = '';                                                        Want = '*no status block*' }
@@ -135,7 +141,9 @@ Describe 'job status comment: the reader' {
             'REVERSED' { "$script:end`n" + '```json' + "`n$script:sampleText`n" + '```' + "`n$script:start" }
             'NOFENCE' { "$script:start`n$script:sampleText`n$script:end" }
             'JSON:*' { New-SfBody $Body.Substring(5) }
-            'V2' { $good.schemaVersion = 2; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V3' { $good.schemaVersion = 3; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V1COUNT' { $good.schemaVersion = 1; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V2NOCOUNT' { $good.Remove('failedReadRuns'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'VSTRING' { $good.schemaVersion = '1'; New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'BADSTATE' { $good.state = 'flying'; New-SfBody ($good | ConvertTo-Json -Depth 10) }
             default { $Body }
@@ -150,7 +158,49 @@ Describe 'job status comment: the reader' {
     It 'the not-known reason for an unknown version names the version this factory reads' {
         $good = $script:sampleText | ConvertFrom-Json -AsHashtable
         $good.schemaVersion = 7
-        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike '*schema version 7*reads version 1*'
+        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike '*schema version 7*reads versions 1 and 2*'
+    }
+}
+
+Describe 'job status comment: version 1 comments (SF-READ-WAIT-1)' {
+
+    BeforeAll {
+        # A status comment that the coordinator wrote before version 2: the
+        # old sample, kept as a fixture (the samples are version 2 now).
+        $script:v1Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-1.json'))
+    }
+
+    It 'the fixture is version 1 and has no count' {
+        $doc = $script:v1Text | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -Be 1
+        $doc.Contains('failedReadRuns') | Should -BeFalse
+    }
+
+    It 'reads a version 1 comment as it is: version 1, every field, no count' {
+        $r = Read-SfStatus (New-SfBody $script:v1Text)
+        $r.Result | Should -Be 'ok'
+        $r.Status.schemaVersion | Should -Be 1
+        $r.Status.Contains('failedReadRuns') | Should -BeFalse
+        ($r.Status | ConvertTo-Json -Depth 10 -Compress) | Should -BeExactly ($script:v1Text | ConvertFrom-Json -AsHashtable | ConvertTo-Json -Depth 10 -Compress)
+    }
+
+    It 'checks a version 1 comment against the schema: a field the schema refuses is Not known' {
+        $doc = $script:v1Text | ConvertFrom-Json -AsHashtable
+        $doc.state = 'flying'
+        (Read-SfStatus (New-SfBody ($doc | ConvertTo-Json -Depth 10))).Result | Should -Be 'not-known'
+    }
+
+    It 'the count of a version 1 comment is 0, and of a version 2 comment its field' {
+        $v1 = (Read-SfStatus (New-SfBody $script:v1Text)).Status
+        InModuleScope SoftwareFactory -Parameters @{ s = $v1 } { param($s) Get-SfStatusFailedReadRuns -Status $s } | Should -Be 0
+        $v2 = Get-SfSample
+        $v2.failedReadRuns = 2
+        $read = (Read-SfStatus (Write-SfStatus $v2)).Status
+        InModuleScope SoftwareFactory -Parameters @{ s = $read } { param($s) Get-SfStatusFailedReadRuns -Status $s } | Should -Be 2
+    }
+
+    It 'the writer writes version 2 only: a version 1 document is refused' {
+        { Write-SfStatus ($script:v1Text | ConvertFrom-Json -AsHashtable) } | Should -Throw '*job-status schema*'
     }
 }
 

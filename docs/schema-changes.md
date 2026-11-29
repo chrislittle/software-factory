@@ -9,6 +9,33 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## job-status v1 -> v2 (2026-11-29, SF-READ-WAIT-1)
+
+**Change.** A new required field, `failedReadRuns`: the coordinator runs in a
+row with a failed read for the job, from 0 to 3 (design section 14.1). The
+step table writes it with every status (`Build-SfNextStepResult`): the count
+plus 1 for a run with a failed read, and 0 for a run whose reads all work.
+The merge command writes 0 (`New-SfMergeCommandStatus`). Both write version
+2 only.
+
+**Why.** A short GitHub outage made every job it touched wait for the owner.
+A failed read now waits for the next run, and only 3 runs in a row reach the
+owner. The count must live on GitHub (CLAUDE.md hard rule 3), and the status
+comment is the one document the coordinator rewrites for each job.
+
+**Old documents.** `ConvertFrom-SfStatusComment` still reads version 1: a
+version 1 document is a version 2 document with the count 0. It is checked
+against the one schema that way, after a check that it holds no
+`failedReadRuns`, and it comes back as it was written. A version 1 document
+with the field, and any other version, is Not known, by name. The step table
+reads the count of a version 1 comment as 0 (`Get-SfStatusFailedReadRuns`)
+and writes version 2 at its next status write; the merge command does the
+same. The app shows a version 1 or a version 2 document. Tests:
+`tests/unit/JobStatusComment.Tests.ps1` (the fixture
+`tests/fixtures/job-status/version-1.json`), `tests/unit/StepTable.Tests.ps1`,
+`tests/unit/MergeCommand.Tests.ps1`, `tests/unit/AppSnapshot.Tests.ps1` (the
+snapshot sample holds both versions) and `tests/js/app.test.js`.
+
 ## app-session v1 new (2026-11-29, SF-APP-LOCAL-1)
 
 **Change.** A new schema for the answer of `Start-SfApp` to

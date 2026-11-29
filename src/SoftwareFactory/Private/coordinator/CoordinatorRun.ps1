@@ -10,7 +10,10 @@
 #   3. repair a label change that a stopped run left half done, or run the
 #      step table and do its actions in order through the boundary;
 #   4. stop at "wait"; a failed action stops the run and the job waits for
-#      the owner with the reason; the step limit does the same;
+#      the owner with the reason; the step limit does the same. A failed
+#      read is a read wait (design section 14.1; SF-READ-WAIT-1): its one
+#      write is the count of failed reads in the status comment, and if that
+#      write fails, the run writes nothing more for the job;
 #   5. release the lock, unless the run lost it.
 # With -Lock none (the GitHub Actions host, design section 14.5; SF-ACTIONS-
 # HOST-1) the run leaves out step 1, the lock read of step 2, and step 5: the
@@ -65,6 +68,33 @@ function Read-SfCoordinatorLock {
     Get-SfLockDecision -Comments $comments -Job $Job -ClaimId $ClaimId -Sources $Context.Sources -Now (Get-SfCoordinatorClock) -StaleAfterSeconds $Context.Limits.StaleAfterSeconds
 }
 
+function Read-SfCoordinatorPause {
+    <#
+        The pause on the control issue (design sections 4 and 14.2;
+        SF-PAUSE-WORKERS-1), by the owner-only rule that the merge proof uses:
+        the labels and every page of the issue events, read with the merge
+        proof's own boundary call, and Get-SfControlLabelState. Returns
+        Paused ($true, $false, or $null for Not known) and Failed ($true when
+        GitHub did not answer: a failed read, design section 14.1). With no
+        control issue in the settings, the pause is Not known and no read
+        failed.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context)
+    $control = if ($Context.Contains('ControlIssue')) { $Context.ControlIssue } else { $null }
+    if ($null -eq $control) { return [pscustomobject]@{ Paused = $null; Failed = $false } }
+    $repo = $Context.Repository
+    try {
+        # Get-SfMergeProofList gives the list as one object: a plain
+        # assignment keeps it a list (as Invoke-SfAppOwnerAction reads it).
+        $labels = Get-SfMergeProofList -Path "repos/$repo/issues/$([long]$control)/labels" -Query @{ per_page = 100 }
+        $events = Get-SfMergeProofList -Path "repos/$repo/issues/$([long]$control)/events" -Query @{ per_page = 100 }
+    }
+    catch { return [pscustomobject]@{ Paused = $null; Failed = $true } }
+    $owners = if ($Context.Contains('Owners')) { [string[]]@($Context.Owners) } else { $null }
+    [pscustomobject]@{ Paused = (Get-SfControlLabelState -Labels $labels -Events $events -Owners $owners -Name 'factory:paused'); Failed = $false }
+}
+
 function Read-SfCoordinatorJob {
     <#
         Reads one job fresh from GitHub through the boundary, and builds the
@@ -74,7 +104,7 @@ function Read-SfCoordinatorJob {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job)
     $repo = $Context.Repository
-    $read = @{ number = $Job; sources = $Context.Sources; registry = $Context.Registry; mergeCall = $Context.MergeCall; branchHead = $null; branchError = $false; running = $null }
+    $read = @{ number = $Job; sources = $Context.Sources; registry = $Context.Registry; mergeCall = $Context.MergeCall; branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $false }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
     try { $read['comments'] = Read-SfCoordinatorComments -Repository $repo -Issue $Job } catch { $read['comments'] = $null }
     $labels = if ($read['issue'] -is [System.Collections.IDictionary]) { [string[]](Get-SfAppLabelName -Issue $read['issue']) } else { @() }
@@ -85,7 +115,14 @@ function Read-SfCoordinatorJob {
     }
     if ($state -eq 'ready') {
         try { $read['running'] = Get-SfRunningBuilderCount -Issues (Read-SfCoordinatorOpenIssues -Repository $repo) -Registry $Context.Registry }
-        catch { $read['running'] = Get-SfRunningBuilderCount -Issues @() -Registry $Context.Registry -ReadFailed }
+        catch { $read['running'] = Get-SfRunningBuilderCount -Issues @() -Registry $Context.Registry -ReadFailed; $read['runningError'] = $true }
+    }
+    # The pause, before every step of a job the step table moves: a step can
+    # start a worker at each of these states (design section 14.2).
+    if ($state -in 'ready', 'building', 'review', 'ci') {
+        $pause = Read-SfCoordinatorPause -Context $Context
+        $read['paused'] = $pause.Paused
+        $read['pauseError'] = $pause.Failed
     }
     $built = ConvertTo-SfCoordinatorJob -Read $read
     # Every comment this run posted on the job ticket must be in the list:
@@ -118,6 +155,10 @@ function Invoke-SfCoordinatorAction {
     switch ([string]$Action['do']) {
         'labels' { Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($Action['add']) -Remove @($Action['remove']) }
         'write-status' {
+            # The one status comment is not known (two from the coordinator):
+            # a write would make one more. The job's labels still say what the
+            # step table decided (design section 14.1).
+            if (-not $Read.StatusKnown) { return }
             $body = ConvertTo-SfStatusComment -Status $Action['status']
             $made = Set-SfCoordinatorStatusComment -Repository $repo -Issue $Job -CommentId $Read.StatusCommentId -Body $body
             if ($null -ne $made) { Add-SfPostedComment -Context $Context -Job $Job -Comment $made }
@@ -171,6 +212,9 @@ function Stop-SfCoordinatorJob {
     $all = $true
     $read = Read-SfCoordinatorJob -Context $Context -Job $Job
     if ($read.PostedMissing) { return $false }
+    # With no comment list the status comment is not known: a new one would
+    # be a second (design section 14.1). Nothing is written.
+    if (-not $read.CommentsRead) { return $false }
     if (@($read.Repair).Count) {
         # A label change the failed step left half done: repair it first, so
         # the step table can read one state and write the status.
@@ -265,6 +309,13 @@ function Invoke-SfCoordinatorJobRound {
             $outcome = "Not known: GitHub did not list a comment that this run posted on the job ticket. The run stopped after $steps steps."
             break
         }
+        if (-not $read.CommentsRead) {
+            # The count of failed reads lives in the status comment, and the
+            # status comment is not known with no comment list: nothing is
+            # written for the job (design section 14.1).
+            $outcome = "Not known: the coordinator could not read the comments of the job ticket. It cannot read the count of failed reads, so it wrote nothing for the job. The run stopped after $steps steps."
+            break
+        }
 
         if (@($read.Repair).Count) {
             if ($steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
@@ -287,6 +338,15 @@ function Invoke-SfCoordinatorJobRound {
         }
         if (-not $next.Wait -and $steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
 
+        $readWait = ($next.Step -ceq 'read-wait')
+        if (-not $Context.Contains('Counted')) { $Context['Counted'] = [System.Collections.Generic.HashSet[long]]::new() }
+        if ($readWait -and $Context.Counted.Contains($Job)) {
+            # A run counts a job once (design section 14.1), also in a second
+            # round after a claim came before its release.
+            $outcome = "The job waits: $($next.Reason) This run counted the failed read before, so it wrote nothing more."
+            break
+        }
+
         $failed = $null
         $started = $false
         foreach ($a in @($next.Actions)) {
@@ -295,7 +355,15 @@ function Invoke-SfCoordinatorJobRound {
             catch { $failed = Get-SfCoordinatorActionWords -Action $a; break }
             if ($a.do -eq 'start-worker') { $started = $true }
         }
+        if ($failed -and $readWait) {
+            # A run that cannot write the count writes nothing more for the
+            # job and starts nothing: no needs-owner label either. The next
+            # run reads the count as it is (design section 14.1).
+            $outcome = "$($next.Reason) The coordinator could not write the count of failed reads. It wrote nothing more for the job."
+            break
+        }
         if ($failed) { $outcome = @{ failed = $failed }; break }
+        if ($readWait) { $null = $Context.Counted.Add($Job) }
         if ($next.Wait) { $outcome = "The job waits: $($next.Reason)"; break }
         $steps++
         if ($started) {
@@ -350,8 +418,10 @@ function Invoke-SfCoordinatorJob {
         One run for one job: rounds of the lock, the steps and the release.
     .DESCRIPTION
         -Context: Repository, LockIssue, Sources (the coordinator's trusted
-        sources), Registry, MergeCall, Limits, Started (the run's start time)
-        and Posted (the comment ids the run posted, by job).
+        sources), Registry, MergeCall, Limits, Started (the run's start time),
+        Posted (the comment ids the run posted, by job), ControlIssue and
+        Owners (for the pause, design section 14.2) and Counted (the jobs this
+        run counted a failed read for, design section 14.1).
 
         An event that comes while a run holds the lock is not lost (design
         section 5): its run posts a claim and does nothing. After the winner
