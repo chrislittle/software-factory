@@ -14,7 +14,9 @@ branches; a POST that merges one branch into another is one (not verified
 today against the documentation).
 
 The factory's own POSTs are few: comments, labels, the bootstrap's tree,
-commit, reference and pull request, and the merge proof reads use GET only.
+commit, reference and pull request, the coordinator's new pull request
+(`repos/<owner>/<repo>/pulls`, exactly that path; SF-COORDINATOR-2), and the
+merge proof reads use GET only.
 A list of the POST path shapes the factory uses, with every other POST
 refused before `gh` runs, closes the gap. Each new POST then adds its shape
 with a test.

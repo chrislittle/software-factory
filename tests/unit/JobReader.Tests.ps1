@@ -382,9 +382,17 @@ Describe 'the pull request of the job branch (design section 5)' {
         (Select-SfPullOf @((New-SfPull -Number 11), (New-SfPull -Number 12))).Result | Should -BeExactly 'not-known'
     }
 
-    It 'a pull request to another branch than the default branch, or from another branch, is left out' {
-        (Select-SfPullOf @(New-SfPull -Number 11 -Base 'release')).Result | Should -BeExactly 'none'
+    It 'a pull request from another branch, or a merged or closed one to another base, is left out' {
         (Select-SfPullOf @(New-SfPull -Number 11 -Ref 'factory/job-70')).Result | Should -BeExactly 'none'
+        (Select-SfPullOf @(New-SfPull -Number 11 -Base 'release' -State 'closed')).Result | Should -BeExactly 'none'
+        (Select-SfPullOf @(New-SfPull -Number 11 -Base 'release' -State 'closed' -MergedAt '2026-11-29T11:00:00Z')).Result | Should -BeExactly 'none'
+    }
+
+    It 'an open pull request from the job branch to another base is Not known (review of SF-COORDINATOR-2)' {
+        # Rewritten from "left out": the coordinator then opened a second
+        # pull request beside it. Now the job waits for the owner.
+        (Select-SfPullOf @(New-SfPull -Number 11 -Base 'release')).Result | Should -BeExactly 'not-known'
+        (Select-SfPullOf @((New-SfPull -Number 11), (New-SfPull -Number 12 -Base 'release'))).Result | Should -BeExactly 'not-known'
     }
 
     It 'a pull request GitHub did not give in its shape is Not known: <What>' -ForEach @(

@@ -104,7 +104,10 @@ Design section 13 holds every rule of the bootstrap.
 Every coordinator runs the same module, so each team has these limits today:
 
 - A job moves from Ready to Building, from Building to Review when the builder posts its end record, and from Review to CI when the review says SHIP (SF-STEP-INPUT-1).
-- The coordinator does not open the pull request of a job yet (SF-COORDINATOR-2). So a job whose review said SHIP goes to CI with no pull request, and waits for the owner there.
+- When the review says SHIP, the coordinator opens one pull request from `factory/job-<n>` to the default branch (SF-COORDINATOR-2). The job then waits at CI for the CI result.
+- If the pull request of the branch is merged or closed, the coordinator opens no new one. The job waits for the owner.
+- That a cloud scheduled task can open a pull request is not measured (SF-PR-OPEN-ROUTINE-1).
+- The GitHub Actions coordinator workflow has read access to pull requests only. So GitHub can refuse its pull request, and the job then waits for the owner (not measured; SF-ACTIONS-HOST-PR-1).
 - The coordinator gives the guard no merge proof yet (SF-COORDINATOR-GUARD-1). So the coordinator merges nothing. The owner merges with the merge command.
 
 ### Claude only

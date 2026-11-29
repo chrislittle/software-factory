@@ -44,7 +44,16 @@ function Get-SfCoordinatorActionWords {
     <# The sentence for an action that failed: what the coordinator could not do. #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Action)
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Action, [Parameter()][AllowNull()][AllowEmptyString()][string]$Failure)
+    # A pull request POST with no clear answer, then a list read that failed
+    # or does not show it: GitHub may have opened it, so the words say Not
+    # known, never "could not open" (SF-COORDINATOR-2; hard rule 13).
+    if ([string]$Action['do'] -ceq 'open-pull-request' -and $Failure) {
+        foreach ($sentence in 'Not known: the coordinator could not read whether GitHub opened the pull request.',
+            'Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet.') {
+            if ($Failure.StartsWith($sentence)) { return "$sentence The step stopped." }
+        }
+    }
     $what = switch ([string]$Action['do']) {
         'labels' { 'change the labels' }
         'repair' { 'change the labels' }
@@ -185,7 +194,19 @@ function Read-SfCoordinatorJob {
     # a list without one is not the job as it is (GitHub may list a comment
     # late; not verified, design section 5).
     $posted = @(if ($Context.Contains('Posted') -and $Context.Posted.ContainsKey($Job)) { $Context.Posted[$Job] })
-    $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue (-not (Test-SfPostedCommentsListed -Posted $posted -Comments $read['comments']))
+    $commentMissing = -not (Test-SfPostedCommentsListed -Posted $posted -Comments $read['comments'])
+    # Every pull request this run opened for the job must be in the list of
+    # the branch's pull requests (SF-COORDINATOR-2): a step on a list without
+    # it could open a second one. A list this read did not take (a state that
+    # does not read the pull request, or a failed read: a read wait, which
+    # opens nothing) is not checked here.
+    $opened = @(if ($Context.Contains('Opened') -and $Context.Opened.ContainsKey($Job)) { $Context.Opened[$Job] })
+    $pullMissing = $false
+    if ($opened.Count -and $read.Contains('pulls') -and -not $read['pullsError']) {
+        $pullMissing = -not (Test-SfOpenedPullRequestsListed -Opened $opened -Pulls $read['pulls'])
+    }
+    $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue ($commentMissing -or $pullMissing)
+    $built | Add-Member -NotePropertyName PullMissing -NotePropertyValue $pullMissing
     $built
 }
 
@@ -197,6 +218,19 @@ function Add-SfPostedComment {
     if (-not $Context.Contains('Posted')) { $Context['Posted'] = @{} }
     if (-not $Context.Posted.ContainsKey($Job)) { $Context.Posted[$Job] = [System.Collections.Generic.List[long]]::new() }
     $Context.Posted[$Job].Add([long]$Comment['id'])
+}
+
+function Add-SfOpenedPullRequest {
+    <#
+        Keeps the number of a pull request this run opened for a job
+        (SF-COORDINATOR-2). Each later read of the job in this run must list
+        it (Read-SfCoordinatorJob), as each comment the run posted.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][long]$Number)
+    if (-not $Context.Contains('Opened')) { $Context['Opened'] = @{} }
+    if (-not $Context.Opened.ContainsKey($Job)) { $Context.Opened[$Job] = [System.Collections.Generic.List[long]]::new() }
+    $Context.Opened[$Job].Add($Number)
 }
 
 function Invoke-SfCoordinatorAction {
@@ -233,11 +267,45 @@ function Invoke-SfCoordinatorAction {
             $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $body
             Add-SfPostedComment -Context $Context -Job $Job -Comment $made
         }
-        # SF-COORDINATOR-2 opens the pull request (the job branch is named in
-        # design section 4) and SF-COORDINATOR-GUARD-1 makes the merge call
-        # when the owner chose the coordinator routine. Until then each one
-        # stops the step, and the job waits for the owner.
-        'open-pull-request' { throw 'The coordinator does not open a pull request yet (SF-COORDINATOR-2).' }
+        'open-pull-request' {
+            # SF-COORDINATOR-2 (design section 5): one pull request from the
+            # job branch (design section 4) to the default branch. The step
+            # table asks for it only when this step's fresh read found no
+            # pull request of the branch: an open one moves the job to CI, a
+            # merged or closed one makes the job wait for the owner and is
+            # never reopened.
+            $branch = Get-SfJobBranchName -Issue $Job
+            $text = New-SfJobPullRequestText -Issue $Job -Title $(if ($Read.PSObject.Properties['Title']) { [string]$Read.Title } else { $null })
+            # A failed read of the default branch throws here: nothing was posted.
+            $base = Read-SfCoordinatorDefaultBranch -Repository $repo
+            $opened = $null
+            try { $opened = New-SfCoordinatorPullRequest -Repository $repo -Branch $branch -Base $base -Title $text.title -Body $text.body }
+            catch {
+                # The POST is made once and never retried (design section
+                # 14.1): an error can come after GitHub opened the pull
+                # request. The coordinator reads the list of the branch's
+                # pull requests again; it never posts a second time in this
+                # run. A later run reads the job fresh before any second try.
+                $postError = $_.Exception.Message
+                try { $again = Select-SfJobPullRequest -Pulls (Read-SfCoordinatorBranchPullRequests -Repository $repo -Branch $branch) -Branch $branch }
+                catch { throw "Not known: the coordinator could not read whether GitHub opened the pull request. $postError" }
+                if ($again.Result -eq 'not-known') { throw "Not known: the coordinator could not read whether GitHub opened the pull request. $postError" }
+                if ($again.Result -ne 'one' -or $again.PullRequest['state'] -cne 'open') {
+                    # Only a 4xx answer is a refusal (Invoke-SfGitHubRest says
+                    # "GitHub answered HTTP <code>"). After no answer, a 5xx or
+                    # an answer with no number, GitHub may have opened the
+                    # pull request and list it late: Not known (review of
+                    # SF-COORDINATOR-2; hard rule 13).
+                    if ($postError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw "GitHub did not open the pull request. $postError" }
+                    throw "Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. $postError"
+                }
+                $opened = @{ number = $again.PullRequest['number'] }
+            }
+            Add-SfOpenedPullRequest -Context $Context -Job $Job -Number ([long]$opened['number'])
+        }
+        # SF-COORDINATOR-GUARD-1 makes the merge call when the owner chose the
+        # coordinator routine. Until then it stops the step, and the job waits
+        # for the owner.
         'merge' { throw 'The coordinator does not make the merge call yet (SF-COORDINATOR-GUARD-1).' }
         default { throw "The coordinator does not know the action $($Action['do'])." }
     }
@@ -381,9 +449,10 @@ function Invoke-SfCoordinatorJobRound {
         $read = Read-SfCoordinatorJob -Context $Context -Job $Job
         if ($read.PostedMissing) {
             # GitHub did not list a comment this run posted (a start record or
-            # the status comment): the read is Not known, and nothing is done
-            # on it, so no worker starts twice and no second status is made.
-            $outcome = "Not known: GitHub did not list a comment that this run posted on the job ticket. The run stopped after $steps steps."
+            # the status comment), or a pull request it opened: the read is
+            # Not known, and nothing is done on it, so no worker starts twice,
+            # no second status is made and no second pull request opens.
+            $outcome = "$(Get-SfPostedMissingWords -Read $read) The run stopped after $steps steps."
             break
         }
         if (-not $read.CommentsRead) {
@@ -434,7 +503,7 @@ function Invoke-SfCoordinatorJobRound {
         foreach ($a in @($next.Actions)) {
             if ($a.do -eq 'ask-guard') { continue }
             try { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read }
-            catch { $failed = Get-SfCoordinatorActionWords -Action $a; break }
+            catch { $failed = Get-SfCoordinatorActionWords -Action $a -Failure $_.Exception.Message; break }
             if ($a.do -eq 'start-worker') { $started = $true }
             # A status write is skipped when the status comment is not known.
             if ($a.do -eq 'write-status' -and $read.StatusKnown) { $wroteStatus = $true }
@@ -510,7 +579,8 @@ function Invoke-SfCoordinatorJob {
         -Context: Repository, LockIssue, Sources (the coordinator's trusted
         sources), TrustedSources (every trusted source, for the verdict and
         end records), Registry, MergeCall, Limits, Started (the run's start time),
-        Posted (the comment ids the run posted, by job), ControlIssue and
+        Posted (the comment ids the run posted, by job), Opened (the pull
+        request numbers the run opened, by job; SF-COORDINATOR-2), ControlIssue and
         Owners (for the pause, design section 14.2) and Counted (the jobs this
         run counted a failed read for, design section 14.1).
 

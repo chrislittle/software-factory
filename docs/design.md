@@ -410,6 +410,11 @@ time, and does not start a worker that is already running for a job.
   from. If a run stopped after the label write, the next run starts the
   worker. If it stopped after the start, the next run sees the worker and
   waits.
+- The pull request is keyed by its head branch (SF-COORDINATOR-2, below:
+  How the coordinator opens the pull request). If a run stopped after the
+  label write, the next run finds no pull request at CI and opens it. If it
+  stopped after the pull request opened, the next run finds it and opens no
+  second one.
 - The coordinator never starts a builder while any worker runs for the job.
 - A run that does not hold the lock does nothing.
 - A step that would start a worker waits while the pause is on or Not known
@@ -573,7 +578,7 @@ https://code.claude.com/docs/en/cloud-environments.md), and the probes in
 | Wake when CI finishes | no such trigger; the target's last CI job adds a label with its job token, and that label event wakes the cloud scheduled task in about 12 seconds | measured: works |
 | Backstop timer | once an hour at most; an hourly run found a labelled issue that no event had reached | measured: works |
 | Run the guard | runs the guard code in its own clone | yes |
-| GitHub writes | `gh issue create` was refused with "GitHub GraphQL is not available from Claude Code sessions" (first probe, 2026-11-29); the REST interface (`gh api`) wrote issues and comments; a label write from a cloud scheduled task is not measured yet; the cloud proxy refuses writes to git references (HTTP 403); comments carry the owner's GitHub user, with `performed_via_github_app: claude` | measured, except labels |
+| GitHub writes | `gh issue create` was refused with "GitHub GraphQL is not available from Claude Code sessions" (first probe, 2026-11-29); the REST interface (`gh api`) wrote issues and comments; a label write from a cloud scheduled task is not measured yet; a new pull request (POST pulls) from a cloud scheduled task is not measured yet (SF-PR-OPEN-ROUTINE-1); the cloud proxy refuses writes to git references (HTTP 403); comments carry the owner's GitHub user, with `performed_via_github_app: claude` | measured, except labels |
 | Merge | GitHub merges at a named commit and refuses when the head moved (HTTP 409); but the cloud scheduled task's auto mode safety check refused the merge call before it reached GitHub | measured: blocked by default; the owner's decision (below) |
 | Two events at once | each event starts its own run, and runs overlap; in one trial of two runs, a lock made of claim comments let exactly one act | measured once; proven under load in SF-FLOWS-1 |
 | Speed | each run clones the repository: about 20 seconds for a small step | measured |
@@ -670,8 +675,9 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   after 30 minutes, and 5 steps for one job in one run. A run that reaches
   5 steps makes the job wait for the owner;
 - reads the job fresh before each step, and asks the lock again. A read that
-  does not list every comment this run posted on the job ticket is Not
-  known: the run stops and does nothing on it;
+  does not list every comment this run posted on the job ticket, or every
+  pull request this run opened for the job, is Not known: the run stops and
+  does nothing on it;
 - does no more steps for a job in this run after a step that started a
   worker; the next run reads the worker;
 - writes a label change as two calls (add, then remove), because GitHub has
@@ -715,8 +721,10 @@ job wait for the owner at once.
 - At Review, at CI, and at Merged while the status comment does not show the
   merge, the pull request of the branch: the pull requests from
   `factory/job-<n>` to the default branch, open or not. One open pull
-  request is the job's. Two open pull requests are Not known. With none
-  open, the newest merged one counts, then the newest closed one.
+  request is the job's. Two open pull requests are Not known. An open pull
+  request from `factory/job-<n>` to another base is Not known
+  (SF-COORDINATOR-2 review). With none open, the newest merged one counts,
+  then the newest closed one.
 - If the branch has no commit and the pull request is open or merged, the
   branch head is the pull request's head commit. A merged job whose branch
   was deleted does not read as "no commit".
@@ -737,15 +745,62 @@ job (CLAUDE.md hard rule 3).
 
 So the coordinator moves a job from Ready to Building, from Building to
 Review when the builder's end record says finished, and from Review to CI
-when the review says SHIP and the pull request is open. If the pull request
-of the branch is merged or closed, a job at Review with a SHIP waits for the
-owner with that state, and stays at Review. Until SF-COORDINATOR-2 and
-SF-COORDINATOR-GUARD-1, the coordinator opens no pull request, gives the
-guard no merge proof, and makes no merge call. So a job whose review said
-SHIP with no pull request moves its labels to CI first (the step writes its
-labels first), then waits for the owner at CI. A job at CI with a passed
-`CI result` also waits for the owner. The merge proof and the app snapshot
-still read a job with their own reads (SF-JOB-READER-1).
+when the review says SHIP. With no pull request, it opens one (below). If the
+pull request of the branch is merged or closed, a job at Review with a SHIP
+waits for the owner with that state, and stays at Review. Until
+SF-COORDINATOR-GUARD-1, the coordinator gives the guard no merge proof and
+makes no merge call. So a job at CI with a passed `CI result` waits for the
+owner. The merge proof and the app snapshot still read a job with their own
+reads (SF-JOB-READER-1).
+
+**How the coordinator opens the pull request** (SF-COORDINATOR-2,
+`Invoke-SfCoordinatorAction`, `New-SfCoordinatorPullRequest`). The step
+table asks for it at Review with a SHIP on the head, and at CI, when the
+fresh read of the job found no pull request of the branch. The step writes
+the CI label first, then opens the pull request, then writes the status
+comment. The job then waits at CI for the `CI result`.
+
+- One POST to `repos/<owner>/<repo>/pulls`: head `factory/job-<n>`, base the
+  default branch (read fresh from GitHub), a title, and a fixed text. The
+  title is the job ticket's title as one line: control characters and line
+  breaks become spaces, and it is cut to 200 characters (the factory's own
+  limit). The text is a `Closes #<n>` line and one plain line. It holds no
+  text from the job ticket and no line that reads as a record (no verdict,
+  worker, lock or status line, no HTML comment).
+- The POST is never retried (section 14.1). An error after it can come
+  after GitHub opened the pull request. So the coordinator reads the list of
+  the branch's pull requests again, and never posts a second time in that
+  run. An open pull request in that list counts as opened. If none is open:
+  - after a 4xx answer (a refusal), the job waits for the owner ("The
+    coordinator could not open the pull request.");
+  - after no answer, a 5xx or an answer with no number, GitHub may list the
+    pull request late, so it is Not known, and the job waits for the owner.
+  A list read that fails is Not known too. The next run reads the list
+  before it acts.
+- An open pull request from `factory/job-<n>` to a branch that is not the
+  default is Not known: the job waits for the owner, and no second pull
+  request opens beside it.
+- A job ticket at CI opens its pull request with no check of a SHIP: the
+  step table trusts the CI label, which only the coordinator sets in normal
+  work. A person who sets `factory:ci` by hand gets a pull request; the
+  guard still checks the review before any merge.
+- A pull request of the branch that is merged or closed is never reopened,
+  and no new one opens beside it: the job waits for the owner with that
+  state. The owner decides: reopen it, or close the job.
+- GitHub refuses a second open pull request from one head branch to one
+  base. Measured 2026-11-29 in `factory-sandbox` (pull request 43): the
+  second POST got HTTP 422, "A pull request already exists", and the
+  boundary made 1 call. The first list read right after the POST listed the
+  new pull request. A later run that does not see the pull request yet
+  therefore cannot open a second one.
+- Inside one run, a read that does not list a pull request this run opened
+  is Not known (The coordinator run, above).
+- The pull request opens ready for review, never as a draft. A draft for a
+  reviewer that reads only a pull request is SF-STEP-DRAFT-PR-1.
+- Not measured: that the cloud scheduled task's proxy lets this POST through
+  (SF-PR-OPEN-ROUTINE-1). The GitHub Actions coordinator workflow has read
+  access to pull requests only, so GitHub can refuse its POST
+  (SF-ACTIONS-HOST-PR-1).
 
 **Who makes the merge call.** A cloud scheduled task cannot, with default settings: its auto
 mode safety check refused the call. Changing a Claude safety setting is the
@@ -1764,7 +1819,10 @@ first three facts come from https://code.claude.com/docs/en/routines.md
   `GITHUB_TOKEN` starts no workflow (the `GITHUB_TOKEN` page above; also
   https://code.claude.com/docs/en/github-actions.md, read 2026-11-29). So
   the coordinator uses a GitHub App installation token, or it starts the CI
-  by a dispatch. GitHub's page for the App token in a workflow says to keep
+  by a dispatch. The coordinator workflow template has `pull-requests: read`
+  and writes with `GITHUB_TOKEN`, so the pull request of SF-COORDINATOR-2
+  can be refused, or get CI runs that wait for an approval
+  (SF-ACTIONS-HOST-PR-1, not measured). GitHub's page for the App token in a workflow says to keep
   the App's private key in a secret
   (https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/making-authenticated-api-requests-with-a-github-app-in-a-github-actions-workflow).
 - Any user with write access to a repository can read every secret of that
