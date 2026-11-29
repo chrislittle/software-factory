@@ -45,12 +45,13 @@ target is the owner's choice at cut-over (section 10).
 8. **Only real terms.** Every name on screen is a real product, GitHub, Azure
    or Claude term. Rejected words: belt, inbox, numbers, GitHub cloud,
    Delivery Desk.
-9. **Swappable parts.** Work types, the decider and the target's CI runners
-   are entries in the registry and the settings file. Adding or removing one does not change the rest.
+9. **Swappable parts.** Work types and the decider are entries in the registry,
+   and the target's CI runners are entries in the settings file. Adding or
+   removing one does not change the rest.
 10. **Any project, any tools.** The factory goes into a new or an existing
    repository by its bootstrap (section 13). Every role (the coordinator, the
    decider, the builders, the reviewers, the release security scan) is a
-   choice in the registry or the settings file, with more than one tool
+   choice in the registry, with more than one tool
    (section 3a). A work type whose product is missing is off, and the routing
    rules skip it. Version 1 proves the Claude choices first; section 3a marks
    each other choice "to prove". Nothing in the factory names a target or a

@@ -234,3 +234,10 @@ Registry tests: 90.
 | G06 the actions joined with "and" | caught |
 
 Registry tests: 93.
+
+**Merge of main with SF-SETTINGS-1.** SF-SETTINGS-5 left design rules 9 and
+10 for this branch to change. Both now say the role choices are in the
+registry, and rule 9 says the CI runners are in the settings file. Section
+3a was already changed. The keys that `Get-SfCoordinatorSettingsProblem`
+takes (`routines-coordinator`, `azure-functions-coordinator`) match the
+registry sample. The test that joins the two is SF-SETTINGS-5's.
