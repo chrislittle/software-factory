@@ -115,7 +115,7 @@
       "type": ["boolean", "null"]
     },
     "settings": {
-      "description": "The target settings document (schemas/target-settings.schema.json), as the target holds it. The guard reads it with Read-SfTargetSettings: the risky paths through Test-SfRiskyPath, and the trusted sources. A document the reader refuses is Not known.",
+      "description": "The target settings document (schemas/target-settings.schema.json), read from the target's main branch at mainHeadCommit, never from the pull request's branch: a pull request that edits the settings file is judged by main's settings. The guard reads it with Read-SfTargetSettings: the risky paths through Test-SfRiskyPath, and the trusted sources. A document the reader refuses is Not known.",
       "type": ["object", "null"]
     }
   },

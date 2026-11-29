@@ -165,3 +165,5 @@ broken alone, the guard tests run, and the file restored:
   and each record refusal.
 - Left open: the guard side of SF-SETTINGS-5 is done by this round; its
   registry points stay with that item.
+
+**Re-review of the fix round: FIX FIRST, 1 must fix, fixed by the coordinating session.** Nothing said which commit the settings file is read from, so a pull request could write its own rules. The merge-proof schema and SF-MERGE-PROOF-1 now say: from main at `mainHeadCommit`, never the pull request's branch; SF-MERGE-PROOF-1 proves it with a test and a sandbox run.

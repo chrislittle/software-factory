@@ -40,6 +40,10 @@ stops after one page is not a complete read.
 
 ## What it must prove
 
+- A pull request that edits `.factory/settings.json` (for example, removes a risky
+  path or adds a trusted source) is judged by the settings on main at
+  `mainHeadCommit`, never by its own branch (test, and a sandbox run).
+
 - Pester tests with the boundary mocked: each field null when its read fails,
   `found: false` when the read worked and found nothing.
 - A list of more than one page is read in full, and a test fails when the
