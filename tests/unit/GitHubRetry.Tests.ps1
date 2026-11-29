@@ -322,6 +322,14 @@ Describe 'the merge command''s own writes go through the one call' {
         $script:ghCalls.Count | Should -Be 2
     }
 
+    It 'the branch protection read (Invoke-SfGhReadAnswer) retries a 502, then gives GitHub''s 403 answer as data' {
+        Set-SfTestGitHub @((New-SfTestFail 502), (New-SfTestFail 403 -Message 'Upgrade to GitHub Pro or make this repository public to enable this feature.'))
+        $r = InModuleScope SoftwareFactory { Invoke-SfGhReadAnswer -Path 'repos/contoso/app/branches/main/protection' }
+        $r.Status | Should -Be 403
+        $r.Message | Should -BeExactly 'Upgrade to GitHub Pro or make this repository public to enable this feature.'
+        $script:ghCalls.Count | Should -Be 2
+    }
+
     It 'only Invoke-SfGitHubCall runs gh in src/' {
         . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
         $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src/SoftwareFactory') -Recurse -File -Include '*.ps1', '*.psm1')
