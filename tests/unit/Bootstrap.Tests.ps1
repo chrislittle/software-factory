@@ -663,6 +663,16 @@ Describe 'the bootstrap plan: an existing backlog of issues' {
         ($plan.YourActions -join "`n") | Should -Match 'job ticket'
     }
 
+    It 'does not list a backlog file again that an item file already imported' {
+        $files = @{
+            'docs/backlog/old-list.md'         = "Make the export faster`n"
+            'docs/backlog/other-list.md'       = "Fix the build`n"
+            'docs/backlog/app-1-the-export.md' = "# APP-1: the export`n`n**OPEN.** Filed.`n`n> **Imported from** | docs/backlog/old-list.md |`n"
+        }
+        $plan = Get-SfPlan (New-SfTestTarget -Files $files)
+        @($plan.Import | ForEach-Object source) | Should -Be @('docs/backlog/other-list.md')
+    }
+
     It 'adds the backlog README when the backlog is issues and there is no backlog folder' {
         $issues = @(@{ number = 3; title = 'Add a dark theme'; url = 'https://example.com/issues/3'; labels = @() })
         $plan = Get-SfPlan (New-SfTestTarget -Issues $issues)
