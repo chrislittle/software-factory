@@ -1,0 +1,43 @@
+# The backlog
+
+**One file per backlog item.** The Software Factory works this backlog. The
+item file is the spec. The job ticket (a GitHub issue) carries the state.
+
+## The file
+
+An item is a file in this folder, named after the item ID in lower case, then
+a short slug:
+
+```
+docs/backlog/app-12-export-the-report.md
+```
+
+It starts with the item ID, one plain sentence, and the state:
+
+```markdown
+# APP-12: export the report as a file
+
+**OPEN.** Filed 2026-01-01. Kind: code.
+```
+
+- The ID is upper case letters, digits and dashes, and ends in a number.
+- The state is one of `**OPEN.**`, `**DONE <date>.**`, `**PARKED.**` or
+  `**DECIDED.**`.
+- Every OPEN item has a `## What it must prove` section: the test that shows
+  the work is done.
+
+## The lines the factory writes
+
+- When a builder takes an item, its pull request adds `> **Factory** | #<issue> |`.
+- The version the item goes into: `> **Version** | 1.2.0 |`.
+- An item imported from another backlog keeps a link to its source:
+  `> **Imported from** | <source> |`.
+
+## Closing an item
+
+The pull request that does the work closes the item:
+
+- The status line becomes `**DONE <date>.** PR: <branch>.`
+- A section `## Done (<date>)` says what was built and how it was tested.
+
+A gap that is not fixed becomes its own new item file.

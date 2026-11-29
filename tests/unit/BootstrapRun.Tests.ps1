@@ -1,0 +1,396 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-BOOTSTRAP-1: the bootstrap's external part and its run (design section
+# 13; CLAUDE.md hard rules 2 and 6). Every GitHub read and write goes through
+# Invoke-SfGitHubRest in src/SoftwareFactory/Private/external/, and these
+# tests mock it: what is proven is what the factory ASKS GitHub for. The run
+# never pushes to the default branch, opens at most one pull request, makes
+# nothing with -PlanOnly or when the plan stops, and waits for no keyboard.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    function ConvertTo-SfB64 { param([string]$Text) [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text)) }
+}
+
+AfterAll {
+    Unblock-SfExternalCalls
+}
+
+Describe 'Invoke-SfGitHubRest: the one place the bootstrap calls gh' {
+
+    It 'sends a GET with query fields, and gives back the parsed answer' {
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 0; $script:ghArgs = $args; '{"a": 1}' }
+            $r = Invoke-SfGitHubRest -Method GET -Path 'repos/contoso/app/issues' -Query @{ state = 'open' }
+            $r.a | Should -Be 1
+            $script:ghArgs | Should -Contain 'api'
+            $script:ghArgs | Should -Contain 'repos/contoso/app/issues'
+            ($script:ghArgs -join ' ') | Should -Match '--method GET'
+            ($script:ghArgs -join ' ') | Should -Match '-f state=open'
+        }
+    }
+
+    It 'reads every page and gives back one list' {
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 0; $script:ghArgs = $args; '[[{"name":"a"}],[{"name":"b"},{"name":"c"}]]' }
+            $r = @(Invoke-SfGitHubRest -Method GET -Path 'repos/contoso/app/labels' -Paginate)
+            $r.Count | Should -Be 3
+            $script:ghArgs | Should -Contain '--paginate'
+            $script:ghArgs | Should -Contain '--slurp'
+        }
+    }
+
+    It 'sends a body as a file, never on the command line' {
+        InModuleScope SoftwareFactory {
+            Mock gh {
+                $global:LASTEXITCODE = 0
+                $at = [Array]::IndexOf($args, '--input')
+                $script:sent = [System.IO.File]::ReadAllText($args[$at + 1])
+                '{}'
+            }
+            $null = Invoke-SfGitHubRest -Method POST -Path 'repos/contoso/app/labels' -Body @{ name = 'factory:ready' }
+            ($script:sent | ConvertFrom-Json).name | Should -Be 'factory:ready'
+        }
+    }
+
+    It 'throws with the HTTP status when gh fails' {
+        InModuleScope SoftwareFactory {
+            Mock gh { $global:LASTEXITCODE = 1; Write-Error 'gh: Git Repository is empty. (HTTP 409)' -ErrorAction Continue; '' }
+            { Invoke-SfGitHubRest -Method GET -Path 'repos/contoso/app/git/trees/main' } | Should -Throw '*HTTP 409*'
+        }
+    }
+
+    It 'takes only GET and POST: it can never change or delete a reference' {
+        $cmd = InModuleScope SoftwareFactory { Get-Command Invoke-SfGitHubRest }
+        $cmd.Parameters['Method'].Attributes.ValidValues | Sort-Object | Should -Be @('GET', 'POST')
+    }
+}
+
+Describe 'Read-SfBootstrapTarget' {
+    BeforeAll {
+        $script:answers = @{
+            'repos/contoso/app'                                        = @{ default_branch = 'main' }
+            'repos/contoso/app/git/trees/main'                         = @{ truncated = $false; tree = @(
+                    @{ path = 'README.md'; type = 'blob' }
+                    @{ path = '.github/workflows/ci.yml'; type = 'blob' }
+                    @{ path = 'docs/backlog/my item.md'; type = 'blob' }
+                    @{ path = 'docs'; type = 'tree' }
+                    @{ path = 'src/app.ps1'; type = 'blob' }) }
+            'repos/contoso/app/contents/.github/workflows/ci.yml'      = @{ content = (ConvertTo-SfB64 "on: pull_request`n") }
+            'repos/contoso/app/contents/docs/backlog/my%20item.md'     = @{ content = (ConvertTo-SfB64 "# An item`n") }
+            'repos/contoso/app/labels'                                 = @(@{ name = 'bug' }, @{ name = 'factory:ready' })
+            'repos/contoso/app/issues'                                 = @(
+                @{ number = 3; title = 'An issue'; html_url = 'https://example.com/3'; labels = @(@{ name = 'bug' }) }
+                @{ number = 4; title = 'A pull request'; html_url = 'https://example.com/4'; labels = @(); pull_request = @{ url = 'x' } })
+            'repos/contoso/app/pulls'                                  = @()
+        }
+    }
+
+    It 'reads the default branch, the paths, the files the plan needs, the labels and the open issues' {
+        $answers = $script:answers
+        $target = InModuleScope SoftwareFactory -Parameters @{ ans = $answers } {
+            param($ans)
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app/git/ref/heads/factory/bootstrap') { throw 'GitHub answered HTTP 404 for GET.' }
+                if (-not $ans.ContainsKey($Path)) { throw "The test has no answer for $Path." }
+                $ans[$Path]
+            }
+            Read-SfBootstrapTarget -Repository 'contoso/app'
+        }
+        $target.defaultBranch | Should -Be 'main'
+        $target.hasCommits | Should -BeTrue
+        @($target.paths | Sort-Object) | Should -Be @(@('.github/workflows/ci.yml', 'README.md', 'docs/backlog/my item.md', 'src/app.ps1') | Sort-Object)
+        $target.files['.github/workflows/ci.yml'] | Should -Be "on: pull_request`n"
+        $target.files['docs/backlog/my item.md'] | Should -Be "# An item`n"
+        $target.files.ContainsKey('src/app.ps1') | Should -BeFalse
+        $target.labels | Should -Be @('bug', 'factory:ready')
+        @($target.issues).Count | Should -Be 1
+        $target.issues[0].number | Should -Be 3
+        $target.issues[0].labels | Should -Be @('bug')
+        $target.openBootstrapPullRequest | Should -BeNullOrEmpty
+        $target.bootstrapBranchExists | Should -BeFalse
+    }
+
+    It 'reads every page of the labels, the issues and the pull requests' {
+        $answers = $script:answers
+        InModuleScope SoftwareFactory -Parameters @{ ans = $answers } {
+            param($ans)
+            Mock Invoke-SfGitHubRest { if ($Path -like '*/git/ref/*') { throw 'GitHub answered HTTP 404.' }; $ans[$Path] }
+            $null = Read-SfBootstrapTarget -Repository 'contoso/app'
+            foreach ($p in 'repos/contoso/app/labels', 'repos/contoso/app/issues', 'repos/contoso/app/pulls') {
+                Should -Invoke Invoke-SfGitHubRest -ParameterFilter { $Path -eq $p -and $Paginate } -Times 1 -Exactly
+            }
+        }
+    }
+
+    It 'says the target has no commit when GitHub answers 409 for the tree' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/trees/*') { throw 'GitHub answered HTTP 409 for GET repos/contoso/app/git/trees/main.' }
+                @()
+            }
+            $t = Read-SfBootstrapTarget -Repository 'contoso/app'
+            $t.hasCommits | Should -BeFalse
+        }
+    }
+
+    It 'throws Not known when the tree is cut short' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/trees/*') { return @{ truncated = $true; tree = @() } }
+                @()
+            }
+            { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw '*Not known*'
+        }
+    }
+
+    It 'throws on any other failed read: a failed read is not an empty target' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @() } }
+                throw 'GitHub answered HTTP 502 for GET.'
+            }
+            { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw '*502*'
+        }
+    }
+
+    It 'finds an open bootstrap pull request and the bootstrap branch' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest {
+                switch -Wildcard ($Path) {
+                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    '*/git/trees/*' { return @{ truncated = $false; tree = @() } }
+                    '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'abc' } } }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9' }) }
+                    default { return @() }
+                }
+            }
+            $t = Read-SfBootstrapTarget -Repository 'contoso/app'
+            $t.openBootstrapPullRequest.number | Should -Be 9
+            $t.bootstrapBranchExists | Should -BeTrue
+            Should -Invoke Invoke-SfGitHubRest -ParameterFilter { $Path -eq 'repos/contoso/app/pulls' -and $Query.head -eq 'contoso:factory/bootstrap' -and $Query.state -eq 'open' } -Times 1 -Exactly
+        }
+    }
+}
+
+Describe 'Get-SfCopilotCodingAgentState (to prove: how GitHub shows the agent)' {
+
+    It 'answers <Expect> for <Case>' -ForEach @(
+        @{ Case = 'Copilot in the assignees'; Logins = @('someone', 'Copilot'); Expect = 'found' }
+        @{ Case = 'no Copilot'; Logins = @('someone'); Expect = 'not-found' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ l = $Logins; e = $Expect } {
+            param($l, $e)
+            Mock Invoke-SfGitHubRest { @($l | ForEach-Object { @{ login = $_ } }) }
+            Get-SfCopilotCodingAgentState -Repository 'contoso/app' | Should -Be $e
+            Should -Invoke Invoke-SfGitHubRest -ParameterFilter { $Path -eq 'repos/contoso/app/assignees' -and $Paginate } -Times 1 -Exactly
+        }
+    }
+
+    It 'answers not-known when GitHub does not answer' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest { throw 'GitHub answered HTTP 502.' }
+            Get-SfCopilotCodingAgentState -Repository 'contoso/app' | Should -Be 'not-known'
+        }
+    }
+}
+
+Describe 'Get-SfLocalTools' {
+
+    It 'finds gh, claude and copilot on PATH, each alone' {
+        InModuleScope SoftwareFactory {
+            Mock Get-Command { if ($Name -in 'gh', 'copilot') { [pscustomobject]@{ Name = $Name } } }
+            $t = Get-SfLocalTools
+            $t.gh | Should -BeTrue
+            $t.claudeCode | Should -BeFalse
+            $t.copilotCli | Should -BeTrue
+        }
+    }
+}
+
+Describe 'New-SfGitHubLabel and New-SfBootstrapPullRequest: the writes' {
+
+    It 'makes a label with one POST' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest { @{} }
+            New-SfGitHubLabel -Repository 'contoso/app' -Label @{ name = 'factory:ready'; color = '1d76db'; description = 'd' }
+            Should -Invoke Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter { $Method -eq 'POST' -and $Path -eq 'repos/contoso/app/labels' -and $Body.name -eq 'factory:ready' -and $Body.color -eq '1d76db' }
+        }
+    }
+
+    It 'makes one commit on a new branch from the head of the default branch, and opens one pull request' {
+        InModuleScope SoftwareFactory {
+            $script:calls = [System.Collections.Generic.List[object]]::new()
+            Mock Invoke-SfGitHubRest {
+                $script:calls.Add([pscustomobject]@{ Method = $Method; Path = $Path; Body = $Body })
+                switch ($Path) {
+                    'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = 'base111' } } }
+                    'repos/contoso/app/git/commits/base111' { return @{ tree = @{ sha = 'tree111' } } }
+                    'repos/contoso/app/git/trees' { return @{ sha = 'tree222' } }
+                    'repos/contoso/app/git/commits' { return @{ sha = 'commit222' } }
+                    'repos/contoso/app/git/refs' { return @{ ref = 'refs/heads/factory/bootstrap' } }
+                    'repos/contoso/app/pulls' { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
+                }
+            }
+            $files = @([pscustomobject]@{ path = '.factory/settings.json'; text = '{}'; change = 'add' })
+            $pr = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files $files -Title 'T' -Body 'B'
+            $pr.number | Should -Be 5
+            @($script:calls | ForEach-Object { "$($_.Method) $($_.Path)" }) | Should -Be @(
+                'GET repos/contoso/app/git/ref/heads/main'
+                'GET repos/contoso/app/git/commits/base111'
+                'POST repos/contoso/app/git/trees'
+                'POST repos/contoso/app/git/commits'
+                'POST repos/contoso/app/git/refs'
+                'POST repos/contoso/app/pulls')
+            $tree = $script:calls[2].Body
+            $tree.base_tree | Should -Be 'tree111'
+            $tree.tree[0].path | Should -Be '.factory/settings.json'
+            $tree.tree[0].content | Should -Be '{}'
+            $tree.tree[0].mode | Should -Be '100644'
+            $script:calls[3].Body.parents | Should -Be @('base111')
+            $script:calls[3].Body.tree | Should -Be 'tree222'
+            $script:calls[4].Body.ref | Should -Be 'refs/heads/factory/bootstrap'
+            $script:calls[4].Body.sha | Should -Be 'commit222'
+            $script:calls[5].Body.head | Should -Be 'factory/bootstrap'
+            $script:calls[5].Body.base | Should -Be 'main'
+        }
+    }
+
+    It 'refuses to write to the default branch: <Branch>' -ForEach @(@{ Branch = 'main' }, @{ Branch = 'refs/heads/main' }, @{ Branch = '' }) {
+        InModuleScope SoftwareFactory -Parameters @{ b = $Branch } {
+            param($b)
+            Mock Invoke-SfGitHubRest { @{} }
+            { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch $b -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' } | Should -Throw
+            Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly
+        }
+    }
+}
+
+Describe 'Invoke-SfBootstrap: the run' {
+    BeforeAll {
+        $script:newTarget = @{
+            repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# App`n" }
+            labels = @(); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false
+        }
+    }
+
+    BeforeEach {
+        $target = $script:newTarget
+        InModuleScope SoftwareFactory -Parameters @{ t = $target } {
+            param($t)
+            $script:runTarget = $t
+            Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $true; copilotCli = $false } }
+            Mock Read-SfBootstrapTarget { $script:runTarget }
+            Mock Get-SfCopilotCodingAgentState { 'not-found' }
+            Mock New-SfGitHubLabel { }
+            Mock New-SfBootstrapPullRequest { [pscustomobject]@{ number = 5; url = 'https://example.com/pull/5' } }
+        }
+    }
+
+    It 'with -PlanOnly, plans and writes nothing' {
+        InModuleScope SoftwareFactory {
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider' -PlanOnly
+            $r.Plan.Stop | Should -BeFalse
+            @($r.Plan.Labels).Count | Should -BeGreaterThan 0
+            $r.Applied | Should -BeFalse
+            Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
+            Should -Invoke New-SfBootstrapPullRequest -Times 0 -Exactly
+            ($r.Report -join "`n") | Should -Match 'did not make'
+        }
+    }
+
+    It 'makes each missing label and opens ONE pull request from factory/bootstrap to the default branch' {
+        InModuleScope SoftwareFactory {
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r.Applied | Should -BeTrue
+            Should -Invoke New-SfGitHubLabel -Times @($r.Plan.Labels).Count -Exactly
+            Should -Invoke New-SfBootstrapPullRequest -Times 1 -Exactly -ParameterFilter { $Branch -eq 'factory/bootstrap' -and $Base -eq 'main' -and $Repository -eq 'contoso/app' -and @($Files).Count -eq @($r.Plan.Files).Count }
+            $r.PullRequestUrl | Should -Be 'https://example.com/pull/5'
+            ($r.Report -join "`n") | Should -Match 'https://example.com/pull/5'
+        }
+    }
+
+    It 'writes nothing when the plan stops' {
+        InModuleScope SoftwareFactory {
+            $r = Invoke-SfBootstrap -Repository 'contoso/app'
+            $r.Plan.Stop | Should -BeTrue
+            Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
+            Should -Invoke New-SfBootstrapPullRequest -Times 0 -Exactly
+        }
+    }
+
+    It 'reads nothing when gh is missing' {
+        InModuleScope SoftwareFactory {
+            Mock Get-SfLocalTools { @{ gh = $false; claudeCode = $true; copilotCli = $false } }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r.Plan.Stop | Should -BeTrue
+            Should -Invoke Read-SfBootstrapTarget -Times 0 -Exactly
+            Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
+        }
+    }
+
+    It 'stops with Not known when the read fails, and writes nothing' {
+        InModuleScope SoftwareFactory {
+            Mock Read-SfBootstrapTarget { throw 'GitHub answered HTTP 502 for GET.' }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r.Plan.Stop | Should -BeTrue
+            ($r.Plan.StopReasons -join ' ') | Should -Match 'Not known'
+            Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
+            Should -Invoke New-SfBootstrapPullRequest -Times 0 -Exactly
+        }
+    }
+
+    It 'opens no pull request when a label write fails, and says what failed' {
+        InModuleScope SoftwareFactory {
+            Mock New-SfGitHubLabel { throw 'GitHub answered HTTP 403 for POST.' }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r.Error | Should -Match '403'
+            Should -Invoke New-SfBootstrapPullRequest -Times 0 -Exactly
+            ($r.Report -join "`n") | Should -Match '403'
+        }
+    }
+
+    It 'writes nothing on a second run against a target that has everything' {
+        InModuleScope SoftwareFactory {
+            $first = New-SfBootstrapPlan -Target $script:runTarget -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider') }
+            $files = @{}; foreach ($k in $script:runTarget.files.Keys) { $files[$k] = $script:runTarget.files[$k] }
+            foreach ($f in $first.Files) { $files[$f.path] = $f.text }
+            $script:runTarget = @{
+                repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys); files = $files
+                labels = @($first.Labels | ForEach-Object name); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false
+            }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app'
+            $r.Plan.Stop | Should -BeFalse
+            Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
+            Should -Invoke New-SfBootstrapPullRequest -Times 0 -Exactly
+        }
+    }
+}
+
+Describe 'tools/Install-SfFactory.ps1' {
+    BeforeAll {
+        $script:toolPath = Join-Path $script:repoRoot 'tools/Install-SfFactory.ps1'
+        $script:ast = [System.Management.Automation.Language.Parser]::ParseFile($script:toolPath, [ref]$null, [ref]$null)
+        $script:commands = @($script:ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ })
+    }
+
+    It 'runs the bootstrap through the module' {
+        $script:commands | Should -Contain 'Invoke-SfBootstrap'
+    }
+
+    It 'waits for no keyboard and calls no external command itself (hard rules 2 and 6)' {
+        $script:commands.Count | Should -BeGreaterThan 2
+        foreach ($c in $script:commands) { $c | Should -Not -BeIn @('Read-Host', 'gh', 'git', 'az', 'Invoke-RestMethod', 'Invoke-WebRequest', 'curl') }
+    }
+
+    It 'takes -Repository, -AcceptUnproven and -PlanOnly' {
+        $params = @($script:ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+        @($params | Sort-Object) | Should -Be @('AcceptUnproven', 'PlanOnly', 'Repository')
+    }
+}

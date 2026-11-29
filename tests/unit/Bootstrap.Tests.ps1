@@ -1,0 +1,676 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-BOOTSTRAP-1: the bootstrap plan (design rule 10, section 3a, section 13).
+# The plan is pure: from a document of what the target holds and a document of
+# the tools that were found, it says which labels to make, which files go into
+# ONE pull request, what happens to the CI result job, which entries of an
+# existing backlog to import, and the owner's steps in Your actions. A second
+# run against a target that already has everything plans nothing.
+#
+# The settings file and the registry the plan writes go through the factory's
+# own readers (Read-SfTargetSettings, ConvertFrom-SfWorkTypeRegistry) and the
+# schemas, so each one is a document a reader accepts. The CI result job the
+# plan writes is lifted out of the planned workflow and RUN, as
+# tests/unit/CiResult.Tests.ps1 runs the factory's own.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    $script:claudeOnly = @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' }
+    $script:copilotOnly = @{ gh = $true; claudeCode = $false; copilotCli = $true; copilotCodingAgent = 'found' }
+    $script:noTools = @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' }
+    $script:claudeAccepts = @('routines-coordinator', 'routine-decider')
+    $script:copilotAccepts = @('azure-functions-coordinator', 'copilot-cli-decider', 'copilot-coding-agent', 'copilot-code-review', 'code-scanning-release-scan')
+
+    $script:existingCi = @'
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    name: Build
+    runs-on: windows-latest
+    steps:
+      - run: ./build.ps1
+  test:
+    runs-on: ubuntu-22.04
+    needs: build
+    steps:
+      - run: |
+          ./test.ps1
+          # the last line of the script is a comment
+
+'@
+
+    function New-SfTestTarget {
+        <# A target as the boundary reader gives it back. Files: path -> text. #>
+        param(
+            [hashtable]$Files = @{ 'README.md' = "# App`n" },
+            [string[]]$Labels = @(),
+            [object[]]$Issues = @(),
+            [object]$OpenPullRequest = $null,
+            [bool]$HasCommits = $true
+        )
+        @{
+            repository               = 'contoso/app'
+            defaultBranch            = 'main'
+            hasCommits               = $HasCommits
+            paths                    = @($Files.Keys)
+            files                    = $Files
+            labels                   = $Labels
+            issues                   = $Issues
+            openBootstrapPullRequest = $OpenPullRequest
+        }
+    }
+
+    function Get-SfPlan {
+        param($Target, $Tools = $script:claudeOnly, [string[]]$Accept = $script:claudeAccepts)
+        InModuleScope SoftwareFactory -Parameters @{ t = $Target; tl = $Tools; a = $Accept } {
+            param($t, $tl, $a) New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{ acceptUnproven = @($a) }
+        }
+    }
+
+    function Get-SfPlanFile {
+        param($Plan, [string]$Path)
+        $found = @($Plan.Files | Where-Object { $_.path -ceq $Path })
+        if ($found.Count -ne 1) { return $null }
+        $found[0]
+    }
+
+    function Invoke-SfApplyPlan {
+        <# The target after the bootstrap pull request is merged and the labels are made. #>
+        param($Target, $Plan)
+        $files = @{}
+        foreach ($k in $Target.files.Keys) { $files[$k] = $Target.files[$k] }
+        foreach ($f in $Plan.Files) { $files[$f.path] = $f.text }
+        New-SfTestTarget -Files $files -Labels (@($Target.labels) + @($Plan.Labels | ForEach-Object { $_.name })) -Issues $Target.issues
+    }
+
+    function Get-SfRegistryOf {
+        param($Plan)
+        $text = (Get-SfPlanFile $Plan '.factory/work-types.json').text
+        $r = InModuleScope SoftwareFactory -Parameters @{ j = $text } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j }
+        if ($r.Result -ne 'ok') { throw "The planned registry is not accepted: $($r.Reason)" }
+        $r.Registry
+    }
+
+    function Get-SfEntryOn {
+        param($Registry, [string]$Key)
+        @($Registry.workTypes | Where-Object { $_.key -eq $Key })[0].on
+    }
+
+    # The script of the step "Every job passed" in one workflow text, lifted
+    # the same way tests/unit/CiResult.Tests.ps1 lifts the factory's own.
+    function Get-SfCiResultScript {
+        param([string]$WorkflowText)
+        $lines = $WorkflowText -split "`r?`n"
+        $stepAt = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l -match '^\s*- name: Every job passed\s*$' })
+        if ($stepAt -lt 0) { throw 'The workflow has no step "Every job passed".' }
+        $runAt = [Array]::FindIndex($lines, $stepAt, [Predicate[string]] { param($l) $l -match '^\s*run: \|\s*$' })
+        $indent = ($lines[$runAt] -replace '^(\s*).*$', '$1').Length
+        $body = foreach ($l in $lines[($runAt + 1)..($lines.Count - 1)]) {
+            if ($l.Trim() -and (($l -replace '^(\s*).*$', '$1').Length -le $indent)) { break }
+            $l
+        }
+        ($body | ForEach-Object { if ($_.Length -gt $indent) { $_.Substring($indent + 2) } else { '' } }) -join "`n"
+    }
+
+    function Invoke-SfLiftedCiResult {
+        param([string]$Script, [AllowEmptyString()][string]$Needs)
+        $file = Join-Path $TestDrive ('ci-result-' + [guid]::NewGuid().ToString('n') + '.ps1')
+        [System.IO.File]::WriteAllText($file, $Script)
+        $env:SF_NEEDS = $Needs
+        try {
+            $out = & pwsh -NoProfile -NonInteractive -File $file 2>&1
+            [pscustomobject]@{ Exit = $LASTEXITCODE; Output = ($out -join "`n") }
+        }
+        finally { Remove-Item Env:SF_NEEDS -ErrorAction SilentlyContinue }
+    }
+
+    function Get-SfJobNeeds {
+        <# The needs list of the job named CI result in a planned workflow. #>
+        param([string]$WorkflowText)
+        $read = InModuleScope SoftwareFactory -Parameters @{ w = $WorkflowText } { param($w) Read-SfWorkflowJobs -Text $w }
+        $job = @($read.Jobs | Where-Object { $_.Name -eq 'CI result' })
+        if ($job.Count -ne 1) { throw 'The workflow has no single job named CI result.' }
+        $job[0]
+    }
+}
+
+AfterAll {
+    Unblock-SfExternalCalls
+}
+
+Describe 'the bootstrap plan: a new repository' {
+    BeforeAll {
+        $script:target = New-SfTestTarget
+        $script:plan = Get-SfPlan $script:target
+    }
+
+    It 'does not stop' {
+        $script:plan.Stop | Should -BeFalse
+        $script:plan.StopReasons | Should -BeNullOrEmpty
+    }
+
+    It 'makes every factory label of design section 4, and a worker label for each builder that is on' {
+        $names = @($script:plan.Labels | ForEach-Object name)
+        foreach ($n in 'factory:to-sort', 'factory:ready', 'factory:building', 'factory:review', 'factory:ci', 'factory:needs-owner', 'factory:merged', 'factory:stopped',
+            'size:S', 'size:M', 'size:L', 'priority:top', 'priority:high', 'priority:normal', 'priority:low',
+            'worker:claude-code-pc-builder', 'worker:claude-cloud-builder') {
+            $names | Should -Contain $n
+        }
+        $names.Count | Should -Be 17
+        $names | Should -Not -Contain 'worker:copilot-coding-agent'
+    }
+
+    It 'gives each label a colour and a description' {
+        foreach ($l in $script:plan.Labels) {
+            $l.color | Should -Match '^[0-9a-f]{6}$'
+            $l.description | Should -Not -BeNullOrEmpty
+        }
+    }
+
+    It 'puts exactly the factory files, the backlog README, the agent definitions and a CI workflow into the pull request' {
+        @($script:plan.Files | ForEach-Object path | Sort-Object) | Should -Be @(
+            '.claude/agents/factory-builder.md', '.claude/agents/factory-reviewer.md', '.claude/agents/factory-security-reviewer.md',
+            '.factory/settings.json', '.factory/work-types.json', '.github/workflows/ci.yml', 'docs/backlog/README.md')
+        foreach ($f in $script:plan.Files) { $f.change | Should -Be 'add' }
+    }
+
+    It 'writes a settings file the settings reader accepts' {
+        $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
+        $settings = Read-SfTargetSettings -Json $text
+        $settings.ciRunners | Should -Be @('ubuntu-latest')
+        $settings.factoryMergesByItself | Should -BeFalse
+        $settings.spendLimits.claudeApiUsdPerMonth | Should -Be 0
+        $settings.mergeCall | Should -Be 'not-decided'
+    }
+
+    It 'writes a settings file and a registry the schemas accept' {
+        foreach ($pair in @(@('.factory/settings.json', 'target-settings'), @('.factory/work-types.json', 'work-types'))) {
+            $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot "schemas/$($pair[1]).schema.json"))
+            $errs = $null
+            $ok = Test-Json -Json (Get-SfPlanFile $script:plan $pair[0]).text -Schema $schema -ErrorVariable errs -ErrorAction SilentlyContinue
+            $ok | Should -BeTrue -Because $pair[0]
+            $errs | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'writes a registry the registry reader accepts, with every role filled' {
+        $reg = Get-SfRegistryOf $script:plan
+        $roles = InModuleScope SoftwareFactory -Parameters @{ r = $reg } { param($r) Test-SfRegistryRoles -Registry $r }
+        $roles.Complete | Should -BeTrue
+        $script:plan.RoleCheck.UnprovenRoles | Should -Contain 'coordinator'
+    }
+
+    It 'adds a new CI workflow with a CI result job, because the target has none' {
+        $script:plan.CiResult.State | Should -Be 'new-workflow'
+        $wf = (Get-SfPlanFile $script:plan '.github/workflows/ci.yml').text
+        $job = Get-SfJobNeeds $wf
+        $job.Needs | Should -Be @('factory-files')
+        $job.HasAlways | Should -BeTrue
+        $wf | Should -Match '(?m)^  pull_request:'
+    }
+
+    It 'plans ONE pull request from a new branch to the default branch' {
+        $script:plan.PullRequest.branch | Should -Be 'factory/bootstrap'
+        $script:plan.PullRequest.base | Should -Be 'main'
+        $script:plan.PullRequest.title | Should -Not -BeNullOrEmpty
+    }
+
+    It 'lists the factory GitHub App with the permissions design section 5 needs, the Claude steps, the PC work types and the merge' {
+        $all = $script:plan.YourActions -join "`n"
+        $all | Should -Match 'factory''s GitHub App'
+        $all | Should -Match 'Contents: Read and write'
+        $all | Should -Match 'Pull requests: Read and write'
+        $all | Should -Match 'Issues.*to prove'
+        $all | Should -Match 'Claude GitHub App'
+        $all | Should -Match 'routine'
+        $all | Should -Match 'PC work types'
+        $all | Should -Match 'Merge the bootstrap pull request'
+        $all | Should -Not -Match 'import'
+    }
+
+    It 'imports nothing' {
+        $script:plan.Import | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'the bootstrap plan: an existing repository with CI and its own backlog' {
+    BeforeAll {
+        $script:target = New-SfTestTarget -Files @{
+            'README.md'                 = "# App`n"
+            '.github/workflows/ci.yml'  = $script:existingCi
+            'docs/backlog/todo-one.md'  = "# Make the export faster`n`nSome words.`n"
+            'docs/backlog/todo-two.md'  = "Fix the build on Windows`n"
+        } -Labels @('bug', 'factory:ready', 'Factory:Building')
+        $script:plan = Get-SfPlan $script:target
+    }
+
+    It 'makes only the labels that are missing, whatever their case' {
+        $names = @($script:plan.Labels | ForEach-Object name)
+        $names | Should -Not -Contain 'factory:ready'
+        $names | Should -Not -Contain 'factory:building'
+        $names | Should -Contain 'factory:to-sort'
+        $names.Count | Should -Be 15
+    }
+
+    It 'adds a CI result job to the existing workflow that needs every job, and keeps every line it had' {
+        $script:plan.CiResult.State | Should -Be 'add'
+        $f = Get-SfPlanFile $script:plan '.github/workflows/ci.yml'
+        $f.change | Should -Be 'change'
+        $job = Get-SfJobNeeds $f.text
+        @($job.Needs | Sort-Object) | Should -Be @('build', 'test')
+        $job.HasAlways | Should -BeTrue
+        # Every line of the target's own file is still there, in order.
+        $old = $script:existingCi -split "`n"
+        $new = $f.text -split "`n"
+        $at = 0
+        foreach ($line in $old) {
+            while ($at -lt $new.Count -and $new[$at] -cne $line) { $at++ }
+            $at | Should -BeLessThan $new.Count -Because "the line '$line' must stay"
+            $at++
+        }
+        # The job goes after the last job's last line, so the script of "test" keeps its comment line.
+        $f.text.IndexOf('# the last line of the script is a comment') | Should -BeLessThan $f.text.IndexOf('ci-result:')
+    }
+
+    It 'reads the CI runners from the workflow' {
+        $settings = Read-SfTargetSettings -Json (Get-SfPlanFile $script:plan '.factory/settings.json').text
+        @($settings.ciRunners | Sort-Object) | Should -Be @('ubuntu-22.04', 'windows-latest')
+    }
+
+    It 'adds no backlog README, because the target has a backlog folder' {
+        Get-SfPlanFile $script:plan 'docs/backlog/README.md' | Should -BeNullOrEmpty
+    }
+
+    It 'lists every entry of the backlog for import, and the owner approves it in Your actions' {
+        @($script:plan.Import | ForEach-Object source | Sort-Object) | Should -Be @('docs/backlog/todo-one.md', 'docs/backlog/todo-two.md')
+        ($script:plan.Import | Where-Object source -eq 'docs/backlog/todo-one.md').title | Should -Be 'Make the export faster'
+        ($script:plan.YourActions -join "`n") | Should -Match 'Approve the import of 2 backlog entries'
+    }
+
+    It 'never changes a file of the target other than the CI workflow' {
+        $changed = @($script:plan.Files | Where-Object { $script:target.paths -contains $_.path } | ForEach-Object path)
+        $changed | Should -Be @('.github/workflows/ci.yml')
+    }
+}
+
+Describe 'the bootstrap plan: a CI result job is already there' {
+
+    It 'reads a complete CI result job, says it needs every job, and changes nothing' {
+        $ci = $script:existingCi.TrimEnd() + "`n  ci-result:`n    name: CI result`n    needs: [build, test]`n    if: `${{ always() }}`n    runs-on: ubuntu-latest`n    steps:`n      - run: echo ok`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'present-complete'
+        $plan.CiResult.Sentence | Should -Match 'needs every other job'
+        Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
+    }
+
+    It 'reads a CI result job that misses a job, names the job, and does not overwrite it' {
+        $ci = $script:existingCi.TrimEnd() + "`n  verify:`n    name: `"CI result`"`n    needs:`n      - build`n    runs-on: ubuntu-latest`n    steps:`n      - run: echo ok`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'present-incomplete'
+        $plan.CiResult.Sentence | Should -Match 'does not need these jobs: test'
+        $plan.CiResult.Sentence | Should -Match 'always'
+        Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
+        ($plan.YourActions -join "`n") | Should -Match 'CI result'
+    }
+
+    It 'reads needs written as one name' {
+        $ci = "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n  r:`n    name: CI result`n    needs: a`n    if: always()`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'present-complete'
+    }
+}
+
+Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
+
+    It 'adds the job to a workflow whose trigger is written as <Name>' -ForEach @(
+        @{ Name = 'a list'; On = 'on: [push, pull_request]' }
+        @{ Name = 'one word'; On = 'on: pull_request' }
+        @{ Name = 'a quoted key'; On = "`"on`":`n  pull_request:`n    branches: [main]" }
+        @{ Name = 'a list of keys'; On = "on:`n  - push`n  - pull_request" }
+    ) {
+        $ci = "$On`njobs:`n  unit:`n    runs-on: ubuntu-latest`n    steps:`n      - run: echo`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/build.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'add'
+        $plan.CiResult.Workflow | Should -Be '.github/workflows/build.yml'
+    }
+
+    It 'adds a new workflow when no workflow runs on a pull request' {
+        $ci = "on:`n  push:`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'new-workflow'
+        $plan.CiResult.Workflow | Should -Be '.github/workflows/factory-ci.yml'
+        Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
+    }
+
+    It 'changes no workflow when two workflows run on pull requests, and names both in Your actions' {
+        $a = "on: pull_request`njobs:`n  one:`n    runs-on: ubuntu-latest`n"
+        $b = "on: [pull_request]`njobs:`n  two:`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/a.yml' = $a; '.github/workflows/b.yaml' = $b })
+        $plan.CiResult.State | Should -Be 'several-workflows'
+        @($plan.Files | Where-Object { $_.path -like '.github/*' }) | Should -BeNullOrEmpty
+        ($plan.YourActions -join "`n") | Should -Match 'a\.yml'
+        ($plan.YourActions -join "`n") | Should -Match 'b\.yaml'
+    }
+
+    It 'changes no workflow it cannot read, and says so' {
+        $ci = "on: pull_request`njobs: {}`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'not-known'
+        Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
+        ($plan.YourActions -join "`n") | Should -Match 'Not known'
+    }
+
+    It 'keeps the line endings of a workflow written with CRLF' {
+        $ci = ($script:existingCi -replace "`n", "`r`n")
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $text = (Get-SfPlanFile $plan '.github/workflows/ci.yml').text
+        ([regex]::Matches($text, "(?<!`r)`n")).Count | Should -Be 0
+    }
+
+    It 'uses the indent of the target''s workflow' {
+        $ci = "on: pull_request`njobs:`n    unit:`n        runs-on: ubuntu-latest`n        steps:`n            - run: echo`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $text = (Get-SfPlanFile $plan '.github/workflows/ci.yml').text
+        $text | Should -Match '(?m)^    ci-result:$'
+        $text | Should -Match '(?m)^        name: CI result$'
+        (Get-SfJobNeeds $text).Needs | Should -Be @('unit')
+        $script = Get-SfCiResultScript $text
+        (Invoke-SfLiftedCiResult $script '{"unit":{"result":"success"}}').Exit | Should -Be 0
+    }
+
+    It 'gives the new job another id when ci-result is taken' {
+        $ci = "on: pull_request`njobs:`n  ci-result:`n    name: Lint`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $text = (Get-SfPlanFile $plan '.github/workflows/ci.yml').text
+        $text | Should -Match '(?m)^  factory-ci-result:$'
+        (Get-SfJobNeeds $text).Needs | Should -Be @('ci-result')
+    }
+}
+
+Describe 'the CI result job the bootstrap writes' {
+    BeforeAll {
+        $newPlan = Get-SfPlan (New-SfTestTarget)
+        $oldPlan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $script:existingCi })
+        $script:scripts = @{
+            'new workflow'      = Get-SfCiResultScript (Get-SfPlanFile $newPlan '.github/workflows/ci.yml').text
+            'existing workflow' = Get-SfCiResultScript (Get-SfPlanFile $oldPlan '.github/workflows/ci.yml').text
+        }
+    }
+
+    It 'is the same script as the factory''s own CI result job' {
+        $own = Get-SfCiResultScript ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot '.github/workflows/ci.yml')))
+        $own | Should -Match 'SF_NEEDS'
+        foreach ($k in $script:scripts.Keys) { $script:scripts[$k].TrimEnd() | Should -Be $own.TrimEnd() -Because $k }
+    }
+
+    It 'passes in the <_> when every job passed' -ForEach @('new workflow', 'existing workflow') {
+        (Invoke-SfLiftedCiResult $script:scripts[$_] '{"build":{"result":"success"},"test":{"result":"success"}}').Exit | Should -Be 0
+    }
+
+    It 'fails when a job is <R>' -ForEach @(
+        @{ R = 'failure' }, @{ R = 'cancelled' }, @{ R = 'skipped' }, @{ R = '' }
+    ) {
+        foreach ($k in $script:scripts.Keys) {
+            $r = Invoke-SfLiftedCiResult $script:scripts[$k] ('{"build":{"result":"success"},"test":{"result":"' + $R + '"}}')
+            $r.Exit | Should -Be 1 -Because $k
+            $r.Output | Should -Match 'did not pass: test'
+        }
+    }
+
+    It 'fails when no job result came: <_>' -ForEach @('{}', '', 'null') {
+        foreach ($k in $script:scripts.Keys) {
+            (Invoke-SfLiftedCiResult $script:scripts[$k] $_).Exit | Should -Be 1 -Because $k
+        }
+    }
+
+    It 'pins actions/checkout by the same commit as the factory''s own CI' {
+        $own = [regex]::Match([System.IO.File]::ReadAllText((Join-Path $script:repoRoot '.github/workflows/ci.yml')), 'actions/checkout@[0-9a-f]{40}').Value
+        $own | Should -Not -BeNullOrEmpty
+        $newPlan = Get-SfPlan (New-SfTestTarget)
+        (Get-SfPlanFile $newPlan '.github/workflows/ci.yml').text | Should -Match ([regex]::Escape($own))
+    }
+}
+
+Describe 'the bootstrap plan: a second run plans nothing' {
+
+    It 'plans nothing for <Name> after the first run is merged' -ForEach @(
+        @{ Name = 'a new repository'; Files = @{ 'README.md' = "# App`n" } }
+        @{ Name = 'an existing repository'; Files = @{ '.github/workflows/ci.yml' = '__existing__'; 'docs/backlog/x-1-one.md' = "# X-1: one`n`n**OPEN.** Filed.`n" } }
+    ) {
+        $files = @{}
+        foreach ($k in $Files.Keys) { $files[$k] = if ($Files[$k] -eq '__existing__') { $script:existingCi } else { $Files[$k] } }
+        $first = New-SfTestTarget -Files $files
+        $plan1 = Get-SfPlan $first
+        $plan1.Files.Count | Should -BeGreaterThan 0
+        $second = Invoke-SfApplyPlan $first $plan1
+        $plan2 = Get-SfPlan $second
+        $plan2.Stop | Should -BeFalse
+        $plan2.Labels | Should -BeNullOrEmpty
+        $plan2.Files | Should -BeNullOrEmpty
+        $plan2.PullRequest | Should -BeNullOrEmpty
+        $plan2.Import | Should -BeNullOrEmpty
+        $plan2.CiResult.State | Should -Be 'present-complete'
+        ($plan2.YourActions -join "`n") | Should -Not -Match 'Merge the bootstrap pull request'
+    }
+
+    It 'reads the registry the target already has, and ignores the tools on this PC' {
+        $first = New-SfTestTarget
+        $second = Invoke-SfApplyPlan $first (Get-SfPlan $first)
+        $plan2 = Get-SfPlan $second -Tools $script:noTools -Accept @()
+        $plan2.Stop | Should -BeFalse
+        $plan2.Files | Should -BeNullOrEmpty
+    }
+
+    It 'opens no second pull request while the first one is open' {
+        $pr = @{ number = 7; url = 'https://example.com/pull/7' }
+        $plan = Get-SfPlan (New-SfTestTarget -OpenPullRequest $pr)
+        $plan.Files | Should -BeNullOrEmpty
+        $plan.PullRequest | Should -BeNullOrEmpty
+        ($plan.YourActions -join "`n") | Should -Match 'pull request #7'
+    }
+
+    It 'does not write over a bootstrap branch that has no open pull request' {
+        $target = New-SfTestTarget
+        $target.bootstrapBranchExists = $true
+        $plan = Get-SfPlan $target
+        $plan.Files | Should -BeNullOrEmpty
+        $plan.PullRequest | Should -BeNullOrEmpty
+        ($plan.YourActions -join "`n") | Should -Match 'Delete the branch'
+    }
+
+    It 'never writes over a file the target already has: <_>' -ForEach @('.claude/agents/factory-reviewer.md', 'docs/backlog/README.md') {
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ $_ = 'the target''s own text' })
+        Get-SfPlanFile $plan $_ | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'the bootstrap plan: the tools decide which work types are on' {
+
+    It 'with only Claude Code, turns off every GitHub Copilot work type' {
+        $plan = Get-SfPlan (New-SfTestTarget)
+        $reg = Get-SfRegistryOf $plan
+        foreach ($k in 'copilot-cli-pc-builder', 'copilot-coding-agent', 'copilot-code-review', 'copilot-cli-reviewer', 'copilot-cli-security-reviewer', 'copilot-cli-decider') {
+            Get-SfEntryOn $reg $k | Should -BeFalse -Because $k
+        }
+        foreach ($k in 'claude-code-pc-builder', 'claude-reviewer', 'claude-security-reviewer', 'routines-coordinator', 'routine-decider', 'claude-security-release-scan') {
+            Get-SfEntryOn $reg $k | Should -BeTrue -Because $k
+        }
+    }
+
+    It 'with only GitHub Copilot, and the owner''s accepted choices, turns off every Claude work type and fills every role' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:copilotOnly -Accept $script:copilotAccepts
+        $plan.Stop | Should -BeFalse
+        $reg = Get-SfRegistryOf $plan
+        foreach ($k in 'claude-code-pc-builder', 'claude-cloud-builder', 'claude-reviewer', 'claude-security-reviewer', 'routines-coordinator', 'routine-decider', 'claude-api-decider', 'claude-security-layer-2-scan', 'claude-security-release-scan') {
+            Get-SfEntryOn $reg $k | Should -BeFalse -Because $k
+        }
+        foreach ($k in $script:copilotAccepts) {
+            Get-SfEntryOn $reg $k | Should -BeTrue -Because $k
+            (@($reg.workTypes | Where-Object key -eq $k)[0]).ownerAcceptsUnproven | Should -BeTrue
+        }
+        @($plan.Files | ForEach-Object path) | Should -Not -Contain '.claude/agents/factory-builder.md'
+        @($plan.Files | ForEach-Object path) | Should -Contain '.github/agents/factory-builder.agent.md'
+        ($plan.YourActions -join "`n") | Should -Not -Match 'Claude GitHub App'
+        ($plan.Notes -join "`n") | Should -Match 'not proven'
+    }
+
+    It 'with only GitHub Copilot and no accepted choice, stops and names the coordinator' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:copilotOnly -Accept @()
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'the coordinator'
+        $plan.Labels | Should -BeNullOrEmpty
+        $plan.Files | Should -BeNullOrEmpty
+        $plan.PullRequest | Should -BeNullOrEmpty
+    }
+
+    It 'with no builder tool at all, stops and names the builder role and the tools that can fill it' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:noTools -Accept @()
+        $plan.Stop | Should -BeTrue
+        $why = $plan.StopReasons -join ' '
+        $why | Should -Match 'a builder'
+        $why | Should -Match 'Claude Code builder on the PC'
+        $plan.Labels | Should -BeNullOrEmpty
+        $plan.Files | Should -BeNullOrEmpty
+    }
+
+    It 'does not count a to-prove choice as on unless the owner accepts it' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Accept @()
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'the coordinator'
+        ($plan.StopReasons -join ' ') | Should -Match 'the decider'
+    }
+
+    It 'keeps a choice off when the owner accepts it but its product is missing' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Accept ($script:claudeAccepts + 'copilot-cli-decider')
+        Get-SfEntryOn (Get-SfRegistryOf $plan) 'copilot-cli-decider' | Should -BeFalse
+        ($plan.Notes -join "`n") | Should -Match 'GitHub Copilot CLI decider'
+    }
+
+    It 'stops on a work type it does not know' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Accept ($script:claudeAccepts + 'no-such-type')
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'no-such-type'
+    }
+
+    It 'stops when gh is missing' {
+        $tools = $script:claudeOnly.Clone(); $tools.gh = $false
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $tools
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'gh'
+    }
+
+    It 'turns the Copilot coding agent off when GitHub did not answer, and says it is not known' {
+        $tools = $script:copilotOnly.Clone(); $tools.copilotCodingAgent = 'not-known'
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $tools -Accept ($script:copilotAccepts + 'copilot-cli-pc-builder')
+        $plan.Stop | Should -BeFalse
+        Get-SfEntryOn (Get-SfRegistryOf $plan) 'copilot-coding-agent' | Should -BeFalse
+        ($plan.YourActions -join "`n") | Should -Match 'Not known'
+    }
+
+    It 'turns Copilot code review on with only the Copilot coding agent found' {
+        $tools = @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'found' }
+        # No decider has its tool here, so the plan itself stops; the registry is read alone.
+        $made = InModuleScope SoftwareFactory -Parameters @{ tl = $tools } { param($tl) New-SfBootstrapRegistryText -Tools $tl -Accept @('copilot-code-review') -CiRunners @('ubuntu-latest') }
+        $doc = $made.Text | ConvertFrom-Json -AsHashtable
+        @($doc.workTypes | Where-Object key -eq 'copilot-code-review')[0].on | Should -BeTrue
+        @($doc.workTypes | Where-Object key -eq 'copilot-cli-decider')[0].on | Should -BeFalse
+    }
+
+    It 'has a tool need for every entry of its catalogue' {
+        InModuleScope SoftwareFactory {
+            $cat = (Get-SfBootstrapTemplateText -Name 'work-types.catalog.json') | ConvertFrom-Json -AsHashtable
+            foreach ($e in $cat.workTypes) { Get-SfBootstrapToolNeed -Key $e.key | Should -Not -BeNullOrEmpty -Because $e.key }
+            { Get-SfBootstrapToolNeed -Key 'no-such-type' } | Should -Throw
+        }
+    }
+
+    It 'never accepts an unproven choice for the owner in its catalogue' {
+        $cat = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json')) | ConvertFrom-Json -AsHashtable
+        @($cat.workTypes | Where-Object { $_.ownerAcceptsUnproven }) | Should -BeNullOrEmpty
+        $r = InModuleScope SoftwareFactory -Parameters @{ j = ($cat | ConvertTo-Json -Depth 10) } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j }
+        $r.Result | Should -Be 'ok'
+    }
+}
+
+Describe 'the bootstrap plan: stops on what it cannot read' {
+
+    It 'stops when the target has no commit' {
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{} -HasCommits $false)
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'no commit'
+        $plan.PullRequest | Should -BeNullOrEmpty
+    }
+
+    It 'stops when the target''s registry is not one the reader accepts' {
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/work-types.json' = '{"schemaVersion": 2}' })
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'Not known'
+    }
+
+    It 'stops when the target''s settings file is refused' {
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
+    }
+}
+
+Describe 'the bootstrap plan: an existing backlog of issues' {
+
+    It 'lists each open issue for import, except job tickets and issues already imported' {
+        $issues = @(
+            @{ number = 3; title = 'Add a dark theme'; url = 'https://example.com/issues/3'; labels = @() }
+            @{ number = 4; title = 'Already a job'; url = 'https://example.com/issues/4'; labels = @('factory:ready') }
+            @{ number = 5; title = 'Imported before'; url = 'https://example.com/issues/5'; labels = @('bug') }
+        )
+        $files = @{ 'docs/backlog/app-5-imported-before.md' = "# APP-5: imported before`n`n**OPEN.** Filed.`n`n> **Imported from** | #5 |`n" }
+        $plan = Get-SfPlan (New-SfTestTarget -Files $files -Issues $issues)
+        @($plan.Import | ForEach-Object source) | Should -Be @('#3')
+        $plan.Import[0].title | Should -Be 'Add a dark theme'
+        ($plan.YourActions -join "`n") | Should -Match 'job ticket'
+    }
+
+    It 'adds the backlog README when the backlog is issues and there is no backlog folder' {
+        $issues = @(@{ number = 3; title = 'Add a dark theme'; url = 'https://example.com/issues/3'; labels = @() })
+        $plan = Get-SfPlan (New-SfTestTarget -Issues $issues)
+        Get-SfPlanFile $plan 'docs/backlog/README.md' | Should -Not -BeNullOrEmpty
+    }
+
+    It 'reads the factory''s item format: <Name>' -ForEach @(
+        @{ Name = 'an OPEN item'; Text = "# AB-12: a thing`n`n**OPEN.** Filed."; Expect = $true }
+        @{ Name = 'a DONE item'; Text = "# AB-12: a thing`n`n**DONE 2026-01-02.** PR: x."; Expect = $true }
+        @{ Name = 'no state'; Text = "# AB-12: a thing`n`nWords."; Expect = $false }
+        @{ Name = 'no ID'; Text = "# A thing`n`n**OPEN.**"; Expect = $false }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ t = $Text; e = $Expect } { param($t, $e) Test-SfItemFileFormat -Text $t | Should -Be $e }
+    }
+}
+
+Describe 'the bootstrap report' {
+
+    It 'uses none of the rejected words, and says Not known for what it could not read' {
+        $tools = $script:copilotOnly.Clone(); $tools.copilotCodingAgent = 'not-known'
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $script:existingCi; 'docs/backlog/t.md' = 'x' }) -Tools $tools -Accept ($script:copilotAccepts + 'copilot-cli-pc-builder')
+        $plan.Stop | Should -BeFalse
+        $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
+        $text = $lines -join "`n"
+        $text | Should -Not -Match '(?i)\bbelt\b|\binbox\b|\bnumbers\b|GitHub cloud|Delivery Desk'
+        $text | Should -Match 'Your actions'
+        $text | Should -Match 'Not known'
+        $text | Should -Match 'did not make'
+    }
+
+    It 'says why it stopped, first' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:noTools -Accept @()
+        $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
+        $lines[0] | Should -Match 'stopped'
+        ($lines -join "`n") | Should -Match 'a builder'
+    }
+}
