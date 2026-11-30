@@ -121,13 +121,20 @@ function Get-SfGuardDecision {
         }
         else {
             $trustedSources = @($settings.trustedSources)
+            # SF-VERDICT-SOURCE-1 (design section 5, One identity for each
+            # role): when the factory merges by itself, no verdict counts from
+            # an account that a builder or the coordinator can also use. While
+            # the owner presses merge, the owner's press is the check.
+            $otherRoles = @(if ($settings.factoryMergesByItself -eq $true) { Get-SfOtherRoleLogin -Settings $settings })
+            $sharedTail = 'comes from an account that a builder or the coordinator can also use.'
 
             # ---- 2. the review said SHIP on the head commit ----
             $finding = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trustedSources -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
                 -NotKnownText 'Review: Not known. The guard could not read the review verdict.' `
                 -NoneText 'Review: no review verdict is on record.' `
                 -NotPassText 'Review: the verdict is not SHIP.' `
-                -NotTrustedText 'Review: the verdict is not from a trusted reviewer.'
+                -NotTrustedText 'Review: the verdict is not from a trusted reviewer.' `
+                -OtherRoleLogins $otherRoles -SharedText "Review: the verdict $sharedTail"
             if ($finding) { $reasons.Add($finding) }
 
             # Each changed path, and the old path of each renamed file.
@@ -142,7 +149,8 @@ function Get-SfGuardDecision {
                     -NotKnownText 'Security pass: Not known. The guard could not read the security pass.' `
                     -NoneText 'Security pass: the branch changes a risky path, and no security pass is on record.' `
                     -NotPassText 'Security pass: the result is not CLEAN.' `
-                    -NotTrustedText 'Security pass: the result is not from a trusted security reviewer.'
+                    -NotTrustedText 'Security pass: the result is not from a trusted security reviewer.' `
+                    -OtherRoleLogins $otherRoles -SharedText "Security pass: the result $sharedTail"
                 if ($finding) { $reasons.Add($finding) }
             }
 
@@ -157,7 +165,8 @@ function Get-SfGuardDecision {
                     -NotKnownText 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.' `
                     -NoneText 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.' `
                     -NotPassText 'Layer-2 scan: the result is not CLEAN.' `
-                    -NotTrustedText 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'
+                    -NotTrustedText 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.' `
+                    -OtherRoleLogins $otherRoles -SharedText "Layer-2 scan: the record $sharedTail"
                 if ($finding) { $reasons.Add($finding) }
             }
             elseif ($intakeNeeds -isnot [bool]) {

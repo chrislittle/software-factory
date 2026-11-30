@@ -578,6 +578,25 @@ Describe 'the merge proof: the records on the job ticket' {
         $proof.review.found | Should -BeFalse
     }
 
+    It 'with a reviewer GitHub App as the reviewer source, reads only its verdict, not the same words from the owner''s login (SF-VERDICT-SOURCE-1)' {
+        # Design section 5, One identity for each role: once the reviewer
+        # posts as its own GitHub App, a SHIP from the owner's login (a
+        # builder can post as it) is not read as a review at all.
+        $answers = New-SfTestAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.trustedSources = @(
+            @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+            @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+        )
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        Add-SfTestComment $answers @(
+            New-SfTestComment -Id 9000000050 -Login 'contoso-review[bot]' -App 'contoso-review' -Body (New-SfTestRecordBody -Verdict 'FIX FIRST' -Kind reviewer -Commit $script:head)
+            New-SfTestComment -Id 9000000051 -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head)
+            New-SfTestComment -Id 9000000052 -App $null -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head))
+        $proof = Invoke-SfTestProof $answers
+        (ConvertTo-Json -InputObject $proof.review -Depth 10 -Compress) | Should -BeExactly ('{"found":true,"verdict":"FIX FIRST","commit":"' + $script:head + '","source":{"kind":"reviewer","login":"contoso-review[bot]","performedViaGitHubApp":"contoso-review"}}')
+    }
+
     It 'reads the comments of the job ticket it is given, not of the pull request' {
         $answers = New-SfTestAnswers
         $answers["$script:repo/issues/41/comments?per_page=100"] = @(, @())

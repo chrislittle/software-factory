@@ -474,7 +474,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   file through the factory's one classifier, for each changed path and the old
   path of each renamed file. A review, security pass or scan record counts
   only from a trusted source of the settings file (its kind, login and GitHub
-  App).
+  App). When the factory merges by itself, it does not count from the login
+  of another role (One identity for each role, below).
 - The guard counts a `CI result` run only when GitHub Actions made it (the
   check run's GitHub App is `github-actions`) in the CI workflow. The CI
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a
@@ -545,8 +546,8 @@ needs it, never an empty answer.
   count. If
   they do not give one verdict, the record is null. If none is on the head,
   the newest record of the kind goes in, and the guard refuses it for its
-  commit. This form is the first one; SF-SCAN-RECORD-1 and
-  SF-VERDICT-SOURCE-1 decide the final record and its source.
+  commit. This form is the first one; SF-SCAN-RECORD-1 decides the final
+  record. One identity for each role (below) decides its source.
 - The pause (`factoryPaused`) and the release stop
   (`mergingStoppedForRelease`) come from the labels of the control issue and
   their issue events (section 4, The control issue). The owner sets them.
@@ -558,6 +559,154 @@ needs it, never an empty answer.
   true when a changed path, or the old path of a renamed file, is on a
   `layer2ScanPaths` pattern of main's settings (`Test-SfRiskyPath
   -Layer2Scan`). With no settings, or no list of changed files, it is null.
+
+### One identity for each role (SF-VERDICT-SOURCE-1)
+
+**The problem.** The guard trusts a record by its trusted source: a kind, a
+GitHub login and the GitHub App of the comment. Today every role uses the
+owner's login:
+
+- A builder in a cloud scheduled task posts as the owner, with the GitHub App
+  `claude`. A PC builder posts with `gh` as the owner, with no GitHub App
+  (measured 2026-11-29, SF-BUILDER-SOURCE-1).
+- The reviewer, the security reviewer and the coordinator are cloud scheduled
+  tasks. They post as the owner, with the GitHub App `claude` (measured, the
+  table in Where it runs).
+- On the GitHub Actions host, the coordinator posts as `github-actions[bot]`
+  (section 14.5).
+- The merger is the account that makes the merge call. Today it is the owner,
+  with the merge command (SF-MERGE-COMMAND-1).
+
+So a builder can post `Verdict: SHIP` for its own head commit with the login
+and the GitHub App of the reviewer. The guard cannot tell the two apart. While
+the owner presses merge, the owner is the check. A factory that merges by
+itself needs proof from rules alone.
+
+**The rule** (decided 2026-11-29; the owner can reverse it):
+
+- Each role that the guard trusts has an identity that no other role can use.
+- The builder's identity is the owner's login. A PC builder runs `gh` as the
+  owner, so the factory cannot take that login from a builder. Every Claude
+  Code session of the owner can post as the owner too.
+- `github-actions[bot]` is a builder's identity as well. A push runs the
+  workflows of the pushed branch, also "workflows that are not merged into the
+  default branch" (GitHub, Events that trigger workflows, read 2026-11-29). So
+  a builder can push a workflow that posts as `github-actions[bot]`.
+- One GitHub App gives one identity for all its uses. GitHub attributes the
+  activity of an installation token "to the app" (About authentication with a
+  GitHub App, read 2026-11-29); no page read gives one App a second identity
+  for one of its uses. The Claude GitHub App documentation says that every
+  Claude feature on GitHub shares that one App, with one permission set
+  (https://code.claude.com/docs/en/github-actions.md, read 2026-11-29). So
+  two roles that must be told apart need two GitHub Apps. That a comment
+  carries no mark of the feature that wrote it is not verified.
+- **Built (SF-VERDICT-SOURCE-1):** when `factoryMergesByItself` is true, the
+  guard refuses a review, a security pass or a layer-2 scan record whose login
+  is also another role's login. Those logins are each login in `owners` (the
+  builder), `github-actions[bot]` (any workflow) and the login of each
+  coordinator source. The compare ignores case, as GitHub logins do. The
+  reason says: "Review: the verdict comes from an account that a builder or
+  the coordinator can also use."
+- When `factoryMergesByItself` is false, the guard accepts these records as
+  before. The owner presses merge, and the owner's press is the check.
+- The layer-2 scan record is the owner's own comment today. So when the
+  factory merges by itself, a job that needs a layer-2 scan waits for the
+  owner.
+- The guard cannot see who makes the merge call. So the rule follows the
+  setting, whoever merges: also the owner's merge command.
+- The reviewer and the security reviewer can share one identity. Neither
+  pushes a commit and neither merges. With one shared identity, the reviewer
+  can write a security pass; SF-SECURITY-REVIEWER-APP-1 holds that risk.
+- The bootstrap still writes the owner's login through the GitHub App
+  `claude` as the reviewer and the security reviewer (section 13). It writes
+  `factoryMergesByItself` false, so these verdicts count while the owner
+  presses merge. Your actions says that they use an account that builders
+  also use, and asks for one reviewer GitHub App, for both kinds, before the
+  factory merges by itself. The merge command's finish of a pull request
+  merged by another hand uses the same rule.
+
+**Each role, its identity and its proof:**
+
+| Role | Identity today | What proves it on GitHub | Identity in the plan | Owner setup |
+|---|---|---|---|---|
+| Builder | the owner's login; a Copilot cloud agent posts as its own account (login not verified) | the login and GitHub App of its end record; its pushes to `factory/job-<n>` | unchanged: the owner's login, or the Copilot cloud agent's account; a `builder` source kind is SF-BUILDER-SOURCE-1 | none |
+| Reviewer | the owner's login, GitHub App `claude` | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
+| Security reviewer | as the reviewer | as the reviewer | the reviewer GitHub App | none more |
+| Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | the factory's GitHub App (Merging, above), with a token on the coordinator's host | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
+| Merger | the owner, with the merge command | the merge call carries the guard's commit id; GitHub's merge event names the account | the factory's GitHub App, from the Azure Functions app or the GitHub Actions host | SF-ACTIONS-HOST-MERGE-1 |
+
+The login form `<slug>[bot]` is measured for `github-actions[bot]` only
+(section 14.5, probe 3). GitHub says that an installation token attributes
+activity "to the app" (About authentication with a GitHub App, read
+2026-11-29). The login of a new GitHub App is to measure (SF-REVIEWER-APP-1).
+
+**The options for the reviewer's identity:**
+
+- **(a) A separate GitHub App for reviews.** The owner makes it, with its own
+  name, and holds its key. The reviewer posts with an installation token of
+  that App, so its comments carry a login that no builder can use. The token
+  needs the App's key: GitHub makes it from a JSON web token signed with the
+  key, and it expires after 1 hour (Authenticating as a GitHub App
+  installation, read 2026-11-29). The key must be where only the reviewer can
+  read it. A GitHub Actions environment secret limited to `main` is the
+  candidate. GitHub Free allows environments only for public repositories
+  (Managing environments for deployment, read 2026-11-29). That a branch rule
+  keeps the secret from a run of another branch is not verified. The Claude
+  Code GitHub Action takes a token of a custom GitHub App in `github_token`
+  (https://code.claude.com/docs/en/github-actions.md, read 2026-11-29).
+- **(b) GitHub's review objects.** A pull request review has `commit_id`,
+  "The SHA of the commit that needs a review", and one of APPROVE,
+  REQUEST_CHANGES or COMMENT (REST API, Pull request reviews, read
+  2026-11-29). GitHub says "Pull request authors cannot approve their own
+  pull requests" (Approving a pull request with required reviews, read
+  2026-11-29). But a review carries the identity of the account that sends
+  it, and its text can be changed later ("Updates the contents of a specified
+  review summary comment"). So a review object binds a verdict to a commit; it
+  does not give a new identity. The factory's record line binds the commit
+  already. A review object from the App of option (a) is a later step.
+- **(c) Copilot code review.** Its reviews come from Copilot, not from the
+  owner's login. The account name is not given in the page (not verified). It
+  needs no key. It needs Copilot Pro, Pro+, Max, Business or Enterprise. "Copilot
+  can submit an approving review" when Copilot approvals are on (About Copilot
+  code review, read 2026-11-29). But "Copilot reads instructions from the pull
+  request's head branch". A builder can change those instructions in its own
+  branch, and so change what Copilot says. So the guard must also refuse a
+  Copilot verdict on a branch that changes the review instruction files
+  (SF-COPILOT-REVIEW-SOURCE-1). Whether the Copilot cloud agent, a builder,
+  posts with the same login is not verified; the same item measures it. The
+  verdict line is to prove in the review
+  bake-off (section 10).
+- **(d) A GitHub Actions job that posts the verdict as `github-actions[bot]`.**
+  Weak. Any workflow in the target posts as that account, also a workflow
+  that a builder pushes in its job branch (the rule, above). This is the
+  same gap as SF-ACTIONS-HOST-IDENTITY-1.
+- **(e) The shared identity, with the verdict on a commit the builder could
+  not make.** Not enough. The builder makes every commit of the branch, the
+  head too. The record names its commit as text, and any account can write
+  that text. No fact of a commit tells the reviewer's comment from the
+  builder's comment.
+
+Claude Code Review (https://code.claude.com/docs/en/code-review.md, read
+2026-11-29) reads `REVIEW.md` "from the base or default branch and never from
+the pull request's own changes". It needs a Team or Enterprise plan. It posts
+through the Claude GitHub App, which every Claude feature shares, also the
+Claude Code GitHub Action that a builder's workflow can run. Whether its
+comments carry an identity that a builder cannot use is not verified.
+
+**Recommendation** (the owner's choice: docs/owner-actions.md, action 11):
+
+- An owner with Claude, or with both tools: option (a). One reviewer GitHub
+  App serves the reviewer and the security reviewer. It works with no
+  Copilot.
+- An owner with only GitHub Copilot: option (c), after the review bake-off,
+  with SF-COPILOT-REVIEW-SOURCE-1. It needs no App and no key. Or option (a)
+  with a Copilot CLI reviewer, which works the same way.
+- (a) needs the least setup that closes the gap for both kinds of owner: one
+  App, one key, one environment secret. It needs a public target, or GitHub
+  Pro or Team for a private one.
+- What is built today needs no setup. It refuses a shared identity only when
+  the factory merges by itself. SF-REVIEWER-APP-1 builds the reviewer's use
+  of the App after the owner makes it.
 
 ### Where it runs: a choice of three hosts
 
@@ -1390,6 +1539,7 @@ as the owner, so the server does not defend against such a program.
 | Who presses merge | the factory, after the guard; or the owner for the first batch |
 | Who makes the merge call (section 5) | the owner's merge command (SF-MERGE-COMMAND-1) until the owner chooses the Azure Functions app, or the GitHub Actions workflow after its probe 4 passes (section 14.5); the cloud scheduled task way was measured not to work (2026-11-29) |
 | The coordinator host for each target (section 14.5): a cloud scheduled task, a GitHub Actions workflow or the Azure Functions app | a cloud scheduled task for an owner with Claude, with the owner's merge command as the merge call; the GitHub Actions workflow when its five probes pass; the Azure Functions app only if the owner wants merges with no person and the GitHub Actions workflow cannot make them safely (a private repository on GitHub Free, section 14.5) |
+| The identity of the reviewer and the security reviewer (section 5, One identity for each role) | a reviewer GitHub App of the owner for an owner with Claude; Copilot code review for an owner with only Copilot, after the review bake-off |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
 | A licence, and whether the factory's repository goes public (section 14.6) | the owner's choice; a public repository also gets branch protection with no paid plan |
@@ -1560,8 +1710,15 @@ The owner publishes it with his own key; no build session publishes it
   the sources `factory-sandbox` works with. No Copilot source is measured.
   When the GitHub Actions coordinator is on, the coordinator's source is
   `github-actions[bot]` through the GitHub App `github-actions` instead, for
-  every `-Tools` choice (section 14.5). A file with no reviewer source gets
-  a Your actions line for it.
+  every `-Tools` choice (section 14.5).
+- **The reviewer's identity** (SF-VERDICT-SOURCE-1). The owner's login is a
+  builder's login too (section 5, One identity for each role). The file has
+  `factoryMergesByItself` false, so the reviewer sources work while the
+  owner presses merge. When a reviewer or security reviewer source uses an
+  account that builders or the coordinator use, Your actions says so. It asks
+  for one GitHub App for both kinds before the factory merges by itself
+  (docs/owner-actions.md, action 11). A file with no reviewer source gets a
+  Your actions line for both kinds.
 - **Branch protection.** The bootstrap reads the classic branch protection
   rule of the default branch and the ruleset rules that apply to it. It
   writes one line in Your actions: protected (either read finds a rule); not
@@ -2130,7 +2287,9 @@ identity, including a workflow file that a builder adds in its job branch
 and that runs on `push`. So on this host, a comment from
 `github-actions[bot]` proves less than a cloud scheduled task's comment, whose account is
 the owner's. SF-ACTIONS-HOST-IDENTITY-1 decides what the coordinator trusts
-on this host.
+on this host. Section 5 (One identity for each role) holds the plan for every
+role. When the factory merges by itself, the guard refuses a verdict from
+`github-actions[bot]`.
 
 **The five probes** (SF-ACTIONS-HOST-1), in `factory-sandbox`:
 
