@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="390" viewBox="0 0 880 390" role="img" aria-labelledby="title desc">
+  <title id="title">How a job moves</title>
+  <desc id="desc">How a job moves, in five steps. 1, Intake: you write a backlog item file, and a job ticket, a GitHub issue, holds the job. Coming: the decider sorts each new item. 2, Build: a builder builds the item on the job's own branch and pushes it. 3, Review: a reviewer checks the branch, and a security reviewer checks a risky path. A fix verdict sends the job back to the builder, for at most 3 rounds. 4, CI: the coordinator opens the pull request, and your CI gives its CI result. If the CI result failed, the job goes back to the builder. 5, Merge: the guard checks every proof for the exact commit, and you run the merge command. The coordinator moves each job one step at a time. The label on the job ticket shows its step.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#59636e"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="878" height="388" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <g font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
+    <!-- The loop above: a fix verdict goes back to the builder. -->
+    <path d="M436 76 L436 44 L264 44 L264 70" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="350" y="34" font-size="13" fill="#59636e" text-anchor="middle">Fix verdict: back to the builder, at most 3 rounds</text>
+
+    <!-- The five steps. -->
+    <g>
+      <rect x="16" y="76" width="152" height="164" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="2"/>
+      <circle cx="40" cy="100" r="13" fill="#0969da"/>
+      <text x="40" y="105" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">1</text>
+      <text x="60" y="106" font-size="17" font-weight="600" fill="#1f2328">Intake</text>
+      <circle cx="148" cy="94" r="5" fill="none" stroke="#1f2328" stroke-width="2"/>
+      <path d="M139 112 C139 104 157 104 157 112" fill="none" stroke="#1f2328" stroke-width="2"/>
+      <text font-size="13" fill="#1f2328"><tspan x="28" y="138">You write a backlog</tspan><tspan x="28" y="156">item file. A job ticket</tspan><tspan x="28" y="174">(a GitHub issue)</tspan><tspan x="28" y="192">holds the job.</tspan></text>
+    </g>
+    <g>
+      <rect x="188" y="76" width="152" height="164" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="2"/>
+      <circle cx="212" cy="100" r="13" fill="#0969da"/>
+      <text x="212" y="105" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">2</text>
+      <text x="232" y="106" font-size="17" font-weight="600" fill="#1f2328">Build</text>
+      <text font-size="13" fill="#1f2328"><tspan x="200" y="138">A builder builds the</tspan><tspan x="200" y="156">item on the job's own</tspan><tspan x="200" y="174">branch, and pushes it.</tspan></text>
+    </g>
+    <g>
+      <rect x="360" y="76" width="152" height="164" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="2"/>
+      <circle cx="384" cy="100" r="13" fill="#0969da"/>
+      <text x="384" y="105" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">3</text>
+      <text x="404" y="106" font-size="17" font-weight="600" fill="#1f2328">Review</text>
+      <text font-size="13" fill="#1f2328"><tspan x="372" y="138">A reviewer checks the</tspan><tspan x="372" y="156">branch. A security</tspan><tspan x="372" y="174">reviewer checks a</tspan><tspan x="372" y="192">risky path.</tspan></text>
+    </g>
+    <g>
+      <rect x="532" y="76" width="152" height="164" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="2"/>
+      <circle cx="556" cy="100" r="13" fill="#0969da"/>
+      <text x="556" y="105" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">4</text>
+      <text x="576" y="106" font-size="17" font-weight="600" fill="#1f2328">CI</text>
+      <text font-size="13" fill="#1f2328"><tspan x="544" y="138">The coordinator opens</tspan><tspan x="544" y="156">the pull request. Your</tspan><tspan x="544" y="174">CI gives its CI result.</tspan></text>
+    </g>
+    <g>
+      <rect x="704" y="76" width="160" height="164" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+      <circle cx="728" cy="100" r="13" fill="#1a7f37"/>
+      <text x="728" y="105" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">5</text>
+      <text x="748" y="106" font-size="17" font-weight="600" fill="#1f2328">Merge</text>
+      <path d="M826 86 L838 90 L838 100 C838 107 833 111 826 114 C819 111 814 107 814 100 L814 90 Z" fill="none" stroke="#1a7f37" stroke-width="2"/>
+      <circle cx="852" cy="94" r="5" fill="none" stroke="#1f2328" stroke-width="2"/>
+      <path d="M843 112 C843 104 861 104 861 112" fill="none" stroke="#1f2328" stroke-width="2"/>
+      <text font-size="13" fill="#1f2328"><tspan x="716" y="138">The guard checks</tspan><tspan x="716" y="156">every proof for the</tspan><tspan x="716" y="174">exact commit. You run</tspan><tspan x="716" y="192">the merge command.</tspan></text>
+    </g>
+
+    <!-- The forward arrows. -->
+    <g stroke="#59636e" stroke-width="2" marker-end="url(#arrow)">
+      <line x1="168" y1="158" x2="186" y2="158"/>
+      <line x1="340" y1="158" x2="358" y2="158"/>
+      <line x1="512" y1="158" x2="530" y2="158"/>
+      <line x1="684" y1="158" x2="702" y2="158"/>
+    </g>
+
+    <!-- The loop below: a failed CI result goes back to the builder. -->
+    <path d="M608 240 L608 270 L264 270 L264 246" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="436" y="290" font-size="13" fill="#59636e" text-anchor="middle">CI result failed: back to the builder</text>
+
+    <!-- What is not built yet. -->
+    <rect x="16" y="256" width="152" height="50" rx="10" fill="none" stroke="#8c959f" stroke-width="2" stroke-dasharray="6 5"/>
+    <text font-size="13" fill="#59636e"><tspan x="28" y="277">Coming: the decider</tspan><tspan x="28" y="295">sorts each new item.</tspan></text>
+
+    <!-- The coordinator under every step. -->
+    <rect x="16" y="318" width="848" height="54" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+    <text x="440" y="341" font-size="14" fill="#1f2328" text-anchor="middle">The coordinator moves each job one step at a time.</text>
+    <text x="440" y="361" font-size="14" fill="#1f2328" text-anchor="middle">The label on the job ticket shows its step.</text>
+  </g>
+</svg>

@@ -4,7 +4,10 @@
 # owner's first step, and nothing else in the suite reads README.md. So this
 # file checks three things:
 #
-# - The Quick start section has at most 12 lines (the item's limit).
+# - The quick start has at most 12 lines (the item's limit). SF-README-2
+#   changed where it is, on purpose: the owner's README structure puts the
+#   commands under '## Install', in the section '### The commands', and has
+#   no '## Quick start' heading. The limit and every command check stay.
 # - Every factory command that README.md shows exists, with every parameter
 #   it shows, every mandatory parameter, a -Tools value the command accepts,
 #   and -AcceptUnproven keys that the work-type catalogue has. The commands
@@ -27,14 +30,20 @@ BeforeAll {
     $script:catalogKeys = @(([System.IO.File]::ReadAllText($catalogFile) | ConvertFrom-Json).workTypes | ForEach-Object { $_.key })
 
     function Get-SfQuickStartLine {
-        <# The lines with text between the heading '## Quick start' and the next '## ' heading. #>
+        <#
+            The lines with text between the heading '### The commands' and
+            the next '## ' or '### ' heading. The heading counts only after
+            '## Install' (SF-README-2: the owner's structure).
+        #>
         param([string]$Text)
         $lines = $Text -split "`r?`n"
-        $start = [array]::IndexOf($lines, '## Quick start')
+        $install = [array]::IndexOf($lines, '## Install')
+        if ($install -lt 0) { return $null }
+        $start = [array]::IndexOf($lines, '### The commands', $install)
         if ($start -lt 0) { return $null }
         $found = [System.Collections.Generic.List[string]]::new()
         for ($i = $start + 1; $i -lt $lines.Count; $i++) {
-            if ($lines[$i].StartsWith('## ')) { break }
+            if ($lines[$i].StartsWith('## ') -or $lines[$i].StartsWith('### ')) { break }
             if ($lines[$i].Trim()) { $found.Add($lines[$i]) }
         }
         , $found.ToArray()
@@ -158,19 +167,79 @@ BeforeAll {
         }
         [pscustomobject]@{ Problems = $problems.ToArray(); Checked = $checked.ToArray() }
     }
+
+    function Get-SfReadmeMissingLink {
+        <#
+            SF-README-2: each "Coming" line links its item file, and each
+            picture has a light and a dark file. A renamed item file or a
+            missing picture gives a broken link on the public page. Gives
+            back each relative link target (a markdown link, an img src or a
+            source srcset) that names no file or folder under $Root. Web
+            addresses and links to a heading of the same page are not read.
+        #>
+        param([string]$Text, [string]$Root)
+        $targets = @(
+            [regex]::Matches($Text, '\]\(([^)\s]+)\)') | ForEach-Object { $_.Groups[1].Value }
+            [regex]::Matches($Text, '(?:src|srcset)="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+        )
+        foreach ($target in $targets) {
+            if ($target -match '^(?:[a-z]+:|#)') { continue }
+            $rel = ($target -split '#')[0]
+            if (-not (Test-Path -LiteralPath (Join-Path $Root $rel))) { $target }
+        }
+    }
+}
+
+Describe 'README links' {
+
+    It 'reads links in the README' {
+        # A matcher that finds nothing passes every file: the README has the
+        # three pictures in two variants and many item links.
+        $count = ([regex]::Matches($script:readme, '\]\(docs/backlog/[^)]+\)')).Count + ([regex]::Matches($script:readme, 'srcset="')).Count
+        $count | Should -BeGreaterThan 8
+    }
+
+    It 'names only files and folders that exist' {
+        @(Get-SfReadmeMissingLink -Text $script:readme -Root $script:repoRoot) | Should -BeNullOrEmpty
+    }
+
+    It 'finds each planted broken link: <Text>' -ForEach @(
+        @{ Text = '[Coming](docs/backlog/sf-no-such-item-1-nothing.md): a thing.' }
+        @{ Text = '<img alt="x" src="docs/images/readme/no-such-light.svg">' }
+        @{ Text = '<source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/no-such-dark.svg">' }
+        @{ Text = '[The design](docs/no-such-design.md#4-a-job-ticket)' }
+    ) {
+        @(Get-SfReadmeMissingLink -Text $Text -Root $script:repoRoot).Count | Should -Be 1
+    }
+
+    It 'passes planted good links: <Text>' -ForEach @(
+        @{ Text = '[The design](docs/design.md#4-a-job-ticket)' }
+        @{ Text = '[Scope](#scope) and [cli.github.com](https://cli.github.com)' }
+        @{ Text = '[Work items](docs/backlog)' }
+    ) {
+        @(Get-SfReadmeMissingLink -Text $Text -Root $script:repoRoot) | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'README quick start: its length' {
 
-    It 'has a Quick start section with at most 12 lines' {
+    It 'has a section "The commands" under Install with at most 12 lines' {
         $lines = Get-SfQuickStartLine -Text $script:readme
-        $lines | Should -Not -BeNullOrEmpty -Because 'README.md needs the heading "## Quick start"'
+        $lines | Should -Not -BeNullOrEmpty -Because 'README.md needs the heading "### The commands" under "## Install"'
         $lines.Count | Should -BeLessOrEqual 12
     }
 
-    It 'counts the lines of a planted section and stops at the next heading' {
-        $planted = "# T`n`n## Quick start`n`n1. a`n2. b`n`n3. c`n## Next`nx`n"
+    It 'counts the lines of a planted section and stops at the next heading: <Name>' -ForEach @(
+        @{ Name = 'a ### heading'; Next = '### Then' }
+        @{ Name = 'a ## heading'; Next = '## Update' }
+    ) {
+        $planted = "# T`n`n## Install`n`n### The commands`n`n1. a`n2. b`n`n3. c`n$Next`nx`n"
         (Get-SfQuickStartLine -Text $planted).Count | Should -Be 3
+    }
+
+    It 'finds no section when "The commands" is not under Install' {
+        $planted = "# T`n`n### The commands`n`n1. a`n`n## Install`n`nb`n"
+        Get-SfQuickStartLine -Text $planted | Should -BeNullOrEmpty
     }
 }
 
