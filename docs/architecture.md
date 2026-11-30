@@ -1,0 +1,461 @@
+# Software Factory: architecture as built
+
+This document shows what is built on `main` on 2026-11-29: each part, where it runs, what it reads and what it writes.
+It is for a developer who works on the factory, and for an owner who wants a real picture.
+[The design](design.md) is the plan and the authority. It says why each part is as it is, and what comes next.
+If this document and the design do not agree, the design wins, and this document has a defect.
+
+## Contents
+
+1. [The parts at a glance](#1-the-parts-at-a-glance)
+2. [How a job moves through the code](#2-how-a-job-moves-through-the-code)
+3. [Each part](#3-each-part)
+4. [Where state lives, and the external call boundary](#4-where-state-lives-and-the-external-call-boundary)
+5. [The security model](#5-the-security-model)
+6. [The technology, and its trade-offs](#6-the-technology-and-its-trade-offs)
+7. [What is not built yet](#7-what-is-not-built-yet)
+
+## 1. The parts at a glance
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/architecture/system-dark.svg">
+  <img alt="Where each part of the Software Factory runs, and what reads and writes what. Four areas. The owner's PC, with PowerShell 7 and gh signed in as the owner, holds the SoftwareFactory module with the guard, the install, the merge command and the control panel, which Start-SfApp serves on 127.0.0.1 only. GitHub, the target repository, holds the state of each job: the job tickets, which are issues with labels, a status comment and records; the Factory control issue with the label factory:paused; the lock issue with claim and release comments; the job branches and pull requests; the CI workflow, whose last job is CI result; and the factory files on main, .factory/settings.json and .factory/work-types.json. The coordinator host is one of two, and the work-type registry turns one on: a Claude Code cloud scheduled task with the comment lock, or a GitHub Actions workflow in the target with a concurrency group as its lock. Both run Invoke-SfCoordinatorRun, with the step table and routing. The workers read and write only GitHub: Claude Code on the PC with the builder and reviewer agents; GitHub Copilot cloud agent, a builder, to prove; and GitHub Copilot code review, a reviewer, to prove. The arrows. 1: The install reads the target, makes the factory labels and the Factory control issue, and opens one pull request. 2: The merge command reads the merge proof and runs the guard. On an allow, it merges at the checked commit. 3: The control panel reads the job tickets, pull requests, CI results and factory files. Its one write is the pause label. 4: An issue event, a pull request event or the schedule starts one coordinator run. 5: The coordinator writes labels, the status comment, start records and lock comments. It opens the pull request. 6: A worker reads its start record. It pushes the branch or writes a verdict, then writes its end record. 7: No factory code starts GitHub Copilot cloud agent or GitHub Copilot code review yet. Each one is to prove. A solid line is built on main. A dashed line is to prove: no code starts it, or no probe measured it." src="images/architecture/system-light.svg" width="960">
+</picture>
+
+The factory has four places.
+
+- **The owner's PC.** It holds the SoftwareFactory module, a PowerShell 7 module.
+  The owner runs the install, the merge command and the control panel from it.
+  Each of them calls GitHub through `gh`, signed in as the owner.
+- **GitHub, the target repository.** It holds all the state of each job: issues, labels, comments, branches, pull requests and CI runs.
+  The factory keeps no state on the PC.
+- **The coordinator host.** One host is on for each target, and the work-type registry says which.
+  The Claude Code cloud scheduled task (formerly routine) clones the factory repository at each run.
+  The GitHub Actions workflow runs a pinned copy of the module from `.factory/module/` in the target.
+  Both hosts run one entry point, `Invoke-SfCoordinatorRun`.
+- **The workers.** Builders and reviewers read their start record on the job ticket, and write back to GitHub.
+  No factory code starts a worker process yet: the start record is a comment ([SF-WORKTYPE-SCRIPTS-1](backlog/sf-worktype-scripts-1-the-scripts-each-entry-names.md)).
+  The agent definitions that the install writes tell a builder or a reviewer to read the start record, and to write the end record.
+  A worker session starts outside the factory code today.
+
+The GitHub Copilot cloud agent (formerly Copilot coding agent) and GitHub Copilot code review are choices in the registry.
+No factory code assigns a job to the GitHub Copilot cloud agent or asks GitHub Copilot code review for a review yet.
+[SF-COPILOT-AGENT-1](backlog/sf-copilot-agent-1-copilot-coding-agent.md) and [SF-REVIEW-BAKEOFF-1](backlog/sf-review-bakeoff-1-where-reviewers-run.md) prove them.
+
+## 2. How a job moves through the code
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/architecture/job-flow-dark.svg">
+  <img alt="How a job moves through the code. Each coordinator run reads the job fresh from GitHub, asks the step table, Get-SfNextStep, for one step, and does it. The states, each a label on the job ticket, in order: To sort, Ready, Building, Review, CI and Merged. Below them is Waits for the owner, the label factory:needs-owner, which goes beside the state label of a job at Ready, Building, Review or CI. The moves. 1: The decider is not built. Today the owner opens the job ticket and sets the label factory:ready. 2: Routing chooses the work type of a job with no worker label, and writes that label. The job stays at Ready. 3: If a builder of the work type has room, and the factory is not paused, the coordinator starts the builder. 4: When the builder's end record says finished, the coordinator starts the reviewer. A risk label adds the security reviewer. 5: When the review says SHIP on the head commit, the coordinator opens the pull request. 6: A FIX FIRST verdict sends the job back to the builder, in the next round. A fix in round 3 waits for the owner. 7: A failed CI result sends the job back to the builder, in the same round. 8: The owner runs the merge command. The guard checks the head commit, and the merge call names that commit. 9: The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed. 10: The owner flag goes beside the state: a fix in round 3, a failed step, a Not known fact, or 3 failed reads in a row. A solid line is built on main. A dashed line is not built yet: move 1, from To sort to Ready." src="images/architecture/job-flow-light.svg" width="960">
+</picture>
+
+One coordinator run does these things for one job:
+
+1. It reads the job fresh from GitHub (`Read-SfCoordinatorJob`).
+2. It gives that read to the step table (`Get-SfNextStep`), which returns one step: a wait, or a list of actions.
+3. It does each action through the boundary (`Invoke-SfCoordinatorAction`): labels first, then the worker start or the pull request, then the status comment.
+4. It reads the job again and repeats, at most 5 steps for one job in one run.
+
+"The coordinator starts a worker" means one thing in the code today: it posts the start record, a comment on the job ticket.
+
+| Move | The code that decides it | The code that does it |
+|---|---|---|
+| To sort to Ready | Not built: the decider ([SF-DECIDER-1](backlog/sf-decider-1-the-decider.md)) and intake ([SF-INTAKE-1](backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md)) | The owner, by hand on GitHub |
+| Ready, no worker label | `Get-SfJobRouting` and `Select-SfWorkType` | The coordinator writes `worker:<type>` |
+| Ready to Building | `Get-SfNextStep`: builder room, pause off | The coordinator writes labels and the builder's start record |
+| Building to Review | `Get-SfNextStep`: the builder's end record says finished | The coordinator starts the reviewer, and the security reviewer for a `risk:` label |
+| Review to CI | `Get-SfNextStep`: SHIP on the head commit | The coordinator writes the CI label and opens the pull request |
+| Review to Building | `Get-SfNextStep`: FIX FIRST, round plus 1 | The coordinator starts the builder with the findings |
+| CI to Building | `Get-SfNextStep`: `CI result` failed | The coordinator starts the builder, in the same round |
+| CI to Merged | The guard, `Test-SfMergeAllowed`, on the head commit | The owner's merge command makes the merge call |
+| CI to Merged, merged by another hand | `Get-SfNextStep`: the pull request is merged, with SHIP and a passed `CI result` on its head | The coordinator writes the Merged label and the status comment |
+
+At CI with a passed `CI result`, the coordinator asks the guard.
+Today it gives the guard no merge proof, so the guard refuses as Not known and the job waits for the owner.
+[SF-COORDINATOR-GUARD-1](backlog/sf-coordinator-guard-1-the-coordinator-gives-the-guard-its-proof.md) joins the merge proof to the coordinator.
+The step table also has a merge action. If the step table gives it, the coordinator stops the step, and the job waits for the owner.
+
+## 3. Each part
+
+Each part below says what it is, where its code is, what it reads, what it writes, and how it is tested.
+A test count is the count of `It` blocks in the file on 2026-11-29.
+An `It` block with `-ForEach` runs once for each case, so Pester runs more tests than this count.
+
+### 3.1 The module and its layout
+
+The module is `src/SoftwareFactory`.
+The loader [`SoftwareFactory.psm1`](../src/SoftwareFactory/SoftwareFactory.psm1) loads every `.ps1` file under `Private/` and `Public/`.
+It refuses a function name that two files define, and it exports only the functions of `Public/`.
+The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd1) lists the same exported functions, at version 0.1.0.
+
+| Folder | What it holds |
+|---|---|
+| `Public/` | The 9 exported cmdlets: `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Get-SfCoordinatorSettingsProblem`, `Test-SfMergeAllowed`, `Invoke-SfJobMerge`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Start-SfApp` |
+| `Private/external/` | Every call that leaves the process: `gh`, `git`, the local listener of the control panel (section 4) |
+| `Private/guard/` | The guard: pure rules on one merge proof |
+| `Private/mergeproof/` | `New-SfMergeProof`: turns the GitHub answers into the merge proof |
+| `Private/mergecommand/` | The plan of the merge command: what to merge, then which labels and status comment |
+| `Private/steps/` | The step table, the label reader and the status comment |
+| `Private/coordinator/` | The coordinator run, the job reader, the lock and the host check |
+| `Private/registry/` | The work-type registry reader, the role check and routing |
+| `Private/settings/` | The settings file reader, the path pattern and the trusted-source check |
+| `Private/bootstrap/` | The install plan, the CI result job, the coordinator workflow, the readiness check |
+| `Private/app/` | The local server of the control panel and the app snapshot |
+| `Private/retry/` | The retry rule for GitHub calls (design section 14.1) |
+| `Templates/bootstrap/` | The files the install copies: agent definitions, the backlog README, the coordinator workflow, the work-type catalogue |
+
+The tools in `tools/` are thin scripts over the module: `Install-SfFactory.ps1`, `Merge-SfJob.ps1`, `Export-SfAppSnapshot.ps1`, and the developer tools.
+
+Tests: [`Module.Tests.ps1`](../tests/unit/Module.Tests.ps1) (14) and [`ModulePackage.Tests.ps1`](../tests/unit/ModulePackage.Tests.ps1) (6).
+
+### 3.2 The guard and the merge proof
+
+The guard is tested code that decides every merge by rules ([design section 5, Merging](design.md#merging)).
+No model output can open it.
+
+- **Code.** [`Public/Test-SfMergeAllowed.ps1`](../src/SoftwareFactory/Public/Test-SfMergeAllowed.ps1) is the entry point. [`Private/guard/`](../src/SoftwareFactory/Private/guard/) holds `Get-SfGuardDecision` and its helpers. [`Private/mergeproof/New-SfMergeProof.ps1`](../src/SoftwareFactory/Private/mergeproof/New-SfMergeProof.ps1) builds the proof.
+- **Reads.** One merge proof as JSON (schema `merge-proof` v2). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page.
+- **Writes.** One guard decision as JSON (schema `guard-decision` v1): allow or refuse, the head commit, and one reason for each check.
+- **The checks, each for the exact head commit:**
+  - `CI result` passed, from GitHub Actions in the CI workflow of main;
+  - the `CI result` job needs every other job;
+  - the review says SHIP;
+  - the security pass and the layer-2 scan record are there, when the settings file needs them;
+  - main is merged in, and main is green;
+  - the job does not wait for the owner;
+  - the factory is not paused, and the release stop is off;
+  - the item is in the version in work, or has no version.
+- **Unknown.** A part of the proof that a read could not fill is null. The guard refuses it as Not known, never as a pass.
+- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) (30) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1) (78). `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
+
+### 3.3 The coordinator and its lock
+
+The coordinator moves each job one step at a time ([design section 5](design.md#5-the-factory-coordinator)).
+It is the same code on both hosts.
+
+The GitHub Actions workflow runs this line. The cloud scheduled task runs it with the default `-Lock comments`.
+
+```powershell
+Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
+```
+
+- **Code.** [`Public/Invoke-SfCoordinatorRun.ps1`](../src/SoftwareFactory/Public/Invoke-SfCoordinatorRun.ps1) is the entry point. [`Private/coordinator/`](../src/SoftwareFactory/Private/coordinator/) holds the run, the job reader, the lock and the host check. [`Private/external/CoordinatorGitHub.ps1`](../src/SoftwareFactory/Private/external/CoordinatorGitHub.ps1) holds its GitHub calls.
+- **How a run starts.** The Claude Code cloud scheduled task runs the fixed prompt [`src/routines/coordinator.prompt.md`](../src/routines/coordinator.prompt.md). The prompt installs one pinned PowerShell file, checks its hash, and runs the entry point. The GitHub Actions workflow runs the template [`factory-coordinator.yml`](../src/SoftwareFactory/Templates/bootstrap/factory-coordinator.yml), which the install copies into the target.
+- **Reads.**
+  - the settings file and the registry, from the default branch;
+  - the job ticket and every comment on it;
+  - the branch `factory/job-<n>` and its pull requests;
+  - the `CI result` check runs of the head commit, and the compare of main and the head;
+  - the pause on the Factory control issue;
+  - for routing, the item file.
+- **Writes.**
+  - labels on the job ticket;
+  - one status comment on each job ticket, edited in place;
+  - start records on the job ticket;
+  - claim and release comments on the lock issue;
+  - one pull request for each job.
+- **The lock.** With `-Lock comments`, for the cloud scheduled task, a run posts `claim job N token <random>`, waits 10 seconds, and reads the lock issue. After the last release, the claim with the lowest comment id wins. With `-Lock none`, for the GitHub Actions workflow, a concurrency group lets one run go at a time.
+- **The host check.** `Get-SfCoordinatorHostProblem` reads the registry first. A run does nothing when the registry names the other host, or when the registry cannot be read.
+- **Limits.** No step after 7 minutes, a claim is stale after 30 minutes, and 5 steps for one job in one run.
+- **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment. At 3 runs in a row, the job waits for the owner.
+- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (204), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (20). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (56). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template.
+
+### 3.4 The step table
+
+The step table is one pure function ([design section 5, The step table](design.md#the-step-table)). It gets one read of a job and gives the one next step.
+It makes no call to GitHub.
+
+- **Code.** [`Private/steps/Get-SfNextStep.ps1`](../src/SoftwareFactory/Private/steps/Get-SfNextStep.ps1). [`Get-SfJobLabelState.ps1`](../src/SoftwareFactory/Private/steps/Get-SfJobLabelState.ps1) reads the state, the round and the owner flag from the labels. [`JobStatusComment.ps1`](../src/SoftwareFactory/Private/steps/JobStatusComment.ps1) writes and reads the status comment.
+- **Reads.** One read of the job, from the coordinator:
+  - the labels, the workers and the verdicts;
+  - the pull request, the `CI result` runs and main merged in;
+  - the pause, the count of failed reads and the guard decision.
+- **Writes.** Nothing. It returns actions, and the coordinator does them.
+- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v2) between two HTML comment markers, under plain lines for the owner.
+- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (136) and [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
+
+### 3.5 Routing
+
+Routing chooses the work type of a job at Ready that has no `worker:<type>` label ([design section 7](design.md#7-work-types)).
+It is tested code, never a model.
+
+- **Code.** [`Private/registry/JobRouting.ps1`](../src/SoftwareFactory/Private/registry/JobRouting.ps1) and [`Select-SfWorkType.ps1`](../src/SoftwareFactory/Private/registry/Select-SfWorkType.ps1).
+- **Reads.**
+  - the one `size:` label and the `risk:` labels;
+  - the `Paths` and `Needs` lines of the item file on the default branch;
+  - the registry, and the jobs that run for each builder.
+- **Writes.** One `worker:<type>` label. The job stays at Ready.
+- **Rules.** The first builder in the routing order that is on and can take the job gets it. A fact that routing cannot read is Not known, and the job waits for the owner.
+- **Tests.** [`Route.Tests.ps1`](../tests/unit/Route.Tests.ps1) (37).
+
+Today nothing writes the size label or the `Paths` and `Needs` lines for a new job ([SF-ROUTE-INPUTS-1](backlog/sf-route-inputs-1-nothing-writes-the-routing-facts.md)).
+
+### 3.6 The work-type registry and the catalogue
+
+The registry is `.factory/work-types.json` in the target (schema `work-types` v2).
+It is the one place that says which tool fills each role.
+
+- **Code.** [`Private/registry/WorkTypeRegistry.ps1`](../src/SoftwareFactory/Private/registry/WorkTypeRegistry.ps1) reads it, and [`RegistryRoles.ps1`](../src/SoftwareFactory/Private/registry/RegistryRoles.ps1) checks that each role has a choice.
+- **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds 18 entries. The install copies it, with the entries of the owner's tools on.
+- **Proof values.** Each entry is `proven`, `to-prove` or `not-built`. No owner can accept a `not-built` entry, and routing never uses one.
+- **Writes.** Nothing. The owner changes the registry with a pull request.
+- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (53).
+
+| Role | Catalogue entries (proof value) |
+|---|---|
+| Builder | Claude Code on the PC (proven); GitHub Copilot CLI on the PC, GitHub Copilot cloud agent, Claude cloud builder (each to prove) |
+| Reviewer | Claude reviewer (proven); GitHub Copilot code review, GitHub Copilot CLI reviewer (each to prove) |
+| Security reviewer | Claude security reviewer (proven); GitHub Copilot CLI security reviewer (to prove) |
+| Coordinator | Claude Code cloud scheduled task, GitHub Actions workflow (each to prove); Azure Functions app (not built) |
+| Decider | Claude Code cloud scheduled task, Claude API, GitHub Copilot CLI (each to prove; no decider code exists) |
+| Layer-2 scan | Claude Security branch scan (proven) |
+| Release security scan | Claude Security (proven); the target's code scanning (to prove) |
+
+Each entry names a start, a status and a stop script.
+None of these scripts exists yet ([SF-WORKTYPE-SCRIPTS-1](backlog/sf-worktype-scripts-1-the-scripts-each-entry-names.md)).
+
+### 3.7 The settings file
+
+The settings file is `.factory/settings.json` in the target (schema `target-settings` v2).
+It holds what is special to one target.
+
+- **Code.** [`Public/Read-SfTargetSettings.ps1`](../src/SoftwareFactory/Public/Read-SfTargetSettings.ps1) and [`Private/settings/`](../src/SoftwareFactory/Private/settings/). [`Public/Test-SfRiskyPath.ps1`](../src/SoftwareFactory/Public/Test-SfRiskyPath.ps1) is the one classifier of risky paths.
+- **Holds.**
+  - the risky paths and the layer-2 scan paths;
+  - the version limits, the version in work, the CI runners and the release steps;
+  - the spend limits, and who makes the merge call;
+  - the trusted sources and the owners;
+  - the Factory control issue and the lock issue.
+- **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
+- **Rules.** The reader refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (58).
+
+### 3.8 The install, or bootstrap
+
+The install puts the factory into a repository with one pull request ([design section 13](design.md#13-the-bootstrap-putting-the-factory-into-a-repository)).
+
+```powershell
+./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools <claude|copilot|both> -PlanOnly
+```
+
+- **Code.** [`tools/Install-SfFactory.ps1`](../tools/Install-SfFactory.ps1) runs `Invoke-SfBootstrap`. [`Private/bootstrap/`](../src/SoftwareFactory/Private/bootstrap/) makes the plan, with no external call. [`Private/external/BootstrapGitHub.ps1`](../src/SoftwareFactory/Private/external/BootstrapGitHub.ps1) reads the target and writes. [`Private/external/FactorySource.ps1`](../src/SoftwareFactory/Private/external/FactorySource.ps1) reads the module files for the copy from the local factory clone, with `git`.
+- **Reads.** The target's default branch, CI workflows, backlog, factory files, branch protection and the Factory control issue. The tools on the PC.
+- **Writes.**
+  - each factory label that the target does not have;
+  - the Factory control issue, if there is none;
+  - one pull request from `factory/bootstrap`, with the settings file, the registry, the agent definitions and the `CI result` job;
+  - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy.
+- **Never.** It never pushes to the default branch, stores a secret or starts a worker.
+- **The readiness check.** `Test-SfFactoryReady` reads the target and writes nothing. It says Passed, Missing or Not known for each part.
+- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (78), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (63), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (13).
+
+### 3.9 The merge command
+
+The merge command is the one way that the factory makes a merge call today ([design section 5, The merge command](design.md#5-the-factory-coordinator)).
+
+```powershell
+./tools/Merge-SfJob.ps1 -Repository <owner>/<repo> -Job <issue> -PullRequest <number>
+```
+
+- **Code.** [`tools/Merge-SfJob.ps1`](../tools/Merge-SfJob.ps1) runs `Invoke-SfJobMerge`. [`Private/mergecommand/MergeCommandPlan.ps1`](../src/SoftwareFactory/Private/mergecommand/MergeCommandPlan.ps1) makes the plan. [`Private/external/MergeCommandGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1) holds the merge call, the factory's one PUT.
+- **Reads.** The merge proof, with the same reads as the guard's proof.
+- **Writes, in this order.** The merge call, with the commit that the guard allowed. Then the label `factory:merged`, then the removal of `factory:ci`, then the status comment.
+- **Rules.** If a commit came after the check, GitHub refuses the merge. A merge call with no answer is Not known, and a second run reads before it acts.
+- **Tests.** [`MergeCommand.Tests.ps1`](../tests/unit/MergeCommand.Tests.ps1) (45).
+
+### 3.10 The control panel and its demo mode
+
+The control panel is one HTML page, [`src/app/index.html`](../src/app/index.html), with plain JavaScript and no build step ([design section 11](design.md#11-the-software-factory-app)).
+It only shows and asks. Nothing that moves a job runs in it.
+
+```powershell
+Start-SfApp -Repository <owner>/<repo>
+```
+
+- **The data interface.** [`src/app/external/data.js`](../src/app/external/data.js) has four sources. The server source reads a fresh snapshot from `Start-SfApp`. The snapshot source reads a file from `tools/Export-SfAppSnapshot.ps1`. The live source answers Not known. The demo source reads example data.
+- **The local server.** `Start-SfApp` listens on 127.0.0.1 only and serves a fixed list of files. [`Private/app/`](../src/SoftwareFactory/Private/app/) holds its rules. [`Private/external/AppServerListener.ps1`](../src/SoftwareFactory/Private/external/AppServerListener.ps1) and [`AppSnapshotGitHub.ps1`](../src/SoftwareFactory/Private/external/AppSnapshotGitHub.ps1) hold the listener and the reads.
+- **Reads.** Every issue, the comments of each job ticket, every pull request, the `CI result` runs, and the two factory files (schema `app-snapshot` v1).
+- **Writes.** Only two owner actions, pause and resume: one label on the Factory control issue (schemas `app-action` and `app-action-answer` v1). The server checks first that `gh` runs as an account in `owners`.
+- **The demo mode.** `Start-SfApp -Demo`, or `src/app/demo.html` as a local file, shows the same page with the example data in `src/app/demo/`. It reads nothing from GitHub and writes nothing.
+- **Tests.** [`AppServer.Tests.ps1`](../tests/unit/AppServer.Tests.ps1) (76), [`AppSnapshot.Tests.ps1`](../tests/unit/AppSnapshot.Tests.ps1) (34), [`AppDemo.Tests.ps1`](../tests/unit/AppDemo.Tests.ps1) (22). The node tests in [`tests/js/`](../tests/js/) lift the page's own functions with `_harness.js`: 8 files, 164 tests.
+
+### 3.11 The schemas: contract-first
+
+Every document that crosses a part boundary has a JSON schema (draft 2020-12) in [`schemas/`](../schemas/), with a valid sample in `schemas/samples/`.
+No live PowerShell object crosses a boundary.
+
+| Schema | Version | Written by | Read by |
+|---|---|---|---|
+| `target-settings` | 2 | the install; the owner | the coordinator, the merge proof, the app |
+| `work-types` | 2 | the install; the owner | the coordinator, routing, the app |
+| `job-status` | 2 | the coordinator; the merge command | the coordinator, the app |
+| `merge-proof` | 2 | `New-SfMergeProof` | the guard |
+| `guard-decision` | 1 | the guard | the step table, the merge command |
+| `app-snapshot` | 1 | `Start-SfApp`, `tools/Export-SfAppSnapshot.ps1` | the page |
+| `app-session` | 1 | `Start-SfApp` | the page |
+| `app-action` | 1 | the page | `Start-SfApp` |
+| `app-action-answer` | 1 | `Start-SfApp` | the page |
+
+A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](schema-changes.md) and a test.
+[`Schemas.Tests.ps1`](../tests/unit/Schemas.Tests.ps1) checks each schema against its samples.
+
+### 3.12 CI and the gates
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu runners.
+
+- The job `tests` runs `./tools/Invoke-SfTests.ps1 -NoJs`: the gates and the Pester tests.
+- The job `js` runs the node tests.
+- The job `CI result` needs both, with `if: always()`. It passes only when every other job gave success.
+- Each action is pinned by its full commit SHA. The workflow token has `contents: read` only.
+
+[`tools/Invoke-SfTests.ps1`](../tools/Invoke-SfTests.ps1) pins Pester 5.9.1 and PSScriptAnalyzer 1.25.0, and runs these gates:
+
+| Gate | What it refuses |
+|---|---|
+| PSScriptAnalyzer | an analyzer error in `src/` or `tools/` |
+| [`SourceHygiene`](../tests/unit/SourceHygiene.Tests.ps1) | a control character in a file |
+| [`NoLiveIdentifiers`](../tests/unit/NoLiveIdentifiers.Tests.ps1) | a real email, an id that looks real, a GitHub URL that names a real account |
+| [`Boundary`](../tests/unit/Boundary.Tests.ps1) | an external call outside the boundary folders |
+| [`Ledger`](../tests/unit/Ledger.Tests.ps1) | a malformed item file or board line |
+| [`CopilotInstructions`](../tests/unit/CopilotInstructions.Tests.ps1) | a generated Copilot file that does not match its sources |
+| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success |
+| [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
+| [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
+| [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real |
+
+## 4. Where state lives, and the external call boundary
+
+**All state lives on GitHub.**
+The PC, the session and the control panel hold no state of a job (design rule 4).
+
+| State | Where it is on GitHub |
+|---|---|
+| The state of a job | One `factory:` label on the job ticket |
+| The round, the work type, the risky path, the size | `round:<n>`, `worker:<type>`, `risk:<path>` and `size:` labels |
+| Waits for the owner | The label `factory:needs-owner`, beside the state label |
+| The reason, the checks and the count of failed reads | The status comment of the job ticket |
+| A worker that runs, and its result | A start record and an end record, comments on the job ticket |
+| A review verdict | A record comment with `Verdict:` and the commit it reviewed |
+| The pause | The label `factory:paused` on the Factory control issue, set by an owner |
+| The lock of the cloud scheduled task | Claim and release comments on the lock issue |
+| The settings and the registry | `.factory/settings.json` and `.factory/work-types.json` on the default branch |
+| The spec of the job | The item file in `docs/backlog/` of the target |
+
+A coordinator run reads all of it again each time.
+So a run that stops at any point leaves a state that the next run can read, and every step is safe to run again.
+
+**The external call boundary.** Every call that leaves the process is in [`src/SoftwareFactory/Private/external/`](../src/SoftwareFactory/Private/external/), or in `src/app/external/` for the page.
+That is a hard rule (CLAUDE.md hard rule 2), and the `Boundary` gate fails on a call anywhere else.
+
+- `GitHubRest.ps1` holds `Invoke-SfGitHubRest`, the one general call to the GitHub REST interface through `gh api`.
+- It retries a safe call up to 3 times: a GET, a label add, a label remove and a comment edit ([design section 14.1](design.md#141-the-boundary-retries-safe-calls-and-a-failed-read-is-a-wait)).
+- It never retries a new comment, a new pull request or the merge call. An error after such a call is Not known.
+- Each part has its own boundary file: `CoordinatorGitHub.ps1`, `MergeProofGitHub.ps1`, `MergeCommandGitHub.ps1`, `BootstrapGitHub.ps1`, `FactoryReadyGitHub.ps1`, `AppSnapshotGitHub.ps1`, `AppServerListener.ps1` and `FactorySource.ps1`.
+
+**Why this makes the tests possible.** Every other function is pure logic.
+A test replaces the boundary functions with Pester mocks, and drives the logic with GitHub answers of a real shape.
+Each test file that loads the module calls `Block-SfExternalCalls` ([`tests/unit/_ExternalGuard.ps1`](../tests/unit/_ExternalGuard.ps1)), so an escaped `gh`, `git` network call or `az` call fails the test.
+No test calls GitHub, Azure or Claude.
+
+## 5. The security model
+
+**One identity for each role** ([design section 5](design.md#one-identity-for-each-role-sf-verdict-source-1)).
+Today most roles use the owner's GitHub login.
+
+| Role | Identity today |
+|---|---|
+| Builder | The owner's login. A GitHub Copilot cloud agent posts as its own account (login not verified). |
+| Reviewer and security reviewer | The owner's login through the Claude GitHub App |
+| Coordinator, cloud scheduled task | The owner's login through the Claude GitHub App |
+| Coordinator, GitHub Actions workflow | `github-actions[bot]`, with the workflow's `GITHUB_TOKEN` |
+| Merger | The owner, with the merge command |
+
+So a builder can write a comment with the login of a reviewer.
+While the owner runs the merge command, the owner is the check.
+When `factoryMergesByItself` is true, the guard refuses a verdict from a login that a builder or the coordinator also uses.
+The install writes `factoryMergesByItself` false.
+
+**The guard decides every merge by rules.**
+
+- The merge call carries the commit that the guard checked. GitHub refuses it after a later push.
+- A comment counts as a record only from a trusted source in the settings file on main: its login and its GitHub App.
+- A record that was edited after it was made is Not known.
+- The pause counts only from an owner's own label write, with no GitHub App.
+- A check that could not run is Not known. The guard refuses it, and the job waits for the owner.
+
+**The coordinator workflow** has `issues: write`, `pull-requests: read`, `contents: read` and `actions: read`, and nothing else.
+It uses `pull_request_target` and checks out only `.factory/module/` from the default branch, never the pull request's code.
+Event text reaches the script only through environment variables.
+
+**The control panel is local only.**
+
+- `Start-SfApp` listens on 127.0.0.1, on a free port.
+- A one-time launch token gives the page a session token. Every other `/api/` request needs that session token.
+- The server refuses a wrong `Host` header and a wrong `Origin` header, and sends no CORS header.
+- The page never gets a GitHub token. `gh` holds the owner's sign-in.
+- The server stops after 60 minutes, or after `-Minutes`, at most 480.
+
+**No secret in the repository.**
+The factory stores no token and no key.
+The PC uses the `gh` sign-in of the owner, and the GitHub Actions workflow uses its own `GITHUB_TOKEN`.
+The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real accounts.
+
+**What is not in place yet:**
+
+- A reviewer GitHub App, so that a builder cannot write as the reviewer: [SF-REVIEWER-APP-1](backlog/sf-reviewer-app-1-the-reviewer-posts-as-its-own-github-app.md), [SF-SECURITY-REVIEWER-APP-1](backlog/sf-security-reviewer-app-1-the-reviewer-can-write-a-security-pass.md).
+- A coordinator identity that no other process of the owner can use: [SF-COORDINATOR-IDENTITY-1](backlog/sf-coordinator-identity-1-the-coordinator-is-the-factory-github-app.md), [SF-COORDINATOR-SOURCE-1](backlog/sf-coordinator-source-1-other-routines-match-the-coordinator.md).
+- On the GitHub Actions host, any workflow can write as `github-actions[bot]`: [SF-ACTIONS-HOST-IDENTITY-1](backlog/sf-actions-host-identity-1-any-workflow-can-write-as-the-coordinator.md).
+- A branch can change the script of its own `CI result` job: [SF-CI-RESULT-STEP-1](backlog/sf-ci-result-step-1-the-ci-result-step-fails-on-a-failed-job.md).
+- The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
+- The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).
+- The general REST call takes a POST to any path: [SF-REST-POST-PATHS-1](backlog/sf-rest-post-paths-1-limit-post-to-the-paths-the-factory-uses.md).
+- No licence and no security policy: [SF-SHARING-FILES-1](backlog/sf-sharing-files-1-licence-security-and-contributing.md).
+- No review of the whole factory for security yet: [SF-SECURITY-REVIEW-1](backlog/sf-security-review-1-the-whole-design-for-security-and-practice.md).
+
+## 6. The technology, and its trade-offs
+
+The factory is two things: a PowerShell 7 module, and one HTML page with plain JavaScript.
+
+**Why a PowerShell 7 module.**
+
+- Most of the work is calls to `gh` and `git`, and rules on their JSON answers. A shell language does this well.
+- PowerShell 7 runs on Windows, macOS and Linux.
+- The GitHub-hosted Ubuntu runner has PowerShell 7 and `gh`, so the GitHub Actions host needs no install step ([design section 14.5](design.md#145-the-coordinator-host-is-a-choice-in-the-registry)).
+- Pester mocks a boundary function, so every rule has a unit test with no network.
+
+**Why a plain JavaScript page.**
+
+- The page has no build step and no package. `Start-SfApp` serves it, and a browser can open the demo as a local file.
+- The node tests lift the page's own functions and run them.
+
+**The trade-offs of this delivery.**
+
+- The owner must install PowerShell 7 and `gh` first.
+- The owner starts each command from a command line. There is no desktop app and no icon.
+- The module is not on the PowerShell Gallery yet. The owner runs it from a clone ([SF-GALLERY-PUBLISH-1](backlog/sf-gallery-publish-1-the-module-on-the-powershell-gallery.md)).
+- An installed module would not find the schemas it reads ([SF-MODULE-PACKAGE-1](backlog/sf-module-package-1-the-published-module-carries-what-it-reads.md)).
+- There is no signed installer. Nobody has measured the install on a clean PC for a security warning ([SF-INSTALL-CLEAN-PC-1](backlog/sf-install-clean-pc-1-the-install-on-a-clean-pc.md)).
+- `Start-SfApp` is measured on Windows only ([SF-APP-LOCAL-2](backlog/sf-app-local-2-start-sfapp-on-every-system.md)).
+- The factory's CI tests on Linux only ([SF-CI-WINDOWS-1](backlog/sf-ci-windows-1-ci-runs-the-tests-on-windows.md)).
+
+A review of this delivery choice is part of the open item [SF-SECURITY-REVIEW-1](backlog/sf-security-review-1-the-whole-design-for-security-and-practice.md).
+[Design section 14.6](design.md#146-one-install-the-powershell-gallery-module-and-the-app-on-127001) holds the reasons for the choice today.
+
+## 7. What is not built yet
+
+- Intake, which makes a job ticket for each item file: [SF-INTAKE-1](backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md).
+- The decider, which sorts each new item: [SF-DECIDER-1](backlog/sf-decider-1-the-decider.md).
+- The scripts that start, read and stop each worker: [SF-WORKTYPE-SCRIPTS-1](backlog/sf-worktype-scripts-1-the-scripts-each-entry-names.md).
+- The reviewers' record lines that the merge proof reads: [SF-RECORD-WRITE-1](backlog/sf-record-write-1-reviewers-write-the-record-the-proof-reads.md).
+- The coordinator's merge proof and merge call: [SF-COORDINATOR-GUARD-1](backlog/sf-coordinator-guard-1-the-coordinator-gives-the-guard-its-proof.md), [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
+- A wake label at the end of each worker: [SF-WAKE-LABEL-1](backlog/sf-wake-label-1-every-worker-ends-with-a-wake-label.md).
+- A time limit for each worker run: [SF-WORKER-TIME-LIMIT-1](backlog/sf-worker-time-limit-1-each-work-type-has-a-time-limit.md).
+- A record of the coordinator's own runs: [SF-COORDINATOR-HEARTBEAT-1](backlog/sf-coordinator-heartbeat-1-the-coordinator-writes-a-record-of-its-runs.md).
+- Owner actions in the control panel other than the pause: [SF-APP-ACTIONS-1](backlog/sf-app-actions-1-the-owner-acts-from-the-app.md).
+- Builders in the cloud, and the GitHub Copilot builders: [SF-CLOUD-BUILDER-1](backlog/sf-cloud-builder-1-claude-cloud-builder.md), [SF-COPILOT-AGENT-1](backlog/sf-copilot-agent-1-copilot-coding-agent.md), [SF-COPILOT-CLI-1](backlog/sf-copilot-cli-1-copilot-cli-builder.md).
+- Features, priority, versions and releases: [SF-FEATURES-1](backlog/sf-features-1-features-split-into-parts.md), [SF-PRIORITY-1](backlog/sf-priority-1-the-owners-priority.md), [SF-VERSIONS-1](backlog/sf-versions-1-the-version-rule.md), [SF-RELEASE-FLOW-1](backlog/sf-release-flow-1-release-across-two-repositories.md).
+- Releases of the factory itself: [SF-FACTORY-RELEASES-1](backlog/sf-factory-releases-1-the-factory-has-releases.md).
+- The Azure Functions coordinator, parked: [SF-FUNCTION-FALLBACK-1](backlog/sf-function-fallback-1-azure-functions-coordinator.md).
+- One job from intake to merged with every gate, in the sandbox: [SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md).
+
+The full list of open work is the board: run `./tools/Update-SfBoard.ps1`.
