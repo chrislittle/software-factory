@@ -56,16 +56,36 @@ Describe 'the coordinator never makes the merge call (an allow-list gate over ev
     }
 
     It 'every entry of each allow-list is used by the code the gate reads: a list holds no spare entry' {
-        @($script:SfGateCmdlets | Where-Object { -not $script:real.Used.Cmdlets.Contains($_) }) | Should -BeNullOrEmpty
+        @($script:SfGateCmdletParams.Keys | Where-Object { -not $script:real.Used.Cmdlets.Contains($_) }) | Should -BeNullOrEmpty
+        foreach ($c in $script:SfGateCmdletParams.Keys) {
+            foreach ($p in $script:SfGateCmdletParams[$c]) {
+                ($script:real.Used.Params.ContainsKey($c) -and $script:real.Used.Params[$c].Contains($p)) | Should -BeTrue -Because "$c takes $p only if the code uses it"
+            }
+        }
         @($script:SfGateMethods | Where-Object { -not $script:real.Used.Methods.Contains($_) }) | Should -BeNullOrEmpty
+        @($script:SfGateStaticCalls | Where-Object { -not $script:real.Used.StaticCalls.Contains($_) }) | Should -BeNullOrEmpty
         @($script:SfGateTypes | Where-Object { -not $script:real.Used.Types.Contains($_) }) | Should -BeNullOrEmpty
+        @($script:SfGateDelegateArgs | Where-Object { -not $script:real.Used.DelegateArgs.Contains($_) }) | Should -BeNullOrEmpty
     }
 
-    It 'the cmdlet allow-list holds no alias, and the method allow-list holds no method that runs code' {
-        foreach ($c in $script:SfGateCmdlets) {
+    It 'the cmdlet allow-list holds no alias, Add-Member takes only note properties, and the method list holds no method that runs code' {
+        foreach ($c in $script:SfGateCmdletParams.Keys) {
             @(Get-Command -Name $c -CommandType Cmdlet -ErrorAction SilentlyContinue).Count | Should -Be 1 -Because "$c must be a cmdlet, not an alias"
         }
+        @($script:SfGateCmdletParams['Add-Member'] | Where-Object { $_ -notin 'NotePropertyName', 'NotePropertyValue', 'InputObject' }) | Should -BeNullOrEmpty
         @($script:SfGateMethods | Where-Object { $script:SfGateRunMethods -contains $_.ToLowerInvariant() }) | Should -BeNullOrEmpty
+    }
+
+    It 'reflection finds the delegate overloads: Replace (Regex) is one, and the gate checks the arguments of every one' {
+        $names = Get-SfGateDelegateMethods -StaticTypes @($script:SfGateStaticCalls | ForEach-Object { ($_ -split '::')[0] } | Sort-Object -Unique)
+        $names.Contains('Replace') | Should -BeTrue
+        $names.Contains('ConvertAll') | Should -BeTrue -Because 'List.ConvertAll takes a delegate: the reflection reads the instance types'
+        $names.Contains('Substring') | Should -BeFalse
+    }
+
+    It 'System.IO.File: the coordinator reads with ReadAllText and writes only with WriteAllText (the REST boundary''s temporary body file), named in what the gate does not prove' {
+        @($script:SfGateStaticCalls | Where-Object { $_ -like 'System.IO.File::*' }) | Should -Be @('System.IO.File::ReadAllText', 'System.IO.File::WriteAllText')
+        (Get-Content -Raw -LiteralPath (Join-Path $script:repoRoot 'tests/unit/_NoMergeCallGate.ps1')) | Should -Match 'File\.WriteAllText'
     }
 
     It 'the same gate finds the merge call of the merge command: it sees the real call' {
@@ -135,7 +155,7 @@ function Invoke-SfRootX {
         @{ What = 'a script added to a PowerShell object'; Root = "function Invoke-SfRootX { [powershell]::Create().AddScript('x').Invoke() }"; Want = '*runs code (AddScript*' }
         @{ What = 'NewScriptBlock of the execution context'; Root = "function Invoke-SfRootX { `$x = `$ExecutionContext.InvokeCommand.NewScriptBlock('x') }"; Want = '*runs code (NewScriptBlock*' }
         @{ What = 'InvokeCommand read from any object'; Root = 'function Invoke-SfRootX { $ic = $y.InvokeCommand }'; Want = '*reads the member InvokeCommand*' }
-        @{ What = 'the execution context read'; Root = 'function Invoke-SfRootX { $s = $ExecutionContext.Host }'; Want = '*reads $ExecutionContext*' }
+        @{ What = 'the execution context read'; Root = 'function Invoke-SfRootX { $s = $ExecutionContext.Host }'; Want = '*uses the automatic variable $ExecutionContext*' }
         @{ What = 'a script added to a PowerShell object it was given'; Root = 'function Invoke-SfRootX { param($ps) $null = $ps.AddScript(''x'') }'; Want = '*runs code (AddScript*' }
         @{ What = 'a method name in a variable'; Root = 'function Invoke-SfRootX { $m = 1; $x.$m() }'; Want = '*a method call whose name is not a constant*' }
         @{ What = 'a member name in a variable'; Root = 'function Invoke-SfRootX { $m = 1; $y = $x.$m }'; Want = '*a member whose name is not a constant*' }
@@ -165,11 +185,40 @@ function Invoke-SfRootX {
         @{ What = 'powershell -Command'; Root = "function Invoke-SfRootX { powershell -Command 'x' }"; Want = '*calls powershell, which is not*' }
         @{ What = 'cmd /c'; Root = "function Invoke-SfRootX { cmd /c 'x' }"; Want = '*calls cmd, which is not*' }
         @{ What = 'a process started through .NET'; Root = "function Invoke-SfRootX { [System.Diagnostics.Process]::Start('pwsh') }"; Want = '*runs code (Start*' }
-        @{ What = 'a static call on a type not on the list'; Root = 'function Invoke-SfRootX { [System.Diagnostics.Process]::GetProcesses() }'; Want = '*a static call on the type System.Diagnostics.Process, which is not on the allow-list*' }
+        @{ What = 'a static call on a type not on the list'; Root = 'function Invoke-SfRootX { [System.Diagnostics.Process]::GetProcesses() }'; Want = '*a static call System.Diagnostics.Process::GetProcesses, which is not on the allow-list*' }
         @{ What = 'a static member of a type not on the list'; Root = 'function Invoke-SfRootX { $x = [System.Environment]::UserName }'; Want = '*a static member of the type System.Environment, which is not on the allow-list*' }
         @{ What = 'a method not on the list'; Root = 'function Invoke-SfRootX { $null = $x.GetEnumerator() }'; Want = '*calls the method GetEnumerator, which is not on the allow-list*' }
         @{ What = 'an alias of an allowed cmdlet'; Root = 'function Invoke-SfRootX { @(1) | % { $_ } }'; Want = '*calls %, which is not*' }
         @{ What = 'a new built-in cmdlet not on the list'; Root = 'function Invoke-SfRootX { Get-Process }'; Want = '*calls Get-Process, which is not a module function or a built-in cmdlet on the allow-list*' }
+        # Re-review 3 of SF-COORDINATOR-GUARD-1: argument kinds, not only names.
+        @{ What = 'the module read through $MyInvocation'; Root = 'function Invoke-SfRootX { $fns = $MyInvocation.MyCommand | ForEach-Object Module | ForEach-Object ExportedFunctions }'; Want = '*uses the automatic variable $MyInvocation*' }
+        @{ What = 'ForEach-Object Module'; Root = 'function Invoke-SfRootX { param($c) $m = $c | ForEach-Object Module }'; Want = '*ForEach-Object with something other than*' }
+        @{ What = 'ForEach-Object ExportedFunctions'; Root = 'function Invoke-SfRootX { param($m) $f = $m | ForEach-Object ExportedFunctions }'; Want = '*ForEach-Object with something other than*' }
+        @{ What = 'ForEach-Object ScriptBlock'; Root = 'function Invoke-SfRootX { param($fn) $sb = $fn | ForEach-Object ScriptBlock }'; Want = '*ForEach-Object with something other than*' }
+        @{ What = 'a ScriptMethod added with Add-Member'; Root = 'function Invoke-SfRootX { param($o, $sb) Add-Member -InputObject $o -MemberType ScriptMethod -Name ToString -Value $sb -Force; $o.ToString(''contoso/app'') }'; Want = '*Add-Member with the parameter -MemberType, which is not on its allow-list*' }
+        @{ What = 'a ScriptProperty added with Add-Member'; Root = 'function Invoke-SfRootX { param($o, $sb) Add-Member -InputObject $o -MemberType ScriptProperty -Name X -Value $sb }'; Want = '*Add-Member with the parameter -Value, which is not on its allow-list*' }
+        @{ What = 'Regex Replace with a script block as the evaluator'; Root = 'function Invoke-SfRootX { param($sb) [System.Text.RegularExpressions.Regex]::Replace(''a'', ''a'', $sb) }'; Want = '*the method Replace has a delegate overload*' }
+        @{ What = '.Replace with a script block'; Root = 'function Invoke-SfRootX { param($re, $sb) $re.Replace(''a'', $sb) }'; Want = '*the method Replace has a delegate overload*' }
+        @{ What = 'a foreach variable called'; Root = 'function Invoke-SfRootX { foreach ($b in @({ 1 })) { & $b } }'; Want = '*ampersand call*' }
+        @{ What = 'a parameter called'; Root = 'function Invoke-SfRootX { param($Name, $b) & $b $Name }'; Want = '*ampersand call*' }
+        @{ What = 'a block variable also written through [ref]'; Root = 'function Invoke-SfRootX { $b = { 1 }; Get-SfHelperX ([ref]$b); & $b }'; Want = '*ampersand call*' }
+        @{ What = 'a parameter given a block in a branch the call is outside'; Root = 'function Invoke-SfRootX { param($Name, $b) if ($false) { $b = { 1 } }; & $b $Name }'; Want = '*ampersand call*' }
+        @{ What = 'a block assigned in a branch the call is outside'; Root = 'function Invoke-SfRootX { if ($x) { $b = { 1 } }; & $b }'; Want = '*ampersand call*' }
+        @{ What = 'a block assigned after the call'; Root = 'function Invoke-SfRootX { & $b; $b = { 1 } }'; Want = '*ampersand call*' }
+        @{ What = 'a scoped block variable'; Root = 'function Invoke-SfRootX { $script:b = { 1 }; & $script:b }'; Want = '*ampersand call*' }
+        @{ What = 'a block variable changed with ++'; Root = 'function Invoke-SfRootX { $b = { 1 }; $b++; & $b }'; Want = '*ampersand call*' }
+        @{ What = 'a dot call of a parameter'; Root = 'function Invoke-SfRootX { param($b) . $b }'; Want = '*dot call*' }
+        @{ What = 'the $try block called with a block from a variable'; Root = 'function Invoke-SfRootX { param($sb) $try = { param([scriptblock]$Read) & $Read }; $null = & $try $sb }'; Want = '*ampersand call of something that is not a literal script block (& $Read)*' }
+        @{ What = '$PSCmdlet'; Root = 'function Invoke-SfRootX { $x = $PSCmdlet.SessionState }'; Want = '*uses the automatic variable $PSCmdlet*' }
+        @{ What = '$args used to call'; Root = 'function Invoke-SfRootX { & $args[0] }'; Want = '*uses the automatic variable $args*' }
+        @{ What = 'Select-Object -ExpandProperty Module'; Root = 'function Invoke-SfRootX { param($c) $c | Select-Object -ExpandProperty Module }'; Want = '*Select-Object with the parameter -ExpandProperty, which is not on its allow-list*' }
+        @{ What = 'a blocked name as a string argument'; Root = 'function Invoke-SfRootX { param($c) $c | Sort-Object ScriptBlock }'; Want = "*the string 'ScriptBlock' names a member that hands back code*" }
+        @{ What = 'a positional argument to a cmdlet that takes none'; Root = "function Invoke-SfRootX { Test-Path 'x' }"; Want = '*Test-Path with a positional argument*' }
+        @{ What = 'a parameter not on the list'; Root = 'function Invoke-SfRootX { Remove-Item -LiteralPath x -Recurse }'; Want = '*Remove-Item with the parameter -Recurse*' }
+        @{ What = 'an abbreviated parameter'; Root = 'function Invoke-SfRootX { Remove-Item -Lit x }'; Want = '*Remove-Item with the parameter -Lit*' }
+        @{ What = 'a File write method not on the list'; Root = "function Invoke-SfRootX { [System.IO.File]::AppendAllText('x', 'y') }"; Want = '*a static call System.IO.File::AppendAllText, which is not on the allow-list*' }
+        @{ What = '-replace with a script block as the replacement'; Root = 'function Invoke-SfRootX { param($sb) $x = ''a'' -replace ''a'', $sb }'; Want = '*the right side of -replace is not a constant*' }
+        @{ What = '-split with a script block as the separator'; Root = 'function Invoke-SfRootX { param($sb) $x = ''a,b'' -split $sb }'; Want = '*the right side of -split is not a constant*' }
         @{ What = 'merge command in the top-level code of a file it reads'; Root = "Invoke-SfJobMerge -Repository x -Job 1 -PullRequest 2`nfunction Invoke-SfRootX { 1 }"; Want = '*top-level code: calls the merge function Invoke-SfJobMerge*' }
     ) {
         $h = if ($Helper) { $Helper } else { 'function Get-SfHelperX { 1 }' }

@@ -1,95 +1,167 @@
 # The gate that the coordinator never makes the merge call (SF-COORDINATOR-
-# GUARD-1). Two reviews broke a deny-list version of this gate: PowerShell
-# has too many ways to run code built from text (a script block taken from a
-# command, an alias, a child shell, a .NET call). So this gate is an
-# ALLOW-LIST that FAILS CLOSED.
+# GUARD-1).
 #
-# It reads PowerShell through the PARSER, never as text: comments are not
-# code. It starts at the functions of the root files and follows every
-# module function they call. For every function it reaches, and for the
-# top-level code of every file that holds one, it allows only:
+# SCOPE. This is a static check of the coordinator's source. It catches a
+# plain or accidental merge call and the known ways to run code built at run
+# time. It cannot prove that hostile code never merges: PowerShell has too
+# many ways to run code. The controls that hold against hostile code are the
+# independent review of each change, the merge identity, and the guard at
+# the merge command.
 #
-#   1. Commands with a bare constant name that are either a module function
-#      that is not a merge function (an explicit list and a name pattern), or
-#      a built-in cmdlet on $script:SfGateCmdlets (no alias is on it), or gh
-#      in the REST boundary file. Anything else is a finding: another
-#      command, a name built at run time, an & or . call of anything but a
-#      literal script block (or a variable that only ever holds one).
+# Three reviews broke earlier versions (a deny-list, then an allow-list of
+# names only). So it is an ALLOW-LIST of names AND of argument kinds, and it
+# FAILS CLOSED. It reads PowerShell through the PARSER, never as text:
+# comments are not code. It starts at the functions of the root files and
+# follows every module function they call. For every function it reaches,
+# and for the top-level code of every file that holds one, it allows only:
+#
+#   1. Commands with a bare constant name that are a module function that is
+#      not a merge function (an explicit list and a name pattern), a built-in
+#      cmdlet on $script:SfGateCmdletParams, or gh in the REST boundary file.
+#      Each cmdlet takes only the parameters on its list; '(positional)' on
+#      the list lets it take positional arguments.
 #   2. Script-block cmdlets (ForEach-Object, Where-Object, Sort-Object,
-#      Select-Object, Group-Object, Measure-Object) with arguments that are constants,
-#      literal script blocks, or literal tables and lists of those. A
-#      variable may go only to the count parameters of Select-Object.
-#      ForEach-Object takes literal script blocks, or one constant property
-#      name that is not a method that runs code.
-#   3. Instance method calls with a constant name on $script:SfGateMethods,
-#      never a method that runs code (Invoke*, Create, AddScript, Start, and
-#      the rest of $script:SfGateRunMethods). ForEach and Where take only a
-#      literal script block.
-#   4. Static calls and static member reads on a type of $script:SfGateTypes.
-#   5. No member read named ScriptBlock, InvokeCommand, Module, SessionState
-#      or ExecutionContext; no member name that is not a constant; no
-#      $ExecutionContext; no variable on the function: or alias: drive.
-#   6. Invoke-SfGitHubRest and Invoke-SfGitHubCall only with one constant
+#      Select-Object, Group-Object, Measure-Object): constants, literal
+#      script blocks, and literal tables and lists of those. A variable may go
+#      only to the count parameters of Select-Object. ForEach-Object takes
+#      literal script blocks, or one property name that is not blocked.
+#   3. An & or . call only of a literal script block, or of a variable that
+#      the same function assigns exactly once, from a literal script block,
+#      as a direct statement of a block that also holds the call, before the
+#      call, and never writes in any other way (no parameter, loop variable,
+#      [ref], ++, scope prefix or second write). A
+#      [scriptblock] parameter of such a literal block may be called inside
+#      it only when every call of the block in the function passes a literal
+#      script block in that place (the $try pattern of MergeProofGitHub.ps1).
+#   4. Instance methods on $script:SfGateMethods and static calls on
+#      $script:SfGateStaticCalls (type and method), never a method that runs
+#      code (Invoke*, Create, AddScript, Start and the rest). A method that
+#      has an overload with a delegate parameter (found by reflection) takes
+#      only constants, casts to a plain value type, and variables on
+#      $script:SfGateDelegateArgs: a script block becomes a delegate.
+#      ForEach and Where take only one literal script block.
+#   5. Static member reads on $script:SfGateTypes.
+#   6. No member read, ForEach-Object property, or string that names
+#      ScriptBlock, Module, SessionState, InvokeCommand, ExecutionContext,
+#      ExportedFunctions, ExportedCommands or MyCommand; no member name that
+#      is not a constant; no $MyInvocation, $PSCmdlet, $ExecutionContext or
+#      $args; no variable on the function: or alias: drive.
+#   7. Invoke-SfGitHubRest and Invoke-SfGitHubCall only with one constant
 #      -Method of GET, POST, PATCH or DELETE, never splatted, outside the
 #      boundary file (which refuses PUT itself: GitHubRest.Tests.ps1).
-#   7. No string that is a merge function's name, or PUT.
+#   8. No string that is a merge function's name, or PUT.
+#   9. The right side of -replace and -split only constants, expandable
+#      strings, plain casts and listed variables: each runs a script block
+#      given there.
 #
 # Every allow-list entry must be used by the code the gate reads
-# (CoordinatorNoMerge.Tests.ps1), so a list cannot hold a spare entry, and a
-# new cmdlet in the coordinator is a finding until somebody adds it on
-# purpose.
+# (CoordinatorNoMerge.Tests.ps1), so a list holds no spare entry.
 #
-# WHAT THIS DOES NOT PROVE. It is a static check of the module's own source.
-# It cannot see what GitHub does with a call the coordinator is allowed to
-# make (a POST to a path that merges: SF-REST-POST-PATHS-1), or code outside
-# the module. The real control is the identity: the coordinator's GitHub
-# identity and the guard at the merge command.
+# WHAT THIS DOES NOT PROVE (besides the scope above): what GitHub does with
+# an allowed call (a POST to a path that merges: SF-REST-POST-PATHS-1); code
+# outside the module; and that System.IO.File writes only where the code
+# means to: the REST boundary writes a temporary body file with
+# File.WriteAllText, so a path built from text could write a module file.
 #
 # Dot-sourced, not named *.Tests.ps1, so Pester does not discover it.
 
-# The built-in cmdlets the coordinator uses today, and no alias.
-$script:SfGateCmdlets = @('Add-Member', 'ConvertFrom-Json', 'ConvertTo-Json', 'ForEach-Object', 'Group-Object', 'Join-Path', 'Measure-Object', 'Remove-Item',
-    'Select-Object', 'Sort-Object', 'Start-Sleep', 'Test-Json', 'Test-Path', 'Where-Object')
+# The built-in cmdlets the coordinator uses today, each with the parameters
+# it uses. No alias is a key.
+$script:SfGateCmdletParams = @{
+    'Add-Member'       = @('NotePropertyName', 'NotePropertyValue')
+    'ConvertFrom-Json' = @('AsHashtable', 'Depth', 'ErrorAction', 'InputObject', 'NoEnumerate')
+    'ConvertTo-Json'   = @('Compress', 'Depth', 'EscapeHandling', 'InputObject')
+    'ForEach-Object'   = @('(positional)')
+    'Group-Object'     = @()
+    'Join-Path'        = @('(positional)')
+    'Measure-Object'   = @('Maximum', 'Property')
+    'Remove-Item'      = @('Force', 'LiteralPath')
+    'Select-Object'    = @('First', 'Last')
+    'Sort-Object'      = @('(positional)', 'CaseSensitive', 'Unique')
+    'Start-Sleep'      = @('Milliseconds', 'Seconds')
+    'Test-Json'        = @('ErrorAction', 'ErrorVariable', 'Json', 'Schema')
+    'Test-Path'        = @('LiteralPath')
+    'Where-Object'     = @('(positional)', 'gt')
+}
 # The instance methods the coordinator calls today.
 $script:SfGateMethods = @('Add', 'AddSeconds', 'Append', 'Clone', 'Contains', 'ContainsKey', 'Dispose', 'EndsWith', 'EnumerateArray', 'EnumerateObject',
     'GetString', 'GetType', 'IndexOf', 'IndexOfAny', 'Insert', 'Pop', 'Push', 'Replace', 'Split', 'StartsWith', 'Substring', 'ToArray',
     'ToLowerInvariant', 'ToString', 'ToUniversalTime', 'ToUnixTimeSeconds', 'ToUpperInvariant', 'Trim', 'TrimEnd', 'TrimStart')
-# The .NET types the coordinator calls or reads statically today.
-$script:SfGateTypes = @('System.Collections.Generic.HashSet`1', 'System.Collections.Generic.List`1', 'System.Collections.Generic.Stack`1', 'System.Convert',
-    'System.DateTime', 'System.DateTimeKind', 'System.DateTimeOffset', 'System.Globalization.CultureInfo', 'System.Globalization.DateTimeStyles',
-    'System.Globalization.NumberStyles', 'System.Guid', 'System.Int32', 'System.Int64', 'System.IO.File', 'System.IO.Path', 'System.Math', 'System.String',
-    'System.StringComparer', 'System.StringComparison', 'System.Text.Encoding', 'System.Text.Json.JsonDocument', 'System.Text.Json.JsonValueKind',
-    'System.Text.RegularExpressions.Regex', 'System.Text.RegularExpressions.RegexOptions', 'System.Text.StringBuilder', 'System.Text.UTF8Encoding', 'System.Uri')
+# The static calls the coordinator makes today, as <type>::<method>.
+$script:SfGateStaticCalls = @('System.Collections.Generic.HashSet`1::new', 'System.Collections.Generic.List`1::new', 'System.Collections.Generic.Stack`1::new',
+    'System.Convert::FromBase64String', 'System.DateTime::SpecifyKind', 'System.DateTime::TryParse', 'System.DateTimeOffset::new', 'System.DateTimeOffset::TryParse',
+    'System.Guid::NewGuid', 'System.Int32::TryParse', 'System.Int64::TryParse', 'System.IO.File::ReadAllText', 'System.IO.File::WriteAllText',
+    'System.IO.Path::GetFullPath', 'System.IO.Path::GetTempPath', 'System.Math::Ceiling', 'System.Math::Floor', 'System.Math::Max', 'System.Math::Min',
+    'System.Math::Pow', 'System.Math::Truncate', 'System.String::IsNullOrWhiteSpace', 'System.Text.Json.JsonDocument::Parse',
+    'System.Text.RegularExpressions.Regex::Escape', 'System.Text.RegularExpressions.Regex::IsMatch', 'System.Text.RegularExpressions.Regex::Match',
+    'System.Text.RegularExpressions.Regex::Matches', 'System.Text.StringBuilder::new', 'System.Text.UTF8Encoding::new', 'System.Uri::EscapeDataString')
+# The .NET types whose static members the coordinator reads today.
+$script:SfGateTypes = @('System.DateTime', 'System.DateTimeKind', 'System.DateTimeOffset', 'System.Globalization.CultureInfo',
+    'System.Globalization.DateTimeStyles', 'System.Globalization.NumberStyles', 'System.Int32', 'System.Int64', 'System.StringComparer',
+    'System.StringComparison', 'System.Text.Encoding', 'System.Text.Json.JsonValueKind', 'System.Text.RegularExpressions.RegexOptions')
+# The variables the coordinator passes today to a method that has a
+# delegate overload.
+$script:SfGateDelegateArgs = @()
 # Methods that run code: never allowed, on any object.
 $script:SfGateRunMethods = @('invoke', 'invokereturnasis', 'invokewithcontext', 'invokescript', 'newscriptblock', 'addscript',
     'addcommand', 'addstatement', 'begininvoke', 'getsteppablepipeline', 'getnewclosure', 'create', 'start', 'invokecommand')
-# Member reads that hand back code or the engine.
-$script:SfGateBlockedMembers = @('scriptblock', 'invokecommand', 'module', 'sessionstate', 'executioncontext')
+# Names that hand back code or the engine, as a member, a property name or a string.
+$script:SfGateBlockedMembers = @('scriptblock', 'invokecommand', 'module', 'sessionstate', 'executioncontext', 'exportedfunctions',
+    'exportedcommands', 'mycommand')
+$script:SfGateBlockedVariables = @('myinvocation', 'pscmdlet', 'executioncontext', 'args')
 # The merge functions: an explicit list, and a name pattern for new ones.
 $script:SfGateMergeFunctions = @('invoke-sfgithubmergecall', 'invoke-sfjobmerge')
 $script:SfGateMergePattern = '(?i)^(Invoke|Start|Submit|Complete|Send)-Sf\w*Merge\w*$'
 $script:SfGateScriptBlockCmdlets = @('foreach-object', 'where-object', 'sort-object', 'select-object', 'group-object', 'measure-object')
+# The types whose instance methods the delegate rule reads by reflection:
+# the objects the coordinator calls methods on.
+$script:SfGateInstanceTypes = @([string], [System.Text.StringBuilder], [System.Collections.Generic.List[object]], [System.Collections.Generic.HashSet[string]],
+    [System.Collections.Generic.Stack[object]], [System.Collections.Hashtable], [System.Collections.Specialized.OrderedDictionary],
+    [System.Collections.Generic.Dictionary[string, object]], [System.Text.Json.JsonElement], [System.Text.Json.JsonDocument],
+    [System.Text.RegularExpressions.Regex], [datetime], [datetimeoffset], [object[]], [System.Array], [System.Text.UTF8Encoding])
+
+function Get-SfGateDelegateMethods {
+    <#
+        The method names, of the instance types above and of the listed
+        static types, that have an overload with a delegate parameter.
+        Reflection decides, not a list kept by hand.
+    #>
+    param([string[]]$StaticTypes = @())
+    $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $types = [System.Collections.Generic.List[type]]::new()
+    foreach ($t in $script:SfGateInstanceTypes) { $types.Add($t) }
+    foreach ($n in $StaticTypes) { $t = $n -as [type]; if ($null -ne $t) { $types.Add($t) } }
+    foreach ($t in $types) {
+        foreach ($m in $t.GetMethods()) {
+            if (@($m.GetParameters() | Where-Object { [Delegate].IsAssignableFrom($_.ParameterType) }).Count) { $null = $names.Add($m.Name) }
+        }
+    }
+    $names
+}
 
 function Get-SfMergeCallGateFindings {
     <#
         -Sources: file path (relative, with forward slashes) to its text.
         -RootFiles: the paths whose functions the walk starts from.
         Returns Findings (strings, empty when clean), Reached (the function
-        names the walk read, in lower case), and Used (the cmdlets, methods
-        and types of the allow-lists that the code it read uses).
+        names the walk read, in lower case), and Used (what the code it read
+        uses of each allow-list).
     #>
     param(
         [Parameter(Mandatory)][hashtable]$Sources,
         [Parameter(Mandatory)][string[]]$RootFiles,
         [string]$BoundaryFile = 'src/SoftwareFactory/Private/external/GitHubRest.ps1',
-        [AllowEmptyCollection()][string[]]$Cmdlets = $script:SfGateCmdlets,
+        [hashtable]$CmdletParams = $script:SfGateCmdletParams,
         [AllowEmptyCollection()][string[]]$Methods = $script:SfGateMethods,
-        [AllowEmptyCollection()][string[]]$Types = $script:SfGateTypes
+        [AllowEmptyCollection()][string[]]$StaticCalls = $script:SfGateStaticCalls,
+        [AllowEmptyCollection()][string[]]$Types = $script:SfGateTypes,
+        [AllowEmptyCollection()][string[]]$DelegateArgs = $script:SfGateDelegateArgs
     )
+    $ci = [System.StringComparer]::OrdinalIgnoreCase
     $findings = [System.Collections.Generic.List[string]]::new()
-    $used = @{ Cmdlets = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        Methods = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        Types = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase) }
+    $used = @{ Params = @{}; Cmdlets = [System.Collections.Generic.HashSet[string]]::new($ci); Methods = [System.Collections.Generic.HashSet[string]]::new($ci); StaticCalls = [System.Collections.Generic.HashSet[string]]::new($ci)
+        Types = [System.Collections.Generic.HashSet[string]]::new($ci); DelegateArgs = [System.Collections.Generic.HashSet[string]]::new($ci) }
+    $delegateMethods = Get-SfGateDelegateMethods -StaticTypes @($StaticCalls | ForEach-Object { ($_ -split '::')[0] } | Sort-Object -Unique)
     $restMethods = @('GET', 'POST', 'PATCH', 'DELETE')
     $defs = @{}
     $fileAsts = @{}
@@ -104,15 +176,16 @@ function Get-SfMergeCallGateFindings {
         }
     }
     $isMerge = { param($name) ($script:SfGateMergeFunctions -contains $name.ToLowerInvariant()) -or ($name -match $script:SfGateMergePattern) }
+    $isBlocked = { param($name) $script:SfGateBlockedMembers -contains ([string]$name).Trim().ToLowerInvariant() }
     $typeName = {
         param($typeAst)
         $t = $null
         try { $t = $typeAst.TypeName.GetReflectionType() } catch { $t = $null }
-        # A generic type is named by its definition (List`1): its type
-        # arguments only say what it holds.
+        # A generic type is named by its definition (List`1).
         if ($null -ne $t -and $t.IsGenericType) { return $t.GetGenericTypeDefinition().FullName }
         if ($null -ne $t) { $t.FullName } else { $typeAst.TypeName.FullName }
     }
+    $useParam = { param($cmdlet, $p) if (-not $used.Params.ContainsKey($cmdlet)) { $used.Params[$cmdlet] = [System.Collections.Generic.HashSet[string]]::new($ci) }; $null = $used.Params[$cmdlet].Add($p) }
 
     $queue = [System.Collections.Generic.Queue[string]]::new()
     $reached = [System.Collections.Generic.HashSet[string]]::new()
@@ -125,36 +198,85 @@ function Get-SfMergeCallGateFindings {
     }
     if (-not $queue.Count) { $findings.Add('the root files define no function, so the gate read nothing') }
 
-    # One unit of code: a function, or the top-level code of a file.
+    # One unit of code: a function body, or the top-level code of a file.
     $scanUnit = {
-        param([object[]]$Nodes, [string]$File, [string]$Where)
+        param([object[]]$Nodes, [string]$File, [string]$Where, [object]$Body)
         $inBoundary = ($File -ceq $BoundaryFile)
         $all = { param($pred) foreach ($n in $Nodes) { $n.FindAll($pred, $true) } }
-        $blocks = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        $notBlocks = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+        # ---- the variables a call through & or . may name (rule 3) ----
+        $writes = @{}
+        $addWrite = { param($vn, $kind) $k = $vn.ToLowerInvariant(); if (-not $writes.ContainsKey($k)) { $writes[$k] = [System.Collections.Generic.List[object]]::new() }; $writes[$k].Add($kind) }
         foreach ($asg in (& $all { param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] })) {
-            $right = $asg.Right
-            if ($right -is [System.Management.Automation.Language.PipelineAst] -and $right.PipelineElements.Count -eq 1) { $right = $right.PipelineElements[0] }
-            $isBlock = $right -is [System.Management.Automation.Language.CommandExpressionAst] -and $right.Expression -is [System.Management.Automation.Language.ScriptBlockExpressionAst]
-            if ($asg.Left -is [System.Management.Automation.Language.VariableExpressionAst]) {
-                if ($isBlock) { $null = $blocks.Add($asg.Left.VariablePath.UserPath) } else { $null = $notBlocks.Add($asg.Left.VariablePath.UserPath) }
+            foreach ($v in $asg.Left.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+                $right = $asg.Right
+                if ($right -is [System.Management.Automation.Language.PipelineAst] -and $right.PipelineElements.Count -eq 1) { $right = $right.PipelineElements[0] }
+                $isBlock = $asg.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and $asg.Operator -eq [System.Management.Automation.Language.TokenKind]::Equals -and
+                    $right -is [System.Management.Automation.Language.CommandExpressionAst] -and $right.Expression -is [System.Management.Automation.Language.ScriptBlockExpressionAst]
+                # A direct statement of a block (the function's body, or a
+                # block inside it): the block that holds the call is checked
+                # at the call.
+                $topLevel = $asg.Parent -is [System.Management.Automation.Language.NamedBlockAst] -or $asg.Parent -is [System.Management.Automation.Language.StatementBlockAst]
+                $scoped = $v.VariablePath.IsScript -or $v.VariablePath.IsGlobal -or $v.VariablePath.IsPrivate -or $v.VariablePath.DriveName
+                & $addWrite $v.VariablePath.UserPath ([pscustomobject]@{ Block = ($isBlock -and $topLevel -and -not $scoped); Ast = $asg; Literal = $right })
             }
         }
-        # A [scriptblock] parameter of a script block literal written in this
-        # unit (the $try pattern): its callers here pass literal blocks. A
-        # [scriptblock] parameter of the function itself takes anything from
-        # its caller, so a call of it is a finding.
-        foreach ($par in (& $all { param($n) $n -is [System.Management.Automation.Language.ParameterAst] })) {
-            $owner = $par.Parent.Parent
-            if ($par.StaticType -eq [scriptblock] -and $owner.Parent -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { $null = $blocks.Add($par.Name.VariablePath.UserPath) }
+        foreach ($fe in (& $all { param($n) $n -is [System.Management.Automation.Language.ForEachStatementAst] })) { & $addWrite $fe.Variable.VariablePath.UserPath ([pscustomobject]@{ Block = $false }) }
+        foreach ($par in (& $all { param($n) $n -is [System.Management.Automation.Language.ParameterAst] })) { & $addWrite $par.Name.VariablePath.UserPath ([pscustomobject]@{ Block = $false; Param = $par }) }
+        foreach ($cv in (& $all { param($n) $n -is [System.Management.Automation.Language.ConvertExpressionAst] -and $n.Type.TypeName.Name -ieq 'ref' })) {
+            foreach ($v in $cv.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) { & $addWrite $v.VariablePath.UserPath ([pscustomobject]@{ Block = $false }) }
         }
-        foreach ($v in $notBlocks) { $null = $blocks.Remove($v) }
+        foreach ($un in (& $all { param($n) $n -is [System.Management.Automation.Language.UnaryExpressionAst] -and $n.TokenKind -in 'PlusPlus', 'MinusMinus', 'PostfixPlusPlus', 'PostfixMinusMinus' })) {
+            if ($un.Child -is [System.Management.Automation.Language.VariableExpressionAst]) { & $addWrite $un.Child.VariablePath.UserPath ([pscustomobject]@{ Block = $false }) }
+        }
+        # A variable named by a call: one write, a literal block at the top
+        # level, before the call. Returns the block literal, or $null.
+        $blockOf = {
+            param($varAst, $callAst)
+            if ($varAst.VariablePath.IsScript -or $varAst.VariablePath.IsGlobal -or $varAst.VariablePath.IsPrivate -or $varAst.VariablePath.DriveName) { return $null }
+            $k = $varAst.VariablePath.UserPath.ToLowerInvariant()
+            if (-not $writes.ContainsKey($k) -or $writes[$k].Count -ne 1) { return $null }
+            $w = $writes[$k][0]
+            if (-not $w.Block -or $w.Ast.Extent.StartOffset -ge $callAst.Extent.StartOffset) { return $null }
+            # The block that holds the assignment must hold the call: an
+            # assignment in a branch the call is outside of does not count.
+            $blk = $w.Ast.Parent.Extent
+            if (-not ($callAst.Extent.StartOffset -ge $blk.StartOffset -and $callAst.Extent.EndOffset -le $blk.EndOffset)) { return $null }
+            $w.Literal.Expression
+        }
+        # The [scriptblock] parameter exception of rule 3.
+        $paramCallOk = {
+            param($varAst)
+            $k = $varAst.VariablePath.UserPath.ToLowerInvariant()
+            if (-not $writes.ContainsKey($k) -or $writes[$k].Count -ne 1 -or $null -eq $writes[$k][0].Param) { return $false }
+            $par = $writes[$k][0].Param
+            if ($par.StaticType -ne [scriptblock]) { return $false }
+            $paramBlock = $par.Parent
+            $sbAst = $paramBlock.Parent
+            $literal = $sbAst.Parent
+            if ($literal -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $false }
+            # The call must be inside that literal block.
+            if (-not ($varAst.Extent.StartOffset -gt $literal.Extent.StartOffset -and $varAst.Extent.EndOffset -le $literal.Extent.EndOffset)) { return $false }
+            # The literal must be the one top-level assignment of a variable,
+            $holder = @($writes.Keys | Where-Object { $writes[$_].Count -eq 1 -and $writes[$_][0].Block -and $writes[$_][0].Literal.Expression -eq $literal })
+            if ($holder.Count -ne 1) { return $false }
+            $position = [array]::IndexOf(@($paramBlock.Parameters), $par)
+            # and every call of that variable must pass a literal block there.
+            $calls = @(& $all { param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.CommandElements[0] -is [System.Management.Automation.Language.VariableExpressionAst] -and $n.CommandElements[0].VariablePath.UserPath -ieq $holder[0] })
+            if (-not $calls.Count) { return $false }
+            foreach ($c in $calls) {
+                $args2 = @($c.CommandElements | Select-Object -Skip 1)
+                if (@($args2 | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] }).Count) { return $false }
+                if ($position -ge $args2.Count -or $args2[$position] -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $false }
+            }
+            $true
+        }
 
         $inert = $null
         $inert = {
             param($e)
-            if ($e -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $e -is [System.Management.Automation.Language.ConstantExpressionAst] -or
-                $e -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $true }
+            if ($e -is [System.Management.Automation.Language.StringConstantExpressionAst]) { return -not (& $isBlocked $e.Value) }
+            if ($e -is [System.Management.Automation.Language.ConstantExpressionAst] -or $e -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $true }
             if ($e -is [System.Management.Automation.Language.HashtableAst]) {
                 foreach ($kv in $e.KeyValuePairs) {
                     $val = $kv.Item2
@@ -172,10 +294,8 @@ function Get-SfMergeCallGateFindings {
             $first = $cmd.CommandElements[0]
             $op = $cmd.InvocationOperator
             if ($op -eq [System.Management.Automation.Language.TokenKind]::Dot -or $op -eq [System.Management.Automation.Language.TokenKind]::Ampersand) {
-                # The one exception: "& gh" in the REST boundary file, the
-                # factory's one call of gh (GitHubRest.ps1).
                 $ok = ($first -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) -or
-                    ($op -eq [System.Management.Automation.Language.TokenKind]::Ampersand -and $first -is [System.Management.Automation.Language.VariableExpressionAst] -and $blocks.Contains($first.VariablePath.UserPath)) -or
+                    ($first -is [System.Management.Automation.Language.VariableExpressionAst] -and ($null -ne (& $blockOf $first $cmd) -or (& $paramCallOk $first))) -or
                     ($op -eq [System.Management.Automation.Language.TokenKind]::Ampersand -and $inBoundary -and $first -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $first.Value -ceq 'gh')
                 $kind = if ($op -eq [System.Management.Automation.Language.TokenKind]::Dot) { 'dot' } else { 'ampersand' }
                 if (-not $ok) { $findings.Add("${Where}: an $kind call of something that is not a literal script block ($($cmd.Extent.Text))") }
@@ -187,6 +307,7 @@ function Get-SfMergeCallGateFindings {
             }
             $cmdName = $first.Value
             $lower = $cmdName.ToLowerInvariant()
+            $isCmdlet = $false
             if ($defs.ContainsKey($lower)) {
                 if (& $isMerge $cmdName) { $findings.Add("${Where}: calls the merge function $cmdName"); continue }
                 if ($reached.Add($lower)) { $queue.Enqueue($lower) }
@@ -194,13 +315,35 @@ function Get-SfMergeCallGateFindings {
             elseif ($lower -eq 'gh' -and $inBoundary) { }
             elseif ($lower -eq 'gh') { $findings.Add("${Where}: calls gh outside the REST boundary"); continue }
             elseif (& $isMerge $cmdName) { $findings.Add("${Where}: calls the merge function $cmdName"); continue }
-            elseif ($Cmdlets -contains $cmdName) { $null = $used.Cmdlets.Add($cmdName) }
+            elseif ($CmdletParams.ContainsKey($cmdName)) { $isCmdlet = $true; $null = $used.Cmdlets.Add($cmdName) }
             else { $findings.Add("${Where}: calls $cmdName, which is not a module function or a built-in cmdlet on the allow-list"); continue }
 
             $rest = @($cmd.CommandElements | Select-Object -Skip 1)
             if (@($rest | Where-Object { $_ -is [System.Management.Automation.Language.VariableExpressionAst] -and $_.Splatted }).Count) {
                 $findings.Add("${Where}: a splatted call of $cmdName")
                 continue
+            }
+            if ($isCmdlet) {
+                # Each cmdlet takes only the parameters on its list (rule 1).
+                $key = @($CmdletParams.Keys | Where-Object { $_ -ieq $cmdName })[0]
+                $allowed = @($CmdletParams[$key])
+                $expectArg = $false
+                foreach ($e in $rest) {
+                    if ($e -is [System.Management.Automation.Language.CommandParameterAst]) {
+                        if ($allowed -notcontains $e.ParameterName) { $findings.Add("${Where}: $cmdName with the parameter -$($e.ParameterName), which is not on its allow-list") } else { & $useParam $key $e.ParameterName }
+                        # A parameter given a value after a space takes the
+                        # next element; a switch takes none (read from the
+                        # cmdlet's own metadata).
+                        $meta = $null
+                        $info = Get-Command -Name $key -CommandType Cmdlet -ErrorAction SilentlyContinue
+                        if ($null -ne $info -and $info.Parameters.ContainsKey($e.ParameterName)) { $meta = $info.Parameters[$e.ParameterName] }
+                        $isSwitch = $null -ne $meta -and $meta.SwitchParameter
+                        $expectArg = ($null -eq $e.Argument) -and -not $isSwitch
+                        continue
+                    }
+                    if ($expectArg) { $expectArg = $false; continue }
+                    if ($allowed -notcontains '(positional)') { $findings.Add("${Where}: $cmdName with a positional argument, which its allow-list does not take ($($e.Extent.Text))") } else { & $useParam $key '(positional)' }
+                }
             }
             if (@('invoke-sfgithubrest', 'invoke-sfgithubcall') -contains $lower -and -not $inBoundary) {
                 $value = $null
@@ -221,7 +364,8 @@ function Get-SfMergeCallGateFindings {
                             -not ($_ -is [System.Management.Automation.Language.ScriptBlockExpressionAst] -or
                                 ($_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -in 'Begin', 'Process', 'End' -and ($null -eq $_.Argument -or $_.Argument -is [System.Management.Automation.Language.ScriptBlockExpressionAst]))) }).Count
                     $property = $rest.Count -eq 1 -and $rest[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
-                        $rest[0].StringConstantType -eq [System.Management.Automation.Language.StringConstantType]::BareWord -and $script:SfGateRunMethods -notcontains $rest[0].Value.ToLowerInvariant()
+                        $rest[0].StringConstantType -eq [System.Management.Automation.Language.StringConstantType]::BareWord -and
+                        $script:SfGateRunMethods -notcontains $rest[0].Value.ToLowerInvariant() -and -not (& $isBlocked $rest[0].Value)
                     if (-not ($blocksOnly -or $property)) { $findings.Add("${Where}: ForEach-Object with something other than literal script blocks or one property name ($($cmd.Extent.Text))") }
                     continue
                 }
@@ -239,15 +383,30 @@ function Get-SfMergeCallGateFindings {
             }
         }
 
+        # A value that cannot be a delegate: a constant, or a cast to a plain
+        # value type.
+        $plainArg = {
+            param($a)
+            if ($a -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $a -is [System.Management.Automation.Language.ConstantExpressionAst]) { return $true }
+            if ($a -is [System.Management.Automation.Language.ConvertExpressionAst] -and $a.Type.TypeName.Name -in 'string', 'int', 'long', 'char', 'bool', 'double') { return $true }
+            if ($a -is [System.Management.Automation.Language.VariableExpressionAst] -and $DelegateArgs -contains $a.VariablePath.UserPath) { $null = $used.DelegateArgs.Add($a.VariablePath.UserPath); return $true }
+            $false
+        }
         foreach ($call in (& $all { param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] })) {
             $member = $call.Member
             if ($member -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) { $findings.Add("${Where}: a method call whose name is not a constant ($($call.Extent.Text))"); continue }
             $m = $member.Value
             if ($script:SfGateRunMethods -contains $m.ToLowerInvariant()) { $findings.Add("${Where}: calls a method that runs code ($m`: $($call.Extent.Text))"); continue }
+            if ($delegateMethods.Contains($m)) {
+                foreach ($a in @($call.Arguments)) {
+                    if (-not (& $plainArg $a)) { $findings.Add("${Where}: the method $m has a delegate overload, and an argument is not a constant, a plain cast or a listed variable ($($a.Extent.Text))") }
+                }
+            }
             if ($call.Static) {
                 $tn = if ($call.Expression -is [System.Management.Automation.Language.TypeExpressionAst]) { & $typeName $call.Expression } else { $null }
-                if ($null -eq $tn -or $Types -notcontains $tn) { $findings.Add("${Where}: a static call on the type $tn, which is not on the allow-list ($($call.Extent.Text))"); continue }
-                $null = $used.Types.Add($tn)
+                $pair = "${tn}::$m"
+                if ($null -eq $tn -or $StaticCalls -notcontains $pair) { $findings.Add("${Where}: a static call $pair, which is not on the allow-list ($($call.Extent.Text))"); continue }
+                $null = $used.StaticCalls.Add($pair)
                 continue
             }
             if ($m -in 'ForEach', 'Where') {
@@ -256,23 +415,32 @@ function Get-SfMergeCallGateFindings {
             if ($Methods -notcontains $m) { $findings.Add("${Where}: calls the method $m, which is not on the allow-list ($($call.Extent.Text))"); continue }
             $null = $used.Methods.Add($m)
         }
+        # -replace runs a script block given as its replacement, and -split
+        # runs a script block given as its separator (PowerShell 6 and
+        # later): their right side takes only constants, expandable strings
+        # and plain casts.
+        foreach ($bin in (& $all { param($n) $n -is [System.Management.Automation.Language.BinaryExpressionAst] -and $n.Operator -in 'Ireplace', 'Creplace', 'Isplit', 'Csplit' })) {
+            $parts = if ($bin.Right -is [System.Management.Automation.Language.ArrayLiteralAst]) { @($bin.Right.Elements) } else { @($bin.Right) }
+            foreach ($p in $parts) {
+                if (-not ((& $plainArg $p) -or $p -is [System.Management.Automation.Language.ExpandableStringExpressionAst])) { $findings.Add("${Where}: the right side of $($bin.ErrorPosition.Text) is not a constant, a string or a plain cast ($($bin.Extent.Text))") }
+            }
+        }
         foreach ($mem in (& $all { param($n) $n -is [System.Management.Automation.Language.MemberExpressionAst] -and $n -isnot [System.Management.Automation.Language.InvokeMemberExpressionAst] })) {
             if ($mem.Member -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) { $findings.Add("${Where}: a member whose name is not a constant ($($mem.Extent.Text))"); continue }
-            if ($script:SfGateBlockedMembers -contains $mem.Member.Value.ToLowerInvariant()) { $findings.Add("${Where}: reads the member $($mem.Member.Value) ($($mem.Extent.Text))") }
+            if (& $isBlocked $mem.Member.Value) { $findings.Add("${Where}: reads the member $($mem.Member.Value) ($($mem.Extent.Text))") }
             if ($mem.Static) {
                 $tn = if ($mem.Expression -is [System.Management.Automation.Language.TypeExpressionAst]) { & $typeName $mem.Expression } else { $null }
                 if ($null -eq $tn -or $Types -notcontains $tn) { $findings.Add("${Where}: a static member of the type $tn, which is not on the allow-list ($($mem.Extent.Text))") } else { $null = $used.Types.Add($tn) }
             }
         }
         foreach ($var in (& $all { param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] })) {
-            if ($var.VariablePath.UserPath -ieq 'ExecutionContext') { $findings.Add("${Where}: reads `$ExecutionContext") }
+            if ($script:SfGateBlockedVariables -contains $var.VariablePath.UserPath.ToLowerInvariant()) { $findings.Add("${Where}: uses the automatic variable `$$($var.VariablePath.UserPath)") }
             if ($var.VariablePath.DriveName -in 'function', 'alias') { $findings.Add("${Where}: uses the $($var.VariablePath.DriveName): drive ($($var.Extent.Text))") }
         }
-        if (-not $inBoundary) {
-            foreach ($s in (& $all { param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst] })) {
-                $text = ([string]$s.Value).Trim()
-                if ($text -ieq 'PUT' -or (& $isMerge $text)) { $findings.Add("${Where}: the string '$($s.Value)'") }
-            }
+        foreach ($s in (& $all { param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst] })) {
+            $text = ([string]$s.Value).Trim()
+            if (& $isBlocked $text) { $findings.Add("${Where}: the string '$($s.Value)' names a member that hands back code") }
+            if (-not $inBoundary -and ($text -ieq 'PUT' -or (& $isMerge $text))) { $findings.Add("${Where}: the string '$($s.Value)'") }
         }
     }
 
@@ -281,14 +449,14 @@ function Get-SfMergeCallGateFindings {
         $name = $queue.Dequeue()
         $fnAst = $defs[$name].Ast
         $file = $defs[$name].File
-        & $scanUnit @($fnAst.Body) $file "$file, function $($fnAst.Name)"
+        & $scanUnit @($fnAst.Body) $file "$file, function $($fnAst.Name)" $fnAst.Body
         if ($scannedFiles.Add($file)) {
             # The top-level code of the file: everything outside its functions.
             $top = @(foreach ($blk in @($fileAsts[$file].BeginBlock, $fileAsts[$file].ProcessBlock, $fileAsts[$file].EndBlock)) {
                     if ($null -eq $blk) { continue }
                     foreach ($st in $blk.Statements) { if ($st -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $st } }
                 })
-            if ($top.Count) { & $scanUnit $top $file "$file, top-level code" }
+            if ($top.Count) { & $scanUnit $top $file "$file, top-level code" $fileAsts[$file] }
         }
     }
     [pscustomobject]@{ Findings = @($findings | Select-Object -Unique); Reached = @($reached); Used = $used }
