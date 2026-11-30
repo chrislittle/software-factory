@@ -23,7 +23,8 @@ scan.
 Second part: the reviewers take their agent definition and rules from the
 default branch, not from the branch under review. The template text changes
 here. The start scripts that must hold to it do not exist yet, so that part
-is SF-REVIEWER-RULES-FROM-MAIN-1.
+is SF-REVIEWER-RULES-FROM-MAIN-1 (the rules commit) and SF-REVIEWER-RULES-CHECKOUT-1
+(the start script that makes the checkout).
 
 ## What it must prove
 
@@ -111,7 +112,7 @@ scan.
 
 **Left out, each its own item.**
 
-- SF-REVIEWER-RULES-FROM-MAIN-1: the reviewer start scripts must start the
+- SF-REVIEWER-RULES-FROM-MAIN-1, now SF-REVIEWER-RULES-CHECKOUT-1: the reviewer start scripts must start the
   reviewer with the agent definition and rules of the default branch. The
   start scripts do not exist yet (SF-WORKTYPE-SCRIPTS-1). The item file is
   filed by the branch docs/sf-security-review-1, not by this branch, so the

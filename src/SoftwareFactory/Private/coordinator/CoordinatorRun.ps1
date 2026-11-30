@@ -294,8 +294,21 @@ function Invoke-SfCoordinatorAction {
             $jobType = if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null }
             $entry = Get-SfStartWorkType -Registry $Context.Registry -Kind ([string]$Action['kind']) -JobWorkType $jobType
             if ($null -eq $entry) { throw 'Not known: the registry has no work type for this worker.' }
+            # A reviewer and a security reviewer take their rules from the
+            # default branch at its head commit, read now, never from the job
+            # branch (design section 5, Where a reviewer's rules come from;
+            # SF-REVIEWER-RULES-FROM-MAIN-1). The two reads the coordinator
+            # already has: the default branch's name, then its head. A failed
+            # read, or a branch with no commit, throws before the post.
+            $rulesCommit = $null
+            if ([string]$Action['kind'] -cne 'builder') {
+                $mainName = Read-SfCoordinatorDefaultBranch -Repository $repo
+                $rulesCommit = Read-SfCoordinatorBranchHead -Repository $repo -Branch $mainName
+                if (-not $rulesCommit) { throw "Not known: the default branch $mainName has no commit." }
+            }
             $body = New-SfWorkerStartRecord -Issue $Job -Item ([string]$Read.Job['item']) -Kind ([string]$Action['kind']) -Round ([int]$Action['round']) `
-                -StartCommit ([string]$Action['startCommit']) -WorkType ([string]$entry['key']) -StartScript ([string]$entry['scripts']['start']) -Findings @($Action['findings'])
+                -StartCommit ([string]$Action['startCommit']) -WorkType ([string]$entry['key']) -StartScript ([string]$entry['scripts']['start']) -Findings @($Action['findings']) `
+                -RulesCommit $rulesCommit
             $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $body
             Add-SfPostedComment -Context $Context -Job $Job -Comment $made
         }
