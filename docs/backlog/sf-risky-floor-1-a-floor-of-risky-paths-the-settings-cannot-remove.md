@@ -113,6 +113,8 @@ scan.
 
 - SF-REVIEWER-RULES-FROM-MAIN-1: the reviewer start scripts must start the
   reviewer with the agent definition and rules of the default branch. The
-  start scripts do not exist yet (SF-WORKTYPE-SCRIPTS-1).
-- SF-APP-RISKY-FLOOR-1: the app lists only the settings file's risky paths,
+  start scripts do not exist yet (SF-WORKTYPE-SCRIPTS-1). The item file is
+  filed by the branch docs/sf-security-review-1, not by this branch, so the
+  ID is not filed twice.
+- SF-APP-RISKY-FLOOR-1 (filed here): the app lists only the settings file's risky paths,
   and says "None" when both lists are empty, while the floor still applies.
