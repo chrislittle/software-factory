@@ -2785,3 +2785,21 @@ The pictures are Mermaid diagrams at the top of this document, with the
 "How a job moves" list. They replace two links to private claude.ai pages.
 Those pages were out of date, and one named a real target, against design
 rule 10.
+
+### 14.10 The scope freeze
+
+Decided 2026-11-30 by the owner, from SF-SECURITY-REVIEW-1 (findings SR-06
+and SR-08); the owner can reverse it.
+
+- No new part and no new feature starts until one job goes from item file
+  to merge in the sandbox (SF-FLOWS-1).
+- The freeze lets through: a fix of a defect, a security item, the three
+  High findings of the review (SR-01, SR-02, SR-03), and the work that the
+  end-to-end run needs.
+- Each defect that the run finds is fixed before new scope starts.
+- The freeze ends when SF-FLOWS-1 records that run.
+
+Order of work: first the High findings, then the end-to-end run.
+
+Why: each part is tested alone, but no job has gone the whole way. The
+review found that most of the remaining risk is at the joints between parts.
