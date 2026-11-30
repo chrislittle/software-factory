@@ -44,5 +44,4 @@ no interactive input (to file in the sandbox).
 
 The start, status and stop scripts of the Copilot CLI builder on the PC are
 part of SF-WORKER-START-PC-1, on the contract of design section 7 (How a
-worker starts). The PC is not a default place since 2026-11-30
-(SF-PC-WORKERS-DECISION-1), so that item is optional.
+worker starts).

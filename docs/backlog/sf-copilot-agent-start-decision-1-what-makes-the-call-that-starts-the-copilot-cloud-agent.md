@@ -1,8 +1,8 @@
 # SF-COPILOT-AGENT-START-DECISION-1: the owner decides what makes the call that starts the Copilot cloud agent
 
-**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: owner decision (a token). Waits for SF-COPILOT-AGENT-START-PROBE-1.
+**DECIDED.** Decided by the owner: choice A, the command on the PC makes the call as the owner. Recorded 2026-11-30 by SF-PC-CHOICE-1. Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: owner decision (a token).
 
-> **Open board** | Waiting on the owner | 22 | **SF-COPILOT-AGENT-START-DECISION-1** | **Two probes say first what can start the Copilot cloud agent; the owner chooses a token only if both fail** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-COPILOT-AGENT-START-DECISION-1** | 2026-11-30. **The owner decided: the command on the PC makes the call that starts the Copilot cloud agent, with gh as the owner** |
 
 ## What it is
 
@@ -14,33 +14,29 @@ user-to-server token"
 (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api,
 read 2026-11-30). The `GITHUB_TOKEN` of a workflow is not a user token.
 
-## The owner's decision of 2026-11-30: probe first
-
-The first recommendation was the PC command with `gh` as the owner. The
-owner decided on 2026-11-30 that the PC is not a default place
-(SF-PC-WORKERS-DECISION-1), so that choice falls away. The owner's new
-decision: probe first, in the sandbox only (SF-COPILOT-AGENT-START-PROBE-1).
-
-1. Probe 1: a GitHub Actions workflow that an issue event starts makes the
-   call with its own `GITHUB_TOKEN`. GitHub's page asks for a user token;
-   that the call fails without one is not measured.
-2. Probe 2: a Claude cloud scheduled task makes the call.
-3. Only if both fail, the owner chooses a token.
-
-## The choices, if both probes fail
+## The choices
 
 | Choice | What it needs | What it costs |
 |---|---|---|
-| A: a personal access token of the owner as a secret of a GitHub Actions workflow in the target | The owner makes the token and the secret. | Any account with write access can read a repository secret (design section 14.5). An environment secret needs a public repository or a paid plan. |
-| B: no Copilot cloud agent in this target | The owner sets the work type off. | Its jobs go to the next builder that the routing rules allow. |
+| A (decided): the command on the PC of SF-PC-WORKERS-DECISION-1 makes the call with `gh` as the owner | Nothing new: this way is measured. | Copilot cloud agent jobs start only at a run of the PC's task. |
+| B: a personal access token of the owner as a secret of a GitHub Actions workflow in the target | The owner makes the token and the secret. | Any account with write access can read a repository secret (design section 14.5). An environment secret needs a public repository or a paid plan. |
+| C: the cloud scheduled task coordinator makes the call | A probe: whether the call works from a cloud scheduled task is not measured. | The coordinator then makes a call that starts a worker, which the design gives to no coordinator today. |
 
-No recommendation yet: the probes come first.
+## Decided
 
-## What it must prove
+The owner chose A. It needs no secret and no new token.
 
-- SF-COPILOT-AGENT-START-PROBE-1 records both probes.
-- If a probe passes: this item is DECIDED with that way, and
-  `docs/design.md` sections 7 and 12 say so with the date.
-- If both fail: the owner's answer is in `docs/design.md` sections 7 and
-  12, with the date.
-- SF-WORKER-START-GITHUB-1 builds the way.
+SF-WORKTYPE-SCRIPTS-1 then read another sentence of the owner as a decision
+against PC work types, dropped choice A and recorded "probe first". That
+reading was wrong (SF-PC-CHOICE-1). With the PC work types kept, choice A
+stands.
+
+- The command on the PC is the one that a local scheduled task of Claude
+  Code Desktop runs (SF-PC-WORKERS-DECISION-1). The owner presses nothing.
+- SF-COPILOT-AGENT-START-PROBE-1 stays open and optional. It measures
+  whether a GitHub Actions workflow or a Claude cloud scheduled task can
+  make the call. A probe that passes gives a way for a target with no PC
+  work type. It does not change this decision.
+- `docs/design.md` section 7 (How a worker starts) and section 12 hold the
+  decision.
+- SF-WORKER-START-GITHUB-1 and SF-WORKER-START-PC-1 build it.
