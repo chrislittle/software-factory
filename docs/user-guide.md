@@ -1,0 +1,525 @@
+# Software Factory user guide
+
+This guide is for the owner of a target repository.
+You do not need to be a programmer to use it.
+It tells you how to read the control panel and how to do your daily tasks.
+
+The [README](../README.md) tells you how to install the factory.
+The [design](design.md) tells you how each part works inside.
+
+Every picture in this guide comes from the demo of the control panel.
+The demo shows example data. It reads nothing from GitHub, and it writes nothing to GitHub.
+
+## Contents
+
+1. [What the control panel is](#1-what-the-control-panel-is)
+2. [Open the control panel](#2-open-the-control-panel)
+3. [The parts of the page](#3-the-parts-of-the-page)
+4. [The top bar](#4-the-top-bar)
+5. [The screens](#5-the-screens)
+   - [Live view](#live-view)
+   - [Backlog](#backlog)
+   - [Versions](#versions)
+   - [Releases](#releases)
+   - [Repository](#repository)
+   - [History](#history)
+   - [Trends](#trends)
+   - [Work types](#work-types)
+   - [Routing rules](#routing-rules)
+   - [Version rules](#version-rules)
+   - [Compute](#compute)
+   - [Connections](#connections)
+   - [Settings](#settings)
+6. [The job panel](#6-the-job-panel)
+7. [Daily tasks](#7-daily-tasks)
+   - [Write a backlog item](#write-a-backlog-item)
+   - [Open a job ticket](#open-a-job-ticket)
+   - [Watch the jobs](#watch-the-jobs)
+   - [Do Your actions](#do-your-actions)
+   - [Merge a job](#merge-a-job)
+   - [Pause the factory and remove the pause](#pause-the-factory-and-remove-the-pause)
+8. [When the page says Not known](#8-when-the-page-says-not-known)
+9. [How to stop](#9-how-to-stop)
+10. [Words in this guide](#10-words-in-this-guide)
+
+---
+
+## 1. What the control panel is
+
+The control panel is a web page on your PC.
+It shows the jobs of one target repository, and the state of each job.
+
+- The control panel only shows the factory. The coordinator moves each job, not the page.
+- The state of each job is on GitHub, in labels, issues and comments. The page reads it from there.
+- Today the page can do one thing on GitHub: it can pause the factory, and remove the pause.
+- For every other action, you act on GitHub. [Coming](backlog/sf-app-actions-1-the-owner-acts-from-the-app.md): more owner actions in the page.
+
+If the page has no data for a part, it says "Not known" or "Not known yet", and why.
+The page never shows a guess.
+
+---
+
+## 2. Open the control panel
+
+Run each command in `pwsh`, in your clone of the factory.
+Load the module first:
+
+```powershell
+Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1
+```
+
+### For your target
+
+```powershell
+Start-SfApp -Repository <owner>/<repo>
+```
+
+- The command needs `gh`, signed in to your GitHub account.
+- It serves the page at `http://127.0.0.1:<port>/` on this PC only. Nothing goes on a public web page.
+- It opens your default browser at that page.
+- It runs in your PowerShell window. It stops after 60 minutes, or after `-Minutes <n>`.
+- To choose the port, add `-Port <n>`. With no port, the system gives a free port.
+- To open no browser, add `-NoBrowser`. The command then writes the address in the window. Open that address yourself.
+
+### The demo
+
+The demo shows the same page with example data. Use it to learn the page before you have a target.
+
+```powershell
+Start-SfApp -Demo
+```
+
+- The demo needs no `gh`, no repository and no sign-in.
+- If you have only a browser, open the file `src/app/demo.html` in it.
+- Every demo screen shows the notice "Demo: example data. Nothing here reads or writes GitHub."
+- The pause in the demo changes only the page. A reload starts the demo again, with the pause off.
+
+### Stop the control panel
+
+- Press Ctrl+C in the PowerShell window. The page stops, and the port closes.
+- If you do nothing, the page stops after the time of `-Minutes`.
+
+---
+
+## 3. The parts of the page
+
+![The Live view of the demo. The top bar is at the top. The left menu is on the left. The stages of the jobs fill the rest of the page.](images/guide/live-view.png)
+
+The page has three parts:
+
+1. **The top bar.** It shows the state of the whole factory. Section 4 tells you each part.
+2. **The left menu.** It opens each screen. The Operate group shows the work. The Set up group shows how the factory is set.
+3. **The screen.** It shows the screen that you chose in the left menu.
+
+- A number beside Live view in the left menu is the count of open jobs.
+- A red number beside Connections is the count of reads that are Not known.
+- Every panel and dialog has a Close or Cancel button. The Escape key does the same as that button.
+
+---
+
+## 4. The top bar
+
+![The top bar of the demo. From the left: the repository, the version, the pause, the coordinator, Problems, Your actions, the CI result of main, Connections and the source.](images/guide/top-bar.png)
+
+The top bar has these parts, from the left:
+
+| Part | What it shows |
+|---|---|
+| The repository | The target that the page shows. Click it to choose a repository or a source. |
+| Released · Working on | The version that the factory works on, from the settings file. The released version is Not known yet. |
+| Pause | On, Off or Not known. Click the Pause button beside it to pause the factory or remove the pause. |
+| Coordinator | When the coordinator last wrote a status comment. "Wrote in the last hour" means that the newest status comment is less than one hour old. |
+| Problems | The count of problems that the page found in what it read. Click it to see each problem. |
+| Your actions | The count of jobs that wait for you. Click it to see each job and its reason. |
+| main: CI result | The CI result of `main`. It is Not known yet: the page does not read `main` yet. |
+| Connections | "every read passed", or the count of reads that are Not known. Click it to open Connections. |
+| Source | Where the page reads: Start-SfApp on this PC, a snapshot file, or the demo. |
+
+After the source, the top bar says when the page read GitHub.
+In the demo, it says the date of the example data.
+
+**The pause in the real page.** The page does not read the pause when it opens.
+So the pause shows Not known until you click Pause and choose an action.
+[Coming](backlog/sf-app-pause-state-1-the-app-shows-the-pause.md): the page shows the pause when it opens.
+
+---
+
+## 5. The screens
+
+The screens are in the order of the left menu.
+On each screen, a box with grey lines is a part that the page cannot fill.
+
+- **Not known yet:** the factory does not read this data yet. The box says which data is missing. Each of these parts has a work item.
+- **Not known:** the page tried to read the data, and the read failed or gave a value that the page does not know. The box says why.
+
+### Live view
+
+The Live view shows each open job at its stage.
+
+![The Live view of the demo. Six stages from left to right: Intake, Design, Build, Review, CI and Merge. Each stage holds stations with job cards. Arrows above the stages show the jobs sent back.](images/guide/live-view.png)
+
+- **The stages** go from left to right: Intake, Design, Build, Review, CI and Merge.
+- **A station** is one place in a stage, for example "Ready, waits for a builder". Each job card shows the job ticket number, the item ID and the round.
+- **Waits for you** is a station of its own in each stage. A job there waits for the owner.
+- **The arrows above the stages** count the jobs that a reviewer or CI sent back to the builder.
+- **The Design stage** shows "Not known yet". The step table has no design state yet, so no job can be there.
+- **"Found by a worker: Not known"** means that the read holds no record of new items that a worker found.
+
+The filter bar is above the stages:
+
+- **View** chooses a set of filters: All jobs, Waits for you, Problems, Sent back or Risky paths.
+- **Builder** shows only the jobs of one work type.
+- **Version** shows "Not known yet". The page does not read the plan of versions yet.
+- **The search field** finds a job in the Live view. **Clear the filters** shows every job again.
+- **Arrange by** shows the jobs by stage, or by where each one runs.
+
+On a window narrower than 1760 pixels, the tabs Flow, Your actions, Problems and Activity are under the filter bar.
+On a wider window, Your actions, Problems and Activity are in a side panel beside the stages.
+
+![The Your actions tab of the Live view. Three jobs wait for the owner. Each row shows the job, its stage, its title and the reason.](images/guide/your-actions.png)
+
+- **Your actions** lists each job that waits for you, with its reason. Click "Open job" to open the job panel.
+- **Problems** lists each thing that the page could not read, for example a job ticket with two state labels.
+- **Activity** lists the newest status comments and merges.
+
+![The Problems tab of the Live view. Two problems: one job has a status block that is not valid JSON, and one job has two state labels.](images/guide/problems.png)
+
+### Backlog
+
+The Backlog shows each job ticket that the factory made, by its state.
+
+![The Backlog screen of the demo. Tabs for each state, a search field, and a table of job tickets with their item, stage, round, work type and pull request.](images/guide/backlog.png)
+
+- The tabs are To sort, Ready, In a job, Closed, Not known and All. Each tab shows its count.
+- The table shows the item, the job ticket, the stage, the round, the work type and the pull request.
+- Click a column name to sort the table. Use First, Previous, Next and Last to see more rows.
+- **Not known yet:** the item files that have no job ticket. The page reads job tickets only. [Coming](backlog/sf-app-backlog-data-1-the-app-shows-item-files-with-no-job-ticket.md).
+
+### Versions
+
+Versions shows which version is released, which version the factory works on, and the planned versions.
+
+![The Versions screen of the demo. Released is Not known yet. Being worked on is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
+
+- **Being worked on** comes from the settings file.
+- **Not known yet:** the released versions and the plan of versions. The page reads no tags and no plan. [Coming](backlog/sf-app-versions-data-1-the-app-shows-versions-and-releases.md).
+- The limits of each version are on the Version rules screen.
+
+### Releases
+
+Releases shows the steps of a release, from the settings file.
+
+![The Releases screen of the demo. Three columns: the checks before the Release button, the steps in the repository, and the steps in the public repository. The Release button is off.](images/guide/releases.png)
+
+- The stations in blue are your steps.
+- The Release button is off. The page cannot start a release. Run the release workflow on GitHub.
+- **Not known yet:** the checks before the Release button, and the release history. [Coming](backlog/sf-app-versions-data-1-the-app-shows-versions-and-releases.md).
+- Each step shows Not known. The page does not read the state of a release yet.
+
+### Repository
+
+Repository shows the target, its open pull requests, and the public repository that each release goes to.
+
+![The Repository screen of the demo. The factory works in contoso/example-app. Each release goes to contoso/example-app-public. A table lists six open pull requests of job tickets.](images/guide/repository.png)
+
+- **Open pull requests of job tickets** shows each pull request, its title, the job ticket that it closes, and its CI result runs.
+- **Mergeable** shows Not known. The page does not read it.
+- **Not known yet:** the head of `main` and its CI result, and the branches and worktrees on your PC. [Coming](backlog/sf-app-repo-data-1-the-app-shows-main-and-the-worktrees.md).
+
+### History
+
+History shows each job that ended: merged, stopped or closed.
+
+![The History screen of the demo. Five jobs ended: three merged, one stopped and one closed. The table shows the rounds, the work type, the result and the merge time.](images/guide/history.png)
+
+- A closed job that has no Merged or Stopped label shows as Closed, with its last labels.
+- **Not known yet:** the time from the start of a job to its merge. The page reads no start time. [Coming](backlog/sf-app-trends-data-1-the-app-shows-trends-and-job-times.md).
+
+### Trends
+
+Trends shows four counts from one read, and four charts.
+
+![The Trends screen of the demo. Four counts: 12 open job tickets, 3 merged, 1 stopped and 3 that wait for you. Four charts show Not known yet.](images/guide/trends.png)
+
+- The counts are the open job tickets, the merged and stopped job tickets, and the jobs that wait for you.
+- **Not known yet:** each chart. A chart needs a record of each week, and the page has one read only. [Coming](backlog/sf-app-trends-data-1-the-app-shows-trends-and-job-times.md).
+
+### Work types
+
+Work types shows each kind of builder, reviewer, coordinator, decider and security scan in the work-type registry.
+
+![The Work types screen of the demo. A table of builders with their product, model, where each runs, the CI runners, the open jobs, the limit and the state.](images/guide/work-types.png)
+
+- Each row shows the product, the model, where it runs, the CI runners, the open jobs now and the limit.
+- **On** means that the work type is on in the registry.
+- **To prove** means that no probe measured the work type yet.
+- Click **Details** to open the work type panel with every fact of that work type.
+- The page cannot change a work type. The file `.factory/work-types.json` in the target holds them.
+
+![The work type panel of the demo. It shows the key, the product, the model, where it runs, what it can take, who pays, the state and the limit of one work type.](images/guide/work-type-panel.png)
+
+### Routing rules
+
+Routing rules shows which builder gets a job.
+
+![The Routing rules screen of the demo. Four builders in order 10, 20, 30 and 40, with what each can take. Two get jobs, and routing skips two. The risky paths are under the table.](images/guide/routing-rules.png)
+
+- The builder with the lowest order that can take a job, and is on, gets it.
+- **Can take** lists what each builder can take: sizes, a risky path, a tool that only the PC has, or a local suite run.
+- **Gets jobs** means that routing gives jobs to this builder.
+- A builder that routing skips shows the reason, for example "no probe measured it, and the owner did not accept that".
+- **Risky paths** come from the settings file. A job that changes a risky path gets a security pass.
+
+### Version rules
+
+Version rules shows the limits of each version, from the settings file.
+
+![The Version rules screen of the demo. A table of four limits, each with a value for a patch version and for a minor version.](images/guide/version-rules.png)
+
+- A version is never filled past a limit.
+- The page cannot change a limit. The file `.factory/settings.json` in the target holds them.
+
+### Compute
+
+Compute shows each place where a worker runs, and the open jobs there now.
+
+![The Compute screen of the demo. Work types grouped by where they run: your PC, a GitHub-hosted runner, Anthropic's cloud, the factory's Azure Functions app and your own session.](images/guide/compute.png)
+
+- The places are your PC, a GitHub-hosted runner, Anthropic's cloud, the factory's Azure Functions app and your own session.
+- Each row shows the work type, its state, its open jobs and its limit.
+- The CI runners come from the settings file.
+- **Not known yet:** the computers of the CI runners. The page does not read them. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
+
+### Connections
+
+Connections shows the source that the page reads, each read with its time, and the coordinator.
+
+![The Connections screen of the demo. Seven reads, none Not known. Each read shows its state and what the page knows.](images/guide/connections.png)
+
+- Each row is one read: the issues, the pull requests, the CI result runs, the settings file, the work-type registry and the coordinator.
+- **Not known** is its own state. It does not mean connected, and it does not mean failed.
+- The page shows what GitHub said at the read time. Reload the page to read again.
+- **Not known yet:** the sign-ins, the tokens and the local tools. The page checks only its own reads. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
+
+### Settings
+
+Settings shows how much the factory does without you, from the settings file.
+
+![The Settings screen of the demo. The pause, with its Pause button. Then the settings file: the factory merges by itself, the control issue, the owners, who makes the merge call, the version in work and more.](images/guide/settings.png)
+
+- **The pause** is the one thing that you can change from the page. Section 7 tells you how.
+- **The settings file** lists each setting: for example the control issue, the owners, and who makes the merge call.
+- The page cannot change a setting. The file `.factory/settings.json` in the target holds them.
+- The Pause button works only on the page that Start-SfApp serves, and in the demo. On a snapshot file, it is off.
+
+---
+
+## 6. The job panel
+
+Click a job card, a table row or "Open job" to open the job panel.
+The panel opens at the side of the page. Click **Close**, or press Escape, to close it.
+
+![The job panel of the demo for job ticket 108. It shows Your action with its reason, then Now with the stage, round, builder and item, then the checks before the merge.](images/guide/job-panel.png)
+
+The panel has three tabs:
+
+1. **Overview.**
+   - **Your action** shows when the job waits for you, with the reason.
+   - **Now** shows the stage, where the job is, the round, the builder, the CI runners, the item, the risky path and the reason.
+   - **Checks before the merge** shows the independent review, the security pass, the CI result and the merge.
+   - **On GitHub** shows the job ticket and its pull requests.
+2. **GitHub issue.** The labels of the job ticket, and the status comment that the coordinator wrote.
+3. **Backlog file.** The item ID. The item file itself is Not known yet: the status comment holds the item ID only, not the file name.
+
+A check can show these answers:
+
+| Answer | What it means |
+|---|---|
+| SHIP | The reviewer passed the head commit. |
+| PASS | The security reviewer passed the head commit. |
+| Passed | The CI result passed. |
+| Fix | The reviewer found something to fix. The job goes back to the builder. |
+| Failed | The CI result failed. The job goes back to the builder. |
+| Running | CI runs on the head commit now. |
+| None yet | The check did not run yet. |
+| Not needed | The job needs no security pass. |
+| Merged, Not yet | The pull request is merged, or it is not merged yet. |
+| Not known | The page could not read the answer. |
+
+---
+
+## 7. Daily tasks
+
+### Write a backlog item
+
+Each backlog item is one file in the `docs/backlog` folder of the target.
+The file `docs/backlog/README.md` in the target tells you the full form.
+
+1. Make a file with the name `<item-id>-<short-slug>.md`, in lower case. For example: `app-12-export-the-report.md`.
+2. Write the first line: `# APP-12: export the report as a file`. The ID has upper case letters, digits and dashes, and ends in a number.
+3. Write the state line: `**OPEN.** Filed <date>. Kind: code.`
+4. Write the paths line: `> **Paths** | src/report.ps1, tests/report.Tests.ps1 |`. Name each file or folder that the item changes.
+5. Write the needs line: `> **Needs** | none |`. Use `pc-tools` or `local-suite` when the job needs your PC.
+6. Write what the item must do, in plain words.
+7. Write a `## What it must prove` section. Say the test that shows the work is done.
+8. Merge the file into `main` of the target.
+
+If the paths line or the needs line is missing, the job waits for you.
+
+### Open a job ticket
+
+A job ticket is a GitHub issue. The factory works only on a job ticket.
+[Coming](backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md): intake makes a job ticket for each item file.
+Until then, open the job ticket yourself.
+
+1. Open a new issue in the target.
+2. Write the title of the item as the title of the issue.
+3. In the text of the issue, write the path of the item file once, for example `docs/backlog/app-12-export-the-report.md`.
+4. Add the label `factory:ready`.
+5. Add one size label: `size:S`, `size:M` or `size:L`.
+
+You can do the same with `gh`:
+
+```powershell
+gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs/backlog/<file>.md." --label factory:ready --label size:S
+```
+
+- Do not use the label `factory:to-sort`. The decider sorts a job at To sort, and the decider is not built yet. [Coming](backlog/sf-decider-1-the-decider.md).
+- At Ready, routing chooses the work type. Then the coordinator starts the builder when the builder has room.
+
+### Watch the jobs
+
+1. Open the control panel with `Start-SfApp -Repository <owner>/<repo>`.
+2. Open the Live view. Find each job at its stage.
+3. Look at the top bar. Problems and Your actions tell you what needs you.
+4. Reload the page to read GitHub again. The page does not read again by itself.
+
+### Do Your actions
+
+Your actions are the tasks that only you can do. Each job in Your actions waits for the owner.
+While a job waits for the owner, the step table does not move it.
+
+1. Click **Your actions** in the top bar.
+2. Read the reason of each job. The reason says what the factory needs from you.
+3. Click "Open job" to see the job panel, or open the job ticket on GitHub.
+4. Do the task on GitHub. For example: read the pull request, or fix the item file.
+5. On the job ticket, remove the label `factory:needs-owner`. On screen, this label is "Waits for the owner".
+6. The coordinator reads the job again on its next run.
+
+Some frequent reasons:
+
+| Reason | What to do |
+|---|---|
+| The reviewer asked for a fix in round 3. | Round 4 never starts. Read the findings. Then stop the job, or write a new item for the rest. |
+| GitHub did not answer 3 runs in a row. | Look at Connections. When the reads work again, remove the label. If GitHub still fails, the job waits again. |
+| The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
+| The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |
+
+The page cannot act on a job yet. Act on GitHub.
+
+### Merge a job
+
+Today you make each merge with the merge command.
+The factory does not merge by itself.
+
+```powershell
+./tools/Merge-SfJob.ps1 -Repository <owner>/<repo> -Job <issue> -PullRequest <number>
+```
+
+- The merge command merges a job at CI only.
+- The guard checks every proof for the head commit of the pull request.
+- If the guard allows the merge, the command merges that exact commit. Then it moves the job ticket to Merged.
+- If the guard refuses, the command prints each reason and merges nothing.
+- You can run the command again. A second run finishes the labels and the status comment, and makes no second merge.
+
+The guard can refuse for these reasons:
+
+| The line starts with | What to do |
+|---|---|
+| `CI result:` | Read the line. If CI did not finish, wait for it. If CI failed, the coordinator sends the job back to the builder. |
+| `Review:` | The review is not SHIP on the head commit. Wait for the reviewer. A commit after the review makes the review old. |
+| `Security pass:` | The job changes a risky path. Wait for the security reviewer. |
+| `Main merged in:` | The branch does not hold the newest commit of `main`. Merge `main` into the branch. Then CI runs again. |
+| `CI result on main:` | `main` itself is not green. Fix `main` first. |
+| `The job waits for the owner.` | Do the task in Your actions first. |
+| `The factory is paused.` | Remove the pause, or wait. |
+| `Merging stopped for a release.` | Wait for the release. |
+| `Version:` | The item is for another version than the version in work. Wait for that version, or change the version of the item. |
+| A check name, then `Not known.` | The guard could not read a proof. Read the line. Fix the read, then run the command again. |
+| `A commit came after the guard checked.` | Nothing merged. Wait for the CI result on the new head. Then run the command again. |
+
+### Pause the factory and remove the pause
+
+The pause stops every merge and every new worker.
+
+![The Pause the factory dialog in the demo. It has the buttons Pause the factory and Remove the pause, and a Cancel button.](images/guide/pause-dialog.png)
+
+1. Click **Pause** in the top bar, or on the Settings screen.
+2. Click **Pause the factory**. To remove the pause, click **Remove the pause**.
+3. Read the answer. It says "The pause: On", "Off" or "Not known".
+4. Click **Close**.
+
+- Start-SfApp adds the label `factory:paused` to the control issue, or removes it.
+- Start-SfApp writes with the GitHub account that `gh` uses. That account must be in `owners` in the settings file.
+- While the pause is on, the guard refuses every merge, and the coordinator starts no worker.
+- A worker that already runs does not stop. Its result waits until you remove the pause.
+- To cancel before you choose, click **Cancel** or press Escape.
+
+---
+
+## 8. When the page says Not known
+
+Not known is its own answer. It is never a pass, and it is never a failure.
+A job with a proof that is Not known waits for the owner.
+
+1. Open **Connections**. Find each read that is Not known, and read its reason.
+2. If GitHub did not answer, reload the page later.
+3. If `gh` is not signed in, run `gh auth login`. Then run `Start-SfApp -Repository <owner>/<repo>` again.
+4. If the settings file or the registry is Not known, check the file in the target. The reason says what is wrong.
+5. If a job is Not known, open the Problems tab. For example, a job ticket can have two state labels. Remove the wrong label on GitHub.
+
+"Not known yet" is different. It means that the factory does not read that data yet.
+You cannot fix it. Each part that says Not known yet has a work item.
+
+To check the whole target, run:
+
+```powershell
+Test-SfFactoryReady -Repository <owner>/<repo>
+```
+
+It says Passed, Missing or Not known for each part of the factory in the target.
+
+---
+
+## 9. How to stop
+
+- **To stop all merges and all new workers:** pause the factory (section 7).
+- **To stop one job:** close its job ticket on GitHub. The coordinator does not read closed issues. Close its pull request too, if it has one.
+- **To stop the control panel:** press Ctrl+C in the PowerShell window of Start-SfApp.
+
+The control panel is only the page. When you stop it, the factory does not stop.
+The coordinator keeps its runs: the Claude Code cloud scheduled task (formerly routine), or the GitHub Actions workflow.
+
+---
+
+## 10. Words in this guide
+
+| Word | What it is |
+|---|---|
+| Target | The GitHub repository that the factory works on. In each command, `<owner>/<repo>` is the target. |
+| Backlog item | One piece of work, written as one item file in `docs/backlog`. |
+| Job ticket | A GitHub issue that holds one job. Its labels show the state of the job. |
+| Status comment | The one comment on a job ticket that the coordinator writes again at each step. |
+| Coordinator | The part that moves each job one step at a time. |
+| Builder | The worker that builds the item on the job's own branch. |
+| Reviewer | The worker that reads the branch and says SHIP or fix. |
+| Security reviewer | The worker that reads a branch that changes a risky path. |
+| Guard | Tested code that checks every proof for the exact commit before a merge. No AI model can open it. |
+| Decider | The part that will answer judgement questions. It is not built yet. |
+| Work type | One kind of worker: its product, its model, where it runs and its limit. |
+| Round | One pass of the builder. A job has at most 3 rounds. |
+| Control issue | The issue that holds the owner's switches as labels, for example the pause. |
+| Your actions | The jobs that wait for the owner. |
+| Not known | The page could not read a value. |
+| Not known yet | The factory does not read that data yet. |
+| GitHub Copilot cloud agent | The GitHub Copilot cloud agent (formerly Copilot coding agent). One builder choice. |

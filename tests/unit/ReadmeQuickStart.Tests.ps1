@@ -19,6 +19,13 @@
 #   <claude|copilot|both> is checked value by value.
 # - While SF-GALLERY-PUBLISH-1 is open, README.md says that the module is not
 #   on the PowerShell Gallery; when it is closed, README.md no longer says so.
+#
+# SF-USER-GUIDE-1: docs/user-guide.md goes through the same command and link
+# checks, with its links read from the docs folder. It also has checks of its
+# own: each heading link of its contents names a heading, each picture has alt
+# text and is a file of docs/images/guide that is at most 250 KB, each such
+# file is shown, and the guide holds no factory item ID, no rejected word and
+# no "team" (owner-words skill).
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -188,6 +195,57 @@ BeforeAll {
             if (-not (Test-Path -LiteralPath (Join-Path $Root $rel))) { $target }
         }
     }
+
+    $script:guideFile = Join-Path $script:repoRoot 'docs/user-guide.md'
+    $script:guideRoot = Join-Path $script:repoRoot 'docs'
+    $script:guideImages = Join-Path $script:repoRoot 'docs/images/guide'
+    $script:guide = if (Test-Path -LiteralPath $script:guideFile -PathType Leaf) { [System.IO.File]::ReadAllText($script:guideFile) } else { '' }
+    # The limit of the item: each picture at most about 250 KB.
+    $script:guideImageLimit = 250KB
+
+    function Get-SfGuideSlug {
+        <#
+            The anchor that GitHub gives a heading: lower case, every character
+            that is not a letter, a digit, a space, a dash or an underscore
+            removed, then each space a dash. A heading that repeats gets -1,
+            -2 and so on, in order.
+        #>
+        param([string]$Text)
+        $seen = @{}
+        foreach ($line in ($Text -split "`r?`n")) {
+            if ($line -notmatch '^#{1,6}\s+(.+?)\s*$') { continue }
+            $slug = ($Matches[1].ToLowerInvariant() -replace '[^\p{L}\p{Nd} _-]', '') -replace ' ', '-'
+            if ($seen.ContainsKey($slug)) { $seen[$slug]++; "$slug-$($seen[$slug])" } else { $seen[$slug] = 0; $slug }
+        }
+    }
+
+    function Get-SfGuideProblem {
+        <#
+            The problems of the guide that the README checks do not read: a
+            link to a heading that is not there, a picture with no alt text
+            or a short one, a picture outside docs/images/guide, an item ID of
+            the factory in the text, a rejected word, and "team". Code spans,
+            fenced blocks and link targets are not prose.
+        #>
+        param([string]$Text)
+        $slugs = @(Get-SfGuideSlug -Text $Text)
+        foreach ($m in [regex]::Matches($Text, '\]\(#([^)\s]+)\)')) {
+            if ($m.Groups[1].Value -cnotin $slugs) { "The link #$($m.Groups[1].Value) names no heading." }
+        }
+        foreach ($m in [regex]::Matches($Text, '!\[([^\]]*)\]\(([^)\s]+)\)')) {
+            if ($m.Groups[1].Value.Trim().Length -lt 20) { "The picture $($m.Groups[2].Value) has no alt text that says what it shows." }
+            if ($m.Groups[2].Value -notmatch '^images/guide/[a-z0-9-]+\.png$') { "The picture $($m.Groups[2].Value) is not a PNG file in docs/images/guide." }
+        }
+        $inFence = $false
+        $prose = [System.Text.StringBuilder]::new()
+        foreach ($line in ($Text -split "`r?`n")) {
+            if ($line.TrimStart().StartsWith('```')) { $inFence = -not $inFence; continue }
+            if (-not $inFence) { [void]$prose.AppendLine($line) }
+        }
+        $plain = $prose.ToString() -replace '`[^`]*`', ' ' -replace '\]\([^)]*\)', '] '
+        foreach ($m in [regex]::Matches($plain, '\bSF-[A-Z0-9-]*[0-9]\b')) { "The item ID $($m.Value) is in the text. Link the item file instead." }
+        foreach ($m in [regex]::Matches($plain, '(?i)\bbelt\b|\binbox\b|\bnumbers\b|GitHub cloud|Delivery Desk|\bteams?\b')) { "The word '$($m.Value)' is a rejected word." }
+    }
 }
 
 Describe 'README links' {
@@ -327,6 +385,101 @@ Describe 'README quick start: every command it shows is real' {
         $codes = @(Get-SfReadmeCodeText -Text $planted)
         $codes | Should -Contain 'Start-SfApp -Repository <owner>/<repo>'
         $codes | Should -Contain 'Test-SfFactoryReady -Repository <owner>/<repo>'
+    }
+}
+
+Describe 'User guide: the same checks as the README' {
+
+    It 'exists, and the README links it' {
+        $script:guide | Should -Not -BeNullOrEmpty -Because 'docs/user-guide.md is the user guide'
+        $script:readme | Should -Match '\]\(docs/user-guide\.md\)'
+    }
+
+    It 'finds and checks each factory command the guide shows' {
+        $result = Test-SfReadmeCommand -CodeText @(Get-SfReadmeCodeText -Text $script:guide)
+        foreach ($name in 'Start-SfApp', 'Test-SfFactoryReady', './tools/Merge-SfJob.ps1') {
+            $result.Checked | Should -Contain $name
+        }
+    }
+
+    It 'shows no parameter, value or work type that the command does not have' {
+        $result = Test-SfReadmeCommand -CodeText @(Get-SfReadmeCodeText -Text $script:guide)
+        $result.Problems | Should -BeNullOrEmpty
+    }
+
+    It 'reads links in the guide' {
+        ([regex]::Matches($script:guide, '\]\((?:backlog|images/guide)/[^)]+\)')).Count | Should -BeGreaterThan 15
+    }
+
+    It 'names only files and folders that exist, from the docs folder' {
+        @(Get-SfReadmeMissingLink -Text $script:guide -Root $script:guideRoot) | Should -BeNullOrEmpty
+    }
+
+    It 'finds a planted broken link read from the docs folder' {
+        # The same link is good from the repository root and broken from docs:
+        # the guide's links must be read from the docs folder.
+        @(Get-SfReadmeMissingLink -Text '[The design](docs/design.md)' -Root $script:guideRoot).Count | Should -Be 1
+        @(Get-SfReadmeMissingLink -Text '[The design](design.md)' -Root $script:guideRoot) | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'User guide: its own checks' {
+
+    It 'has no problem of its own' {
+        @(Get-SfGuideProblem -Text $script:guide) | Should -BeNullOrEmpty
+    }
+
+    It 'has a picture for many screens, and reads the headings of the contents' {
+        ([regex]::Matches($script:guide, '!\[')).Count | Should -BeGreaterThan 15
+        @(Get-SfGuideSlug -Text $script:guide) | Should -Contain '5-the-screens'
+        @(Get-SfGuideSlug -Text $script:guide) | Should -Contain 'routing-rules'
+    }
+
+    It 'shows each picture of docs/images/guide, and each is at most 250 KB' {
+        $files = @(Get-ChildItem -LiteralPath $script:guideImages -File)
+        $files.Count | Should -BeGreaterThan 15
+        foreach ($f in $files) {
+            $script:guide | Should -Match ([regex]::Escape("](images/guide/$($f.Name))")) -Because "$($f.Name) is in docs/images/guide"
+            $f.Length | Should -BeLessOrEqual $script:guideImageLimit -Because "$($f.Name) is $($f.Length) bytes"
+            $f.Extension | Should -BeExactly '.png'
+        }
+    }
+
+    It 'gives the GitHub anchor of a heading: <Heading>' -ForEach @(
+        @{ Heading = '## 1. What the control panel is'; Slug = '1-what-the-control-panel-is' }
+        @{ Heading = '### Pause the factory and remove the pause'; Slug = 'pause-the-factory-and-remove-the-pause' }
+        @{ Heading = '## 8. When the page says Not known'; Slug = '8-when-the-page-says-not-known' }
+    ) {
+        @(Get-SfGuideSlug -Text $Heading) | Should -Be @($Slug)
+    }
+
+    It 'numbers a heading that repeats' {
+        @(Get-SfGuideSlug -Text "## Live view`n## Live view") | Should -Be @('live-view', 'live-view-1')
+    }
+
+    It 'finds each planted problem: <What>' -ForEach @(
+        @{ What = 'a link to no heading'; Text = "## One`n[Go](#two)" }
+        @{ What = 'a picture with no alt text'; Text = '![](images/guide/live-view.png)' }
+        @{ What = 'a picture with short alt text'; Text = '![Live view](images/guide/live-view.png)' }
+        @{ What = 'a picture outside the guide folder'; Text = '![The Live view of the demo, with its stages.](images/readme/banner-light.svg)' }
+        @{ What = 'an item ID in the text'; Text = ('Intake comes in SF-' + 'INTAKE-1.') }
+        @{ What = 'a rejected word'; Text = 'Open your ' + 'inbox.' }
+        @{ What = 'the word team'; Text = 'The ' + 'team works the backlog.' }
+    ) {
+        @(Get-SfGuideProblem -Text $Text).Count | Should -Be 1 -Because $What
+    }
+
+    It 'passes planted good text' {
+        $good = @(
+            '## Live view'
+            '[Live view](#live-view) and [Coming](backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md).'
+            '![The Live view of the demo, with its six stages.](images/guide/live-view.png)'
+            'The label `factory:ready` and the example `APP-12`.'
+            '```'
+            'SF-NOT-PROSE-1 team'
+            '```'
+        ) -join "`n"
+        @(Get-SfGuideProblem -Text $good) | Should -BeNullOrEmpty
     }
 }
 
