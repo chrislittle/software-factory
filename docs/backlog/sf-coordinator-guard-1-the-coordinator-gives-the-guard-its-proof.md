@@ -268,9 +268,10 @@ planted form for each rule alone was added, and the second run caught all 12.
   identity, and the guard at the merge command.
 - The Done text of round 2 said the ForEach-Object rule was "narrowed to
   that form and no further". That was false, and round 2 now says so.
-- Filed SF-REST-POST-PATHS-1: the REST boundary allows a POST to any
-  repository path, including the path of GitHub's merge-a-branch call (not
-  verified).
+- The REST boundary allows a POST to any repository path, including the
+  path of GitHub's merge-a-branch call (not verified). That gap was already
+  filed as SF-REST-POST-PATHS-1 (by SF-COORDINATOR-1), so this branch files
+  no second item.
 
 Mutation checks of this round: 25 applied, 25 caught (each restored in a
 `finally`; `git status` clean after). A01 any command allowed; A02 a spare
