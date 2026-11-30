@@ -638,3 +638,143 @@ Describe 'the guard: the contract' {
         Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
     }
 }
+
+# SF-VERDICT-SOURCE-1 (design section 5, One identity for each role): when
+# the factory merges by itself, a verdict counts only from an identity that no
+# other role can use. A builder posts as an owner's login (on a PC with gh,
+# in a cloud scheduled task through the GitHub App claude) and can push a
+# workflow that posts as github-actions[bot]; the coordinator posts as its own
+# sources. While the owner presses merge, the guard accepts these as before.
+Describe 'the guard: a verdict from another role''s identity (SF-VERDICT-SOURCE-1)' {
+
+    BeforeAll {
+        function New-SfSeparateProof {
+            <#
+                The passing sample, with the factory merging by itself and a
+                reviewer, a security reviewer and a layer-2 scan record each
+                on its own GitHub App, which no builder and no coordinator
+                uses. The guard allows it; each case changes one thing.
+            #>
+            $pr = New-SfTestProof
+            $pr.settings.factoryMergesByItself = $true
+            $pr.settings.trustedSources = @(
+                @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+                @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+                @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
+                @{ kind = 'layer2ScanRecord'; login = 'contoso-scan[bot]'; performedViaGitHubApp = 'contoso-scan' }
+            )
+            $pr.review.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+            $pr.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
+            $pr
+        }
+
+        function Set-SfTestTrusted {
+            <# Adds a trusted source to the proof's settings, and makes the record of that kind come from it. #>
+            param($Proof, [string]$Kind, [string]$Login, [AllowNull()][object]$App, [string]$Record)
+            $Proof.settings.trustedSources = @($Proof.settings.trustedSources) + @(@{ kind = $Kind; login = $Login; performedViaGitHubApp = $App })
+            $Proof[$Record].source = @{ kind = $Kind; login = $Login; performedViaGitHubApp = $App }
+        }
+    }
+
+    It 'allows a verdict of each kind from its own GitHub App when the factory merges by itself' {
+        $decision = Invoke-SfTestGuard (New-SfSeparateProof)
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+
+    It 'allows a layer-2 scan record from its own GitHub App when the job needs one' {
+        $proof = New-SfSeparateProof
+        $proof.layer2ScanNeeded = $true
+        $proof.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-scan[bot]'; performedViaGitHubApp = 'contoso-scan' } }
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeNullOrEmpty
+    }
+
+    It 'allows the reviewer and the security reviewer on one GitHub App: neither pushes nor merges' {
+        $proof = New-SfSeparateProof
+        $proof.settings.trustedSources = @(@($proof.settings.trustedSources | Where-Object { $_.kind -ne 'securityReviewer' }) + @(@{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }))
+        $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeNullOrEmpty
+    }
+
+    It 'allows the passing sample, whose verdicts come from the owner''s login, while the owner presses merge' {
+        # The rule changes nothing while factoryMergesByItself is false: the
+        # owner's press is the check (design section 5).
+        $proof = New-SfTestProof
+        $proof.settings.factoryMergesByItself | Should -BeFalse
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeNullOrEmpty
+    }
+
+    It 'refuses the passing sample when the factory merges by itself: the reviewer and the security reviewer post as the owner' {
+        $proof = New-SfTestProof
+        $proof.settings.factoryMergesByItself = $true
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'review:refused, securityPass:refused'
+        @($decision.reasons | ForEach-Object { $_.text } | Sort-Object) | Should -BeExactly @(
+            'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+            'Security pass: the result comes from an account that a builder or the coordinator can also use.')
+    }
+
+    It 'refuses <What>' -ForEach @(
+        @{ What = 'a SHIP from an owner''s login through the GitHub App claude (a builder in a cloud scheduled task)'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr reviewer 'contoso-owner' 'claude' review } }
+        @{ What = 'a SHIP from an owner''s login with no GitHub App (a PC builder with gh)'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr reviewer 'contoso-owner' $null review } }
+        @{ What = 'a SHIP from the second owner of the settings'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) $pr.settings.owners = @('contoso-owner', 'contoso-second'); Set-SfTestTrusted $pr reviewer 'contoso-second' 'contoso-review' review } }
+        @{ What = 'a SHIP from an owner''s login written in another case'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr reviewer 'Contoso-Owner' 'contoso-review' review } }
+        @{ What = 'a SHIP from github-actions[bot]: a builder can push a workflow that posts as it'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr reviewer 'github-actions[bot]' 'github-actions' review } }
+        @{ What = 'a SHIP from the login of a coordinator source that is not an owner'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources) + @(@{ kind = 'coordinator'; login = 'contoso-coordinator[bot]'; performedViaGitHubApp = 'contoso-coordinator' }); Set-SfTestTrusted $pr reviewer 'contoso-coordinator[bot]' 'contoso-coordinator' review } }
+        @{ What = 'a SHIP from the coordinator''s login through another GitHub App'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources) + @(@{ kind = 'coordinator'; login = 'contoso-coordinator[bot]'; performedViaGitHubApp = 'contoso-coordinator' }); Set-SfTestTrusted $pr reviewer 'contoso-coordinator[bot]' 'contoso-review' review } }
+        @{ What = 'a CLEAN security pass from an owner''s login'
+           Want = 'securityPass:refused'; Text = 'Security pass: the result comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr securityReviewer 'contoso-owner' 'claude' securityPass } }
+        @{ What = 'a CLEAN security pass from github-actions[bot]'
+           Want = 'securityPass:refused'; Text = 'Security pass: the result comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr securityReviewer 'github-actions[bot]' 'github-actions' securityPass } }
+        @{ What = 'a CLEAN layer-2 scan record from an owner''s login with no GitHub App (the source the bootstrap writes)'
+           Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record comes from an account that a builder or the coordinator can also use.'
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{} }; Set-SfTestTrusted $pr layer2ScanRecord 'contoso-owner' $null layer2Scan } }
+    ) {
+        $proof = New-SfSeparateProof
+        & $Change $proof
+        $decision = Invoke-SfTestGuard $proof
+        $decision.decision | Should -Be 'refuse'
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly $Want
+        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @($Text)
+    }
+
+    It 'gives the same proof an allow while the owner presses merge: the rule follows factoryMergesByItself alone' {
+        $proof = New-SfSeparateProof
+        Set-SfTestTrusted $proof reviewer 'contoso-owner' 'claude' review
+        Set-SfTestTrusted $proof securityReviewer 'github-actions[bot]' 'github-actions' securityPass
+        $proof.settings.factoryMergesByItself = $false
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeNullOrEmpty
+    }
+
+    It 'checks the trust first: a record from a login the settings do not trust says so, not that it is shared' {
+        $proof = New-SfSeparateProof
+        $proof.review.source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+        $decision = Invoke-SfTestGuard $proof
+        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Review: the verdict is not from a trusted reviewer.')
+    }
+
+    It 'the logins of the other roles are each owner, github-actions[bot] and each coordinator login, once each' {
+        $logins = InModuleScope SoftwareFactory -Parameters @{ root = $script:repoRoot } {
+            param($root)
+            $s = Read-SfTargetSettings -Json ([System.IO.File]::ReadAllText((Join-Path $root 'schemas/samples/target-settings.json')))
+            @(Get-SfOtherRoleLogin -Settings $s)
+        }
+        @($logins | Sort-Object) | Should -BeExactly @('contoso-owner', 'github-actions[bot]')
+    }
+}

@@ -404,20 +404,41 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     }
 
     It 'writes the default trusted sources of -Tools claude, and the schema accepts them' {
+        # Changed on purpose by SF-VERDICT-SOURCE-1 (design section 5, One
+        # identity for each role): the owner's login is a builder's login
+        # too, so the bootstrap no longer writes it as the reviewer or the
+        # security reviewer. It wrote four sources before; it writes two.
         $text = (Get-SfPlanFile (Get-SfPlan (New-SfTestTarget) -Choice 'claude') '.factory/settings.json').text
         $s = Read-SfTargetSettings -Json $text
-        @($s.trustedSources).Count | Should -Be 4
-        foreach ($kind in 'coordinator', 'reviewer', 'securityReviewer') {
-            $src = @($s.trustedSources | Where-Object { $_.kind -eq $kind })
-            $src.Count | Should -Be 1 -Because $kind
-            $src[0].login | Should -BeExactly 'contoso-owner'
-            $src[0].performedViaGitHubApp | Should -BeExactly 'claude'
+        @($s.trustedSources).Count | Should -Be 2
+        $coord = @($s.trustedSources | Where-Object { $_.kind -eq 'coordinator' })
+        $coord.Count | Should -Be 1
+        $coord[0].login | Should -BeExactly 'contoso-owner'
+        $coord[0].performedViaGitHubApp | Should -BeExactly 'claude'
+        foreach ($kind in 'reviewer', 'securityReviewer') {
+            @($s.trustedSources | Where-Object { $_.kind -eq $kind }).Count | Should -Be 0 -Because "the owner's login cannot prove a $kind verdict"
         }
         $l2 = @($s.trustedSources | Where-Object { $_.kind -eq 'layer2ScanRecord' })
+        $l2.Count | Should -Be 1
         $l2[0].login | Should -BeExactly 'contoso-owner'
         $l2[0].performedViaGitHubApp | Should -BeNullOrEmpty
         $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json'))
         Test-Json -Json $text -Schema $schema -ErrorAction SilentlyContinue | Should -BeTrue
+    }
+
+    It 'with -Tools <Choice>, Your actions asks for a reviewer GitHub App, and says what the bootstrap wrote' -ForEach @(
+        @{ Choice = 'claude' }
+        @{ Choice = 'both' }
+    ) {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice $Choice
+        $actions = @($plan.YourActions)
+        $reviewer = @($actions | Where-Object { $_ -match 'trusted source for the reviewer' })
+        $reviewer.Count | Should -Be 1
+        $reviewer[0] | Should -BeExactly ('Add a trusted source for the reviewer to .factory/settings.json. Until then, no comment counts as a reviewer''s. ' +
+            'Do not use your own login: builders post as it. Make a GitHub App for the reviewer, and add its login and its GitHub App name.')
+        $wrote = @($actions | Where-Object { $_ -match '^Check the trusted sources' })
+        $wrote.Count | Should -Be 1
+        $wrote[0] | Should -BeExactly 'Check the trusted sources in .factory/settings.json. The bootstrap wrote contoso-owner through the Claude GitHub App for the coordinator. It wrote contoso-owner with no GitHub App for the layer-2 scan record.'
     }
 
     It 'writes no trusted source with <Case>, and keeps the action' -ForEach @(
@@ -440,7 +461,8 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         @($s.owners) | Should -BeExactly @('contoso-owner')
         $s.versionInWork | Should -BeNullOrEmpty
         $s.spendLimits.routineRunsPerHour | Should -Be 7
-        @($s.trustedSources).Count | Should -Be 4
+        # Two sources since SF-VERDICT-SOURCE-1: no reviewer source is written.
+        @($s.trustedSources).Count | Should -Be 2
         $plan.ControlIssue.Make | Should -BeTrue
         ($plan.Notes -join "`n") | Should -Match 'has schema version 1\. The pull request moves it to version 2\.'
     }

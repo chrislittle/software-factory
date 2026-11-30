@@ -296,14 +296,19 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
         Test-Json -Json (Get-SfPlanFile $plan '.factory/settings.json').text -Schema $schema -ErrorAction SilentlyContinue | Should -BeTrue
     }
 
-    It 'with -Tools claude and the GitHub Actions coordinator accepted, the coordinator source is github-actions[bot], and the Claude reviewer sources stay' {
+    It 'with -Tools claude and the GitHub Actions coordinator accepted, the coordinator source is github-actions[bot], and no reviewer source is written' {
+        # Changed on purpose by SF-VERDICT-SOURCE-1: the Claude reviewer
+        # sources were the owner's login, which a builder uses too, so the
+        # bootstrap writes none (design section 5, One identity for each role).
         $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude' -Accept @('github-actions-coordinator')
         $s = Read-SfTargetSettings -Json (Get-SfPlanFile $plan '.factory/settings.json').text
         $coord = @($s.trustedSources | Where-Object kind -eq 'coordinator')
         $coord.Count | Should -Be 1
         $coord[0].login | Should -BeExactly 'github-actions[bot]'
-        @($s.trustedSources | Where-Object kind -eq 'reviewer')[0].performedViaGitHubApp | Should -BeExactly 'claude'
-        @($s.trustedSources).Count | Should -Be 4
+        @($s.trustedSources | Where-Object { $_.kind -in 'reviewer', 'securityReviewer' }).Count | Should -Be 0
+        @($s.trustedSources).Count | Should -Be 2
+        $wrote = @($plan.YourActions | Where-Object { $_ -match '^Check the trusted sources' })
+        $wrote | Should -BeExactly @('Check the trusted sources in .factory/settings.json. The bootstrap wrote github-actions[bot] through the GitHub App github-actions for the coordinator. It wrote contoso-owner with no GitHub App for the layer-2 scan record.')
     }
 
     It 'with the GitHub Actions coordinator off, writes no github-actions[bot] source' {

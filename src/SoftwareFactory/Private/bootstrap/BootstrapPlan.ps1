@@ -313,10 +313,14 @@ function Get-SfDefaultTrustedSource {
         The trusted sources the bootstrap writes for a -Tools choice that
         includes Claude: a Claude Code routine comments as the owner's login
         with performed_via_github_app claude (measured, schema target-settings),
-        so the coordinator, the reviewer and the security reviewer are that
-        pair. The layer-2 scan record is the owner's own comment, with no
-        GitHub App. These are the four sources factory-sandbox works with.
-        No Copilot source is measured, so a Copilot-only choice gets none.
+        so the coordinator is that pair. The layer-2 scan record is the
+        owner's own comment, with no GitHub App. No Copilot source is
+        measured, so a Copilot-only choice gets none.
+
+        No reviewer and no security reviewer source (SF-VERDICT-SOURCE-1,
+        design section 5, One identity for each role): a builder posts as the
+        owner's login too, so that login cannot prove a verdict. The owner
+        makes a reviewer GitHub App and adds its source; Your actions says so.
 
         -ActionsHost (SF-ACTIONS-BOOTSTRAP-1): the GitHub Actions coordinator
         is on, so the coordinator's source is github-actions[bot] through the
@@ -328,8 +332,7 @@ function Get-SfDefaultTrustedSource {
     param([string]$ToolChoice, [Parameter(Mandatory)][string]$Login, [switch]$ActionsHost)
     if ($ActionsHost) { [ordered]@{ kind = 'coordinator'; login = (Get-SfActionsHostLogin); performedViaGitHubApp = (Get-SfActionsHostApp) } }
     if ($ToolChoice -notin 'claude', 'both') { return }
-    $kinds = if ($ActionsHost) { @('reviewer', 'securityReviewer') } else { @('coordinator', 'reviewer', 'securityReviewer') }
-    foreach ($kind in $kinds) { [ordered]@{ kind = $kind; login = $Login; performedViaGitHubApp = 'claude' } }
+    if (-not $ActionsHost) { [ordered]@{ kind = 'coordinator'; login = $Login; performedViaGitHubApp = 'claude' } }
     [ordered]@{ kind = 'layer2ScanRecord'; login = $Login; performedViaGitHubApp = $null }
 }
 
@@ -863,18 +866,26 @@ function New-SfBootstrapPlan {
     elseif ($proposed -and -not $branchInTheWay -and $trusted.Count -and @($settings.trustedSources).Count -eq $trusted.Count) {
         $wrote = [System.Collections.Generic.List[string]]::new()
         if ($actionsOn) { $wrote.Add("The bootstrap wrote $(Get-SfActionsHostLogin) through the GitHub App $(Get-SfActionsHostApp) for the coordinator.") }
-        if (@($trusted | Where-Object { $_['performedViaGitHubApp'] -eq 'claude' }).Count) {
-            $who = if ($actionsOn) { 'It wrote' } else { 'The bootstrap wrote' }
-            $for = if ($actionsOn) { 'the reviewer and the security reviewer' } else { 'the coordinator, the reviewer and the security reviewer' }
-            $wrote.Add("$who $ownerLogin through the Claude GitHub App for $for. It wrote $ownerLogin with no GitHub App for the layer-2 scan record.")
+        if (@($trusted | Where-Object { $_['kind'] -ceq 'coordinator' -and $_['performedViaGitHubApp'] -ceq 'claude' }).Count) {
+            $wrote.Add("The bootstrap wrote $ownerLogin through the Claude GitHub App for the coordinator.")
+        }
+        if (@($trusted | Where-Object { $_['kind'] -ceq 'layer2ScanRecord' }).Count) {
+            $wrote.Add("It wrote $ownerLogin with no GitHub App for the layer-2 scan record.")
         }
         $actions.Add("Check the trusted sources in ${settingsPath}. " + ($wrote -join ' '))
     }
     if (@($settings.trustedSources).Count) {
         # SF-ACTIONS-BOOTSTRAP-1: a -Tools copilot file names the coordinator
         # only, because no Copilot reviewer source is measured.
+        # SF-VERDICT-SOURCE-1: no file the bootstrap writes names a reviewer,
+        # because the owner's login is a builder's login too (design section
+        # 5, One identity for each role).
         if (-not @($settings.trustedSources | Where-Object { $_.kind -eq 'reviewer' }).Count) {
-            $actions.Add("Add a trusted source for the reviewer to $settingsPath. Until then, no comment counts as a reviewer's.")
+            $actions.Add((@(
+                        "Add a trusted source for the reviewer to $settingsPath. Until then, no comment counts as a reviewer's."
+                        'Do not use your own login: builders post as it.'
+                        'Make a GitHub App for the reviewer, and add its login and its GitHub App name.'
+                    ) -join ' '))
         }
         if ($actionsOn -and -not @($settings.trustedSources | Where-Object { $_.kind -eq 'coordinator' -and $_.login -ceq (Get-SfActionsHostLogin) -and $_.performedViaGitHubApp -ceq (Get-SfActionsHostApp) }).Count) {
             $actions.Add("Add $(Get-SfActionsHostLogin) through the GitHub App $(Get-SfActionsHostApp) as the coordinator's trusted source in $settingsPath. Until then, no comment of the GitHub Actions coordinator counts as its own.")

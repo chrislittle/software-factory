@@ -121,6 +121,75 @@ and what waits for it.
       SF-INSTALL-CLEAN-PC-1 records whether it shows.
     - What waits: nothing. Each decision stands until you reverse it.
 
+11. **Choose the reviewer's identity, and make its GitHub App** (SF-VERDICT-SOURCE-1,
+    design section 5, One identity for each role).
+    - What was found: the builders, the reviewer, the security reviewer and
+      the coordinator all post as your GitHub user. So the guard cannot prove
+      that the reviewer wrote a SHIP. A builder can write the same words.
+    - What is built: if the factory merges by itself, the guard refuses a
+      verdict from your user. While you press merge, nothing changes.
+    - The bootstrap now writes no reviewer source in a new target. Until you
+      add one, no verdict counts in that target, and no job merges.
+    - Choice A (recommended if you use Claude): a GitHub App for the reviewer
+      and the security reviewer. Do the steps below.
+    - Choice B (if you use only GitHub Copilot): Copilot code review. You make
+      nothing now. The review bake-off proves it first.
+    - Choice C: you press merge for every job. The factory never merges by
+      itself, and you make nothing.
+    - Choice A needs a public target, or GitHub Pro or Team for a private
+      target. GitHub Free allows environments only in public repositories
+      (GitHub documentation, read 2026-11-29).
+    - The build session never handles the key of the App. Only you hold it.
+
+    Steps for choice A. Make the App:
+
+    1. On GitHub, click your profile picture. Then click **Settings**.
+    2. In the left sidebar, click **Developer settings**. Then click **GitHub Apps**.
+    3. Click **New GitHub App**.
+    4. In **GitHub App name**, type a name of 34 characters or fewer, for
+       example `<your-login>-factory-reviewer`. Write the name down.
+    5. In **Homepage URL**, type the URL of the target repository.
+    6. Under **Webhook**, clear **Active**.
+    7. Under **Repository permissions**, set **Issues** to **Read and write**.
+    8. Set **Pull requests** to **Read and write**.
+    9. Set **Contents** to **Read-only**. Keep every other permission at **No access**.
+    10. Under **Where can this GitHub App be installed?**, select **Only on this account**.
+    11. Click **Create GitHub App**.
+    12. On the page of the new App, write down the **App ID**.
+
+    Make the key:
+
+    13. In the left sidebar of the App, click **Credentials**. Then click **Key pairs**.
+    14. Click **New key**. GitHub downloads a PEM file. GitHub keeps no copy of it.
+    15. Keep the PEM file on your PC only. Do not send it to a build session.
+        Do not put it in a repository.
+
+    Install the App on the target:
+
+    16. In the left sidebar of the App, click **Install App**.
+    17. Click **Install** next to your account.
+    18. Select **Only select repositories**. Then select the target repository.
+    19. Click **Install**.
+
+    Put the key where only the reviewer can read it:
+
+    20. In the target repository, click **Settings**.
+    21. In the left sidebar, click **Environments**. Then click **New environment**.
+    22. Type `factory-reviewer`. Then click **Configure environment**.
+    23. In **Deployment branches**, select **Selected branches and tags**.
+    24. Click **Add deployment branch or tag rule**. In **Ref type**, click **Branch**.
+    25. Type the name of the default branch, for example `main`. Click **Add rule**.
+    26. Under **Environment secrets**, click **Add secret**.
+    27. In the name, type `FACTORY_REVIEWER_KEY`. In the value, paste all the
+        text of the PEM file. Click **Add secret**.
+    28. Delete the PEM file from your PC. If you need a key again, make a new key.
+    29. In the build session, give the App name and the App ID. Do not give the key.
+
+    - Not verified: that the branch rule keeps the secret from a workflow on a
+      job branch. SF-REVIEWER-APP-1 measures it in the sandbox first.
+    - What waits: SF-REVIEWER-APP-1 (the reviewer posts with the App), and
+      every merge that the factory makes by itself.
+
 ## Done
 
 - 2026-11-29: the owner made software-factory public. Measured after: the

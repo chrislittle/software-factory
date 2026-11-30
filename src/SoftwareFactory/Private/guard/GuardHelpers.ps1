@@ -264,6 +264,13 @@ function Get-SfRecordFinding {
         GitHub App (the owner by hand), or from a trusted source of another
         kind, are not proof. The trusted sources come from Read-SfTargetSettings,
         which checked their shape; never from the proof writer.
+
+        -OtherRoleLogins (SF-VERDICT-SOURCE-1, design section 5, One identity
+        for each role): the logins that a builder or the coordinator can post
+        as (Get-SfOtherRoleLogin). The caller gives them only when the factory
+        merges by itself. A trusted record whose login is one of them, in any
+        case, is refused with -SharedText: a builder could have written it.
+        Empty, the check is off, as it was before.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -279,8 +286,11 @@ function Get-SfRecordFinding {
         [Parameter(Mandatory)][string]$NoneText,
         [Parameter(Mandatory)][string]$NotPassText,
         [Parameter(Mandatory)][string]$NotTrustedText,
-        [Parameter(Mandatory)][string]$PassName
+        [Parameter(Mandatory)][string]$PassName,
+        [AllowEmptyCollection()][string[]]$OtherRoleLogins = @(),
+        [string]$SharedText = ''
     )
+    if (@($OtherRoleLogins).Count -and -not $SharedText) { throw 'Get-SfRecordFinding needs -SharedText with -OtherRoleLogins.' }
     $notKnown = New-SfGuardReason -Check $Check -Outcome notKnown -Text $NotKnownText
     if ($Record -isnot [System.Collections.IDictionary]) { return $notKnown }
     $found = $Record['found']
@@ -299,6 +309,11 @@ function Get-SfRecordFinding {
         })
     if ($source['kind'] -cne $SourceKind -or $trusted.Count -eq 0) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text $NotTrustedText
+    }
+    # A login compares without its case here: GitHub logins ignore case, and
+    # a refusal must not miss an owner written in another case.
+    if (@($OtherRoleLogins) -contains [string]$source['login']) {
+        return New-SfGuardReason -Check $Check -Outcome refused -Text $SharedText
     }
     if ($verdict -cne $PassVerdict) { return New-SfGuardReason -Check $Check -Outcome refused -Text $NotPassText }
     if ($commit -cne $HeadCommit) {
