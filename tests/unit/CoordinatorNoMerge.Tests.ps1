@@ -98,6 +98,23 @@ Describe 'the coordinator never makes the merge call (an allow-list gate over ev
         @($result.Findings | Where-Object { $_ -like '*a root file defines the merge function Invoke-SfJobMerge*' }).Count | Should -Be 1
     }
 
+    # Re-review 5 of SF-COORDINATOR-GUARD-1: only the two boundary functions,
+    # by name, are exempt; every other function of GitHubRest.ps1 is read by
+    # every rule.
+    It 'a helper in the REST boundary file other than the two boundary functions is read by every rule (<What>)' -ForEach @(
+        @{ What = 'a PUT through Invoke-SfGitHubCall'; Body = 'function Update-SfPullRequestX { param($Repository, $PullRequest, $Commit) Invoke-SfGitHubCall -Method ''PUT'' -Path "repos/$Repository/pulls/$PullRequest/merge" -Body ([ordered]@{ sha = $Commit }) }'; Want = '*Update-SfPullRequestX: a call of Invoke-SfGitHubCall whose -Method is not one constant*' }
+        @{ What = 'an ampersand call of gh pr merge'; Body = 'function Update-SfPullRequestX { & gh pr merge 1 }'; Want = '*Update-SfPullRequestX: an ampersand call of something that is not a literal script block*' }
+        @{ What = 'gh api -X PUT'; Body = 'function Update-SfPullRequestX { gh api -X PUT repos/contoso/app/pulls/1/merge }'; Want = '*Update-SfPullRequestX: calls gh outside the REST boundary*' }
+    ) {
+        $boundary = "function Invoke-SfGitHubRest { 1 }`nfunction Invoke-SfGitHubCall { 1 }`n$Body"
+        $result = Get-SfMergeCallGateFindings -Sources @{ 'src/root.ps1' = 'function Invoke-SfRootX { Update-SfPullRequestX }'; 'src/SoftwareFactory/Private/external/GitHubRest.ps1' = $boundary } -RootFiles @('src/root.ps1')
+        @($result.Findings | Where-Object { $_ -like $Want }).Count | Should -BeGreaterThan 0 -Because "it found: $($result.Findings -join ' | ')"
+    }
+
+    It 'the real boundary functions keep their exemption: their own gh call and -Method pass-through are not findings' {
+        @($script:real.Findings | Where-Object { $_ -like '*GitHubRest.ps1*' }) | Should -BeNullOrEmpty
+        $script:real.Reached | Should -Contain 'invoke-sfgithubcall'
+    }
     It 'a planted world with only allowed calls has no finding' {
         $root = @'
 function Invoke-SfRootX {
@@ -226,6 +243,13 @@ function Invoke-SfRootX {
         @{ What = 'the $try pattern with an untyped parameter'; Root = 'function Invoke-SfRootX { $try = { param($Read) & $Read }; $null = & $try { 1 } }'; Want = '*ampersand call of something that is not a literal script block (& $Read)*' }
         @{ What = '-replace with a script block as the replacement'; Root = 'function Invoke-SfRootX { param($sb) $x = ''a'' -replace ''a'', $sb }'; Want = '*the right side of -replace is not a constant*' }
         @{ What = '-split with a script block as the separator'; Root = 'function Invoke-SfRootX { param($sb) $x = ''a,b'' -split $sb }'; Want = '*the right side of -split is not a constant*' }
+        # Re-review 5: one-line rules that close forms real code does not use.
+        @{ What = 'a switch clause that is a variable'; Root = 'function Invoke-SfRootX { param($sb, $x) switch ($x) { $sb { 1 } } }'; Want = '*a switch clause that is not a constant or a literal script block*' }
+        @{ What = '$Host'; Root = 'function Invoke-SfRootX { $r = $Host.Runspace }'; Want = '*uses the automatic variable $Host*' }
+        @{ What = 'a cast to a delegate type'; Root = 'function Invoke-SfRootX { param($sb) $d = [System.Func[object]]$sb }'; Want = '*a cast to a delegate or script block type*' }
+        @{ What = 'a cast to a script block'; Root = 'function Invoke-SfRootX { param($t) $b = [scriptblock]$t }'; Want = '*a cast to a delegate or script block type*' }
+        @{ What = 'a function drive path as a string'; Root = 'function Invoke-SfRootX { Remove-Item -LiteralPath ''function:Get-SfX'' -Force }'; Want = '*names the function: drive*' }
+        @{ What = 'an alias drive path as a string'; Root = 'function Invoke-SfRootX { $p = ''alias:x'' }'; Want = '*names the alias: drive*' }
         @{ What = 'merge command in the top-level code of a file it reads'; Root = "Invoke-SfJobMerge -Repository x -Job 1 -PullRequest 2`nfunction Invoke-SfRootX { 1 }"; Want = '*top-level code: calls the merge function Invoke-SfJobMerge*' }
     ) {
         $h = if ($Helper) { $Helper } else { 'function Get-SfHelperX { 1 }' }

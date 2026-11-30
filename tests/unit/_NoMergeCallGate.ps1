@@ -17,7 +17,7 @@
 #
 #   1. Commands with a bare constant name that are a module function that is
 #      not a merge function (an explicit list and a name pattern), a built-in
-#      cmdlet on $script:SfGateCmdletParams, or gh in the REST boundary file.
+#      cmdlet on $script:SfGateCmdletParams, or gh in one of the two boundary functions (rule 7).
 #      Each cmdlet takes only the parameters on its list; '(positional)' on
 #      the list lets it take positional arguments.
 #   2. Script-block cmdlets (ForEach-Object, Where-Object, Sort-Object,
@@ -47,8 +47,12 @@
 #      is not a constant; no $MyInvocation, $PSCmdlet, $ExecutionContext or
 #      $args; no variable on the function: or alias: drive.
 #   7. Invoke-SfGitHubRest and Invoke-SfGitHubCall only with one constant
-#      -Method of GET, POST, PATCH or DELETE, never splatted, outside the
-#      boundary file (which refuses PUT itself: GitHubRest.Tests.ps1).
+#      -Method of GET, POST, PATCH or DELETE, never splatted. Only those two
+#      functions of GitHubRest.ps1, by name, are exempt from the rules on
+#      -Method, gh and strings: Invoke-SfGitHubRest refuses PUT itself
+#      (GitHubRest.Tests.ps1), and Invoke-SfGitHubCall sends what it is
+#      given, so every call of it outside the two is checked. Every other
+#      function of that file is read by every rule.
 #   8. No string that is a merge function's name, or PUT.
 #   9. The right side of -replace and -split only constants, expandable
 #      strings, plain casts and listed variables: each runs a script block
@@ -108,7 +112,7 @@ $script:SfGateRunMethods = @('invoke', 'invokereturnasis', 'invokewithcontext', 
 # Names that hand back code or the engine, as a member, a property name or a string.
 $script:SfGateBlockedMembers = @('scriptblock', 'invokecommand', 'module', 'sessionstate', 'executioncontext', 'exportedfunctions',
     'exportedcommands', 'mycommand')
-$script:SfGateBlockedVariables = @('myinvocation', 'pscmdlet', 'executioncontext', 'args')
+$script:SfGateBlockedVariables = @('myinvocation', 'pscmdlet', 'executioncontext', 'args', 'host')
 # The merge functions: an explicit list, and a name pattern for new ones.
 $script:SfGateMergeFunctions = @('invoke-sfgithubmergecall', 'invoke-sfjobmerge')
 $script:SfGateMergePattern = '(?i)^(Invoke|Start|Submit|Complete|Send)-Sf\w*Merge\w*$'
@@ -201,8 +205,11 @@ function Get-SfMergeCallGateFindings {
 
     # One unit of code: a function body, or the top-level code of a file.
     $scanUnit = {
-        param([object[]]$Nodes, [string]$File, [string]$Where, [object]$Body)
-        $inBoundary = ($File -ceq $BoundaryFile)
+        param([object[]]$Nodes, [string]$File, [string]$Where, [object]$Body, [bool]$Exempt)
+        # Only the two boundary functions, by name, are exempt (re-review 5):
+        # any other function of that file, and its top-level code, is read
+        # by every rule.
+        $inBoundary = $Exempt
         $all = { param($pred) foreach ($n in $Nodes) { $n.FindAll($pred, $true) } }
 
         # ---- the variables a call through & or . may name (rule 3) ----
@@ -424,6 +431,21 @@ function Get-SfMergeCallGateFindings {
                 if (-not ((& $plainArg $p) -or $p -is [System.Management.Automation.Language.ExpandableStringExpressionAst])) { $findings.Add("${Where}: the right side of $($bin.ErrorPosition.Text) is not a constant, a string or a plain cast ($($bin.Extent.Text))") }
             }
         }
+        # A switch clause runs a script block held in a variable (re-review 5).
+        foreach ($sw in (& $all { param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] })) {
+            foreach ($clause in $sw.Clauses) {
+                $cond = $clause.Item1
+                if (-not ($cond -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $cond -is [System.Management.Automation.Language.ConstantExpressionAst] -or $cond -is [System.Management.Automation.Language.ScriptBlockExpressionAst])) {
+                    $findings.Add("${Where}: a switch clause that is not a constant or a literal script block ($($cond.Extent.Text))")
+                }
+            }
+        }
+        # A cast to a delegate or a script block makes code from a value.
+        foreach ($cv in (& $all { param($n) $n -is [System.Management.Automation.Language.ConvertExpressionAst] })) {
+            $ct = $null
+            try { $ct = $cv.Type.TypeName.GetReflectionType() } catch { $ct = $null }
+            if ($null -ne $ct -and ([Delegate].IsAssignableFrom($ct) -or $ct -eq [scriptblock])) { $findings.Add("${Where}: a cast to a delegate or script block type ($($cv.Extent.Text))") }
+        }
         foreach ($mem in (& $all { param($n) $n -is [System.Management.Automation.Language.MemberExpressionAst] -and $n -isnot [System.Management.Automation.Language.InvokeMemberExpressionAst] })) {
             if ($mem.Member -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) { $findings.Add("${Where}: a member whose name is not a constant ($($mem.Extent.Text))"); continue }
             if (& $isBlocked $mem.Member.Value) { $findings.Add("${Where}: reads the member $($mem.Member.Value) ($($mem.Extent.Text))") }
@@ -439,6 +461,7 @@ function Get-SfMergeCallGateFindings {
         foreach ($s in (& $all { param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst] })) {
             $text = ([string]$s.Value).Trim()
             if (& $isBlocked $text) { $findings.Add("${Where}: the string '$($s.Value)' names a member that hands back code") }
+            if ($text -match '(?i)^(function|alias):') { $findings.Add("${Where}: the string '$($s.Value)' names the $($Matches[1].ToLowerInvariant()): drive") }
             if (-not $inBoundary -and ($text -ieq 'PUT' -or (& $isMerge $text))) { $findings.Add("${Where}: the string '$($s.Value)'") }
         }
     }
@@ -448,14 +471,15 @@ function Get-SfMergeCallGateFindings {
         $name = $queue.Dequeue()
         $fnAst = $defs[$name].Ast
         $file = $defs[$name].File
-        & $scanUnit @($fnAst.Body) $file "$file, function $($fnAst.Name)" $fnAst.Body
+        $exempt = ($file -ceq $BoundaryFile) -and ($fnAst.Name -ceq 'Invoke-SfGitHubRest' -or $fnAst.Name -ceq 'Invoke-SfGitHubCall')
+        & $scanUnit @($fnAst.Body) $file "$file, function $($fnAst.Name)" $fnAst.Body $exempt
         if ($scannedFiles.Add($file)) {
             # The top-level code of the file: everything outside its functions.
             $top = @(foreach ($blk in @($fileAsts[$file].BeginBlock, $fileAsts[$file].ProcessBlock, $fileAsts[$file].EndBlock)) {
                     if ($null -eq $blk) { continue }
                     foreach ($st in $blk.Statements) { if ($st -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $st } }
                 })
-            if ($top.Count) { & $scanUnit $top $file "$file, top-level code" $fileAsts[$file] }
+            if ($top.Count) { & $scanUnit $top $file "$file, top-level code" $fileAsts[$file] $false }
         }
     }
     [pscustomobject]@{ Findings = @($findings | Select-Object -Unique); Reached = @($reached); Used = $used }
