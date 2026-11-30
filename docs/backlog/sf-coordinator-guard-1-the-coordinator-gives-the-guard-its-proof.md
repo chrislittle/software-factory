@@ -359,3 +359,33 @@ had a block variable that a foreach also wrote; one was added), B08 broke
 the whole file (an empty set came back as nothing; the function now keeps
 it a set, with a test), and one check survived because another check
 always covered it, so it was removed. The second run caught all 21.
+
+**Review round 5 (re-review of 7dbe3cd: FIX FIRST).**
+
+- MUST FIX: the exemption covered the whole of `GitHubRest.ps1`. A new
+  helper in that file, with a name outside the merge pattern, passed with
+  no finding while it sent a PUT to the merge path through
+  `Invoke-SfGitHubCall`, called `& gh pr merge`, or called `gh api -X PUT`.
+  Hard rule 2 sends every new GitHub call to that file, so this was an easy
+  mistake to make. Now only `Invoke-SfGitHubRest` and `Invoke-SfGitHubCall`,
+  by name, are exempt; every other function of the file, and its top-level
+  code, is read by every rule. The three forms are planted cases, and a
+  test proves the two real boundary functions still pass.
+- The header said the boundary file "refuses PUT itself". Only
+  `Invoke-SfGitHubRest` refuses PUT; `Invoke-SfGitHubCall` sends what it is
+  given (`GitHubRest.ps1`). The header now says so.
+- Closed with a one-line rule each, which no real code trips: a switch
+  clause that is not a constant or a literal script block, `$Host`, a cast
+  to a delegate or a script block, and a string that names the `function:`
+  or `alias:` drive (so `Remove-Item` on `function:` is a finding). Each has
+  a planted case.
+- Added to SF-GATE-LIMITS-1 as known limits: an index whose value is not a
+  constant (real code indexes with variables everywhere), `PSObject.Properties`
+  (real code reads `$Read.PSObject.Properties['Title']`), a write through
+  `-ErrorVariable`, a hashtable cast to a .NET type, and `WriteAllText` with
+  a path from a variable.
+
+Mutation checks of this round: 5 applied, 5 caught (each restored in a
+`finally`; `git status` clean after). C01 the exemption widened back to the
+whole file; C02 the switch clause rule; C03 `$Host`; C04 the delegate and
+script block cast rule; C05 the drive string rule.
