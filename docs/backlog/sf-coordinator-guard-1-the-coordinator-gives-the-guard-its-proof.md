@@ -198,8 +198,10 @@ read (the count test). `git status` was clean after.
     name that is not one of the methods above. The real code reads a
     property this way (`ForEach-Object Verdict` in `Get-SfJobRecord`,
     `ForEach-Object Value` in `Get-SfJobTicketItemPath`, `ForEach-Object Id`
-    in `Get-SfCiResultJobState`), so the rule is narrowed to that form and
-    no further;
+    in `Get-SfCiResultJobState`). This round said the rule was "narrowed to
+    that form and no further". That was false: the rule took the first
+    argument that was not a parameter, so `ForEach-Object -ArgumentList 'a9'
+    Invoke` passed (re-review of 264a26c, round 3 below);
   - any dot-sourcing, and a script or a program called by its path.
   Each of the reviewer's forms, and 13 more, is a planted test that must be
   caught. The reviewer's own file of forms gives a finding for each. No real
