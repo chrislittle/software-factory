@@ -20,7 +20,7 @@ security pass is needed. This is traced, not run. Whether Claude Code loads
 `.mcp.json` or a nested `.claude/` folder in a reviewer started without a
 person is not verified.
 
-SF-REVIEWER-RULES-FROM-MAIN-1 closes the import case once reviewers read
+SF-REVIEWER-RULES-CHECKOUT-1 closes the import case once reviewers read
 their rules from main.
 
 ## What it must prove
@@ -28,7 +28,7 @@ their rules from main.
 - A design decision: which more names go on the floor (at least
   `CLAUDE.local.md`, `**/CLAUDE.local.md`, `GEMINI.md`, `.cursor/**`,
   `.mcp.json`), and whether imported files are covered by
-  SF-REVIEWER-RULES-FROM-MAIN-1 instead.
+  SF-REVIEWER-RULES-CHECKOUT-1 instead.
 - A guard test for each new name with no security pass, and a mutation for
   each.
 - The design sentence "the files that tell an agent how to work" is made true,
@@ -55,7 +55,8 @@ more patterns, each named by a tool's own documentation, read 2026-11-30:
 
 docs/design.md, section 5, Merging, now says the floor is exactly its list,
 names each source and the date, and says that a file a rule file imports is
-covered by SF-REVIEWER-RULES-FROM-MAIN-1, not by the floor. The sentence "the
+not on the floor: that gap is open, and SF-REVIEWER-RULES-CHECKOUT-1 will
+close it (review round 1 and the sibling review). The sentence "the
 files that tell an agent how to work" is narrowed to "the rule and settings
 files that the documentation of an agent tool names". Section 7 says that
 every floor pattern that starts with `**/` counts for routing by rules 1 and 2
@@ -104,7 +105,7 @@ read so far names (`.gemini/**`, `.cursorrules`, `.vscode/mcp.json`, a nested
 - NOTE: the design and the help of `Get-SfRiskyPathFloor` said that
   SF-REVIEWER-RULES-FROM-MAIN-1 "is the control" for imported files. That
   item is still open. Fixed: both now say the gap is open, and that
-  SF-REVIEWER-RULES-FROM-MAIN-1 will close it. The sentence after the list
+  SF-REVIEWER-RULES-CHECKOUT-1 will close it. The sentence after the list
   ("The reviewers read the repository's rules from the default branch") said
   the same as a fact; it now says "will read", with the item marked open.
 - NOTE: a line in design section 7 was too long. Fixed: rewrapped.
@@ -114,3 +115,9 @@ read so far names (`.gemini/**`, `.cursorrules`, `.vscode/mcp.json`, a nested
 - Mutation checks: 2 applied, 2 caught. Removing `**/.claude/**` from the
   floor failed 2 guard cases, 5 settings tests and 1 route test. Removing its
   bullet from the design failed the design-list test.
+- From the review of feat/sf-reviewer-rules-from-main-1: that branch closes
+  SF-REVIEWER-RULES-FROM-MAIN-1 for the start record and the templates only.
+  The checkout and the import case move to SF-REVIEWER-RULES-CHECKOUT-1.
+  Fixed: docs/design.md, the help of `Get-SfRiskyPathFloor`, this file and
+  SF-RISKY-FLOOR-3 now name SF-REVIEWER-RULES-CHECKOUT-1 for the import case.
+  Its item file arrives with that branch.

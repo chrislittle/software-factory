@@ -42,4 +42,4 @@ security pass is needed. This is traced, not run.
   mutation; or a sentence in docs/design.md that says why it stays off.
 - A decision on the names that a tool's settings choose: either the floor
   holds the settings file of each such tool, or the design says that
-  SF-REVIEWER-RULES-FROM-MAIN-1 will close the gap for them.
+  SF-REVIEWER-RULES-CHECKOUT-1 will close the gap for them.

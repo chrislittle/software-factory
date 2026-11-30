@@ -560,7 +560,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   Codex, AGENTS.md, and Codex, Config basics; Devin, Local Customizations.
   A rule file that no page names is not on the floor. A file that a rule file
   imports (`@path` in `CLAUDE.md`) is not on the floor either. For those
-  files the gap is open. SF-REVIEWER-RULES-FROM-MAIN-1 will close it: the
+  files the gap is open. SF-REVIEWER-RULES-CHECKOUT-1 will close it: the
   reviewers will read the rules from the default branch. Which more paths
   could steer an agent, and were not found in a page, is SF-RISKY-FLOOR-3.
 
@@ -570,7 +570,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
   The reviewers will read the repository's rules from the default branch,
-  not from the branch under review (SF-REVIEWER-RULES-FROM-MAIN-1, open).
+  not from the branch under review (SF-REVIEWER-RULES-CHECKOUT-1, open).
 - The guard counts a `CI result` run only when GitHub Actions made it (the
   check run's GitHub App is `github-actions`) in the CI workflow. The CI
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a

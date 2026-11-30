@@ -27,7 +27,7 @@ function Get-SfRiskyPathFloor {
         tools. docs/design.md, section 5, Merging, names the documentation
         page for each one and the date it was read. A file that a rule file
         imports (@path in CLAUDE.md) is not on the floor. That gap is open:
-        SF-REVIEWER-RULES-FROM-MAIN-1 will close it, when the reviewers read
+        SF-REVIEWER-RULES-CHECKOUT-1 will close it, when the reviewers read
         their rules from the default branch.
     #>
     [CmdletBinding()]
