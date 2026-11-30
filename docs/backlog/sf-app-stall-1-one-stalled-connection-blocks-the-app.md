@@ -116,4 +116,6 @@ over in one read, after the last byte.
 of the build PC, so the listener tests did not run on Linux before the push.
 CI runs them on Linux. SF-APP-STALL-LINUX-1 holds the M3 check there.
 
-**New items.** SF-APP-STALL-LINUX-1.
+**New items.** SF-APP-STALL-LINUX-1. SF-SECURITY-REVIEW-1 filed SR-10 as SF-APP-LAUNCH-TOKEN-1 on main while this
+branch was open. This branch does the page sentence of that item, and adds a
+Progress note to it; the item stays open for its other parts.

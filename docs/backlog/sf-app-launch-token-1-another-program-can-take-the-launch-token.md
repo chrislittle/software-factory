@@ -29,3 +29,13 @@ desktop shell with no port removes the token (review, section 4).
 - A Pester test that the server writes nothing to the console that holds
   the session token.
 - A mutation check of each.
+
+## Progress (2026-11-30)
+
+SF-APP-STALL-1 (branch fix/sf-app-stall-1) changed the words of a refused
+launch. The page (`SERVER.launchRefused` in `src/app/external/data.js`) and
+the server's reason for a spent launch token now say that another program
+can have taken the session, and tell the owner to stop `Start-SfApp` and
+start it again. A node test holds the exact words, and a Pester test holds
+the server's reason; mutation M10 of SF-APP-STALL-1 was caught. This item
+stays open for the console test and for the way to remove the token.
