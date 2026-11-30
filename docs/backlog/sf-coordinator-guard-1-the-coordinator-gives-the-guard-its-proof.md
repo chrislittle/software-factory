@@ -1,8 +1,8 @@
-# SF-COORDINATOR-GUARD-1: the coordinator gives the guard its merge proof, and makes the merge call when the owner allows it
+# SF-COORDINATOR-GUARD-1: the coordinator gives the guard its merge proof, and names the merge command when the guard allows the merge
 
-**OPEN.** Filed 2026-11-29 by SF-COORDINATOR-1. Kind: code.
+**DONE 2026-11-29.** PR: feat/sf-coordinator-guard-1.
 
-> **Open board** | Stage 1: pieces | 33 | **SF-COORDINATOR-GUARD-1** | **The coordinator asks the guard with no merge proof yet, so every job at CI waits for the owner** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-COORDINATOR-GUARD-1** | 2026-11-29. **At CI the coordinator builds the merge proof and asks the guard; on an allow the job waits at CI, and the status comment names the merge command and the commit** |
 
 ## What it is
 
@@ -14,19 +14,16 @@ merges.
 
 SF-MERGE-PROOF-1 builds the merge proof writer. This item joins it to the
 run (`Get-SfCoordinatorGuardDecision` in
-`src/SoftwareFactory/Private/coordinator/CoordinatorRun.ps1`), and builds
-the merge call for the case where the settings file says the coordinator
-routine makes it (`mergeCall: coordinator-routine`):
+`src/SoftwareFactory/Private/coordinator/CoordinatorRun.ps1`).
 
-- the guard runs again on the pull request's head in the same run;
-- the merge call carries the commit id the guard allowed, so GitHub refuses
-  it when the head moved (measured, SF-ROUTINE-PROBES-1, probe 3);
-- the merge call needs `PUT` on the merge path in `Invoke-SfGitHubRest`, for
-  that one path shape only, with a test that every other `PUT` is refused.
-
-Until the owner decides who makes the merge call (docs/owner-actions.md),
-the run makes none: the step stops with "The coordinator could not make the
-merge call. The step stopped."
+The item first also asked for the merge call by the coordinator when the
+settings file says `mergeCall: coordinator-routine`. The build brief of
+2026-11-29 took that out: a cloud scheduled task's safety check refused the
+routine merge call (measured, SF-ROUTINE-PROBES-1, probe 3), and the
+coordinator's trusted identity is shared with other cloud scheduled tasks
+until SF-COORDINATOR-SOURCE-1 and SF-VERDICT-SOURCE-1 close. The
+coordinator keeps that call refused, and says so. SF-COORDINATOR-MERGE-1
+holds the merge call by the coordinator.
 
 ## What it must prove
 
@@ -34,7 +31,90 @@ merge call. The step stopped."
   for the head commit, and an allow for another commit merges nothing.
 - A Pester test: with `mergeCall` other than `coordinator-routine`, a job the
   guard allows waits at CI and no merge call is made.
-- A Pester test: the merge call carries the commit of the guard's allow.
+- A Pester test: each refusal of the guard reaches the status comment, and
+  Not known stays Not known.
+- A kill-resume test at each write, and a test that no code path in the
+  coordinator makes a PUT.
 - A mutation for each rule.
-- In `factory-sandbox`, after the owner allows the call: one job merges at
-  the guarded commit, and a push after the guard makes GitHub refuse it.
+
+## Done (2026-11-29)
+
+**What changed.**
+
+- `Get-SfCoordinatorGuardDecision` builds the merge proof with the merge
+  proof writer (`Get-SfMergeProofJson`) for the job's pull request and the
+  job ticket, and gives it to the guard (`Test-SfMergeAllowed`). There is no
+  second proof builder, and no guard refusal changed.
+- `Resolve-SfCoordinatorGuardStep` runs the step table again with the
+  decision. A decision whose head commit is not the head commit of the job
+  read is stale: the run writes nothing, and the next run asks again.
+- The run asks the guard before the claim too. The guard only reads, so a
+  job whose status comment already shows the guard's answer gets no lock
+  comment in each hourly run.
+- `Get-SfCoordinatorMergeCall` no longer gives `allowed` for any setting:
+  `owner-command` and `not-decided` give `owner-command`; `azure-functions`
+  gives `not-allowed`; `coordinator-routine` gives `refused`; anything else
+  gives `not-known`.
+- The step table, with `owner-command` and an allow: the job waits at CI
+  with no `factory:needs-owner` label, and the reason names the full commit
+  and `tools/Merge-SfJob.ps1 -Repository <o>/<r> -Job <n> -PullRequest <p>`.
+  A needs-owner label would make the guard of the merge command refuse
+  ("The job waits for the owner."), so the label is not set. The session
+  chose this (option 1 of three) on 2026-11-29.
+- The step table, with `refused` and an allow: the job waits for the owner,
+  and the reason says the coordinator does not make the merge call and
+  tells the owner to set `mergeCall` to `owner-command`.
+- `Get-SfGuardRefusalWords`: a refusal's reason is "The guard refused the
+  merge." and each reason's text in the guard's order. The job-status reason
+  holds at most 1000 characters; a real refusal can hold more. The words
+  keep the whole reasons that fit, then say how many more the guard gave.
+  Before, a long refusal made the status comment unwritable, and the job
+  waited for the owner with no reason.
+- The job read gives the step table the repository for the command.
+- The `merge` action still throws in the coordinator. Only the merge command
+  calls `Invoke-SfGitHubMergeCall`.
+- `docs/design.md` section 5: the step table row for CI, a new part "How the
+  coordinator asks the guard", and "Who makes the merge call". README.md and
+  `src/routines/README.md` say the same.
+
+**Tests.** `tests/unit/StepTable.Tests.ps1`: the owner-command allow (no
+label, the command and the full commit), four ways the command cannot be
+named, the refused allow, the long refusal (two tests) and the refusal
+words. The old test "a guard reason too long for the status comment" was
+rewritten to the new rule, with a comment that says why.
+`tests/unit/Coordinator.Tests.ps1`: the merge-call map for six settings; the
+writer is called for the repository, pull request 11 and job 7, and the guard
+reads its document as it is; an owner-command allow through the run, with
+`Invoke-SfGitHubMergeCall` mocked to throw and asserted never called; eight
+refusals of the real guard on the schema's own sample proof (five refused,
+three Not known), each reason in the guard's own words; no proof at all; a
+moved head before the claim and after it; no claim when the status already
+shows the allow; a writer that throws; the refused allow; the job read names
+the repository; and a code-only check that no coordinator file calls the
+merge call or sends a PUT. Kill-resume: a life with a proof the guard allows,
+stopped before each of its 19 writes, and each of its 13 writes with no lock,
+ends with the same labels and status and no merge call. The existing lives
+now build the proof with the real writer against the model of GitHub, which
+holds no proof: they end at the guard's Not known, as before.
+
+**Mutation checks.** MUTATIONS-PENDING
+
+**Sandbox.** Not proven in `factory-sandbox`. On 2026-11-29 no job ticket in
+`factory-sandbox` was at CI; the one open job (issue 41) was at Building, with
+no builder end record and no trusted SHIP. Reaching CI needs the builder, the
+review probe cloud scheduled task (disabled, run only by the session) and CI
+runs. SF-COORDINATOR-GUARD-SANDBOX-1 holds that proof. This item is proven
+by tests only.
+
+**Filed for what is left.**
+
+- SF-READY-TO-MERGE-1: the app's Your actions does not list a job the guard
+  allowed, because that job has no needs-owner label. It needs a structured
+  field in the status comment (a job-status schema change).
+- SF-COORDINATOR-MERGE-1: the coordinator makes the merge call when the
+  settings say `coordinator-routine`.
+- SF-COORDINATOR-GUARD-SANDBOX-1: the guard step on a real job in
+  `factory-sandbox`.
+- SF-OWNER-WAIT-REASON-1 was open before: a stop between the needs-owner label
+  and the status write at the guard step loses the guard's reason. The guard
+  now runs on real proofs, so this case is more likely. It stays its own item.
