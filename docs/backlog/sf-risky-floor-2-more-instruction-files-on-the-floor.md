@@ -90,3 +90,27 @@ matched `**/REVIEW.md`, because case is ignored. The test paths are now
 **New item.** SF-RISKY-FLOOR-3: paths that can steer an agent but that no page
 read so far names (`.gemini/**`, `.cursorrules`, `.vscode/mcp.json`, a nested
 `.claude` or `.mcp.json`, and rule file names that a tool's settings choose).
+
+### Review round 1 (2026-11-30)
+
+- MUST FIX: the design said the floor is exactly the files the pages name,
+  but the Claude Code memory page (read 2026-11-30) says that the rules in a
+  subfolder's `.claude/rules` load on demand. `src/.claude/rules/x.md` was not
+  risky. Fixed: `**/.claude/**` is on the floor, with its own design bullet.
+  The Cursor rules page names `.cursor/rules` only, and nested folders for
+  `AGENTS.md` only, so a `.cursor` folder in a subfolder stays off the floor.
+  SF-RISKY-FLOOR-3 now says that, with the page's reason, and no longer
+  lists a nested `.claude`.
+- NOTE: the design and the help of `Get-SfRiskyPathFloor` said that
+  SF-REVIEWER-RULES-FROM-MAIN-1 "is the control" for imported files. That
+  item is still open. Fixed: both now say the gap is open, and that
+  SF-REVIEWER-RULES-FROM-MAIN-1 will close it. The sentence after the list
+  ("The reviewers read the repository's rules from the default branch") said
+  the same as a fact; it now says "will read", with the item marked open.
+- NOTE: a line in design section 7 was too long. Fixed: rewrapped.
+- Tests: Guard.Tests.ps1 has 2 more cases (`src/.claude/rules/x.md`,
+  `pkg/a/.claude/settings.json`); Settings.Tests.ps1 and Route.Tests.ps1 have
+  the new path; the design-list test counts 17 bullets.
+- Mutation checks: 2 applied, 2 caught. Removing `**/.claude/**` from the
+  floor failed 2 guard cases, 5 settings tests and 1 route test. Removing its
+  bullet from the design failed the design-list test.
