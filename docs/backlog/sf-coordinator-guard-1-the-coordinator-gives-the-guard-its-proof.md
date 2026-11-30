@@ -134,3 +134,46 @@ by tests only.
 - SF-OWNER-WAIT-REASON-1 was open before: a stop between the needs-owner label
   and the status write at the guard step loses the guard's reason. The guard
   now runs on real proofs, so this case is more likely. It stays its own item.
+
+**Review round 1 (independent review of d5889b0: FIX FIRST).**
+
+- MUST FIX, the extra reads were not filed. The coordinator asks the guard
+  in every run for each job at CI with a passed `CI result` and a SHIP. A
+  skip is not safe on what the status comment stores: the pause, the
+  release stop, the CI result on main and the records change with no new
+  commit, and a skipped refusal could keep a job waiting after its cause is
+  gone. So the run keeps asking. A new test in `MergeProof.Tests.ps1` counts
+  the cost: 18 GitHub calls with one workflow file. The `SweepStride`
+  comment said that 10 jobs fit "well inside" the time limit; it now says
+  that this is not known, and why. `docs/design.md` says the cost. Filed:
+  SF-GUARD-READ-COST-1.
+- Note 1: the gate that no coordinator code makes the merge call was a text
+  match on seven files. It is now an AST walk
+  (`tests/unit/_NoMergeCallGate.ps1`, `tests/unit/CoordinatorNoMerge.Tests.ps1`)
+  from the coordinator's files and `MergeProofGitHub.ps1` through every
+  function they call (more than 60). It refuses `Invoke-SfGitHubMergeCall`,
+  `Invoke-SfJobMerge`, text run as code, web calls and `gh` outside the REST
+  boundary, a string that is a banned name or PUT, and any `-Method` of
+  `Invoke-SfGitHubRest` or `Invoke-SfGitHubCall` that is not one constant
+  GET, POST, PATCH or DELETE (a variable, parts, a splat or no `-Method`
+  fail closed). A call through a variable fails closed unless the variable
+  only ever holds a script block of the same function. 19 planted examples,
+  one clean world, a walk that does not reach an unused helper, a comment,
+  and the merge command's own call show each rule works.
+- Note 2: before the 1000-character cut, the Not known reasons now go first,
+  so the reason that makes the job wait for the owner is never cut. Two
+  step-table tests and the refusal-words test.
+- Note 3: filed SF-GUARD-STALE-LOOP-1 (a pull request head that lags the
+  branch makes every run write nothing, with no count).
+- Note 4: the app's Settings screen said "The coordinator, as a cloud
+  scheduled task" for a `coordinator-*` merge call. It now says the
+  coordinator refuses that call, so a job the guard allows waits for the
+  owner. A node test in `app-console.test.js`.
+
+Mutation checks of this round: 12 applied, 12 caught. R01 the Not known
+order removed; R02 to R07 each rule of the gate off (the string rule, the
+method set, the walk, the splat, a call through a variable, a variable given
+something else); R08 the `merge` action makes the merge call; R09 a writer
+read sent as PUT; R10 the merge command called two functions away from the
+roots (in `New-SfMergeProof`); R11 the old app words; R12 one more writer
+read (the count test). `git status` was clean after.
