@@ -1378,7 +1378,7 @@ directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
 
 **How the app reads (SF-APP-1).** The app reads through one data interface
 in `src/app/external/`, and the rest of the app is plain functions. The
-interface has three sources:
+interface has four sources:
 
 - The snapshot source reads a snapshot file (schema `app-snapshot`). The
   tool `tools/Export-SfAppSnapshot.ps1` reads the target with `gh` and writes
@@ -1388,6 +1388,8 @@ interface has three sources:
   for each read (The local server, below; SF-APP-LOCAL-1).
 - The live source reads GitHub itself. How an installed artifact reads GitHub
   is to prove (SF-APP-PROBE-1). Until then, the live source shows Not known.
+- The demo source reads the example data of the demo mode, and reads nothing
+  from GitHub (The demo mode, below; SF-APP-DEMO-1).
 
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
@@ -1424,7 +1426,8 @@ a person: yours, sent back, failed, merged, and the hatch for Not known.
 
 - Every number and state on screen comes from the app snapshot. A part that
   the snapshot cannot fill yet shows "Not known yet" and says what is
-  missing. The page never shows example data.
+  missing. The page never shows example data. The one exception is the demo
+  mode (below), and it says so on every screen.
 - A button for an owner action that the page does not have yet is disabled
   with the reason, or left out.
 - A closed issue is history, not live work. It keeps the labels it had when
@@ -1536,6 +1539,59 @@ through the server. A program of another account, or with low rights, can
 listen on another port of 127.0.0.1; no token goes to it, because no token is
 in a cookie. A program that runs as the owner on the PC can already use `gh`
 as the owner, so the server does not defend against such a program.
+
+### The demo mode (SF-APP-DEMO-1)
+
+A person can see the app before the factory is in a target repository. The
+demo mode shows the page with example data. It reads nothing from GitHub and
+writes nothing to GitHub.
+
+There are two ways to open it:
+
+- `Start-SfApp -Demo [-Port <n>] [-Minutes 60] [-NoBrowser]`. It needs
+  PowerShell 7 and the module. It needs no `gh`, no repository and no
+  sign-in.
+- Open `src/app/demo.html` as a local file in a browser. It needs only a
+  browser and a copy of `src/app`.
+
+The demo is the page `index.html` with `?demo` in its address. `demo.html`
+only sends the browser to `index.html?demo`, because a double click cannot
+add `?demo` to an address. So the demo shows the same page and the same code
+as the real app, and no second copy of the screens can drift from it.
+
+- The example data is `src/app/demo/demo-snapshot.json`, an app snapshot
+  (schema `app-snapshot`). It names only contoso and example repositories,
+  no person, and no product of a target.
+- A page that a browser opens as a local file cannot read a JSON file beside
+  it. So `src/app/demo/demo-snapshot.js` holds the same data as a script.
+  `tools/Update-SfAppDemo.ps1` writes it from the JSON file, and a test fails
+  when the two differ.
+- Every screen shows the notice "Demo: example data. Nothing here reads or
+  writes GitHub." The status bar shows the source "Demo, example data".
+- Every part that opens in the demo shows the notice too: the job panel and
+  the work-type panel (under their header, so a narrow window still shows
+  it), the repository picker, the Pause part and the search results. No
+  text in the demo says that the app read GitHub or writes to it.
+- The links of the example data go nowhere on GitHub. In the demo the page
+  shows their words, with "example link, not on GitHub", and no link.
+- The page reads the example data from the script file, in the data
+  interface (CLAUDE.md hard rule 2). In the demo mode it reads no snapshot
+  from a server or a file, and it sends no owner action.
+- The pause in the demo changes only the page in the browser. It sends
+  nothing to `api/action`. A reload starts the demo again, with the pause
+  off.
+- In the demo mode, the repository picker offers only the demo source.
+
+`Start-SfApp -Demo` keeps every rule of the local server above: 127.0.0.1
+only, the launch token and the session token, the Host and Origin checks,
+the fixed list of files, the time limits and the same
+Content-Security-Policy. These things are different:
+
+- It opens `http://127.0.0.1:<port>/?demo#launch=<launch token>`.
+- Its fixed list of files adds `demo/demo-snapshot.js`.
+- `GET /api/snapshot` and `POST /api/action` get HTTP 403, and the server
+  calls no boundary function. So a page without `?demo` cannot show the
+  example data without the notice.
 
 ## 12. Still the owner's to decide
 
@@ -2439,7 +2495,9 @@ repository secret (section 14.5). So:
   server calls `gh`;
 - has a fixed list of reads and owner actions. Each one maps to one allowed
   GitHub REST path. Any other request is refused;
-- stops after a time limit.
+- stops after a time limit;
+- with `-Demo`, keeps every rule above, serves example data, and reads and
+  writes nothing on GitHub (section 11, The demo mode).
 
 **Owner actions count as the owner's.** The server makes each owner action
 with `gh`, as the owner's own account. Such a label has no

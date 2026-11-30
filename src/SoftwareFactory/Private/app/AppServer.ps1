@@ -24,21 +24,27 @@
 #
 # The request hashtable: Method, RawUrl, HostHeader, Origin, SessionHeader,
 # LaunchHeader, ContentType, Body (text or $null), BodyTooLarge. The session
-# hashtable: Port, Token, LaunchToken, LaunchSpent, Repository, AppRoot.
+# hashtable: Port, Token, LaunchToken, LaunchSpent, Repository, AppRoot, and
+# Demo (true for Start-SfApp -Demo, SF-APP-DEMO-1: no repository, the example
+# data in the list of files, and every /api/ read and write refused).
 function Get-SfAppServerFileMap {
     <#
         The fixed list of paths Start-SfApp serves, each with its file under
         src/app and its media type. Nothing else under src/app is served: the
-        snapshot file beside the page holds a target's data.
+        snapshot file beside the page holds a target's data. With -Demo the
+        list adds the example data of the demo mode (SF-APP-DEMO-1), which
+        the page reads as a script.
     #>
     [CmdletBinding()]
-    param()
+    param([Parameter()][switch]$Demo)
     $page = @{ File = 'index.html'; ContentType = 'text/html; charset=utf-8' }
-    [ordered]@{
+    $map = [ordered]@{
         '/'                 = $page
         '/index.html'       = $page
         '/external/data.js' = @{ File = 'external/data.js'; ContentType = 'text/javascript; charset=utf-8' }
     }
+    if ($Demo) { $map['/demo/demo-snapshot.js'] = @{ File = 'demo/demo-snapshot.js'; ContentType = 'text/javascript; charset=utf-8' } }
+    $map
 }
 
 function New-SfAppSessionToken {
@@ -66,24 +72,38 @@ function Test-SfAppSessionToken {
 }
 
 function New-SfAppServerSession {
-    <# The session of one run: a launch token and a session token, both new and different, the launch token not spent. #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$AppRoot)
+    <#
+        The session of one run: a launch token and a session token, both new
+        and different, the launch token not spent. A run for a repository
+        names it. A demo run (-Demo, SF-APP-DEMO-1) has no repository, and
+        Demo true makes the request rules refuse every read and write of
+        GitHub.
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Repository')]
+    param(
+        [Parameter(Mandatory)][int]$Port,
+        [Parameter(Mandatory, ParameterSetName = 'Repository')][string]$Repository,
+        [Parameter(Mandatory)][string]$AppRoot,
+        [Parameter(Mandatory, ParameterSetName = 'Demo')][switch]$Demo
+    )
     $token = New-SfAppSessionToken
     $launch = New-SfAppSessionToken
     while ($launch -ceq $token) { $launch = New-SfAppSessionToken }
-    @{ Port = $Port; Token = $token; LaunchToken = $launch; LaunchSpent = $false; Repository = $Repository; AppRoot = $AppRoot }
+    $name = if ($Demo) { $null } else { $Repository }
+    @{ Port = $Port; Token = $token; LaunchToken = $launch; LaunchSpent = $false; Repository = $name; AppRoot = $AppRoot; Demo = [bool]$Demo }
 }
 
 function Get-SfAppLaunchUrl {
     <#
         The address Start-SfApp opens: the launch token in the fragment, which
-        a browser never sends in a request.
+        a browser never sends in a request. With -Demo the address has
+        ?demo, which puts the page in the demo mode (SF-APP-DEMO-1).
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$LaunchToken)
-    "$(Get-SfAppListenerPrefix -Port $Port)#launch=$LaunchToken"
+    param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$LaunchToken, [Parameter()][switch]$Demo)
+    $query = if ($Demo) { '?demo' } else { '' }
+    "$(Get-SfAppListenerPrefix -Port $Port)$query#launch=$LaunchToken"
 }
 
 function Use-SfAppLaunchToken {
@@ -158,9 +178,11 @@ function Get-SfAppRequestCheck {
         4. POST /api/session, with an Origin: the session (the dispatcher
            checks the launch token, which works once).
         5. Any other /api/ path needs the session token in the header
-           X-Sf-Session (403). Then /api/snapshot (GET) and /api/action
+           X-Sf-Session (403). A demo session refuses every one of them
+           (403, SF-APP-DEMO-1). Then /api/snapshot (GET) and /api/action
            (POST, with an Origin and a JSON body; 403, 415).
-        6. The fixed list of files (GET), with no token.
+        6. The fixed list of files (GET), with no token. A demo session adds
+           the example data.
         A known path with another method is 405; any other path is 404.
         Gives Outcome (refuse, session, file, snapshot or action), Status,
         Reason, and for a file its File and ContentType.
@@ -203,6 +225,12 @@ function Get-SfAppRequestCheck {
         if (-not (Test-SfAppSessionToken -Given $Request['SessionHeader'] -Token $Session['Token'])) {
             return (& $refuse 403 'The request has no session token, or a wrong one.')
         }
+        # SF-APP-DEMO-1: the demo reads its example data from a script file.
+        # It reads no snapshot and takes no action, so no page can show the
+        # example data as a target's data, and nothing reaches GitHub.
+        if ($Session['Demo']) {
+            return (& $refuse 403 'Start-SfApp runs the demo. The demo reads nothing from GitHub and writes nothing to GitHub.')
+        }
         if ($path -ceq '/api/snapshot') {
             if ($method -cne 'GET') { return (& $refuse 405 'Start-SfApp reads the snapshot only with GET.') }
             return (& $allow 'snapshot' 200 $null $null)
@@ -216,8 +244,9 @@ function Get-SfAppRequestCheck {
         }
         return (& $refuse 404 'Start-SfApp does not serve this path.')
     }
-    # The page and its script hold no data, so they need no token.
-    $map = Get-SfAppServerFileMap
+    # The page and its script hold no data, so they need no token. The
+    # example data of the demo is no target's data.
+    $map = Get-SfAppServerFileMap -Demo:([bool]$Session['Demo'])
     foreach ($key in $map.Keys) {
         if ($path -ceq $key) {
             if ($method -cne 'GET') { return (& $refuse 405 'Start-SfApp serves a file only with GET.') }
@@ -292,17 +321,24 @@ function Get-SfAppStartLines {
         token: Write-Host output goes into a transcript (measured 2026-11-29).
         Opened says whether the browser opened.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'Repository')]
     [OutputType([string[]])]
     param(
-        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory, ParameterSetName = 'Repository')][string]$Repository,
+        [Parameter(Mandatory, ParameterSetName = 'Demo')][switch]$Demo,
         [Parameter(Mandatory)][int]$Port,
         [Parameter(Mandatory)][datetime]$Until,
         [Parameter(Mandatory)][ValidateSet('opened', 'failed', 'not-asked')][string]$Browser
     )
     $stop = $Until.ToUniversalTime().ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
     $lines = [System.Collections.Generic.List[string]]::new()
-    $lines.Add("Start-SfApp serves the Software Factory app for $Repository on this PC only, at $(Get-SfAppListenerPrefix -Port $Port).")
+    if ($Demo) {
+        $lines.Add("Start-SfApp serves the demo of the Software Factory app on this PC only, at $(Get-SfAppListenerPrefix -Port $Port).")
+        $lines.Add('The demo shows example data. It reads nothing on GitHub and writes nothing on GitHub.')
+    }
+    else {
+        $lines.Add("Start-SfApp serves the Software Factory app for $Repository on this PC only, at $(Get-SfAppListenerPrefix -Port $Port).")
+    }
     if ($Browser -eq 'opened') {
         $lines.Add('Start-SfApp opened the app in your browser. Its address works once.')
     }

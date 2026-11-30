@@ -180,7 +180,8 @@ Until then, open the job ticket yourself. [The design](docs/design.md#4-a-job-ti
 - It shows only what it read from the target. Where it has no data, it says "Not known yet" and why.
 - It can pause the factory, and remove the pause.
 - It stops after 60 minutes, or after `-Minutes <n>`. With `-NoBrowser`, it writes its address and opens no browser.
-- [Coming](docs/backlog/sf-app-demo-1-the-control-panel-has-a-demo-mode.md): a demo mode, with sample data and no target.
+- To see it with example data before you have a target, run `Start-SfApp -Demo`. It needs no `gh` and no repository.
+- With only a browser, open `src/app/demo.html` as a local file. Every demo screen says that nothing reads or writes GitHub.
 
 **Do Your actions.** Your actions are the tasks that only you can do. The control panel shows each one, with its reason.
 

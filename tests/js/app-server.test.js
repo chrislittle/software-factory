@@ -36,13 +36,22 @@ const ANSWER_SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/app-ac
 
 global.LIVE = liftConst(DATA, 'LIVE');
 global.SERVER = liftConst(DATA, 'SERVER');
+global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
+// SF-APP-DEMO-1: openFirstSource asks demoAsked first.
 const data = liftAll(DATA, ['checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
   'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
-  'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
+  'demoAsked', 'openDemoSource', 'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
 
 // SF-APP-MOCKUP-1: every function and table of the page in one scope; the
 // status bar now draws icons with the page's own helpers.
 const app = liftPage(PAGE).app;
+// SF-APP-DEMO-1: onClick sends an owner action through runOwnerAction, which
+// sends nothing in the demo. Lifted on its own, it calls the global
+// sendOwnerAction that each click test below puts in place.
+global.runOwnerAction = lift(PAGE, 'runOwnerAction');
+// SF-APP-DEMO-1 review: onClick takes the words of its message from
+// pauseToastText, which names the demo in the demo.
+global.pauseToastText = lift(PAGE, 'pauseToastText');
 
 const TOKEN = 'a1'.repeat(32);
 const LAUNCH = 'b2'.repeat(32);
@@ -353,6 +362,7 @@ test('a second click while Start-SfApp writes sends nothing, and an answer after
   const sent = [];
   global.sendOwnerAction = (action, token) => { sent.push([action, token]); return new Promise(r => { release = r; }); };
   global.paintParts = () => {};
+  global.paint = () => {}; // SF-APP-DEMO-1: the status bar repaints after an answer
   // SF-APP-MOCKUP-1: the answer also shows a message at the bottom, and the
   // status bar keeps the pause that Start-SfApp read back.
   const toasts = [];
@@ -391,6 +401,7 @@ test('an answer with no pause read leaves the pause of the status bar Not known'
   const toasts = [];
   global.showToast = text => { toasts.push(text); };
   global.paintParts = () => {};
+  global.paint = () => {}; // SF-APP-DEMO-1: the status bar repaints after an answer
   global.sendOwnerAction = async () => ({ result: 'not-known', paused: null, lines: ['x'] });
   global.ui = { pause: { state: 'choose', answer: null }, session: SESSION, paused: true };
   const button = { getAttribute: name => (name === 'data-action' ? 'resume' : null) };
