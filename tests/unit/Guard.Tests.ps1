@@ -385,6 +385,74 @@ Describe 'the guard: each refusal alone' {
     }
 }
 
+Describe 'the guard: the floor of risky paths (SF-RISKY-FLOOR-1)' {
+    # Design section 5, Merging. Review finding SR-03: a builder's branch can
+    # change the files its reviewer obeys. The floor makes each of them need
+    # the security pass, whatever the settings say, and also when the
+    # settings list no risky path at all.
+
+    It 'refuses a change to <Path> with no security pass, when the settings list <Lists>' -ForEach @(
+        @{ Path = 'CLAUDE.md'; Lists = 'no path'; Empty = $true }
+        @{ Path = '.claude/agents/reviewer.md'; Lists = 'no path'; Empty = $true }
+        @{ Path = 'src/CLAUDE.md'; Lists = 'no path'; Empty = $true }
+        @{ Path = 'AGENTS.md'; Lists = 'no path'; Empty = $true }
+        @{ Path = 'CONTRIBUTING.md'; Lists = 'no path'; Empty = $true }
+        @{ Path = '.github/copilot-instructions.md'; Lists = 'no path'; Empty = $true }
+        @{ Path = '.factory/settings.json'; Lists = 'no path'; Empty = $true }
+        @{ Path = 'CLAUDE.md'; Lists = 'other paths'; Empty = $false }
+        @{ Path = '.claude/agents/reviewer.md'; Lists = 'other paths'; Empty = $false }
+        @{ Path = 'src/CLAUDE.md'; Lists = 'other paths'; Empty = $false }
+        @{ Path = 'AGENTS.md'; Lists = 'other paths'; Empty = $false }
+    ) {
+        $proof = New-SfTestProof
+        if ($Empty) { $proof.settings.risk.securityPassPaths = @(); $proof.settings.risk.layer2ScanPaths = @() }
+        else { $proof.settings.risk.securityPassPaths = @('src/**/guard/**'); $proof.settings.risk.layer2ScanPaths = @('infra/**') }
+        $proof.changedFiles = @(@{ path = 'docs/a.md' }, @{ path = $Path })
+        $proof.securityPass = @{ found = $false }
+        $decision = Invoke-SfTestGuard $proof
+        $decision.decision | Should -Be 'refuse'
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'securityPass:refused'
+        $decision.reasons[0].text | Should -BeExactly 'Security pass: the branch changes a risky path, and no security pass is on record.'
+    }
+
+    It 'refuses a file renamed out of a floor path, with no security pass' {
+        $proof = New-SfTestProof
+        $proof.settings.risk.securityPassPaths = @(); $proof.settings.risk.layer2ScanPaths = @()
+        $proof.changedFiles = @(@{ path = 'docs/old-rules.md'; previousPath = 'AGENTS.md' })
+        $proof.securityPass = @{ found = $false }
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeExactly 'securityPass:refused'
+    }
+
+    It 'allows a change to a floor path with a CLEAN security pass on the head, when the settings list no path' {
+        $proof = New-SfTestProof
+        $proof.settings.risk.securityPassPaths = @(); $proof.settings.risk.layer2ScanPaths = @()
+        $proof.changedFiles = @(@{ path = '.claude/agents/reviewer.md' }, @{ path = 'CLAUDE.md' })
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+
+    It 'allows a change off the floor with no security pass, when the settings list no path' {
+        $proof = New-SfTestProof
+        $proof.settings.risk.securityPassPaths = @(); $proof.settings.risk.layer2ScanPaths = @()
+        $proof.changedFiles = @(@{ path = 'src/SoftwareFactory/Private/guard/Get-SfGuardDecision.ps1' }, @{ path = 'docs/CLAUDE.md.bak' })
+        $proof.securityPass = @{ found = $false }
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+
+    It 'a floor path does not need the layer-2 scan: no scan record, and the guard allows' {
+        $proof = New-SfTestProof
+        $proof.changedFiles = @(@{ path = 'CLAUDE.md' })
+        $proof.layer2ScanNeeded = $false
+        $proof.layer2Scan = @{ found = $false }
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+}
+
 Describe 'the guard: unknown is its own answer' {
 
     It 'says Not known, and never failed, for every proof it cannot read' {

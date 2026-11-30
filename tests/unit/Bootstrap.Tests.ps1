@@ -197,6 +197,15 @@ Describe 'the bootstrap plan: a new repository' {
         foreach ($f in $script:plan.Files) { $f.change | Should -Be 'add' }
     }
 
+    It 'tells each reviewer agent to read the rules from the default branch: <_>' -ForEach @('.claude/agents/factory-reviewer.md', '.claude/agents/factory-security-reviewer.md') {
+        # SF-RISKY-FLOOR-1 (review finding SR-03): a builder's branch can
+        # change the rules its reviewer obeys. The reviewer reads them from
+        # the default branch. SF-REVIEWER-RULES-FROM-MAIN-1 makes the start
+        # script hold to it.
+        $text = (Get-SfPlanFile $script:plan $_).text
+        $text | Should -Match ([regex]::Escape("Read the repository's rules from the default branch, not from the branch under review."))
+    }
+
     It 'writes a settings file the settings reader accepts' {
         $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
         $settings = Read-SfTargetSettings -Json $text

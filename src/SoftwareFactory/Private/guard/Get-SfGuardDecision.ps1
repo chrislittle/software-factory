@@ -18,7 +18,9 @@
 #   the guard does not know refuses.
 # - What is risky, and whose records count, come from the target's settings
 #   file through Read-SfTargetSettings and Test-SfRiskyPath: one classifier
-#   for the whole factory, never a second matcher here.
+#   for the whole factory, never a second matcher here. Test-SfRiskyPath adds
+#   the floor of risky paths, which the settings cannot remove
+#   (SF-RISKY-FLOOR-1).
 
 function Get-SfGuardDecision {
     <#
