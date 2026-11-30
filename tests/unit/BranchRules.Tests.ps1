@@ -204,6 +204,19 @@ Describe 'the boundary reads every page of the ruleset rules' {
         }
     }
 
+    It 'reads the full classic rule through gh as protected, with no ruleset rule' {
+        InModuleScope SoftwareFactory -Parameters @{ classic = (Get-SfRuleFixture 'classic-full').Json } {
+            param($classic)
+            $script:classicJson = $classic
+            Mock gh {
+                $global:LASTEXITCODE = 0
+                if ($args -contains 'repos/contoso/app/rules/branches/main') { return '[]' }
+                $script:classicJson
+            }
+            (Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main').State | Should -BeExactly 'protected'
+        }
+    }
+
     It 'reads a second page when the first is full, and finds the rule there' {
         InModuleScope SoftwareFactory {
             $script:calls = [System.Collections.Generic.List[string]]::new()
