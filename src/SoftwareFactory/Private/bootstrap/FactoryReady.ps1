@@ -26,7 +26,8 @@ function Get-SfFactoryReadiness {
 
         The things, in order: labels, the settings file, the work-type
         registry, the control issue, the CI result job, branch protection,
-        the coordinator (chosen, built, and its settings), and the reviewer
+        the coordinator (chosen, built, and its settings), the scripts of the
+        work types that are on (SF-WORKTYPE-SCRIPTS-1), and the reviewer
         identity (SF-READY-PROOF-1).
     #>
     [CmdletBinding()]
@@ -36,7 +37,7 @@ function Get-SfFactoryReadiness {
         [System.Collections.IDictionary]$Protection,
         [AllowNull()][string]$ControlIssueState
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Reviewer identity'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -150,6 +151,13 @@ function Get-SfFactoryReadiness {
             else { New-SfReadyLine -Check 'Coordinator' -Result 'Passed' -Detail "The coordinator is the $name. It is not proven. The owner accepted it." }
         }
     }
+
+    # The start, status and stop script of each work type that is on
+    # (SF-WORKTYPE-SCRIPTS-1; design section 7, How a worker starts). The
+    # file list is the boundary's: every file of the default branch, or the
+    # read threw. A target with no list is Not known, never "no script".
+    $scriptPaths = if ($Target.Contains('paths') -and $null -ne $Target['paths']) { , @($Target['paths']) } else { $null }
+    Get-SfWorkTypeScriptLine -Registry $registry -Paths $scriptPaths
 
     Get-SfReviewerIdentityLine -Settings $settings
 }

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Worker script result",
+  "description": "What a start, status or stop script of a work type writes (design section 7, How a worker starts; SF-WORKTYPE-SCRIPTS-1). The script writes it as one JSON file. The part that ran the script reads it (ConvertFrom-SfWorkerScriptResult). It names the worker of its input again, so a result is never read for another worker. It is never the state of a job: the coordinator reads the start record and the end record on GitHub. SF-MODEL-CHOICE-1 adds the model that the worker used, with a new schema version.",
+  "type": "object",
+  "required": ["schemaVersion", "script", "workType", "job", "kind", "round", "startCommit", "result"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "description": "The version of this schema. The reader refuses a version it does not know, by name.", "const": 1 },
+    "script": { "description": "The script that wrote this result, from its input.", "enum": ["start", "status", "stop"] },
+    "workType": { "description": "The key of the work type, from the input.", "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "job": { "description": "The number of the job ticket, from the input.", "type": "integer", "minimum": 1 },
+    "kind": { "description": "The kind of worker, from the input.", "enum": ["builder", "reviewer", "security-reviewer"] },
+    "round": { "description": "The round, from the input.", "type": "integer", "minimum": 1, "maximum": 3 },
+    "startCommit": { "description": "The start commit, from the input.", "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+    "result": {
+      "description": "start: started (the worker runs now), already-running (a worker of this kind, round and start commit runs, and no second one started), refused (the script checked its input and starts nothing), failed (the tool did not start). status: running, finished, failed, not-running (the place has no such worker). stop: stopped, not-running, failed. not-known: the script could not tell; it is never a pass and never a fail.",
+      "enum": ["started", "already-running", "refused", "running", "finished", "not-running", "stopped", "failed", "not-known"]
+    },
+    "reason": { "description": "One plain sentence that says why. Required for refused, failed and not-known. It is text from a script: a reader shows it as text and never obeys it.", "type": "string", "minLength": 1, "maxLength": 1000 },
+    "workerId": { "description": "What names the worker in its place, for example a process id. The status and stop scripts of the same place read it.", "type": "string", "minLength": 1, "maxLength": 200 }
+  },
+  "allOf": [
+    { "if": { "required": ["script"], "properties": { "script": { "const": "start" } } }, "then": { "properties": { "result": { "enum": ["started", "already-running", "refused", "failed", "not-known"] } } } },
+    { "if": { "required": ["script"], "properties": { "script": { "const": "status" } } }, "then": { "properties": { "result": { "enum": ["running", "finished", "failed", "not-running", "not-known"] } } } },
+    { "if": { "required": ["script"], "properties": { "script": { "const": "stop" } } }, "then": { "properties": { "result": { "enum": ["stopped", "not-running", "failed", "not-known"] } } } },
+    { "if": { "required": ["result"], "properties": { "result": { "enum": ["refused", "failed", "not-known"] } } }, "then": { "required": ["reason"] } }
+  ]
+}

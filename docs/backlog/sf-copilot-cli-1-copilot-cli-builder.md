@@ -39,3 +39,9 @@ signed in to the owner's Copilot Business seat.
 CLI adds by itself. A test that waits for a mandatory parameter can hang a
 reviewer's interactive PowerShell; the sandbox runner should start Pester with
 no interactive input (to file in the sandbox).
+
+## The scripts (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
+
+The start, status and stop scripts of the Copilot CLI builder on the PC are
+part of SF-WORKER-START-PC-1, on the contract of design section 7 (How a
+worker starts).

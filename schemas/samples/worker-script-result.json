@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "script": "start",
+  "workType": "claude-code-pc-builder",
+  "job": 7,
+  "kind": "builder",
+  "round": 1,
+  "startCommit": null,
+  "result": "started",
+  "workerId": "4242"
+}

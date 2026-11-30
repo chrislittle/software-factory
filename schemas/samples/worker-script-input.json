@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "script": "start",
+  "repository": "contoso/target",
+  "job": 7,
+  "workType": "claude-code-pc-builder",
+  "kind": "builder",
+  "round": 1,
+  "startCommit": null,
+  "rulesCommit": null,
+  "branch": "factory/job-7"
+}

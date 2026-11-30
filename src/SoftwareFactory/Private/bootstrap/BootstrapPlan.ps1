@@ -950,6 +950,16 @@ function New-SfBootstrapPlan {
     if ($usableCoordinators.Count -gt 1) {
         $actions.Add("More than one coordinator is on in ${registryPath}: $(Join-SfWorkTypeName -Entries $usableCoordinators -Word 'and'). A coordinator run does nothing while two are on. Set one off.")
     }
+    # SF-WORKTYPE-SCRIPTS-1 (design section 7, How a worker starts): the
+    # bootstrap writes no start, status or stop script yet
+    # (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). The owner reads which work types
+    # cannot start, from the same check as Test-SfFactoryReady: the files of
+    # the default branch, and the files this pull request adds or changes.
+    $scriptPaths = [string[]]@(@($Target['paths'] | ForEach-Object { [string]$_ }) + @($files | Where-Object { $_.change -cne 'delete' } | ForEach-Object { [string]$_.path }))
+    $scriptProblems = @(Get-SfWorkTypeScriptProblem -Registry $registry -Paths $scriptPaths)
+    if ($scriptProblems.Count) {
+        $actions.Add('The bootstrap writes no start, status or stop script yet. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + ' No worker of such a work type can start.')
+    }
     if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")
     }

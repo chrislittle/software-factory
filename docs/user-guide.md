@@ -494,6 +494,8 @@ Test-SfFactoryReady -Repository <owner>/<repo>
 It says Passed, Missing or Not known for each part of the factory in the target.
 Branch protection is Passed only when the rules of the default branch require a pull request and the status check CI result, and block force pushes.
 Reviewer identity is Missing when the reviewer posts as an account that a builder or the coordinator also uses.
+Work-type scripts is Missing when a work type that is on has no start, status or stop script in the target.
+The line names each work type and each path. The bootstrap writes no script yet, so this line is Missing after a new install.
 
 ---
 

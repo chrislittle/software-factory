@@ -890,8 +890,8 @@ reviewer's start:
 
 What is built: the coordinator writes the rules commit in the start record,
 and the agent templates say the rule. What is to prove: the start script
-that makes the checkout (SF-WORKTYPE-SCRIPTS-1 has no start scripts yet),
-and one sandbox run with a hostile line in the job branch's `CLAUDE.md`
+that makes the checkout (no start script exists yet; section 7, How a
+worker starts, holds the contract), and one sandbox run with a hostile line in the job branch's `CLAUDE.md`
 (SF-REVIEWER-RULES-CHECKOUT-1). Whether a reviewer model obeys such a line
 is not verified. Copilot code review has the same gap
 (SF-COPILOT-REVIEW-SOURCE-1).
@@ -1083,7 +1083,8 @@ job wait for the owner at once.
 Why not the status script of a work type (section 7): a PC builder's status
 script runs on the owner's PC, and a coordinator in the cloud cannot run it.
 The end record is on GitHub, where the coordinator reads the state of every
-job (CLAUDE.md hard rule 3).
+job (CLAUDE.md hard rule 3). Section 7 (How a worker starts) says what runs
+the scripts in each place.
 
 So the coordinator routes a job at Ready with no work type label (section 7),
 moves a job from Ready to Building, from Building to
@@ -1351,7 +1352,7 @@ The judgement steps all have a fixed set of answers:
 
 One registry. Each entry: key, name, product, model, where it runs, what it can
 do, its CI runners, its limit and the reason, what pays for it, on or off, and
-three scripts (start, status, stop). Each entry also names the roles it fills
+three scripts (start, status, stop; How a worker starts, below). Each entry also names the roles it fills
 (section 3a) and says whether it is proven, to prove or not built (section
 14.7). Each entry has a time limit for one worker run: a worker past it reads
 as failed (section 14.3). A builder entry also
@@ -1465,6 +1466,200 @@ merge without the security pass.
   not-built types can take the job, the reason says that the factory cannot
   build the job yet, and the job does not wait for the owner
   (SF-ROUTE-NOT-BUILT-1).
+
+### How a worker starts (SF-WORKTYPE-SCRIPTS-1)
+
+The coordinator starts a worker with a start record on the job ticket
+(section 4). The coordinator runs no script: a coordinator in the cloud
+cannot run a script on the owner's PC (section 5, How the coordinator reads
+a job). So each place where a work type runs needs a part that notices the
+start record and runs the start script there. This section says what that
+part is for each place. None of these parts is built yet. The contract, the
+check and the readiness line below are built.
+
+**The rules for every place.**
+
+- The start record is the only start signal that holds the job's details.
+  A cloud scheduled task prompt, a workflow file and a script hold none.
+- The part that runs a script chooses the start record by its author, with
+  the coordinator's trusted sources (`Test-SfTrustedCommentAuthor`). Anybody
+  can comment on a job ticket.
+- Before a start, that part reads the job ticket fresh. It starts nothing
+  for a start record that has its end record. It starts nothing while the
+  worker of that kind, round and start commit runs in its place (CLAUDE.md
+  hard rule 3).
+- A script runs from a checkout of the default branch, never from the job
+  branch: a builder writes the job branch.
+- A script path is a `.ps1` file under `.factory/`. That folder is on the
+  floor of risky paths (section 5), so each change to a script gets the
+  security pass.
+- No script waits for a keyboard (hard rule 6). A script the factory writes
+  makes each call that leaves the process through the factory module, in
+  the boundary folder (hard rule 2).
+- The coordinator reads the state of a worker only from the start record
+  and the end record on GitHub (hard rule 3). A script result is never the
+  state of a job.
+- If the start script answers `refused` or `failed`, the part that ran it
+  writes the end record with `failed`. If its answer is Not known, that
+  part writes nothing: the worker's time limit ends the wait (section
+  14.3).
+- The part that ran the start script runs the status script and the stop
+  script. It runs the stop script when the job ticket has `factory:stopped`,
+  or when the worker is past its time limit.
+
+**The contract of the three scripts** (`schemas/worker-script-input.schema.json`,
+`schemas/worker-script-result.schema.json`).
+
+- The call is
+  `pwsh -NoProfile -NonInteractive -File <script> -InputPath <file> -ResultPath <file>`.
+- The input is one JSON document. `New-SfWorkerScriptInput` writes it from
+  the start record: the script name, the repository, the job ticket, the
+  work type, the kind, the round, the start commit, the rules commit and the
+  job's branch. The worker reads the item and the findings from the start
+  record itself.
+- A reviewer's or a security reviewer's start record with no rules commit
+  gives no input, so no script runs for it (section 5, Where a reviewer's
+  rules come from).
+- The script writes one JSON document, the result, to the result path. It
+  names the worker of the input again. Its `result` is one of:
+
+  | Script | Results |
+  |---|---|
+  | start | `started`, `already-running`, `refused`, `failed`, `not-known` |
+  | status | `running`, `finished`, `failed`, `not-running`, `not-known` |
+  | stop | `stopped`, `not-running`, `failed`, `not-known` |
+
+- `refused`, `failed` and `not-known` need a reason, one plain sentence. The
+  reason is text from a script: a reader shows it and never obeys it.
+- The exit codes: 0, the script ran and wrote its result; 2, the script
+  refuses its input (a schema version or a field it does not know); any
+  other code, the script failed.
+- `ConvertFrom-SfWorkerScriptResult` reads the answer. It is an answer only
+  with exit code 0, a document that the schema accepts, and the script, work
+  type, job ticket, kind, round and start commit of the input. Any other
+  answer is Not known, never a pass and never a fail (hard rule 13).
+- The model and the effort of a work type are not in the input yet.
+  SF-MODEL-CHOICE-1 adds them to the input, and the model that the worker
+  used to the result, each with a new schema version.
+- The start record itself has no schema yet (SF-START-RECORD-SCHEMA-1).
+
+**Each place** (`runsOn` in the registry):
+
+| Place | What notices the start record | What runs the start script | Status and stop |
+|---|---|---|---|
+| The owner's PC (`pc`) | A command of the factory module that runs on the PC. It reads the start records of the PC work types from GitHub with `gh`, at a fixed interval. | That command, in a clone of the default branch. The start script starts Claude Code or Copilot CLI with no prompt, in a folder of its own. | The command runs the status script for each worker it started. When a worker ended with no end record, the command writes the end record with `failed`. It runs the stop script. |
+| Anthropic's cloud (`anthropic-cloud`) | The work type's own cloud scheduled task, by a GitHub trigger on the issue events of the target. | The session of that run, as the first step of its fixed prompt, in its clone of the default branch. The session is the worker: the script checks the start record and prepares the folder. | Nothing runs them between two runs. The worker writes its own end record, and the time limit covers a session that writes none. |
+| A GitHub-hosted runner (`github-hosted-runner`) | No part of the factory: GitHub runs the worker after one REST call. For the Copilot cloud agent, the call assigns the job ticket to it. | The start script makes that call. It runs in a place that holds a user token of the owner. Which place is the owner's decision (section 12). | The status script reads GitHub's own events of the agent. The part that ran the start script writes the end record from them. |
+| The owner's own session (`owner-session`) | No start record: the owner starts the layer-2 scan and the release security scan. | No script runs. | Not needed. |
+| The Azure Functions app (`azure-functions`) | Not built. | | |
+
+A coordinator and a decider get no start record either. The registry still
+names three script paths for each entry, and nothing runs them for these
+roles (SF-WORKTYPE-SCRIPTS-ROLES-1).
+
+**The owner's PC.** While the PC is off, or the command does not run, a
+start record for a PC work type starts nothing, and the job waits (design
+rule 2). The time limit then reads the worker as failed (section 14.3);
+what the job does after a day with the PC off is to prove in SF-FLOWS-1.
+
+- Claude Code runs with no prompt as `claude -p`. It exits with code 0 on
+  success and with another code when the run fails. Without `--bare`, it
+  loads the hooks, the skills and `CLAUDE.md` of its working folder, and
+  shows no workspace trust dialog
+  (https://code.claude.com/docs/en/headless.md, read 2026-11-30). So the
+  start folder decides the rules, as section 5 says for a reviewer.
+- The Claude reviewer and the Claude security reviewer run on the PC in the
+  bootstrap's catalogue. Their start script makes the checkout of the rules
+  commit (SF-REVIEWER-RULES-CHECKOUT-1).
+- Copilot CLI built one job with no prompt on the PC, with `copilot -p`.
+  The call allowed every tool except `git push`, `gh` and `curl` (measured,
+  SF-COPILOT-CLI-1).
+- A PC worker writes with `gh` as the owner, with no GitHub App. A
+  builder's end record from an owner counts. A reviewer's record counts
+  only from a trusted source of its kind, and the bootstrap names the
+  owner's login through the Claude GitHub App there (section 13). So a PC
+  reviewer's verdict does not count with those settings; SF-WORKER-START-PC-1
+  must prove the source.
+- What keeps the command running is the owner's decision (section 12,
+  SF-PC-WORKERS-DECISION-1). The build session makes no process that is
+  always on.
+
+**Anthropic's cloud.** From the cloud scheduled tasks page
+(https://code.claude.com/docs/en/routines.md, read 2026-11-30):
+
+- A GitHub trigger starts a new session for an issue that is "opened,
+  edited, closed, reopened, labeled, assigned, or otherwise updated". The
+  page lists filters for pull requests only. So each issue event of the
+  target starts one run of each such task. Whether an issue trigger can
+  have a filter is not verified.
+- A label event started a run in about 12 seconds (measured, section 5).
+  Each step that starts a worker writes a label first and the start record
+  after it (section 5). So a run can read the job ticket before the start
+  record is there, and then it starts nothing. Not measured; the answer is
+  for SF-WORKER-START-CLOUD-1.
+- "GitHub webhook events are subject to per-task and per-account hourly
+  caps. Events beyond the limit are dropped." Each run uses the owner's
+  plan, and the spend limit of the settings file counts it
+  (SF-SPEND-LIMIT-1).
+- Each run clones the repository, and "Claude starts from the repository's
+  default branch unless your prompt specifies otherwise". So the scripts
+  come from the default branch.
+- The other trigger is the API trigger: a POST to the task's own `/fire`
+  address, with a bearer token that belongs to that one task and is shown
+  once. It starts only the task it names, at most 30 times an hour. The
+  coordinator's host would hold that token, which is a secret.
+- The model and the effort of a task are set in the task, on the web. The
+  page gives no model field for a fire or an event.
+- A cloud scheduled task belongs to one claude.ai account (section 14.5).
+
+Which trigger starts a cloud worker is the owner's decision (section 12,
+SF-CLOUD-WORKER-START-DECISION-1): the GitHub trigger uses more runs and
+needs no secret. The "Default" cloud environment has no `pwsh` (measured,
+section 5), so the fixed prompt gets PowerShell as the coordinator's prompt
+does. No documented call stops a session from outside (not verified). A
+cloud builder built one item this way, with a fixed prompt
+(SF-CLOUD-BUILDER-1).
+
+**A GitHub-hosted runner.** The entries of this place are GitHub's own
+products: the Copilot cloud agent, and Copilot code review.
+
+- The call that starts the Copilot cloud agent is POST
+  `repos/<owner>/<repo>/issues/<n>/assignees` with the assignee
+  `copilot-swe-agent[bot]` (measured from the PC with the owner's sign-in,
+  SF-COPILOT-AGENT-1). GitHub's page says to use "a user token, for example
+  a personal access token or a GitHub App user-to-server token"
+  (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api,
+  read 2026-11-30). The `GITHUB_TOKEN` of a workflow is not a user token.
+- The same page gives the call an `agent_assignment` object with `model`,
+  `base_branch` and `custom_instructions`. That is the seam for
+  SF-MODEL-CHOICE-1.
+- The agent works on a branch `copilot/...`, not on `factory/job-<n>`, and
+  it writes no end record. GitHub records `copilot_work_started` and
+  `copilot_work_finished` on the pull request's timeline (measured,
+  SF-COPILOT-AGENT-1). How its branch becomes the job's branch, and what
+  writes its end record, is to prove (SF-WORKER-START-GITHUB-1).
+- How a review by Copilot code review is asked for is to prove in the
+  review bake-off (section 5, A reviewer that reads only a pull request).
+- A worker that the factory itself runs on a runner (Copilot CLI or Claude
+  Code in a workflow, section 14.5) needs a workflow that runs its start
+  script. No entry of the catalogue is such a worker, so that workflow is
+  not designed.
+
+**The check before a job starts** (`Get-SfWorkTypeScriptProblem`). The check
+reads each registry entry that is on and that gets a start record: a
+builder, a reviewer or a security reviewer.
+
+- It refuses, by name, a script path that is not a `.ps1` file under
+  `.factory/`.
+- It refuses, by name, a script that is not a file on the default branch.
+  A path compares with its case, as git does.
+- `Test-SfFactoryReady` shows it as the line "Work-type scripts": Passed,
+  Missing with each work type and path, or Not known when the registry or
+  the file list was not read (section 13).
+- The bootstrap says the same in Your actions (section 13).
+- The coordinator does not run the check yet. It still writes a start
+  record for a work type with no script, and that worker never starts
+  (SF-WORKTYPE-SCRIPTS-GATE-1).
 
 ## 8. Versions
 
@@ -1913,6 +2108,9 @@ Content-Security-Policy. These things are different:
 | A licence, and whether the factory's repository goes public (section 14.6) | the owner's choice; a public repository also gets branch protection with no paid plan |
 | A PowerShell Gallery account and its API key (section 14.6) | the owner makes them and publishes from his own PC, with the key in his own keeping, never in a repository secret; the build session never holds it |
 | A Windows CI job for the factory (SF-CI-WINDOWS-1) | one `windows-latest` job that `CI result` needs |
+| What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | a command of the factory module that the owner starts in a PowerShell window, with a time limit, as `Start-SfApp`; the other choices are a Windows Task Scheduler task at sign-in, a local scheduled task of Claude Code Desktop, or a self-hosted GitHub Actions runner on the PC |
+| What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | the GitHub trigger on issue events, which needs no secret and uses more runs of the owner's plan; the other choice is the API trigger, with the task's token on the coordinator's host |
+| What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | the PC command, with `gh` as the owner: the one measured way, and it needs no secret; the other choices are a personal access token of the owner as a secret of a GitHub Actions workflow, or the cloud scheduled task coordinator after a probe |
 | Any decision of section 14 | each one stands until the owner reverses it |
 
 ## 13. The bootstrap: putting the factory into a repository
@@ -1974,6 +2172,9 @@ The steps:
      `docs/backlog` folder (no backlog, or a backlog of issues);
    - the builder and reviewer agent definitions for the work types that are
      on;
+   - no start, status or stop script yet (section 7, How a worker starts;
+     SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). Your actions names each work type
+     that is on and has no script in the target;
    - a final CI job named `CI result` that needs every other job (section 5,
      and the factory's AGENTS.md section 3), added to the target's CI, or a
      small CI workflow when the target has none. When more than one workflow
@@ -2008,6 +2209,8 @@ The steps:
      https://github.com/apps/claude. That these steps are enough for a
      cloud scheduled task is to prove (SF-BOOTSTRAP-1).
    - Confirm the PC work types (step 3).
+   - Read the line about the scripts of the work types: the bootstrap writes
+     none yet, and no worker of such a work type can start.
    - Name the version in work (section 8) in the settings file. A new
      settings file names the account `gh` runs as as the one owner, and
      gives null for the version in work. The bootstrap makes the control
@@ -2147,8 +2350,10 @@ The owner publishes it with his own key; no build session publishes it
 - **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
-  coordinator and the reviewer identity, it says Passed, Missing or Not
-  known. Branch protection is Passed only when the rules have all three
+  coordinator, the scripts of the work types and the reviewer identity, it
+  says Passed, Missing or Not known. The scripts are Missing when a work
+  type that is on does not have its start, status or stop script in the
+  target, and the line names each one (section 7, How a worker starts). Branch protection is Passed only when the rules have all three
   things above and no account can bypass them; it is Missing when a rule does
   not have one of them, or an account can bypass it, and the line names each
   one. The reviewer identity is Missing when the settings

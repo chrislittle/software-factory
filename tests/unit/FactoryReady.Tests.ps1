@@ -27,7 +27,11 @@ BeforeAll {
             @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' } +
             @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' })
         $files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
-        @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys); files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); ghLogin = 'contoso-owner' }
+        # SF-WORKTYPE-SCRIPTS-1: a ready target has the start, status and
+        # stop script of each work type. The bootstrap writes none yet
+        # (tests/unit/WorkerScripts.Tests.ps1 holds that case).
+        $scripts = @(foreach ($e in @(($files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable)['workTypes'])) { $e['scripts']['start'], $e['scripts']['status'], $e['scripts']['stop'] })
+        @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys) + $scripts; files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); ghLogin = 'contoso-owner' }
     }
 
     function Invoke-SfReady {
@@ -50,7 +54,7 @@ BeforeAll {
     }
 
     function Get-SfLine { param($Lines, [string]$Check) @($Lines | Where-Object Check -eq $Check)[0] }
-    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Reviewer identity')
+    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity')
 
     function Set-SfReadySources {
         <# A copy of the ready target whose settings file has these trusted sources (and owners). #>
@@ -77,7 +81,7 @@ Describe 'Test-SfFactoryReady' {
         (Get-Command Test-SfFactoryReady -Module SoftwareFactory).Name | Should -Be 'Test-SfFactoryReady'
     }
 
-    It 'says Passed for each of the seven things on a target that has them' {
+    It 'says Passed for each thing on a target that has them' {
         $lines = Invoke-SfReady $script:readyTarget
         @($lines.Check) | Should -Be $script:checks
         foreach ($l in $lines) { $l.Result | Should -Be 'Passed' -Because "$($l.Check): $($l.Detail)" }
@@ -101,6 +105,7 @@ Describe 'Test-SfFactoryReady' {
         (Get-SfLine $lines 'Labels').Result | Should -Be 'Not known'
         (Get-SfLine $lines 'Control issue').Result | Should -Be 'Not known'
         (Get-SfLine $lines 'Coordinator').Result | Should -Be 'Not known'
+        (Get-SfLine $lines 'Work-type scripts').Result | Should -Be 'Not known'
     }
 
     It 'says the branch protection is Not known when the read did not answer' {
