@@ -478,11 +478,31 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   which the coordinator writes fresh from GitHub, and the target's settings
   file. A proof the coordinator could not read is null in that document, and
   the guard refuses it as Not known. What is risky comes from the settings
-  file through the factory's one classifier, for each changed path and the old
-  path of each renamed file. A review, security pass or scan record counts
+  file and the floor of risky paths (below) through the factory's one
+  classifier, for each changed path and the old path of each renamed file. A
+  review, security pass or scan record counts
   only from a trusted source of the settings file (its kind, login and GitHub
   App). When the factory merges by itself, it does not count from the login
   of another role (One identity for each role, below).
+- **The floor of risky paths** (SF-RISKY-FLOOR-1). The classifier holds a
+  built-in list of paths that always need the security pass. The settings
+  file can add paths to it, and nothing can remove a path from it. A
+  settings file with both risky lists empty still has the floor. The floor
+  is the files that tell an agent how to work, and the factory's own files:
+  - `.github/**` (the workflows, and `.github/copilot-instructions.md`);
+  - `.factory/**`;
+  - `.claude/**` (the agent definitions and the skills);
+  - `CLAUDE.md` and `**/CLAUDE.md`;
+  - `AGENTS.md` and `**/AGENTS.md`;
+  - `CONTRIBUTING.md`.
+
+  A builder's branch can change the rules that its reviewer obeys. So a
+  change to these files gets the security pass, whatever the settings say.
+  The floor applies to the security pass only, not to the layer-2 scan: the
+  layer-2 scan is the owner's own scan, and its paths are the owner's choice.
+  Routing uses the same floor (section 7, How the coordinator routes a job).
+  The reviewers read the repository's rules from the default branch, not
+  from the branch under review (SF-REVIEWER-RULES-FROM-MAIN-1).
 - The guard counts a `CI result` run only when GitHub Actions made it (the
   check run's GitHub App is `github-actions`) in the CI workflow. The CI
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a
@@ -1232,6 +1252,14 @@ with no literal head (`**/secrets/**`, `*.pem`) makes every entry risky:
 each such job goes to a PC builder. That is strict on purpose. The guard
 still reads the real changed files at the merge.
 
+The floor of risky paths (section 5, Merging) counts for routing too, so
+a job whose Paths line names `CLAUDE.md` or `.claude/agents` goes to a PC
+builder. The floor patterns `**/CLAUDE.md` and `**/AGENTS.md` have no
+literal head, so they count by rules 1 and 2 only. By rule 4 they would
+make every job risky. A job that names only a folder, and changes a
+`CLAUDE.md` in it, can go to a cloud builder. The guard still refuses its
+merge without the security pass.
+
 - On a chosen type, the step writes the `worker:<type>` label and then the
   status comment. The job stays at Ready, and the next step starts the
   builder as before. A run that stops after the label starts the builder on
@@ -1374,7 +1402,8 @@ A path pattern names a file or a folder from the root of the repository, with
 / between folders. A pattern with no `*` and no `?` matches that path and
 every path under it. The reader refuses a pattern that cannot match a path,
 and says how to write one. One function answers "is this path risky" for the
-whole factory, from this file.
+whole factory, from this file and the floor of risky paths (section 5,
+Merging).
 
 The reader fills a default only where this document names one:
 
