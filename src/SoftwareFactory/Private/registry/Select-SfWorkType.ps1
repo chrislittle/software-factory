@@ -132,14 +132,29 @@ function Select-SfWorkType {
         $typeFacts = foreach ($entry in $capable) {
             $isOn = ($entry['on'] -eq $true)
             # A not-built type needs its code, not the owner's acceptance
-            # (SF-INSTALL-NOVICE-1): it reads as not proven, and the owner's
-            # knowing choice does not count for it.
-            $needsAccept = -not ($entry['proof'] -eq 'proven' -or ($entry['proof'] -eq 'to-prove' -and $entry['ownerAcceptsUnproven'] -eq $true))
-            $state = if ($entry['proof'] -eq 'not-built') { 'not built' } elseif (-not $isOn -and $needsAccept) { 'off and not proven' } elseif (-not $isOn) { 'off' } else { 'on but not proven' }
-            [pscustomobject]@{ Entry = $entry; IsOn = $isOn; NeedsAccept = $needsAccept; NotBuilt = ($entry['proof'] -eq 'not-built'); State = $state }
+            # (SF-INSTALL-NOVICE-1): no owner can accept it (design section
+            # 14.7), so it never makes the job wait for the owner
+            # (SF-ROUTE-NOT-BUILT-1).
+            $notBuilt = ($entry['proof'] -eq 'not-built')
+            $needsAccept = -not $notBuilt -and -not ($entry['proof'] -eq 'proven' -or ($entry['proof'] -eq 'to-prove' -and $entry['ownerAcceptsUnproven'] -eq $true))
+            $state = if ($notBuilt) { 'not built' } elseif (-not $isOn -and $needsAccept) { 'off and not proven' } elseif (-not $isOn) { 'off' } else { 'on but not proven' }
+            [pscustomobject]@{ Entry = $entry; IsOn = $isOn; NeedsAccept = $needsAccept; NotBuilt = $notBuilt; State = $state }
         }
         $typeFacts = @($typeFacts)
         $needsOwner = @($typeFacts | Where-Object NeedsAccept).Count -gt 0
+        # Only not-built types can take the job: the sentence says the
+        # factory cannot build it and names no action for the owner
+        # (SF-ROUTE-NOT-BUILT-1).
+        if (-not @($typeFacts | Where-Object { -not $_.NotBuilt }).Count) {
+            if ($typeFacts.Count -eq 1) {
+                $why = "The factory cannot build this job yet. Only $(Join-SfWorkTypeName -Entries @($typeFacts[0].Entry) -Article) can take it, and it is not built."
+            }
+            else {
+                $listed = @($typeFacts | ForEach-Object { '{0} (not built)' -f (Join-SfWorkTypeName -Entries @($_.Entry) -Article) }) -join ', '
+                $why = "The factory cannot build this job yet. The work types that can take it are $listed."
+            }
+            return (& $answer 'waits' $null $false $why)
+        }
         $first = if ($needsOwner) { 'The job waits for the owner.' } else { 'The job waits.' }
         $actionFor = {
             param($fact, [string]$who)

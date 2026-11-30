@@ -107,13 +107,15 @@ function Get-SfSweepOrder {
 function Get-SfPostedMissingWords {
     <#
         The sentence for a read that does not list what this run wrote on
-        GitHub: a pull request it opened (PullMissing, SF-COORDINATOR-2), or
-        a comment it posted on the job ticket.
+        GitHub: a pull request it opened (PullMissing, SF-COORDINATOR-2), a
+        work type label it set (LabelMissing, SF-ROUTE-1), or a comment it
+        posted on the job ticket.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][object]$Read)
     if ($Read.PSObject.Properties['PullMissing'] -and $Read.PullMissing) { return 'Not known: GitHub did not list the pull request that this run opened.' }
+    if ($Read.PSObject.Properties['LabelMissing'] -and $Read.LabelMissing) { return 'Not known: GitHub did not list the work type label that this run set.' }
     'Not known: GitHub did not list a comment that this run posted on the job ticket.'
 }
 
@@ -776,7 +778,10 @@ function ConvertTo-SfCoordinatorJob {
         ciError, mainBranch and compare (main's head and GitHub's compare)
         and mergedInError, and the context: sources (the coordinator's),
         trustedSources (every trusted source of the settings file), owners,
-        registry and mergeCall (design section 5, How the coordinator reads
+        registry and mergeCall, and at Ready with no work type label
+        itemFile (@{ path; found; text }, the item file from the default
+        branch), itemError and settings (Read-SfTargetSettings) for routing
+        (SF-ROUTE-1) (design section 5, How the coordinator reads
         a job; SF-STEP-INPUT-1). A part that a state needs
         (Get-SfJobReadNeed) and that -Read does not hold is Not known.
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
@@ -887,6 +892,18 @@ function ConvertTo-SfCoordinatorJob {
     if ($state -eq 'ready' -and $workerLabels.Count -eq 1) {
         $builderRoom = Test-SfBuilderRoom -Registry $Read['registry'] -WorkType $workerLabels[0].Substring('worker:'.Length) -Running $Read['running']
     }
+    # Routing, at Ready with no work type label (design section 7, How the
+    # coordinator routes a job; SF-ROUTE-1): the item file the job ticket
+    # names, read from the default branch. A read GitHub did not answer is a
+    # failed read; an item file the reader was not given is Not known.
+    $routing = $null
+    if ($state -eq 'ready' -and $workerLabels.Count -eq 0) {
+        if ($Read['itemError']) { $failedReads.Add('the item file') }
+        else {
+            $itemFile = if ($Read.Contains('itemFile')) { $Read['itemFile'] } else { $null }
+            $routing = Get-SfJobRouting -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -Registry $Read['registry'] -Running $Read['running']
+        }
+    }
 
     $job = [ordered]@{
         issue         = $number
@@ -906,6 +923,7 @@ function ConvertTo-SfCoordinatorJob {
         mergeCall     = [string]$Read['mergeCall']
         paused        = $Read['paused']
         failedReads   = @($failedReads)
+        routing       = $routing
     }
     $repair = if ($statusKnown) { @(Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) } else { @() }
     # Title: the job ticket's title, for the pull request the coordinator

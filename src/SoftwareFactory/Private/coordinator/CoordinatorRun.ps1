@@ -181,6 +181,19 @@ function Read-SfCoordinatorJob {
     if ($state -eq 'ready') {
         try { $read['running'] = Get-SfRunningBuilderCount -Issues (Read-SfCoordinatorOpenIssues -Repository $repo) -Registry $Context.Registry }
         catch { $read['running'] = Get-SfRunningBuilderCount -Issues @() -Registry $Context.Registry -ReadFailed; $read['runningError'] = $true }
+        # Routing (design section 7; SF-ROUTE-1): with no work type label,
+        # the item file the job ticket names, from the default branch, with
+        # the merge proof's own file read (HTTP 404 is found false). A job
+        # ticket that names no one item file reads nothing: routing says so.
+        $read['settings'] = if ($Context.Contains('Settings')) { $Context.Settings } else { $null }
+        $itemPath = Get-SfJobTicketItemPath -Issue $read['issue']
+        if (@($labels | Where-Object { $_ -clike 'worker:*' }).Count -eq 0 -and $itemPath) {
+            try {
+                $file = Get-SfMergeProofFile -Repository $repo -FilePath $itemPath -Ref (Read-SfCoordinatorDefaultBranch -Repository $repo)
+                $read['itemFile'] = @{ path = $itemPath; found = [bool]$file['found']; text = $file['text'] }
+            }
+            catch { $read['itemError'] = $true }
+        }
     }
     # The pause, before every step of a job the step table moves: a step can
     # start a worker at each of these states (design section 14.2).
@@ -205,8 +218,17 @@ function Read-SfCoordinatorJob {
     if ($opened.Count -and $read.Contains('pulls') -and -not $read['pullsError']) {
         $pullMissing = -not (Test-SfOpenedPullRequestsListed -Opened $opened -Pulls $read['pulls'])
     }
-    $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue ($commentMissing -or $pullMissing)
+    # Every work type label this run set on the job must be on the job
+    # ticket as read (SF-ROUTE-1): a read without it would route again and
+    # could choose a second type. A failed issue read is a read wait.
+    $labelMissing = $false
+    $labeled = @(if ($Context.Contains('Labeled') -and $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] })
+    if ($labeled.Count -and $read['issue'] -is [System.Collections.IDictionary]) {
+        $labelMissing = [bool]@($labeled | Where-Object { $labels -cnotcontains $_ }).Count
+    }
+    $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue ($commentMissing -or $pullMissing -or $labelMissing)
     $built | Add-Member -NotePropertyName PullMissing -NotePropertyValue $pullMissing
+    $built | Add-Member -NotePropertyName LabelMissing -NotePropertyValue $labelMissing
     $built
 }
 
@@ -243,7 +265,16 @@ function Invoke-SfCoordinatorAction {
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][System.Collections.IDictionary]$Action, [Parameter(Mandatory)]$Read)
     $repo = $Context.Repository
     switch ([string]$Action['do']) {
-        'labels' { Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($Action['add']) -Remove @($Action['remove']) }
+        'labels' {
+            Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($Action['add']) -Remove @($Action['remove'])
+            # A work type label this run set: each later read of the job in
+            # this run must list it (Read-SfCoordinatorJob; SF-ROUTE-1).
+            foreach ($added in @($Action['add'] | Where-Object { [string]$_ -clike 'worker:*' })) {
+                if (-not $Context.Contains('Labeled')) { $Context['Labeled'] = @{} }
+                if (-not $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] = [System.Collections.Generic.List[string]]::new() }
+                $Context.Labeled[$Job].Add([string]$added)
+            }
+        }
         'write-status' {
             # The one status comment is not known (two from the coordinator):
             # a write would make one more. The job's labels still say what the
@@ -581,8 +612,10 @@ function Invoke-SfCoordinatorJob {
         end records), Registry, MergeCall, Limits, Started (the run's start time),
         Posted (the comment ids the run posted, by job), Opened (the pull
         request numbers the run opened, by job; SF-COORDINATOR-2), ControlIssue and
-        Owners (for the pause, design section 14.2) and Counted (the jobs this
-        run counted a failed read for, design section 14.1).
+        Owners (for the pause, design section 14.2), Counted (the jobs this
+        run counted a failed read for, design section 14.1), Settings (the
+        risky paths for routing) and Labeled (the work type labels the run
+        set, by job; SF-ROUTE-1).
 
         An event that comes while a run holds the lock is not lost (design
         section 5): its run posts a claim and does nothing. After the winner

@@ -248,6 +248,11 @@ joins them: one merge closes the issue and marks the item DONE.
 - No state file is committed (two jobs must never change the same file).
 - The issue text names the item file by its path, `docs/backlog/<file>.md`.
   The merge proof reads the item's version from that file (section 8).
+- The item file says what routing needs (section 7; SF-ROUTE-1), in two lines:
+  `> **Paths** | <path>, <path> |` names the files the item changes, and
+  `> **Needs** | none |` or `> **Needs** | pc-tools, local-suite |` names what
+  the job needs beyond a cloud builder (`pc-tools`: a tool that only the PC
+  has; `local-suite`: a local suite run). The size is the `size:` label.
 
 **The control issue** (SF-MERGE-PROOF-2). One issue for each target holds
 the owner's switches as labels. Its number is `controlIssue` in the settings
@@ -388,6 +393,7 @@ apply. Every change of priority shows in Activity with who made it.
 
 | Job is at | When | It does |
 |---|---|---|
+| Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
 | Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
 | Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
@@ -734,16 +740,22 @@ job wait for the owner at once.
 - At CI, with an open pull request: main merged in. It is true when GitHub's
   compare of main's head commit and the head commit gives main's head as the
   merge base, the rule the guard uses.
+- At Ready with no work type label: the item file that the job ticket's text
+  names, read from the default branch, and the running jobs of each builder
+  (section 7, How the coordinator routes a job). A read of the item file that
+  GitHub does not answer is a failed read; an item file that is not on the
+  default branch is Not known.
 - The settings file and the registry come from the run (section 5, The
-  coordinator run): the trusted sources, the owners, the merge call and the
-  builder room.
+  coordinator run): the trusted sources, the owners, the merge call, the
+  risky paths and the builder room.
 
 Why not the status script of a work type (section 7): a PC builder's status
 script runs on the owner's PC, and a coordinator in the cloud cannot run it.
 The end record is on GitHub, where the coordinator reads the state of every
 job (CLAUDE.md hard rule 3).
 
-So the coordinator moves a job from Ready to Building, from Building to
+So the coordinator routes a job at Ready with no work type label (section 7),
+moves a job from Ready to Building, from Building to
 Review when the builder's end record says finished, and from Review to CI
 when the review says SHIP. With no pull request, it opens one (below). If the
 pull request of the branch is merged or closed, a job at Review with a SHIP
@@ -961,6 +973,40 @@ The running jobs of a type that is off still count against its limit. Jobs
 that only a PC builder can take wait while the PC is
 off. How the two PC builders split work while both are on is decided when
 Copilot CLI is proven. The owner can change the work type of one job in the app.
+
+**How the coordinator routes a job** (SF-ROUTE-1, `Get-SfJobRouting`). The
+step table routes a job at Ready that has no `worker:<type>` label. Routing
+is tested code (`Select-SfWorkType`), never a model. Its facts:
+
+- the size: the one `size:S`, `size:M` or `size:L` label of the job ticket;
+- a risky path: true when the job ticket has a `risk:<path>` label, or when a
+  path of the item's Paths line is on a risky path of main's settings file
+  (`Test-SfRiskyPath`, the guard's classifier); else false;
+- a tool only the PC has, and a local suite run: the item's Needs line
+  (section 4).
+
+A fact the coordinator cannot read is Not known, and the job waits for the
+owner: no size label or two, no item file or two named, an item file that is
+not on the default branch, no Paths or Needs line or two of one kind, a path
+with a pattern character (`*`, `?`, `[` or `]`), a need outside the fixed
+words, or no settings file. A Paths line names files, not patterns: the
+guard still reads the real changed files at the merge.
+
+- On a chosen type, the step writes the `worker:<type>` label and then the
+  status comment. The job stays at Ready, and the next step starts the
+  builder as before. A run that stops after the label starts the builder on
+  its next step; a run that stops before it routes again.
+- In one run, a read after the label write that does not list that label is
+  Not known: the run stops, so it never chooses a second type.
+- A work type label that is on the job is never replaced, whoever set it: an
+  owner's label wins over routing (SF-ROUTE-PIN-1 holds the reasons when that
+  type cannot take the job).
+- No usable type: the job waits with the reason from `Select-SfWorkType`. It
+  waits for the owner only when a type needs the owner's acceptance.
+- A not-built type needs code, not the owner (section 14.7). If only
+  not-built types can take the job, the reason says that the factory cannot
+  build the job yet, and the job does not wait for the owner
+  (SF-ROUTE-NOT-BUILT-1).
 
 ## 8. Versions
 
@@ -2224,7 +2270,9 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 
 The work-type registry gets a third proof value, `not-built`, beside
 `proven` and `to-prove`. An entry that is not built has no code to run. No
-owner can accept it: the bootstrap stops and names the role.
+owner can accept it: the bootstrap stops and names the role. Routing never
+gives a job to it, and a job that only not-built types can take does not wait
+for the owner (section 7; SF-ROUTE-NOT-BUILT-1).
 
 Why: today the bootstrap accepts the Azure Functions coordinator for an
 owner with only GitHub Copilot, though that app has no code. The
