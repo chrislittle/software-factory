@@ -312,7 +312,9 @@ Describe 'branch protection: one true line in Your actions' {
     It 'the boundary reads <Case>' -ForEach @(
         # SF-READY-PROOF-1: a classic HTTP 200 alone is no longer protected.
         # A rule that asks all three needs is (tests/unit/BranchRules.Tests.ps1).
-        @{ Case = 'a rule with all three needs as protected'; Exit = 0; Out = '{"required_pull_request_reviews":{"required_approving_review_count":0},"required_status_checks":{"strict":true,"contexts":["CI result"],"checks":[]},"allow_force_pushes":{"enabled":false}}'; Err = ''; State = 'protected' }
+        # SF-READY-BYPASS-1: enforce_admins is a required field of the answer;
+        # a rule that admins can bypass, or with no enforce_admins, is not protected.
+        @{ Case = 'a rule with all three needs as protected'; Exit = 0; Out = '{"required_pull_request_reviews":{"required_approving_review_count":0},"required_status_checks":{"strict":true,"contexts":["CI result"],"checks":[]},"enforce_admins":{"url":"x","enabled":true},"allow_force_pushes":{"enabled":false}}'; Err = ''; State = 'protected' }
         @{ Case = 'a bare rule with no fields as not known, when the rulesets read gives no list'; Exit = 0; Out = '{"url":"x"}'; Err = ''; State = 'not-known' }
         @{ Case = 'the plan answer (measured in factory-sandbox) as not protected'; Exit = 1; Out = '{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}'; Err = 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)'; State = 'not-protected' }
         @{ Case = 'another 403 as not known'; Exit = 1; Out = '{"message":"Must have admin rights to Repository.","status":"403"}'; Err = 'gh: Must have admin rights to Repository. (HTTP 403)'; State = 'not-known' }
@@ -761,9 +763,11 @@ Describe 'branch protection reads the rulesets too (review round 1)' {
             'not-protected' = [ordered]@{ pullRequest = $false; ciResult = $false; noForcePush = $false }; 'none' = [ordered]@{ pullRequest = $false; ciResult = $false; noForcePush = $false }
             'not-known' = [ordered]@{ pullRequest = $null; ciResult = $null; noForcePush = $null }
         }
+        # SF-READY-BYPASS-1: each read says who may bypass it; nobody here.
         $r = InModuleScope SoftwareFactory -Parameters @{ c = $Classic; r = $Rules; n = $needs } {
             param($c, $r, $n)
-            Join-SfBranchProtectionState -Classic ([ordered]@{ State = $c; Reason = 'GitHub answered HTTP 502.'; Needs = $n[$c] }) -Rules ([ordered]@{ State = $r; Reason = $null; Needs = $n[$r] })
+            $nobody = [ordered]@{ Known = $true; Reason = $null; Entries = @() }
+            Join-SfBranchProtectionState -Classic ([ordered]@{ State = $c; Reason = 'GitHub answered HTTP 502.'; Needs = $n[$c]; Bypass = $nobody }) -Rules ([ordered]@{ State = $r; Reason = $null; Needs = $n[$r]; Bypass = $nobody })
         }
         $r.State | Should -Be $Want
     }
@@ -786,6 +790,8 @@ Describe 'branch protection reads the rulesets too (review round 1)' {
         InModuleScope SoftwareFactory {
             Mock gh {
                 if ($args -contains 'repos/contoso/app/rules/branches/main') { $global:LASTEXITCODE = 0; return '[{"type":"pull_request"},{"type":"non_fast_forward"},{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"CI result"}]}}]' }
+                # SF-READY-BYPASS-1: the rulesets read, with nobody who may bypass.
+                if ($args -contains 'repos/contoso/app/rulesets') { $global:LASTEXITCODE = 0; return '[{"id":1,"name":"r","target":"branch","source":"contoso/app","enforcement":"active","bypass_actors":[]}]' }
                 $global:LASTEXITCODE = 1
                 Write-Error 'gh: Branch not protected (HTTP 404)' -ErrorAction Continue
                 '{"message":"Branch not protected","status":"404"}'

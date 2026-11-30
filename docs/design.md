@@ -1987,18 +1987,50 @@ The owner publishes it with his own key; no build session publishes it
   rules do not have some of them (each one named); not protected, only when
   both reads find no rule ("Any account with write access can push to it");
   or Not known. A need that one read cannot say, and the other read does not
-  give, is Not known. Who may bypass the rules is not read yet
-  (SF-READY-BYPASS-1). Measured 2026-11-29: a private repository of a
+  give, is Not known. Measured 2026-11-29: a private repository of a
   GitHub Free account answers both reads with HTTP 403 "Upgrade to GitHub Pro
   or make this repository public to enable this feature." The factory then
   works without branch protection, and the owner knows it.
+- **Who may bypass the rules** (SF-READY-BYPASS-1, review finding SR-02). A
+  need counts from a read only when no account can bypass that read's rule
+  for that need. The factory has no merge identity yet (section 5, One
+  identity for each role), so no account may bypass. Each bypass makes the
+  line say that the rules are not complete, and the line names the bypass.
+  When the merge identity exists, the settings file names it, and only that
+  identity may bypass (SF-READY-MERGE-BYPASS-1). What the bootstrap reads:
+  - The classic `enforce_admins.enabled` false lets admins bypass the whole
+    classic rule. No boolean `enabled` is Not known.
+  - A user, team or GitHub App in the classic
+    `required_pull_request_reviews.bypass_pull_request_allowances` can merge
+    with no pull request. That bypass is of the pull request need only.
+  - For the rulesets, it reads every page of `GET repos/<o>/<r>/rulesets`
+    with `includes_parents=true` and `targets=branch`, only when a ruleset
+    rule applies to the branch. Each actor in `bypass_actors` of an `active`
+    ruleset can bypass the ruleset rules. A ruleset that is `disabled` or in
+    `evaluate` mode does not count. `bypass_actors` is not a required field
+    of the answer: an active ruleset with none is Not known. A failed read is
+    Not known.
+  - The read does not check which branches each ruleset targets, so a
+    ruleset for another branch counts too (SF-READY-BYPASS-SCOPE-1).
+  - The status check `CI result` with no GitHub App is not Missing. The
+    cases are a classic check with `app_id` null or -1, `CI result` only in
+    the classic `contexts`, and a ruleset check with no `integration_id`.
+    The line then says that any GitHub App can report it. The guard counts
+    only the `CI result` run of GitHub Actions (section 5).
+
+  The field names come from GitHub's REST pages "Get branch protection" and
+  "Get all repository rulesets" (read 2026-11-30). The second page lists
+  `bypass_actors` with no note on who sees it; the page "Get a repository
+  ruleset" says it comes only to an account with write access to the ruleset.
+  No sandbox answer with a bypass is recorded yet (SF-READY-RULES-PROBE-1).
 - **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
   coordinator and the reviewer identity, it says Passed, Missing or Not
   known. Branch protection is Passed only when the rules have all three
-  things above; it is Missing when a rule does not have one of them, and the
-  line names each one. The reviewer identity is Missing when the settings
+  things above and no account can bypass them; it is Missing when a rule does
+  not have one of them, or an account can bypass it, and the line names each
+  one. The reviewer identity is Missing when the settings
   file has no reviewer or no security reviewer source, or when such a source
   uses a login that a builder or the coordinator can use (the logins of
   `Get-SfOtherRoleLogin`: each owner, `github-actions[bot]` and each

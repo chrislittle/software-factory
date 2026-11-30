@@ -1,0 +1,6 @@
+{
+  "source": "Shaped from the GitHub REST page 'Get all repository rulesets' (docs.github.com/en/rest/repos/rules, read 2026-11-30). Not recorded in a sandbox (SF-READY-RULES-PROBE-1). bypass_actors is not a required field of the answer; this active branch ruleset has none.",
+  "answer": [
+    { "id": 103, "name": "main rules", "target": "branch", "source_type": "Organization", "source": "contoso", "enforcement": "active", "current_user_can_bypass": "never", "node_id": "RRS_103" }
+  ]
+}

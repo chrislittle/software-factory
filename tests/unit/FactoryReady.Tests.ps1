@@ -154,6 +154,21 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -BeExactly 'main is protected. Its rules require a pull request and the status check CI result, and they block force pushes.'
     }
 
+    It 'SF-READY-BYPASS-1: says branch protection is Missing, and names the bypass, when an account can bypass the rules' {
+        $lines = Invoke-SfReady $script:readyTarget -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @(); Bypass = @('The classic branch rule does not apply to admins, because enforce_admins is false.') })
+        $line = Get-SfLine $lines 'Branch protection'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -Match 'does not apply to admins'
+        $line.Detail | Should -Not -Match 'does not have these'
+    }
+
+    It 'SF-READY-BYPASS-1: says Passed, and names it, when no rule names the GitHub App of CI result' {
+        $lines = Invoke-SfReady $script:readyTarget -Protection ([ordered]@{ State = 'protected'; Reason = $null; Missing = @(); Notes = @('No rule names the GitHub App that must report the status check CI result, so any GitHub App can report it.') })
+        $line = Get-SfLine $lines 'Branch protection'
+        $line.Result | Should -Be 'Passed'
+        $line.Detail | Should -Match 'any GitHub App can report it\.$'
+    }
+
     It 'SR-01: says the reviewer identity is Missing for the bootstrap''s own sources, the owner''s login through claude' {
         $bootstrapSettings = InModuleScope SoftwareFactory {
             $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
