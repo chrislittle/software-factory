@@ -110,6 +110,21 @@ function New-SfAppTimeoutAnswer {
     New-SfAppTextAnswer -Status 504 -Text 'Not known: Start-SfApp stopped the read at its time limit. GitHub did not answer in time.'
 }
 
+function New-SfAppBodyTimeoutAnswer {
+    <#
+        The answer to an owner action whose body did not come in time
+        (SF-APP-STALL-1): HTTP 408, an app-action-answer that says nothing was
+        written, and Close, so the listener closes the connection after it.
+        The action never reached the handler, so no write started.
+    #>
+    [CmdletBinding()]
+    param()
+    $doc = New-SfAppActionAnswer -Action $null -Result 'refused' -Paused $null -Lines @('Start-SfApp refused the action. The body of the request did not come in time. It wrote nothing.')
+    $answer = New-SfAppJsonAnswer -Status 408 -Json (ConvertTo-Json -InputObject $doc -Depth 5 -Compress)
+    $answer['Close'] = $true
+    $answer
+}
+
 function Invoke-SfAppWorkerRequest {
     <#
         Answers one request in the worker runspace, with the time limit of

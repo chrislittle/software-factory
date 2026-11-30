@@ -87,7 +87,12 @@ function Start-SfApp {
         # $worker and $until in this function's scope. No GetNewClosure: a
         # closure gets a new module scope, which cannot see the module's
         # private functions.
-        Invoke-SfAppListenerLoop -Listener $opened.Listener -Until $until -Handler {
+        # SF-APP-STALL-1: the loop reads a body only for a request whose
+        # headers passed the checks of this run's session.
+        Invoke-SfAppListenerLoop -Listener $opened.Listener -Until $until -TakesBody {
+            param($request)
+            Test-SfAppRequestTakesBody -Request $request -Session $session
+        } -Handler {
             param($request)
             Invoke-SfAppWorkerRequest -Worker $worker -Request $request -Session $session -Until $until
         }

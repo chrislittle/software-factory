@@ -119,6 +119,10 @@ Describe 'Start-SfApp: the tokens' {
         $second = InModuleScope SoftwareFactory -Parameters @{ s = $s } { param($s) Use-SfAppLaunchToken -Session $s -Given ('b2' * 32) }
         $second.Ok | Should -BeFalse
         $second.Reason | Should -BeLike '*works once*'
+        # SF-APP-STALL-1 (SR-10): a spent launch token can mean that another
+        # program took the session, so the owner stops this run first.
+        $second.Reason | Should -BeLike '*Another program can have taken the session.*'
+        $second.Reason | Should -BeLike '*Stop Start-SfApp and start it again.'
     }
 
     It 'a wrong launch token is refused and does not spend the right one: <What>' -ForEach @(
@@ -745,6 +749,19 @@ Describe 'Start-SfApp: the start and the stop' {
         }
     }
 
+    It 'gives the loop the body rule of its own session (SF-APP-STALL-1)' {
+        # The loop reads a body only when this rule says yes. Start-SfApp's
+        # rule asks Test-SfAppRequestTakesBody with the session of this run.
+        Mock -ModuleName SoftwareFactory Test-SfAppRequestTakesBody { $true }
+        Mock -ModuleName SoftwareFactory Invoke-SfAppListenerLoop { $script:takesAnswer = & $TakesBody @{ RawUrl = '/api/action' } }
+        $script:takesAnswer = $null
+        Start-SfApp -Repository 'contoso/factory-sandbox' -Minutes 1 -NoBrowser 6>$null
+        $script:takesAnswer | Should -BeTrue
+        Should -Invoke -ModuleName SoftwareFactory Test-SfAppRequestTakesBody -Times 1 -Exactly -ParameterFilter {
+            $Request.RawUrl -eq '/api/action' -and $Session.Port -eq 50123 -and $Session.Repository -eq 'contoso/factory-sandbox' -and $Session.Token -match '^[0-9a-f]{64}$'
+        }
+    }
+
     It 'passes the port it was given to the listener' {
         Start-SfApp -Repository 'contoso/factory-sandbox' -Port 50200 -Minutes 1 6>$null
         Should -Invoke -ModuleName SoftwareFactory Open-SfAppListener -Times 1 -Exactly -ParameterFilter { $Port -eq 50200 }
@@ -866,7 +883,7 @@ Describe 'Start-SfApp: the listener loop' {
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         InModuleScope SoftwareFactory -Parameters @{ l = $listener } {
             param($l)
-            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -Handler { $script:handled++ }
+            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { $false } -Handler { $script:handled++ }
         }
         $watch.Stop()
         $watch.Elapsed.TotalSeconds | Should -BeLessThan 5
@@ -887,7 +904,7 @@ Describe 'Start-SfApp: the listener loop' {
         Mock -ModuleName SoftwareFactory Write-SfAppHttpResponse { }
         InModuleScope SoftwareFactory -Parameters @{ l = $listener } {
             param($l)
-            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -Handler {
+            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { $false } -Handler {
                 param($request)
                 if ($request.RawUrl -eq '/first') { throw 'one failed request' }
                 @{ Status = 200; ContentType = 'text/plain; charset=utf-8'; Body = 'ok'; Headers = [ordered]@{} }

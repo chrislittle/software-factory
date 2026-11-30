@@ -143,6 +143,10 @@ test('a spent or wrong launch token is refused, and the address bar is still cle
   const got = await data.openServerSession(served('#launch=' + LAUNCH), fakeHistory(log), store, async () => answer(403, 'Start-SfApp refused the request.'));
   eq(got.ok, false, 'no session');
   eq(got.reason, global.SERVER.launchRefused, 'reason');
+  // SF-APP-STALL-1 (review finding SR-10): another program can read the
+  // address and use the launch token first. The owner then stops the run
+  // that program holds, and starts a new one.
+  eq(global.SERVER.launchRefused, 'Start-SfApp refused the address. Its address works once. Another program can have taken the session. Stop Start-SfApp and start it again.', 'the words');
   eq(log, [['replaceState', '/']], 'the token left the address bar');
   eq(store.items, {}, 'nothing kept');
 });
