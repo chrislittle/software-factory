@@ -130,3 +130,16 @@ M33 and M34 the boundary's checks of the parents answer.
   to the item, so a ruleset with one status check and a squash merge with
   one parent read as "not a list". Both places use a plain assignment now,
   and the tests have a one-item case for each.
+
+**Review round 1** (sf-reviewer SHIP, sf-security-reviewer CLEAN). Three
+fixes:
+
+- The fixtures and `BranchRules.Tests.ps1` used a real-looking GitHub App id
+  as `app_id` and `integration_id` (hard rule 11). Each is now the
+  placeholder 12345. The tests read the context, not the id.
+- The shared-account warning of the merge command ignores case, and no test
+  held it (the reviewer's `-ccontains` mutation survived). A new case uses
+  the review account `Contoso-Owner` and the owner `contoso-owner`. Mutation
+  M35 (`-ccontains`) applied, caught. Total: 34 applied, 34 caught.
+- SF-READY-RULES-PROBE-1 now says that the paging trusts per_page=100, and
+  that the probe records a paged answer.
