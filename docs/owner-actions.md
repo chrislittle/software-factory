@@ -156,7 +156,8 @@ and what waits for it.
     5. In **Homepage URL**, type the URL of the target repository.
     6. Clear **Active**. Then the App gets no webhook events.
     7. Under **Permissions**, set **Issues** to **Read and write**.
-    8. Set **Pull requests** to **Read and write**.
+    8. Set **Pull requests** to **Read-only**. The reviewer writes its verdict as
+       an issue comment, not as a pull request review.
     9. Set **Contents** to **Read-only**. Keep every other permission at **No access**.
     10. Under **Where can this GitHub App be installed?**, select **Only on this account**.
     11. Click **Create GitHub App**.
