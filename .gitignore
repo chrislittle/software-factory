@@ -34,3 +34,7 @@ Thumbs.db
 # The app's snapshot file: tools/Export-SfAppSnapshot.ps1 writes it beside the
 # page for a local preview. It holds a target's data, so it is never committed.
 src/app/snapshot.json
+
+# Claude Security scan reports. Each scan folder holds its own ignore file;
+# this rule is a second guard, so a report is never committed.
+CLAUDE-SECURITY-*/
