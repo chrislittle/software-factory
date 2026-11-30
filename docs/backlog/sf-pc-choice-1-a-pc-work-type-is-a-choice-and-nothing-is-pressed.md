@@ -84,7 +84,8 @@ files with forward slashes. No code change was needed, so no item was filed
 for one.
 
 **Tests.** None added: no code changed. Ledger, CopilotInstructions and
-FactoryWords pass. The full suite result is in the pull request.
+FactoryWords pass. The full suite passes: 3179 Pester tests and the node
+tests, 0 failed.
 
 **Mutation checks.** 0 applied, 0 caught: the item adds no rule in code.
 
