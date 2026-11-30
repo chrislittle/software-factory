@@ -431,6 +431,10 @@ The factory does not merge by itself.
 - If the guard allows the merge, the command merges that exact commit. Then it moves the job ticket to Merged.
 - If the guard refuses, the command prints each reason and merges nothing.
 - You can run the command again. A second run finishes the labels and the status comment, and makes no second merge.
+- The command merges only the branch `factory/job-<issue>` of the target. It refuses a branch from a fork.
+- Before the merge, the command prints each proof: the account, the GitHub App and the link.
+- If a builder can also post as that account, the command says so. Open the link and read the record.
+- After the merge, the command says if `main` changed after the guard checked. Then look at CI result on `main`.
 
 The guard can refuse for these reasons:
 
@@ -488,6 +492,8 @@ Test-SfFactoryReady -Repository <owner>/<repo>
 ```
 
 It says Passed, Missing or Not known for each part of the factory in the target.
+Branch protection is Passed only when the rules of the default branch require a pull request and the status check CI result, and block force pushes.
+Reviewer identity is Missing when the reviewer posts as an account that a builder or the coordinator also uses.
 
 ---
 

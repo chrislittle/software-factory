@@ -21,10 +21,11 @@ function Invoke-SfGhReadAnswer {
         Body (the parsed answer of a 200, or $null).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidatePattern('^repos/[^/]+/[^/]+/')][string]$Path)
+    param([Parameter(Mandatory)][ValidatePattern('^repos/[^/]+/[^/]+/')][string]$Path, [System.Collections.IDictionary]$Query = @{})
     # Through the one call that runs gh (SF-RETRY-1): a GET is retried by
     # the rule of design section 14.1, and the answer comes back as data.
-    try { $answer = Invoke-SfGitHubCall -Method GET -Path $Path }
+    # -Query goes as gh -f fields, which gh sends as the query string of a GET.
+    try { $answer = Invoke-SfGitHubCall -Method GET -Path $Path -Query $Query }
     catch { return [ordered]@{ Status = 0; Message = ''; Body = $null } }
     $doc = $null
     try { if ($answer.Text) { $doc = ConvertFrom-Json -InputObject $answer.Text -AsHashtable -NoEnumerate -ErrorAction Stop } } catch { $doc = $null }
@@ -37,13 +38,17 @@ function Get-SfBranchProtectionState {
     .SYNOPSIS
         Reads whether one branch of a repository is protected.
     .DESCRIPTION
-        Two GETs through gh: the classic rule
-        (repos/<o>/<r>/branches/<branch>/protection) and the active ruleset
-        rules (repos/<o>/<r>/rules/branches/<branch>; review round 1). Only
-        the first page of rules is read: one rule is enough to say
-        protected. Returns State (protected, not-protected, not-known) and
-        Reason. A call that fails in any way is not known, never "not
-        protected" (CLAUDE.md hard rule 13).
+        GETs through gh: the classic rule
+        (repos/<o>/<r>/branches/<branch>/protection) and every page of the
+        active ruleset rules (repos/<o>/<r>/rules/branches/<branch>; review
+        round 1). SF-READY-PROOF-1: what the rules ask decides, so every
+        page is read: per_page 100 (the page's maximum, GitHub REST "Get
+        rules for a branch", read 2026-11-29), page 1, 2 and on, until a
+        page has fewer than 100 rules. Ten full pages are Not known, never a
+        complete list. Returns State (protected, incomplete, not-protected,
+        not-known), Reason, Missing and Unknown (Join-SfBranchProtectionState).
+        A call that fails in any way is not known, never "not protected"
+        (CLAUDE.md hard rule 13).
     #>
     [CmdletBinding()]
     param(
@@ -52,10 +57,27 @@ function Get-SfBranchProtectionState {
     )
     $branchPath = ($Branch -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
     $classicAnswer = Invoke-SfGhReadAnswer -Path "repos/$Repository/branches/$branchPath/protection"
-    $classic = ConvertTo-SfBranchProtectionState -Status $classicAnswer.Status -Message $classicAnswer.Message
-    $rulesAnswer = Invoke-SfGhReadAnswer -Path "repos/$Repository/rules/branches/$branchPath"
-    $count = if ($rulesAnswer.Status -eq 200 -and $rulesAnswer.Body -is [System.Collections.IList]) { $rulesAnswer.Body.Count } else { -1 }
-    $rules = ConvertTo-SfBranchRulesState -Status $rulesAnswer.Status -Message $rulesAnswer.Message -RuleCount $count
+    $classic = ConvertTo-SfBranchProtectionState -Status $classicAnswer.Status -Message $classicAnswer.Message -Body $classicAnswer.Body
+    $pageSize = 100
+    $pageLimit = 10
+    $all = [System.Collections.Generic.List[object]]::new()
+    $rules = $null
+    # A fixed limit: at most $pageLimit reads.
+    for ($page = 1; $page -le $pageLimit; $page++) {
+        $rulesAnswer = Invoke-SfGhReadAnswer -Path "repos/$Repository/rules/branches/$branchPath" -Query ([ordered]@{ per_page = $pageSize; page = $page })
+        if ($rulesAnswer.Status -ne 200 -or $rulesAnswer.Body -isnot [System.Collections.IList]) {
+            $rules = ConvertTo-SfBranchRulesState -Status $rulesAnswer.Status -Message $rulesAnswer.Message -Rules $null
+            break
+        }
+        foreach ($rule in $rulesAnswer.Body) { $all.Add($rule) }
+        if ($rulesAnswer.Body.Count -lt $pageSize) {
+            $rules = ConvertTo-SfBranchRulesState -Status 200 -Rules $all.ToArray()
+            break
+        }
+    }
+    if ($null -eq $rules) {
+        $rules = ConvertTo-SfBranchRulesState -Status 0 -Reason "GitHub gave $pageLimit pages of $pageSize ruleset rules. The factory reads no more, so the list is not complete."
+    }
     Join-SfBranchProtectionState -Classic $classic -Rules $rules
 }
 function Get-SfIssueState {

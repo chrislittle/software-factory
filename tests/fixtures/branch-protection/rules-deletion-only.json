@@ -1,0 +1,6 @@
+{
+  "source": "Shaped from the GitHub REST page 'Get rules for a branch' (docs.github.com/en/rest/repos/rules, read 2026-11-29). Not recorded in a sandbox (SF-READY-RULES-PROBE-1). A ruleset that only blocks the deletion of the branch.",
+  "answer": [
+    { "type": "deletion", "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 101 }
+  ]
+}
