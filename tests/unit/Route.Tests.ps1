@@ -216,9 +216,11 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
     }
 
     # Mutations S01, S03 and S09 (re-review): each rule needs a case only it
-    # decides.
-    It 'only rule <Rule> makes <Entry> risky with <Pattern>' -ForEach @(
-        @{ Rule = '(a), the entry on a pattern with no pattern character'; Entry = 'infra/main.bicep'; Pattern = 'infra' }
+    # decides. Rule (a) has no such case: (b), (c) or (d) also decides every
+    # entry that (a) decides, so removing (a) alone is an equivalent mutation
+    # (second re-review). Its case stays as a route check.
+    It 'rule <Rule> makes <Entry> risky with <Pattern>' -ForEach @(
+        @{ Rule = '(a) (also (b)), the entry on a pattern with no pattern character'; Entry = 'infra/main.bicep'; Pattern = 'infra' }
         @{ Rule = '(c), a folder above the literal head'; Entry = 'config'; Pattern = 'config/app/*.json' }
         @{ Rule = '(c) with case ignored'; Entry = 'Config'; Pattern = 'config/app/*.json' }
         @{ Rule = '(d) with case ignored'; Entry = 'CONFIG/APP/sub'; Pattern = 'config/app/*.json' }

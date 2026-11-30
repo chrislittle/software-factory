@@ -189,8 +189,8 @@ Tests added in `tests/unit/Route.Tests.ps1` (now 89): `src`,
 path and `<path>/x` checks miss it); `docs`, `docs/backlog` and
 `docs/backlog/` still go to the cloud builder; `infrastructure` and a sibling
 folder of a head are not risky; `**/secrets/**` and `*.pem` make an entry
-risky; one case for each of rules (a), (c), (c) with case and (d) with case
-that only that rule decides; Not known for a segment that ends in `.`, a
+risky; one case for each of rules (c), (c) with case and (d) with case that
+only that rule decides, and a route check for rule (a); Not known for a segment that ends in `.`, a
 last segment that ends in `.`, a look-alike letter, a full-width slash and a
 full-width letter. The default test paths moved out of `src/`, because
 every entry under `src` is now risky with the sample settings.
@@ -208,3 +208,14 @@ Mutation checks: 14 applied, 12 caught, 2 equivalent.
 - Equivalent, "goes on" removed from (d): for a pattern with no pattern
   character, the head is the whole pattern, and an entry under it is on the
   pattern by (a). No answer changes.
+- Equivalent, found in the second re-review: (a) alone removed. A literal
+  pattern also matches every path under it, so (b) holds; for a pattern with
+  a pattern character, (c) or (d) holds. No case is decided by (a) alone.
+
+Second re-review: SHIP on 9fa86ac. Notes:
+- The "only rule (a)" case was misnamed. It is renamed above.
+- The head stops at `[`, but the glob reads `[` as itself. This makes routing
+  stricter, never weaker, so it is left as it is.
+- Found before this branch: the settings reader accepts `!infra/**` and
+  `src/{a,b}/k.ps1`, and the glob reads `!`, `{` and `,` as plain characters.
+  This is filed as SF-RISKY-GLOB-1.
