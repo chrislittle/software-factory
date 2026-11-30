@@ -37,3 +37,5 @@ registry. Change `docs/design.md` first.
 - A test: a Copilot cloud agent's end record counts when its account is the
   builder source of its work type.
 - The bootstrap writes the source for each builder it sets on.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-01), 2026-11-29: a PC builder posts as the owner with no GitHub App, the same source as the layer-2 scan record (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

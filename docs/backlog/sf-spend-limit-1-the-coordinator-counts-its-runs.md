@@ -26,3 +26,5 @@ It needs SF-COORDINATOR-1 merged first.
 - A mutation of the compare, and of the one-hour window, each fails a test.
 - The message the owner reads follows the owner-words skill: "The limit is
   20 coordinator runs an hour, and 20 ran."
+
+Found again by SF-SECURITY-REVIEW-1 (SR-04), 2026-11-29: this item counts runs after they start. A stranger's comment that starts a run is SF-STRANGER-RUNS-1 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

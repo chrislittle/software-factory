@@ -44,3 +44,5 @@ build the merge call on this host. What is left:
   mutation check.
 - One job moves from Ready to Merged in a sandbox with only the GitHub
   Actions coordinator on.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-06), 2026-11-29: the coordinator workflow has no `checks: read`, and the coordinator reads `commits/<sha>/check-runs`. Whether GitHub refuses that read on a private repository is not verified (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
