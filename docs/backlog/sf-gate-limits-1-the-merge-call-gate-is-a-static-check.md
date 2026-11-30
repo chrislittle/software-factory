@@ -25,6 +25,26 @@ Known limits, found in round 4 and not closed:
   reflection. A listed method name on another type, with a delegate
   overload, is not checked.
 
+Known limits found in round 5 (each needs deliberate code; none is in the
+coordinator today):
+
+- An index expression whose index is not a constant (for example
+  `$o.PSObject.Properties[('Mod' + 'ule')]`) gets past the blocked-name
+  rule; the reviewer ran it through to a merge body. Real code indexes
+  with variables everywhere, so a one-line refusal is not possible.
+- `PSObject.Properties`: real code reads `$Read.PSObject.Properties['Title']`
+  (CoordinatorRun.ps1), so `PSObject` cannot be a blocked name in one line.
+- A write through `-ErrorVariable` is not counted as a second write of a
+  block variable. It holds error records only.
+- A hashtable cast to a .NET type that runs code when it is made.
+- `System.IO.File::WriteAllText` with a path from a variable (the REST
+  boundary writes its temporary body file this way).
+
+Closed in round 5 with a one-line rule each: a switch clause that is not a
+constant or a literal script block, `$Host`, a cast to a delegate or a
+script block, and a string that names the `function:` or `alias:` drive
+(so `Remove-Item` on `function:` is a finding).
+
 ## What it must prove
 
 - A planted test for each limit above that the gate then refuses, and a
