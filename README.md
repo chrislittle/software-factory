@@ -76,10 +76,11 @@ Every coordinator runs the same module. So each team can do these things:
 - A job moves from Ready to Building, from Building to Review when the builder posts its end record, and from Review to CI when the review says SHIP (SF-STEP-INPUT-1).
 - When the review says SHIP, the coordinator opens one pull request from `factory/job-<n>` to the default branch (SF-COORDINATOR-2). The job then waits at CI for the CI result.
 - The guard checks the proof for the head commit when you run the merge command.
+- At CI, the coordinator builds the merge proof and asks the guard (SF-COORDINATOR-GUARD-1). The status comment shows the answer of the guard.
 
 ### What no team can do yet
 
-- At CI, the coordinator builds the merge proof and asks the guard (SF-COORDINATOR-GUARD-1). The coordinator merges nothing. If the guard allows the merge, the status comment names the merge command and the commit. You run the merge command.
+- The coordinator merges nothing (SF-COORDINATOR-MERGE-1). If the guard allows the merge, the status comment names the merge command and the commit. You run the merge command.
 - The coordinator does not choose the work type of a job yet. A job with no work type label waits for the owner. Add the label by hand.
 - The guard cannot yet prove that the reviewer wrote a SHIP verdict. A cloud scheduled task writes comments as the owner's GitHub account (SF-VERDICT-SOURCE-1).
 - If the pull request of the branch is merged or closed, the coordinator opens no new one. The job waits for the owner.
