@@ -177,3 +177,41 @@ something else); R08 the `merge` action makes the merge call; R09 a writer
 read sent as PUT; R10 the merge command called two functions away from the
 roots (in `New-SfMergeProof`); R11 the old app words; R12 one more writer
 read (the count test). `git status` was clean after.
+
+**Review round 2 (re-review of ea1e4b5: FIX FIRST).**
+
+- MUST FIX: code built from strings and run passed the gate with no
+  finding, while this section said the gate refuses text run as code. The
+  reviewer's forms: `[scriptblock]::Create(...).Invoke()`, `Invoke-Command`
+  with a created script block, `$ExecutionContext.InvokeCommand.InvokeScript`,
+  `(Get-Command ...).Invoke()`, `Get-Command ... | ForEach-Object Invoke`,
+  and `. ./other.ps1`. The gate now also refuses, and fails closed on:
+  - a method call named Invoke, InvokeReturnAsIs, InvokeWithContext,
+    InvokeScript, NewScriptBlock, AddScript, AddCommand, BeginInvoke,
+    GetSteppablePipeline or GetNewClosure, and a method name that is not a
+    constant;
+  - `Create` on the script block or PowerShell type, by any type name;
+  - any read of `.InvokeCommand`, and any use of `$ExecutionContext`;
+  - Invoke-Command, Start-Job, Start-ThreadJob, Invoke-Item, Add-Type,
+    Import-Module and New-Module (with their aliases);
+  - ForEach-Object with no script block, unless its member is one constant
+    name that is not one of the methods above. The real code reads a
+    property this way (`ForEach-Object Verdict` in `Get-SfJobRecord`,
+    `ForEach-Object Value` in `Get-SfJobTicketItemPath`, `ForEach-Object Id`
+    in `Get-SfCiResultJobState`), so the rule is narrowed to that form and
+    no further;
+  - any dot-sourcing, and a script or a program called by its path.
+  Each of the reviewer's forms, and 13 more, is a planted test that must be
+  caught. The reviewer's own file of forms gives a finding for each. No real
+  coordinator code trips the gate.
+- README: the line about the merge command now says it is named only when
+  `mergeCall` is `owner-command` or `not-decided`.
+
+Mutation checks of this round: 12 applied, 12 caught (each restored, `git
+status` clean after). S01 dot-sourcing; S02 a call by path; S03
+Invoke-Command; S04 the job cmdlets; S05 the ForEach-Object rule; S06 a run
+method as a ForEach-Object member; S07 the run methods; S08 Create; S09 a
+method name that is not a constant; S10 `.InvokeCommand`; S11
+`$ExecutionContext`; S12 AddScript. On the first run S10, S11 and S12
+survived, because each planted form was also caught by another rule; a
+planted form for each rule alone was added, and the second run caught all 12.
