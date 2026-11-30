@@ -937,6 +937,7 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
             # SF-RISKY-FLOOR-2: the rule and settings files of other agent
             # tools. A root entry (GEMINI.md) has its own case under it
             # (GEMINI.md/x), because **/GEMINI.md matches the root file too.
+            @{ Path = 'src/.claude/rules/x.md' }
             @{ Path = 'CLAUDE.local.md/x' }
             @{ Path = 'src/CLAUDE.local.md' }
             @{ Path = 'GEMINI.md/x' }
@@ -962,7 +963,7 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
     It 'the floor is exactly the list the design names' {
         $floor = InModuleScope SoftwareFactory { Get-SfRiskyPathFloor }
         @($floor) | Should -Be @(
-            '.github/**', '.factory/**', '.claude/**', 'CLAUDE.md', '**/CLAUDE.md', 'AGENTS.md', '**/AGENTS.md', 'CONTRIBUTING.md'
+            '.github/**', '.factory/**', '.claude/**', '**/.claude/**', 'CLAUDE.md', '**/CLAUDE.md', 'AGENTS.md', '**/AGENTS.md', 'CONTRIBUTING.md'
             'CLAUDE.local.md', '**/CLAUDE.local.md', 'GEMINI.md', '**/GEMINI.md', 'AGENTS.override.md', '**/AGENTS.override.md'
             'AGENTS.local.md', '**/AGENTS.local.md', 'AGENT.md', '**/AGENT.md', 'REVIEW.md', '**/REVIEW.md'
             '.mcp.json', '.cursor/**', '.agents/**', '.codex/**', '.windsurfrules', '.windsurf/**', '.devin/**')
@@ -988,9 +989,9 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
             $plain = [regex]::Replace($bullet, '\([^)]*\)', '')
             foreach ($m in [regex]::Matches($plain, '`([^`]+)`')) { $named.Add($m.Groups[1].Value) }
         }
-        # The design has 16 bullets in the list: the count proves the reader
+        # The design has 17 bullets in the list: the count proves the reader
         # found them all.
-        $bullets.Count | Should -Be 16
+        $bullets.Count | Should -Be 17
         $named.Count | Should -BeGreaterThan 0
         $floor = InModuleScope SoftwareFactory { Get-SfRiskyPathFloor }
         @($named | Sort-Object) | Should -BeExactly @($floor | Sort-Object)
@@ -1004,7 +1005,7 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         @{ Path = 'CLAUDE.local.md' }, @{ Path = 'src/CLAUDE.local.md' }, @{ Path = 'GEMINI.md' }, @{ Path = 'src/a/GEMINI.md' }, @{ Path = 'gemini.md' }
         @{ Path = 'AGENTS.override.md' }, @{ Path = 'src/AGENTS.override.md' }, @{ Path = 'AGENTS.local.md' }, @{ Path = 'AGENT.md' }, @{ Path = 'REVIEW.md' }
         @{ Path = '.mcp.json' }, @{ Path = '.cursor/mcp.json' }, @{ Path = '.cursor/rules/review.mdc' }, @{ Path = '.agents/skills/review/SKILL.md' }
-        @{ Path = '.codex/config.toml' }, @{ Path = '.windsurfrules' }, @{ Path = '.windsurf/rules/style.md' }, @{ Path = '.devin/mcp_config.json' }
+        @{ Path = '.codex/config.toml' }, @{ Path = '.windsurfrules' }, @{ Path = '.windsurf/rules/style.md' }, @{ Path = '.devin/mcp_config.json' }, @{ Path = 'src/.claude/rules/x.md' }, @{ Path = 'pkg/a/.claude/skills/r/SKILL.md' }
     ) {
         $s = Read-SfSettingsWithRisk
         Test-SfRiskyPath -Settings $s -Path $Path | Should -BeTrue

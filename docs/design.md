@@ -534,6 +534,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   - `.factory/**`;
   - `.claude/**` (the Claude Code agent definitions, skills, rules and
     settings);
+  - `**/.claude/**` (the Claude Code rules in the `.claude/rules` folder of a
+    subfolder);
   - `CLAUDE.md` and `**/CLAUDE.md`;
   - `AGENTS.md` and `**/AGENTS.md`;
   - `CONTRIBUTING.md`;
@@ -558,17 +560,17 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   Codex, AGENTS.md, and Codex, Config basics; Devin, Local Customizations.
   A rule file that no page names is not on the floor. A file that a rule file
   imports (`@path` in `CLAUDE.md`) is not on the floor either. For those
-  files, SF-REVIEWER-RULES-FROM-MAIN-1 is the control: the reviewers read the
-  rules from the default branch. Which more paths could steer an agent, and
-  were not found in a page, is SF-RISKY-FLOOR-3.
+  files the gap is open. SF-REVIEWER-RULES-FROM-MAIN-1 will close it: the
+  reviewers will read the rules from the default branch. Which more paths
+  could steer an agent, and were not found in a page, is SF-RISKY-FLOOR-3.
 
   A builder's branch can change the rules that its reviewer obeys. So a
   change to these files gets the security pass, whatever the settings say.
   The floor applies to the security pass only, not to the layer-2 scan: the
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
-  The reviewers read the repository's rules from the default branch, not
-  from the branch under review (SF-REVIEWER-RULES-FROM-MAIN-1).
+  The reviewers will read the repository's rules from the default branch,
+  not from the branch under review (SF-REVIEWER-RULES-FROM-MAIN-1, open).
 - The guard counts a `CI result` run only when GitHub Actions made it (the
   check run's GitHub App is `github-actions`) in the CI workflow. The CI
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a
@@ -1351,8 +1353,9 @@ still reads the real changed files at the merge.
 The floor of risky paths (section 5, Merging) counts for routing too, so
 a job whose Paths line names `CLAUDE.md` or `.claude/agents` goes to a PC
 builder. The floor patterns that start with `**/` (`**/CLAUDE.md`,
-`**/AGENTS.md` and the others) have no literal head, so they count by rules 1 and 2 only. By rule 4 they would
-make every job risky. A job that names only a folder, and changes a
+`**/AGENTS.md` and the others) have no literal head, so they count by
+rules 1 and 2 only. By rule 4 they would make every job risky. A job that
+names only a folder, and changes a
 `CLAUDE.md` in it, can go to a cloud builder. The guard still refuses its
 merge without the security pass.
 

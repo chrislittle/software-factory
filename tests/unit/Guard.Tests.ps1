@@ -441,6 +441,7 @@ Describe 'the guard: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         # that SF-RISKY-FLOOR-2 added has one case here that only it matches:
         # a root entry (GEMINI.md) matches GEMINI.md/x, and **/GEMINI.md
         # matches src/a/GEMINI.md. The plain root names are here as well.
+        @{ Path = 'src/.claude/rules/x.md' }, @{ Path = 'pkg/a/.claude/settings.json' }
         @{ Path = 'CLAUDE.local.md' }, @{ Path = 'CLAUDE.local.md/x' }, @{ Path = 'src/CLAUDE.local.md' }
         @{ Path = 'GEMINI.md' }, @{ Path = 'GEMINI.md/x' }, @{ Path = 'src/a/GEMINI.md' }
         @{ Path = 'AGENTS.override.md' }, @{ Path = 'AGENTS.override.md/x' }, @{ Path = 'src/AGENTS.override.md' }

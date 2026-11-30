@@ -26,9 +26,9 @@ function Get-SfRiskyPathFloor {
         SF-RISKY-FLOOR-2 added the rule and settings files of other agent
         tools. docs/design.md, section 5, Merging, names the documentation
         page for each one and the date it was read. A file that a rule file
-        imports (@path in CLAUDE.md) is not on the floor:
-        SF-REVIEWER-RULES-FROM-MAIN-1 makes the reviewers read their rules
-        from the default branch instead.
+        imports (@path in CLAUDE.md) is not on the floor. That gap is open:
+        SF-REVIEWER-RULES-FROM-MAIN-1 will close it, when the reviewers read
+        their rules from the default branch.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
@@ -39,6 +39,9 @@ function Get-SfRiskyPathFloor {
         '.github/**'
         '.factory/**'
         '.claude/**'
+        # Review of SF-RISKY-FLOOR-2: Claude Code loads the rules in a
+        # subfolder's .claude/rules on demand (Claude Code memory page).
+        '**/.claude/**'
         'CLAUDE.md'
         '**/CLAUDE.md'
         'AGENTS.md'
