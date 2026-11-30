@@ -15,6 +15,12 @@ function Invoke-SfJobMerge {
         writes the status comment. GitHub refuses the merge call when anyone
         pushed after the check.
 
+        SF-READY-PROOF-1: it refuses a pull request whose head branch is not
+        factory/job-<Job> in the target itself. Before the merge call it
+        prints who wrote each proof. After a merge call that merged, it reads
+        the merge commit's parents and says whether the merge is on the main
+        the guard checked.
+
         Safe to run again (hard rule 3): a run that stopped after the merge
         call finds the pull request merged and only finishes the labels and
         the status comment. It never makes a second merge call.
@@ -36,7 +42,7 @@ function Invoke-SfJobMerge {
     $decision = ConvertFrom-Json -InputObject (Test-SfMergeAllowed -ProofJson $proofJson) -AsHashtable
     # The plan reads the proof as the guard read it: as JSON, not as the live object.
     $proofRead = ConvertFrom-Json -InputObject $proofJson -AsHashtable -NoEnumerate
-    $plan = Get-SfMergeCommandPlan -Answers $answers -Proof $proofRead -Decision $decision -Job $Job -PullRequest $PullRequest
+    $plan = Get-SfMergeCommandPlan -Repository $Repository -Answers $answers -Proof $proofRead -Decision $decision -Job $Job -PullRequest $PullRequest
 
     $lines = [System.Collections.Generic.List[string]]::new()
     foreach ($line in $plan.Lines) { $lines.Add($line) }
@@ -65,6 +71,15 @@ function Invoke-SfJobMerge {
             return (& $done 'not-known')
         }
         $lines.Add("GitHub merged pull request #$PullRequest at commit $short.")
+        # SF-READY-PROOF-1 (review finding SR-12): main can move between the
+        # guard's read and the merge call, and the call names only the head.
+        # One read, after the merge, tells the owner; it changes nothing, and
+        # a failed read is Not known. A run again finds the pull request
+        # merged and makes no merge call, so it does not read this again.
+        # A merged answer always has the merge commit (Invoke-SfGitHubMergeCall).
+        $parents = $null
+        try { $parents = @(Get-SfCommitParent -Repository $Repository -Commit $call.MergeCommit) } catch { $parents = $null }
+        foreach ($line in (Get-SfMergeParentLines -Parents $parents -MergeCommit $call.MergeCommit -HeadCommit $plan.Commit -MainHead ([string]$proofRead['mainHeadCommit']))) { $lines.Add($line) }
     }
 
     # The labels after the merge, never before: add Merged, then remove CI.

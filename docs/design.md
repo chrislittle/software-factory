@@ -517,11 +517,31 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   which the coordinator writes fresh from GitHub, and the target's settings
   file. A proof the coordinator could not read is null in that document, and
   the guard refuses it as Not known. What is risky comes from the settings
-  file through the factory's one classifier, for each changed path and the old
-  path of each renamed file. A review, security pass or scan record counts
+  file and the floor of risky paths (below) through the factory's one
+  classifier, for each changed path and the old path of each renamed file. A
+  review, security pass or scan record counts
   only from a trusted source of the settings file (its kind, login and GitHub
   App). When the factory merges by itself, it does not count from the login
   of another role (One identity for each role, below).
+- **The floor of risky paths** (SF-RISKY-FLOOR-1). The classifier holds a
+  built-in list of paths that always need the security pass. The settings
+  file can add paths to it, and nothing can remove a path from it. A
+  settings file with both risky lists empty still has the floor. The floor
+  is the files that tell an agent how to work, and the factory's own files:
+  - `.github/**` (the workflows, and `.github/copilot-instructions.md`);
+  - `.factory/**`;
+  - `.claude/**` (the agent definitions and the skills);
+  - `CLAUDE.md` and `**/CLAUDE.md`;
+  - `AGENTS.md` and `**/AGENTS.md`;
+  - `CONTRIBUTING.md`.
+
+  A builder's branch can change the rules that its reviewer obeys. So a
+  change to these files gets the security pass, whatever the settings say.
+  The floor applies to the security pass only, not to the layer-2 scan: the
+  layer-2 scan is the owner's own scan, and its paths are the owner's choice.
+  Routing uses the same floor (section 7, How the coordinator routes a job).
+  The reviewers read the repository's rules from the default branch, not
+  from the branch under review (SF-REVIEWER-RULES-FROM-MAIN-1).
 - The guard counts a `CI result` run only when GitHub Actions made it (the
   check run's GitHub App is `github-actions`) in the CI workflow. The CI
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a
@@ -544,7 +564,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 - One merge at a time; after each, main's CI must pass before the next.
 - The guard is the gate, whatever branch rules the target's GitHub plan
   enforces. Whether a plan enforces branch rules on a private repository is
-  not verified. The guard is plain tested code with a mutation test for each
+  not verified. The guard is a rule of the factory, not of GitHub: an
+  account with write access can merge past it where no branch rule stops
+  it. The readiness check says which branch rules are missing (section 13). The guard is plain tested code with a mutation test for each
   refusal.
 - If main fails after a merge, the factory stops merging, files the failure as
   the first job and tells the owner. A bad change is undone by a revert pull
@@ -1107,6 +1129,20 @@ on a PC. The run is the owner's decision, so nothing asks a question.
 - It merges only when `mergeCall` in main's settings is `owner-command` or
   `not-decided`. When the coordinator cloud scheduled task or the Azure Functions app
   makes the merge call, it refuses: two parts would merge one job.
+- It refuses unless the pull request's head branch is `factory/job-<Job>`
+  and the head repository is the target itself, not a fork
+  (SF-READY-PROOF-1). The job ticket and the pull request then belong
+  together, so it writes the labels of the right job. It reads `head.ref`,
+  `head.repo.full_name` and `base.repo.full_name` of the pull request
+  (GitHub REST "Get a pull request", read 2026-11-29). An answer with no head
+  repository is Not known.
+- Before the merge call, it prints each proof: the review, the security
+  pass, the layer-2 scan record and the CI result. For each record it prints
+  the account and the GitHub App of the comment, and its link. For the CI
+  result it prints the GitHub App of the check run and the link of the run
+  (a check run has no account). When a record's account is one that a
+  builder or the coordinator can also use (`Get-SfOtherRoleLogin`), it adds
+  one line that says so. These lines change no refusal of the guard.
 - It reads the job fresh from GitHub with the merge proof reads, and runs the
   guard on the pull request's head. The job ticket must be at CI.
 - On the guard's allow, it makes the merge call with that commit id. If a
@@ -1132,6 +1168,18 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   head commit has a SHIP review and a passed `CI result`.
 - A merge call with no answer from GitHub is Not known: the merge can have
   happened, so the next run reads the pull request before it acts.
+- After a merge call that merged, it reads the merge commit
+  (GET `commits/<sha>`, field `parents`; GitHub REST "Get a commit", read
+  2026-11-29). The page does not give the order of the parents, so the
+  command takes the parent that is not the pull request's head commit. It
+  compares that parent with `mainHeadCommit` of the proof, the main the
+  guard checked. When they differ, it tells the owner that main changed
+  after the check, and to look at CI result on main. A failed read, or not
+  one such parent, is Not known. This read changes nothing: the merge is
+  done. The lock against the race is SF-MERGE-COMMAND-LOCK-1. The merge call
+  sends no `merge_method`, and the page gives no default; a rebase merge
+  would make this line say main changed when it did not
+  (SF-MERGE-PARENT-PROBE-1).
 - The merge call is the factory's one PUT, in
   `src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1`. The general
   REST call has no PUT.
@@ -1272,6 +1320,14 @@ So with `src/**/external/**`, every entry under `src` is risky. A pattern
 with no literal head (`**/secrets/**`, `*.pem`) makes every entry risky:
 each such job goes to a PC builder. That is strict on purpose. The guard
 still reads the real changed files at the merge.
+
+The floor of risky paths (section 5, Merging) counts for routing too, so
+a job whose Paths line names `CLAUDE.md` or `.claude/agents` goes to a PC
+builder. The floor patterns `**/CLAUDE.md` and `**/AGENTS.md` have no
+literal head, so they count by rules 1 and 2 only. By rule 4 they would
+make every job risky. A job that names only a folder, and changes a
+`CLAUDE.md` in it, can go to a cloud builder. The guard still refuses its
+merge without the security pass.
 
 - On a chosen type, the step writes the `worker:<type>` label and then the
   status comment. The job stays at Ready, and the next step starts the
@@ -1415,7 +1471,8 @@ A path pattern names a file or a folder from the root of the repository, with
 / between folders. A pattern with no `*` and no `?` matches that path and
 every path under it. The reader refuses a pattern that cannot match a path,
 and says how to write one. One function answers "is this path risky" for the
-whole factory, from this file.
+whole factory, from this file and the floor of risky paths (section 5,
+Merging).
 
 The reader fills a default only where this document names one:
 
@@ -1586,7 +1643,10 @@ for an owner with only GitHub Copilot.
   address bar and the history (`history.replaceState`), and sends it once to
   `POST /api/session` in the header `X-Sf-Launch`. The server answers with the
   session token (schema `app-session`) and spends the launch token: a second
-  use gets HTTP 403. A wrong launch token does not spend it.
+  use gets HTTP 403. A wrong launch token does not spend it. Another program
+  that reads the address can use the token first. So when the server refuses
+  the address, the page tells the owner to stop `Start-SfApp` and start it
+  again (SF-APP-STALL-1).
 - The page keeps the session token in `sessionStorage`, which belongs to one
   origin, so to one port, and to one browser tab. It sends the token in the
   header `X-Sf-Session` on every `/api/` request. The server compares it in
@@ -1602,6 +1662,13 @@ for an owner with only GitHub Copilot.
 - An Origin header, when a request has one, must be exactly
   `http://127.0.0.1:<port>`. A POST must have one. Another origin gets HTTP 403.
 - It sends no CORS header, so a page from another origin cannot read an answer.
+- It answers one request at a time, so no connection may hold it
+  (SF-APP-STALL-1). It checks the Host, the Origin and the session token from
+  the headers first. It reads a body only for a request that passed them,
+  and only for `POST /api/action`. It reads that body with a size limit of
+  4096 bytes and a time limit of 3 seconds. A body that does not come in time
+  gets HTTP 408, and the action never starts. A request with a body that the
+  server did not read gets its answer with `Connection: close`.
 - It serves a fixed list of files of `src/app`: the page and
   `external/data.js`. Any other path gets HTTP 404. No path can reach another
   file.
@@ -1900,17 +1967,42 @@ The owner publishes it with his own key; no build session publishes it
   (docs/owner-actions.md, action 11). A file with no reviewer source gets a
   Your actions line for both kinds.
 - **Branch protection.** The bootstrap reads the classic branch protection
-  rule of the default branch and the ruleset rules that apply to it. It
-  writes one line in Your actions: protected (either read finds a rule); not
-  protected, only when both reads say so ("Any account with write access can
-  push to it"); or Not known. Measured 2026-11-29: a private repository of a
+  rule of the default branch and every page of the ruleset rules that apply
+  to it. It reads what the rules ask (SF-READY-PROOF-1), not only whether a
+  rule is there. The factory needs three things from them, from either read:
+  - a pull request before each merge: the classic
+    `required_pull_request_reviews` object, or a ruleset rule of type
+    `pull_request`;
+  - the status check `CI result`: a context `CI result` in the classic
+    `required_status_checks` (`contexts` or `checks`), or in the
+    `required_status_checks` parameter of a ruleset rule of that type;
+  - a block on force pushes: the classic `allow_force_pushes.enabled` false,
+    or a ruleset rule of type `non_fast_forward`.
+  The field and type names come from GitHub's REST pages "Get branch
+  protection" and "Get rules for a branch" (read 2026-11-29). No sandbox
+  answer with these rules is recorded yet (SF-READY-RULES-PROBE-1). A
+  classic answer with no `allow_force_pushes` object leaves that need Not
+  known.
+  It writes one line in Your actions: protected (all three are there); the
+  rules do not have some of them (each one named); not protected, only when
+  both reads find no rule ("Any account with write access can push to it");
+  or Not known. A need that one read cannot say, and the other read does not
+  give, is Not known. Who may bypass the rules is not read yet
+  (SF-READY-BYPASS-1). Measured 2026-11-29: a private repository of a
   GitHub Free account answers both reads with HTTP 403 "Upgrade to GitHub Pro
   or make this repository public to enable this feature." The factory then
   works without branch protection, and the owner knows it.
 - **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
   reads the target and writes nothing. For the labels, the settings file, the
-  registry, the control issue, the CI result job, branch protection and the
-  coordinator, it says Passed, Missing or Not known. The coordinator is
+  registry, the control issue, the CI result job, branch protection, the
+  coordinator and the reviewer identity, it says Passed, Missing or Not
+  known. Branch protection is Passed only when the rules have all three
+  things above; it is Missing when a rule does not have one of them, and the
+  line names each one. The reviewer identity is Missing when the settings
+  file has no reviewer or no security reviewer source, or when such a source
+  uses a login that a builder or the coordinator can use (the logins of
+  `Get-SfOtherRoleLogin`: each owner, `github-actions[bot]` and each
+  coordinator login; section 5, One identity for each role). The coordinator is
   Missing when more than one coordinator is on, and the GitHub Actions
   coordinator is Missing without its workflow or `factory-commit.txt`.
 ## 14. Decisions from the architecture review

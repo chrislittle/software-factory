@@ -826,9 +826,14 @@ Describe 'target settings: is this path risky' {
         Test-SfRiskyPath -Settings $s -Path 'src/a.ps1' -Layer2Scan | Should -BeFalse
     }
 
-    It 'no risky path in the file: nothing is risky' {
+    It 'no risky path in the file: only the floor of risky paths is risky' {
+        # SF-RISKY-FLOOR-1 changed this rule on purpose: before, a file with
+        # both lists empty made nothing risky, .github included (review
+        # finding SR-03). Now the floor stays, and a path off the floor is
+        # still not risky.
         $s = Read-SfSettingsWithRisk
-        Test-SfRiskyPath -Settings $s -Path '.github/workflows/ci.yml' | Should -BeFalse
+        Test-SfRiskyPath -Settings $s -Path '.github/workflows/ci.yml' | Should -BeTrue
+        Test-SfRiskyPath -Settings $s -Path 'src/Get-Thing.ps1' | Should -BeFalse
     }
 
     It 'any one risky path in a list makes the change risky' {
@@ -895,5 +900,94 @@ Describe 'target settings: is this path risky' {
         # No path is not "not risky": the question has no answer.
         $s = Read-SfTargetSettings -Json $script:sampleText
         { Test-SfRiskyPath -Settings $s -Path $Value } | Should -Throw
+    }
+}
+
+Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
+    # Design section 5, Merging: the classifier holds a built-in floor of
+    # risky paths. The settings file can add to it and never remove from it.
+    # The floor is for the security pass only, not for the layer-2 scan.
+    # Review finding SR-03: a builder's branch could change the files that
+    # its reviewer obeys, and with both lists empty nothing was risky.
+
+    BeforeAll {
+        function Read-SfSettingsWithRisk {
+            param([string[]]$SecurityPass = @(), [string[]]$Layer2 = @())
+            $doc = Get-SfSample -Text $script:minimalText
+            $doc['risk'] = @{ securityPassPaths = @($SecurityPass); layer2ScanPaths = @($Layer2) }
+            Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        }
+        $script:floorCases = @(
+            # Each floor entry has one path here that only it matches, so a
+            # floor with one entry less fails one case.
+            @{ Path = '.github/workflows/ci.yml' }
+            @{ Path = '.github/copilot-instructions.md' }
+            @{ Path = '.factory/settings.json' }
+            @{ Path = '.claude/agents/reviewer.md' }
+            @{ Path = '.claude/skills/review-rules/SKILL.md' }
+            @{ Path = 'CLAUDE.md' }
+            @{ Path = 'CLAUDE.md/x' }
+            @{ Path = 'src/CLAUDE.md' }
+            @{ Path = 'src/a/b/CLAUDE.md' }
+            @{ Path = 'AGENTS.md' }
+            @{ Path = 'AGENTS.md/x' }
+            @{ Path = 'src/AGENTS.md' }
+            @{ Path = 'CONTRIBUTING.md' }
+            @{ Path = 'claude.md' }
+        )
+    }
+
+    It 'the floor is exactly the list the design names' {
+        $floor = InModuleScope SoftwareFactory { Get-SfRiskyPathFloor }
+        @($floor) | Should -Be @('.github/**', '.factory/**', '.claude/**', 'CLAUDE.md', '**/CLAUDE.md', 'AGENTS.md', '**/AGENTS.md', 'CONTRIBUTING.md')
+    }
+
+    It 'with both lists of the settings empty, <Path> is risky' -ForEach @(
+        @{ Path = '.github/workflows/ci.yml' }, @{ Path = '.github/copilot-instructions.md' }, @{ Path = '.factory/settings.json' }
+        @{ Path = '.claude/agents/reviewer.md' }, @{ Path = '.claude/skills/review-rules/SKILL.md' }, @{ Path = 'CLAUDE.md' }, @{ Path = 'CLAUDE.md/x' }
+        @{ Path = 'src/CLAUDE.md' }, @{ Path = 'src/a/b/CLAUDE.md' }, @{ Path = 'AGENTS.md' }, @{ Path = 'AGENTS.md/x' }, @{ Path = 'src/AGENTS.md' }
+        @{ Path = 'CONTRIBUTING.md' }, @{ Path = 'claude.md' }, @{ Path = './CLAUDE.md' }, @{ Path = 'src\CLAUDE.md' }
+    ) {
+        $s = Read-SfSettingsWithRisk
+        Test-SfRiskyPath -Settings $s -Path $Path | Should -BeTrue
+    }
+
+    It 'with other paths in the settings, every floor path is still risky: the settings add, never replace' {
+        $s = Read-SfSettingsWithRisk -SecurityPass @('infra/**') -Layer2 @('deploy/**')
+        $answers = @($script:floorCases | ForEach-Object { Test-SfRiskyPath -Settings $s -Path $_.Path })
+        $answers.Count | Should -Be $script:floorCases.Count
+        @($answers | Where-Object { $_ -ne $true }).Count | Should -Be 0
+        # And the settings' own paths still count.
+        Test-SfRiskyPath -Settings $s -Path 'infra/main.bicep' | Should -BeTrue
+    }
+
+    It 'a pattern in the settings that looks like a removal does not remove a floor path' {
+        # The reader takes "!CLAUDE.md" as a plain pattern (! is a plain
+        # character). Nothing in a pattern can take a path off the floor.
+        $s = Read-SfSettingsWithRisk -SecurityPass @('!CLAUDE.md', '!.claude/**')
+        Test-SfRiskyPath -Settings $s -Path 'CLAUDE.md' | Should -BeTrue
+        Test-SfRiskyPath -Settings $s -Path '.claude/agents/reviewer.md' | Should -BeTrue
+    }
+
+    It 'the settings file has no field that changes the floor: the reader refuses one' {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['risk'] = @{ securityPassPaths = @(); layer2ScanPaths = @(); floor = @() }
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage 'The settings file is refused*'
+    }
+
+    It 'a path off the floor, <Path>, is not risky when the settings list no path' -ForEach @(
+        @{ Path = 'src/app/index.html' }, @{ Path = 'docs/CLAUDE.md.bak' }, @{ Path = 'src/MYCLAUDE.md' }, @{ Path = 'tests/AGENTS.md.txt' }
+        @{ Path = 'github/workflows/ci.yml' }, @{ Path = 'src/.claude.md' }, @{ Path = 'CONTRIBUTING.md.txt' }, @{ Path = 'src/claude/x.ps1' }
+    ) {
+        $s = Read-SfSettingsWithRisk
+        Test-SfRiskyPath -Settings $s -Path $Path | Should -BeFalse
+    }
+
+    It 'the floor does not make a path need the layer-2 scan: <Path>' -ForEach @(
+        @{ Path = 'CLAUDE.md' }, @{ Path = '.claude/agents/reviewer.md' }, @{ Path = '.github/workflows/ci.yml' }, @{ Path = 'src/AGENTS.md' }
+    ) {
+        $s = Read-SfSettingsWithRisk -Layer2 @('infra/**')
+        Test-SfRiskyPath -Settings $s -Path $Path -Layer2Scan | Should -BeFalse
+        Test-SfRiskyPath -Settings $s -Path $Path | Should -BeTrue
     }
 }

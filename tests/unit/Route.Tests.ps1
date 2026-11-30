@@ -274,6 +274,53 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
     }
 }
 
+Describe 'routing a ready job: the floor of risky paths (SF-RISKY-FLOOR-1)' {
+    # Design section 7, How the coordinator routes a job: routing uses the
+    # guard's floor of risky paths. The settings here list no risky path, so
+    # only the floor can make a job risky.
+
+    BeforeAll {
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        $doc.risk.securityPassPaths = @()
+        $doc.risk.layer2ScanPaths = @()
+        $script:noRisk = InModuleScope SoftwareFactory -Parameters @{ t = ($doc | ConvertTo-Json -Depth 10) } { param($t) Read-SfTargetSettings -Json $t }
+    }
+
+    It 'a Paths entry <Entry> sends the job to the PC builder, with no risky path in the settings' -ForEach @(
+        @{ Entry = 'CLAUDE.md' }, @{ Entry = '.claude/agents/reviewer.md' }, @{ Entry = 'src/CLAUDE.md' }, @{ Entry = 'AGENTS.md' }
+        @{ Entry = 'src/AGENTS.md' }, @{ Entry = 'CONTRIBUTING.md' }, @{ Entry = '.claude' }, @{ Entry = '.claude/' }, @{ Entry = '.github' }
+        @{ Entry = '.github/copilot-instructions.md' }, @{ Entry = '.factory/settings.json' }, @{ Entry = '`CLAUDE.md`' }
+    ) {
+        $r = Get-SfRoute -Settings $script:noRisk -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "docs/a.md, $Entry") }
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'a Paths entry <Entry> off the floor still goes to the first cloud builder, with no risky path in the settings' -ForEach @(
+        @{ Entry = 'src/app/index.html' }, @{ Entry = 'docs' }, @{ Entry = 'src' }, @{ Entry = 'docs/CLAUDE.md.bak' }, @{ Entry = 'tests/unit' }
+    ) {
+        # src and docs are folders. The floor patterns **/CLAUDE.md and
+        # **/AGENTS.md have no literal head, so they do not make every folder
+        # risky (design section 7). The guard still reads the real changed
+        # files at the merge.
+        $r = Get-SfRoute -Settings $script:noRisk -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "tests/unit/Get-Demo.Tests.ps1, $Entry") }
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:agent
+    }
+
+    It 'a floor pattern with a deeper literal head counts by rule 3 too: the folder above it is risky' {
+        # Today each floor pattern with a literal head has one segment, which
+        # rules 1 and 2 already cover. This stand-in floor has a deeper head,
+        # so the test fails when routing leaves the floor out of rules 3 and 4.
+        Mock Get-SfRiskyPathFloor -ModuleName SoftwareFactory { [string[]]@('deep/rules/**', '**/RULES.md') }
+        $risky = Get-SfRoute -Settings $script:noRisk -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs/a.md, deep') }
+        $risky.workType | Should -Be $script:pcClaude
+        $plain = Get-SfRoute -Settings $script:noRisk -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs/a.md, other') }
+        $plain.workType | Should -Be $script:agent
+        Should -Invoke Get-SfRiskyPathFloor -ModuleName SoftwareFactory -Scope It
+    }
+}
+
 Describe 'routing a ready job: a fact that cannot be read is Not known' {
 
     It '<What>: Not known, the job waits for the owner, and no type is chosen' -ForEach @(

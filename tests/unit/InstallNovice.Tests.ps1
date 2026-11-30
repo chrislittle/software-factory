@@ -310,7 +310,10 @@ Describe 'branch protection: one true line in Your actions' {
     }
 
     It 'the boundary reads <Case>' -ForEach @(
-        @{ Case = 'a rule as protected'; Exit = 0; Out = '{"url":"x"}'; Err = ''; State = 'protected' }
+        # SF-READY-PROOF-1: a classic HTTP 200 alone is no longer protected.
+        # A rule that asks all three needs is (tests/unit/BranchRules.Tests.ps1).
+        @{ Case = 'a rule with all three needs as protected'; Exit = 0; Out = '{"required_pull_request_reviews":{"required_approving_review_count":0},"required_status_checks":{"strict":true,"contexts":["CI result"],"checks":[]},"allow_force_pushes":{"enabled":false}}'; Err = ''; State = 'protected' }
+        @{ Case = 'a bare rule with no fields as not known, when the rulesets read gives no list'; Exit = 0; Out = '{"url":"x"}'; Err = ''; State = 'not-known' }
         @{ Case = 'the plan answer (measured in factory-sandbox) as not protected'; Exit = 1; Out = '{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}'; Err = 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)'; State = 'not-protected' }
         @{ Case = 'another 403 as not known'; Exit = 1; Out = '{"message":"Must have admin rights to Repository.","status":"403"}'; Err = 'gh: Must have admin rights to Repository. (HTTP 403)'; State = 'not-known' }
         @{ Case = 'no answer as not known'; Exit = 1; Out = ''; Err = 'error connecting to api.github.com'; State = 'not-known' }
@@ -341,7 +344,7 @@ Describe 'branch protection: one true line in Your actions' {
     }
 
     It 'writes "<Says>" for <State>' -ForEach @(
-        @{ State = 'protected'; Says = 'main is protected\. GitHub has a branch protection rule for it\.' }
+        @{ State = 'protected'; Says = 'main is protected\. Its rules require a pull request and the status check CI result, and they block force pushes\.' }
         @{ State = 'not-protected'; Says = 'main is not protected\. Any account with write access can push to it\. Branch protection needs GitHub Pro or Team, or a public repository\.' }
         @{ State = 'not-known'; Says = 'Branch protection of main: Not known\. GitHub answered HTTP 502\.' }
     ) {
@@ -727,6 +730,10 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
 
 Describe 'branch protection reads the rulesets too (review round 1)' {
 
+    # SF-READY-PROOF-1 rewrote these two cases to the new rule: the rules
+    # answer is read whole (the list of rules, not a count), and the join
+    # reads what each read's rules ask. A rule of any type is no longer
+    # protected by itself (tests/unit/BranchRules.Tests.ps1).
     It 'reads the rules answer <Status> "<Message>" with <Count> rules as <State>' -ForEach @(
         @{ Status = 200; Message = ''; Count = 2; State = 'rules' }
         @{ Status = 200; Message = ''; Count = 0; State = 'none' }
@@ -735,8 +742,9 @@ Describe 'branch protection reads the rulesets too (review round 1)' {
         @{ Status = 404; Message = 'Not Found'; Count = 0; State = 'not-known' }
         @{ Status = 0; Message = ''; Count = 0; State = 'not-known' }
     ) {
-        $r = InModuleScope SoftwareFactory -Parameters @{ s = $Status; m = $Message; n = $Count } { param($s, $m, $n) ConvertTo-SfBranchRulesState -Status $s -Message $m -RuleCount $n }
-        $r | Should -Be $State
+        $list = if ($Status -eq 200) { , @(1..$Count | Where-Object { $Count } | ForEach-Object { @{ type = 'deletion' } }) } else { $null }
+        $r = InModuleScope SoftwareFactory -Parameters @{ s = $Status; m = $Message; l = $list } { param($s, $m, $l) ConvertTo-SfBranchRulesState -Status $s -Message $m -Rules $l }
+        $r.State | Should -Be $State
     }
 
     It 'joins the rule <Classic> and the rulesets <Rules> as <Want>' -ForEach @(
@@ -747,7 +755,16 @@ Describe 'branch protection reads the rulesets too (review round 1)' {
         @{ Classic = 'not-protected'; Rules = 'not-known'; Want = 'not-known' }
         @{ Classic = 'not-known'; Rules = 'none'; Want = 'not-known' }
     ) {
-        $r = InModuleScope SoftwareFactory -Parameters @{ c = $Classic; r = $Rules } { param($c, $r) Join-SfBranchProtectionState -Classic ([ordered]@{ State = $c; Reason = 'GitHub answered HTTP 502.' }) -Rules $r }
+        # A read that finds a rule finds one that asks all three needs here.
+        $needs = @{
+            'protected' = [ordered]@{ pullRequest = $true; ciResult = $true; noForcePush = $true }; 'rules' = [ordered]@{ pullRequest = $true; ciResult = $true; noForcePush = $true }
+            'not-protected' = [ordered]@{ pullRequest = $false; ciResult = $false; noForcePush = $false }; 'none' = [ordered]@{ pullRequest = $false; ciResult = $false; noForcePush = $false }
+            'not-known' = [ordered]@{ pullRequest = $null; ciResult = $null; noForcePush = $null }
+        }
+        $r = InModuleScope SoftwareFactory -Parameters @{ c = $Classic; r = $Rules; n = $needs } {
+            param($c, $r, $n)
+            Join-SfBranchProtectionState -Classic ([ordered]@{ State = $c; Reason = 'GitHub answered HTTP 502.'; Needs = $n[$c] }) -Rules ([ordered]@{ State = $r; Reason = $null; Needs = $n[$r] })
+        }
         $r.State | Should -Be $Want
     }
 
@@ -765,10 +782,10 @@ Describe 'branch protection reads the rulesets too (review round 1)' {
         }
     }
 
-    It 'the boundary reads a classic 404 and a ruleset rule as protected' {
+    It 'the boundary reads a classic 404 and ruleset rules with all three needs as protected' {
         InModuleScope SoftwareFactory {
             Mock gh {
-                if ($args -contains 'repos/contoso/app/rules/branches/main') { $global:LASTEXITCODE = 0; return '[{"type":"pull_request"}]' }
+                if ($args -contains 'repos/contoso/app/rules/branches/main') { $global:LASTEXITCODE = 0; return '[{"type":"pull_request"},{"type":"non_fast_forward"},{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"CI result"}]}}]' }
                 $global:LASTEXITCODE = 1
                 Write-Error 'gh: Branch not protected (HTTP 404)' -ErrorAction Continue
                 '{"message":"Branch not protected","status":"404"}'

@@ -14,7 +14,8 @@
 # - the size: the one size:S, size:M or size:L label;
 # - a risky path: a risk:<path> label on the job ticket (a label only makes
 #   the routing stricter), or a path of the item's Paths line on a risky path
-#   of main's settings (Test-SfRiskyPath, the guard's classifier);
+#   of main's settings or of the floor of risky paths (Test-SfRiskyPath,
+#   the guard's classifier; SF-RISKY-FLOOR-1);
 # - a tool only the PC has, and a local suite run: the item's Needs line.
 
 function Get-SfItemRouteLine {
@@ -64,13 +65,21 @@ function Test-SfRouteEntryRisky {
             can match.
         A pattern with no literal head ("**/secrets/**", "*.pem") makes every
         entry risky by (d). That is strict, and the design says so.
+
+        The floor of risky paths (Get-SfRiskyPathFloor; SF-RISKY-FLOOR-1)
+        counts too: (a) and (b) through Test-SfRiskyPath, and (c) and (d) for
+        each floor pattern with a literal head. The floor patterns with no
+        literal head (**/CLAUDE.md, **/AGENTS.md) count by (a) and (b) only:
+        by (d) they would make every job risky. The guard still reads the
+        real changed files at the merge (design section 7).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][PSTypeName('SoftwareFactory.TargetSettings')]$Settings, [Parameter(Mandatory)][string]$Entry)
     if (Test-SfRiskyPath -Settings $Settings -Path @($Entry, "$Entry/x")) { return $true }
     $entrySegments = @($Entry.Split('/'))
-    foreach ($pattern in @(@($Settings.risk.layer2ScanPaths) + @($Settings.risk.securityPassPaths))) {
+    $floorWithHead = @(Get-SfRiskyPathFloor | Where-Object { -not $_.StartsWith('**') })
+    foreach ($pattern in @(@($Settings.risk.layer2ScanPaths) + @($Settings.risk.securityPassPaths) + $floorWithHead)) {
         # The pattern as Test-SfRiskyPath reads it: \ is /, and a leading ./
         # or / comes off.
         $normal = ([string]$pattern).Replace([char]92, [char]47)

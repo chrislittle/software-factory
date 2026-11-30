@@ -1,0 +1,15 @@
+{
+  "source": "Shaped from the GitHub REST page 'Get branch protection' (docs.github.com/en/rest/branches/branch-protection, read 2026-11-29). Not recorded in a sandbox (SF-READY-RULES-PROBE-1). A rule with no pull request, a status check that is not CI result, and force pushes allowed.",
+  "answer": {
+    "url": "https://api.github.com/repos/contoso/app/branches/main/protection",
+    "required_status_checks": {
+      "url": "https://api.github.com/repos/contoso/app/branches/main/protection/required_status_checks",
+      "strict": false,
+      "contexts": ["build"],
+      "checks": [{ "context": "build", "app_id": null }]
+    },
+    "enforce_admins": { "url": "https://api.github.com/repos/contoso/app/branches/main/protection/enforce_admins", "enabled": false },
+    "allow_force_pushes": { "enabled": true },
+    "allow_deletions": { "enabled": false }
+  }
+}

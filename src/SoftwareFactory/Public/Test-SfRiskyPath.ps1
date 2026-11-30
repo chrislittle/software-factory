@@ -5,14 +5,16 @@ function Test-SfRiskyPath {
         settings file.
     .DESCRIPTION
         Design section 5: a job on a risky path gets the security reviewer.
-        The answer comes only from the settings that Read-SfTargetSettings gave
-        back (risk.securityPassPaths and risk.layer2ScanPaths); nothing is
-        built in.
+        The answer comes from the settings that Read-SfTargetSettings gave
+        back (risk.securityPassPaths and risk.layer2ScanPaths) and from the
+        floor of risky paths (Get-SfRiskyPathFloor; SF-RISKY-FLOOR-1). The
+        settings add to the floor and never remove from it.
 
         Without -Layer2Scan: true when any path matches a pattern of either
-        list, because a path that needs the layer-2 scan needs the security
-        pass too. With -Layer2Scan: true when any path matches a pattern of
-        risk.layer2ScanPaths.
+        list or of the floor, because a path that needs the layer-2 scan
+        needs the security pass too. With -Layer2Scan: true when any path
+        matches a pattern of risk.layer2ScanPaths; the floor is for the
+        security pass only (design section 5, Merging).
 
         Case is ignored, and \ is read as /: a false "risky" costs one more
         review, while a false "not risky" skips the security pass. A leading
@@ -30,7 +32,7 @@ function Test-SfRiskyPath {
     )
 
     $patterns = @($Settings.risk.layer2ScanPaths)
-    if (-not $Layer2Scan) { $patterns += @($Settings.risk.securityPassPaths) }
+    if (-not $Layer2Scan) { $patterns += @($Settings.risk.securityPassPaths) + @(Get-SfRiskyPathFloor) }
     $expressions = @($patterns | ForEach-Object { ConvertFrom-SfPathGlob -Pattern $_ })
 
     foreach ($one in $Path) {

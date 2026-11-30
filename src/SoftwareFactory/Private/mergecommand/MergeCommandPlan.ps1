@@ -210,8 +210,10 @@ function Get-SfMergeCommandPlan {
         - finish: the pull request is merged; only the labels and the status
           comment are left;
         - nothing-to-do: the job is merged and recorded;
-        - refused: nothing is written (the guard refused, the job is not at
-          CI, the pull request is closed, or another part makes the merge call);
+        - refused: nothing is written (the head branch is not
+          factory/job-<Job> in -Repository itself, the guard refused, the
+          job is not at CI, the pull request is closed, or another part makes
+          the merge call);
         - not-known: a read failed or an answer is outside its known set;
           nothing is written.
         StatusBody is $null when no status comment is written. A job ticket
@@ -221,6 +223,8 @@ function Get-SfMergeCommandPlan {
     #>
     [CmdletBinding()]
     param(
+        # The target repository, <owner>/<name>, as the owner gave it.
+        [Parameter(Mandatory)][string]$Repository,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Answers,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Proof,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Decision,
@@ -243,6 +247,31 @@ function Get-SfMergeCommandPlan {
     $head = Get-SfMergeProofValue -Object $pull -Keys 'head', 'sha'
     if (-not (Test-SfMergeProofCommit $head)) { return (& $notKnown "Not known: GitHub gave no head commit for pull request #$PullRequest.") }
     $short = Get-SfShortCommit $head
+
+    # ---- the job's own branch, in the target itself (SF-READY-PROOF-1) ----
+    # Review finding SR-12: the proof binds the records to the head commit,
+    # not the job ticket to the pull request. The builder pushes to
+    # factory/job-<n> (design section 5), so a pull request of another
+    # branch, or from a fork, is not this job's: its labels and status
+    # comment must not be written. It comes before every other gate, for an
+    # open and a merged pull request alike. GitHub's repository names ignore
+    # case, so the names compare without case; the branch compares with case.
+    $headRef = Get-SfMergeProofValue -Object $pull -Keys 'head', 'ref'
+    if ($headRef -isnot [string] -or -not $headRef) { return (& $notKnown "Not known: GitHub gave no head branch for pull request #$PullRequest.") }
+    $baseRepo = Get-SfMergeProofValue -Object $pull -Keys 'base', 'repo', 'full_name'
+    if ($baseRepo -isnot [string] -or -not $baseRepo) { return (& $notKnown "Not known: GitHub gave no base repository for pull request #$PullRequest.") }
+    if ($baseRepo -ne $Repository) {
+        return (& $refused @("GitHub gave pull request #$PullRequest in $baseRepo, not in $Repository.", "The merge command merges only a pull request in $Repository."))
+    }
+    $wantRef = "factory/job-$Job"
+    if ($headRef -cne $wantRef) {
+        return (& $refused @("The head branch of pull request #$PullRequest is $headRef.", "The merge command merges only the branch $wantRef of job #$Job."))
+    }
+    $headRepo = Get-SfMergeProofValue -Object $pull -Keys 'head', 'repo', 'full_name'
+    if ($headRepo -isnot [string] -or -not $headRepo) { return (& $notKnown "Not known: GitHub gave no head repository for pull request #$PullRequest.") }
+    if ($headRepo -ne $Repository) {
+        return (& $refused @("The head branch of pull request #$PullRequest is in $headRepo, not in $Repository.", 'The merge command merges no branch from a fork.'))
+    }
 
     # ---- main's settings: who makes the merge call ----
     $settings = (ConvertFrom-SfMergeProofSettingsFile -File $Answers['settingsFile']).Read
@@ -343,6 +372,9 @@ function Get-SfMergeCommandPlan {
     $commentId = $null
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add("The guard allowed the merge at commit $short.")
+    # SF-READY-PROOF-1 (review finding SR-01): who wrote each proof. Words
+    # only: the guard decided above, and these lines change nothing.
+    foreach ($line in (Get-SfMergeCommandProofLines -Answers $Answers -Proof $Proof -Settings $settings -Head $head)) { $lines.Add($line) }
     if ($found.Result -eq 'one') {
         $built = New-SfMergeCommandStatus -Issue $Job -Head $head -Labels $labelNames -Existing $found.Read -Proof $Proof -Answers $Answers -Settings $settings
         if ($built.Problem) { return (& $notKnown $built.Problem) }
@@ -353,4 +385,90 @@ function Get-SfMergeCommandPlan {
         $lines.Add('The job ticket has no status comment from the coordinator. The coordinator writes it on its next run.')
     }
     & $result 'merge' $lines.ToArray() $head @('factory:merged') @('factory:ci') $body $commentId
+}
+
+function Get-SfMergeCommandProofLines {
+    <#
+        The lines that say who wrote each proof for the head commit
+        (SF-READY-PROOF-1, review finding SR-01; design section 5, The merge
+        command): the review, the security pass and the layer-2 scan record,
+        each with its verdict, the account and the GitHub App of its comment
+        and its link, read by the one record reader (Get-SfJobRecord); then
+        the CI result, with the GitHub App of its check runs and the link of
+        its run. A check run has no account: the GitHub App writes it.
+
+        When a record's account is one that a builder or the coordinator can
+        also post as (Get-SfOtherRoleLogin, the compare without case, as the
+        guard's), one more line says so, whatever factoryMergesByItself says:
+        while the owner presses merge, the owner is the check, and he needs
+        to know this. The lines decide nothing.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Answers,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Proof,
+        [Parameter(Mandatory)][object]$Settings,
+        [Parameter(Mandatory)][string]$Head
+    )
+    $short = Get-SfShortCommit $Head
+    $trusted = @($Settings.trustedSources)
+    $otherRoles = @(Get-SfOtherRoleLogin -Settings $Settings)
+    $names = [ordered]@{ reviewer = 'Review'; securityReviewer = 'Security pass'; layer2ScanRecord = 'Layer-2 scan record' }
+    foreach ($kind in @($names.Keys)) {
+        $name = $names[$kind]
+        $record = Get-SfJobRecord -Comments $Answers['comments'] -TrustedSources $trusted -Kind $kind -HeadCommit $Head
+        if ($null -eq $record) { "${name}: Not known. The merge command could not read the record."; continue }
+        if (-not $record['found'] -or $record['commit'] -cne $Head) { "${name}: no record on commit $short."; continue }
+        $login = [string]$record['login']
+        $app = if ($record['app']) { "GitHub App $($record['app'])" } else { 'no GitHub App' }
+        $link = if ($record['link']) { "Link: $($record['link'])" } else { 'No link.' }
+        "${name}: $($record['verdict']). Account $login, $app. $link"
+        if ($otherRoles -contains $login) { "${name}: a builder or the coordinator can also post as $login. This record can come from a builder." }
+    }
+
+    $ciPath = $Proof['ciWorkflowPath']
+    $runs = Get-SfMergeProofValue -Object $Proof -Keys 'ciResult', 'runs'
+    $apps = @(@($runs) | Where-Object {
+            $_ -is [System.Collections.IDictionary] -and $_['commit'] -ceq $Head -and $ciPath -and $_['workflowPath'] -ceq $ciPath -and $_['app'] -is [string] -and $_['app']
+        } | ForEach-Object { $_['app'] } | Sort-Object -Unique)
+    $appWords = if ($apps.Count) { "GitHub App $($apps -join ' and ')" } else { 'GitHub App: Not known' }
+    $ciLink = Get-SfMergeCommandCiLink -WorkflowRuns $Answers['headWorkflowRuns'] -WorkflowPath $ciPath -Commit $Head
+    $linkWords = if ($ciLink) { "Link: $ciLink" } else { 'No link.' }
+    "CI result: passed. $appWords. A check run has no account. $linkWords"
+}
+
+function Get-SfMergeParentLines {
+    <#
+        What the merge command says after a merge call that merged
+        (SF-READY-PROOF-1, review finding SR-12): whether the merge commit is
+        on the main the guard checked. -Parents: the parents of the merge
+        commit (Get-SfCommitParent), or $null when the read failed.
+        GitHub's "Get a commit" page does not give the order of the parents
+        (read 2026-11-29), so the parent on main is the one parent that is
+        not the head commit. Not one such parent, or a failed read, is Not
+        known. Words only: the merge is done.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter()][AllowNull()][object[]]$Parents,
+        [Parameter(Mandatory)][string]$MergeCommit,
+        [Parameter(Mandatory)][string]$HeadCommit,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$MainHead
+    )
+    $merge = Get-SfShortCommit $MergeCommit
+    $tail = 'cannot say whether main changed after the guard checked.'
+    if ($null -eq $Parents) { return @("Not known: the merge command could not read the parents of merge commit $merge. It $tail") }
+    if (-not (Test-SfMergeProofCommit $MainHead)) { return @("Not known: the merge proof has no head commit of main. The merge command $tail") }
+    $onMain = @($Parents | Where-Object { $_ -cne $HeadCommit })
+    if ($onMain.Count -ne 1) {
+        return @("Not known: merge commit $merge does not have one parent on main. The merge command $tail")
+    }
+    $parent = Get-SfShortCommit $onMain[0]
+    if ($onMain[0] -ceq $MainHead) { return @("The merge commit $merge is on commit $parent of main. The guard checked main at that commit.") }
+    @(
+        "The merge commit $merge is on commit $parent of main. The guard checked main at commit $(Get-SfShortCommit $MainHead)."
+        "main changed after the guard checked. Look at CI result on main for commit $merge."
+    )
 }

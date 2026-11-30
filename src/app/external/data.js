@@ -50,7 +50,9 @@ const SERVER = {
   actions: ['pause', 'resume'],
   noAnswer: 'Start-SfApp did not answer. It stops at the end of its time limit. Start it again.',
   noSession: 'This browser tab has no session with Start-SfApp. Start Start-SfApp again: its address works once.',
-  launchRefused: 'Start-SfApp refused the address. It works once. Start Start-SfApp again.',
+  // SF-APP-STALL-1 (review finding SR-10): another program can use the
+  // address first, and then it holds the session of this run.
+  launchRefused: 'Start-SfApp refused the address. Its address works once. Another program can have taken the session. Stop Start-SfApp and start it again.',
   noStore: 'This browser does not keep the session of the tab (sessionStorage). The app cannot read Start-SfApp.',
   actionNoAnswer: 'Not known: Start-SfApp did not answer. The app does not know if GitHub took the write.',
 };

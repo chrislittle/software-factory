@@ -394,16 +394,24 @@ function Get-SfBranchProtectionAction {
     <#
         The one Your actions line about branch protection of the default
         branch (SF-INSTALL-NOVICE-1). -Protection is the boundary's answer:
-        State protected, not-protected or not-known, and Reason. No answer is
-        not known.
+        State protected, incomplete, not-protected or not-known, Reason, and
+        Missing (the plain names of the rules that are not there). No answer
+        is not known. SF-READY-PROOF-1: protected means the rules require a
+        pull request and the status check CI result, and block force pushes
+        (design section 13); a rule without one of them is incomplete.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Branch, [System.Collections.IDictionary]$Protection)
     $state = if ($Protection) { [string]$Protection['State'] } else { '' }
     switch ($state) {
-        'protected' { return "$Branch is protected. GitHub has a branch protection rule for it." }
+        'protected' { return "$Branch is protected. Its rules require a pull request and the status check CI result, and they block force pushes." }
         'not-protected' { return "$Branch is not protected. Any account with write access can push to it. Branch protection needs GitHub Pro or Team, or a public repository." }
+        'incomplete' {
+            $line = "$Branch has a branch rule. The rule does not have these: $(@($Protection['Missing']) -join ', '). Add them to a branch rule of $Branch."
+            if ($Protection['Reason']) { $line += " Not known: $([string]$Protection['Reason'])" }
+            return $line
+        }
     }
     $why = if ($Protection -and $Protection['Reason']) { [string]$Protection['Reason'] } else { 'The bootstrap did not read it.' }
     "Branch protection of ${Branch}: Not known. $why"

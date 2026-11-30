@@ -1,0 +1,7 @@
+{
+  "source": "Shaped from the GitHub REST page 'Get rules for a branch' (docs.github.com/en/rest/repos/rules, read 2026-11-29). Not recorded in a sandbox (SF-READY-RULES-PROBE-1). A pull request, a status check that is not CI result, and no block on force pushes.",
+  "answer": [
+    { "type": "pull_request", "parameters": { "dismiss_stale_reviews_on_push": false, "require_code_owner_review": false, "require_last_push_approval": false, "required_approving_review_count": 0, "required_review_thread_resolution": false }, "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 102 },
+    { "type": "required_status_checks", "parameters": { "strict_required_status_checks_policy": false, "required_status_checks": [{ "context": "build", "integration_id": 12345 }] }, "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 102 }
+  ]
+}

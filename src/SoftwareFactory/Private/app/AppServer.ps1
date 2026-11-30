@@ -23,7 +23,9 @@
 # - No CORS header on any answer.
 #
 # The request hashtable: Method, RawUrl, HostHeader, Origin, SessionHeader,
-# LaunchHeader, ContentType, Body (text or $null), BodyTooLarge. The session
+# LaunchHeader, ContentType, Body (text or $null), BodyTooLarge, and HasBody
+# (the request announced a body; the listener reads it only when
+# Test-SfAppRequestTakesBody says yes, SF-APP-STALL-1). The session
 # hashtable: Port, Token, LaunchToken, LaunchSpent, Repository, AppRoot, and
 # Demo (true for Start-SfApp -Demo, SF-APP-DEMO-1: no repository, the example
 # data in the list of files, and every /api/ read and write refused).
@@ -115,7 +117,10 @@ function Use-SfAppLaunchToken {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Session, [Parameter()][AllowNull()][AllowEmptyString()][string]$Given)
     if ($Session['LaunchSpent']) {
-        return [pscustomobject]@{ Ok = $false; Reason = 'The address of Start-SfApp works once, and it is used. Start Start-SfApp again.' }
+        # SF-APP-STALL-1 (review finding SR-10): another program can read the
+        # address and spend the token first. That program then holds this
+        # run's session, so the owner stops this run before a new one.
+        return [pscustomobject]@{ Ok = $false; Reason = 'The address of Start-SfApp works once, and it is used. Another program can have taken the session. Stop Start-SfApp and start it again.' }
     }
     if (-not (Test-SfAppSessionToken -Given $Given -Token $Session['LaunchToken'])) {
         return [pscustomobject]@{ Ok = $false; Reason = 'The launch token is wrong.' }
@@ -255,6 +260,26 @@ function Get-SfAppRequestCheck {
     }
     & $refuse 404 'Start-SfApp does not serve this path.'
 }
+function Test-SfAppRequestTakesBody {
+    <#
+        True only when the listener may read the body of the request: the
+        request passed every check of Get-SfAppRequestCheck from its headers
+        (the Host, the Origin, the session token, the path, the method and the
+        media type), and its path takes a body. Only POST /api/action takes
+        one. SF-APP-STALL-1 (review finding SR-09): a body read before the
+        checks let any program on the PC hold the one loop of Start-SfApp
+        with a body that never came.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Request,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Session
+    )
+    $check = Get-SfAppRequestCheck -Request $Request -Session $Session
+    $check.Outcome -ceq 'action'
+}
+
 function Get-SfAppActionNames {
     <# The owner actions Start-SfApp knows, in the order of the app-action schema. #>
     [CmdletBinding()]
