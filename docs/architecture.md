@@ -67,13 +67,20 @@ One coordinator run does these things for one job:
 | Review to CI | `Get-SfNextStep`: SHIP on the head commit | The coordinator writes the CI label and opens the pull request |
 | Review to Building | `Get-SfNextStep`: FIX FIRST, round plus 1 | The coordinator starts the builder with the findings |
 | CI to Building | `Get-SfNextStep`: `CI result` failed | The coordinator starts the builder, in the same round |
-| CI to Merged | The guard, `Test-SfMergeAllowed`, on the head commit | The owner's merge command makes the merge call |
+| CI, guard asked | The guard, `Test-SfMergeAllowed`, on a fresh merge proof | The coordinator writes the guard's answer in the status comment |
+| CI to Merged | The guard again, at the merge command, on the head commit | The owner's merge command makes the merge call |
 | CI to Merged, merged by another hand | `Get-SfNextStep`: the pull request is merged, with SHIP and a passed `CI result` on its head | The coordinator writes the Merged label and the status comment |
 
-At CI with a passed `CI result`, the coordinator asks the guard.
-Today it gives the guard no merge proof, so the guard refuses as Not known and the job waits for the owner.
-[SF-COORDINATOR-GUARD-1](backlog/sf-coordinator-guard-1-the-coordinator-gives-the-guard-its-proof.md) joins the merge proof to the coordinator.
-The step table also has a merge action. If the step table gives it, the coordinator stops the step, and the job waits for the owner.
+At CI, the coordinator asks the guard when `CI result` passed, main is merged in and the review said SHIP, all on the head commit.
+
+- It builds the merge proof with the merge proof writer (`Get-SfMergeProofJson`) and gives it to the guard (`Resolve-SfCoordinatorGuardStep`).
+- The decision counts only in that run. Each run asks the guard again.
+- A refusal with a Not known check makes the job wait for the owner. A plain refusal makes the job wait at CI.
+- On an allow, the job stays at CI. The status comment names the commit and the exact merge command for the owner.
+- The coordinator never makes the merge call. If the step table gives the merge action, the coordinator stops the step.
+- `CoordinatorNoMerge.Tests.ps1` fails when a code path of the coordinator can reach the merge call.
+
+The app's Your actions does not list a job that the guard allowed yet ([SF-READY-TO-MERGE-1](backlog/sf-ready-to-merge-1-your-actions-lists-a-job-the-guard-allowed.md)).
 
 ## 3. Each part
 
@@ -126,7 +133,7 @@ No model output can open it.
   - the factory is not paused, and the release stop is off;
   - the item is in the version in work, or has no version.
 - **Unknown.** A part of the proof that a read could not fill is null. The guard refuses it as Not known, never as a pass.
-- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) (30) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1) (78). `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
+- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) (30) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1) (79). `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
 
 ### 3.3 The coordinator and its lock
 
@@ -147,7 +154,8 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
   - the branch `factory/job-<n>` and its pull requests;
   - the `CI result` check runs of the head commit, and the compare of main and the head;
   - the pause on the Factory control issue;
-  - for routing, the item file.
+  - for routing, the item file;
+  - at CI, the merge proof for the guard.
 - **Writes.**
   - labels on the job ticket;
   - one status comment on each job ticket, edited in place;
@@ -158,7 +166,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 - **The host check.** `Get-SfCoordinatorHostProblem` reads the registry first. A run does nothing when the registry names the other host, or when the registry cannot be read.
 - **Limits.** No step after 7 minutes, a claim is stale after 30 minutes, and 5 steps for one job in one run.
 - **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment. At 3 runs in a row, the job waits for the owner.
-- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (204), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (20). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (56). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template.
+- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (217), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (20). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (56). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
 
 ### 3.4 The step table
 
@@ -172,7 +180,7 @@ It makes no call to GitHub.
   - the pause, the count of failed reads and the guard decision.
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
 - **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v2) between two HTML comment markers, under plain lines for the owner.
-- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (136) and [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
+- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (144) and [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
 
 ### 3.5 Routing
 
@@ -318,6 +326,7 @@ A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](sc
 | [`Boundary`](../tests/unit/Boundary.Tests.ps1) | an external call outside the boundary folders |
 | [`Ledger`](../tests/unit/Ledger.Tests.ps1) | a malformed item file or board line |
 | [`CopilotInstructions`](../tests/unit/CopilotInstructions.Tests.ps1) | a generated Copilot file that does not match its sources |
+| [`CoordinatorNoMerge`](../tests/unit/CoordinatorNoMerge.Tests.ps1) | a code path of the coordinator that can reach the merge call |
 | [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success |
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
@@ -447,7 +456,7 @@ A review of this delivery choice is part of the open item [SF-SECURITY-REVIEW-1]
 - The decider, which sorts each new item: [SF-DECIDER-1](backlog/sf-decider-1-the-decider.md).
 - The scripts that start, read and stop each worker: [SF-WORKTYPE-SCRIPTS-1](backlog/sf-worktype-scripts-1-the-scripts-each-entry-names.md).
 - The reviewers' record lines that the merge proof reads: [SF-RECORD-WRITE-1](backlog/sf-record-write-1-reviewers-write-the-record-the-proof-reads.md).
-- The coordinator's merge proof and merge call: [SF-COORDINATOR-GUARD-1](backlog/sf-coordinator-guard-1-the-coordinator-gives-the-guard-its-proof.md), [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
+- The coordinator's merge call: [SF-COORDINATOR-MERGE-1](backlog/sf-coordinator-merge-1-the-coordinator-makes-the-merge-call.md), [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - A wake label at the end of each worker: [SF-WAKE-LABEL-1](backlog/sf-wake-label-1-every-worker-ends-with-a-wake-label.md).
 - A time limit for each worker run: [SF-WORKER-TIME-LIMIT-1](backlog/sf-worker-time-limit-1-each-work-type-has-a-time-limit.md).
 - A record of the coordinator's own runs: [SF-COORDINATOR-HEARTBEAT-1](backlog/sf-coordinator-heartbeat-1-the-coordinator-writes-a-record-of-its-runs.md).

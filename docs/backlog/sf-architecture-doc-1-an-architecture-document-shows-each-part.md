@@ -86,6 +86,8 @@ is not a heading; M12 an outside image in a picture file; M13 ProductNames
 not reading the document (3 tests failed); M14 one word changed in an alt
 text.
 
+**Main moved during the build.** SF-COORDINATOR-GUARD-1 merged before the push. The document was brought up to date: the coordinator now asks the guard with a fresh merge proof and names the merge command on an allow, and it still makes no merge call. Section 7 now names SF-COORDINATOR-MERGE-1 and SF-READY-TO-MERGE-1. The gates table names CoordinatorNoMerge. The test counts of the changed files were counted again.
+
 **Left, as its own item.** SF-ARCHITECTURE-DRIFT-1: the facts of the
 document are written by hand and nothing fails when the code changes, and
 the pictures have no tool in the repository that makes them again.
