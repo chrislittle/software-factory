@@ -71,6 +71,7 @@ Describe 'the coordinator never makes the merge call (an allow-list gate over ev
     It 'the same gate finds the merge call of the merge command: it sees the real call' {
         $result = Get-SfMergeCallGateFindings -Sources (Get-SfModuleSources) -RootFiles @('src/SoftwareFactory/Public/Invoke-SfJobMerge.ps1')
         @($result.Findings | Where-Object { $_ -like '*calls the merge function Invoke-SfGitHubMergeCall*' }).Count | Should -BeGreaterThan 0
+        @($result.Findings | Where-Object { $_ -like '*a root file defines the merge function Invoke-SfJobMerge*' }).Count | Should -Be 1
     }
 
     It 'a planted world with only allowed calls has no finding' {
