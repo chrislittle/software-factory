@@ -443,7 +443,7 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).
 - The general REST call takes a POST to any path: [SF-REST-POST-PATHS-1](backlog/sf-rest-post-paths-1-limit-post-to-the-paths-the-factory-uses.md).
 - No licence and no security policy: [SF-SHARING-FILES-1](backlog/sf-sharing-files-1-licence-security-and-contributing.md).
-- The fixes from the whole-system review of security and practice: [SF-SECURITY-REVIEW-1](backlog/sf-security-review-1-the-whole-design-for-security-and-practice.md).
+- The fixes from the whole-system review of security and practice. The [review report](reviews/2026-11-30-security-and-engineering-review.md) lists each finding and the item that holds it.
 
 ## 6. The technology, and its trade-offs
 
@@ -471,8 +471,8 @@ The factory is two things: a PowerShell 7 module, and one HTML page with plain J
 - `Start-SfApp` is measured on Windows only ([SF-APP-LOCAL-2](backlog/sf-app-local-2-start-sfapp-on-every-system.md)).
 - The factory's CI tests on Linux only ([SF-CI-WINDOWS-1](backlog/sf-ci-windows-1-ci-runs-the-tests-on-windows.md)).
 
-The independent security and engineering review looked at this delivery choice ([SF-SECURITY-REVIEW-1](backlog/sf-security-review-1-the-whole-design-for-security-and-practice.md)).
-It recommends that the module stays the engine, and that a small signed desktop app goes around it later. The owner decides.
+The independent security and engineering review looked at this delivery choice ([the review report](reviews/2026-11-30-security-and-engineering-review.md), section 4).
+It recommends that the module stays the engine, and that a small signed Windows desktop app goes around it later. The owner decides ([SF-DELIVERY-ROUTE-1](backlog/sf-delivery-route-1-how-the-owner-installs-the-app.md)).
 [Design section 14.6](design.md#146-one-install-the-powershell-gallery-module-and-the-app-on-127001) holds the reasons for the choice today.
 
 ## 7. What is not built yet
