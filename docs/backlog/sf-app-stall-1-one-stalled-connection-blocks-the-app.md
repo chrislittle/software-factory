@@ -119,3 +119,20 @@ CI runs them on Linux. SF-APP-STALL-LINUX-1 holds the M3 check there.
 **New items.** SF-APP-STALL-LINUX-1. SF-SECURITY-REVIEW-1 filed SR-10 as SF-APP-LAUNCH-TOKEN-1 on main while this
 branch was open. This branch does the page sentence of that item, and adds a
 Progress note to it; the item stays open for its other parts.
+**Review round 1 (2026-11-30): FIX FIRST, security pass CLEAN.**
+
+- MUST FIX: no test read a body that came in full. The reviewer's mutations
+  M-A (the end of a body read as `continue`, so every owner action got 408)
+  and M-B (a too-large body not marked unread, so no `Connection: close`)
+  both survived. Fixed with three real-listener cases: a complete
+  `{"schemaVersion":1,"action":"pause"}` body reaches the handler with that
+  exact text and the owner action (mocked) runs once with `pause`; a
+  Content-Length of 5000 gets 413 with `Connection: close`; a chunked body
+  of 5000 bytes gets 413 with `Connection: close`. In both 413 cases the
+  owner action never runs. Rerun: M-A 1 failed, M-B 2 failed; M1 and M6
+  again caught (4 and 5 failed). 4 applied, 4 caught.
+- NOTE: CI runs on Linux, where the .NET HttpListener can answer another
+  Host with its own 400 (not verified). The wrong-Host case accepts 400 or
+  403 on Linux and checks `Connection: close` only on Windows. Every case
+  still checks that the answer came in under 1 second and that the handler
+  got no body.
