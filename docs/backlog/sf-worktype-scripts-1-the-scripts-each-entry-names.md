@@ -17,6 +17,8 @@ Each work-type item builds its own scripts (SF-COPILOT-AGENT-1,
 SF-CLOUD-BUILDER-1, SF-COPILOT-CLI-1, and the reviewer and decider items).
 This item is the common part: one contract for what each script takes and
 returns, and a check that every entry that is on has its three scripts.
+The reviewer's start script starts Claude Code in a checkout of the rules
+commit of its start record: SF-REVIEWER-RULES-CHECKOUT-1 builds that part.
 
 ## What it must prove
 

@@ -3008,6 +3008,20 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not start the reviewer. The step stopped.'
     }
 
+    It 'Building: a read of the default branch''s name that fails posts no reviewer start record, and never guesses main' {
+        # Mutation M9 of SF-REVIEWER-RULES-FROM-MAIN-1 lived without this
+        # test: a catch that took main as the name still found a commit.
+        $gh = New-SfFakeGitHub
+        Set-SfJobState $gh 'building'
+        Add-SfBuilderDone $gh
+        Use-SfFakeGitHub $gh
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { throw 'GitHub answered HTTP 500 for GET repos/contoso/target.' }
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker reviewer ') }).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not start the reviewer. The step stopped.'
+    }
+
     It 'Building: an end record by an account that is not an owner counts for nothing, and the builder still runs' {
         $gh = New-SfFakeGitHub
         Set-SfJobState $gh 'building'
