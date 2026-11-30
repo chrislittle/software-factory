@@ -215,10 +215,24 @@ Describe 'the bootstrap plan: a new repository' {
             )) {
             $text | Should -Match ([regex]::Escape($sentence)) -Because $sentence
         }
-        $text | Should -Match ([regex]::Escape('`git rev-parse HEAD`'))
-        foreach ($rulePath in '`.claude/agents/`', '`.claude/skills/`', '`CLAUDE.md`', '`AGENTS.md`', '`CONTRIBUTING.md`', '`.claude/rules/`', '`.claude/settings.json`') {
+        foreach ($rulePath in '`.claude/agents/`', '`.claude/skills/`', '`.claude/commands/`', '`CLAUDE.md`', '`CLAUDE.local.md`', '`AGENTS.md`', '`CONTRIBUTING.md`',
+            '`.claude/rules/`', '`.claude/settings.json`', '`.claude/settings.local.json`', '`.mcp.json`') {
             $text | Should -Match ([regex]::Escape($rulePath)) -Because "the list of rules names $rulePath"
         }
+        # The order is true (review of SF-REVIEWER-RULES-FROM-MAIN-1): the
+        # reviewer reads the start record first, for the rules commit, then
+        # checks its start folder, then checks the commit is on the default
+        # branch, and only then reads the branch.
+        $steps = @(
+            '1. First, read the start record on the job ticket, and find its rules commit.'
+            '2. Run `git rev-parse HEAD` in your start folder.'
+            '3. Run `git merge-base --is-ancestor <rules commit> origin/<default branch>`.'
+            '4. Read the branch under review only through git'
+        )
+        $at = @(foreach ($s in $steps) { $text.IndexOf($s, [StringComparison]::Ordinal) })
+        for ($i = 0; $i -lt $steps.Count; $i++) { $at[$i] | Should -BeGreaterOrEqual 0 -Because "the agent has the step: $($steps[$i])" }
+        for ($i = 1; $i -lt $steps.Count; $i++) { $at[$i] | Should -BeGreaterThan $at[$i - 1] -Because "step $($i + 1) comes after step $i" }
+        $text | Should -Not -Match 'Before you read anything else, run' -Because 'the start record is read first'
     }
 
     It 'gives the builder agent no rules commit: the builder works on its own branch' {

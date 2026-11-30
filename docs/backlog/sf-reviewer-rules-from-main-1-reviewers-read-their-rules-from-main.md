@@ -122,3 +122,33 @@ template `--add-dir` line removed; M12 security template loses
 script that makes the checkout, its tests, and the sandbox run with a
 hostile `CLAUDE.md` line. SF-START-RECORD-SCHEMA-1: the start record has no
 schema. SF-WORKTYPE-SCRIPTS-1 now names SF-REVIEWER-RULES-CHECKOUT-1.
+
+**Review round 1, and what was done.**
+
+1. Other items said this item closes the import case or the start script.
+   SF-RISKY-FLOOR-1's Done section and SF-SECURITY-REVIEW-1's table now
+   name SF-REVIEWER-RULES-CHECKOUT-1 for the checkout. SF-RISKY-FLOOR-2's
+   file is not changed: its own open branch points it at the new item.
+2. `docs/design.md` (the floor of risky paths) said the reviewers read
+   their rules from the default branch as a fact. It now says it is the
+   rule, not proven until SF-REVIEWER-RULES-CHECKOUT-1, with the floor and
+   the security pass as the only defence until then.
+3. The agent templates said "Before you read anything else" but the
+   reviewer must read the start record first. The steps now read: the
+   start record, then `git rev-parse HEAD`, then
+   `git merge-base --is-ancestor <rules commit> origin/<default branch>`,
+   then the branch through git. A test checks the order in both templates.
+4. SF-REVIEWER-RULES-CHECKOUT-1's What it must prove now plants
+   `CLAUDE.local.md`, `.claude/settings.local.json`, `.mcp.json` and
+   `.claude/commands/`; forbids a linked worktree whose main checkout holds
+   the job branch; checks the rules commit is an ancestor of the default
+   branch; and decides what happens when main moved after the start.
+5. The design's list of rule files now matches the pages: `CLAUDE.local.md`,
+   `.claude/settings.local.json`, `.mcp.json`, `.claude/commands/`,
+   output styles and workflows (code.claude.com/docs/en/claude-directory,
+   read 2026-11-30), project agents found walking up to the repository
+   root, `--add-dir` also giving `.claude/agents/`, and the linked worktree
+   skills rule. The list says it is not closed: the checkout covers every
+   such file. The templates name the same files.
+
+Round 1 mutation checks: 3 applied, 3 caught (named in the next lines).

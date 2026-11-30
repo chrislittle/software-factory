@@ -544,8 +544,11 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   The floor applies to the security pass only, not to the layer-2 scan: the
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
-  The reviewers read the repository's rules from the default branch, not
-  from the branch under review (Where a reviewer's rules come from, below).
+  The rule: the reviewers take the repository's rules from the default
+  branch, not from the branch under review (Where a reviewer's rules come
+  from, below). Not proven yet: no start script makes the reviewer start in
+  that checkout (SF-REVIEWER-RULES-CHECKOUT-1). Until then, the floor and
+  the security pass are the only defence.
 - The guard counts a `CI result` run only when GitHub Actions made it (the
   check run's GitHub App is `github-actions`) in the CI workflow. The CI
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a
@@ -784,13 +787,22 @@ comments carry an identity that a builder cannot use is not verified.
 
 A reviewer and a security reviewer take their rules from the default branch
 at one named commit, the rules commit. They never take them from the job
-branch. The rules are:
+branch. The rules are every file of the repository that Claude Code reads
+as instructions, settings or tools. The list below is the set that the
+documentation names (read 2026-11-30). It is not a closed list: the
+checkout of the rules commit covers every such file, also one that a later
+Claude Code version adds.
 
-- the agent definition (`.claude/agents/`);
-- the skills (`.claude/skills/`);
-- the rule files: `CLAUDE.md` and `AGENTS.md` in each folder,
-  `CONTRIBUTING.md`, `.claude/rules/`, and each file that they import;
-- the Claude Code settings (`.claude/settings.json`).
+- the agent definitions (`.claude/agents/`);
+- the skills (`.claude/skills/`) and the commands (`.claude/commands/`);
+- the rule files: `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` in each
+  folder, `CONTRIBUTING.md`, `.claude/rules/`, and each file that they
+  import;
+- the Claude Code settings (`.claude/settings.json`,
+  `.claude/settings.local.json`);
+- the project's MCP servers (`.mcp.json`);
+- the output styles and workflows (`.claude/output-styles/`,
+  `.claude/workflows/`).
 
 The job branch's copies of these files are data under review. A change to
 them is a finding to check, never a rule to obey (review finding SR-03).
@@ -799,19 +811,27 @@ writes the job branch, so a builder could write its own reviewer's rules.
 
 Claude Code's documentation, read 2026-11-30, says where it reads each one:
 
-- `CLAUDE.md` "from your current working directory and every directory
-  above it", at launch. A `CLAUDE.md` in a folder below loads once Claude
-  reads a file in that folder. An `@path` import resolves from the file
-  that holds it (code.claude.com/docs/en/memory).
+- `CLAUDE.md` and `CLAUDE.local.md` "from your current working directory
+  and every directory above it", at launch. One in a folder below loads
+  once Claude reads a file in that folder. An `@path` import resolves from
+  the file that holds it (code.claude.com/docs/en/memory).
 - `.claude/rules/` files with no `paths` field load at launch
   (the same page).
-- The project's subagents come from `.claude/agents/`. The `--agents`
+- Project subagents are found "by walking up from the current working
+  directory" to the repository root, in each `.claude/agents/`. A folder
+  given with `--add-dir` also gives its `.claude/agents/`. The `--agents`
   flag gives agents of a higher priority (code.claude.com/docs/en/sub-agents).
 - The project's skills come from `.claude/skills/` in the start folder and
   each folder above it, up to the repository root. A folder given with
-  `--add-dir` also gives its skills (code.claude.com/docs/en/skills).
-- `.claude/settings.json` comes from the session's primary working
-  directory. `--settings` is above it (code.claude.com/docs/en/settings).
+  `--add-dir` also gives its skills. In a linked git worktree with no
+  `.claude/skills` at its root, Claude Code v2.1.277 or later loads the
+  main checkout's skills (code.claude.com/docs/en/skills).
+- `.claude/settings.json` and `.claude/settings.local.json` come from the
+  session's primary working directory. `--settings` is above them
+  (code.claude.com/docs/en/settings).
+- `.mcp.json`, `.claude/commands/`, `.claude/output-styles/` and
+  `.claude/workflows/` are project files too
+  (code.claude.com/docs/en/claude-directory).
 
 So the rules depend on the folder the worker starts in. The rule for the
 reviewer's start:
@@ -820,14 +840,22 @@ reviewer's start:
   starts a reviewer or a security reviewer. It writes that commit in the
   start record, as `Rules commit: <commit>`. It uses two reads it already
   has: the name of the default branch (as for a new pull request), then the
-  head commit of that branch (as for the job branch). If a read fails, or the branch has no commit, the coordinator
-  posts no start record. The step stops, and the job waits for the owner,
+  head commit of that branch (as for the job branch). If a read fails, or
+  the branch has no commit, the coordinator posts no start record. The step stops, and the job waits for the owner,
   as for any action that fails.
 - The worker starts Claude Code in a checkout of the rules commit. It reads
   the job branch only through git: `git diff <rules commit>...<start commit>`
-  (the diff from their merge base) and `git show <start commit>:<path>`. It never checks out the
-  job branch in its start folder, below it, or in a folder given with
-  `--add-dir`.
+  (the diff from their merge base) and `git show <start commit>:<path>`. It
+  never checks out the job branch in its start folder, below it, above it,
+  or in a folder given with `--add-dir`. The start folder is never a linked
+  git worktree whose main checkout holds the job branch.
+- The worker checks that the rules commit is on the default branch
+  (`git merge-base --is-ancestor <rules commit> origin/<default branch>`).
+  A start record that names any other commit gives no review. If main moved
+  after the start, the worker still uses the rules commit of its record: that
+  commit is on main, and the record names the rules the review used. Whether
+  a newer rule on main must restart the review is not decided
+  (SF-REVIEWER-RULES-CHECKOUT-1).
 - The bootstrap's reviewer agents (section 13) tell the reviewer the same
   rule in words.
 

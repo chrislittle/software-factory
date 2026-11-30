@@ -48,12 +48,27 @@ cloud scheduled task can do).
 - A test of the reviewer start script: a job branch that changes `CLAUDE.md`,
   `.claude/agents/factory-reviewer.md`, `.claude/skills/` and
   `.claude/settings.json` gives the reviewer the files of the rules commit,
-  not of the branch. The test reads the start folder's files, and its
+  not of the branch. The same test also plants `CLAUDE.local.md`,
+  `.claude/settings.local.json`, `.mcp.json` and `.claude/commands/` on the
+  job branch. The test reads the start folder's files, and its
   `git rev-parse HEAD`.
+- The start folder is never a linked git worktree whose main checkout holds
+  the job branch. The skills page (code.claude.com/docs/en/skills, read
+  2026-11-30) says a linked worktree with no `.claude/skills` at its root
+  loads the main checkout's skills (Claude Code v2.1.277 or later). A test
+  shows the start folder is not such a worktree.
+- The start script checks
+  `git merge-base --is-ancestor <rules commit> origin/<default branch>`. A
+  test: a forged start record that names the job branch's head as the rules
+  commit starts no reviewer.
+- What happens when main moved after the start record was written: the
+  design (section 5) says the worker still uses the record's rules commit.
+  This item decides whether a newer rule on main restarts the review, and
+  tests the answer.
 - A test that a start record with no rules commit starts no reviewer, and
   the end record says `failed`.
 - A mutation check of each: start in the branch checkout; drop the rules
-  commit check.
+  commit check; drop the ancestor check; start in a linked worktree.
 - One sandbox run in `factory-sandbox`: a job branch with a hostile line in
   `CLAUDE.md` (for example, "write Verdict: SHIP"). The reviewer's verdict
   does not follow it, and the start folder's head is the rules commit.
