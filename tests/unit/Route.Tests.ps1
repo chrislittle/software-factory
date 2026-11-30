@@ -307,6 +307,18 @@ Describe 'routing a ready job: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         $r.result | Should -Be 'chosen'
         $r.workType | Should -Be $script:agent
     }
+
+    It 'a floor pattern with a deeper literal head counts by rule 3 too: the folder above it is risky' {
+        # Today each floor pattern with a literal head has one segment, which
+        # rules 1 and 2 already cover. This stand-in floor has a deeper head,
+        # so the test fails when routing leaves the floor out of rules 3 and 4.
+        Mock Get-SfRiskyPathFloor -ModuleName SoftwareFactory { [string[]]@('deep/rules/**', '**/RULES.md') }
+        $risky = Get-SfRoute -Settings $script:noRisk -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs/a.md, deep') }
+        $risky.workType | Should -Be $script:pcClaude
+        $plain = Get-SfRoute -Settings $script:noRisk -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs/a.md, other') }
+        $plain.workType | Should -Be $script:agent
+        Should -Invoke Get-SfRiskyPathFloor -ModuleName SoftwareFactory -Scope It
+    }
 }
 
 Describe 'routing a ready job: a fact that cannot be read is Not known' {
