@@ -193,11 +193,12 @@ Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)
                 Text = (New-SfRawRequest -Method POST -Path '/api/action' -HostHeader 'stall.example.com' -Origin "http://127.0.0.1:$port" -Session $token -ContentType 'application/json' -ContentLength 40) }
         }
         # The .NET HttpListener on Linux matches the Host to its prefix
-        # itself, and can answer another Host with its own 400 before the
-        # loop sees the request (not verified; CI runs on Linux). Either way
-        # the answer comes at once and no body is read.
+        # itself, and answers another Host with its own refusal before the
+        # loop sees the request. Measured in CI on ubuntu-latest on
+        # 2026-11-30: 404. 400 is kept for other .NET versions (not
+        # verified). Either way the answer comes at once and no body is read.
         if ($IsLinux) {
-            $run.Results['wrong-host'].Status | Should -BeIn @(400, 403)
+            $run.Results['wrong-host'].Status | Should -BeIn @(400, 403, 404)
         }
         else {
             $run.Results['wrong-host'].Status | Should -Be 403
