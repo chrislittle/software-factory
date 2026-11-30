@@ -27,8 +27,22 @@
 # protection" (docs.github.com/en/rest/branches/branch-protection) and "Get
 # rules for a branch" (docs.github.com/en/rest/repos/rules), both read
 # 2026-11-29. No sandbox answer with these rules is recorded yet
-# (SF-READY-RULES-PROBE-1). Who may bypass the rules is not read
-# (SF-READY-BYPASS-1).
+# (SF-READY-RULES-PROBE-1).
+#
+# SF-READY-BYPASS-1 (review finding SR-02): a rule that an account can
+# bypass does not hold for that account. Each read also says who may bypass
+# it (Bypass: Known, Reason, Entries; each entry a Sentence and the Needs it
+# bypasses), and a need counts from a read only when no entry of that read
+# bypasses it. The factory has no merge identity yet (design section 5, One
+# identity for each role), so every bypass is Missing
+# (SF-READY-MERGE-BYPASS-1 lets the settings file name one). The field
+# names are from GitHub's REST pages "Get branch protection"
+# (enforce_admins, required_pull_request_reviews.bypass_pull_request_allowances,
+# required_status_checks.checks[].app_id) and "Get all repository rulesets"
+# (docs.github.com/en/rest/repos/rules: target, enforcement, bypass_actors,
+# required_status_checks[].integration_id), both read 2026-11-30. On the
+# rulesets page bypass_actors is not a required field, so a ruleset without
+# it is Not known.
 
 function Get-SfBranchNeedName {
     <# The three needs, in order, each with the plain words the owner reads. #>
@@ -115,23 +129,207 @@ function Get-SfRulesetNeed {
     New-SfBranchNeed $pullRequest $ciResult $noForcePush
 }
 
+function New-SfBranchBypass {
+    <#
+        Who may bypass one read's rule: Known ($true when every field that
+        says it was read), Reason (why it is not known, or $null) and
+        Entries (each a Sentence the owner reads and the Needs, by key, that
+        it bypasses).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][bool]$Known, [AllowNull()][string]$Reason, [AllowEmptyCollection()][object[]]$Entries = @())
+    [ordered]@{ Known = $Known; Reason = $(if ($Reason) { $Reason } else { $null }); Entries = @($Entries) }
+}
+
+function New-SfBypassEntry {
+    <# One account, or kind of account, that may bypass a rule: its sentence and the needs it bypasses. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Sentence, [Parameter(Mandatory)][string[]]$Need)
+    [ordered]@{ Sentence = $Sentence; Needs = @($Need) }
+}
+
+function ConvertTo-SfOwnerText {
+    <#
+        A name that anybody with admin rights on the target can write (a
+        ruleset name, a login), as one plain line: control characters become
+        spaces, so the line the owner reads stays one line.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()][object]$Value)
+    ([string]$Value -replace '\p{C}', ' ').Trim()
+}
+
+function Get-SfClassicBypass {
+    <#
+        Who may bypass one classic branch protection rule (-Body: the parsed
+        200 answer). enforce_admins.enabled false lets admins bypass all
+        three needs; with no boolean enabled it is Not known (the page marks
+        enabled as required). The owner's sentence uses the setting's name
+        on GitHub, "Do not allow bypassing the above settings"; by default
+        "the restrictions of a branch protection rule do not apply to people
+        with admin permissions" (GitHub Docs, "About protected branches" and
+        "Managing a branch protection rule", read 2026-11-30). Each user,
+        team or GitHub App in
+        required_pull_request_reviews.bypass_pull_request_allowances can
+        merge with no pull request: that bypasses the pull request need only
+        ("Allow specific users, teams, or apps to bypass pull request
+        requirements"). The allowances object and its lists are not
+        required fields, so an absent one is nobody; one that is there and is
+        not an object or a list is Not known.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object]$Body)
+    $adminsUnread = 'GitHub did not say whether the classic branch rule applies to admins.'
+    if ($Body -isnot [System.Collections.IDictionary]) { return (New-SfBranchBypass -Known $false -Reason $adminsUnread) }
+    $all = @(@(Get-SfBranchNeedName).Keys)
+    $entries = [System.Collections.Generic.List[object]]::new()
+    $reasons = [System.Collections.Generic.List[string]]::new()
+    $admins = $Body['enforce_admins']
+    if ($admins -is [System.Collections.IDictionary] -and $admins['enabled'] -is [bool]) {
+        if (-not $admins['enabled']) { $entries.Add((New-SfBypassEntry -Sentence 'The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.' -Need $all)) }
+    }
+    else { $reasons.Add($adminsUnread) }
+    $reviews = $Body['required_pull_request_reviews']
+    if ($reviews -is [System.Collections.IDictionary] -and $reviews.Contains('bypass_pull_request_allowances')) {
+        $allowances = $reviews['bypass_pull_request_allowances']
+        $allowUnread = 'GitHub did not say who can merge with no pull request past the classic branch rule.'
+        if ($allowances -isnot [System.Collections.IDictionary]) { $reasons.Add($allowUnread) }
+        else {
+            foreach ($kind in @(@{ Key = 'users'; Field = 'login'; Word = 'user' }, @{ Key = 'teams'; Field = 'slug'; Word = 'team' }, @{ Key = 'apps'; Field = 'slug'; Word = 'GitHub App' })) {
+                if ($null -eq $allowances[$kind.Key]) { continue }
+                if ($allowances[$kind.Key] -isnot [System.Collections.IList]) { $reasons.Add($allowUnread); continue }
+                foreach ($actor in $allowances[$kind.Key]) {
+                    $name = if ($actor -is [System.Collections.IDictionary] -and $actor[$kind.Field] -is [string]) { ConvertTo-SfOwnerText $actor[$kind.Field] } else { '' }
+                    $who = if ($name) { "the $($kind.Word) $name" } else { "a $($kind.Word)" }
+                    $entries.Add((New-SfBypassEntry -Sentence "The classic branch rule lets $who merge with no pull request." -Need 'pullRequest'))
+                }
+            }
+        }
+    }
+    New-SfBranchBypass -Known ($reasons.Count -eq 0) -Reason (@($reasons | Select-Object -Unique) -join ' ') -Entries $entries.ToArray()
+}
+
+function Get-SfRulesetBypassWho {
+    <# The plain words for one bypass actor type of a ruleset (the enum of the page "Get all repository rulesets"). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Type, [AllowNull()][object]$Id)
+    $withId = if ($Id -is [int] -or $Id -is [long]) { " with id $Id" } else { '' }
+    switch -CaseSensitive ($Type) {
+        'Integration' { return "the GitHub App$withId" }
+        'OrganizationAdmin' { return 'organization admins' }
+        'RepositoryRole' { return "the repository role$withId" }
+        'Team' { return "the team$withId" }
+        'DeployKey' { return 'deploy keys' }
+        'User' { return "the user$withId" }
+    }
+    "an actor of type $(ConvertTo-SfOwnerText $Type)"
+}
+
+function ConvertTo-SfRulesetBypass {
+    <#
+        Who may bypass the ruleset rules of a branch (-Rulesets: every
+        ruleset of every page of GET repos/<o>/<r>/rulesets, or $null when
+        that read failed; -Reason says why). A ruleset counts when its
+        enforcement is active and its target is branch (or not given); a
+        disabled ruleset, one in evaluate mode, and a ruleset for tags or
+        pushes do not. Each actor in bypass_actors of a ruleset that counts
+        bypasses all three needs. A ruleset that counts and has no list of
+        bypass actors, a ruleset that is not an object or has no enforcement,
+        and an actor with no type are Not known.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object]$Rulesets, [AllowEmptyString()][string]$Reason = '')
+    if ($Rulesets -isnot [System.Collections.IList]) {
+        return (New-SfBranchBypass -Known $false -Reason $(if ($Reason) { $Reason } else { 'GitHub did not answer the read of the rulesets of the repository.' }))
+    }
+    $all = @(@(Get-SfBranchNeedName).Keys)
+    $entries = [System.Collections.Generic.List[object]]::new()
+    $reasons = [System.Collections.Generic.List[string]]::new()
+    foreach ($set in $Rulesets) {
+        if ($set -isnot [System.Collections.IDictionary]) { $reasons.Add('GitHub gave a ruleset that the factory cannot read.'); continue }
+        $label = if ($set['name'] -is [string]) { "the ruleset ""$(ConvertTo-SfOwnerText $set['name'])""" } else { 'a ruleset with no name' }
+        if ($set['target'] -is [string] -and $set['target'] -cne 'branch') { continue }
+        if ($set['enforcement'] -isnot [string]) { $reasons.Add("GitHub did not say whether $label is active."); continue }
+        if ($set['enforcement'] -cne 'active') { continue }
+        $actors = $set['bypass_actors']
+        if ($actors -isnot [System.Collections.IList]) { $reasons.Add("GitHub did not give the bypass list of $label."); continue }
+        foreach ($actor in $actors) {
+            if ($actor -isnot [System.Collections.IDictionary] -or $actor['actor_type'] -isnot [string]) { $reasons.Add("GitHub gave a bypass actor of $label that the factory cannot read."); continue }
+            $who = Get-SfRulesetBypassWho -Type $actor['actor_type'] -Id $actor['actor_id']
+            $sentence = "$($label.Substring(0, 1).ToUpperInvariant())$($label.Substring(1)) lets $who bypass it."
+            $entries.Add((New-SfBypassEntry -Sentence $sentence -Need $all))
+        }
+    }
+    New-SfBranchBypass -Known ($reasons.Count -eq 0) -Reason (@($reasons | Select-Object -Unique) -join ' ') -Entries $entries.ToArray()
+}
+
+function Test-SfGitHubAppId {
+    <# True for a GitHub App id: a whole number above 0. The page says app_id -1 lets any app set the status. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()][object]$Value)
+    ($Value -is [int] -or $Value -is [long]) -and $Value -gt 0
+}
+
+function Get-SfClassicCiApp {
+    <#
+        True when the classic rule names the GitHub App that must report CI
+        result: a checks entry for CI result with an app_id above 0. A
+        check with app_id null or -1, or CI result only in contexts, names
+        no app ("Pass -1 to explicitly allow any app to set the status").
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()][object]$Body)
+    if ($Body -isnot [System.Collections.IDictionary] -or $Body['required_status_checks'] -isnot [System.Collections.IDictionary]) { return $false }
+    foreach ($check in @($Body['required_status_checks']['checks'])) {
+        if ($check -is [System.Collections.IDictionary] -and $check['context'] -is [string] -and $check['context'] -ceq 'CI result' -and (Test-SfGitHubAppId $check['app_id'])) { return $true }
+    }
+    $false
+}
+
+function Get-SfRulesetCiApp {
+    <#
+        True when a ruleset rule names the GitHub App that must report CI
+        result: a required_status_checks entry for CI result with an
+        integration_id above 0 ("The optional integration ID that this
+        status check must originate from").
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()][object]$Rules)
+    if ($Rules -isnot [System.Collections.IList]) { return $false }
+    foreach ($rule in $Rules) {
+        if ($rule -isnot [System.Collections.IDictionary] -or $rule['type'] -cne 'required_status_checks' -or $rule['parameters'] -isnot [System.Collections.IDictionary]) { continue }
+        foreach ($check in @($rule['parameters']['required_status_checks'])) {
+            if ($check -is [System.Collections.IDictionary] -and $check['context'] -is [string] -and $check['context'] -ceq 'CI result' -and (Test-SfGitHubAppId $check['integration_id'])) { return $true }
+        }
+    }
+    $false
+}
+
 function ConvertTo-SfBranchProtectionState {
     <#
         -Status: the HTTP status (200 when gh succeeded, 0 when none came).
         -Message: GitHub's message field, or empty. -Body: the parsed answer
         of a 200. Returns a dictionary: State (protected: a classic rule is
         there; not-protected; or not-known), Reason (a plain sentence for a
-        state that is not known) and Needs (what the rule asks; all $false
-        with no rule, all $null when not known).
+        state that is not known), Needs (what the rule asks; all $false
+        with no rule, all $null when not known), Bypass (who may bypass the
+        rule, SF-READY-BYPASS-1; nobody when there is no rule) and CiApp
+        (true when the rule names the GitHub App of CI result).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][int]$Status, [AllowEmptyString()][string]$Message = '', [AllowNull()][object]$Body = $null)
-    $answer = { param($state, $reason, $needs) [ordered]@{ State = $state; Reason = $reason; Needs = $needs } }
-    if ($Status -eq 200) { return (& $answer 'protected' $null (Get-SfClassicRuleNeed -Body $Body)) }
-    if ($Status -eq 403 -and $Message -like 'Upgrade to GitHub Pro*') { return (& $answer 'not-protected' $null (New-SfBranchNeed $false $false $false)) }
-    if ($Status -eq 404 -and $Message -ceq 'Branch not protected') { return (& $answer 'not-protected' $null (New-SfBranchNeed $false $false $false)) }
-    if ($Status -eq 0) { return (& $answer 'not-known' 'GitHub did not answer.' (New-SfBranchNeed $null $null $null)) }
-    & $answer 'not-known' "GitHub answered HTTP $Status." (New-SfBranchNeed $null $null $null)
+    $nobody = New-SfBranchBypass -Known $true -Reason $null
+    $answer = { param($state, $reason, $needs, $bypass, $ciApp) [ordered]@{ State = $state; Reason = $reason; Needs = $needs; Bypass = $bypass; CiApp = $ciApp } }
+    if ($Status -eq 200) { return (& $answer 'protected' $null (Get-SfClassicRuleNeed -Body $Body) (Get-SfClassicBypass -Body $Body) (Get-SfClassicCiApp -Body $Body)) }
+    if ($Status -eq 403 -and $Message -like 'Upgrade to GitHub Pro*') { return (& $answer 'not-protected' $null (New-SfBranchNeed $false $false $false) $nobody $false) }
+    if ($Status -eq 404 -and $Message -ceq 'Branch not protected') { return (& $answer 'not-protected' $null (New-SfBranchNeed $false $false $false) $nobody $false) }
+    if ($Status -eq 0) { return (& $answer 'not-known' 'GitHub did not answer.' (New-SfBranchNeed $null $null $null) $nobody $false) }
+    & $answer 'not-known' "GitHub answered HTTP $Status." (New-SfBranchNeed $null $null $null) $nobody $false
 }
 
 # Review round 1: a branch can be protected by a repository ruleset alone,
@@ -145,58 +343,132 @@ function ConvertTo-SfBranchRulesState {
     <#
         What the answer to "get rules for a branch" means. -Rules is every
         rule of every page of a 200 answer, or $null when it was not a list.
-        Returns State (rules: at least one active rule; none: an empty list,
-        or the plan answer, as a plan with no rulesets has none; not-known:
-        any other answer), Reason (for not-known, or $null; -Reason gives it)
-        and Needs (what the rules ask).
+        -Rulesets is every ruleset of every page of the rulesets read, or
+        $null when that read failed or did not run (-RulesetsReason says
+        why). Returns State (rules: at least one active rule; none: an empty
+        list, or the plan answer, as a plan with no rulesets has none;
+        not-known: any other answer), Reason (for not-known, or $null;
+        -Reason gives it), Needs (what the rules ask), Bypass (who may bypass
+        them, from -Rulesets; nobody when no rule applies) and CiApp.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][int]$Status, [AllowEmptyString()][string]$Message = '', [AllowNull()][object]$Rules = $null, [AllowEmptyString()][string]$Reason = '')
-    $answer = { param($state, $why, $needs) [ordered]@{ State = $state; Reason = $why; Needs = $needs } }
+    param(
+        [Parameter(Mandatory)][int]$Status, [AllowEmptyString()][string]$Message = '', [AllowNull()][object]$Rules = $null, [AllowEmptyString()][string]$Reason = '',
+        [AllowNull()][object]$Rulesets = $null, [AllowEmptyString()][string]$RulesetsReason = ''
+    )
+    $nobody = New-SfBranchBypass -Known $true -Reason $null
+    $answer = { param($state, $why, $needs, $bypass, $ciApp) [ordered]@{ State = $state; Reason = $why; Needs = $needs; Bypass = $bypass; CiApp = $ciApp } }
     $unread = if ($Reason) { $Reason } else { 'GitHub did not answer the read of the rulesets of the branch.' }
     if ($Status -eq 200 -and $Rules -is [System.Collections.IList]) {
-        if ($Rules.Count -eq 0) { return (& $answer 'none' $null (New-SfBranchNeed $false $false $false)) }
-        return (& $answer 'rules' $null (Get-SfRulesetNeed -Rules $Rules))
+        if ($Rules.Count -eq 0) { return (& $answer 'none' $null (New-SfBranchNeed $false $false $false) $nobody $false) }
+        return (& $answer 'rules' $null (Get-SfRulesetNeed -Rules $Rules) (ConvertTo-SfRulesetBypass -Rulesets $Rulesets -Reason $RulesetsReason) (Get-SfRulesetCiApp -Rules $Rules))
     }
-    if ($Status -eq 403 -and $Message -like 'Upgrade to GitHub Pro*') { return (& $answer 'none' $null (New-SfBranchNeed $false $false $false)) }
-    & $answer 'not-known' $unread (New-SfBranchNeed $null $null $null)
+    if ($Status -eq 403 -and $Message -like 'Upgrade to GitHub Pro*') { return (& $answer 'none' $null (New-SfBranchNeed $false $false $false) $nobody $false) }
+    & $answer 'not-known' $unread (New-SfBranchNeed $null $null $null) $nobody $false
+}
+
+function Get-SfReadBypass {
+    <# The Bypass of one read, or Not known when the read carries none: a read that does not say who may bypass it is never "nobody". #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Read)
+    $bypass = $Read['Bypass']
+    if ($bypass -is [System.Collections.IDictionary] -and $bypass['Known'] -is [bool]) { return $bypass }
+    New-SfBranchBypass -Known $false -Reason 'GitHub did not say who can bypass the rules.'
+}
+
+function Get-SfNeedThroughBypass {
+    <#
+        What one read gives for one need, after its bypass: yes (the rule
+        asks it, and nobody can bypass it), no (the rule does not ask it),
+        bypassed (an entry of the read bypasses it) or unknown (the read
+        cannot say the need, or cannot say who may bypass it).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()][object]$Value, [Parameter(Mandatory)][System.Collections.IDictionary]$Bypass, [Parameter(Mandatory)][string]$Need)
+    if ($Value -is [bool] -and -not $Value) { return 'no' }
+    if ($Value -isnot [bool]) { return 'unknown' }
+    foreach ($entry in @($Bypass['Entries'])) { if ($entry -is [System.Collections.IDictionary] -and @($entry['Needs']) -ccontains $Need) { return 'bypassed' } }
+    if ($Bypass['Known'] -eq $true) { return 'yes' }
+    'unknown'
 }
 
 function Join-SfBranchProtectionState {
     <#
         One answer from the classic rule (-Classic) and the rulesets
-        (-Rules), each with State, Reason and Needs. Each need counts when
-        either read gives it. Returns State, Reason, Missing (the plain
-        names of the needs both reads say are not there) and Unknown (the
-        names no read can say):
-        - protected: every need is there;
+        (-Rules), each with State, Reason, Needs, Bypass and CiApp. A need
+        counts when either read gives it and nobody can bypass that read for
+        it (SF-READY-BYPASS-1). Returns State, Reason, Missing (the plain
+        names of the needs both reads say are not there), Unknown (the names
+        no read can say), Bypass (the sentences of each bypass that leaves a
+        need with no rule that holds) and Notes (a sentence when no rule
+        that holds names the GitHub App of CI result):
+        - protected: every need is there, and nobody can bypass it;
         - not-protected: neither read finds a rule;
-        - incomplete: a rule is there, and at least one need is missing
-          (Reason then names any need that is Not known);
-        - not-known: no need is missing, and at least one is Not known.
+        - incomplete: a rule is there, and at least one need is missing or
+          bypassed (Reason then names any need that is Not known);
+        - not-known: no need is missing or bypassed, and one is Not known.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Classic, [Parameter(Mandatory)][System.Collections.IDictionary]$Rules)
     $names = Get-SfBranchNeedName
     $classicNeeds = if ($Classic['Needs'] -is [System.Collections.IDictionary]) { $Classic['Needs'] } else { New-SfBranchNeed $null $null $null }
     $rulesNeeds = if ($Rules['Needs'] -is [System.Collections.IDictionary]) { $Rules['Needs'] } else { New-SfBranchNeed $null $null $null }
+    $reads = @(
+        @{ Read = $Classic; Needs = $classicNeeds; Bypass = (Get-SfReadBypass -Read $Classic) }
+        @{ Read = $Rules; Needs = $rulesNeeds; Bypass = (Get-SfReadBypass -Read $Rules) }
+    )
     $missing = [System.Collections.Generic.List[string]]::new()
     $unknown = [System.Collections.Generic.List[string]]::new()
+    $unknownField = [System.Collections.Generic.List[string]]::new()
+    $bypassed = [System.Collections.Generic.List[string]]::new()
+    $bypassWhy = [System.Collections.Generic.List[string]]::new()
+    $notes = [System.Collections.Generic.List[string]]::new()
     foreach ($key in @($names.Keys)) {
-        $fromClassic = $classicNeeds[$key]
-        $fromRules = $rulesNeeds[$key]
-        if ($fromClassic -eq $true -or $fromRules -eq $true) { continue }
-        if ($fromClassic -is [bool] -and $fromRules -is [bool]) { $missing.Add($names[$key]) }
-        else { $unknown.Add($names[$key]) }
+        $through = @($reads | ForEach-Object { Get-SfNeedThroughBypass -Value $_.Needs[$key] -Bypass $_.Bypass -Need $key })
+        if ($through -ccontains 'yes') {
+            # The GitHub App of CI result counts only from a read that holds.
+            if ($key -ceq 'ciResult') {
+                $named = $false
+                for ($i = 0; $i -lt $reads.Count; $i++) { if ($through[$i] -ceq 'yes' -and $reads[$i].Read['CiApp'] -eq $true) { $named = $true } }
+                if (-not $named) { $notes.Add('No rule names the GitHub App that must report the status check CI result, so any GitHub App can report it.') }
+            }
+            continue
+        }
+        if ($through -cnotcontains 'unknown') {
+            if ($through -cnotcontains 'bypassed') { $missing.Add($names[$key]); continue }
+            for ($i = 0; $i -lt $reads.Count; $i++) {
+                if ($through[$i] -cne 'bypassed') { continue }
+                foreach ($entry in @($reads[$i].Bypass['Entries'])) {
+                    if (@($entry['Needs']) -ccontains $key -and -not $bypassed.Contains([string]$entry['Sentence'])) { $bypassed.Add([string]$entry['Sentence']) }
+                }
+            }
+            continue
+        }
+        $unknown.Add($names[$key])
+        for ($i = 0; $i -lt $reads.Count; $i++) {
+            if ($through[$i] -cne 'unknown') { continue }
+            if ($reads[$i].Needs[$key] -is [bool]) {
+                # The need is there, and who may bypass it is Not known.
+                $because = if ($reads[$i].Bypass['Reason']) { [string]$reads[$i].Bypass['Reason'] } else { 'GitHub did not say who can bypass the rules.' }
+                if (-not $bypassWhy.Contains($because)) { $bypassWhy.Add($because) }
+            }
+            elseif (-not $unknownField.Contains($names[$key])) { $unknownField.Add($names[$key]) }
+        }
     }
-    $result = { param($state, $why) [ordered]@{ State = $state; Reason = $why; Missing = $missing.ToArray(); Unknown = $unknown.ToArray() } }
+    $result = { param($state, $why) [ordered]@{ State = $state; Reason = $why; Missing = $missing.ToArray(); Unknown = $unknown.ToArray(); Bypass = $bypassed.ToArray(); Notes = $notes.ToArray() } }
     if ($Classic['State'] -eq 'not-protected' -and $Rules['State'] -eq 'none') { return (& $result 'not-protected' $null) }
-    if (-not $missing.Count -and -not $unknown.Count) { return (& $result 'protected' $null) }
-    # Why a need is Not known: the read that failed, else the field no read gave.
-    $why = if (-not $unknown.Count) { $null }
-    elseif ($Classic['State'] -eq 'not-known' -and $Classic['Reason']) { [string]$Classic['Reason'] }
-    elseif ($Rules['State'] -eq 'not-known' -and $Rules['Reason']) { [string]$Rules['Reason'] }
-    else { "GitHub did not say whether the rules have these: $($unknown -join ', ')." }
-    if ($missing.Count) { return (& $result 'incomplete' $why) }
+    if (-not $missing.Count -and -not $unknown.Count -and -not $bypassed.Count) { return (& $result 'protected' $null) }
+    # Why a need is Not known: the read that failed, else the field no read
+    # gave; then why who may bypass a rule is Not known.
+    $reasons = [System.Collections.Generic.List[string]]::new()
+    if ($unknownField.Count) {
+        if ($Classic['State'] -eq 'not-known' -and $Classic['Reason']) { $reasons.Add([string]$Classic['Reason']) }
+        elseif ($Rules['State'] -eq 'not-known' -and $Rules['Reason']) { $reasons.Add([string]$Rules['Reason']) }
+        else { $reasons.Add("GitHub did not say whether the rules have these: $($unknownField -join ', ').") }
+    }
+    foreach ($because in $bypassWhy) { $reasons.Add($because) }
+    $why = if ($reasons.Count) { $reasons -join ' ' } else { $null }
+    if ($missing.Count -or $bypassed.Count) { return (& $result 'incomplete' $why) }
     & $result 'not-known' $why
 }

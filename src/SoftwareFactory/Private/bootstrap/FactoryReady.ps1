@@ -107,6 +107,8 @@ function Get-SfFactoryReadiness {
         # SF-READY-PROOF-1 (review finding SR-02): Passed only when the rules
         # require a pull request and CI result and block force pushes; a rule
         # without one of them is Missing, and the line names each one.
+        # SF-READY-BYPASS-1: a need that an account can bypass is Missing too
+        # (the boundary gives incomplete), and the line names the bypass.
         'protected' { New-SfReadyLine -Check 'Branch protection' -Result 'Passed' -Detail (Get-SfBranchProtectionAction -Branch $branch -Protection $Protection) }
         'not-protected' { New-SfReadyLine -Check 'Branch protection' -Result 'Missing' -Detail (Get-SfBranchProtectionAction -Branch $branch -Protection $Protection) }
         'incomplete' { New-SfReadyLine -Check 'Branch protection' -Result 'Missing' -Detail (Get-SfBranchProtectionAction -Branch $branch -Protection $Protection) }
