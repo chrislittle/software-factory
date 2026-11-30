@@ -33,6 +33,20 @@ It starts with the item ID, one plain sentence, and the state:
 - An item imported from another backlog keeps a link to its source:
   `> **Imported from** | <source> |`.
 
+## The lines routing reads
+
+The coordinator chooses the work type of a job from two lines of its item
+file and the `size:` label of its job ticket. If a line is missing, the job
+waits for the owner.
+
+- The files or folders the item changes, as plain paths from the root of the
+  repository (no patterns, no spaces, no `..`). A folder that holds a risky
+  path, or a path under a risky folder, makes the job risky:
+  `> **Paths** | src/report.ps1, tests/report.Tests.ps1 |`.
+- What the job needs beyond a cloud builder: `> **Needs** | none |`, or
+  `pc-tools` (a tool that only the PC has) and `local-suite` (a local suite
+  run): `> **Needs** | pc-tools, local-suite |`.
+
 ## Closing an item
 
 The pull request that does the work closes the item:

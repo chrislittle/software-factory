@@ -101,6 +101,9 @@ function Invoke-SfCoordinatorRun {
         # a job; SF-STEP-INPUT-1).
         TrustedSources = @($settings.trustedSources)
         Registry   = $registry
+        # The settings as Read-SfTargetSettings gave them: routing reads the
+        # risky paths (design section 7; SF-ROUTE-1).
+        Settings   = $settings
         MergeCall  = Get-SfCoordinatorMergeCall -MergeCallSetting ([string]$settings.mergeCall)
         Limits     = $limits
         Started    = $started

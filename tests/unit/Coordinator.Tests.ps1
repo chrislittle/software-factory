@@ -82,6 +82,10 @@ BeforeAll {
             # The HTTP status a failOn call answers with (review of
             # SF-COORDINATOR-2: a 4xx is a refusal, a 5xx is no clear answer).
             failStatus = 500
+            # SF-ROUTE-1: how many issue reads a new work type label stays
+            # out of (GitHub may list a label late; not verified).
+            labelLagReads = 0
+            labelLag = @{}
         }
         Add-SfFakeIssue -Gh $gh -Number 1 -Title 'Coordinator lock' -Labels @()
         Add-SfFakeIssue -Gh $gh -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', "worker:$script:pcBuilder")
@@ -184,7 +188,10 @@ BeforeAll {
             "^$base/contents/(.+)$" {
                 $file = [uri]::UnescapeDataString($Matches[1])
                 if (-not $Gh.files.ContainsKey($file)) { throw "GitHub answered HTTP 404 for GET $Path." }
-                $result = @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Gh.files[$file])) }
+                # GitHub gives a file as type file, encoding base64: the merge
+                # proof's file reader checks both, and SF-ROUTE-1 reads the
+                # item file with it.
+                $result = @{ type = 'file'; encoding = 'base64'; content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Gh.files[$file])) }
                 break
             }
             "^$base/issues$" {
@@ -195,6 +202,12 @@ BeforeAll {
                 $i = $Gh.issues[$Matches[1]]
                 if (-not $i) { throw "GitHub answered HTTP 404 for GET $Path." }
                 $result = ConvertTo-SfFakeIssue $i
+                # SF-ROUTE-1: a new work type label stays out of labelLagReads
+                # reads of the issue.
+                if ($Gh.labelLag.Count) {
+                    $result.labels = @($result.labels | Where-Object { -not ($Gh.labelLag.ContainsKey("$($i.number)|$($_.name)") -and $Gh.labelLag["$($i.number)|$($_.name)"] -gt 0) })
+                    foreach ($k in @($Gh.labelLag.Keys)) { if ($k.StartsWith("$($i.number)|") -and $Gh.labelLag[$k] -gt 0) { $Gh.labelLag[$k]-- } }
+                }
                 break
             }
             "^$base/issues/(\d+)/comments$" {
@@ -276,7 +289,12 @@ BeforeAll {
             "^$base/issues/(\d+)/labels$" {
                 $i = $Gh.issues[$Matches[1]]
                 if ($Method -eq 'GET') { $result = @($i.labels | ForEach-Object { @{ name = $_ } }); break }
-                foreach ($l in @($Body.labels)) { if (-not $i.labels.Contains($l)) { $i.labels.Add($l) } }
+                foreach ($l in @($Body.labels)) {
+                    if (-not $i.labels.Contains($l)) {
+                        $i.labels.Add($l)
+                        if ($Gh.labelLagReads -gt 0 -and $l -like 'worker:*') { $Gh.labelLag["$($i.number)|$l"] = $Gh.labelLagReads }
+                    }
+                }
                 $result = @($i.labels | ForEach-Object { @{ name = $_ } })
                 break
             }
@@ -3397,6 +3415,224 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $w.pullPosts.Count | Should -Be 1 -Because 'the POST is never made a second time'
             $got.Labels | Should -BeExactly $want.Labels
             $got.Status | Should -BeExactly $want.Status
+        }
+    }
+}
+
+Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is routed (SF-ROUTE-1)' {
+    # Measured 2026-11-29 in factory-sandbox: job 41 at Ready with no work type
+    # label waited for the owner, and a person added the label. Now the
+    # coordinator routes it (design section 7, How the coordinator routes a
+    # job): the size label, the item file's Paths and Needs lines read from
+    # the default branch, main's risky paths, and the registry.
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:routeItem = 'docs/backlog/sf-demo-1-a-demo-item.md'
+        $script:agentType = 'copilot-coding-agent'
+        function New-SfRouteItem {
+            # Outside every risky pattern's literal head (the sample's
+            # src/**/external/** makes any entry under src/ risky).
+            param([string]$Paths = 'docs/demo.md', [string]$Needs = 'none')
+            "# SF-DEMO-1: a demo item`n`n**OPEN.** Filed 2026-11-29. Kind: code.`n`n> **Paths** | $Paths |`n> **Needs** | $Needs |`n"
+        }
+        function New-SfRouteGitHub {
+            <# The model with job 7 at Ready, a size label, no work type label, and its item file on main. #>
+            # [object], not [string]: a [string] parameter turns $null into ''.
+            param([string]$Size = 'L', [AllowNull()][object]$Item = (New-SfRouteItem), [string[]]$Extra = @())
+            $g = New-SfFakeGitHub
+            $i = $g.issues['7']
+            $i.labels.Clear()
+            foreach ($l in @('factory:ready', "size:$Size") + $Extra) { $i.labels.Add($l) }
+            $i.body = "The item file is $script:routeItem."
+            if ($null -ne $Item) { $g.files[$script:routeItem] = $Item }
+            $g
+        }
+        function Set-SfRouteActionsHost {
+            <# The GitHub Actions host (no lock), as SF-ACTIONS-HOST-1 sets it. #>
+            param($Gh)
+            $catalog = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json'))
+            $Gh.poster = @{ login = 'github-actions[bot]'; app = 'github-actions' }
+            $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
+            $settings.trustedSources = @(@($settings.trustedSources | Where-Object { $_.kind -ne 'coordinator' }) + @(@{ kind = 'coordinator'; login = 'github-actions[bot]'; performedViaGitHubApp = 'github-actions' }))
+            $settings.Remove('coordinator')
+            $Gh.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+            $reg = $script:registryText | ConvertFrom-Json -AsHashtable
+            $entry = @(($catalog | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -eq 'github-actions-coordinator' })[0]
+            $entry.on = $true
+            $entry.ownerAcceptsUnproven = $true
+            foreach ($e in $reg.workTypes) { if ($e.key -eq 'routines-coordinator') { $e.on = $false } }
+            $reg.workTypes = @(@($reg.workTypes | Where-Object { $_.key -ne 'github-actions-coordinator' }) + @($entry))
+            $Gh.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 10
+        }
+        function Get-SfWorkerLabels { param($Gh) @($Gh.issues['7'].labels | Where-Object { $_ -like 'worker:*' }) }
+        function Invoke-SfRouteLife {
+            <#
+                One run stopped before its Nth write (0: no stop), then later
+                runs, each 31 minutes after the one before (past the stale
+                limit), until a run changes nothing. Returns the model.
+            #>
+            param([int]$KillAt = 0, [switch]$NoLock)
+            $g = New-SfRouteGitHub
+            if ($NoLock) { Set-SfRouteActionsHost $g }
+            Use-SfFakeGitHub $g
+            $run = { if ($NoLock) { Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none } else { Invoke-SfRun } }
+            $g.killAt = $KillAt
+            $null = & $run
+            $g.dead = $false
+            $g.killAt = 0
+            for ($i = 0; $i -lt 6; $i++) {
+                $g.clock = $g.clock.AddMinutes(31)
+                $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
+                $null = & $run
+                $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
+                if ($before -eq $after) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
+            }
+            throw "the job did not settle after the stop at write $KillAt"
+        }
+        function Get-SfStatusJson { param($Gh) InModuleScope SoftwareFactory -Parameters @{ b = (Get-SfStatusBody $Gh) } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status | ConvertTo-Json -Depth 5 -Compress } }
+    }
+
+    It 'a size L job: one run writes the PC builder''s label, then starts that builder' {
+        $gh = New-SfRouteGitHub
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:pcBuilder")
+        $gh.issues['7'].labels | Should -Contain 'factory:building'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $starts = @(Get-SfStarts $gh)
+        $starts.Count | Should -Be 1
+        $starts[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:pcBuilder"
+        (Get-SfStatusDoc $gh).workType | Should -BeExactly $script:pcBuilder
+        @($gh.calls | Where-Object { $_ -notlike 'GET *' }) | Should -Be @(
+            'POST repos/contoso/target/issues/1/comments'
+            'POST repos/contoso/target/issues/7/labels'
+            'POST repos/contoso/target/issues/7/comments'
+            'POST repos/contoso/target/issues/7/labels'
+            'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
+            'POST repos/contoso/target/issues/7/comments'
+            'PATCH repos/contoso/target/issues/comments/' + ($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('software-factory:job-status') } | Select-Object -First 1).id
+            'POST repos/contoso/target/issues/1/comments'
+        )
+        $r.Summary | Should -BeLike '*The next run reads the worker.*'
+        # The item file was read from the default branch, by its path.
+        @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/contents/$script:routeItem" }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'a size S job with no risky path and no needs goes to the first cloud builder in the routing order' {
+        $gh = New-SfRouteGitHub -Size 'S'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:agentType")
+        @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:agentType"
+    }
+
+    It 'a size S job whose Paths line names a risky path of main''s settings goes to the PC builder' {
+        $gh = New-SfRouteGitHub -Size 'S' -Item (New-SfRouteItem -Paths 'docs/a.md, .github/workflows/ci.yml')
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:pcBuilder")
+    }
+
+    It 'the owner''s work type label wins: no item file is read, no label changes, and that builder starts' {
+        $gh = New-SfRouteGitHub -Size 'S' -Extra @("worker:$script:pcBuilder")
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:pcBuilder")
+        @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:pcBuilder"
+        @($gh.calls | Where-Object { $_ -like "GET *contents/$script:routeItem" }).Count | Should -Be 0
+    }
+
+    It 'an item file that main does not hold: the job waits for the owner with the path, and gets no work type label' {
+        $gh = New-SfRouteGitHub -Item $null
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfWorkerLabels $gh).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $gh.issues['7'].labels | Should -Contain 'factory:ready'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly "Not known: the default branch has no item file $script:routeItem."
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
+    It 'no size label: the job waits for the owner, and gets no work type label' {
+        $gh = New-SfRouteGitHub
+        [void]$gh.issues['7'].labels.Remove('size:L')
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfWorkerLabels $gh).Count | Should -Be 0
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the job ticket has no size label.'
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+    }
+
+    It 'a read of the item file that GitHub does not answer is a failed read: the job waits for the next run, not the owner' {
+        $gh = New-SfRouteGitHub
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like "*contents/$script:routeItem" }
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfWorkerLabels $gh).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $doc = Get-SfStatusDoc $gh
+        $doc.failedReadRuns | Should -Be 1
+        $doc.reason | Should -BeLike '*could not read the item file*'
+    }
+
+    It 'a read after the label write that does not list the label: the run stops, sets no second type and starts nothing' {
+        $gh = New-SfRouteGitHub
+        $gh.labelLagReads = 1
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        $r.Summary | Should -BeLike '*Not known: GitHub did not list the work type label that this run set.*'
+        @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:pcBuilder")
+        @($gh.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/labels' }).Count | Should -Be 1
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        # The next run lists the label and starts the builder of that type.
+        $gh.clock = $gh.clock.AddMinutes(1)
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:pcBuilder")
+    }
+
+    Context 'kill and resume at every write (hard rule 3)' {
+        BeforeAll {
+            $script:routeClean = Invoke-SfRouteLife
+            $script:routeCleanNoLock = Invoke-SfRouteLife -NoLock
+        }
+
+        It 'the first run makes 8 writes with the comment lock and 6 with no lock: each is a stop point below' {
+            # claim, work type label, status, state labels (add, remove),
+            # builder start, status, release; with no lock, no claim and no
+            # release. The later runs of a life write the status "The builder
+            # runs" once.
+            foreach ($noLock in $false, $true) {
+                $g = New-SfRouteGitHub
+                if ($noLock) { Set-SfRouteActionsHost $g }
+                Use-SfFakeGitHub $g
+                if ($noLock) { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none } else { $null = Invoke-SfRun }
+                $g.writes | Should -Be $(if ($noLock) { 6 } else { 8 })
+                @(Get-SfStarts $g).Count | Should -Be 1
+            }
+            @(Get-SfStarts $script:routeClean).Count | Should -Be 1
+            @(Get-SfWorkerLabels $script:routeClean) | Should -Be @("worker:$script:pcBuilder")
+        }
+
+        It 'with the comment lock, a run stopped before write <K> ends in the clean end state: one work type label, one builder start' -ForEach @(1..8 | ForEach-Object { @{ K = $_ } }) {
+            $w = Invoke-SfRouteLife -KillAt $K
+            Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $script:routeClean)
+            @(Get-SfWorkerLabels $w).Count | Should -Be 1
+            @(Get-SfStarts $w).Count | Should -Be 1 -Because 'no worker starts twice'
+            @(Get-SfStarts $w)[0].body.Split("`n")[0] | Should -BeExactly @(Get-SfStarts $script:routeClean)[0].body.Split("`n")[0]
+            Get-SfStatusJson $w | Should -BeExactly (Get-SfStatusJson $script:routeClean)
+            (Get-SfLockLines $w)[-1] | Should -BeExactly 'release job 7'
+        }
+
+        It 'with -Lock none, a run stopped before write <K> ends in the clean end state: one work type label, one builder start' -ForEach @(1..6 | ForEach-Object { @{ K = $_ } }) {
+            $w = Invoke-SfRouteLife -KillAt $K -NoLock
+            Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $script:routeCleanNoLock)
+            @(Get-SfWorkerLabels $w).Count | Should -Be 1
+            @(Get-SfStarts $w).Count | Should -Be 1 -Because 'no worker starts twice'
+            Get-SfStatusJson $w | Should -BeExactly (Get-SfStatusJson $script:routeCleanNoLock)
+            $w.issues['1'].comments.Count | Should -Be 0
         }
     }
 }
