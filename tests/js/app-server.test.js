@@ -49,6 +49,9 @@ const app = liftPage(PAGE).app;
 // sends nothing in the demo. Lifted on its own, it calls the global
 // sendOwnerAction that each click test below puts in place.
 global.runOwnerAction = lift(PAGE, 'runOwnerAction');
+// SF-APP-DEMO-1 review: onClick takes the words of its message from
+// pauseToastText, which names the demo in the demo.
+global.pauseToastText = lift(PAGE, 'pauseToastText');
 
 const TOKEN = 'a1'.repeat(32);
 const LAUNCH = 'b2'.repeat(32);

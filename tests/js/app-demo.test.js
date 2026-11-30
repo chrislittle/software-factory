@@ -241,9 +241,86 @@ test('Connections in the demo says that the app read nothing from GitHub', () =>
   ok(!rows.some(r => /GitHub was read|^Read at/.test(r.detail)), 'no row says GitHub was read');
   ok(rows.slice(1, 6).every(r => r.state === 'Example data'), 'each read is example data');
   const screen = app.screenHTML('connections', modelOf(demoEntry()));
-  ok(!/Read or written|GitHub was read/.test(screen), 'the Connections screen claims no read');
+  ok(!/Read or written/.test(screen), 'the Connections screen counts no read');
+  eq(CLAIMS_GITHUB.filter(re => re.test(screen)).map(String), [], 'the Connections screen claims no GitHub read');
+  ok(screen.includes(global.DEMO.connectionsNote), 'the demo note of Connections');
   const real = app.connectionsOf('snapshot', null, demoEntry(), Date.parse('2026-11-28T12:30:00Z'));
   ok(/^GitHub was read/.test(real[0].detail) && real[1].state === 'Read', 'outside the demo, the old rows');
+  ok(app.screenHTML('connections', modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('Reload the page to read again'), 'outside the demo, the old note');
+});
+
+/* Each sentence shape that says the app read GitHub, or that something
+ * writes to it or acts there. SF-APP-DEMO-1 review: none may show in the
+ * demo, on a screen or in any part that opens. Each is planted below. */
+const CLAIMS_GITHUB = [/GitHub was read/i, /what GitHub said/i, /read again/i, /\bRead at \d/, /Start-SfApp writes/i, /Act on GitHub/i,
+  /href="https:/i, /Open (?:it|the [a-z ]+) on GitHub<\/a>/i];
+
+test('every claim shape finds its planted sentence', () => {
+  const planted = ['GitHub was read at noon.', 'The app shows what GitHub said at the read time.', 'Reload the page to read again.', 'Read at 2026-11-28 12:00 UTC.',
+    'Start-SfApp writes to GitHub.', 'Act on GitHub.', '<a href="https://github.com/contoso/x">', 'Open the job ticket on GitHub</a>'];
+  eq(CLAIMS_GITHUB.map((re, i) => re.test(planted[i])), CLAIMS_GITHUB.map(() => true), 'each shape matches its plant');
+});
+
+/* Every part of the demo that a person can see: the 13 screens (wide and
+ * narrow, each tab), the job panel of each job (each tab), the work-type
+ * panel of each work type, the repository picker, the Pause part in each
+ * state, the search results and the message at the bottom. */
+function demoParts(demo) {
+  const entry = demoEntry();
+  const board = app.boardOf(entry);
+  const out = [];
+  for (const s of global.SCREENS.filter(x => x.key)) {
+    for (const [wide, tab] of [[true, 'actions'], [true, 'problems'], [true, 'activity'], [false, 'flow'], [false, 'actions'], [false, 'problems'], [false, 'activity']]) {
+      out.push({ kind: 'screen', name: s.key + ' ' + tab, html: app.screenHTML(s.key, modelOf(entry, { wide, tab, demo, sourceKind: demo ? 'demo' : 'snapshot' })) });
+    }
+  }
+  for (const v of board.jobs) {
+    for (const tab of ['overview', 'issue', 'file']) {
+      out.push({ kind: 'panel', name: 'job ' + v.issue + ' ' + tab, html: app.drawerHTML('job', v.title, 'Job ticket #' + v.issue, app.jobDrawerBody(v, entry, tab, demo), app.stagePill(v), demo) });
+    }
+  }
+  for (const g of app.workTypeRows(entry, board).groups) {
+    for (const r of g.rows) { out.push({ kind: 'panel', name: 'type ' + r.key, html: app.drawerHTML('type', r.name, 'Work type', app.typeDrawerBody(r), null, demo) }); }
+  }
+  const list = { result: 'ok', reason: null, repositories: ['contoso/example-app'] };
+  out.push({ kind: 'dialog', name: 'picker', html: app.partHTML('picker', app.pickerBody({ sourceKind: 'demo', list, chosen: 'contoso/example-app', serverOffered: false, demo }), false, demo) });
+  for (const p of [{ state: 'choose', answer: null }, { state: 'sending', answer: null }, { state: 'answer', answer: app.demoOwnerAction('pause', false) }]) {
+    out.push({ kind: 'dialog', name: 'pause ' + p.state, html: app.partHTML('pause', app.pauseBody(p, demo), p.state !== 'choose', demo) });
+  }
+  out.push({ kind: 'popover', name: 'search', html: app.searchHTML(app.searchJobs(board, 'the'), 'the', demo) });
+  out.push({ kind: 'message', name: 'pause message', html: app.toastHTML(app.pauseToastText(true, demo)) });
+  return out;
+}
+
+test('no screen and no part that opens claims a GitHub read, a write or a real link in the demo', () => {
+  const parts = demoParts(true);
+  ok(parts.length > 150, 'parts checked: ' + parts.length);
+  const found = [];
+  for (const p of parts) { for (const re of CLAIMS_GITHUB) { if (re.test(p.html)) { found.push(p.name + ': ' + re); } } }
+  eq(found, [], 'claims in the demo');
+});
+
+test('every panel, dialog and popover of the demo shows the notice, at any width', () => {
+  const parts = demoParts(true).filter(p => p.kind !== 'screen' && p.kind !== 'message');
+  ok(parts.length > 40, 'parts checked: ' + parts.length);
+  eq(parts.filter(p => !p.html.includes(NOTICE)).map(p => p.name), [], 'parts with no notice');
+  // The panel holds the notice under its own header, so a narrow window,
+  // where the panel covers the screen, still shows it.
+  const job = parts.find(p => p.name === 'job 109 overview').html;
+  ok(job.indexOf(NOTICE) > job.indexOf('<header>') && job.indexOf(NOTICE) < job.indexOf('class="scroll"'), 'the notice is under the panel header');
+  ok(app.pauseToastText(true, true).includes('demo'), 'the message names the demo');
+});
+
+test('in the demo, links of the example data are words that say example link; outside, they are links', () => {
+  const v = app.boardOf(demoEntry()).jobs.find(j => j.issue === 109);
+  const demoHtml = app.jobDrawerBody(v, demoEntry(), 'overview', true);
+  ok(!/href="https:/.test(demoHtml), 'no link in the demo');
+  ok(demoHtml.includes(global.DEMO.exampleLink), 'the words say example link');
+  const real = app.jobDrawerBody(v, demoEntry(), 'overview', false);
+  ok(real.includes('href="https://github.com/contoso/example-app/issues/109"'), 'outside the demo, the link');
+  const parts = demoParts(false);
+  ok(parts.some(p => /href="https:/.test(p.html)), 'outside the demo, the screens and panels have links');
+  ok(parts.every(p => !p.html.includes(NOTICE)), 'outside the demo, no notice anywhere');
 });
 
 // ---- the pause in the demo --------------------------------------------------------------
