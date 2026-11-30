@@ -28,3 +28,5 @@ table never starts the security reviewer it needs.
 - A test: a job whose branch changes a risky path that the item did not name
   still gets the security reviewer before the guard runs.
 - A kill-resume test at the label write; a mutation of each rule.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-06), 2026-11-29: the security reviewer starts only when a `risk:` label is set, and no code writes it. The stall that follows is SF-SECURITY-PASS-STALL-1 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

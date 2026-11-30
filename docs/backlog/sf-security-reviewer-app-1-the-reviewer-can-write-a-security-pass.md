@@ -24,3 +24,5 @@ security reviewer, and when.
 - If they may not: a Pester test of the guard, with factoryMergesByItself
   true, refuses a security pass whose login is also a reviewer source's
   login; a mutation check.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-01), 2026-11-29: a cloud worker can write a `Verdict: CLEAN` security pass as the trusted security reviewer (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
