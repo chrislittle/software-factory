@@ -166,6 +166,20 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
         $r.workType | Should -Be $script:pcClaude
     }
 
+    It 'a file on a risky pattern that matches that file only (not a path under it) sends the job to the PC builder' {
+        # Mutation R09 (review round 1): with only "<path>/x" checked, a file
+        # on a pattern with * matched nothing. The pattern here matches the
+        # file and no path under it.
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        $doc.risk.securityPassPaths = @('src/*.secret.ps1')
+        $doc.risk.layer2ScanPaths = @()
+        $own = InModuleScope SoftwareFactory -Parameters @{ t = ($doc | ConvertTo-Json -Depth 10) } { param($t) Read-SfTargetSettings -Json $t }
+        $file = InModuleScope SoftwareFactory -Parameters @{ s = $own } { param($s) @((Test-SfRiskyPath -Settings $s -Path 'src/a.secret.ps1'), (Test-SfRiskyPath -Settings $s -Path 'src/a.secret.ps1/x')) }
+        $file | Should -Be @($true, $false) -Because 'the test data must hold a pattern that matches the file and not a path under it'
+        $r = Get-SfRoute -Settings $own -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs/a.md, src/a.secret.ps1') }
+        $r.workType | Should -Be $script:pcClaude
+    }
+
     It 'a folder with no risky path under it does not make the job risky' {
         $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs, src/Demo/') }
         $r.workType | Should -Be $script:agent
