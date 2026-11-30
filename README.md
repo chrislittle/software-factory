@@ -14,7 +14,7 @@ reviewers, CI and merging by rules, watched and steered from one app.
 ## Quick start
 
 1. Install PowerShell 7, `git` and `gh`. Then run `gh auth login` ([Install the tools](#install-the-tools)).
-2. Ask the owner of this private repository for read access. Then run `gh repo clone <factory-owner>/software-factory`.
+2. Run `gh repo clone <factory-owner>/software-factory`. The repository is public.
 3. Choose the `-Tools` value of your team: `claude`, `copilot` or `both` ([Three kinds of team](#three-kinds-of-team)).
 4. Start `pwsh` in the clone. Make a plan with no write: `./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools <claude|copilot|both> -PlanOnly`.
 5. Read the plan. Then run the same command again with no `-PlanOnly`.
@@ -63,7 +63,7 @@ Not verified: whether a clean PC shows a security warning for the factory's scri
 
 ## Get the factory
 
-- This repository is private. Its owner must give your GitHub account read access.
+- This repository is public. Anyone can clone it. It has no licence yet, so you may read it but not reuse it (owner action 6).
 - The module is not on the PowerShell Gallery yet. `Install-PSResource SoftwareFactory` does not work today.
 - The owner publishes the module to the PowerShell Gallery later (SF-GALLERY-PUBLISH-1).
 - Until then, clone the repository and run each command from the clone, in `pwsh`.
@@ -129,10 +129,10 @@ Every coordinator runs the same module, so each team has these limits today:
   GitHub's page lets a person install an App only on their own account, or in an organization
   that they own or where they administer the repository
   (https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party, read 2026-11-29).
-- So for this repository, its owner installs the Claude GitHub App. Or you use a copy of the factory in your own account.
-- Neither way is proven for a second account (SF-ROUTINE-OTHER-ACCOUNT-1).
-- In one measurement, a cloud scheduled task could not read this private repository (design section 14.5).
-  That a cloud scheduled task reaches both repositories is not proven (SF-BOOTSTRAP-ROUTINE-1).
+- While this repository was private, claude.ai refused to make a cloud scheduled task that reads it.
+- After it became public, the factory owner's cloud scheduled task read both repositories (measured 2026-11-29).
+- That a cloud scheduled task of another account can read this repository is not proven (SF-ROUTINE-OTHER-ACCOUNT-1).
+  Or you use a copy of the factory in your own account.
 - The GitHub Actions coordinator does not read this repository. The bootstrap puts a copy of the module into the target.
 - Write the number of the lock issue as `coordinator.lockIssue` in `.factory/settings.json`.
   The control issue can be the lock issue.
