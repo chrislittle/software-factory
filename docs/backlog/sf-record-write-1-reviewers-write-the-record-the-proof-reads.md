@@ -33,3 +33,5 @@ record form; this item makes the writers match whatever form they leave.
 - A test that a security pass with no findings reaches the guard as `CLEAN`.
 - The bootstrap's agent templates and the factory's own agents say the same
   first line, and a test holds them together.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-06), 2026-11-29: the security reviewer template writes `Verdict: SHIP` and no template writes the record line. The review asks for one contract test that builds a reviewer comment from the template's own words and gives it to `Get-SfJobRecord` and the guard, so a template and its reader cannot drift (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

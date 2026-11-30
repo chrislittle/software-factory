@@ -46,3 +46,5 @@ guard reads the reviewer's verdicts by their own trusted sources.
   design says why it does not matter; with a mutation check.
 - A probe in `factory-sandbox`: a workflow on a branch posts a comment, and
   the coordinator's reads show what they do with it.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-01), 2026-11-29: on the GitHub Actions host the coordinator's source is `github-actions[bot]`, which any workflow on any pushed branch can use (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

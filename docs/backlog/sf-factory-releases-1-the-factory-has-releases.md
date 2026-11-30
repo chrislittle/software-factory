@@ -26,3 +26,5 @@ routine run clones the factory's default branch, the module version stays
   0.2.0, measured in `factory-sandbox`.
 - A settings file with a version that has no tag is refused by name, and
   its jobs wait for the owner.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-05), 2026-11-29: every target runs the newest factory `main` as the owner. The pin is SF-FACTORY-PIN-1, and the approval by a person on the trust paths is SF-TRUST-PATH-APPROVAL-1 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

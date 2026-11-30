@@ -1,0 +1,34 @@
+# SF-HUMAN-SECURITY-READ-1: no person who reads code has read the code that carries the factory's trust
+
+**OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-08, the human read). Kind: owner decision and spend.
+
+> **Open board** | Waiting on the owner | 17 | **SF-HUMAN-SECURITY-READ-1** | **Every line was written and reviewed by AI agents of one model family, and no person has read the trust code** |
+
+## What it is
+
+The builder, the reviewer and the security reviewer of the factory are AI
+agents (AGENTS.md section 5). They are models of one family, so they can
+share a blind spot. The review measured 413 commits in two days and about
+3000 lines that carry the trust. No person who reads code has read them.
+
+The review (`docs/reviews/2026-11-30-security-and-engineering-review.md`,
+SR-08) asks the owner to pay once for a human security read of the trust
+files:
+
+- the guard (`src/SoftwareFactory/Private/guard/`);
+- the merge proof (`src/SoftwareFactory/Private/mergeproof/`);
+- the merge command (`src/SoftwareFactory/Private/mergecommand/`);
+- the REST boundary (`src/SoftwareFactory/Private/external/GitHubRest.ps1`);
+- the app server (`src/SoftwareFactory/Private/app/`,
+  `src/SoftwareFactory/Private/external/AppServerListener.ps1`);
+- the coordinator workflow template;
+- the cloud scheduled task prompt (`src/routines/coordinator.prompt.md`).
+
+This is a spend and a choice of person, so it is the owner's decision
+(design section 12).
+
+## What it must prove
+
+- The owner's decision: yes or no, when, and the spend limit.
+- If yes: the reader's report saved in `docs/reviews/`, and each finding
+  fixed with a test or filed as its own item.

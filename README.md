@@ -20,7 +20,7 @@ A person approves what matters, and watches each job in one control panel.
 </picture>
 
 - The repository that the factory works on is the target. In each command, `<owner>/<repo>` is the target.
-- The guard is tested code. No AI model can open it.
+- The guard is tested code. No AI model can change its rules. The reviewer has no GitHub identity of its own yet. Until it has one, a worker can write the review that the guard reads.
 - The state of each job is on GitHub, in labels, issues and comments. The factory keeps no state on your PC.
 
 ## Supported tools (summary)
