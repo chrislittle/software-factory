@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="680" viewBox="0 0 960 680" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="706" viewBox="0 0 960 706" role="img" aria-labelledby="title desc">
   <title id="title">How a job moves through the code</title>
-  <desc id="desc">How a job moves through the code. Each coordinator run reads the job fresh from GitHub, asks the step table, Get-SfNextStep, for one step, and does it. The states, each a label on the job ticket, in order: To sort, Ready, Building, Review, CI and Merged. Below them is Waits for the owner, the label factory:needs-owner, which goes beside the state label of a job at Ready, Building, Review or CI. The moves. 1: The decider is not built. Today the owner opens the job ticket and sets the label factory:ready. 2: Routing chooses the work type of a job with no worker label, and writes that label. The job stays at Ready. 3: If a builder of the work type has room, and the factory is not paused, the coordinator starts the builder. 4: When the builder&apos;s end record says finished, the coordinator starts the reviewer. A risk label adds the security reviewer. 5: When the review says SHIP on the head commit, the coordinator opens the pull request. 6: A FIX FIRST verdict sends the job back to the builder, in the next round. A fix in round 3 waits for the owner. 7: A failed CI result sends the job back to the builder, in the same round. 8: The owner runs the merge command. The guard checks the head commit, and the merge call names that commit. 9: The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed. 10: The owner flag goes beside the state: a fix in round 3, a failed step, a Not known fact, or 3 failed reads in a row. A solid line is built on main. A dashed line is not built yet: move 1, from To sort to Ready.</desc>
+  <desc id="desc">How a job moves through the code. Each coordinator run reads the job fresh from GitHub, asks the step table, Get-SfNextStep, for one step, and does it. The states, each a label on the job ticket, in order: To sort, Ready, Building, Review, CI and Merged. Below them is Waits for the owner, the label factory:needs-owner, which goes beside the state label of a job at Ready, Building, Review or CI. The moves. 1: The decider is not built. Today the owner opens the job ticket and sets the label factory:ready. 2: Routing chooses the work type of a job with no worker label, and writes that label. The job stays at Ready. 3: If a builder of the work type has room, and the factory is not paused, the coordinator starts the builder. 4: When the builder&apos;s end record says finished, the coordinator starts the reviewer. A risk label adds the security reviewer. Nothing writes a risk label yet, so the security reviewer does not start by itself. 5: When the review says SHIP on the head commit, the coordinator opens the pull request. No probe measured this on either host. 6: A FIX FIRST verdict sends the job back to the builder, in the next round. A fix in round 3 waits for the owner. 7: A failed CI result sends the job back to the builder, in the same round. 8: With the default merge call setting, the owner runs the merge command. The guard checks the head commit again. 9: The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed. 10: The owner flag goes beside the state after a fix in round 3, a failed step, a Not known fact or 3 failed reads. A solid line is built on main. A dashed line is not built yet: move 1, from To sort to Ready.</desc>
   <defs>
     <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
@@ -11,7 +11,7 @@
       <path d="M0,0 L10,5 L0,10 z" fill="#9a6700"/>
     </marker>
   </defs>
-  <rect x="1" y="1" width="958" height="678" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <rect x="1" y="1" width="958" height="704" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
   <g font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
     <text x="28" y="38" font-size="14" fill="#59636e">Each coordinator run reads the job fresh from GitHub, asks the step table (Get-SfNextStep) for one step, and does it.</text>
     <rect x="28" y="104" width="104" height="52" rx="10" fill="#f6f8fa" stroke="#0969da" stroke-width="2" stroke-dasharray="6 4"/>
@@ -79,28 +79,30 @@
     <circle cx="40" cy="469" r="11" fill="#0969da"/>
     <text x="40" y="473" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
     <text x="62" y="474" font-size="14" fill="#1f2328">When the builder&apos;s end record says finished, the coordinator starts the reviewer. A risk label adds the security reviewer.</text>
-    <circle cx="40" cy="495" r="11" fill="#0969da"/>
-    <text x="40" y="499" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
-    <text x="62" y="500" font-size="14" fill="#1f2328">When the review says SHIP on the head commit, the coordinator opens the pull request.</text>
+
+    <text x="62" y="500" font-size="14" fill="#1f2328">Nothing writes a risk label yet, so the security reviewer does not start by itself.</text>
     <circle cx="40" cy="521" r="11" fill="#0969da"/>
-    <text x="40" y="525" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
-    <text x="62" y="526" font-size="14" fill="#1f2328">A FIX FIRST verdict sends the job back to the builder, in the next round. A fix in round 3 waits for the owner.</text>
+    <text x="40" y="525" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+    <text x="62" y="526" font-size="14" fill="#1f2328">When the review says SHIP on the head commit, the coordinator opens the pull request. No probe measured this on either host.</text>
     <circle cx="40" cy="547" r="11" fill="#0969da"/>
-    <text x="40" y="551" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
-    <text x="62" y="552" font-size="14" fill="#1f2328">A failed CI result sends the job back to the builder, in the same round.</text>
+    <text x="40" y="551" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+    <text x="62" y="552" font-size="14" fill="#1f2328">A FIX FIRST verdict sends the job back to the builder, in the next round. A fix in round 3 waits for the owner.</text>
     <circle cx="40" cy="573" r="11" fill="#0969da"/>
-    <text x="40" y="577" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
-    <text x="62" y="578" font-size="14" fill="#1f2328">The owner runs the merge command. The guard checks the head commit, and the merge call names that commit.</text>
+    <text x="40" y="577" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+    <text x="62" y="578" font-size="14" fill="#1f2328">A failed CI result sends the job back to the builder, in the same round.</text>
     <circle cx="40" cy="599" r="11" fill="#0969da"/>
-    <text x="40" y="603" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
-    <text x="62" y="604" font-size="14" fill="#1f2328">The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed.</text>
+    <text x="40" y="603" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+    <text x="62" y="604" font-size="14" fill="#1f2328">With the default merge call setting, the owner runs the merge command. The guard checks the head commit again.</text>
     <circle cx="40" cy="625" r="11" fill="#0969da"/>
-    <text x="40" y="629" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
-    <text x="62" y="630" font-size="14" fill="#1f2328">The owner flag goes beside the state: a fix in round 3, a failed step, a Not known fact, or 3 failed reads in a row.</text>
-    <line x1="30" y1="652" x2="60" y2="652" stroke="#0969da" stroke-width="2"/>
-    <text x="68" y="656" font-size="13" fill="#59636e">Built on main</text>
-    <line x1="190" y1="652" x2="220" y2="652" stroke="#0969da" stroke-width="2" stroke-dasharray="6 4"/>
-    <text x="228" y="656" font-size="13" fill="#59636e">Not built yet</text>
+    <text x="40" y="629" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+    <text x="62" y="630" font-size="14" fill="#1f2328">The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed.</text>
+    <circle cx="40" cy="651" r="11" fill="#0969da"/>
+    <text x="40" y="655" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+    <text x="62" y="656" font-size="14" fill="#1f2328">The owner flag goes beside the state after a fix in round 3, a failed step, a Not known fact or 3 failed reads.</text>
+    <line x1="30" y1="678" x2="60" y2="678" stroke="#0969da" stroke-width="2"/>
+    <text x="68" y="682" font-size="13" fill="#59636e">Built on main</text>
+    <line x1="190" y1="678" x2="220" y2="678" stroke="#0969da" stroke-width="2" stroke-dasharray="6 4"/>
+    <text x="228" y="682" font-size="13" fill="#59636e">Not built yet</text>
 
   </g>
 </svg>

@@ -25,12 +25,6 @@ at the factory as one system:
 - Engineering practice: tests and mutation checks, review and the security
   pass, failure handling and Not known, how a change is made and released,
   how easy the factory is to read, keep and change.
-- The delivery choice (added by SF-ARCHITECTURE-DOC-1, at the request of
-  the session that coordinates the work): a PowerShell 7 module and a page on
-  127.0.0.1, against other ways to deliver the factory as an app. The
-  known trade-offs are in `docs/architecture.md`, section 6: PowerShell 7 and
-  `gh` must be installed first, each command starts from a command line, and
-  there is no signed installer yet.
 
 Each finding is fixed and tested, or filed as its own item. A design change
 goes into docs/design.md first.
@@ -41,5 +35,3 @@ goes into docs/design.md first.
 - Each fix with its test and mutation check.
 - A plain-words summary for the owner: what is safe, what is not yet, and
   what each open risk means for the factory.
-- A recommendation on the delivery choice, with the options and their
-  costs, for the owner to decide.

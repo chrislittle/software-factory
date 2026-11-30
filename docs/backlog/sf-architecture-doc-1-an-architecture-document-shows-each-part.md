@@ -53,16 +53,12 @@ that line to a link to the document when this item closes.
   checked in headless Microsoft Edge in both themes and looked at.
 - README.md links the document in "Where to go", in the documentation map,
   and in place of the "Coming" line.
-- `SF-SECURITY-REVIEW-1` now names the delivery choice (a PowerShell 7
-  module and a page on 127.0.0.1) as part of its review, because section 6
-  of the document says that review is coming.
 
 **Found on the way, said in the document.** No factory code starts a
 worker: the coordinator's "start" is the start record comment, and the
-work-type scripts do not exist (SF-WORKTYPE-SCRIPTS-1). The coordinator asks
-the guard with no merge proof, so a job at CI waits for the owner
-(SF-COORDINATOR-GUARD-1). The security reviewer starts only for a `risk:`
-label, which nothing writes yet (SF-ROUTE-RISK-LABEL-1).
+work-type scripts do not exist (SF-WORKTYPE-SCRIPTS-1). The security reviewer
+starts only for a `risk:` label, which nothing writes yet
+(SF-ROUTE-RISK-LABEL-1).
 
 **Tests.** `tests/unit/ReadmeQuickStart.Tests.ps1` has a new Describe with
 13 test blocks: the README links the document in its text and in the map;
@@ -88,6 +84,39 @@ text.
 
 **Main moved during the build.** SF-COORDINATOR-GUARD-1 merged before the push. The document was brought up to date: the coordinator now asks the guard with a fresh merge proof and names the merge command on an allow, and it still makes no merge call. Section 7 now names SF-COORDINATOR-MERGE-1 and SF-READY-TO-MERGE-1. The gates table names CoordinatorNoMerge. The test counts of the changed files were counted again.
 
-**Left, as its own item.** SF-ARCHITECTURE-DRIFT-1: the facts of the
+**Fact-check round 1 (independent check of commit 67ae6c3: FIX FIRST).**
+
+- Reviewers were said to read a start record and write an end record. The
+  reviewer agent writes only its `Verdict:` comment; the coordinator reads a
+  reviewer as finished from its verdict record on its start commit. Fixed in
+  section 1, in system arrow 6 and in the alt text.
+- "The same code on both hosts" and "opens the pull request" said nothing
+  of the GitHub Actions token, which can only read pull requests. Fixed in
+  sections 1, 2, 3.3 and 5, and in system arrow 5 (SF-ACTIONS-HOST-PR-1).
+- "A risk label adds the security reviewer" did not say that nothing writes
+  one. Fixed in sections 2, 3.5 and 5, and in job-flow move 4
+  (SF-ROUTE-RISK-LABEL-1).
+- This Done section said the coordinator asks the guard with no merge
+  proof, which was out of date after SF-COORDINATOR-GUARD-1 merged. Fixed.
+- "One reason for each check" is now "for each check that refuses or is Not
+  known".
+- Notes, each fixed: the chain from `Resolve-SfCoordinatorGuardStep` to the
+  guard; `pwsh` is downloaded only when `command -v pwsh` finds none; the
+  merge call depends on `mergeCall` (move 8 and section 2); the GitHub
+  Actions workflow has no schedule (arrow 4); both coordinator hosts are
+  drawn dashed, as `to-prove`; the alt sentences are shorter.
+- The reviewer was shown on the PC and given the Claude GitHub App. The two
+  do not fit in the code either, so section 5 says so, and the gap is filed
+  as SF-REVIEWER-SOURCE-MATCH-1.
+- The trap check: section 2 now has a table of the open items that block
+  each move.
+- Section 6 says what the independent security and engineering review
+  recommends for the delivery choice. The bullet that this branch first
+  added to the SF-SECURITY-REVIEW-1 item is taken out again: that item is on
+  its own branch.
+- Both pictures were made again, checked in headless Microsoft Edge in both
+  themes, and looked at. The touched test files and the full suite pass.
+
+**Left, as their own items.** SF-REVIEWER-SOURCE-MATCH-1: a reviewer on the PC posts with no GitHub App, so its verdict does not match its trusted source. SF-ARCHITECTURE-DRIFT-1: the facts of the
 document are written by hand and nothing fails when the code changes, and
 the pictures have no tool in the repository that makes them again.
