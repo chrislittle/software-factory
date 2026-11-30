@@ -1,8 +1,8 @@
 # SF-SCOPE-FREEZE-1: new parts keep coming while no job has gone from item file to merge
 
-**OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-08, the freeze; SR-06). Kind: owner decision.
+**DONE 2026-11-30.** PR: docs/sf-scope-freeze-1. Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-08, the freeze; SR-06). Kind: owner decision.
 
-> **Open board** | Waiting on the owner | 18 | **SF-SCOPE-FREEZE-1** | **The review asks to stop new parts until one job goes the whole way in the sandbox** |
+> **Open board** | Closed since this list was last checked | 18 | **SF-SCOPE-FREEZE-1** | 2026-11-30. **The owner froze new scope until one job goes the whole way in the sandbox** |
 
 ## What it is
 
@@ -27,3 +27,15 @@ Scope is the owner's decision (design section 12).
   the flow itself).
 - When the freeze ends: the record of the one sandbox run, from item file
   to merge, in SF-FLOWS-1.
+
+## Done (2026-11-30)
+
+**What changed.** The owner decided the freeze on 2026-11-30. `docs/design.md`
+section 14.10 now holds it: what it stops, what it lets through, the order of
+work, and when it ends.
+
+**Tests and mutations.** None: this change is documents only. The ledger
+gate checks the item file and its board line.
+
+**Left out.** The end of the freeze is the record of one sandbox run in
+SF-FLOWS-1, which stays open.
