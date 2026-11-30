@@ -32,7 +32,7 @@ What the start script does:
 - checks out the rules commit (detached) in a new, empty folder, and starts
   Claude Code there;
 - fetches the start commit as git objects only: no checkout of the job
-  branch in that folder, below it, or in a folder given with `--add-dir`
+  branch in that folder, below it, above it, or in a folder given with `--add-dir`
   (a folder given with `--add-dir` gives its skills to the session, from
   the skills page above);
 - gives the reviewer no `--settings` or `--agents` value that comes from the
