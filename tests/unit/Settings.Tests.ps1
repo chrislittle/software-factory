@@ -954,8 +954,8 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
             @{ Path = '.agents/skills/review/SKILL.md' }
             @{ Path = '.codex/config.toml' }
             @{ Path = '.windsurfrules' }
-            @{ Path = '.windsurf/rules/review.md' }
-            @{ Path = '.devin/rules/review.md' }
+            @{ Path = '.windsurf/rules/style.md' }
+            @{ Path = '.devin/rules/style.md' }
         )
     }
 
@@ -1004,7 +1004,7 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         @{ Path = 'CLAUDE.local.md' }, @{ Path = 'src/CLAUDE.local.md' }, @{ Path = 'GEMINI.md' }, @{ Path = 'src/a/GEMINI.md' }, @{ Path = 'gemini.md' }
         @{ Path = 'AGENTS.override.md' }, @{ Path = 'src/AGENTS.override.md' }, @{ Path = 'AGENTS.local.md' }, @{ Path = 'AGENT.md' }, @{ Path = 'REVIEW.md' }
         @{ Path = '.mcp.json' }, @{ Path = '.cursor/mcp.json' }, @{ Path = '.cursor/rules/review.mdc' }, @{ Path = '.agents/skills/review/SKILL.md' }
-        @{ Path = '.codex/config.toml' }, @{ Path = '.windsurfrules' }, @{ Path = '.windsurf/rules/review.md' }, @{ Path = '.devin/mcp_config.json' }
+        @{ Path = '.codex/config.toml' }, @{ Path = '.windsurfrules' }, @{ Path = '.windsurf/rules/style.md' }, @{ Path = '.devin/mcp_config.json' }
     ) {
         $s = Read-SfSettingsWithRisk
         Test-SfRiskyPath -Settings $s -Path $Path | Should -BeTrue

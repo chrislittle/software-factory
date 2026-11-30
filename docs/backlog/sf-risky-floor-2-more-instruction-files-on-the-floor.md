@@ -1,8 +1,8 @@
 # SF-RISKY-FLOOR-2: some files that steer an agent are not on the floor of risky paths
 
-**OPEN.** Filed 2026-11-30 by SF-RISKY-FLOOR-1 (review). Kind: code.
+**DONE 2026-11-30.** PR: feat/sf-risky-floor-2. Filed 2026-11-30 by SF-RISKY-FLOOR-1 (review). Kind: code.
 
-> **Open board** | Open work | 97 | **SF-RISKY-FLOOR-2** | **A change to some files that steer an agent needs no security pass: other tools' rule files, MCP settings, and files that a rule file imports** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-RISKY-FLOOR-2** | 2026-11-30. **A change to the rule or settings files of Claude Code, Copilot, Gemini CLI, Cursor, OpenAI Codex or Devin always needs the security pass** |
 
 ## What is wrong
 
@@ -33,3 +33,60 @@ their rules from main.
   each.
 - The design sentence "the files that tell an agent how to work" is made true,
   or narrowed to the list.
+
+## Done (2026-11-30)
+
+**What changed.** The floor of risky paths (`Get-SfRiskyPathFloor`) has 19
+more patterns, each named by a tool's own documentation, read 2026-11-30:
+
+- Claude Code: `CLAUDE.local.md`, `**/CLAUDE.local.md`, `.mcp.json`
+  (Claude Code memory and MCP pages). `.claude/CLAUDE.md`, `.claude/rules` and
+  `.claude/settings.json` were already under `.claude/**`.
+- GitHub Copilot: `GEMINI.md` and `CLAUDE.md` are read by Copilot too;
+  `REVIEW.md`, `**/REVIEW.md` (Copilot code review); `.agents/**` (Copilot CLI
+  skills). `.github/instructions` and `.github/agents` were already under
+  `.github/**`.
+- Gemini CLI: `GEMINI.md`, `**/GEMINI.md`.
+- Cursor: `.cursor/**` (rules in `.cursor/rules`, MCP servers in
+  `.cursor/mcp.json`).
+- OpenAI Codex: `AGENTS.override.md`, `**/AGENTS.override.md`, `.codex/**`.
+- Devin (formerly Windsurf): `AGENTS.local.md`, `**/AGENTS.local.md`,
+  `AGENT.md`, `**/AGENT.md`, `.windsurfrules`, `.windsurf/**`, `.devin/**`.
+
+docs/design.md, section 5, Merging, now says the floor is exactly its list,
+names each source and the date, and says that a file a rule file imports is
+covered by SF-REVIEWER-RULES-FROM-MAIN-1, not by the floor. The sentence "the
+files that tell an agent how to work" is narrowed to "the rule and settings
+files that the documentation of an agent tool names". Section 7 says that
+every floor pattern that starts with `**/` counts for routing by rules 1 and 2
+only. The help of `Get-SfRiskyPathFloor` and `Test-SfRouteEntryRisky` says
+the same.
+
+**Tests.** Guard.Tests.ps1: a guard case for each new pattern, with no
+security pass and both settings lists empty (26 cases; each new pattern has
+one case that only it matches). Settings.Tests.ps1: the exact list; a new test
+that reads the design's list and holds the code to it (the design and the
+code are one list); risky and not-risky cases for the new names. Route.Tests.ps1:
+10 Paths entries on the new floor go to the PC builder.
+
+**Mutation checks: 20 applied, 20 caught.** Each of the 19 new patterns was
+removed from the floor alone, and the Guard.Tests.ps1 case for that pattern
+failed. The first run had 2 survivors: `.windsurf/**` and `.devin/**`. Their
+test paths (`.windsurf/rules/review.md`, `.devin/rules/review.md`) also
+matched `**/REVIEW.md`, because case is ignored. The test paths are now
+`rules/style.md`, and both mutations are caught. One more mutation took
+`.devin/**` out of the design's list: the design-list test failed.
+
+**Found on the way.**
+
+- `**/REVIEW.md` makes every file named `review.md`, in any case and any
+  folder, risky. That costs one more security pass, never a missed one, and
+  the design accepts a false "risky" (section 5).
+- The agent templates (`src/SoftwareFactory/Templates/bootstrap/agents/`) do
+  not list the floor: the security reviewer template says "a path of the
+  factory's floor of risky paths", and the reviewer template lists only the
+  rules it reads. They need no change.
+
+**New item.** SF-RISKY-FLOOR-3: paths that can steer an agent but that no page
+read so far names (`.gemini/**`, `.cursorrules`, `.vscode/mcp.json`, a nested
+`.claude` or `.mcp.json`, and rule file names that a tool's settings choose).

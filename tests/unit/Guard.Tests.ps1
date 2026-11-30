@@ -449,7 +449,7 @@ Describe 'the guard: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         @{ Path = 'REVIEW.md' }, @{ Path = 'REVIEW.md/x' }, @{ Path = 'src/REVIEW.md' }
         @{ Path = '.mcp.json' }, @{ Path = '.cursor/rules/review.mdc' }, @{ Path = '.cursor/mcp.json' }
         @{ Path = '.agents/skills/review/SKILL.md' }, @{ Path = '.codex/config.toml' }, @{ Path = '.windsurfrules' }
-        @{ Path = '.windsurf/rules/review.md' }, @{ Path = '.devin/rules/review.md' }
+        @{ Path = '.windsurf/rules/style.md' }, @{ Path = '.devin/rules/style.md' }
     ) {
         $proof = New-SfTestProof
         $proof.settings.risk.securityPassPaths = @(); $proof.settings.risk.layer2ScanPaths = @()
