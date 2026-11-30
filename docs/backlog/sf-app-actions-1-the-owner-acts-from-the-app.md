@@ -29,3 +29,7 @@ GitHub), so the security pass reads it.
 - In `factory-sandbox`, each action reaches GitHub and the coordinator acts
   on it.
 - The security pass finds no MUST FIX.
+- Added 2026-11-30 from the app review of what the owner can set: an action
+  to change the work type of one job (design section 7 says the owner can do
+  this in the app; SF-ROUTE-PIN-1 is the coordinator side), with its own
+  node test and sandbox run.

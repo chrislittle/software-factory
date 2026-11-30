@@ -324,6 +324,9 @@ All are run by `./tools/Invoke-SfTests.ps1`:
 - **Start, re-run or cancel a GitHub Actions run by hand** (`gh workflow run`,
   `gh run rerun`, `gh run cancel`). CI starts by itself on a push.
 - **Use `git stash`.**
+- **Run `git <command> --help` or `git help <command>`.** On Windows, Git
+  opens that help page in the owner's browser. Use `git <command> -h`, which
+  prints short help in the terminal.
 - **Leave a background process running** (a watch loop, a dev server, a
   `tail -f`) after its task ends. Every wait loop has a fixed limit, and it
   ends before you report.
