@@ -37,9 +37,15 @@ function Get-SfCoordinatorLimits {
           gives no wait in that many steps makes the job wait for the owner.
         - SweepStride: how far the start of the hourly run moves each hour
           (Get-SfSweepOrder; SF-COORDINATOR-EVENTS-1). It is the count of
-          jobs one hourly run is sure to reach: a job that the run claims
-          takes the 10 second wait and a few reads, and most jobs only wait
-          and take no claim, so 10 jobs fit well inside RunBudgetSeconds.
+          jobs one hourly run means to reach. A job that the run claims
+          takes the 10 second wait and a few reads. A job at CI with a
+          passed CI result and a SHIP also takes the guard's question:
+          the merge proof is 18 GitHub reads with one workflow file
+          (MergeProof.Tests.ps1), before the claim, and again after a
+          claim (SF-COORDINATOR-GUARD-1). The time of one read from a
+          cloud scheduled task is not measured, so it is not known that 10
+          such jobs fit inside RunBudgetSeconds (SF-GUARD-READ-COST-1). A
+          run that reaches fewer than 10 jobs says so in its line.
         - MaxPullRequestJobs: the issues of one pull request's "Closes"
           lines that its event reads. Any account can write the text; a job
           pull request closes one job. The rest are left, and the run says so.

@@ -379,6 +379,27 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'write-status').Count | Should -Be 1
     }
 
+    # Review of SF-COORDINATOR-GUARD-1: a cut must never drop a Not known
+    # reason, the one that makes the job wait for the owner. When the words
+    # must be cut, the Not known reasons go first, then the refused ones,
+    # each group in the guard's order.
+    It 'a refusal too long for the status comment keeps its Not known reason, even when the guard gave it last' {
+        $refused = @(1..20 | ForEach-Object { "Main merged in: refused reason number $_ of twenty, with words so that the text is long enough." })
+        $guard = New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons $refused
+        $guard.reasons = @($guard.reasons) + @([ordered]@{ check = 'factoryPaused'; outcome = 'notKnown'; text = 'Factory pause: Not known. The guard could not read if the factory is paused.' })
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $guard })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason.Length | Should -BeLessOrEqual 1000
+        $out.Reason | Should -BeLike 'The guard refused the merge. Factory pause: Not known. The guard could not read if the factory is paused. Main merged in: refused reason number 1 of twenty,*'
+        $out.Reason | Should -Match ' The guard gave [0-9]+ more reasons\.$'
+    }
+
+    It 'a refusal that fits keeps the guard''s order, Not known or not' {
+        $guard = New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.')
+        $guard.reasons = @($guard.reasons) + @([ordered]@{ check = 'factoryPaused'; outcome = 'notKnown'; text = 'Factory pause: Not known.' })
+        (Get-SfStep (New-SfCiJob @{ guardDecision = $guard })).Reason | Should -BeExactly 'The guard refused the merge. Main is not green. Factory pause: Not known.'
+    }
+
     It 'a refusal whose reasons fit: every reason, with no count' {
         $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.', 'The factory is paused.')) })
         $out.Reason | Should -BeExactly 'The guard refused the merge. Main is not green. The factory is paused.'
@@ -500,10 +521,12 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     }
 
     It 'the refusal words: one reason left out says reason, not reasons, and a reason is never cut' {
-        $words = InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Texts @('aaaa', 'bbbb', ('c' * 40)) -Limit 70 }
+        $words = InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Reasons @(@{ outcome = 'refused'; text = 'aaaa' }, @{ outcome = 'refused'; text = 'bbbb' }, @{ outcome = 'refused'; text = ('c' * 40) }) -Limit 70 }
         $words | Should -BeExactly 'The guard refused the merge. aaaa bbbb The guard gave 1 more reason.'
-        InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Texts @('aaaa', 'bbbb', 'cccc') -Limit 43 } | Should -BeExactly 'The guard refused the merge. aaaa bbbb cccc'
-        InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Texts @() } | Should -BeExactly 'The guard refused the merge.'
+        InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Reasons @(@{ outcome = 'refused'; text = 'aaaa' }, @{ outcome = 'notKnown'; text = 'bbbb' }, @{ outcome = 'refused'; text = 'cccc' }) -Limit 43 } | Should -BeExactly 'The guard refused the merge. aaaa bbbb cccc'
+        # A cut puts the Not known reasons first (review of SF-COORDINATOR-GUARD-1).
+        InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Reasons @(@{ outcome = 'refused'; text = 'aaaa' }, @{ outcome = 'refused'; text = ('c' * 40) }, @{ outcome = 'notKnown'; text = 'bbbb' }) -Limit 70 } | Should -BeExactly 'The guard refused the merge. bbbb aaaa The guard gave 1 more reason.'
+        InModuleScope SoftwareFactory { Get-SfGuardRefusalWords -Reasons @() } | Should -BeExactly 'The guard refused the merge.'
     }
 }
 

@@ -1533,24 +1533,9 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $built.Job.mergeCall | Should -BeExactly 'owner-command'
     }
 
-    It 'no code in the coordinator calls the merge call or sends a PUT: only the merge command does' {
-        . (Join-Path $script:repoRoot 'tests/unit/_CodeOnly.ps1')
-        $files = @('src/SoftwareFactory/Private/coordinator/CoordinatorRun.ps1', 'src/SoftwareFactory/Private/coordinator/CoordinatorJob.ps1',
-            'src/SoftwareFactory/Private/coordinator/CoordinatorLock.ps1', 'src/SoftwareFactory/Private/coordinator/CoordinatorHost.ps1',
-            'src/SoftwareFactory/Private/external/CoordinatorGitHub.ps1', 'src/SoftwareFactory/Public/Invoke-SfCoordinatorRun.ps1',
-            'src/SoftwareFactory/Private/steps/Get-SfNextStep.ps1')
-        foreach ($f in $files) {
-            $code = Get-SfCodeOnly -Path (Join-Path $script:repoRoot $f)
-            $code.Length | Should -BeGreaterThan 100 -Because "$f must be read"
-            $code | Should -Not -Match 'Invoke-SfGitHubMergeCall' -Because "$f must not make the merge call"
-            $code | Should -Not -Match '(?i)\bPUT\b' -Because "$f must not send a PUT"
-        }
-        # The matcher finds a planted call.
-        'Invoke-SfGitHubMergeCall -Repository x' | Should -Match 'Invoke-SfGitHubMergeCall'
-        "Invoke-SfGitHubRest -Method 'PUT'" | Should -Match '(?i)\bPUT\b'
-        # The merge command is the one caller.
-        Get-SfCodeOnly -Path (Join-Path $script:repoRoot 'src/SoftwareFactory/Public/Invoke-SfJobMerge.ps1') | Should -Match 'Invoke-SfGitHubMergeCall'
-    }
+    # The gate that no coordinator code makes the merge call or a PUT is
+    # tests/unit/CoordinatorNoMerge.Tests.ps1: an AST walk over every function
+    # the coordinator reaches (review of SF-COORDINATOR-GUARD-1).
 
     It 'the coordinator asks the guard; GitHub gives no merge proof (the writer''s reads fail), so the guard refuses as Not known and the job waits for the owner' {
         $gh = New-SfFakeGitHub

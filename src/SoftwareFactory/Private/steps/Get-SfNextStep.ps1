@@ -140,15 +140,20 @@ function Get-SfGuardRefusalWords {
         wrote it. The reason field of job-status holds at most -Limit
         characters; when the texts do not fit, the words keep the whole
         reasons that fit, then say how many more the guard gave. A cut reason
-        would say something the guard did not say.
+        would say something the guard did not say. Before a cut, the Not
+        known reasons go first, then the refused ones, each in the guard's
+        order: a Not known reason makes the job wait for the owner, so the
+        owner must read it (review of SF-COORDINATOR-GUARD-1).
+        -Reasons: the guard's reasons, each with outcome and text.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter()][AllowEmptyCollection()][string[]]$Texts = @(), [int]$Limit = 1000)
+    param([Parameter()][AllowEmptyCollection()][object[]]$Reasons = @(), [int]$Limit = 1000)
     $words = 'The guard refused the merge.'
-    $all = @($Texts | Where-Object { $_ })
-    $whole = (@($words) + $all) -join ' '
+    $given = @($Reasons | Where-Object { $null -ne $_ -and $_['text'] })
+    $whole = (@($words) + @($given | ForEach-Object { [string]$_['text'] })) -join ' '
     if ($whole.Length -le $Limit) { return $whole }
+    $all = @(@($given | Where-Object { $_['outcome'] -ceq 'notKnown' }) + @($given | Where-Object { $_['outcome'] -cne 'notKnown' }) | ForEach-Object { [string]$_['text'] })
     for ($kept = $all.Count - 1; $kept -ge 0; $kept--) {
         $more = $all.Count - $kept
         $tail = if ($more -eq 1) { 'The guard gave 1 more reason.' } else { "The guard gave $more more reasons." }
@@ -685,7 +690,7 @@ function Get-SfNextStep {
             if ($null -ne $guard -and -not (Test-SfGuardDecisionShape -Decision $guard)) {
                 return (& $notKnown 'Not known: the guard decision does not match the guard-decision schema.')
             }
-            $refusedWords = if ($null -ne $guard) { Get-SfGuardRefusalWords -Texts @($guard['reasons'] | ForEach-Object { [string]$_['text'] }) } else { '' }
+            $refusedWords = if ($null -ne $guard) { Get-SfGuardRefusalWords -Reasons @($guard['reasons']) } else { '' }
             if ($null -ne $guard -and $null -eq $guard['headCommit']) {
                 # The guard could not read the commit: asking again would loop.
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $refusedWords)

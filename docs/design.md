@@ -783,6 +783,17 @@ the head commit.
   order. A reason that is Not known stays Not known. The reason field holds
   at most 1000 characters: when the texts do not fit, the status comment
   keeps the whole reasons that fit, then says how many more the guard gave.
+  Before that cut, the Not known reasons go first, then the refused ones:
+  the owner must read the reason that makes the job wait for the owner.
+- The question has a cost. The merge proof is 18 GitHub reads with one
+  workflow file, and 2 more for each workflow file more. A job at CI with a
+  passed `CI result` and a SHIP takes it in every run that reads the job,
+  even when nothing changed, and twice in a run that writes. Nothing in the
+  status comment proves that the proof is the same as before: the pause, the
+  release stop, the CI result on main and the records can each change with
+  no new commit. The time of one read from a cloud scheduled task is not
+  measured, so the hourly run's 10 jobs are not sure to fit its time limit
+  (SF-GUARD-READ-COST-1).
 - A refusal with a Not known check makes the job wait for the owner. A
   refusal of checks the guard read makes the job wait at CI (The guard's
   answer, above).

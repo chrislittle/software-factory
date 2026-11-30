@@ -1135,7 +1135,7 @@ function settingsRows(entry) {
   const mergeCall = d.mergeCall === undefined || d.mergeCall === 'not-decided' ? 'Not decided'
     : d.mergeCall === 'azure-functions' ? 'The Azure Functions app'
       : d.mergeCall === 'owner-command' ? 'Your merge command'
-        : /^coordinator-/.test(String(d.mergeCall)) ? 'The coordinator, as a cloud scheduled task' : 'Not known';
+        : /^coordinator-/.test(String(d.mergeCall)) ? 'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.' : 'Not known';
   const rows = [
     ['The factory merges by itself', d.factoryMergesByItself === true ? 'Yes' : d.factoryMergesByItself === false ? 'No' : 'Not known'],
     ['Control issue', d.controlIssue === null || d.controlIssue === undefined ? 'Not set. The guard refuses every merge as Not known.' : '#' + d.controlIssue],
