@@ -123,3 +123,34 @@ and the second run caught it).
   file.
 - A module from the PowerShell Gallery has no `src/app`, so also no
   `src/app/demo`. SF-APP-LOCAL-2 already holds that.
+
+**Review round 1 (independent review of b26f9a4: FIX FIRST).**
+
+- MUST FIX 1: Connections in the demo said "The app shows what GitHub said
+  at the read time". Fixed: the demo has its own note. The test now holds
+  every screen and every part that opens to a list of claim shapes (a
+  GitHub read, a write, "Act on GitHub", a real link), each shape planted.
+- MUST FIX 2: the job panel and the work-type panel showed example data
+  with no notice, and below 700 pixels the panel covered the notice. Fixed:
+  in the demo every part that opens shows the notice, the panels under
+  their header. The parts that open, checked in the demo: the job panel
+  (each job, each tab), the work-type panel (each work type), the
+  repository picker, the Pause part (each state), the search results and the
+  message at the bottom. The notes that stay on screen: the notice at the
+  top of each screen, the source in the status bar, the Connections note
+  and the note of Your action in the job panel. Each is tested through the
+  page's own functions, and through `paintParts` for the parts that open.
+- NOTE: the Pause part said "Start-SfApp writes to GitHub" while the demo
+  changed the pause. Fixed: the demo has its own words, and the message at
+  the bottom says "The demo pause: On. Nothing went to GitHub."
+- NOTE: the links of the example data went to a GitHub 404. Fixed: in the
+  demo they are words with "example link, not on GitHub", in the side
+  panel, the Repository screen and the job panel. Design section 11 says so.
+- Main moved (PR 50 rewrote README.md): merged, main's structure kept, and
+  its "Coming: a demo mode" line now says how to run the demo.
+- Mutation checks of the round: 17 applied, 17 caught (the Connections
+  note; the notice in a panel, a dialog and the search; the Pause demo
+  words; the example link; the demo words of Your action; the message; the
+  links of the side panel, the Repository screen and the job panel; and
+  `paintParts` passing the demo to each part, which first survived and now
+  has its own test). In all: 46 applied, 46 caught.

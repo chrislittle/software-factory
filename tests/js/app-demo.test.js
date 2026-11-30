@@ -311,6 +311,28 @@ test('every panel, dialog and popover of the demo shows the notice, at any width
   ok(app.pauseToastText(true, true).includes('demo'), 'the message names the demo');
 });
 
+test('the page paints each part that opens with the demo notice and no link, through paintParts', () => {
+  const els = setupPage();
+  const list = { result: 'ok', reason: null, repositories: ['contoso/example-app'] };
+  const cases = [
+    ['job', { drawer: { issue: '109', tab: 'overview' } }],
+    ['job', { drawer: { issue: '109', tab: 'issue' } }],
+    ['type', { drawer: { key: 'claude-code-pc-builder' } }],
+    ['picker', { pending: { source: { kind: 'demo' }, list, chosen: 'contoso/example-app' } }],
+    ['pause', { pause: { state: 'sending', answer: null } }],
+  ];
+  for (const [id, extra] of cases) {
+    Object.assign(global.ui, { demo: true, entry: demoEntry(), open: [id], openers: [null], search: '' }, extra);
+    app.paintParts();
+    const html = els.parts.innerHTML;
+    ok(html.includes(NOTICE), id + ': the notice');
+    eq(CLAIMS_GITHUB.filter(re => re.test(html)).map(String), [], id + ': no claim and no link');
+  }
+  Object.assign(global.ui, { demo: true, entry: demoEntry(), open: ['search'], openers: [null], search: 'the' });
+  app.paintParts();
+  ok(els.gres.innerHTML.includes(NOTICE), 'search: the notice');
+});
+
 test('in the demo, links of the example data are words that say example link; outside, they are links', () => {
   const v = app.boardOf(demoEntry()).jobs.find(j => j.issue === 109);
   const demoHtml = app.jobDrawerBody(v, demoEntry(), 'overview', true);

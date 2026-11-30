@@ -1497,6 +1497,12 @@ as the real app, and no second copy of the screens can drift from it.
   when the two differ.
 - Every screen shows the notice "Demo: example data. Nothing here reads or
   writes GitHub." The status bar shows the source "Demo, example data".
+- Every part that opens in the demo shows the notice too: the job panel and
+  the work-type panel (under their header, so a narrow window still shows
+  it), the repository picker, the Pause part and the search results. No
+  text in the demo says that the app read GitHub or writes to it.
+- The links of the example data go nowhere on GitHub. In the demo the page
+  shows their words, with "example link, not on GitHub", and no link.
 - The page reads the example data from the script file, in the data
   interface (CLAUDE.md hard rule 2). In the demo mode it reads no snapshot
   from a server or a file, and it sends no owner action.
