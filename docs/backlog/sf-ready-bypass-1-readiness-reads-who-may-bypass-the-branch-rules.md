@@ -1,8 +1,8 @@
 # SF-READY-BYPASS-1: the readiness check reads who may bypass the branch rules of main
 
-**OPEN.** Filed 2026-11-30 by SF-READY-PROOF-1. Kind: code.
+**DONE 2026-11-30.** PR: feat/sf-ready-bypass-1. Filed 2026-11-30 by SF-READY-PROOF-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 96 | **SF-READY-BYPASS-1** | **The readiness check says Passed for branch rules that an admin or any bypass actor can skip** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-READY-BYPASS-1** | 2026-11-30. **The readiness check and the bootstrap say Missing when an admin, a user, a team or a GitHub App can bypass the branch rules of main, and name a CI result check that names no GitHub App** |
 
 ## What it is
 
@@ -80,7 +80,7 @@ yet (SF-ACTIONS-HOST-MERGE-1 and the factory's GitHub App).
   docs.github.com/en/rest/repos/rules), read 2026-11-30. No sandbox answer
   with a bypass is recorded (SF-READY-RULES-PROBE-1, SF-READY-BYPASS-SCOPE-1).
 
-**Tests.** `tests/unit/BranchRules.Tests.ps1`: 33 new cases (the classic
+**Tests.** `tests/unit/BranchRules.Tests.ps1`: 43 new cases (the classic
 bypass, the ruleset bypass and each actor type, the join across the two
 reads, the CI result app note, the paged rulesets read with per_page 100,
 page 1, `includes_parents` and `targets`, a second page, ten full pages, a
