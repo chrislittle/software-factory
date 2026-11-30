@@ -217,3 +217,76 @@ method name that is not a constant; S10 `.InvokeCommand`; S11
 `$ExecutionContext`; S12 AddScript. On the first run S10, S11 and S12
 survived, because each planted form was also caught by another rule; a
 planted form for each rule alone was added, and the second run caught all 12.
+
+**Review round 3 (re-review of 264a26c: FIX FIRST).**
+
+- MUST FIX: 20 of 27 bypass forms passed the deny-list gate, and 5 of them
+  ran a stub merge in pwsh: a ForEach-Object with a parameter before the
+  member, a script block read from `.ScriptBlock` and run through `.ForEach`,
+  `.Where`, Where-Object, Sort-Object, Select-Object or Measure-Command, an
+  alias, the `function:` drive, a child shell, and a .NET process start.
+  A deny-list cannot win in PowerShell. The gate
+  (`tests/unit/_NoMergeCallGate.ps1`) is now an allow-list that fails closed,
+  for every function it reaches and for the top-level code of every file
+  that holds one (a deny-list round skipped top-level code):
+  - a command must have a bare constant name, and be a module function that
+    is not a merge function (an explicit list and a name pattern), one of 14
+    built-in cmdlets the coordinator uses today (no alias), or gh in the REST
+    boundary file; an & or . call must be of a literal script block, or of a
+    variable that only ever holds one;
+  - ForEach-Object, Where-Object, Sort-Object, Select-Object, Group-Object
+    and Measure-Object take only constants, literal script blocks, and
+    literal tables and lists of those; a variable may go only to the count
+    parameters of Select-Object; ForEach-Object takes literal script blocks,
+    or one property name alone that is not a method that runs code;
+  - an instance method must be one of 30 the coordinator calls today; a
+    method that runs code (Invoke and its kin, Create, AddScript, Start and
+    the rest) is never allowed; `.ForEach` and `.Where` take only one literal
+    script block;
+  - a static call or static member must be on one of 27 types the
+    coordinator uses today;
+  - no member read named ScriptBlock, InvokeCommand, Module, SessionState or
+    ExecutionContext, no member or method name that is not a constant, no
+    `$ExecutionContext`, and no variable on the `function:` or `alias:`
+    drive;
+  - the rules of the earlier rounds for `-Method`, splats and strings stay.
+  A test proves that every entry of each list is used by the code the gate
+  reads, so a list holds no spare entry. Another proves that the cmdlet list
+  holds no alias and the method list no method that runs code. A planted
+  `Get-Process` proves a new cmdlet is a finding. Every earlier planted case
+  stays, with its words changed to the new messages. The reviewer's forms
+  are planted cases. In all, 75 planted cases must be caught, and all are.
+  Every real coordinator file, the merge proof writer and the 165 functions
+  they reach pass the gate. One rule narrowed for real code: the REST
+  boundary's `& gh` call is allowed in that file only.
+- What the gate proves: no code that the coordinator's files can reach in
+  this module calls a merge function, runs code built at run time, or sends
+  a method other than GET, POST, PATCH or DELETE. What it does not prove:
+  what GitHub does with an allowed call (a POST to a path that merges:
+  SF-REST-POST-PATHS-1), or anything outside the module. It is a static
+  check of the source. The real control is the coordinator's GitHub
+  identity, and the guard at the merge command.
+- The Done text of round 2 said the ForEach-Object rule was "narrowed to
+  that form and no further". That was false, and round 2 now says so.
+- Filed SF-REST-POST-PATHS-1: the REST boundary allows a POST to any
+  repository path, including the path of GitHub's merge-a-branch call (not
+  verified).
+
+Mutation checks of this round: 25 applied, 25 caught (each restored in a
+`finally`; `git status` clean after). A01 any command allowed; A02 a spare
+cmdlet on the list; A03 a module merge function allowed; A04 the merge name
+pattern off; A05 any & or . call allowed; A06 the ForEach-Object rule off;
+A07 a positional script-block argument from a variable allowed; A08 a
+colon argument from a variable allowed; A09 the methods that run code
+allowed; A10 any static call type; A11 `.ForEach` and `.Where` with any
+argument; A12 any method; A13 the blocked members; A14 any static member
+type; A15 the `function:` and `alias:` drives; A16 `$ExecutionContext`; A17
+top-level code not read; A18 the `-Method` rule; A19 splats; A20 the
+strings; A21 a member name that is not a constant; A22 a method name that is
+not a constant; A23 gh outside the boundary; A24 a root file that defines a
+merge function; A25 a spare method on the list. On the first run A08
+survived: every planted case gave the variable after a space, which the
+positional rule catches; a planted case with a colon was added, and the
+second run caught all 25. One check is not mutated: the rule that a command
+name is a bare constant. The parser never gives a command a first element
+that is not a bare word, except after & or ., which A05 covers.
