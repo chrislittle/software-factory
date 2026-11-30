@@ -1878,7 +1878,9 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
 
     It 'a refused reason that the table does not know needs the owner: <What>' -ForEach @(
         @{ What = 'a new text of a check with a one-reason row'; Check = 'ciResult'; Text = 'CI result: a reason the table does not know.' }
-        @{ What = 'a check whose reasons are only Not known today'; Check = 'proof'; Text = 'Merge proof: a refusal the table does not know.' }
+        @{ What = 'a check whose reasons are only Not known today (proof)'; Check = 'proof'; Text = 'Merge proof: a refusal the table does not know.' }
+        @{ What = 'a check whose reasons are only Not known today (pullRequest)'; Check = 'pullRequest'; Text = 'Pull request: a refusal the table does not know.' }
+        @{ What = 'a check whose reasons are only Not known today (settings)'; Check = 'settings'; Text = 'Settings: a refusal the table does not know.' }
         @{ What = 'a check the schema does not know'; Check = 'somethingNew'; Text = 'A check the table does not know.' }
         @{ What = 'the security pass text with a word more'; Check = 'securityPass'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record. Now.' }
     ) {
