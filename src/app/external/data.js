@@ -15,7 +15,7 @@
  * a file that could not be read, or has another schema version, is
  * 'not-known' with a reason, never an empty list.
  *
- * Three sources:
+ * Four sources:
  * - snapshot: a document that tools/Export-SfAppSnapshot.ps1 wrote, read from
  *   a file published beside the page or opened by the owner;
  * - server: the snapshot that Start-SfApp builds fresh from GitHub for each
@@ -24,7 +24,10 @@
  *   GitHub sign-in on the PC; the page never sees a token;
  * - live: GitHub itself. How an installed Claude desktop artifact reads
  *   GitHub is not proven yet (SF-APP-PROBE-1), so this source answers Not
- *   known for everything and says why.
+ *   known for everything and says why;
+ * - demo: the example data of the demo mode, from a script file beside the
+ *   page, when the address has ?demo (SF-APP-DEMO-1). It reads nothing from
+ *   GitHub, and the page sends no owner action in the demo.
  *
  * ONE WRITE. When Start-SfApp serves the page, sendOwnerAction sends one owner
  * action (schema app-action) to POST api/action. Start-SfApp makes the one
@@ -87,11 +90,11 @@ function failedSource(reason, kind) {
  * nothing the app does can change what was read. */
 function snapshotSource(doc, kind) {
   const sourceKind = kind || 'snapshot';
-  const checked = checkSnapshot(doc, sourceKind === 'server' ? 'The snapshot from Start-SfApp' : 'The snapshot file');
+  const where = sourceKind === 'server' ? 'The snapshot from Start-SfApp' : sourceKind === 'demo' ? 'The example data of the demo' : 'The snapshot file';
+  const checked = checkSnapshot(doc, where);
   if (!checked.ok) { return failedSource(checked.reason, sourceKind); }
   const text = JSON.stringify(doc);
   const copy = () => JSON.parse(text);
-  const where = sourceKind === 'server' ? 'The snapshot from Start-SfApp' : 'The snapshot file';
   return {
     kind: sourceKind,
     async listRepositories() {
@@ -114,6 +117,45 @@ function liveSource() {
     async listRepositories() { return { result: 'not-known', reason: LIVE.reason, repositories: [] }; },
     async readRepository() { return { result: 'not-known', reason: LIVE.reason, repository: null }; },
   };
+}
+
+/* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode). The
+ * example data is the app snapshot src/app/demo/demo-snapshot.json, and the
+ * page reads it from the script demo/demo-snapshot.js, which
+ * tools/Update-SfAppDemo.ps1 writes from that file: a page opened from the
+ * disk cannot read a JSON file, and it can load a script beside it. */
+const DEMO_DATA = {
+  scriptPath: 'demo/demo-snapshot.js',
+  globalName: 'SF_DEMO_SNAPSHOT',
+  notLoaded: 'Not known: the page could not load the example data of the demo (demo/demo-snapshot.js).',
+};
+
+/* True when the address asks for the demo: a query parameter named demo
+ * (?demo, ?demo=1, ?x=1&demo). A fragment is no query. */
+function demoAsked(loc) {
+  const search = loc && typeof loc.search === 'string' ? loc.search : '';
+  return /^\?(?:[^#]*&)?demo(?:=[^&#]*)?(?:&|#|$)/.test(search);
+}
+
+/* The demo source: the example data, from the script file beside the page.
+ * The page loads the script once; a script that does not load, or holds no
+ * data, makes every answer Not known. It makes no fetch, and nothing it
+ * reads comes from GitHub. */
+async function openDemoSource(win, doc) {
+  const data = () => (win && typeof win === 'object' ? win[DEMO_DATA.globalName] : undefined);
+  if (data() === undefined) {
+    const loaded = await new Promise((resolve) => {
+      try {
+        const script = doc.createElement('script');
+        script.src = DEMO_DATA.scriptPath;
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        doc.head.appendChild(script);
+      } catch (e) { resolve(false); }
+    });
+    if (!loaded || data() === undefined) { return failedSource(DEMO_DATA.notLoaded, 'demo'); }
+  }
+  return snapshotSource(data(), 'demo');
 }
 
 /* The snapshot source from the text of a snapshot document. */
@@ -179,7 +221,8 @@ function browserStore(win) {
 async function openServerSession(loc, hist, store, fetchImpl) {
   const launch = launchTokenFrom(loc);
   if (loc && loc.hash) {
-    try { hist.replaceState(null, '', loc.pathname || '/'); } catch (e) { /* the address bar keeps it; the token still works once */ }
+    // The query stays: ?demo keeps a reload in the demo (SF-APP-DEMO-1).
+    try { hist.replaceState(null, '', (loc.pathname || '/') + (typeof loc.search === 'string' ? loc.search : '')); } catch (e) { /* the address bar keeps it; the token still works once */ }
   }
   if (!launch) {
     let token = null;
@@ -220,9 +263,13 @@ async function openServerSource(session, fetchImpl) {
   return snapshotSourceFromText(text, 'server');
 }
 
-/* The first source the page reads: the server source when Start-SfApp serves
- * the page, the snapshot file beside the page anywhere else. */
-async function openFirstSource(loc, session, fetchImpl) {
+/* The first source the page reads: the demo source when the address asks for
+ * the demo, the server source when Start-SfApp serves the page, the snapshot
+ * file beside the page anywhere else. win and doc are the page's window and
+ * document, for the demo source; a test gives stand-ins. */
+async function openFirstSource(loc, session, fetchImpl, win, doc) {
+  // The demo first: a demo page makes no fetch, wherever it is served.
+  if (demoAsked(loc)) { return openDemoSource(win, doc); }
   return servedByStartSfApp(loc) ? openServerSource(session, fetchImpl) : openSnapshotSource('snapshot.json', fetchImpl);
 }
 /* An answer of Start-SfApp to an owner action, checked against the shape of

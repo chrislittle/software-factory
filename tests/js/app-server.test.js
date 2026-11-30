@@ -36,13 +36,19 @@ const ANSWER_SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/app-ac
 
 global.LIVE = liftConst(DATA, 'LIVE');
 global.SERVER = liftConst(DATA, 'SERVER');
+global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
+// SF-APP-DEMO-1: openFirstSource asks demoAsked first.
 const data = liftAll(DATA, ['checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
   'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
-  'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
+  'demoAsked', 'openDemoSource', 'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
 
 // SF-APP-MOCKUP-1: every function and table of the page in one scope; the
 // status bar now draws icons with the page's own helpers.
 const app = liftPage(PAGE).app;
+// SF-APP-DEMO-1: onClick sends an owner action through runOwnerAction, which
+// sends nothing in the demo. Lifted on its own, it calls the global
+// sendOwnerAction that each click test below puts in place.
+global.runOwnerAction = lift(PAGE, 'runOwnerAction');
 
 const TOKEN = 'a1'.repeat(32);
 const LAUNCH = 'b2'.repeat(32);

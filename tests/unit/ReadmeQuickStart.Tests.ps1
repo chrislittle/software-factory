@@ -128,9 +128,19 @@ BeforeAll {
                     $values = @(if ($valueAst -is [System.Management.Automation.Language.ArrayLiteralAst]) { $valueAst.Elements | ForEach-Object { $_.Extent.Text } } else { $valueAst.Extent.Text })
                     Test-SfReadmeValue -Code $code -ParamName $pn -Meta @($params[$pn]) -Values $values
                 }
-                foreach ($key in $params.Keys) {
-                    $mandatory = @($params[$key].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] -and $_.Mandatory })
-                    if ($mandatory.Count -and -not $shown.ContainsKey($key)) { $problems.Add("$code : $name needs -$key.") }
+                # The mandatory parameters of the parameter set that the shown
+                # parameters choose, as PowerShell chooses it (SF-APP-DEMO-1):
+                # the sets that have every shown parameter; of several, the
+                # default set. No such set is a problem of its own.
+                $candidates = @($cmd.ParameterSets | Where-Object {
+                        $inSet = @($_.Parameters | ForEach-Object Name)
+                        @($shown.Keys | Where-Object { $_ -notin $inSet }).Count -eq 0
+                    })
+                if (-not $candidates.Count) { $problems.Add("$code : no parameter set of $name has -$(@($shown.Keys | Sort-Object) -join ' and -') together."); continue }
+                $chosen = if ($candidates.Count -eq 1) { $candidates[0] } else { @($candidates | Where-Object IsDefault)[0] }
+                if ($null -eq $chosen) { $problems.Add("$code : the parameters of $name choose no one parameter set."); continue }
+                foreach ($setParam in $chosen.Parameters) {
+                    if ($setParam.IsMandatory -and -not $shown.ContainsKey($setParam.Name)) { $problems.Add("$code : $name needs -$($setParam.Name).") }
                 }
             }
         }
@@ -219,6 +229,20 @@ Describe 'README quick start: every command it shows is real' {
     It 'checks each value of a choice placeholder in a command' {
         (Test-SfReadmeCommand -CodeText @('./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools <claude|gemini> -PlanOnly')).Problems.Count | Should -Be 1
         (Test-SfReadmeCommand -CodeText @('./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools <claude|copilot|both> -PlanOnly')).Problems | Should -BeNullOrEmpty
+    }
+
+    It 'checks the parameter sets of a command: <What>' -ForEach @(
+        # SF-APP-DEMO-1: Start-SfApp has two parameter sets, Repository (the
+        # default) and Demo. A mandatory parameter is needed only in the set
+        # that the shown parameters choose, as PowerShell chooses it.
+        @{ What = 'the Demo set alone';                 Text = 'Start-SfApp -Demo';                                 Problems = 0 }
+        @{ What = 'the Demo set with a common choice';  Text = 'Start-SfApp -Demo -NoBrowser -Minutes <n>';         Problems = 0 }
+        @{ What = 'the Repository set';                 Text = 'Start-SfApp -Repository <owner>/<repo> -NoBrowser';  Problems = 0 }
+        @{ What = 'two sets at once';                   Text = 'Start-SfApp -Demo -Repository <owner>/<repo>';      Problems = 1 }
+        @{ What = 'no set chosen: the default set needs -Repository'; Text = 'Start-SfApp -Minutes <n>';            Problems = 1 }
+    ) {
+        $result = Test-SfReadmeCommand -CodeText @($Text)
+        @($result.Problems).Count | Should -Be $Problems -Because ($result.Problems -join '; ')
     }
 
     It 'passes a planted correct command' {

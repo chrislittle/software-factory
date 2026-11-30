@@ -251,6 +251,13 @@ app on this PC.
 - The page shows only data that it read from the target. Where it has no data, it shows "Not known yet" and the reason.
 - The page can pause the factory, and remove the pause. It has no other owner action yet.
 
+**The demo of the control panel.** See the control panel with example data before you have a target.
+
+- Run `Start-SfApp -Demo`. It needs PowerShell 7 and the module. It needs no `gh`, no repository and no sign-in.
+- Or open `src/app/demo.html` from a copy of this repository in a browser. It needs only the browser.
+- Every screen says "Demo: example data. Nothing here reads or writes GitHub."
+- The pause in the demo changes only the page. A reload starts the demo again.
+
 **The merge command.** `./tools/Merge-SfJob.ps1 -Repository <owner>/<repo> -Job <issue> -PullRequest <number>`
 
 - Today, this command is the only way a job merges.
@@ -268,7 +275,6 @@ app on this PC.
 
 ## Coming
 
-- A demo mode of the control panel, with sample data and no target (SF-APP-DEMO-1).
 - A user guide for a new owner (SF-USER-GUIDE-1).
 
 ## Changes to this repository

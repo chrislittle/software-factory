@@ -156,3 +156,4 @@ Folders that do not exist yet are made by the item that first needs them.
 |---|---|
 | the `Every task` block, a hard rule's title or summary, a skill's name or description, or the review-rules skill | `tools/Update-SfCopilotInstructions.ps1` |
 | an Open board line | nothing - the board is built when read (`tools/Update-SfBoard.ps1`) |
+| `src/app/demo/demo-snapshot.json`, the example data of the app's demo mode | `tools/Update-SfAppDemo.ps1` |

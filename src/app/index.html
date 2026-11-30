@@ -19,7 +19,10 @@
   REAL DATA ONLY (SF-APP-MOCKUP-1). Every number and state on screen comes
   from the app snapshot (schemas/app-snapshot.schema.json). A part that the
   snapshot cannot fill says "Not known" or "Not known yet" with why, never
-  example data (hard rule 13).
+  example data (hard rule 13). The one exception is the demo mode
+  (SF-APP-DEMO-1, design section 11): with ?demo in the address the page
+  shows the example data of src/app/demo, says so on every screen, sends no
+  owner action, and its pause changes only this page.
 
   Every read that leaves the page lives in external/data.js (CLAUDE.md hard
   rule 2). This page holds the screens and plain functions that the node tests
@@ -125,6 +128,12 @@ span.tchip { cursor: default; }
 .nav .n.unk { background-image: repeating-linear-gradient(45deg, rgba(166, 178, 194, .4) 0 2px, transparent 2px 4px); }
 .main { min-width: 0; min-height: 0; overflow: auto; padding: 14px 16px 18px 18px; }
 .main.fit { overflow: hidden; padding-bottom: 0; }
+/* The demo (SF-APP-DEMO-1): the notice stays at the top of every screen, and
+   a screen that fills the work area takes the height under it. */
+.main.demo { display: flex; flex-direction: column; gap: 10px; }
+.main.demo > .live, .main.demo > .screen { flex: 1 1 auto; min-height: 0; height: auto; }
+.demo-note { position: sticky; top: 0; z-index: 5; flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 5px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; }
+.demo-note b { color: var(--fg); font-weight: 600; }
 
 /* Shared parts */
 .sh { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
@@ -420,7 +429,21 @@ const PARTS = {
 const SOURCE_WORDS = {
   snapshot: 'Snapshot file',
   server: 'Start-SfApp on this PC',
-  live: 'GitHub, read by the app'
+  live: 'GitHub, read by the app',
+  demo: 'Demo, example data'
+};
+
+/* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode): the
+ * notice at the top of every screen, and the words of the pause, which
+ * changes only this page. */
+const DEMO = {
+  notice: 'Demo: example data. Nothing here reads or writes GitHub.',
+  pauseChoose: 'The demo pause changes only this page. It sends nothing to GitHub.',
+  pauseOn: 'The demo pause is on. Nothing went to GitHub.',
+  pauseOff: 'The demo pause is off. Nothing went to GitHub.',
+  noAction: 'The demo has no such action. It changed nothing.',
+  reads: 'The demo holds example data for this read. The app read nothing from GitHub.',
+  source: 'The app read nothing from GitHub. The example data is dated '
 };
 
 /* The screens of the navigation rail, in the order of the mock-up. An entry
@@ -830,7 +853,7 @@ function connectionsOf(kind, list, entry, now) {
   const reads = [['issues', 'Issues'], ['pullRequests', 'Pull requests'], ['ciResultRuns', 'CI result runs'],
     ['settings', 'Settings file'], ['registry', 'Work-type registry']];
   const rows = [];
-  const sourceName = kind === 'live' ? 'GitHub' : kind === 'server' ? SOURCE_WORDS.server : SOURCE_WORDS.snapshot;
+  const sourceName = kind === 'live' ? 'GitHub' : kind === 'server' ? SOURCE_WORDS.server : kind === 'demo' ? SOURCE_WORDS.demo : SOURCE_WORDS.snapshot;
   if (!entry) {
     const why = (list && list.reason) || 'No repository is chosen.';
     rows.push({ name: sourceName, state: 'Not known', detail: why });
@@ -838,13 +861,16 @@ function connectionsOf(kind, list, entry, now) {
     rows.push({ name: 'Coordinator', state: 'Not known', detail: 'No status comment was read.' });
     return rows;
   }
+  // The demo read nothing from GitHub: its rows say example data, never Read.
+  const demo = kind === 'demo';
   const age = ageWords(entry.readAt, now);
-  rows.push({
+  rows.push(demo ? { name: sourceName, state: 'Example data', detail: DEMO.source + fmtTime(entry.readAt) + '.' } : {
     name: sourceName, state: 'Read',
     detail: 'GitHub was read at ' + fmtTime(entry.readAt) + (age ? ', ' + age + ' ago.' : '.')
   });
   for (const [key, name] of reads) {
     const read = entry.reads && entry.reads[key];
+    if (demo) { rows.push({ name, state: 'Example data', detail: DEMO.reads }); continue; }
     if (!read || read.result !== 'ok') {
       rows.push({ name, state: 'Not known', detail: (read && read.reason) || 'The snapshot does not say if GitHub was read.' });
       continue;
@@ -1450,7 +1476,8 @@ function dockHTML(lists, tab, wide) {
 /* The status bar. A count that could not be read shows Not known. The pause
  * is Not known until Start-SfApp answers an action (SF-APP-PAUSE-STATE-1);
  * the Pause button is there only when Start-SfApp serves the page: only it
- * can write. */
+ * can write. The demo has the button too: its pause changes only the page
+ * (SF-APP-DEMO-1). */
 function barHTML(model) {
   const count = n => (typeof n === 'number' ? String(n) : 'Not known');
   const source = SOURCE_WORDS[model.sourceKind] || SOURCE_WORDS.snapshot;
@@ -1459,7 +1486,7 @@ function barHTML(model) {
   return '<button type="button" class="tbtn" data-open="picker" aria-haspopup="dialog" title="Choose a repository">' + ic('lock') + '<span class="mono">' + esc(model.repository || 'Choose a repository') + '</span>' + ic('caret') + '</button>' +
     '<button type="button" class="tchip' + (model.inWork === 'Not known' ? ' unk' : '') + '" data-a="nav" data-s="versions" title="Open Versions">' + ic('tag') + 'Released Not known yet · Working on ' + esc(model.inWork || 'Not known') + '</button>' +
     '<span class="tgrp">Factory <span class="tchip' + (paused === 'Not known' ? ' unk' : paused === 'On' ? ' bad' : ' ok') + '">' + ic(paused === 'On' ? 'pause' : paused === 'Off' ? 'ok' : 'unk') + 'Pause: ' + paused + '</span>' +
-    (model.sourceKind === 'server' ? '<button type="button" class="tbtn" data-open="pause">Pause</button>' : '') + '</span>' +
+    (model.sourceKind === 'server' || model.sourceKind === 'demo' ? '<button type="button" class="tbtn" data-open="pause">Pause</button>' : '') + '</span>' +
     '<button type="button" class="tchip' + (model.coordinator === 'Not known' ? ' unk' : model.coordinator === 'Wrote in the last hour' ? ' ok' : '') + '" data-a="nav" data-s="connections" title="The newest status comment the coordinator wrote">' +
     ic(model.coordinator === 'Wrote in the last hour' ? 'ok' : model.coordinator === 'Not known' ? 'unk' : 'dot') + 'Coordinator: ' + esc(model.coordinator || 'Not known') + '</button>' +
     '<button type="button" class="tchip' + (model.problems ? ' bad' : ' ok') + '" data-jump="problems">' + ic(model.problems ? 'bad' : 'ok') + 'Problems: ' + count(model.problems) + '</button>' +
@@ -1469,7 +1496,8 @@ function barHTML(model) {
     ic(model.notKnownReads ? 'bad' : model.notKnownReads === 0 ? 'ok' : 'unk') + 'Connections: ' +
     (typeof model.notKnownReads !== 'number' ? 'Not known' : model.notKnownReads === 0 ? 'every read passed' : model.notKnownReads + ' Not known') + '</button>' +
     '<span class="tchip" title="Where the app reads">Source: ' + esc(source) + '</span>' +
-    '<span class="tgrp">' + (model.readAt ? 'GitHub was read at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
+    '<span class="tgrp">' + (model.sourceKind === 'demo' ? (model.readAt ? 'The example data is dated ' + esc(fmtTime(model.readAt)) + '.' : 'The example data has no date.')
+      : model.readAt ? 'GitHub was read at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
 }
 
 /* The navigation rail, with a count where the mock-up has one. */
@@ -1700,10 +1728,11 @@ function sConnections(m) {
 
 function sSettings(m) {
   const s = settingsRows(m.entry);
-  const pauseRow = '<div class="lrow"><div><b>The pause</b><div class="note">' + (m.sourceKind === 'server'
+  const canPause = m.sourceKind === 'server' || m.demo === true;
+  const pauseRow = '<div class="lrow"><div><b>The pause</b><div class="note">' + (m.demo === true ? DEMO.pauseChoose : m.sourceKind === 'server'
     ? 'Start-SfApp adds or removes the pause label on the control issue. The guard then refuses or allows each merge.'
     : 'Only the page that Start-SfApp serves can pause the factory.') + '</div></div>' +
-    (m.sourceKind === 'server' ? '<button type="button" class="btn" data-open="pause">Pause</button>' : '<button type="button" class="btn" disabled>Pause</button>') + '</div>';
+    (canPause ? '<button type="button" class="btn" data-open="pause">Pause</button>' : '<button type="button" class="btn" disabled>Pause</button>') + '</div>';
   return '<div class="sh"><h1>Settings</h1><p>How much the factory does without you, from the settings file. The coordinator moves each job. This app shows the factory.</p></div>' +
     '<h2 class="sec">You can change from this app</h2><div class="lst">' + pauseRow + '</div>' +
     '<h2 class="sec">The settings file</h2>' + (s.known
@@ -1712,13 +1741,18 @@ function sSettings(m) {
     '<p class="note">The app cannot change a setting. The settings file .factory/settings.json holds them.</p>';
 }
 
-/* The screen of one key. */
+/* The notice of the demo mode, at the top of every screen (SF-APP-DEMO-1). */
+function demoNoticeHTML() {
+  return '<div class="demo-note" role="note">' + ic('unk') + '<b>' + esc(DEMO.notice) + '</b></div>';
+}
+
+/* The screen of one key. In the demo every screen starts with the notice. */
 function screenHTML(key, model) {
   const view = {
     live: sLive, backlog: sBacklog, versions: sVersions, releases: sReleases, repository: sRepository, history: sHistory, trends: sTrends,
     'work-types': sWorkTypes, routing: sRouting, 'version-rules': sVersionRules, compute: sCompute, connections: sConnections, settings: sSettings
   }[key] || sLive;
-  return view(model);
+  return (model && model.demo === true ? demoNoticeHTML() : '') + view(model);
 }
 
 /* Where a job is, as the mock-up's job panel says it: the stage and the
@@ -1837,6 +1871,12 @@ function pickerBody(model) {
   } else {
     repos = '<p><span class="state-nk">Not known.</span> ' + esc((model.list && model.list.reason) || 'The app has not read the list.') + '</p>';
   }
+  // The demo offers only its own source: no other source mixes a real read
+  // with the notice of the demo (SF-APP-DEMO-1).
+  if (model.demo === true) {
+    return '<fieldset><legend>Source</legend>' + radio('source', 'demo', esc(SOURCE_WORDS.demo), true) + '</fieldset>' +
+      '<fieldset><legend>Repository</legend>' + repos + '</fieldset>';
+  }
   return '<fieldset><legend>Source</legend>' +
     (model.serverOffered ? radio('source', 'server', esc(SOURCE_WORDS.server), model.sourceKind === 'server') : '') +
     radio('source', 'snapshot', esc(SOURCE_WORDS.snapshot), model.sourceKind === 'snapshot') +
@@ -1849,8 +1889,14 @@ function pickerBody(model) {
 /* The Pause part. state: choose (two actions, nothing written yet), sending
  * (Start-SfApp writes), or answer (what Start-SfApp read back). The pause
  * words come from the answer only: true On, false Off, anything else Not
- * known (hard rule 13). */
-function pauseBody(p) {
+ * known (hard rule 13). demo true: the demo pause, which changes only this
+ * page (SF-APP-DEMO-1). */
+function pauseBody(p, demo) {
+  if (demo === true && p.state === 'choose') {
+    return '<p>' + esc(DEMO.notice) + '</p><p>' + esc(DEMO.pauseChoose) + '</p>' +
+      '<div class="actions"><button type="button" class="btn pri" data-action="pause">Pause the factory</button>' +
+      '<button type="button" class="btn" data-action="resume">Remove the pause</button></div>';
+  }
   if (p.state === 'sending') {
     return '<p>Start-SfApp writes to GitHub. The answer comes here.</p>';
   }
@@ -1866,6 +1912,21 @@ function pauseBody(p) {
     '<p>Start-SfApp writes with the GitHub account that gh uses. That account must be in owners in the settings file.</p>' +
     '<div class="actions"><button type="button" class="btn pri" data-action="pause">Pause the factory</button>' +
     '<button type="button" class="btn" data-action="resume">Remove the pause</button></div>';
+}
+
+/* The answer of the demo pause: the page's own pause changes, and nothing is
+ * sent (SF-APP-DEMO-1). paused is the pause the page shows now. */
+function demoOwnerAction(action, paused) {
+  if (action === 'pause') { return { result: 'done', paused: true, lines: [DEMO.pauseOn] }; }
+  if (action === 'resume') { return { result: 'done', paused: false, lines: [DEMO.pauseOff] }; }
+  return { result: 'refused', paused: paused === true || paused === false ? paused : null, lines: [DEMO.noAction] };
+}
+
+/* One owner action from the Pause part. In the demo the page answers itself
+ * and sends nothing; otherwise Start-SfApp makes the GitHub call. */
+async function runOwnerAction(action, demo, paused, token) {
+  if (demo === true) { return demoOwnerAction(action, paused); }
+  return sendOwnerAction(action, token);
 }
 
 /* The message at the bottom after an answer of Start-SfApp. */
@@ -1898,7 +1959,7 @@ function wireParts(doc, ui, close) {
 
 const ui = {
   snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
-  tab: 'flow', open: [], pending: null, openers: [], pause: null, served: false, session: null,
+  tab: 'flow', open: [], pending: null, openers: [], pause: null, served: false, session: null, demo: false,
   screen: 'live', filter: { workType: 'all', show: 'all', q: '' }, arrange: 'stage', paused: null,
   drawer: null, search: '',
   tables: {
@@ -1922,7 +1983,7 @@ function modelNow() {
   };
   return {
     board, lists, entry: ui.entry, list: ui.list, sourceKind: ui.source ? ui.source.kind : 'snapshot', now: Date.now(),
-    filter: ui.filter, arrange: ui.arrange, tab: ui.tab, wide: isWide(), tables: ui.tables
+    filter: ui.filter, arrange: ui.arrange, tab: ui.tab, wide: isWide(), tables: ui.tables, demo: ui.demo
   };
 }
 
@@ -1943,7 +2004,7 @@ function paint() {
   });
   document.getElementById('nav').innerHTML = navHTML(ui.screen, navCounts(m.board, ui.entry));
   const main = document.getElementById('main');
-  main.className = 'main' + (['live', 'backlog', 'history'].includes(ui.screen) && m.wide ? ' fit' : '');
+  main.className = 'main' + (['live', 'backlog', 'history'].includes(ui.screen) && m.wide ? ' fit' : '') + (ui.demo ? ' demo' : '');
   main.innerHTML = screenHTML(ui.screen, m);
   paintParts();
   drawReturns();
@@ -1982,10 +2043,10 @@ function paintParts() {
   document.getElementById('parts').innerHTML = ui.open.filter(id => id !== 'search' && id !== 'toast').map(id => {
     if (id === 'picker') {
       const p = ui.pending;
-      return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen, serverOffered: ui.served }));
+      return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen, serverOffered: ui.served, demo: ui.demo }));
     }
     if (id === 'pause') {
-      return partHTML(id, pauseBody(ui.pause), ui.pause.state !== 'choose');
+      return partHTML(id, pauseBody(ui.pause, ui.demo), ui.pause.state !== 'choose');
     }
     if (id === 'job') {
       const v = board.jobs.find(j => String(j.issue) === String(ui.drawer && ui.drawer.issue));
@@ -2083,6 +2144,8 @@ async function onChange(ev) {
   if (c === 'lvview') { if (t.value !== 'custom') { ui.filter = viewFilter(t.value); paint(); } return; }
   if (c === 'per') { const st = ui.tables[t.getAttribute('data-o')]; if (st) { st.per = Number(t.value) || 25; st.page = 0; paint(); } return; }
   if (!ui.pending) { return; }
+  // The demo has one source, and reads no other (SF-APP-DEMO-1).
+  if (ui.demo && (t.name === 'source' || (t.hasAttribute && t.hasAttribute('data-snapshot-file')))) { return; }
   if (t.name === 'source') {
     const pick = t.value === 'live' ? liveSource()
       : t.value === 'server' ? await openServerSource(ui.session)
@@ -2124,7 +2187,7 @@ async function onClick(ev) {
     const pause = ui.pause;
     pause.state = 'sending';
     paintParts();
-    const answer = await sendOwnerAction(act.getAttribute('data-action'), ui.session && ui.session.token);
+    const answer = await runOwnerAction(act.getAttribute('data-action'), ui.demo, ui.paused, ui.session && ui.session.token);
     if (ui.pause !== pause) { return; }
     pause.state = 'answer';
     pause.answer = answer;
@@ -2217,6 +2280,9 @@ async function start() {
   document.addEventListener('input', onInput);
   document.addEventListener('keydown', onTab);
   ui.served = servedByStartSfApp(window.location);
+  // The demo (SF-APP-DEMO-1): ?demo in the address. Its pause starts off.
+  ui.demo = demoAsked(window.location);
+  if (ui.demo) { ui.paused = false; }
   // Served by Start-SfApp: the session first. It takes the one-time launch
   // token out of the address bar before anything else reads the page.
   if (ui.served) {
@@ -2230,7 +2296,7 @@ async function start() {
   window.addEventListener('hashchange', () => { const s = screenOf(window.location.hash); if (s !== ui.screen) { ui.screen = s; paint(); } });
   let resize = null;
   window.addEventListener('resize', () => { clearTimeout(resize); resize = setTimeout(paint, 150); });
-  ui.snapshot = await openFirstSource(window.location, ui.session);
+  ui.snapshot = await openFirstSource(window.location, ui.session, undefined, window, document);
   const list = await ui.snapshot.listRepositories();
   if (list.result === 'ok' && list.repositories.length === 1) {
     await showRepository(ui.snapshot, list, list.repositories[0]);
