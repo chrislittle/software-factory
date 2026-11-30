@@ -259,13 +259,9 @@ planted form for each rule alone was added, and the second run caught all 12.
   Every real coordinator file, the merge proof writer and the 165 functions
   they reach pass the gate. One rule narrowed for real code: the REST
   boundary's `& gh` call is allowed in that file only.
-- What the gate proves: no code that the coordinator's files can reach in
-  this module calls a merge function, runs code built at run time, or sends
-  a method other than GET, POST, PATCH or DELETE. What it does not prove:
-  what GitHub does with an allowed call (a POST to a path that merges:
-  SF-REST-POST-PATHS-1), or anything outside the module. It is a static
-  check of the source. The real control is the coordinator's GitHub
-  identity, and the guard at the merge command.
+- This round said the gate proves that no reachable code "runs code built
+  at run time". That was false (round 4 below found five more ways); round
+  4 states the scope.
 - The Done text of round 2 said the ForEach-Object rule was "narrowed to
   that form and no further". That was false, and round 2 now says so.
 - The REST boundary allows a POST to any repository path, including the
@@ -291,3 +287,75 @@ positional rule catches; a planted case with a colon was added, and the
 second run caught all 25. One check is not mutated: the rule that a command
 name is a bare constant. The parser never gives a command a first element
 that is not a bare word, except after & or ., which A05 covers.
+
+**Review round 4 (re-review of 0dacfe2: FIX FIRST).**
+
+Scope, as the gate's header now says it: this is a static check of the
+coordinator's source. It catches a plain or accidental merge call and the
+known ways to run code built at run time. It cannot prove that hostile code
+never merges: PowerShell has too many ways to run code. The controls that
+hold against hostile code are the independent review of each change, the
+merge identity, and the guard at the merge command.
+
+- MUST FIX: real module code passed with no finding and ran a stub merge:
+  `$MyInvocation.MyCommand | ForEach-Object Module | ForEach-Object
+  ExportedFunctions`, then `ForEach-Object ScriptBlock`, then `Add-Member
+  -MemberType ScriptMethod` and a call of the new method. ScriptProperty,
+  Regex Replace with a script block (it becomes a delegate), and `& $v` for
+  a loop variable, a parameter, a `[ref]` write and a branch assignment
+  also passed. The gate now checks argument kinds:
+  - each of the 14 cmdlets takes only the parameters `src/` uses today,
+    and positional arguments only where `src/` uses them
+    (`$script:SfGateCmdletParams`; Add-Member takes only `-NotePropertyName`
+    and `-NotePropertyValue`); a switch is read from the cmdlet's own
+    metadata;
+  - the blocked names (ScriptBlock, Module, SessionState, InvokeCommand,
+    ExecutionContext, ExportedFunctions, ExportedCommands, MyCommand) are
+    refused as a member, as a ForEach-Object property, and as any string;
+  - `$MyInvocation`, `$PSCmdlet`, `$ExecutionContext` and `$args` are
+    refused;
+  - a method with a delegate overload, found by reflection over the
+    objects the coordinator uses and the listed static types (today:
+    Replace), takes only constants, plain casts and listed variables (the
+    list is empty: today's code passes only constants);
+  - static calls are an allow-list of type and method (30 pairs), so
+    `System.IO.File` allows only ReadAllText and WriteAllText. WriteAllText
+    is used by the REST boundary for its temporary body file; the header's
+    "does not prove" names it;
+  - `& $v` and `. $v` only for a variable assigned exactly once, from a
+    literal script block, as a direct statement of a block that also holds
+    the call, before the call, with no other write (no parameter, foreach
+    variable, `[ref]`, `++`, scope prefix). The rule asked for "the top
+    level of the function"; two real calls in the step table (`& $cut`,
+    `& $mainAnswer`) assign their block inside an `if` or a `switch` case
+    that also holds the call, so the rule takes the block that holds the
+    call, which still refuses the reviewer's branch form. A `[scriptblock]`
+    parameter of such a block may be called inside it only when every call
+    of the block passes a literal script block in that place (the `$try`
+    pattern of `MergeProofGitHub.ps1`).
+- A hole of the same kind found in this round and closed: `-replace` runs a
+  script block given as its replacement, and `-split` one given as its
+  separator. Their right side now takes only constants, strings, plain
+  casts and listed variables.
+- Known limits, not closed, filed as SF-GATE-LIMITS-1: an assignment of a
+  script block to a member of a delegate type, and a listed method name
+  with a delegate overload on a type the reflection does not read.
+- Tests: every allow-list is checked for spare entries (each cmdlet, each
+  cmdlet parameter, each method, each static call, each type, each
+  delegate variable); 31 new planted cases, the reviewer's forms among
+  them (106 in all); every real coordinator file passes.
+
+Mutation checks of this round: 21 applied, 21 caught (each restored in a
+`finally`; `git status` clean after). B01 the cmdlet parameter rule; B02
+the positional rule; B03 a spare parameter; B04 a blocked ForEach-Object
+property; B05 a blocked name as a string; B06 the automatic variables; B07
+the delegate argument rule; B08 the delegate reflection; B09 the static
+call pairs; B10 one write only; B11 the block that holds the call; B12
+before the call; B13 the scope prefix; B14 a foreach write; B15 a
+parameter write; B16 a `[ref]` write; B17 `++`; B18 the `$try` literal
+argument; B19 the `$try` parameter type; B20 the `-replace` and `-split`
+rule; B21 a spare cmdlet. On the first run B14 survived (no planted case
+had a block variable that a foreach also wrote; one was added), B08 broke
+the whole file (an empty set came back as nothing; the function now keeps
+it a set, with a test), and one check survived because another check
+always covered it, so it was removed. The second run caught all 21.
