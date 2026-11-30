@@ -362,6 +362,15 @@ Describe 'the guard: each refusal alone' {
         # ---- the version ----
         @{ What = 'the item is for a later version'; Want = 'version:refused'; Text = 'Version: the item is for version 1.2.0, and the factory works on version 1.1.2.'; Owner = $false
            Change = { param($pr) $pr.version.itemVersion = '1.2.0' } }
+        # SF-SECURITY-PASS-STALL-1 review: an item for an earlier version
+        # never clears (nothing moves the version in work back), so it needs
+        # the owner. A version compares by its numbers: 1.10.0 is later than 1.9.0.
+        @{ What = 'the item is for an earlier version'; Want = 'version:refused'; Text = 'Version: the item is for version 1.1.0, and the factory works on version 1.1.2.'; Owner = $true
+           Change = { param($pr) $pr.version.itemVersion = '1.1.0' } }
+        @{ What = 'the item is for a later version by its numbers, not by its text'; Want = 'version:refused'; Text = 'Version: the item is for version 1.10.0, and the factory works on version 1.9.0.'; Owner = $false
+           Change = { param($pr) $pr.version.itemVersion = '1.10.0'; $pr.version.versionInWork = '1.9.0'; $pr.settings.versionInWork = '1.9.0' } }
+        @{ What = 'the item is for an earlier version by its numbers, not by its text'; Want = 'version:refused'; Text = 'Version: the item is for version 1.9.0, and the factory works on version 1.10.0.'; Owner = $true
+           Change = { param($pr) $pr.version.itemVersion = '1.9.0'; $pr.version.versionInWork = '1.10.0'; $pr.settings.versionInWork = '1.10.0' } }
         @{ What = 'the version in work is not readable'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'; Owner = $true
            Change = { param($pr) $pr.version.versionInWork = $null } }
         @{ What = 'the version is not readable'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'; Owner = $true

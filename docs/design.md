@@ -474,7 +474,8 @@ the guard tests make to its class.
 | factoryPaused | every refusal | clears by itself | The owner set the pause, and the guard allows again when the pause ends. |
 | mainGreen | a run "did not finish" | clears by itself | The run on `main` ends, and the next run asks the guard again. |
 | mainGreen | any other refusal | needs the owner | Nothing in the factory makes `main` green while the guard refuses every merge. |
-| version | every refusal | clears by itself | The version in work moves at the Release press (section 9). |
+| version | the item is for a later version than the version in work, compared by numbers | clears by itself | The version in work moves up at the Release press (section 9). |
+| version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
 | releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
 

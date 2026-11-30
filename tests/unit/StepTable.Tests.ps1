@@ -1865,6 +1865,7 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
         @{ What = 'CI result on main did not pass'; Change = { param($pr) $pr.mainCiResult.runs[0].conclusion = 'failure' } }
         @{ What = 'no run of the CI workflow on the head of main'; Change = { param($pr) $pr.mainCiResult.runs[0].commit = '5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b' } }
         @{ What = 'the pause (clears) and no security pass (needs the owner) together'; Change = { param($pr) $pr.factoryPaused = $true; $pr.securityPass = @{ found = $false } } }
+        @{ What = 'the item is for an earlier version than the version in work'; Change = { param($pr) $pr.version.itemVersion = '1.1.0' } }
     ) {
         $guard = New-SfRealGuard -Change $Change
         $guard.decision | Should -BeExactly 'refuse'
@@ -1903,6 +1904,26 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
         Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'securityPass'; outcome = 'refused'; text = 'Security pass: the result is not CLEAN.' }) -SecurityReviewerRuns | Should -BeTrue
     }
 
+    # Review of SF-SECURITY-PASS-STALL-1: the guard refuses a version in
+    # either direction. A later item version clears when the version in work
+    # moves up; an earlier one never clears (nothing moves it back), and a
+    # text the classifier cannot compare is not known.
+    It 'the version row: <What>' -ForEach @(
+        @{ What = 'a later item version clears'; Text = 'Version: the item is for version 1.2.0, and the factory works on version 1.1.2.'; Want = $false }
+        @{ What = 'a later item version by its numbers clears'; Text = 'Version: the item is for version 1.10.0, and the factory works on version 1.9.0.'; Want = $false }
+        @{ What = 'a later item version in the patch number clears'; Text = 'Version: the item is for version 1.1.3, and the factory works on version 1.1.2.'; Want = $false }
+        @{ What = 'an earlier item version needs the owner'; Text = 'Version: the item is for version 1.1.0, and the factory works on version 1.1.2.'; Want = $true }
+        @{ What = 'an earlier item version by its numbers needs the owner'; Text = 'Version: the item is for version 1.9.0, and the factory works on version 1.10.0.'; Want = $true }
+        @{ What = 'an earlier major version needs the owner'; Text = 'Version: the item is for version 0.9.9, and the factory works on version 1.0.0.'; Want = $true }
+        @{ What = 'the same two versions (the guard never refuses them) need the owner'; Text = 'Version: the item is for version 1.1.2, and the factory works on version 1.1.2.'; Want = $true }
+        @{ What = 'a version that is not x.y.z needs the owner'; Text = 'Version: the item is for version 1.2, and the factory works on version 1.1.2.'; Want = $true }
+        @{ What = 'a text of another shape needs the owner'; Text = 'Version: the item is later.'; Want = $true }
+        @{ What = 'a later version with text after it needs the owner'; Text = 'Version: the item is for version 1.2.0, and the factory works on version 1.1.2. More.'; Want = $true }
+        @{ What = 'a number too large to compare needs the owner'; Text = 'Version: the item is for version 99999999999.0.0, and the factory works on version 1.1.2.'; Want = $true }
+    ) {
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'version'; outcome = 'refused'; text = $Text }) | Should -Be $Want
+    }
+
     It 'a refuse with no reason names nothing that clears: the job waits for the owner' {
         $guard = New-SfRealGuard -Change $script:noPass
         $guard.reasons = @()
@@ -1919,7 +1940,7 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
         $rows.Count | Should -BeGreaterThan 10
         foreach ($r in $rows) {
             $r.check | Should -BeIn $checks -Because 'a row names a check of the guard'
-            $r.clears | Should -BeIn @('always', 'never', 'while-security-reviewer-runs')
+            $r.clears | Should -BeIn @('always', 'never', 'while-security-reviewer-runs', 'while-item-version-is-later')
             $r.why | Should -Not -BeNullOrEmpty
         }
         foreach ($c in $checks) { @($rows | Where-Object { $_.check -ceq $c }).Count | Should -BeGreaterThan 0 -Because "the check $c has its class" }
@@ -1931,7 +1952,7 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
                 [ordered]@{ check = 'factoryPaused'; outcome = 'refused'; text = 'The factory is paused.' }
                 [ordered]@{ check = 'review'; outcome = 'refused'; text = 'Review: the verdict is not SHIP.' }
                 [ordered]@{ check = 'releaseStop'; outcome = 'notKnown'; text = 'Release stop: Not known.' }
-                [ordered]@{ check = 'version'; outcome = 'refused'; text = ('v' * 60) })
+                [ordered]@{ check = 'mainMergedIn'; outcome = 'refused'; text = ('v' * 60) })
         }
         $words | Should -BeExactly 'The guard refused the merge. Release stop: Not known. Review: the verdict is not SHIP. The factory is paused. The guard gave 1 more reason.'
     }

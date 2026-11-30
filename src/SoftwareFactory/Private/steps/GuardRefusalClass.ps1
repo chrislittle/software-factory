@@ -19,8 +19,11 @@ function Get-SfGuardRefusalRows {
           otherwise the exact end of the one reason's text, as the guard
           writes it (Get-SfGuardDecision, GuardHelpers).
         - clears: always (a later run clears it with no step from the owner),
-          never (the owner must act), or while-security-reviewer-runs (it
-          clears only while a security reviewer runs on the head commit).
+          never (the owner must act), while-security-reviewer-runs (it
+          clears only while a security reviewer runs on the head commit), or
+          while-item-version-is-later (it clears only when the reason names
+          an item version later than the version in work:
+          Test-SfItemVersionIsLater).
         - why: the reason for the class, in design section 5.
         Rows with a textEnd come before the row of the same check without
         one: the first row that matches decides. A refused reason that no row
@@ -41,7 +44,7 @@ function Get-SfGuardRefusalRows {
         [ordered]@{ check = 'factoryPaused'; textEnd = $null; clears = 'always'; why = 'The owner set the pause, and the guard allows again when the pause ends.' }
         [ordered]@{ check = 'mainGreen'; textEnd = ' did not finish.'; clears = 'always'; why = 'The run on main ends, and the next run asks the guard again.' }
         [ordered]@{ check = 'mainGreen'; textEnd = $null; clears = 'never'; why = 'Nothing in the factory makes main green while the guard refuses every merge.' }
-        [ordered]@{ check = 'version'; textEnd = $null; clears = 'always'; why = 'The version in work moves at the Release press.' }
+        [ordered]@{ check = 'version'; textEnd = $null; clears = 'while-item-version-is-later'; why = 'An item for a later version waits until the version in work moves up to it. An item for an earlier version never clears: nothing moves the version in work back.' }
         [ordered]@{ check = 'releaseStop'; textEnd = $null; clears = 'always'; why = 'Merging starts again after the Release press.' }
         [ordered]@{ check = 'proof'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
         [ordered]@{ check = 'pullRequest'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
@@ -77,8 +80,31 @@ function Test-SfGuardRefusalNeedsOwner {
         switch -CaseSensitive ($row.clears) {
             'always' { return $false }
             'while-security-reviewer-runs' { return (-not $SecurityReviewerRuns) }
+            'while-item-version-is-later' { return (-not (Test-SfItemVersionIsLater -Text $text)) }
             default { return $true }
         }
     }
     $true
+}
+
+function Test-SfItemVersionIsLater {
+    <#
+        True only when a version refusal of the guard names an item version
+        later than the version in work, compared by their numbers (1.10.0 is
+        later than 1.9.0). The guard refuses a version in either direction
+        with one text (Get-SfVersionFinding): "Version: the item is for
+        version <x.y.z>, and the factory works on version <x.y.z>." A text of
+        any other shape, a number too large to compare, or two versions that
+        are not in that order give false: the job then waits for the owner
+        (review of SF-SECURITY-PASS-STALL-1).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][string]$Text)
+    $m = [regex]::Match([string]$Text, '^Version: the item is for version ([0-9]+\.[0-9]+\.[0-9]+), and the factory works on version ([0-9]+\.[0-9]+\.[0-9]+)\.$')
+    if (-not $m.Success) { return $false }
+    $item = $null
+    $inWork = $null
+    if (-not [version]::TryParse($m.Groups[1].Value, [ref]$item) -or -not [version]::TryParse($m.Groups[2].Value, [ref]$inWork)) { return $false }
+    $item -gt $inWork
 }
