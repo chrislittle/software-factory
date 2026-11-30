@@ -1923,6 +1923,14 @@ function demoOwnerAction(action, paused) {
   return { result: 'refused', paused: paused === true || paused === false ? paused : null, lines: [DEMO.noAction] };
 }
 
+/* The state of the page at its start: the demo when the address asks for it,
+ * with its own pause off; otherwise no demo, and the pause Not known until
+ * Start-SfApp answers (SF-APP-PAUSE-STATE-1). */
+function demoStateOf(loc) {
+  const demo = demoAsked(loc);
+  return { demo, paused: demo ? false : null };
+}
+
 /* One owner action from the Pause part. In the demo the page answers itself
  * and sends nothing; otherwise Start-SfApp makes the GitHub call. */
 async function runOwnerAction(action, demo, paused, token) {
@@ -2285,8 +2293,7 @@ async function start() {
   document.addEventListener('keydown', onTab);
   ui.served = servedByStartSfApp(window.location);
   // The demo (SF-APP-DEMO-1): ?demo in the address. Its pause starts off.
-  ui.demo = demoAsked(window.location);
-  if (ui.demo) { ui.paused = false; }
+  Object.assign(ui, demoStateOf(window.location));
   // Served by Start-SfApp: the session first. It takes the one-time launch
   // token out of the address bar before anything else reads the page.
   if (ui.served) {

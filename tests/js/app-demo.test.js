@@ -130,6 +130,12 @@ test('?demo asks for the demo, and nothing else does', () => {
   eq(data.demoAsked(null), false, 'no location');
 });
 
+test('the page starts in the demo, with its pause off, only when the address asks for it', () => {
+  global.demoAsked = data.demoAsked;
+  eq(app.demoStateOf({ search: '?demo' }), { demo: true, paused: false }, 'the demo');
+  eq(app.demoStateOf({ search: '' }), { demo: false, paused: null }, 'no demo: the pause is Not known');
+});
+
 // ---- the demo source --------------------------------------------------------------------
 
 test('the demo source loads the example data from the script file, and reads it as the demo', async () => {
