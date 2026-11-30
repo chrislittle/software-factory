@@ -43,6 +43,59 @@ function Get-SfItemRouteLine {
     [ordered]@{ found = $true; value = $values[0] }
 }
 
+function Test-SfRouteEntryRisky {
+    <#
+    .SYNOPSIS
+        Whether one Paths entry of an item file is risky for routing (design
+        section 7, How the coordinator routes a job; re-review of SF-ROUTE-1).
+    .DESCRIPTION
+        An entry can name a file or a folder, and the factory cannot tell
+        which. So the answer fails closed. Take each risky pattern of the
+        settings (both lists, as Test-SfRiskyPath reads them) and its literal
+        head: its segments before the first segment that holds *, ? or [.
+        The entry is risky when any of these is true, with case ignored:
+        (a) the entry is on the pattern (Test-SfRiskyPath, the guard's one
+            classifier);
+        (b) <entry>/x is on the pattern;
+        (c) the entry's segments are a prefix of the literal head: a folder
+            above the risky path;
+        (d) the literal head's segments are a prefix of the entry, and the
+            pattern goes on with a pattern character: a path under the entry
+            can match.
+        A pattern with no literal head ("**/secrets/**", "*.pem") makes every
+        entry risky by (d). That is strict, and the design says so.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][PSTypeName('SoftwareFactory.TargetSettings')]$Settings, [Parameter(Mandatory)][string]$Entry)
+    if (Test-SfRiskyPath -Settings $Settings -Path @($Entry, "$Entry/x")) { return $true }
+    $entrySegments = @($Entry.Split('/'))
+    foreach ($pattern in @(@($Settings.risk.layer2ScanPaths) + @($Settings.risk.securityPassPaths))) {
+        # The pattern as Test-SfRiskyPath reads it: \ is /, and a leading ./
+        # or / comes off.
+        $normal = ([string]$pattern).Replace([char]92, [char]47)
+        while ($normal.StartsWith('./')) { $normal = $normal.Substring(2) }
+        $normal = $normal.TrimStart([char]47)
+        $segments = @($normal.Split('/'))
+        $headCount = 0
+        while ($headCount -lt $segments.Count -and $segments[$headCount].IndexOfAny([char[]]'*?[') -lt 0) { $headCount++ }
+        $goesOn = ($headCount -lt $segments.Count)
+        # (c) the entry is a folder above the risky path.
+        if ($entrySegments.Count -le $headCount) {
+            $prefix = $true
+            for ($i = 0; $i -lt $entrySegments.Count; $i++) { if ($entrySegments[$i] -ine $segments[$i]) { $prefix = $false; break } }
+            if ($prefix) { return $true }
+        }
+        # (d) the entry is under the literal head, and the pattern goes on.
+        if ($goesOn -and $headCount -le $entrySegments.Count) {
+            $under = $true
+            for ($i = 0; $i -lt $headCount; $i++) { if ($entrySegments[$i] -ine $segments[$i]) { $under = $false; break } }
+            if ($under) { return $true }
+        }
+    }
+    $false
+}
+
 function Get-SfJobRouteFacts {
     <#
     .SYNOPSIS
@@ -106,16 +159,16 @@ function Get-SfJobRouteFacts {
             if ($one.Length -gt 2 -and $one.StartsWith('`') -and $one.EndsWith('`')) { $one = $one.Substring(1, $one.Length - 2) }
             if ($one.Length -gt 1 -and $one.EndsWith('/')) { $one = $one.Substring(0, $one.Length - 1) }
             if ($one -cnotmatch '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') { $badEntry = $true }
-            elseif (@($one.Split('/') | Where-Object { $_ -ceq '.' -or $_ -ceq '..' }).Count) { $badEntry = $true }
+            # A segment that ends in "." (".", "..", "a.") is refused: Windows
+            # drops a trailing dot, so it can name another path (re-review).
+            elseif (@($one.Split('/') | Where-Object { $_.EndsWith('.') }).Count) { $badEntry = $true }
             else { $plain.Add($one) }
         }
         if ($badEntry) { return (& $notKnown 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.') }
         if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
             return (& $notKnown 'Not known: the coordinator could not read the risky paths of the settings file.')
         }
-        # A path may name a folder: it is risky when a path under it is (the
-        # path and <path>/x), so a folder routes strictly.
-        $risky = Test-SfRiskyPath -Settings $Settings -Path @(@($plain) | ForEach-Object { $_; "$_/x" })
+        $risky = [bool]@($plain | Where-Object { Test-SfRouteEntryRisky -Settings $Settings -Entry $_ }).Count
     }
 
     # ---- the needs: none, or pc-tools and local-suite, with their case ----

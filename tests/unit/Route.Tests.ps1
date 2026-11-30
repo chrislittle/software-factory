@@ -48,7 +48,10 @@ BeforeAll {
     function New-SfItemText {
         <# An item file with a Paths line and a Needs line, unless left out. #>
         # [object], not [string]: a [string] parameter turns $null into ''.
-        param([AllowNull()][object]$Paths = 'src/Demo/Public/Get-Demo.ps1, tests/unit/Get-Demo.Tests.ps1', [AllowNull()][object]$Needs = 'none', [string]$Extra = '')
+        # The default paths are outside every risky pattern's literal head: an
+        # entry under src/ is risky with the sample's src/**/external/**
+        # (re-review of SF-ROUTE-1).
+        param([AllowNull()][object]$Paths = 'docs/demo.md, tests/unit/Get-Demo.Tests.ps1', [AllowNull()][object]$Needs = 'none', [string]$Extra = '')
         $lines = @('# SF-DEMO-1: a demo item', '', '**OPEN.** Filed 2026-11-29. Kind: code.', '')
         if ($null -ne $Paths) { $lines += "> **Paths** | $Paths |" }
         if ($null -ne $Needs) { $lines += "> **Needs** | $Needs |" }
@@ -155,7 +158,7 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
     }
 
     It 'a plain path in one pair of backticks is still a plain path: the cloud builder takes the job' {
-        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths '`src/Demo/Get-Demo.ps1`') }
+        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths '`docs/demo.md`') }
         $r.result | Should -Be 'chosen'
         $r.workType | Should -Be $script:agent
     }
@@ -180,9 +183,57 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
         $r.workType | Should -Be $script:pcClaude
     }
 
-    It 'a folder with no risky path under it does not make the job risky' {
-        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs, src/Demo/') }
+    It 'a folder <Folder> with no risky path under it does not make the job risky' -ForEach @(@{ Folder = 'docs' }, @{ Folder = 'docs/backlog' }, @{ Folder = 'docs/backlog/' }) {
+        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "tests/unit/Get-Demo.Tests.ps1, $Folder") }
         $r.workType | Should -Be $script:agent
+    }
+
+    # Re-review of SF-ROUTE-1 (MUST FIX): "<entry>/x" catches only a risky
+    # pattern that starts directly under the folder. The sample's
+    # src/**/external/** lies deeper under src, src/SoftwareFactory and
+    # src/SoftwareFactory/Private, and each chose the cloud builder.
+    It 'the folder <Folder> above a risky pattern sends the job to the PC builder' -ForEach @(
+        @{ Folder = 'src' }, @{ Folder = 'src/SoftwareFactory' }, @{ Folder = 'src/SoftwareFactory/Private' }, @{ Folder = 'SRC/softwarefactory' }
+    ) {
+        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "docs/a.md, $Folder") }
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'the folder <Folder> under the literal head of a pattern that goes on with a pattern character sends the job to the PC builder' -ForEach @(
+        @{ Folder = 'infra'; Pattern = 'infra/*.bicep' }
+        @{ Folder = 'infra/modules'; Pattern = 'infra/*/main.bicep' }
+        @{ Folder = 'config/app'; Pattern = 'config/**/secret.json' }
+    ) {
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        $doc.risk.securityPassPaths = @($Pattern)
+        $doc.risk.layer2ScanPaths = @()
+        $own = InModuleScope SoftwareFactory -Parameters @{ t = ($doc | ConvertTo-Json -Depth 10) } { param($t) Read-SfTargetSettings -Json $t }
+        $plainMiss = InModuleScope SoftwareFactory -Parameters @{ s = $own; f = $Folder } { param($s, $f) (Test-SfRiskyPath -Settings $s -Path $f) -or (Test-SfRiskyPath -Settings $s -Path "$f/x") }
+        $plainMiss | Should -BeFalse -Because 'the test data must hold a folder that the path and <path>/x checks miss'
+        $r = Get-SfRoute -Settings $own -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "docs/a.md, $Folder") }
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'a folder beside the literal head of a pattern is not risky: <Folder> with <Pattern>' -ForEach @(
+        @{ Folder = 'infrastructure'; Pattern = 'infra/*.bicep' }
+        @{ Folder = 'config/other/x.json'; Pattern = 'config/app/*.json' }
+    ) {
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        $doc.risk.securityPassPaths = @($Pattern)
+        $doc.risk.layer2ScanPaths = @()
+        $own = InModuleScope SoftwareFactory -Parameters @{ t = ($doc | ConvertTo-Json -Depth 10) } { param($t) Read-SfTargetSettings -Json $t }
+        $r = Get-SfRoute -Settings $own -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "docs/a.md, $Folder") }
+        $r.workType | Should -Be $script:agent
+    }
+
+    It 'a pattern with no literal head (<Pattern>) makes every entry risky: strict, as the design says' -ForEach @(@{ Pattern = '**/secrets/**' }, @{ Pattern = '*.pem' }) {
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        $doc.risk.securityPassPaths = @($Pattern)
+        $doc.risk.layer2ScanPaths = @()
+        $own = InModuleScope SoftwareFactory -Parameters @{ t = ($doc | ConvertTo-Json -Depth 10) } { param($t) Read-SfTargetSettings -Json $t }
+        $r = Get-SfRoute -Settings $own -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs') }
+        $r.workType | Should -Be $script:pcClaude
     }
 
     It 'a risk label on the job ticket sends the job to the PC builder, with no Paths line needed' {
@@ -269,6 +320,13 @@ Describe 'routing a ready job: a fact that cannot be read is Not known' {
         @{ What = 'one backtick'; Make = { New-SfItemText -Paths '`infra/main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
         @{ What = 'two pairs of backticks'; Make = { New-SfItemText -Paths '``infra/main.bicep``' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
         @{ What = 'a backtick inside'; Make = { New-SfItemText -Paths '`infra`/main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        # Re-review notes: a segment that ends in "." (Windows drops it), a
+        # look-alike letter outside ASCII, and a full-width slash.
+        @{ What = 'a segment that ends in .'; Make = { New-SfItemText -Paths 'infra./main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a last segment that ends in .'; Make = { New-SfItemText -Paths 'docs/a.' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a look-alike letter outside ASCII'; Make = { New-SfItemText -Paths ('src/' + [char]0x0435 + 'xternal/a.ps1') }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a full-width slash'; Make = { New-SfItemText -Paths ('infra' + [char]0xFF0F + 'main.bicep') }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a full-width letter'; Make = { New-SfItemText -Paths ('docs/' + [char]0xFF41 + '.md') }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
         @{ What = 'no Needs line'; Make = { New-SfItemText -Needs $null }; Want = 'Not known: the item file has no Needs line. Whether the job needs a tool that only the PC has, or a local suite run, is not known.' }
         @{ What = 'two Needs lines'; Make = { New-SfItemText -Extra '> **Needs** | none |' }; Want = 'Not known: the item file has more than one Needs line.' }
         @{ What = 'a need outside the fixed words'; Make = { New-SfItemText -Needs 'gpu' }; Want = 'Not known: the Needs line of the item file is not none, pc-tools or local-suite.' }

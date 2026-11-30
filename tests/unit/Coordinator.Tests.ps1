@@ -3431,7 +3431,9 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         $script:routeItem = 'docs/backlog/sf-demo-1-a-demo-item.md'
         $script:agentType = 'copilot-coding-agent'
         function New-SfRouteItem {
-            param([string]$Paths = 'src/Demo/Get-Demo.ps1', [string]$Needs = 'none')
+            # Outside every risky pattern's literal head (the sample's
+            # src/**/external/** makes any entry under src/ risky).
+            param([string]$Paths = 'docs/demo.md', [string]$Needs = 'none')
             "# SF-DEMO-1: a demo item`n`n**OPEN.** Filed 2026-11-29. Kind: code.`n`n> **Paths** | $Paths |`n> **Needs** | $Needs |`n"
         }
         function New-SfRouteGitHub {

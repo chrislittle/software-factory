@@ -1130,8 +1130,7 @@ is tested code (`Select-SfWorkType`), never a model. Its facts:
 
 - the size: the one `size:S`, `size:M` or `size:L` label of the job ticket;
 - a risky path: true when the job ticket has a `risk:<path>` label, or when a
-  path of the item's Paths line, or a path under it, is on a risky path of
-  main's settings file (`Test-SfRiskyPath`, the guard's classifier); else
+  Paths entry is risky by the rule below (`Test-SfRouteEntryRisky`); else
   false. A Paths entry can name a file or a folder, in one pair of backticks
   or not;
 - a tool only the PC has, and a local suite run: the item's Needs line
@@ -1142,10 +1141,29 @@ owner: no size label or two, a size label that is not S, M or L, no item
 file or two named, an item file that is not on the default branch, no Paths
 or Needs line or two of one kind, a need outside the fixed words, or no
 settings file. A Paths entry that is not a plain path is Not known too: a
-character outside letters, digits, `.`, `_`, `-` and `/` (a pattern, a
-space, a quote, a backslash, a backtick left over), or an empty, `.` or `..`
-segment. The classifier reads a path only as it is written, so a form it
-cannot read never counts as "not risky" (review of SF-ROUTE-1). The guard
+character outside the ASCII letters, digits, `.`, `_`, `-` and `/` (a
+pattern, a space, a quote, a backslash, a backtick left over, a look-alike
+letter, a full-width slash), an empty segment, or a segment that ends in `.`
+(`.`, `..`, `a.`). The classifier reads a path only as it is written, so a
+form it cannot read never counts as "not risky" (review of SF-ROUTE-1).
+
+**When a Paths entry is risky.** The factory cannot tell a file from a
+folder, so the rule fails closed. The literal head of a risky pattern of
+main's settings (both lists) is its segments before the first segment that
+holds `*`, `?` or `[`. An entry is risky when any of these is true, with
+case ignored:
+
+1. the entry is on the pattern (`Test-SfRiskyPath`, the guard's classifier);
+2. the entry with `/x` added is on the pattern;
+3. the entry's segments are a prefix of the literal head: a folder above the
+   risky path (`src` and `src/SoftwareFactory` for `src/**/external/**`);
+4. the literal head's segments are a prefix of the entry, and the pattern
+   goes on with a pattern character (`infra` and `infra/modules` for
+   `infra/*.bicep`).
+
+So with `src/**/external/**`, every entry under `src` is risky. A pattern
+with no literal head (`**/secrets/**`, `*.pem`) makes every entry risky:
+each such job goes to a PC builder. That is strict on purpose. The guard
 still reads the real changed files at the merge.
 
 - On a chosen type, the step writes the `worker:<type>` label and then the
