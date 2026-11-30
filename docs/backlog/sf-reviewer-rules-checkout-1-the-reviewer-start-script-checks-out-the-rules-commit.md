@@ -65,6 +65,12 @@ cloud scheduled task can do).
   design (section 5) says the worker still uses the record's rules commit.
   This item decides whether a newer rule on main restarts the review, and
   tests the answer.
+- The start script picks the start record by its author, as the
+  coordinator does (`Test-SfTrustedCommentAuthor`). The agent templates
+  tell the model to read the record from the job ticket, and anybody who
+  can comment can post a fake one (security pass of
+  SF-REVIEWER-RULES-FROM-MAIN-1, 2026-11-30). A test: a fake start record
+  from another author, with another rules commit, is not used.
 - A test that a start record with no rules commit starts no reviewer, and
   the end record says `failed`.
 - A mutation check of each: start in the branch checkout; drop the rules
