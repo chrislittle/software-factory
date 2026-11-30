@@ -1,0 +1,45 @@
+# SF-READY-TO-MERGE-1: Your actions lists a job the guard allowed, with the merge command
+
+**OPEN.** Filed 2026-11-29 by SF-COORDINATOR-GUARD-1. Kind: code and schema.
+
+> **Open board** | Stage 1: pieces | 34 | **SF-READY-TO-MERGE-1** | **A job the guard allows waits at CI, and the app's Your actions does not show it: the owner must read the status comment to merge** |
+
+## What it is
+
+Design section 5, How the coordinator asks the guard. With `mergeCall`
+`owner-command` or `not-decided`, a job the guard allows waits at CI with no
+`factory:needs-owner` label. The guard refuses any job with that label, so
+the label would make the merge command refuse. The status comment's reason
+names the commit the guard allowed and the exact merge command.
+
+The app's Your actions lists only jobs with `factory:needs-owner`
+(`actionsOf` in `src/app/index.html`). So a job that is ready to merge is not
+in Your actions. The owner sees it only when he opens the job and reads the
+reason. The session decided on 2026-11-29 that the owner must see "ready to
+merge" without reading status comments.
+
+What to build:
+
+- A structured field in the status comment for the owner action, for
+  example the commit the guard allowed, the pull request and the command.
+  That is a job-status schema change: bump `schemaVersion`, add an entry in
+  `docs/schema-changes.md`, change the sample, and keep the app reader and
+  the merge command's status writer (`New-SfMergeCommandStatus`) able to read
+  and write it. Look at the version in the other open branches first.
+- The step table writes the field at CI on an allow with `owner-command`,
+  and clears it on every other step. A head that moves makes it old: the
+  field names the commit, and the app shows it only for the head commit of
+  the job.
+- The app lists such a job in Your actions, with the command, and never
+  reads the reason text to decide.
+
+## What it must prove
+
+- A node test: a job at CI whose status comment holds the field for its head
+  commit is in Your actions with the command; with the field for an older
+  commit, or no field, it is not.
+- A Pester test: the step table writes the field on an allow with
+  `owner-command`, and no other step writes it.
+- A schema test and a sample for the new job-status version, and the old
+  version still read.
+- A mutation for each rule.

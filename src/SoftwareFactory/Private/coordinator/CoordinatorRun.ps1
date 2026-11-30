@@ -22,7 +22,8 @@
 # workflow's concurrency group lets one run go at a time.
 #
 # Every decision is tested code: the step table (Get-SfNextStep), the lock
-# (Get-SfLockDecision), the guard (Test-SfMergeAllowed). Nothing here asks a
+# (Get-SfLockDecision), the guard (Test-SfMergeAllowed, on the merge proof of
+# Get-SfMergeProofJson: SF-COORDINATOR-GUARD-1). Nothing here asks a
 # model. Every call that leaves the process is in Private/external/.
 
 function Get-SfCoordinatorClock {
@@ -130,7 +131,7 @@ function Read-SfCoordinatorJob {
     # known, never as "nobody is trusted" (review of SF-STEP-INPUT-1).
     $trusted = if ($Context.Contains('TrustedSources') -and $null -ne $Context.TrustedSources) { @($Context.TrustedSources) } else { $null }
     $owners = if ($Context.Contains('Owners') -and $null -ne $Context.Owners) { [string[]]@($Context.Owners) } else { $null }
-    $read = @{ number = $Job; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
+    $read = @{ number = $Job; repository = $repo; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
         branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $false
         pullsError = $false; ciError = $false; mergedInError = $false }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
@@ -334,25 +335,74 @@ function Invoke-SfCoordinatorAction {
             }
             Add-SfOpenedPullRequest -Context $Context -Job $Job -Number ([long]$opened['number'])
         }
-        # SF-COORDINATOR-GUARD-1 makes the merge call when the owner chose the
-        # coordinator routine. Until then it stops the step, and the job waits
-        # for the owner.
-        'merge' { throw 'The coordinator does not make the merge call yet (SF-COORDINATOR-GUARD-1).' }
+        # The coordinator never makes the merge call (SF-COORDINATOR-GUARD-1;
+        # design section 5, How the coordinator asks the guard): no setting
+        # gives the step table mergeCall allowed (Get-SfCoordinatorMergeCall).
+        # If a merge action still comes, the step stops, and the job waits for
+        # the owner. Only the merge command calls Invoke-SfGitHubMergeCall.
+        'merge' { throw 'The coordinator does not make the merge call.' }
         default { throw "The coordinator does not know the action $($Action['do'])." }
     }
 }
 
 function Get-SfCoordinatorGuardDecision {
     <#
-        Runs the guard for one commit and gives its decision as a hashtable.
-        The merge proof writer is SF-MERGE-PROOF-1; SF-COORDINATOR-GUARD-1
-        joins it here. Until then the proof is null, and the guard refuses as
-        Not known: the job waits for the owner and nothing merges.
+        Runs the guard on the job's pull request and gives its decision as a
+        hashtable (SF-COORDINATOR-GUARD-1; design section 5, How the
+        coordinator asks the guard). The proof is the merge proof writer's
+        document (Get-SfMergeProofJson, SF-MERGE-PROOF-1), read fresh from
+        GitHub for the pull request and the job ticket; there is no second
+        proof builder. A read the writer could not make is null in the proof,
+        and the guard refuses it as Not known. The guard is not changed here:
+        each refusal is its own.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][string]$Commit)
-    $proofJson = $null
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][long]$PullRequest)
+    $proofJson = Get-SfMergeProofJson -Repository $Context.Repository -PullRequest $PullRequest -JobIssue $Job
     Test-SfMergeAllowed -ProofJson $proofJson | ConvertFrom-Json -AsHashtable -NoEnumerate
+}
+
+function Resolve-SfCoordinatorGuardStep {
+    <#
+        When the step table asks for the guard, asks it and runs the step
+        table again with its decision (SF-COORDINATOR-GUARD-1). Returns Next
+        (the step table's answer to give the run) and Stale ($true when the
+        guard's head commit is not the commit the step table asked for: the
+        head moved while the writer read the pull request, so the decision
+        is old, nothing is written for the job, and the next run asks
+        again). A step table answer with no ask-guard comes back as it was.
+        Throws when the guard cannot be asked (no pull request number, or the
+        writer threw): the caller stops the step.
+
+        The decision counts only for this read, in this run: it is never
+        stored and never used again (design section 5, The guard's answer).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][object]$Read, [Parameter(Mandatory)][object]$Next)
+    $ask = @($Next.Actions | Where-Object { $_['do'] -ceq 'ask-guard' })
+    if (-not $ask.Count) { return [pscustomobject]@{ Next = $Next; Stale = $false } }
+    $commit = [string]$ask[0]['commit']
+    $pull = $Read.Job['pullRequest']
+    $number = if ($pull -is [System.Collections.IDictionary]) { $pull['number'] } else { $null }
+    if (($number -isnot [int] -and $number -isnot [long]) -or $number -lt 1) { throw 'Not known: the job read gave no pull request number for the guard.' }
+    $decision = Get-SfCoordinatorGuardDecision -Context $Context -Job $Job -PullRequest ([long]$number)
+    # A decision for a commit the guard read is for that commit only. A
+    # decision with no commit (the guard could not read the head) goes to
+    # the step table, which makes the job wait for the owner.
+    $guardHead = if ($decision -is [System.Collections.IDictionary]) { $decision['headCommit'] } else { $null }
+    if ($guardHead -is [string] -and $guardHead -cne $commit) { return [pscustomobject]@{ Next = $Next; Stale = $true } }
+    $doc = [ordered]@{}
+    foreach ($k in $Read.Job.Keys) { $doc[$k] = $Read.Job[$k] }
+    $doc['guardDecision'] = $decision
+    [pscustomobject]@{ Next = (Get-SfNextStep -Job $doc); Stale = $false }
+}
+
+function Get-SfCoordinatorStaleGuardWords {
+    <# The run's line for a guard decision on a head that moved (SF-COORDINATOR-GUARD-1). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'The head commit moved while the coordinator asked the guard. The next run asks the guard again.'
 }
 
 function Stop-SfCoordinatorJob {
@@ -425,6 +475,15 @@ function Invoke-SfCoordinatorJobRound {
             $preNext = $null
             if (-not $pre.PostedMissing -and $pre.CommentsRead -and -not (@($pre.Repair).Count -and -not @($pre.Job['failedReads']).Count)) {
                 $preNext = Get-SfNextStep -Job $pre.Job
+                # The guard only reads, so the read before the claim asks it
+                # too (SF-COORDINATOR-GUARD-1): a job whose status comment
+                # already shows the guard's answer gets no claim. A head that
+                # moved writes nothing, so it gets no claim either. A guard
+                # that cannot be asked throws: the run claims, and the steps
+                # below decide.
+                $preGuard = Resolve-SfCoordinatorGuardStep -Context $Context -Job $Job -Read $pre -Next $preNext
+                if ($preGuard.Stale) { return (& $done "$(Get-SfCoordinatorStaleGuardWords) It posted no claim." 0 0) }
+                $preNext = $preGuard.Next
             }
             $counted = ($Context.Contains('Counted') -and $Context.Counted.Contains($Job))
             $need = Get-SfCoordinatorClaimNeed -Read $pre -Next $preNext -Counted $counted
@@ -507,15 +566,13 @@ function Invoke-SfCoordinatorJobRound {
         }
 
         $next = Get-SfNextStep -Job $read.Job
-        $askGuard = @($next.Actions | Where-Object { $_.do -eq 'ask-guard' })
-        if ($askGuard.Count) {
-            try {
-                $doc = [ordered]@{}
-                foreach ($k in $read.Job.Keys) { $doc[$k] = $read.Job[$k] }
-                $doc['guardDecision'] = Get-SfCoordinatorGuardDecision -Context $Context -Job $Job -Commit ([string]$askGuard[0].commit)
-                $next = Get-SfNextStep -Job $doc
-            }
+        if (@($next.Actions | Where-Object { $_.do -eq 'ask-guard' }).Count) {
+            # SF-COORDINATOR-GUARD-1: the guard on the merge proof of this
+            # read. A decision on a head that moved writes nothing.
+            try { $resolved = Resolve-SfCoordinatorGuardStep -Context $Context -Job $Job -Read $read -Next $next }
             catch { $outcome = @{ failed = (Get-SfCoordinatorActionWords -Action @{ do = 'ask-guard' }) }; break }
+            if ($resolved.Stale) { $outcome = "$(Get-SfCoordinatorStaleGuardWords) The run stopped after $steps steps."; break }
+            $next = $resolved.Next
         }
         if (-not $next.Wait -and $steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
 

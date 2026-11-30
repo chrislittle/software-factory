@@ -368,6 +368,13 @@ test('Settings and Version rules come from the settings file; a value not set sa
   eq(Object.fromEntries(app.settingsRows(entry).rows)['Control issue'], 'Not set. The guard refuses every merge as Not known.', 'no control issue');
   entry.settings.document.controlIssue = 27;
   eq(Object.fromEntries(app.settingsRows(entry).rows)['Control issue'], '#27', 'a control issue');
+  // SF-COORDINATOR-GUARD-1 review: the coordinator refuses the merge call
+  // when the settings name it (design section 5), so the app says so.
+  entry.settings.document.mergeCall = 'coordinator-routine';
+  eq(Object.fromEntries(app.settingsRows(entry).rows)['Who makes the merge call'],
+    'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.', 'the coordinator refuses the merge call');
+  entry.settings.document.mergeCall = 'owner-command';
+  eq(Object.fromEntries(app.settingsRows(entry).rows)['Who makes the merge call'], 'Your merge command', 'the merge command');
   const sampleRepo = repo(true);
   const vs = app.versionLimitRows(sampleRepo);
   eq(vs.rows[0][1], 'Not set. The default of the design applies.', 'the snapshot sample sets no limit');

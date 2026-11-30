@@ -108,6 +108,17 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@('mainMergedIn:refused', 'review:refused') -join ', ')
     }
 
+    # SF-COORDINATOR-GUARD-1 review: the coordinator asks the guard for each
+    # job at CI with a passed CI result and a SHIP, in each run, so the cost
+    # of one question is counted here. With one workflow file the writer makes
+    # 18 calls; each workflow file more adds 2 (one at main's head, one at the
+    # pull request's head). SF-GUARD-READ-COST-1 holds what this costs a run.
+    It 'one merge proof is 18 GitHub calls with one workflow file: the cost of one guard question' {
+        $null = Invoke-SfTestProof (New-SfTestPassingAnswers)
+        $script:calls.Count | Should -Be 18
+        @($script:calls | Where-Object { $_.Key -like '*/contents/.github/workflows/*' }).Count | Should -Be 2
+    }
+
     It 'with main merged in and a trusted SHIP on the head, the guard allows the merge at the head commit (SF-MERGE-PROOF-2)' {
         $proof = Invoke-SfTestProof (New-SfTestPassingAnswers)
         $proof.review.found | Should -BeTrue

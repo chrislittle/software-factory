@@ -37,9 +37,15 @@ function Get-SfCoordinatorLimits {
           gives no wait in that many steps makes the job wait for the owner.
         - SweepStride: how far the start of the hourly run moves each hour
           (Get-SfSweepOrder; SF-COORDINATOR-EVENTS-1). It is the count of
-          jobs one hourly run is sure to reach: a job that the run claims
-          takes the 10 second wait and a few reads, and most jobs only wait
-          and take no claim, so 10 jobs fit well inside RunBudgetSeconds.
+          jobs one hourly run means to reach. A job that the run claims
+          takes the 10 second wait and a few reads. A job at CI with a
+          passed CI result and a SHIP also takes the guard's question:
+          the merge proof is 18 GitHub reads with one workflow file
+          (MergeProof.Tests.ps1), before the claim, and again after a
+          claim (SF-COORDINATOR-GUARD-1). The time of one read from a
+          cloud scheduled task is not measured, so it is not known that 10
+          such jobs fit inside RunBudgetSeconds (SF-GUARD-READ-COST-1). A
+          run that reaches fewer than 10 jobs says so in its line.
         - MaxPullRequestJobs: the issues of one pull request's "Closes"
           lines that its event reads. Any account can write the text; a job
           pull request closes one job. The rest are left, and the run says so.
@@ -224,15 +230,29 @@ function Get-SfJobItemId {
 function Get-SfCoordinatorMergeCall {
     <#
         The step table's mergeCall from the settings file's mergeCall
-        (design section 5, Who makes the merge call): allowed only when the
-        owner chose the coordinator routine; not-allowed for every other
-        choice, not-decided too (the job the guard allows waits at CI).
+        (design section 5, Who makes the merge call and How the coordinator
+        asks the guard; SF-COORDINATOR-GUARD-1). The coordinator never makes
+        the merge call, so no setting gives allowed:
+        - owner-command and not-decided give owner-command: the owner runs
+          the merge command, and the status comment names it;
+        - azure-functions gives not-allowed: that app makes its own call;
+        - coordinator-routine gives refused: a cloud scheduled task's safety
+          check refused the call (SF-ROUTINE-PROBES-1, probe 3), and the
+          coordinator's trusted identity is shared with other cloud
+          scheduled tasks until SF-COORDINATOR-SOURCE-1 and
+          SF-VERDICT-SOURCE-1 close;
+        - anything else gives not-known.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string]$MergeCallSetting)
-    if ($MergeCallSetting -ceq 'coordinator-routine') { return 'allowed' }
-    'not-allowed'
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$MergeCallSetting)
+    switch -CaseSensitive ($MergeCallSetting) {
+        'owner-command' { return 'owner-command' }
+        'not-decided' { return 'owner-command' }
+        'azure-functions' { return 'not-allowed' }
+        'coordinator-routine' { return 'refused' }
+    }
+    'not-known'
 }
 
 function New-SfWorkerStartRecord {
@@ -778,7 +798,8 @@ function ConvertTo-SfCoordinatorJob {
         ciError, mainBranch and compare (main's head and GitHub's compare)
         and mergedInError, and the context: sources (the coordinator's),
         trustedSources (every trusted source of the settings file), owners,
-        registry and mergeCall, and at Ready with no work type label
+        registry, mergeCall and repository (the merge command that the status
+        comment names; SF-COORDINATOR-GUARD-1), and at Ready with no work type label
         itemFile (@{ path; found; text }, the item file from the default
         branch), itemError and settings (Read-SfTargetSettings) for routing
         (SF-ROUTE-1) (design section 5, How the coordinator reads
@@ -925,6 +946,10 @@ function ConvertTo-SfCoordinatorJob {
         failedReads   = @($failedReads)
         routing       = $routing
     }
+    # The repository, for the merge command that the status comment names
+    # at CI (SF-COORDINATOR-GUARD-1). The step table makes that answer Not
+    # known without it.
+    if ($Read.Contains('repository')) { $job['repository'] = [string]$Read['repository'] }
     $repair = if ($statusKnown) { @(Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) } else { @() }
     # Title: the job ticket's title, for the pull request the coordinator
     # opens (New-SfJobPullRequestText; SF-COORDINATOR-2).
