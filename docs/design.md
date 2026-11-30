@@ -523,17 +523,44 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   only from a trusted source of the settings file (its kind, login and GitHub
   App). When the factory merges by itself, it does not count from the login
   of another role (One identity for each role, below).
-- **The floor of risky paths** (SF-RISKY-FLOOR-1). The classifier holds a
-  built-in list of paths that always need the security pass. The settings
-  file can add paths to it, and nothing can remove a path from it. A
-  settings file with both risky lists empty still has the floor. The floor
-  is the files that tell an agent how to work, and the factory's own files:
-  - `.github/**` (the workflows, and `.github/copilot-instructions.md`);
+- **The floor of risky paths** (SF-RISKY-FLOOR-1, SF-RISKY-FLOOR-2). The
+  classifier holds a built-in list of paths that always need the security
+  pass. The settings file can add paths to it, and nothing can remove a path
+  from it. A settings file with both risky lists empty still has the floor.
+  The floor is the factory's own files, and the rule and settings files that
+  the documentation of an agent tool names. The floor is exactly this list:
+  - `.github/**` (the workflows, `.github/copilot-instructions.md`,
+    `.github/instructions`, and the Copilot CLI agents and skills);
   - `.factory/**`;
-  - `.claude/**` (the agent definitions and the skills);
+  - `.claude/**` (the Claude Code agent definitions, skills, rules and
+    settings);
   - `CLAUDE.md` and `**/CLAUDE.md`;
   - `AGENTS.md` and `**/AGENTS.md`;
-  - `CONTRIBUTING.md`.
+  - `CONTRIBUTING.md`;
+  - `CLAUDE.local.md` and `**/CLAUDE.local.md` (Claude Code);
+  - `GEMINI.md` and `**/GEMINI.md` (Gemini CLI, and GitHub Copilot);
+  - `AGENTS.override.md` and `**/AGENTS.override.md` (OpenAI Codex);
+  - `AGENTS.local.md`, `**/AGENTS.local.md`, `AGENT.md` and `**/AGENT.md`
+    (Devin, formerly Windsurf);
+  - `REVIEW.md` and `**/REVIEW.md` (Copilot code review);
+  - `.mcp.json` (the MCP servers of a Claude Code project);
+  - `.cursor/**` (the Cursor rules and MCP servers);
+  - `.agents/**` (the skills of Copilot CLI and Devin);
+  - `.codex/**` (the project settings of OpenAI Codex);
+  - `.windsurfrules`, `.windsurf/**` and `.devin/**` (the rules, skills, MCP
+    servers and hooks of Devin, formerly Windsurf).
+
+  The sources, all read 2026-11-30: Claude Code memory
+  (https://code.claude.com/docs/en/memory) and MCP
+  (https://code.claude.com/docs/en/mcp); GitHub, Support for different types
+  of custom instructions, and Copilot CLI, Adding agent skills; Gemini CLI,
+  GEMINI.md files; Cursor, Rules, and Cursor, Model Context Protocol; OpenAI
+  Codex, AGENTS.md, and Codex, Config basics; Devin, Local Customizations.
+  A rule file that no page names is not on the floor. A file that a rule file
+  imports (`@path` in `CLAUDE.md`) is not on the floor either. For those
+  files, SF-REVIEWER-RULES-FROM-MAIN-1 is the control: the reviewers read the
+  rules from the default branch. Which more paths could steer an agent, and
+  were not found in a page, is SF-RISKY-FLOOR-3.
 
   A builder's branch can change the rules that its reviewer obeys. So a
   change to these files gets the security pass, whatever the settings say.
@@ -1323,8 +1350,8 @@ still reads the real changed files at the merge.
 
 The floor of risky paths (section 5, Merging) counts for routing too, so
 a job whose Paths line names `CLAUDE.md` or `.claude/agents` goes to a PC
-builder. The floor patterns `**/CLAUDE.md` and `**/AGENTS.md` have no
-literal head, so they count by rules 1 and 2 only. By rule 4 they would
+builder. The floor patterns that start with `**/` (`**/CLAUDE.md`,
+`**/AGENTS.md` and the others) have no literal head, so they count by rules 1 and 2 only. By rule 4 they would
 make every job risky. A job that names only a folder, and changes a
 `CLAUDE.md` in it, can go to a cloud builder. The guard still refuses its
 merge without the security pass.

@@ -934,12 +934,66 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
             @{ Path = 'src/AGENTS.md' }
             @{ Path = 'CONTRIBUTING.md' }
             @{ Path = 'claude.md' }
+            # SF-RISKY-FLOOR-2: the rule and settings files of other agent
+            # tools. A root entry (GEMINI.md) has its own case under it
+            # (GEMINI.md/x), because **/GEMINI.md matches the root file too.
+            @{ Path = 'CLAUDE.local.md/x' }
+            @{ Path = 'src/CLAUDE.local.md' }
+            @{ Path = 'GEMINI.md/x' }
+            @{ Path = 'src/a/GEMINI.md' }
+            @{ Path = 'AGENTS.override.md/x' }
+            @{ Path = 'src/AGENTS.override.md' }
+            @{ Path = 'AGENTS.local.md/x' }
+            @{ Path = 'src/AGENTS.local.md' }
+            @{ Path = 'AGENT.md/x' }
+            @{ Path = 'src/AGENT.md' }
+            @{ Path = 'REVIEW.md/x' }
+            @{ Path = 'src/REVIEW.md' }
+            @{ Path = '.mcp.json' }
+            @{ Path = '.cursor/rules/review.mdc' }
+            @{ Path = '.agents/skills/review/SKILL.md' }
+            @{ Path = '.codex/config.toml' }
+            @{ Path = '.windsurfrules' }
+            @{ Path = '.windsurf/rules/review.md' }
+            @{ Path = '.devin/rules/review.md' }
         )
     }
 
     It 'the floor is exactly the list the design names' {
         $floor = InModuleScope SoftwareFactory { Get-SfRiskyPathFloor }
-        @($floor) | Should -Be @('.github/**', '.factory/**', '.claude/**', 'CLAUDE.md', '**/CLAUDE.md', 'AGENTS.md', '**/AGENTS.md', 'CONTRIBUTING.md')
+        @($floor) | Should -Be @(
+            '.github/**', '.factory/**', '.claude/**', 'CLAUDE.md', '**/CLAUDE.md', 'AGENTS.md', '**/AGENTS.md', 'CONTRIBUTING.md'
+            'CLAUDE.local.md', '**/CLAUDE.local.md', 'GEMINI.md', '**/GEMINI.md', 'AGENTS.override.md', '**/AGENTS.override.md'
+            'AGENTS.local.md', '**/AGENTS.local.md', 'AGENT.md', '**/AGENT.md', 'REVIEW.md', '**/REVIEW.md'
+            '.mcp.json', '.cursor/**', '.agents/**', '.codex/**', '.windsurfrules', '.windsurf/**', '.devin/**')
+    }
+
+    It 'the floor is exactly the list in docs/design.md, section 5, Merging (SF-RISKY-FLOOR-2)' {
+        # The design list and the code list are one list: read the design's
+        # bullets, not a copy of them. Text in brackets explains a bullet; the
+        # patterns are the code spans outside the brackets.
+        $design = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'docs' 'design.md')
+        $start = $design.IndexOf('- **The floor of risky paths**')
+        $start | Should -BeGreaterThan 0
+        $end = $design.IndexOf("A builder's branch can change the rules", $start)
+        $end | Should -BeGreaterThan $start
+        # One bullet can go on over more lines: join each bullet first.
+        $bullets = [System.Collections.Generic.List[string]]::new()
+        foreach ($line in ($design.Substring($start, $end - $start) -split '\r?\n')) {
+            if ($line -match '^  - ') { $bullets.Add($line) }
+            elseif ($line -match '^    \S' -and $bullets.Count -gt 0) { $bullets[$bullets.Count - 1] += ' ' + $line.Trim() }
+        }
+        $named = [System.Collections.Generic.List[string]]::new()
+        foreach ($bullet in $bullets) {
+            $plain = [regex]::Replace($bullet, '\([^)]*\)', '')
+            foreach ($m in [regex]::Matches($plain, '`([^`]+)`')) { $named.Add($m.Groups[1].Value) }
+        }
+        # The design has 16 bullets in the list: the count proves the reader
+        # found them all.
+        $bullets.Count | Should -Be 16
+        $named.Count | Should -BeGreaterThan 0
+        $floor = InModuleScope SoftwareFactory { Get-SfRiskyPathFloor }
+        @($named | Sort-Object) | Should -BeExactly @($floor | Sort-Object)
     }
 
     It 'with both lists of the settings empty, <Path> is risky' -ForEach @(
@@ -947,6 +1001,10 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         @{ Path = '.claude/agents/reviewer.md' }, @{ Path = '.claude/skills/review-rules/SKILL.md' }, @{ Path = 'CLAUDE.md' }, @{ Path = 'CLAUDE.md/x' }
         @{ Path = 'src/CLAUDE.md' }, @{ Path = 'src/a/b/CLAUDE.md' }, @{ Path = 'AGENTS.md' }, @{ Path = 'AGENTS.md/x' }, @{ Path = 'src/AGENTS.md' }
         @{ Path = 'CONTRIBUTING.md' }, @{ Path = 'claude.md' }, @{ Path = './CLAUDE.md' }, @{ Path = 'src\CLAUDE.md' }
+        @{ Path = 'CLAUDE.local.md' }, @{ Path = 'src/CLAUDE.local.md' }, @{ Path = 'GEMINI.md' }, @{ Path = 'src/a/GEMINI.md' }, @{ Path = 'gemini.md' }
+        @{ Path = 'AGENTS.override.md' }, @{ Path = 'src/AGENTS.override.md' }, @{ Path = 'AGENTS.local.md' }, @{ Path = 'AGENT.md' }, @{ Path = 'REVIEW.md' }
+        @{ Path = '.mcp.json' }, @{ Path = '.cursor/mcp.json' }, @{ Path = '.cursor/rules/review.mdc' }, @{ Path = '.agents/skills/review/SKILL.md' }
+        @{ Path = '.codex/config.toml' }, @{ Path = '.windsurfrules' }, @{ Path = '.windsurf/rules/review.md' }, @{ Path = '.devin/mcp_config.json' }
     ) {
         $s = Read-SfSettingsWithRisk
         Test-SfRiskyPath -Settings $s -Path $Path | Should -BeTrue
@@ -978,6 +1036,8 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
     It 'a path off the floor, <Path>, is not risky when the settings list no path' -ForEach @(
         @{ Path = 'src/app/index.html' }, @{ Path = 'docs/CLAUDE.md.bak' }, @{ Path = 'src/MYCLAUDE.md' }, @{ Path = 'tests/AGENTS.md.txt' }
         @{ Path = 'github/workflows/ci.yml' }, @{ Path = 'src/.claude.md' }, @{ Path = 'CONTRIBUTING.md.txt' }, @{ Path = 'src/claude/x.ps1' }
+        @{ Path = 'docs/GEMINI.md.bak' }, @{ Path = '.mcp.json.bak' }, @{ Path = 'src/cursor/x.ps1' }, @{ Path = 'MYREVIEW.md' }, @{ Path = 'agents/x.md' }
+        @{ Path = 'src/codex/a.ps1' }, @{ Path = '.windsurfrules.txt' }, @{ Path = 'devin/a.md' }, @{ Path = 'src/AGENTS.md.local' }
     ) {
         $s = Read-SfSettingsWithRisk
         Test-SfRiskyPath -Settings $s -Path $Path | Should -BeFalse

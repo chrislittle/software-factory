@@ -69,7 +69,8 @@ function Test-SfRouteEntryRisky {
         The floor of risky paths (Get-SfRiskyPathFloor; SF-RISKY-FLOOR-1)
         counts too: (a) and (b) through Test-SfRiskyPath, and (c) and (d) for
         each floor pattern with a literal head. The floor patterns with no
-        literal head (**/CLAUDE.md, **/AGENTS.md) count by (a) and (b) only:
+        literal head (**/CLAUDE.md, **/GEMINI.md and the other **/ names)
+        count by (a) and (b) only:
         by (d) they would make every job risky. The guard still reads the
         real changed files at the merge (design section 7).
     #>
