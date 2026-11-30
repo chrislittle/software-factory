@@ -45,8 +45,11 @@ function Get-SfBranchProtectionState {
         page is read: per_page 100 (the page's maximum, GitHub REST "Get
         rules for a branch", read 2026-11-29), page 1, 2 and on, until a
         page has fewer than 100 rules. Ten full pages are Not known, never a
-        complete list. Returns State (protected, incomplete, not-protected,
-        not-known), Reason, Missing and Unknown (Join-SfBranchProtectionState).
+        complete list. SF-READY-BYPASS-1: when a ruleset rule applies, it
+        also reads every page of the rulesets (repos/<o>/<r>/rulesets), the
+        same way, to read who may bypass them. Returns State (protected,
+        incomplete, not-protected, not-known), Reason, Missing, Unknown,
+        Bypass and Notes (Join-SfBranchProtectionState).
         A call that fails in any way is not known, never "not protected"
         (CLAUDE.md hard rule 13).
     #>
@@ -58,27 +61,63 @@ function Get-SfBranchProtectionState {
     $branchPath = ($Branch -split '/' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
     $classicAnswer = Invoke-SfGhReadAnswer -Path "repos/$Repository/branches/$branchPath/protection"
     $classic = ConvertTo-SfBranchProtectionState -Status $classicAnswer.Status -Message $classicAnswer.Message -Body $classicAnswer.Body
+    $rulesRead = Read-SfGhAllPages -Path "repos/$Repository/rules/branches/$branchPath" -Noun 'ruleset rules'
+    if (-not $rulesRead.Complete -and $rulesRead.Status -eq 200) {
+        $rules = ConvertTo-SfBranchRulesState -Status 0 -Reason $rulesRead.Reason
+    }
+    elseif (-not $rulesRead.Complete) {
+        $rules = ConvertTo-SfBranchRulesState -Status $rulesRead.Status -Message $rulesRead.Message -Rules $null
+    }
+    else {
+        # SF-READY-BYPASS-1: who may bypass the ruleset rules. The read runs
+        # only when a ruleset rule applies to the branch: with none, there is
+        # nothing to bypass. includes_parents=true also gives the rulesets
+        # of the organization; targets=branch leaves out tag and push
+        # rulesets (GitHub REST "Get all repository rulesets", read
+        # 2026-11-30). A failed or incomplete read is Not known.
+        $sets = $null
+        $setsReason = ''
+        if ($rulesRead.Items.Count -gt 0) {
+            $setsRead = Read-SfGhAllPages -Path "repos/$Repository/rulesets" -Noun 'rulesets' -Query ([ordered]@{ includes_parents = 'true'; targets = 'branch' })
+            if ($setsRead.Complete) { $sets = $setsRead.Items }
+            elseif ($setsRead.Status -eq 200) { $setsReason = $setsRead.Reason }
+        }
+        $rules = ConvertTo-SfBranchRulesState -Status 200 -Rules $rulesRead.Items -Rulesets $sets -RulesetsReason $setsReason
+    }
+    Join-SfBranchProtectionState -Classic $classic -Rules $rules
+}
+
+function Read-SfGhAllPages {
+    <#
+        Every page of one GitHub list read through gh: per_page 100 (the
+        maximum of "Get rules for a branch" and "Get all repository
+        rulesets", read 2026-11-29 and 2026-11-30), page 1, 2 and on, until
+        a page has fewer than 100 items. -Query adds fields to each page.
+        Ten full pages are not complete, never the whole list. Returns
+        Complete ($true only when the last page was short), Items (every
+        item, as an array, when complete), Status and Message (of the page
+        that failed, 0 for a page that was not a list, or 200), and Reason
+        (for ten full pages).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidatePattern('^repos/[^/]+/[^/]+/')][string]$Path, [Parameter(Mandatory)][string]$Noun, [System.Collections.IDictionary]$Query = @{})
     $pageSize = 100
     $pageLimit = 10
     $all = [System.Collections.Generic.List[object]]::new()
-    $rules = $null
     # A fixed limit: at most $pageLimit reads.
     for ($page = 1; $page -le $pageLimit; $page++) {
-        $rulesAnswer = Invoke-SfGhReadAnswer -Path "repos/$Repository/rules/branches/$branchPath" -Query ([ordered]@{ per_page = $pageSize; page = $page })
-        if ($rulesAnswer.Status -ne 200 -or $rulesAnswer.Body -isnot [System.Collections.IList]) {
-            $rules = ConvertTo-SfBranchRulesState -Status $rulesAnswer.Status -Message $rulesAnswer.Message -Rules $null
-            break
+        $fields = [ordered]@{}
+        foreach ($key in $Query.Keys) { $fields[$key] = $Query[$key] }
+        $fields['per_page'] = $pageSize
+        $fields['page'] = $page
+        $answer = Invoke-SfGhReadAnswer -Path $Path -Query $fields
+        if ($answer.Status -ne 200 -or $answer.Body -isnot [System.Collections.IList]) {
+            return [ordered]@{ Complete = $false; Items = $null; Status = $(if ($answer.Status -eq 200) { 0 } else { $answer.Status }); Message = $answer.Message; Reason = '' }
         }
-        foreach ($rule in $rulesAnswer.Body) { $all.Add($rule) }
-        if ($rulesAnswer.Body.Count -lt $pageSize) {
-            $rules = ConvertTo-SfBranchRulesState -Status 200 -Rules $all.ToArray()
-            break
-        }
+        foreach ($item in $answer.Body) { $all.Add($item) }
+        if ($answer.Body.Count -lt $pageSize) { return [ordered]@{ Complete = $true; Items = $all.ToArray(); Status = 200; Message = ''; Reason = '' } }
     }
-    if ($null -eq $rules) {
-        $rules = ConvertTo-SfBranchRulesState -Status 0 -Reason "GitHub gave $pageLimit pages of $pageSize ruleset rules. The factory reads no more, so the list is not complete."
-    }
-    Join-SfBranchProtectionState -Classic $classic -Rules $rules
+    [ordered]@{ Complete = $false; Items = $null; Status = 200; Message = ''; Reason = "GitHub gave $pageLimit pages of $pageSize $Noun. The factory reads no more, so the list is not complete." }
 }
 function Get-SfIssueState {
     <#

@@ -56,7 +56,7 @@ target: SR-01, SR-02 and SR-03.
 |---|---|---|
 | SR-01 one GitHub account signs every proof | High | Known: SF-REVIEWER-APP-1, SF-SECURITY-REVIEWER-APP-1, SF-COORDINATOR-SOURCE-1, SF-BUILDER-SOURCE-1, SF-ACTIONS-HOST-IDENTITY-1 (each has a "Found again" line). Part 2 (the readiness line and the merge command names who wrote each proof): SF-READY-PROOF-1. The README sentence: fixed here. |
 | SR-02 GitHub does not enforce the guard; readiness passes on any rule | High | Part 1 (readiness reads the rules): SF-READY-PROOF-1. Part 2 (the merge identity is the one bypass actor): new, SF-MERGE-IDENTITY-BYPASS-1. |
-| SR-03 a builder controls the reviewers' rule files; no floor of risky paths | High | The floor: SF-RISKY-FLOOR-1. Reviewers read their rules from `main`: new, SF-REVIEWER-RULES-FROM-MAIN-1. |
+| SR-03 a builder controls the reviewers' rule files; no floor of risky paths | High | The floor: SF-RISKY-FLOOR-1. Reviewers read their rules from `main`: new, SF-REVIEWER-RULES-FROM-MAIN-1 (the rules commit); the start script and sandbox run: SF-REVIEWER-RULES-CHECKOUT-1. |
 | SR-04 untrusted text reaches workers; strangers start runs | Medium | New: SF-WORKER-UNTRUSTED-TEXT-1 and SF-STRANGER-RUNS-1. SF-SPEND-LIMIT-1 has a "Found again" line. |
 | SR-05 every target runs the newest factory `main` | Medium | New: SF-FACTORY-PIN-1 and SF-TRUST-PATH-APPROVAL-1. SF-FACTORY-RELEASES-1 has a "Found again" line. |
 | SR-06 the flow never ran end to end | Medium | Known: SF-RECORD-WRITE-1 (with the contract test), SF-ROUTE-RISK-LABEL-1, SF-ACTIONS-HOST-MERGE-1, SF-FLOWS-1 (each has a "Found again" line). The stall with no owner flag: SF-SECURITY-PASS-STALL-1. |

@@ -399,16 +399,31 @@ function Get-SfBranchProtectionAction {
         is not known. SF-READY-PROOF-1: protected means the rules require a
         pull request and the status check CI result, and block force pushes
         (design section 13); a rule without one of them is incomplete.
+        SF-READY-BYPASS-1: Bypass (each account that can bypass a need) makes
+        it incomplete too, and the line names each one; Notes (no GitHub App
+        named for CI result) is added to the line.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Branch, [System.Collections.IDictionary]$Protection)
     $state = if ($Protection) { [string]$Protection['State'] } else { '' }
+    $notes = if ($Protection) { @($Protection['Notes'] | Where-Object { $_ }) } else { @() }
     switch ($state) {
-        'protected' { return "$Branch is protected. Its rules require a pull request and the status check CI result, and they block force pushes." }
+        'protected' {
+            $line = "$Branch is protected. Its rules require a pull request and the status check CI result, and they block force pushes."
+            foreach ($note in $notes) { $line += " $note" }
+            return $line
+        }
         'not-protected' { return "$Branch is not protected. Any account with write access can push to it. Branch protection needs GitHub Pro or Team, or a public repository." }
         'incomplete' {
-            $line = "$Branch has a branch rule. The rule does not have these: $(@($Protection['Missing']) -join ', '). Add them to a branch rule of $Branch."
+            $missing = @($Protection['Missing'] | Where-Object { $_ })
+            $bypass = @($Protection['Bypass'] | Where-Object { $_ })
+            $line = "$Branch has a branch rule."
+            if ($missing.Count -or -not $bypass.Count) { $line += " The rule does not have these: $($missing -join ', '). Add them to a branch rule of $Branch." }
+            if ($bypass.Count) {
+                $line += " $($bypass -join ' ') The factory has no merge identity yet, so no account may bypass the rules. Remove each bypass from the rules of $Branch."
+            }
+            foreach ($note in $notes) { $line += " $note" }
             if ($Protection['Reason']) { $line += " Not known: $([string]$Protection['Reason'])" }
             return $line
         }
