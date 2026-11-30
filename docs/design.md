@@ -505,7 +505,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 - One merge at a time; after each, main's CI must pass before the next.
 - The guard is the gate, whatever branch rules the target's GitHub plan
   enforces. Whether a plan enforces branch rules on a private repository is
-  not verified. The guard is plain tested code with a mutation test for each
+  not verified. The guard is a rule of the factory, not of GitHub: an
+  account with write access can merge past it where no branch rule stops
+  it. The readiness check says which branch rules are missing (section 13). The guard is plain tested code with a mutation test for each
   refusal.
 - If main fails after a merge, the factory stops merging, files the failure as
   the first job and tells the owner. A bad change is undone by a revert pull
@@ -1066,6 +1068,20 @@ on a PC. The run is the owner's decision, so nothing asks a question.
 - It merges only when `mergeCall` in main's settings is `owner-command` or
   `not-decided`. When the coordinator cloud scheduled task or the Azure Functions app
   makes the merge call, it refuses: two parts would merge one job.
+- It refuses unless the pull request's head branch is `factory/job-<Job>`
+  and the head repository is the target itself, not a fork
+  (SF-READY-PROOF-1). The job ticket and the pull request then belong
+  together, so it writes the labels of the right job. It reads `head.ref`,
+  `head.repo.full_name` and `base.repo.full_name` of the pull request
+  (GitHub REST "Get a pull request", read 2026-11-29). An answer with no head
+  repository is Not known.
+- Before the merge call, it prints each proof: the review, the security
+  pass, the layer-2 scan record and the CI result. For each record it prints
+  the account and the GitHub App of the comment, and its link. For the CI
+  result it prints the GitHub App of the check run and the link of the run
+  (a check run has no account). When a record's account is one that a
+  builder or the coordinator can also use (`Get-SfOtherRoleLogin`), it adds
+  one line that says so. These lines change no refusal of the guard.
 - It reads the job fresh from GitHub with the merge proof reads, and runs the
   guard on the pull request's head. The job ticket must be at CI.
 - On the guard's allow, it makes the merge call with that commit id. If a
@@ -1091,6 +1107,18 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   head commit has a SHIP review and a passed `CI result`.
 - A merge call with no answer from GitHub is Not known: the merge can have
   happened, so the next run reads the pull request before it acts.
+- After a merge call that merged, it reads the merge commit
+  (GET `commits/<sha>`, field `parents`; GitHub REST "Get a commit", read
+  2026-11-29). The page does not give the order of the parents, so the
+  command takes the parent that is not the pull request's head commit. It
+  compares that parent with `mainHeadCommit` of the proof, the main the
+  guard checked. When they differ, it tells the owner that main changed
+  after the check, and to look at CI result on main. A failed read, or not
+  one such parent, is Not known. This read changes nothing: the merge is
+  done. The lock against the race is SF-MERGE-COMMAND-LOCK-1. The merge call
+  sends no `merge_method`, and the page gives no default; a rebase merge
+  would make this line say main changed when it did not
+  (SF-MERGE-PARENT-PROBE-1).
 - The merge call is the factory's one PUT, in
   `src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1`. The general
   REST call has no PUT.
@@ -1847,17 +1875,42 @@ The owner publishes it with his own key; no build session publishes it
   (docs/owner-actions.md, action 11). A file with no reviewer source gets a
   Your actions line for both kinds.
 - **Branch protection.** The bootstrap reads the classic branch protection
-  rule of the default branch and the ruleset rules that apply to it. It
-  writes one line in Your actions: protected (either read finds a rule); not
-  protected, only when both reads say so ("Any account with write access can
-  push to it"); or Not known. Measured 2026-11-29: a private repository of a
+  rule of the default branch and every page of the ruleset rules that apply
+  to it. It reads what the rules ask (SF-READY-PROOF-1), not only whether a
+  rule is there. The factory needs three things from them, from either read:
+  - a pull request before each merge: the classic
+    `required_pull_request_reviews` object, or a ruleset rule of type
+    `pull_request`;
+  - the status check `CI result`: a context `CI result` in the classic
+    `required_status_checks` (`contexts` or `checks`), or in the
+    `required_status_checks` parameter of a ruleset rule of that type;
+  - a block on force pushes: the classic `allow_force_pushes.enabled` false,
+    or a ruleset rule of type `non_fast_forward`.
+  The field and type names come from GitHub's REST pages "Get branch
+  protection" and "Get rules for a branch" (read 2026-11-29). No sandbox
+  answer with these rules is recorded yet (SF-READY-RULES-PROBE-1). A
+  classic answer with no `allow_force_pushes` object leaves that need Not
+  known.
+  It writes one line in Your actions: protected (all three are there); the
+  rules do not have some of them (each one named); not protected, only when
+  both reads find no rule ("Any account with write access can push to it");
+  or Not known. A need that one read cannot say, and the other read does not
+  give, is Not known. Who may bypass the rules is not read yet
+  (SF-READY-BYPASS-1). Measured 2026-11-29: a private repository of a
   GitHub Free account answers both reads with HTTP 403 "Upgrade to GitHub Pro
   or make this repository public to enable this feature." The factory then
   works without branch protection, and the owner knows it.
 - **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
   reads the target and writes nothing. For the labels, the settings file, the
-  registry, the control issue, the CI result job, branch protection and the
-  coordinator, it says Passed, Missing or Not known. The coordinator is
+  registry, the control issue, the CI result job, branch protection, the
+  coordinator and the reviewer identity, it says Passed, Missing or Not
+  known. Branch protection is Passed only when the rules have all three
+  things above; it is Missing when a rule does not have one of them, and the
+  line names each one. The reviewer identity is Missing when the settings
+  file has no reviewer or no security reviewer source, or when such a source
+  uses a login that a builder or the coordinator can use (the logins of
+  `Get-SfOtherRoleLogin`: each owner, `github-actions[bot]` and each
+  coordinator login; section 5, One identity for each role). The coordinator is
   Missing when more than one coordinator is on, and the GitHub Actions
   coordinator is Missing without its workflow or `factory-commit.txt`.
 ## 14. Decisions from the architecture review

@@ -18,14 +18,16 @@ function Get-SfFactoryReadiness {
         or Not known.
     .DESCRIPTION
         -Target: what Read-SfBootstrapTarget read, or $null when that read
-        failed (-ReadError says why). -Protection: State and Reason of the
-        default branch's branch protection. -ControlIssueState: found,
-        missing or not-known for the control issue the settings name, or
-        $null when the settings name none or were not read.
+        failed (-ReadError says why). -Protection: State, Reason and Missing
+        of the default branch's branch protection
+        (Get-SfBranchProtectionState). -ControlIssueState: found, missing or
+        not-known for the control issue the settings name, or $null when the
+        settings name none or were not read.
 
         The things, in order: labels, the settings file, the work-type
         registry, the control issue, the CI result job, branch protection,
-        and the coordinator (chosen, built, and its settings).
+        the coordinator (chosen, built, and its settings), and the reviewer
+        identity (SF-READY-PROOF-1).
     #>
     [CmdletBinding()]
     param(
@@ -34,7 +36,7 @@ function Get-SfFactoryReadiness {
         [System.Collections.IDictionary]$Protection,
         [AllowNull()][string]$ControlIssueState
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Reviewer identity'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -102,8 +104,12 @@ function Get-SfFactoryReadiness {
     $branch = [string]$Target['defaultBranch']
     $state = if ($Protection) { [string]$Protection['State'] } else { '' }
     switch ($state) {
-        'protected' { New-SfReadyLine -Check 'Branch protection' -Result 'Passed' -Detail "$branch is protected." }
+        # SF-READY-PROOF-1 (review finding SR-02): Passed only when the rules
+        # require a pull request and CI result and block force pushes; a rule
+        # without one of them is Missing, and the line names each one.
+        'protected' { New-SfReadyLine -Check 'Branch protection' -Result 'Passed' -Detail (Get-SfBranchProtectionAction -Branch $branch -Protection $Protection) }
         'not-protected' { New-SfReadyLine -Check 'Branch protection' -Result 'Missing' -Detail (Get-SfBranchProtectionAction -Branch $branch -Protection $Protection) }
+        'incomplete' { New-SfReadyLine -Check 'Branch protection' -Result 'Missing' -Detail (Get-SfBranchProtectionAction -Branch $branch -Protection $Protection) }
         default {
             $why = if ($Protection -and $Protection['Reason']) { [string]$Protection['Reason'] } else { 'It was not read.' }
             New-SfReadyLine -Check 'Branch protection' -Result 'Not known' -Detail $why
@@ -142,4 +148,48 @@ function Get-SfFactoryReadiness {
             else { New-SfReadyLine -Check 'Coordinator' -Result 'Passed' -Detail "The coordinator is the $name. It is not proven. The owner accepted it." }
         }
     }
+
+    Get-SfReviewerIdentityLine -Settings $settings
+}
+
+function Get-SfReviewerIdentityLine {
+    <#
+        The readiness line about the reviewer's identity (SF-READY-PROOF-1,
+        review finding SR-01; design section 5, One identity for each role).
+        -Settings: what Read-SfTargetSettings read, or $null when it was not
+        read (Not known).
+
+        Missing when the settings file has no reviewer or no security
+        reviewer source, or when such a source uses a login that a builder or
+        the coordinator can also post as (Get-SfOtherRoleLogin: each owner,
+        github-actions[bot] and each coordinator login). The compare ignores
+        case, as the guard's does. Passed otherwise. This line refuses
+        nothing: the guard's own rule (factoryMergesByItself) is unchanged.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object]$Settings)
+    $check = 'Reviewer identity'
+    if ($null -eq $Settings) { return (New-SfReadyLine -Check $check -Result 'Not known' -Detail 'The settings file was not read.') }
+    $sources = @(@($Settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -cin 'reviewer', 'securityReviewer' })
+    $words = [System.Collections.Generic.List[string]]::new()
+
+    $lacking = @(foreach ($kind in 'reviewer', 'securityReviewer') {
+            if (-not @($sources | Where-Object { $_['kind'] -ceq $kind }).Count) { if ($kind -ceq 'reviewer') { 'the reviewer' } else { 'the security reviewer' } }
+        })
+    if ($lacking.Count) {
+        $whose = if ($lacking.Count -gt 1) { 'their' } else { 'its' }
+        $words.Add("The settings file has no trusted source for $($lacking -join ' and '). No comment counts as $whose verdict.")
+    }
+
+    $otherRoles = @(Get-SfOtherRoleLogin -Settings $Settings)
+    $logins = @($sources | ForEach-Object { [string]$_['login'] } | Sort-Object -Unique)
+    $shared = @($logins | Where-Object { $otherRoles -contains $_ })
+    if ($shared.Count) {
+        $that = if ($shared.Count -gt 1) { 'those accounts' } else { 'that account' }
+        $words.Add("The reviewer or the security reviewer posts as $($shared -join ' and '). A builder or the coordinator can also post as $that.")
+        $words.Add("Make one GitHub App for the reviewer and the security reviewer. The factory's docs/owner-actions.md, action 11, gives the steps.")
+    }
+    if ($words.Count) { return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ($words -join ' ')) }
+    $that = if ($logins.Count -gt 1) { 'those accounts' } else { 'that account' }
+    New-SfReadyLine -Check $check -Result 'Passed' -Detail "The reviewer and the security reviewer post as $($logins -join ' and '). The settings file gives $that to no builder or coordinator."
 }

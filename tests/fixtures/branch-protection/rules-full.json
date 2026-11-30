@@ -1,0 +1,9 @@
+{
+  "source": "Shaped from the GitHub REST page 'Get rules for a branch' (docs.github.com/en/rest/repos/rules, read 2026-11-29). Not recorded in a sandbox (SF-READY-RULES-PROBE-1). The three rules the factory needs, and the deletion rule.",
+  "answer": [
+    { "type": "deletion", "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 103 },
+    { "type": "non_fast_forward", "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 103 },
+    { "type": "pull_request", "parameters": { "dismiss_stale_reviews_on_push": false, "require_code_owner_review": false, "require_last_push_approval": false, "required_approving_review_count": 0, "required_review_thread_resolution": false }, "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 103 },
+    { "type": "required_status_checks", "parameters": { "strict_required_status_checks_policy": true, "required_status_checks": [{ "context": "CI result", "integration_id": 15368 }] }, "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 103 }
+  ]
+}

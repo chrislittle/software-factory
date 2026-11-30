@@ -20,6 +20,12 @@ BeforeAll {
         $doc = $files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
         $doc['controlIssue'] = 42
         $doc['coordinator'] = @{ lockIssue = 43 }
+        # SF-READY-PROOF-1: a ready target has a reviewer GitHub App of its
+        # own for the reviewer and the security reviewer. The bootstrap
+        # writes the owner's login there (the case further down).
+        $doc['trustedSources'] = @(@($doc['trustedSources'] | Where-Object { $_['kind'] -cnotin 'reviewer', 'securityReviewer' }) +
+            @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' } +
+            @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' })
         $files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys); files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); ghLogin = 'contoso-owner' }
     }
@@ -44,7 +50,21 @@ BeforeAll {
     }
 
     function Get-SfLine { param($Lines, [string]$Check) @($Lines | Where-Object Check -eq $Check)[0] }
-    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator')
+    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Reviewer identity')
+
+    function Set-SfReadySources {
+        <# A copy of the ready target whose settings file has these trusted sources (and owners). #>
+        param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Sources, [string[]]$Owners)
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $doc.trustedSources = @($Sources)
+        if ($Owners) { $doc.owners = @($Owners) }
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        $t
+    }
+    $script:coordinatorSource = @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+    $script:appReviewer = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+    $script:appSecurity = @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
 }
 
 AfterAll {
@@ -119,6 +139,69 @@ Describe 'Test-SfFactoryReady' {
         $line = Get-SfLine (Invoke-SfReady $t) 'Coordinator'
         $line.Result | Should -Be 'Missing'
         $line.Detail | Should -Match 'lock issue'
+    }
+
+    It 'SR-02: says branch protection is Missing, and names each rule, when the rules do not have all three' {
+        $lines = Invoke-SfReady $script:readyTarget -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @('a pull request before each merge', 'the status check CI result', 'a block on force pushes') })
+        $line = Get-SfLine $lines 'Branch protection'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -BeExactly 'main has a branch rule. The rule does not have these: a pull request before each merge, the status check CI result, a block on force pushes. Add them to a branch rule of main.'
+    }
+
+    It 'says branch protection is Passed, with what the rules require, when they have all three' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget) 'Branch protection'
+        $line.Result | Should -Be 'Passed'
+        $line.Detail | Should -BeExactly 'main is protected. Its rules require a pull request and the status check CI result, and they block force pushes.'
+    }
+
+    It 'SR-01: says the reviewer identity is Missing for the bootstrap''s own sources, the owner''s login through claude' {
+        $bootstrapSettings = InModuleScope SoftwareFactory {
+            $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+            $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
+            (@($plan.Files | Where-Object path -EQ '.factory/settings.json'))[0].text
+        }
+        $sources = @(($bootstrapSettings | ConvertFrom-Json -AsHashtable).trustedSources)
+        @($sources | Where-Object { $_.kind -eq 'reviewer' -and $_.login -eq 'contoso-owner' }).Count | Should -Be 1 -Because 'the case needs the bootstrap to write the owner as reviewer'
+        $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources $sources)) 'Reviewer identity'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -BeExactly 'The reviewer or the security reviewer posts as contoso-owner. A builder or the coordinator can also post as that account. Make one GitHub App for the reviewer and the security reviewer. The factory''s docs/owner-actions.md, action 11, gives the steps.'
+    }
+
+    It 'says the reviewer identity is Missing when only the security reviewer uses a coordinator login' {
+        $coordinatorApp = @{ kind = 'coordinator'; login = 'contoso-factory[bot]'; performedViaGitHubApp = 'contoso-factory' }
+        $shared = @{ kind = 'securityReviewer'; login = 'contoso-factory[bot]'; performedViaGitHubApp = 'contoso-factory' }
+        $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources @($coordinatorApp, $script:appReviewer, $shared))) 'Reviewer identity'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -Match '^The reviewer or the security reviewer posts as contoso-factory\[bot\]\. A builder or the coordinator'
+    }
+
+    It 'compares the logins without case, as GitHub logins and the guard do' {
+        $shared = @{ kind = 'reviewer'; login = 'Contoso-Owner'; performedViaGitHubApp = 'claude' }
+        (Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources @($script:coordinatorSource, $shared, $script:appSecurity))) 'Reviewer identity').Result | Should -Be 'Missing'
+    }
+
+    It 'says the reviewer identity is Missing, and names the kind, when the settings file has no <Kind> source' -ForEach @(
+        @{ Kind = 'reviewer'; Keep = 'securityReviewer'; Name = 'the reviewer' }
+        @{ Kind = 'securityReviewer'; Keep = 'reviewer'; Name = 'the security reviewer' }
+    ) {
+        $keep = if ($Keep -eq 'reviewer') { $script:appReviewer } else { $script:appSecurity }
+        $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources @($script:coordinatorSource, $keep))) 'Reviewer identity'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -Match "^The settings file has no trusted source for $Name\. No comment counts as its verdict\."
+    }
+
+    It 'says the reviewer identity is Passed for a reviewer GitHub App that no builder or coordinator uses' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget) 'Reviewer identity'
+        $line.Result | Should -Be 'Passed'
+        $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder or coordinator.'
+    }
+
+    It 'says the reviewer identity is Not known when the settings file was not read' {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $t.files['.factory/settings.json'] = '{"schemaVersion": 1}'
+        $line = Get-SfLine (Invoke-SfReady $t) 'Reviewer identity'
+        $line.Result | Should -Be 'Not known'
+        $line.Detail | Should -BeExactly 'The settings file was not read.'
     }
 
     It 'says the coordinator is Missing when only a not-built one is set on, and names it' {

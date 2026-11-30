@@ -27,6 +27,7 @@ BeforeAll {
 
     $script:jobNumber = 7
     $script:statusId = 9000000100
+    $script:mergeCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     $script:reviewLink = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000001'
     $script:prRunLink = 'https://github.com/contoso/factory-sandbox/actions/runs/7001'
     $script:jobKeys = @{
@@ -96,6 +97,15 @@ BeforeAll {
         $answers[$script:jobKeys.jobIssue].title = 'SB-DURATION-FRACTION-1: Format-SbDuration refuses fractions'
         $pull = $answers[$script:keys.pull]
         $pull.state = 'open'; $pull.merged = $false
+        # SF-READY-PROOF-1: the job's own branch, in the target itself. The
+        # recorded answer has the branch feat/sb-duration-fraction-1 and no
+        # head repository (the fixture keeps few fields); head.repo.full_name
+        # is GitHub's shape (REST "Get a pull request", read 2026-11-29).
+        $pull.head.ref = 'factory/job-7'
+        $pull.head.repo = @{ full_name = 'contoso/factory-sandbox'; fork = $false }
+        # The merge commit the fake merge call gives, read after the merge:
+        # its parents are main as the guard read it, and the head.
+        $answers["$script:repo/commits/$script:mergeCommit"] = @{ sha = $script:mergeCommit; parents = @(@{ sha = $script:mainHead }, @{ sha = $script:head }) }
         foreach ($c in $answers[$script:jobKeys.comments][0]) {
             if ($c.id -eq 9000000001) { $c.html_url = $script:reviewLink }
         }
@@ -160,7 +170,7 @@ BeforeAll {
                 $script:world[$script:keys.pull].merged = $true
                 $script:world[$script:keys.pull].state = 'closed'
                 if ($script:stopAfter -eq 'merge') { throw 'The run stopped.' }
-                return [pscustomobject]@{ Outcome = 'merged'; Status = 200; MergeCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; Said = '' }
+                return [pscustomobject]@{ Outcome = 'merged'; Status = 200; MergeCommit = $script:mergeCommit; Said = '' }
             }
             [pscustomobject]@{ Outcome = $script:mergeAnswer; Status = $script:mergeStatus; MergeCommit = $null; Said = '' }
         }
@@ -275,7 +285,20 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
     It 'says what it did, in plain words' {
         Use-SfMcWorld -World (New-SfMcAnswers)
         $run = Invoke-SfMc
-        $run.Lines -join ' | ' | Should -BeExactly 'The guard allowed the merge at commit c2f35db. | GitHub merged pull request #16 at commit c2f35db. | The job ticket is at Merged. | The status comment says Merged.'
+        # SF-READY-PROOF-1: the proofs, who wrote each, and where main was.
+        $mainShort = $script:mainHead.Substring(0, 7)
+        $run.Lines -join ' | ' | Should -BeExactly (@(
+                'The guard allowed the merge at commit c2f35db.'
+                "Review: SHIP. Account contoso-owner, GitHub App claude. Link: $script:reviewLink"
+                'Review: a builder or the coordinator can also post as contoso-owner. This record can come from a builder.'
+                'Security pass: no record on commit c2f35db.'
+                'Layer-2 scan record: no record on commit c2f35db.'
+                "CI result: passed. GitHub App github-actions. A check run has no account. Link: $script:prRunLink"
+                'GitHub merged pull request #16 at commit c2f35db.'
+                "The merge commit aaaaaaa is on commit $mainShort of main. The guard checked main at that commit."
+                'The job ticket is at Merged.'
+                'The status comment says Merged.'
+            ) -join ' | ')
     }
 
     It 'with no status comment from the coordinator, merges and moves the labels, and writes no status comment' {
@@ -477,13 +500,13 @@ Describe 'the merge command''s plan: the guard''s answer must be for this exact 
         $decision = @{ schemaVersion = 1; decision = 'allow'; headCommit = $commit; pullRequest = $Pr; reasons = @() }
         $plan = InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $decision } {
             param($a, $p, $d)
-            Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
+            Get-SfMergeCommandPlan -Repository 'contoso/factory-sandbox' -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
         }
         $plan.Outcome | Should -BeExactly 'not-known'
         $plan.Lines[0] | Should -BeExactly 'Not known: the guard decision is not for the head commit of this pull request.'
         # The same plan with the real head and pull request merges: the case differs only in the field it changes.
         $good = @{ schemaVersion = 1; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() }
-        (InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $good } { param($a, $p, $d) Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16 }).Outcome | Should -BeExactly 'merge'
+        (InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $good } { param($a, $p, $d) Get-SfMergeCommandPlan -Repository 'contoso/factory-sandbox' -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16 }).Outcome | Should -BeExactly 'merge'
     }
 }
 
@@ -507,7 +530,7 @@ Describe 'the merge command''s plan: an answer outside its fixed set is Not know
             }
             InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $Decision } {
                 param($a, $p, $d)
-                Get-SfMergeCommandPlan -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
+                Get-SfMergeCommandPlan -Repository 'contoso/factory-sandbox' -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
             }
         }
     }
@@ -533,7 +556,10 @@ Describe 'the merge command: GitHub refuses a head that moved after the check' {
         $run.Outcome | Should -BeExactly 'refused'
         @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge'
         $script:writes[0].Commit | Should -BeExactly $script:head
-        $run.Lines -join ' | ' | Should -BeExactly 'The guard allowed the merge at commit c2f35db. | GitHub refused the merge (HTTP 409): the head of pull request #16 is no longer commit c2f35db. | A commit came after the guard checked. Nothing merged. | Run the merge command again after CI result passes on the new head.'
+        # SF-READY-PROOF-1: the proof lines come between the guard's line and GitHub's answer.
+        $run.Lines[0] | Should -BeExactly 'The guard allowed the merge at commit c2f35db.'
+        @($run.Lines | Select-Object -Last 3) -join ' | ' | Should -BeExactly 'GitHub refused the merge (HTTP 409): the head of pull request #16 is no longer commit c2f35db. | A commit came after the guard checked. Nothing merged. | Run the merge command again after CI result passes on the new head.'
+        $run.Lines.Count | Should -Be 9
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:ci,round:1,worker:pc-claude'
     }
 
@@ -850,5 +876,196 @@ Describe 'the label and status comment writes of the merge command' {
             Mock gh { $global:LASTEXITCODE = 1; Write-Error 'gh: Not Found (HTTP 404)' -ErrorAction Continue; '' }
             { Set-SfJobStatusCommentBody -Repository 'contoso/app' -CommentId 9000000100 -Body 'x' } | Should -Throw '*HTTP 404*'
         }
+    }
+
+    It 'reads the parents of a commit with one GET through the general call (SF-READY-PROOF-1)' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest { $script:rest = @{ Method = $Method; Path = $Path }; @{ sha = 'a' * 40; parents = @(@{ sha = 'b' * 40 }, @{ sha = 'c' * 40 }) } }
+            $parents = @(Get-SfCommitParent -Repository 'contoso/app' -Commit ('a' * 40))
+            $script:rest.Method | Should -BeExactly 'GET'
+            $script:rest.Path | Should -BeExactly "repos/contoso/app/commits/$('a' * 40)"
+            $parents -join ',' | Should -BeExactly "$('b' * 40),$('c' * 40)"
+            Mock Invoke-SfGitHubRest { @{ sha = 'a' * 40 } }
+            { Get-SfCommitParent -Repository 'contoso/app' -Commit ('a' * 40) } | Should -Throw '*parents*'
+            Mock Invoke-SfGitHubRest { @{ sha = 'a' * 40; parents = @(@{ sha = 'not a commit' }) } }
+            { Get-SfCommitParent -Repository 'contoso/app' -Commit ('a' * 40) } | Should -Throw '*parents*'
+        }
+    }
+}
+
+Describe 'SR-12: the merge command merges only the job''s own branch, in the target itself' {
+
+    It 'refuses a pull request whose head branch is <Ref>, and writes nothing' -ForEach @(
+        @{ Ref = 'factory/job-8' }
+        @{ Ref = 'feat/sb-duration-fraction-1' }
+        @{ Ref = 'Factory/Job-7' }
+        @{ Ref = 'factory/job-77' }
+    ) {
+        $answers = New-SfMcAnswers
+        $answers[$script:keys.pull].head.ref = $Ref
+        (Get-SfMcGuard $answers).decision | Should -BeExactly 'allow' -Because 'the guard does not read the branch: the merge command must refuse by itself'
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines -join ' | ' | Should -BeExactly "The head branch of pull request #16 is $Ref. | The merge command merges only the branch factory/job-7 of job #7. | Nothing changed."
+    }
+
+    It 'refuses a head branch in a fork, and writes nothing' {
+        $answers = New-SfMcAnswers
+        $answers[$script:keys.pull].head.repo = @{ full_name = 'contoso-fork/factory-sandbox'; fork = $true }
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines -join ' | ' | Should -BeExactly 'The head branch of pull request #16 is in contoso-fork/factory-sandbox, not in contoso/factory-sandbox. | The merge command merges no branch from a fork. | Nothing changed.'
+    }
+
+    It 'refuses a pull request whose base repository is not the target' {
+        $answers = New-SfMcAnswers
+        $answers[$script:keys.pull].base.repo.full_name = 'contoso/other'
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly 'GitHub gave pull request #16 in contoso/other, not in contoso/factory-sandbox.'
+    }
+
+    It 'takes the repository name without case, as GitHub does' {
+        $answers = New-SfMcAnswers
+        $answers[$script:keys.pull].head.repo.full_name = 'Contoso/Factory-Sandbox'
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+    }
+
+    It 'Not known when GitHub gives <What>: nothing is written' -ForEach @(
+        @{ What = 'no head branch'; Want = 'Not known: GitHub gave no head branch for pull request #16.'; Change = { param($a) $a[$script:keys.pull].head.Remove('ref') } }
+        @{ What = 'no head repository'; Want = 'Not known: GitHub gave no head repository for pull request #16.'; Change = { param($a) $a[$script:keys.pull].head.repo = $null } }
+        @{ What = 'no base repository name'; Want = 'Not known: GitHub gave no base repository for pull request #16.'; Change = { param($a) $a[$script:keys.pull].base.repo.Remove('full_name') } }
+    ) {
+        $answers = New-SfMcAnswers
+        & $Change $answers
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly $Want
+    }
+
+    It 'refuses to finish a merged pull request of another branch: no label and no status comment' {
+        $world = New-SfMcAnswers
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        $world[$script:keys.pull].head.ref = 'factory/job-8'
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+    }
+}
+
+Describe 'SR-12: after the merge, the merge command compares the merge commit''s parent with the main the guard checked' {
+
+    It 'says main changed after the check when the parent on main is another commit' {
+        $answers = New-SfMcAnswers
+        $answers["$script:repo/commits/$script:mergeCommit"].parents = @(@{ sha = 'b' * 40 }, @{ sha = $script:head })
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'merged'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge,add,remove,status'
+        $mainShort = $script:mainHead.Substring(0, 7)
+        $run.Lines | Should -Contain "The merge commit aaaaaaa is on commit bbbbbbb of main. The guard checked main at commit $mainShort."
+        $run.Lines | Should -Contain 'main changed after the guard checked. Look at CI result on main for commit aaaaaaa.'
+    }
+
+    It 'takes the parent that is not the head, whatever the order GitHub gives' {
+        $answers = New-SfMcAnswers
+        $answers["$script:repo/commits/$script:mergeCommit"].parents = @(@{ sha = $script:head }, @{ sha = $script:mainHead })
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Lines | Should -Contain "The merge commit aaaaaaa is on commit $($script:mainHead.Substring(0, 7)) of main. The guard checked main at that commit."
+        @($run.Lines | Where-Object { $_ -match 'main changed' }).Count | Should -Be 0
+    }
+
+    It 'a squash merge with the one parent main is the same main' {
+        $answers = New-SfMcAnswers
+        $answers["$script:repo/commits/$script:mergeCommit"].parents = @(@{ sha = $script:mainHead })
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Lines | Should -Contain "The merge commit aaaaaaa is on commit $($script:mainHead.Substring(0, 7)) of main. The guard checked main at that commit."
+    }
+
+    It 'Not known when <What>, and the merge and the labels still finish' -ForEach @(
+        @{ What = 'the read fails'; Change = { param($a) $a["$script:repo/commits/$script:mergeCommit"] = @{ __status = 502 } }; Want = 'Not known: the merge command could not read the parents of merge commit aaaaaaa. It cannot say whether main changed after the guard checked.' }
+        @{ What = 'the answer has no parents'; Change = { param($a) $a["$script:repo/commits/$script:mergeCommit"].Remove('parents') }; Want = 'Not known: the merge command could not read the parents of merge commit aaaaaaa. It cannot say whether main changed after the guard checked.' }
+        @{ What = 'two parents are not the head'; Change = { param($a) $a["$script:repo/commits/$script:mergeCommit"].parents = @(@{ sha = $script:mainHead }, @{ sha = 'b' * 40 }, @{ sha = $script:head }) }; Want = 'Not known: merge commit aaaaaaa does not have one parent on main. The merge command cannot say whether main changed after the guard checked.' }
+    ) {
+        $answers = New-SfMcAnswers
+        & $Change $answers
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'merged'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge,add,remove,status'
+        $run.Lines | Should -Contain $Want
+    }
+
+    It 'reads no commit when the merge call did not merge' {
+        Use-SfMcWorld -World (New-SfMcAnswers) -MergeAnswer 'refused' -MergeStatus 409
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        @($run.Lines | Where-Object { $_ -match 'merge commit' }).Count | Should -Be 0
+    }
+}
+
+Describe 'SR-01: the merge command says who wrote each proof' {
+
+    It 'names a reviewer GitHub App that no builder uses, with no warning line' {
+        $answers = New-SfMcAnswers
+        $settings = Get-SfTestSettings $answers
+        foreach ($s in $settings.trustedSources) { if ($s.kind -eq 'reviewer') { $s.login = 'contoso-review[bot]'; $s.performedViaGitHubApp = 'contoso-review' } }
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        foreach ($c in $answers[$script:jobKeys.comments][0]) { if ($c.id -eq 9000000001) { $c.user.login = 'contoso-review[bot]'; $c.performed_via_github_app.slug = 'contoso-review' } }
+        (Get-SfMcGuard $answers).decision | Should -BeExactly 'allow'
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'merged'
+        $run.Lines | Should -Contain "Review: SHIP. Account contoso-review[bot], GitHub App contoso-review. Link: $script:reviewLink"
+        @($run.Lines | Where-Object { $_ -match 'can also post as' }).Count | Should -Be 0
+    }
+
+    It 'names the security pass and the layer-2 scan record, with a warning for each shared account' {
+        $answers = New-SfMcAnswers
+        $pass = New-SfTestComment -Id 9000000060 -Body (New-SfTestRecordBody -Verdict CLEAN -Kind securityReviewer -Commit $script:head)
+        $pass.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000060'
+        $scan = New-SfTestComment -Id 9000000061 -App $null -Body (New-SfTestRecordBody -Verdict CLEAN -Kind layer2ScanRecord -Commit $script:head)
+        $scan.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000061'
+        $pages = $answers[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $pass + $scan
+        (Get-SfMcGuard $answers).decision | Should -BeExactly 'allow'
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Lines | Should -Contain 'Security pass: CLEAN. Account contoso-owner, GitHub App claude. Link: https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000060'
+        $run.Lines | Should -Contain 'Security pass: a builder or the coordinator can also post as contoso-owner. This record can come from a builder.'
+        $run.Lines | Should -Contain 'Layer-2 scan record: CLEAN. Account contoso-owner, no GitHub App. Link: https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000061'
+        $run.Lines | Should -Contain 'Layer-2 scan record: a builder or the coordinator can also post as contoso-owner. This record can come from a builder.'
+    }
+
+    It 'a record on an older commit is no record on the head' {
+        $answers = New-SfMcAnswers
+        $old = New-SfTestComment -Id 9000000062 -Body (New-SfTestRecordBody -Verdict CLEAN -Kind securityReviewer -Commit $script:older)
+        $pages = $answers[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $old
+        Use-SfMcWorld -World $answers
+        (Invoke-SfMc).Lines | Should -Contain 'Security pass: no record on commit c2f35db.'
+    }
+
+    It 'the lines change no refusal: with the factory merging by itself, the guard still refuses the shared review' {
+        $answers = New-SfMcAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.factoryMergesByItself = $true
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
     }
 }

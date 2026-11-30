@@ -96,6 +96,37 @@ function Add-SfJobLabel {
     $null = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/issues/$Issue/labels" -Body @{ labels = @($Name) }
 }
 
+function Get-SfCommitParent {
+    <#
+        The parents of one commit, as commit ids (SF-READY-PROOF-1): GET
+        repos/<o>/<r>/commits/<sha>, field parents, each with sha (GitHub
+        REST "Get a commit", docs.github.com/en/rest/commits/commits, read
+        2026-11-29; the page does not give the order of the parents). A read
+        only. A failed call, or an answer with no list of full commit ids,
+        throws: the caller says Not known.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
+        [Parameter(Mandatory)][ValidateScript({ $_ -cmatch '^[0-9a-f]{40}$' })][string]$Commit
+    )
+    $answer = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/commits/$Commit"
+    # A plain assignment, never $parents = if (...): an if unrolls a list of
+    # one parent (a squash merge) to the parent, which is not a list.
+    $parents = $null
+    if ($answer -is [System.Collections.IDictionary]) { $parents = $answer['parents'] }
+    if ($parents -isnot [System.Collections.IList] -or -not $parents.Count) { throw "GitHub gave no parents for commit $Commit." }
+    # Every parent is checked before any is given, so a bad one gives none.
+    $ids = foreach ($parent in $parents) {
+        $sha = if ($parent -is [System.Collections.IDictionary]) { $parent['sha'] } else { $null }
+        if ($sha -isnot [string] -or $sha -cnotmatch '^[0-9a-f]{40}$') { throw "GitHub gave parents for commit $Commit that are not commit ids." }
+        $sha
+    }
+    # One string for each parent, through the pipeline: the caller collects them with @().
+    $ids
+}
+
 function Remove-SfJobLabel {
     <#
         Removes one label from one job ticket: DELETE
