@@ -1,0 +1,28 @@
+# SF-ROUTE-INPUTS-1: nothing writes the size label or the Paths and Needs lines, so each new job waits for the owner at routing
+
+**OPEN.** Filed 2026-11-29 by SF-ROUTE-1. Kind: code.
+
+> **Open board** | Stage 1: pieces | 18 | **SF-ROUTE-INPUTS-1** | **Each new job waits for the owner at routing until a person writes its size label and its Paths and Needs lines** |
+
+## What is wrong
+
+SF-ROUTE-1 routes a job at Ready from three facts: the `size:` label of the
+job ticket, and the `> **Paths** |` and `> **Needs** |` lines of its item file
+(design sections 4 and 7). A missing fact is Not known, and the job waits for
+the owner with the reason.
+
+No part of the factory writes these facts yet. The decider's intake answers
+(design section 6) do not include them, and the item files of the sandbox
+targets have neither line. Read 2026-11-29 in `factory-sandbox`: job 41 has no
+size label, and its item file names its one file in a plain sentence. With
+SF-ROUTE-1, job 41 would wait for the owner with "Not known: the job ticket
+has no size label."
+
+## What it must prove
+
+- A design decision first: which part writes the size label and the two
+  lines (the decider at intake, the planner for a child item, or the owner in
+  the app), and how the owner sees and changes them.
+- A test for each writer: the facts it writes are the ones routing reads.
+- In `factory-sandbox`: a new job ticket at Ready with its facts written by
+  that part is routed with no person's label.

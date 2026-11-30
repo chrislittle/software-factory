@@ -1,8 +1,8 @@
 # SF-ROUTE-1: the coordinator routes a job at Ready that has no work type label
 
-**OPEN.** Filed 2026-11-29 by the session that runs the sandbox flows. Kind: code.
+**DONE 2026-11-29.** PR: feat/sf-route-1. Filed 2026-11-29 by the session that runs the sandbox flows. Kind: code.
 
-> **Open board** | Stage 1: pieces | 15 | **SF-ROUTE-1** | **A job at Ready with no work type label waits for the owner: the coordinator does not choose a work type** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-ROUTE-1** | 2026-11-29. **The coordinator chooses the work type of a job at Ready that has no work type label, and writes its label.** |
 
 ## What is wrong
 
@@ -47,3 +47,79 @@ not-built type (design section 14.7).
 - A mutation of each new rule fails its test. Every fake that a loop calls
   has a call limit, and every mutation run has a time limit.
 - In `factory-sandbox`, by reading only: what a job like job 41 would get.
+
+## Done (2026-11-29)
+
+**Design first.** `docs/design.md` section 4 (the item file's Paths and Needs
+lines), section 5 (a new Ready row of the step table, and what the job reader
+reads at Ready), section 7 (How the coordinator routes a job) and section 14.7
+(a not-built type never makes a job wait for the owner). The target's backlog
+README template names the two lines.
+
+**What changed.**
+
+- `Get-SfJobRouting` and `Get-SfJobRouteFacts` (new,
+  `Private/registry/JobRouting.ps1`, pure) build the facts for
+  `Select-SfWorkType`: the one `size:` label; a risky path from a `risk:`
+  label, or from the Paths line through `Test-SfRiskyPath` with main's
+  settings; the needs from the Needs line. Each fact that cannot be read is
+  Not known, with its own sentence.
+- The job reader reads the item file that the job ticket names from the
+  default branch (`Read-SfCoordinatorDefaultBranch`, then the merge proof's
+  `Get-SfMergeProofFile`: HTTP 404 is found false), only at Ready with no
+  work type label. A read GitHub does not answer is a failed read.
+- The step table at Ready with no work type label gives the step `route`:
+  the `worker:<type>` label, then the status comment, which shows the type.
+  The next step starts the builder as before. A waits answer waits (for the
+  owner only when it says so); a not-known answer, or a routing document of
+  another shape, waits for the owner. A label that is on the job is never
+  replaced.
+- In one run, a read after the label write that does not list that label is
+  Not known, and the run stops (the mechanism of the comments and the pull
+  request this run made).
+- SF-ROUTE-NOT-BUILT-1 folded in: `Select-SfWorkType` never counts a
+  not-built type as one the owner can accept. Only not-built types: "The
+  factory cannot build this job yet.", and NeedsOwner is false.
+
+**Tests.** `tests/unit/Route.Tests.ps1` (new, 49): each kind of builder (the
+first cloud builder, the next one, the PC builder for size L, each need, a
+risky path, a layer-2 path, a risk label), the shared limit, every Not known
+input, and the not-built cases. `tests/unit/StepTable.Tests.ps1`: the old
+"no work type label: Not known" row rewritten to the new rule, with a comment
+that says why, and a new Describe for the route step (chosen, the pause, the
+owner's label wins, the waits, eight unreadable documents, a worker that
+runs). `tests/unit/Coordinator.Tests.ps1`: a new Describe with the model of
+GitHub (it now gives a file with its type and encoding, and can list a new
+work type label late): routing in one run, the owner's label, an item file
+missing on main, no size label, a failed read of the item file, a label
+listed late, and kill and resume before each of the 8 writes with the comment
+lock and each of the 6 with `-Lock none`. The model's call limit stays on.
+
+**Mutation checks: 38 applied, 38 caught**, each run with a 7 minute limit
+and the file restored in a `finally`: two size labels; the size label's case;
+one item file named; the item file read for that path; the item file not on
+main; the risk label; two lines of one kind; no Paths line read as no risky
+path; an empty path; a pattern in Paths; the settings needed; the
+classifier's answer; no Needs line read as none; the fixed need words; none
+stands alone; the pc-tools need; the local-suite need; no running counts
+read as none; a fenced line; a not-built type needs no acceptance; only
+not-built says the factory cannot build it; the owner's label never replaced;
+no route while a worker runs; the key form; the reason needed; the owner
+answer is a boolean; the owner wait from needsOwner; not-known waits for the
+owner; the status shows the routed type; the result's case; the route label
+action; an item read failure is a failed read; the reader passes routing; the
+item file read only with no label; the label listed check; the label
+recorded; the settings passed to the run; HTTP 404 is found false.
+
+**Read in factory-sandbox (no write, no run).** Job 41's item file names its
+one file in a plain sentence and has no Paths or Needs line, and the job had
+no size label. With this branch the coordinator would make such a job wait
+for the owner with "Not known: the job ticket has no size label." The
+sandbox registry has the Claude cloud builder on and accepted at order 20:
+a size S or M job with no risky path and no needs goes to it, not to the PC
+builder.
+
+**Left, each its own item.** SF-ROUTE-INPUTS-1 (nothing writes the size label
+or the two lines yet); SF-ROUTE-RISK-LABEL-1 (nothing writes a `risk:` label,
+so a job on a risky path gets no security reviewer); SF-ROUTE-PIN-1 stays
+open for the false reasons when the label's type cannot take the job.
