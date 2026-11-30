@@ -308,7 +308,7 @@ Describe 'the classic rule: who may bypass it' {
         $r = Invoke-SfRuleJoin -ClassicStatus 200 -ClassicMessage '' -ClassicBody (Get-SfRuleFixture 'classic-admins-not-enforced').Data -Rules @()
         $r.State | Should -BeExactly 'incomplete'
         @($r.Missing).Count | Should -Be 0
-        @($r.Bypass) | Should -Be @('The classic branch rule does not apply to admins, because enforce_admins is false.')
+        @($r.Bypass) | Should -Be @('The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.')
     }
 
     It 'enforce_admins with no boolean enabled is Not known, and the reason says so' {
@@ -348,6 +348,21 @@ Describe 'the classic rule: who may bypass it' {
         $r.Reason | Should -Match 'pull request'
     }
 
+    It 'a pull request bypass list whose <Key> is not a list is Not known' -ForEach @(
+        @{ Key = 'users' }
+        @{ Key = 'teams' }
+        @{ Key = 'apps' }
+    ) {
+        # Review round 1: only the object shape was tested; each list is too.
+        $body = (Get-SfRuleFixture 'classic-full').Data
+        $allow = @{ users = @(); teams = @(); apps = @() }
+        $allow[$Key] = 'x'
+        $body['required_pull_request_reviews']['bypass_pull_request_allowances'] = $allow
+        $r = Invoke-SfRuleJoin -ClassicStatus 200 -ClassicMessage '' -ClassicBody $body -Rules @()
+        $r.State | Should -BeExactly 'not-known'
+        $r.Reason | Should -Match 'merge with no pull request'
+    }
+
     It 'a classic rule that admins can bypass is covered by a full ruleset that nobody can bypass' {
         $r = Invoke-SfRuleJoin -ClassicStatus 200 -ClassicMessage '' -ClassicBody (Get-SfRuleFixture 'classic-admins-not-enforced').Data -Rules (Get-SfRuleFixture 'rules-full').Data -Rulesets (Get-SfRuleFixture 'rulesets-no-bypass').Data
         $r.State | Should -BeExactly 'protected'
@@ -365,7 +380,7 @@ Describe 'the classic rule: who may bypass it' {
         $r = Invoke-SfRuleJoin -ClassicStatus 200 -ClassicMessage '' -ClassicBody $body -Rules $rules -Rulesets (Get-SfRuleFixture 'rulesets-no-bypass').Data
         $r.State | Should -BeExactly 'incomplete'
         @($r.Missing).Count | Should -Be 0
-        @($r.Bypass) | Should -Be @('The classic branch rule does not apply to admins, because enforce_admins is false.')
+        @($r.Bypass) | Should -Be @('The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.')
     }
 }
 
@@ -448,7 +463,7 @@ Describe 'the rulesets: who may bypass them' {
         $r = Invoke-SfRuleJoin -ClassicStatus 200 -ClassicMessage '' -ClassicBody (Get-SfRuleFixture 'classic-admins-not-enforced').Data -Rules (Get-SfRuleFixture 'rules-full').Data -Rulesets (Get-SfRuleFixture 'rulesets-bypass-actors').Data
         $r.State | Should -BeExactly 'incomplete'
         @($r.Bypass) | Should -Be @(
-            'The classic branch rule does not apply to admins, because enforce_admins is false.'
+            'The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.'
             'The ruleset "main rules" lets the GitHub App with id 12345 bypass it.'
             'The ruleset "main rules" lets organization admins bypass it.'
         )
@@ -629,8 +644,8 @@ Describe 'the boundary reads every page of the rulesets' {
 Describe 'the words the owner reads about who may bypass' {
 
     It 'the bootstrap names each bypass and says what to do' {
-        $s = InModuleScope SoftwareFactory { Get-SfBranchProtectionAction -Branch 'main' -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @(); Bypass = @('The classic branch rule does not apply to admins, because enforce_admins is false.') }) }
-        $s | Should -BeExactly 'main has a branch rule. The classic branch rule does not apply to admins, because enforce_admins is false. The factory has no merge identity yet, so no account may bypass the rules. Remove each bypass from the rules of main.'
+        $s = InModuleScope SoftwareFactory { Get-SfBranchProtectionAction -Branch 'main' -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @(); Bypass = @('The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.') }) }
+        $s | Should -BeExactly 'main has a branch rule. The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off. The factory has no merge identity yet, so no account may bypass the rules. Remove each bypass from the rules of main.'
     }
 
     It 'the bootstrap names a missing need and a bypass together' {

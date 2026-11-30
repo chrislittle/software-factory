@@ -155,7 +155,7 @@ Describe 'Test-SfFactoryReady' {
     }
 
     It 'SF-READY-BYPASS-1: says branch protection is Missing, and names the bypass, when an account can bypass the rules' {
-        $lines = Invoke-SfReady $script:readyTarget -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @(); Bypass = @('The classic branch rule does not apply to admins, because enforce_admins is false.') })
+        $lines = Invoke-SfReady $script:readyTarget -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @(); Bypass = @('The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.') })
         $line = Get-SfLine $lines 'Branch protection'
         $line.Result | Should -Be 'Missing'
         $line.Detail | Should -Match 'does not apply to admins'

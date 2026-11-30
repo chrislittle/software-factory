@@ -32,6 +32,17 @@ note on who sees it; the page "Get a repository ruleset" says that field
 comes only to an account with write access to the ruleset. The reader reads
 an active ruleset with no `bypass_actors` as Not known.
 
+Three more readings stay on the safe side today, and the sandbox answer
+decides each one:
+
+- `bypass_mode` `pull_request` (bypass only through a pull request) is read
+  as `always`, so it says Missing.
+- One ruleset with a bypass actor marks every ruleset need as bypassed, also
+  a need that another ruleset with no bypass gives. The reader does not tie
+  a rule to its ruleset.
+- `current_user_can_bypass` on each ruleset of the list could tell whether
+  the account that the workers use can bypass. The reader does not read it.
+
 ## What it must prove
 
 - A sandbox answer of "Get rules for a branch" and of "Get all repository
@@ -40,4 +51,10 @@ an active ruleset with no `bypass_actors` as Not known.
   main and one for another branch with a bypass actor.
 - A Pester case from that answer: the bypass of the other branch's ruleset
   is not named, and main's rules are Passed.
-- A mutation for the new rule, caught.
+- The recorded answer shows whether the list gives `bypass_actors` to the
+  owner's account, or leaves it out (the reader then says Not known).
+- A decision, with a test for each: whether `current_user_can_bypass` tells
+  if the workers' account can bypass; whether `bypass_mode` `pull_request`
+  stays Missing; and whether a bypass in one ruleset still marks the needs
+  that another ruleset gives.
+- A mutation for each new rule, caught.

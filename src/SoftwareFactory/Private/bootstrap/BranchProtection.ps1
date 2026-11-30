@@ -165,7 +165,12 @@ function Get-SfClassicBypass {
         Who may bypass one classic branch protection rule (-Body: the parsed
         200 answer). enforce_admins.enabled false lets admins bypass all
         three needs; with no boolean enabled it is Not known (the page marks
-        enabled as required). Each user, team or GitHub App in
+        enabled as required). The owner's sentence uses the setting's name
+        on GitHub, "Do not allow bypassing the above settings"; by default
+        "the restrictions of a branch protection rule do not apply to people
+        with admin permissions" (GitHub Docs, "About protected branches" and
+        "Managing a branch protection rule", read 2026-11-30). Each user,
+        team or GitHub App in
         required_pull_request_reviews.bypass_pull_request_allowances can
         merge with no pull request: that bypasses the pull request need only
         ("Allow specific users, teams, or apps to bypass pull request
@@ -182,7 +187,7 @@ function Get-SfClassicBypass {
     $reasons = [System.Collections.Generic.List[string]]::new()
     $admins = $Body['enforce_admins']
     if ($admins -is [System.Collections.IDictionary] -and $admins['enabled'] -is [bool]) {
-        if (-not $admins['enabled']) { $entries.Add((New-SfBypassEntry -Sentence 'The classic branch rule does not apply to admins, because enforce_admins is false.' -Need $all)) }
+        if (-not $admins['enabled']) { $entries.Add((New-SfBypassEntry -Sentence 'The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.' -Need $all)) }
     }
     else { $reasons.Add($adminsUnread) }
     $reviews = $Body['required_pull_request_reviews']
