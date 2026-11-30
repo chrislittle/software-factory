@@ -151,6 +151,7 @@ function Invoke-SfRootX {
         @{ What = 'Sort-Object with a script block from a variable'; Root = 'function Invoke-SfRootX { param($sb) @(1) | Sort-Object $sb }'; Want = '*Sort-Object with an argument that is not a constant*' }
         @{ What = 'Select-Object with a computed property from a variable'; Root = 'function Invoke-SfRootX { param($sb) @(1) | Select-Object @{ e = $sb } }'; Want = '*Select-Object with an argument that is not a constant*' }
         @{ What = 'Group-Object with a script block from a variable'; Root = 'function Invoke-SfRootX { param($sb) @(1) | Group-Object -Property $sb }'; Want = '*Group-Object with an argument that is not a constant*' }
+        @{ What = 'Sort-Object with a script block from a variable after a colon'; Root = 'function Invoke-SfRootX { param($sb) @(1) | Sort-Object -Property:$sb }'; Want = '*Sort-Object with an argument that is not a constant*' }
         @{ What = 'Measure-Object with a property from a variable'; Root = 'function Invoke-SfRootX { param($sb) @(1) | Measure-Object -Property $sb }'; Want = '*Measure-Object with an argument that is not a constant*' }
         @{ What = 'Measure-Command'; Root = 'function Invoke-SfRootX { Measure-Command { 1 } }'; Want = '*calls Measure-Command, which is not*' }
         @{ What = 'Register-EngineEvent with an action'; Root = 'function Invoke-SfRootX { Register-EngineEvent -SourceIdentifier x -Action { 1 } }'; Want = '*calls Register-EngineEvent, which is not*' }
