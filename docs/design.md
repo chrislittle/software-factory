@@ -1392,13 +1392,25 @@ target wait for the owner.
 
 ## 10. Proving it: the sandbox
 
-| Repository (all private) | Role |
+| Repository | Role |
 |---|---|
-| `software-factory` | the factory itself and its tests |
+| `software-factory` (public) | the factory itself and its tests |
 | `factory-sandbox` | a small practice project: a few PowerShell functions with Pester tests, a quick CI on GitHub-hosted runners (a minute or two a run), about 20 made-up items in the factory's item format, its own GitHub App and cloud scheduled tasks |
 | `factory-sandbox-public` | plays the public repository, to prove a release across two repositories |
 | `factory-sandbox-new` | an empty repository (made 2026-11-29 with the owner's approval), to prove the bootstrap into a new project |
 | the first real target | not touched until cut-over |
+
+The three sandbox repositories are private. The owner made `software-factory`
+public on 2026-11-29 (`docs/owner-actions.md`, Done). That changes two things
+for the factory's own repository (SF-SECURITY-REVIEW-1, SR-15):
+
+- A pull request from a fork can start the factory's CI. The owner set fork
+  pull request workflows to "Require approval for all external contributors",
+  so such a run waits for his approval. The CI has a read-only token and no
+  secret (`.github/workflows/ci.yml`).
+- Any GitHub account can open an issue and comment on one. The factory
+  repository has no settings file and no coordinator workflow. So no factory
+  part reads its issues as jobs, and a stranger's issue starts no run.
 
 Stages, each passing before the next:
 

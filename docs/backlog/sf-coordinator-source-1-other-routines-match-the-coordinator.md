@@ -27,3 +27,5 @@ review verdicts is SF-VERDICT-SOURCE-1; this item is the coordinator's side.
   owner's login and the GitHub App `claude`, but not from that source, count
   for nothing.
 - A mutation for each of the three readers.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-01), 2026-11-29: start records, the status comment and lock lines are trusted by the same login rule, so any cloud worker can write them (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
