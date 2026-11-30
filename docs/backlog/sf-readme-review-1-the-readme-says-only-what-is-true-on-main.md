@@ -74,8 +74,18 @@ code, the catalogue, the design, `docs/owner-actions.md` and the item files):
 new item files: ReadmeQuickStart 11, ProductNames 35, FactoryWords 19,
 NoLiveIdentifiers 21, SourceHygiene and Ledger (counts in the pull request).
 
-**Mutation checks.** Each gate was checked to read the new README.md: a
-planted defect, the gate run, and the file restored in a `finally`.
+**Mutation checks: 5 applied, 5 caught.** Each gate was checked to read the
+new files: a planted defect, the gate run, and the file restored in a
+`finally` (`git status` clean after):
+
+- the Claude-only command shows `-Tool`: ReadmeQuickStart failed ("has no
+  parameter -Tool");
+- "(formerly routine)" removed: ProductNames failed (the old name is not said
+  once in brackets);
+- "routine" in prose: ProductNames failed (`README.md:43 routine`);
+- a target's product word in prose: FactoryWords failed;
+- the board line of SF-APP-DEMO-1 broken: Ledger failed (an open item off
+  the board).
 
 **Found on the way, filed:**
 
