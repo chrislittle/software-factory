@@ -277,6 +277,46 @@ function Build-SfNextStepResult {
     }
 }
 
+function Get-SfRouteStep {
+    <#
+        The step at Ready with no work type label (design section 7, How the
+        coordinator routes a job; SF-ROUTE-1), from the routing document
+        Get-SfJobRouting gave (result, workType, needsOwner, reason):
+        - chosen: the route step writes the worker:<type> label, then the
+          status comment, which shows the type. The job stays at Ready, and
+          the next step starts the builder. No worker starts here.
+        - waits: a wait with the reason; for the owner when needsOwner is
+          $true.
+        - not-known: the job waits for the owner with the reason.
+        A document of any other shape is Not known (hard rule 13).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][object]$Routing)
+    $unreadable = { Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' -Reason 'Not known: the coordinator did not choose a work type for the job.' }
+    if ($Routing -isnot [System.Collections.IDictionary]) { return (& $unreadable) }
+    $why = $Routing['reason']
+    if ($why -isnot [string] -or -not $why) { return (& $unreadable) }
+    switch -CaseSensitive ($Routing['result']) {
+        'chosen' {
+            # The form of a work type key, as the start record reads it
+            # (ConvertFrom-SfWorkerStartRecord).
+            $key = $Routing['workType']
+            if ($key -isnot [string] -or $key -cnotmatch '^[a-z0-9]+(?:-[a-z0-9]+)*$') { return (& $unreadable) }
+            $routed = $Context.Clone()
+            $routed.workType = $key
+            return (Build-SfNextStepResult -Context $routed -Step 'route' -Reason $why `
+                    -Actions @([ordered]@{ do = 'labels'; add = @("worker:$key"); remove = @() }))
+        }
+        'waits' {
+            if ($Routing['needsOwner'] -isnot [bool]) { return (& $unreadable) }
+            $waitStep = if ($Routing['needsOwner']) { 'wait-for-owner' } else { 'wait' }
+            return (Build-SfNextStepResult -Context $Context -Step $waitStep -Reason $why)
+        }
+        'not-known' { return (Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' -Reason $why) }
+    }
+    & $unreadable
+}
+
 function Get-SfNextStep {
     <#
     .SYNOPSIS
@@ -333,7 +373,11 @@ function Get-SfNextStep {
         The answer is then wait-for-owner with that reason. Another key may
         be added: repository (<owner>/<name>), for the merge command that
         the reason names with mergeCall owner-command; without it, that
-        answer is Not known.
+        answer is Not known (SF-COORDINATOR-GUARD-1).
+        One more key is read only at Ready with no work type label: routing,
+        the answer of Get-SfJobRouting (result = chosen|waits|not-known;
+        workType; needsOwner; reason; SF-ROUTE-1). Missing there, it is Not
+        known. A route step writes the worker:<type> label and the status.
         Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
         Actions (in the order the coordinator does them) and Status (the
         job-status document, or $null when it may not be written).
@@ -532,8 +576,12 @@ function Get-SfNextStep {
 
     switch ($state) {
         'ready' {
-            if ($workerLabels.Count -eq 0) { return (& $notKnown 'Not known: the job ticket has no work type label.') }
             if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'A worker runs for this job, and the job is at Ready.') }
+            # No work type label: the coordinator routes the job (design
+            # section 7, How the coordinator routes a job; SF-ROUTE-1). A
+            # label that is on the job is never replaced, whoever set it: the
+            # owner's pin wins (SF-ROUTE-PIN-1), so routing is read only here.
+            if ($workerLabels.Count -eq 0) { return (Get-SfRouteStep -Context $ctx -Routing $(if ($Job.Contains('routing')) { $Job['routing'] } else { $null })) }
             if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not count the free builders.') }
             if (-not $Job['builderRoom']) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'No builder of this work type has room.') }
             $add = @('factory:building') + @(if ($roundMissing) { 'round:1' })

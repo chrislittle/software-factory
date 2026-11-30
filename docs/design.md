@@ -248,6 +248,12 @@ joins them: one merge closes the issue and marks the item DONE.
 - No state file is committed (two jobs must never change the same file).
 - The issue text names the item file by its path, `docs/backlog/<file>.md`.
   The merge proof reads the item's version from that file (section 8).
+- The item file says what routing needs (section 7; SF-ROUTE-1), in two lines:
+  `> **Paths** | <path>, <path> |` names the files or folders the item
+  changes, as plain paths, and
+  `> **Needs** | none |` or `> **Needs** | pc-tools, local-suite |` names what
+  the job needs beyond a cloud builder (`pc-tools`: a tool that only the PC
+  has; `local-suite`: a local suite run). The size is the `size:` label.
 
 **The control issue** (SF-MERGE-PROOF-2). One issue for each target holds
 the owner's switches as labels. Its number is `controlIssue` in the settings
@@ -388,6 +394,7 @@ apply. Every change of priority shows in Activity with who made it.
 
 | Job is at | When | It does |
 |---|---|---|
+| Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
 | Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
 | Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
@@ -883,16 +890,22 @@ job wait for the owner at once.
 - At CI, with an open pull request: main merged in. It is true when GitHub's
   compare of main's head commit and the head commit gives main's head as the
   merge base, the rule the guard uses.
+- At Ready with no work type label: the item file that the job ticket's text
+  names, read from the default branch, and the running jobs of each builder
+  (section 7, How the coordinator routes a job). A read of the item file that
+  GitHub does not answer is a failed read; an item file that is not on the
+  default branch is Not known.
 - The settings file and the registry come from the run (section 5, The
-  coordinator run): the trusted sources, the owners, the merge call and the
-  builder room.
+  coordinator run): the trusted sources, the owners, the merge call, the
+  risky paths and the builder room.
 
 Why not the status script of a work type (section 7): a PC builder's status
 script runs on the owner's PC, and a coordinator in the cloud cannot run it.
 The end record is on GitHub, where the coordinator reads the state of every
 job (CLAUDE.md hard rule 3).
 
-So the coordinator moves a job from Ready to Building, from Building to
+So the coordinator routes a job at Ready with no work type label (section 7),
+moves a job from Ready to Building, from Building to
 Review when the builder's end record says finished, and from Review to CI
 when the review says SHIP. With no pull request, it opens one (below). If the
 pull request of the branch is merged or closed, a job at Review with a SHIP
@@ -1177,6 +1190,64 @@ that only a PC builder can take wait while the PC is
 off. How the two PC builders split work while both are on is decided when
 Copilot CLI is proven. The owner can change the work type of one job in the app.
 
+**How the coordinator routes a job** (SF-ROUTE-1, `Get-SfJobRouting`). The
+step table routes a job at Ready that has no `worker:<type>` label. Routing
+is tested code (`Select-SfWorkType`), never a model. Its facts:
+
+- the size: the one `size:S`, `size:M` or `size:L` label of the job ticket;
+- a risky path: true when the job ticket has a `risk:<path>` label, or when a
+  Paths entry is risky by the rule below (`Test-SfRouteEntryRisky`); else
+  false. A Paths entry can name a file or a folder, in one pair of backticks
+  or not;
+- a tool only the PC has, and a local suite run: the item's Needs line
+  (section 4).
+
+A fact the coordinator cannot read is Not known, and the job waits for the
+owner: no size label or two, a size label that is not S, M or L, no item
+file or two named, an item file that is not on the default branch, no Paths
+or Needs line or two of one kind, a need outside the fixed words, or no
+settings file. A Paths entry that is not a plain path is Not known too: a
+character outside the ASCII letters, digits, `.`, `_`, `-` and `/` (a
+pattern, a space, a quote, a backslash, a backtick left over, a look-alike
+letter, a full-width slash), an empty segment, or a segment that ends in `.`
+(`.`, `..`, `a.`). The classifier reads a path only as it is written, so a
+form it cannot read never counts as "not risky" (review of SF-ROUTE-1).
+
+**When a Paths entry is risky.** The factory cannot tell a file from a
+folder, so the rule fails closed. The literal head of a risky pattern of
+main's settings (both lists) is its segments before the first segment that
+holds `*`, `?` or `[`. An entry is risky when any of these is true, with
+case ignored:
+
+1. the entry is on the pattern (`Test-SfRiskyPath`, the guard's classifier);
+2. the entry with `/x` added is on the pattern;
+3. the entry's segments are a prefix of the literal head: a folder above the
+   risky path (`src` and `src/SoftwareFactory` for `src/**/external/**`);
+4. the literal head's segments are a prefix of the entry, and the pattern
+   goes on with a pattern character (`infra` and `infra/modules` for
+   `infra/*.bicep`).
+
+So with `src/**/external/**`, every entry under `src` is risky. A pattern
+with no literal head (`**/secrets/**`, `*.pem`) makes every entry risky:
+each such job goes to a PC builder. That is strict on purpose. The guard
+still reads the real changed files at the merge.
+
+- On a chosen type, the step writes the `worker:<type>` label and then the
+  status comment. The job stays at Ready, and the next step starts the
+  builder as before. A run that stops after the label starts the builder on
+  its next step; a run that stops before it routes again.
+- In one run, a read after the label write that does not list that label is
+  Not known: the run stops, so it never chooses a second type.
+- A work type label that is on the job is never replaced, whoever set it: an
+  owner's label wins over routing (SF-ROUTE-PIN-1 holds the reasons when that
+  type cannot take the job).
+- No usable type: the job waits with the reason from `Select-SfWorkType`. It
+  waits for the owner only when a type needs the owner's acceptance.
+- A not-built type needs code, not the owner (section 14.7). If only
+  not-built types can take the job, the reason says that the factory cannot
+  build the job yet, and the job does not wait for the owner
+  (SF-ROUTE-NOT-BUILT-1).
+
 ## 8. Versions
 
 Every OPEN item has a target version, one line in its file:
@@ -1373,7 +1444,7 @@ directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
 
 **How the app reads (SF-APP-1).** The app reads through one data interface
 in `src/app/external/`, and the rest of the app is plain functions. The
-interface has three sources:
+interface has four sources:
 
 - The snapshot source reads a snapshot file (schema `app-snapshot`). The
   tool `tools/Export-SfAppSnapshot.ps1` reads the target with `gh` and writes
@@ -1383,6 +1454,8 @@ interface has three sources:
   for each read (The local server, below; SF-APP-LOCAL-1).
 - The live source reads GitHub itself. How an installed artifact reads GitHub
   is to prove (SF-APP-PROBE-1). Until then, the live source shows Not known.
+- The demo source reads the example data of the demo mode, and reads nothing
+  from GitHub (The demo mode, below; SF-APP-DEMO-1).
 
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
@@ -1419,7 +1492,8 @@ a person: yours, sent back, failed, merged, and the hatch for Not known.
 
 - Every number and state on screen comes from the app snapshot. A part that
   the snapshot cannot fill yet shows "Not known yet" and says what is
-  missing. The page never shows example data.
+  missing. The page never shows example data. The one exception is the demo
+  mode (below), and it says so on every screen.
 - A button for an owner action that the page does not have yet is disabled
   with the reason, or left out.
 - A closed issue is history, not live work. It keeps the labels it had when
@@ -1531,6 +1605,59 @@ through the server. A program of another account, or with low rights, can
 listen on another port of 127.0.0.1; no token goes to it, because no token is
 in a cookie. A program that runs as the owner on the PC can already use `gh`
 as the owner, so the server does not defend against such a program.
+
+### The demo mode (SF-APP-DEMO-1)
+
+A person can see the app before the factory is in a target repository. The
+demo mode shows the page with example data. It reads nothing from GitHub and
+writes nothing to GitHub.
+
+There are two ways to open it:
+
+- `Start-SfApp -Demo [-Port <n>] [-Minutes 60] [-NoBrowser]`. It needs
+  PowerShell 7 and the module. It needs no `gh`, no repository and no
+  sign-in.
+- Open `src/app/demo.html` as a local file in a browser. It needs only a
+  browser and a copy of `src/app`.
+
+The demo is the page `index.html` with `?demo` in its address. `demo.html`
+only sends the browser to `index.html?demo`, because a double click cannot
+add `?demo` to an address. So the demo shows the same page and the same code
+as the real app, and no second copy of the screens can drift from it.
+
+- The example data is `src/app/demo/demo-snapshot.json`, an app snapshot
+  (schema `app-snapshot`). It names only contoso and example repositories,
+  no person, and no product of a target.
+- A page that a browser opens as a local file cannot read a JSON file beside
+  it. So `src/app/demo/demo-snapshot.js` holds the same data as a script.
+  `tools/Update-SfAppDemo.ps1` writes it from the JSON file, and a test fails
+  when the two differ.
+- Every screen shows the notice "Demo: example data. Nothing here reads or
+  writes GitHub." The status bar shows the source "Demo, example data".
+- Every part that opens in the demo shows the notice too: the job panel and
+  the work-type panel (under their header, so a narrow window still shows
+  it), the repository picker, the Pause part and the search results. No
+  text in the demo says that the app read GitHub or writes to it.
+- The links of the example data go nowhere on GitHub. In the demo the page
+  shows their words, with "example link, not on GitHub", and no link.
+- The page reads the example data from the script file, in the data
+  interface (CLAUDE.md hard rule 2). In the demo mode it reads no snapshot
+  from a server or a file, and it sends no owner action.
+- The pause in the demo changes only the page in the browser. It sends
+  nothing to `api/action`. A reload starts the demo again, with the pause
+  off.
+- In the demo mode, the repository picker offers only the demo source.
+
+`Start-SfApp -Demo` keeps every rule of the local server above: 127.0.0.1
+only, the launch token and the session token, the Host and Origin checks,
+the fixed list of files, the time limits and the same
+Content-Security-Policy. These things are different:
+
+- It opens `http://127.0.0.1:<port>/?demo#launch=<launch token>`.
+- Its fixed list of files adds `demo/demo-snapshot.js`.
+- `GET /api/snapshot` and `POST /api/action` get HTTP 403, and the server
+  calls no boundary function. So a page without `?demo` cannot show the
+  example data without the notice.
 
 ## 12. Still the owner's to decide
 
@@ -2434,7 +2561,9 @@ repository secret (section 14.5). So:
   server calls `gh`;
 - has a fixed list of reads and owner actions. Each one maps to one allowed
   GitHub REST path. Any other request is refused;
-- stops after a time limit.
+- stops after a time limit;
+- with `-Demo`, keeps every rule above, serves example data, and reads and
+  writes nothing on GitHub (section 11, The demo mode).
 
 **Owner actions count as the owner's.** The server makes each owner action
 with `gh`, as the owner's own account. Such a label has no
@@ -2449,7 +2578,9 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 
 The work-type registry gets a third proof value, `not-built`, beside
 `proven` and `to-prove`. An entry that is not built has no code to run. No
-owner can accept it: the bootstrap stops and names the role.
+owner can accept it: the bootstrap stops and names the role. Routing never
+gives a job to it, and a job that only not-built types can take does not wait
+for the owner (section 7; SF-ROUTE-NOT-BUILT-1).
 
 Why: today the bootstrap accepts the Azure Functions coordinator for an
 owner with only GitHub Copilot, though that app has no code. The
