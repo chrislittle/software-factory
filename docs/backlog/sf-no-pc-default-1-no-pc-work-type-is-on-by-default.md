@@ -1,10 +1,31 @@
 # SF-NO-PC-DEFAULT-1: the bootstrap's catalogue sets no PC work type on by default
 
-**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1, from the owner's decision of 2026-11-30 (SF-PC-WORKERS-DECISION-1). Kind: design, catalogue and code. SF-FLOWS-1 needs it.
+**DONE 2026-11-30.** PR: fix/sf-pc-choice-1-undo-no-pc-default. Withdrawn by SF-PC-CHOICE-1: nothing was built. Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: design, catalogue and code.
 
-> **Open board** | Stage 1: pieces | 49 | **SF-NO-PC-DEFAULT-1** | **A new install still sets the Claude builder and the Claude reviewers on the PC, where nothing starts them** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-NO-PC-DEFAULT-1** | 2026-11-30. **Withdrawn: the owner did not take the PC work types out of the catalogue, so the catalogue stays as it is** |
 
-## What it is
+## Done (2026-11-30)
+
+Withdrawn. Nothing was built, and the catalogue is not changed.
+
+- **The reason.** This item came from a wrong reading of what the owner
+  said on 2026-11-30: "the goal is total automation so why would I press
+  something". SF-WORKTYPE-SCRIPTS-1 read it as a decision against PC work
+  types in the catalogue. The owner then said: "local coding is fine. its a
+  choice". So a work type on the PC is a valid choice, and the catalogue
+  keeps its PC work types. What the owner wants is that nothing is pressed
+  to start a worker.
+- **What holds the need now.** SF-WORKER-START-PC-1 starts the PC workers
+  with nothing pressed (SF-PC-WORKERS-DECISION-1). SF-FLOWS-1 needs it
+  again.
+- **Tests and mutation checks.** None: the item changed no code. 0 applied,
+  0 caught.
+- **New items.** None from this item. SF-PC-CHOICE-1 holds the correction.
+
+The text below is the item as it was filed. It is kept as the record, and
+it is not the design.
+
+## What it was
 
 The owner decided on 2026-11-30: the factory runs with nothing pressed by
 hand and with the PC not needed, so the PC is not a default place (design
@@ -25,7 +46,7 @@ What changes:
   says what the proof value of these entries is, and what the bootstrap
   does while they are to prove.
 
-## What it must prove
+## What it had to prove, as filed
 
 - The design first: section 7 (the work type table, the routing text and
   How a worker starts) and section 13 say the new defaults. Routing sends a

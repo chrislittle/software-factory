@@ -1,6 +1,6 @@
 # SF-WORKER-START-GITHUB-1: the start, status and stop scripts of the Copilot cloud agent, and what writes its end record
 
-**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code and sandbox run. Waits for SF-COPILOT-AGENT-START-PROBE-1 and SF-COPILOT-AGENT-START-DECISION-1.
+**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code and sandbox run. The call is decided (SF-COPILOT-AGENT-START-DECISION-1, choice A): the command on the PC of SF-WORKER-START-PC-1 runs the start script.
 
 > **Open board** | Stage 1: pieces | 51 | **SF-WORKER-START-GITHUB-1** | **A start record for the Copilot cloud agent starts nothing, and nothing writes the agent's end record** |
 

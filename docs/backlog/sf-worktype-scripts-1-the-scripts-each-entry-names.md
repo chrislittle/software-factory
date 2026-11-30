@@ -47,17 +47,18 @@ item starts no new part.
 section 13). For each place:
 
 - The owner's PC: a command of the factory module on the PC reads the start
-  records with `gh` and runs the scripts. The owner decided on 2026-11-30
-  that the PC is not a default place, so this is only for an owner who sets
-  a PC work type on.
+  records with `gh` and runs the scripts. A local scheduled task of Claude
+  Code Desktop runs that command (SF-PC-WORKERS-DECISION-1, as corrected by
+  SF-PC-CHOICE-1).
 - Anthropic's cloud: the work type's own cloud scheduled task (formerly a
   routine) runs the start script as the first step of its fixed prompt.
   The owner decided on 2026-11-30 that the GitHub trigger on issue events
   starts it.
 - A GitHub-hosted runner: GitHub runs the worker after one REST call. For
   the Copilot cloud agent (formerly Copilot coding agent), the start script
-  makes the call that assigns the job ticket. The owner decided on
-  2026-11-30 that two sandbox probes say first what can make that call.
+  makes the call that assigns the job ticket. The command on the PC runs
+  it, with `gh` as the owner (SF-COPILOT-AGENT-START-DECISION-1, as
+  corrected by SF-PC-CHOICE-1).
 - The owner's own session, a coordinator and a decider get no start record.
 
 Each fact about Claude Code, cloud scheduled tasks and GitHub in that
@@ -148,13 +149,13 @@ the input. The schema check of the same text refuses a list.
 
 **New items.**
 
-- The owner's decisions: SF-PC-WORKERS-DECISION-1 and
-  SF-CLOUD-WORKER-START-DECISION-1 (both decided 2026-11-30, below), and
-  SF-COPILOT-AGENT-START-DECISION-1 (open: it waits for
-  SF-COPILOT-AGENT-START-PROBE-1).
-- One for each place: SF-WORKER-START-CLOUD-1, SF-WORKER-START-GITHUB-1,
-  and SF-WORKER-START-PC-1 (optional since the decision).
-- From the decisions: SF-NO-PC-DEFAULT-1, SF-COPILOT-AGENT-START-PROBE-1.
+- The decisions: SF-PC-WORKERS-DECISION-1, SF-CLOUD-WORKER-START-DECISION-1
+  and SF-COPILOT-AGENT-START-DECISION-1 (each decided 2026-11-30; see the
+  correction below).
+- One for each place: SF-WORKER-START-CLOUD-1, SF-WORKER-START-GITHUB-1
+  and SF-WORKER-START-PC-1.
+- From the decisions: SF-NO-PC-DEFAULT-1 (withdrawn by SF-PC-CHOICE-1) and
+  SF-COPILOT-AGENT-START-PROBE-1 (optional).
 - The common rest: SF-WORKTYPE-SCRIPTS-GATE-1,
   SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1, SF-WORKTYPE-SCRIPTS-ROLES-1.
 - Found on the way: SF-JSON-LIST-READ-1.
@@ -207,13 +208,17 @@ applied, 44 caught.
 **The owner's decisions of 2026-11-30**, recorded in `docs/design.md`
 design rule 2, section 7 (How a worker starts) and section 12:
 
-- The PC is not a default place. SF-PC-WORKERS-DECISION-1 is DECIDED. The
-  catalogue is not changed in this branch: SF-NO-PC-DEFAULT-1 holds it, with
-  what routing does for a risky path when no PC builder is on.
-  SF-WORKER-START-PC-1 is optional and off the path of SF-FLOWS-1.
+- PC work types. This branch recorded that the owner took the PC work
+  types out of the defaults. That reading was wrong, and SF-PC-CHOICE-1
+  corrected it on 2026-11-30. A work type on the PC is a valid choice, and
+  the catalogue stays as it is. SF-NO-PC-DEFAULT-1 is withdrawn. Routing
+  needs no new rule: a PC builder is on for a risky path, as before.
+  SF-FLOWS-1 needs SF-WORKER-START-PC-1 again. What starts the PC workers is
+  the maintainer's decision (SF-PC-WORKERS-DECISION-1).
 - A Claude cloud worker starts by the GitHub trigger on issue events.
   SF-CLOUD-WORKER-START-DECISION-1 is DECIDED, and SF-WORKER-START-CLOUD-1
   builds it.
-- The Copilot cloud agent: probe first, in the sandbox only.
-  SF-COPILOT-AGENT-START-PROBE-1 holds the two probes, and
-  SF-COPILOT-AGENT-START-DECISION-1 waits for it.
+- The Copilot cloud agent. This branch recorded "probe first".
+  SF-PC-CHOICE-1 corrected it: the owner's choice A stands, the command on
+  the PC with `gh` as the owner (SF-COPILOT-AGENT-START-DECISION-1).
+  SF-COPILOT-AGENT-START-PROBE-1 holds the two probes, and is optional.
