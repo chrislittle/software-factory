@@ -117,3 +117,25 @@ line leaves out the note.
   a ruleset targets, so a bypass in a ruleset for another branch says
   Missing; and whether "Get all repository rulesets" gives `bypass_actors` to
   the owner's account is not measured.
+
+**Review round 1 (independent review).**
+
+- MUST FIX, fixed: a `users`, `teams` or `apps` list in the classic pull
+  request bypass list that is not a list had no test, so the mutation
+  `{ $reasons.Add($allowUnread); continue }` to `{ continue }` survived. A
+  new case covers each of the three keys and expects Not known. The mutation
+  now fails 3 tests (M28, caught).
+- NOTE, fixed: the owner's sentence named the JSON key `enforce_admins`. It
+  now uses the setting's name on GitHub: "The classic branch rule does not
+  apply to admins, because its setting "Do not allow bypassing the above
+  settings" is off." Source: GitHub Docs "About protected branches" and
+  "Managing a branch protection rule", read 2026-11-30. A mutation back to
+  the old sentence fails 3 tests (M29, caught).
+- NOTE, filed: SF-READY-BYPASS-SCOPE-1 now also holds three readings that
+  stay on the safe side: `bypass_mode` `pull_request` is read as `always`;
+  a bypass in one ruleset marks the needs another ruleset gives; and
+  `current_user_can_bypass` is not read. Its What it must prove asks for a
+  decision and a test for each, and for the recorded answer of whether the
+  list gives `bypass_actors`.
+
+Mutation checks in all: 29 applied, 29 caught.
