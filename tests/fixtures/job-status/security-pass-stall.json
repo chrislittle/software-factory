@@ -1,0 +1,37 @@
+{
+  "labels": [
+    "factory:ci",
+    "worker:pc-claude",
+    "round:2",
+    "factory:needs-owner"
+  ],
+  "status": {
+    "schemaVersion": 2,
+    "issue": 7,
+    "item": "SF-DEMO-1",
+    "state": "ci",
+    "round": 2,
+    "workType": "pc-claude",
+    "ciRunners": "fixed",
+    "review": {
+      "verdict": "ship",
+      "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
+      "link": "https://github.com/contoso/target/issues/7#issuecomment-51"
+    },
+    "security": {
+      "needed": false,
+      "verdict": "none",
+      "commit": null,
+      "link": null
+    },
+    "ciResult": {
+      "result": "passed",
+      "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
+      "link": "https://github.com/contoso/target/actions/runs/42"
+    },
+    "needsOwner": true,
+    "failedReadRuns": 0,
+    "reason": "The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record.",
+    "merge": null
+  }
+}

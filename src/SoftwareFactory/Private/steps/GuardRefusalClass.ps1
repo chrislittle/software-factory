@@ -1,0 +1,84 @@
+# Which refusals of the guard clear by themselves (design section 5, The
+# guard's answer, Which refusals clear by themselves; SF-SECURITY-PASS-STALL-1).
+#
+# Finding SR-06 of the independent review: a job that changes a risky path
+# with no risk: label reaches CI with no security reviewer. The guard refused
+# it with "no security pass is on record" in every run, the step table read
+# that as a plain wait, and the job stood still where Your actions did not
+# show it. A refusal that no later run can clear by itself now makes the job
+# wait for the owner.
+#
+# Pure logic, no call leaves the process (CLAUDE.md hard rule 2). The guard is
+# not changed: this file only reads the reasons it gives.
+
+function Get-SfGuardRefusalRows {
+    <#
+        The table, as data: one row for each class of refused reason.
+        - check: the guard's check (the guard-decision schema's enum).
+        - textEnd: $null when the row is for every refused reason of the check;
+          otherwise the exact end of the one reason's text, as the guard
+          writes it (Get-SfGuardDecision, GuardHelpers).
+        - clears: always (a later run clears it with no step from the owner),
+          never (the owner must act), or while-security-reviewer-runs (it
+          clears only while a security reviewer runs on the head commit).
+        - why: the reason for the class, in design section 5.
+        Rows with a textEnd come before the row of the same check without
+        one: the first row that matches decides. A refused reason that no row
+        matches needs the owner (Test-SfGuardRefusalNeedsOwner).
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param()
+    @(
+        [ordered]@{ check = 'ciResult'; textEnd = ' did not finish.'; clears = 'always'; why = 'The run ends, and the next run asks the guard again.' }
+        [ordered]@{ check = 'ciResult'; textEnd = $null; clears = 'never'; why = 'The CI workflow, or its runs, do not agree with the CI result that the step table read. No builder runs at CI.' }
+        [ordered]@{ check = 'review'; textEnd = $null; clears = 'never'; why = 'No reviewer runs at CI.' }
+        [ordered]@{ check = 'securityPass'; textEnd = 'Security pass: the branch changes a risky path, and no security pass is on record.'; clears = 'while-security-reviewer-runs'; why = 'A security reviewer that runs on the head commit writes its verdict. At CI the step table starts none.' }
+        [ordered]@{ check = 'securityPass'; textEnd = $null; clears = 'never'; why = 'At CI the step table starts no security reviewer.' }
+        [ordered]@{ check = 'layer2Scan'; textEnd = $null; clears = 'never'; why = 'The owner runs the layer-2 scan.' }
+        [ordered]@{ check = 'mainMergedIn'; textEnd = $null; clears = 'always'; why = 'The next run reads that main is not merged in, and the step table''s own row for it answers.' }
+        [ordered]@{ check = 'waitsForOwner'; textEnd = $null; clears = 'always'; why = 'The job already waits for the owner, and the step table moves nothing while the label is set.' }
+        [ordered]@{ check = 'factoryPaused'; textEnd = $null; clears = 'always'; why = 'The owner set the pause, and the guard allows again when the pause ends.' }
+        [ordered]@{ check = 'mainGreen'; textEnd = ' did not finish.'; clears = 'always'; why = 'The run on main ends, and the next run asks the guard again.' }
+        [ordered]@{ check = 'mainGreen'; textEnd = $null; clears = 'never'; why = 'Nothing in the factory makes main green while the guard refuses every merge.' }
+        [ordered]@{ check = 'version'; textEnd = $null; clears = 'always'; why = 'The version in work moves at the Release press.' }
+        [ordered]@{ check = 'releaseStop'; textEnd = $null; clears = 'always'; why = 'Merging starts again after the Release press.' }
+        [ordered]@{ check = 'proof'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
+        [ordered]@{ check = 'pullRequest'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
+        [ordered]@{ check = 'settings'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
+    )
+}
+
+function Test-SfGuardRefusalNeedsOwner {
+    <#
+        True when one reason of a guard refusal makes the job wait for the
+        owner; false when a later run clears it by itself.
+        - A reason that is not an object, or whose outcome is not refused
+          (notKnown, or a word outside the fixed set), needs the owner: unknown
+          is its own answer (hard rule 13).
+        - A refused reason takes the class of the first row of
+          Get-SfGuardRefusalRows whose check is the same (case counts) and
+          whose textEnd is $null or ends the reason's text exactly.
+        - No row: it needs the owner, so a new refusal of the guard never
+          makes a quiet wait.
+        -SecurityReviewerRuns: a security reviewer runs on the head commit.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Reason, [switch]$SecurityReviewerRuns)
+    if ($Reason -isnot [System.Collections.IDictionary]) { return $true }
+    if ($Reason['outcome'] -cne 'refused') { return $true }
+    $check = $Reason['check']
+    $text = $Reason['text']
+    if ($check -isnot [string] -or $text -isnot [string]) { return $true }
+    foreach ($row in (Get-SfGuardRefusalRows)) {
+        if ($row.check -cne $check) { continue }
+        if ($null -ne $row.textEnd -and -not $text.EndsWith($row.textEnd, [System.StringComparison]::Ordinal)) { continue }
+        switch -CaseSensitive ($row.clears) {
+            'always' { return $false }
+            'while-security-reviewer-runs' { return (-not $SecurityReviewerRuns) }
+            default { return $true }
+        }
+    }
+    $true
+}

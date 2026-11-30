@@ -1425,12 +1425,17 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $line | Should -BeLike '*The job waits: The guard allowed the merge at commit*'
     }
 
+    # SF-SECURITY-PASS-STALL-1 changed two rows: no later run clears a failed
+    # CI result on main or a review that is not SHIP, so the job now waits
+    # for the owner (design section 5, Which refusals clear by themselves).
     It 'the guard''s refusal reaches the status comment in the guard''s own words (<What>), and the job <Wait>' -ForEach @(
-        @{ What = 'CI result failed on main'; Owner = $false; Wait = 'waits at CI'; Has = 'CI result on main*'; Change = { param($p) foreach ($r in $p.mainCiResult.runs) { $r.conclusion = 'failure' }; foreach ($r in $p.mainCiResult.workflowRuns) { $r.conclusion = 'failure' } } }
+        @{ What = 'CI result failed on main'; Owner = $true; Wait = 'waits for the owner'; Has = 'CI result on main*'; Change = { param($p) foreach ($r in $p.mainCiResult.runs) { $r.conclusion = 'failure' }; foreach ($r in $p.mainCiResult.workflowRuns) { $r.conclusion = 'failure' } } }
+        @{ What = 'CI result did not finish on main'; Owner = $false; Wait = 'waits at CI'; Has = 'CI result on main*did not finish.'; Change = { param($p) foreach ($r in $p.mainCiResult.runs) { $r.status = 'in_progress'; $r.conclusion = $null } } }
         @{ What = 'main not merged in'; Owner = $false; Wait = 'waits at CI'; Has = 'Main merged in: the branch does not contain*'; Change = { param($p) $p.mergeBaseCommit = ('9' * 40) } }
         @{ What = 'the factory paused'; Owner = $false; Wait = 'waits at CI'; Has = 'The factory is paused.'; Change = { param($p) $p.factoryPaused = $true } }
         @{ What = 'merging stopped for a release'; Owner = $false; Wait = 'waits at CI'; Has = 'Merging stopped for a release*'; Change = { param($p) $p.mergingStoppedForRelease = $true } }
-        @{ What = 'the review not SHIP'; Owner = $false; Wait = 'waits at CI'; Has = 'Review: the verdict is not SHIP.'; Change = { param($p) $p.review.verdict = 'FIX FIRST' } }
+        @{ What = 'the review not SHIP'; Owner = $true; Wait = 'waits for the owner'; Has = 'Review: the verdict is not SHIP.'; Change = { param($p) $p.review.verdict = 'FIX FIRST' } }
+        @{ What = 'a risky path with no security pass and no security reviewer (SR-06)'; Owner = $true; Wait = 'waits for the owner'; Has = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Change = { param($p) $p.securityPass = @{ found = $false } } }
         @{ What = 'the review Not known'; Owner = $true; Wait = 'waits for the owner'; Has = 'Review: Not known.*'; Change = { param($p) $p.review = $null } }
         @{ What = 'the settings Not known'; Owner = $true; Wait = 'waits for the owner'; Has = 'Settings: Not known.*'; Change = { param($p) $p.settings = $null } }
         @{ What = 'the pause Not known'; Owner = $true; Wait = 'waits for the owner'; Has = 'Factory pause: Not known.*'; Change = { param($p) $p.factoryPaused = $null } }
@@ -1450,6 +1455,74 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $doc.needsOwner | Should -Be $Owner
         if ($Owner) { $gh.issues['7'].labels | Should -Contain 'factory:needs-owner' } else { $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner' }
         @($gh.calls | Where-Object { $_ -like 'PUT *' }).Count | Should -Be 0
+    }
+
+    Context 'the SR-06 job, stopped at each write (SF-SECURITY-PASS-STALL-1, hard rule 3)' {
+        BeforeAll {
+            function Invoke-SfStallRuns {
+                <#
+                    The SR-06 job at CI: the real guard refuses with no
+                    security pass on record. The write numbered KillAt (0:
+                    none) fails, and every later call of that run fails. Then
+                    runs follow until a run changes nothing; at most 4 runs,
+                    then it throws.
+                #>
+                param([int]$KillAt = 0)
+                $g = New-SfFakeGitHub
+                Use-SfFakeGitHub $g
+                Use-SfCiJobRead
+                Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Change { param($p) $p.securityPass = @{ found = $false } } }
+                $g.killAt = $KillAt
+                for ($i = 0; $i -lt 4; $i++) {
+                    $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.writes
+                    $null = Invoke-SfRun
+                    $wasStopped = $g.dead
+                    $g.dead = $false
+                    $g.killAt = 0
+                    $g.clock = $g.clock.AddMinutes(31)
+                    $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.writes
+                    if ($before -eq $after -and -not $wasStopped) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
+                }
+                throw "the SR-06 job did not settle after the stop at write $KillAt"
+            }
+            $script:stallRuns = Invoke-SfStallRuns
+        }
+
+        It 'with no stop: the claim, the owner flag, the status with the guard reason, the release' {
+            $writes = @($script:stallRuns.calls | Where-Object { $_ -notlike 'GET *' })
+            $writes.Count | Should -Be 4
+            $writes[0] | Should -BeExactly 'POST repos/contoso/target/issues/1/comments'
+            $writes[1] | Should -BeExactly 'POST repos/contoso/target/issues/7/labels'
+            $writes[2] | Should -BeExactly 'POST repos/contoso/target/issues/7/comments'
+            $writes[3] | Should -BeExactly 'POST repos/contoso/target/issues/1/comments'
+            # The read mock takes the state labels from the CI job and only the
+            # owner flag from the model, so the model keeps its Ready label.
+            $script:stallRuns.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $doc = Get-SfStatusDoc $script:stallRuns
+            $doc.needsOwner | Should -BeTrue
+            $doc.reason | Should -BeExactly 'The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record.'
+            @(Get-SfLockLines $script:stallRuns)[-1] | Should -BeExactly 'release job 7'
+        }
+
+        It 'a run stopped before write <K> ends with the owner flag, one status comment that shows the wait, and the lock released' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+            $w = Invoke-SfStallRuns -KillAt $K
+            Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $script:stallRuns)
+            $doc = Get-SfStatusDoc $w
+            $want = Get-SfStatusDoc $script:stallRuns
+            $doc.needsOwner | Should -BeTrue
+            $doc.state | Should -BeExactly 'ci'
+            if ($K -eq 3) {
+                # Known gap (SF-OWNER-WAIT-REASON-1): the stop is after the
+                # owner flag and before the status write. The next run sees
+                # the flag, does not ask the guard, and writes "The job waits
+                # for the owner." Every other field is the clean one.
+                $doc.reason | Should -BeExactly 'The job waits for the owner.'
+                $want.reason = 'The job waits for the owner.'
+            }
+            ($doc | ConvertTo-Json -Depth 5 -Compress) | Should -BeExactly ($want | ConvertTo-Json -Depth 5 -Compress)
+            if ($K -eq 4) { @(Get-SfLockLines $w)[-1] | Should -BeLike 'claim job 7 token *' -Because 'the stopped write is the release: the claim stays until it is stale' }
+            else { @(Get-SfLockLines $w)[-1] | Should -BeExactly 'release job 7' }
+        }
     }
 
     It 'no merge proof at all (the writer gives no document): the guard refuses as Not known, and the job waits for the owner' {

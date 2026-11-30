@@ -70,12 +70,12 @@ BeforeAll {
         [System.IO.File]::ReadAllText($path)
     }
     function New-SfGuard {
-        param([string]$Decision, [AllowNull()][object]$Commit, [object[]]$Reasons = @(), [string]$Outcome = 'refused')
+        param([string]$Decision, [AllowNull()][object]$Commit, [object[]]$Reasons = @(), [string]$Outcome = 'refused', [string]$Check = 'mainGreen')
         $doc = (Get-SfGuardFile 'allow') | ConvertFrom-Json -AsHashtable
         foreach ($k in 'decision', 'headCommit', 'reasons') { if (-not $doc.Contains($k)) { throw "the guard-decision sample has no field $k" } }
         $doc.decision = $Decision
         $doc.headCommit = $Commit
-        $doc.reasons = @($Reasons | ForEach-Object { [ordered]@{ check = 'mainGreen'; outcome = $Outcome; text = [string]$_ } })
+        $doc.reasons = @($Reasons | ForEach-Object { [ordered]@{ check = $Check; outcome = $Outcome; text = [string]$_ } })
         $doc
     }
     function Get-SfStep {
@@ -294,8 +294,12 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
-    It 'a refuse for the head: waits with the guard''s reason, and does not merge' {
-        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.')) })
+    # Rewritten by SF-SECURITY-PASS-STALL-1: a refusal waits at CI only when
+    # each reason clears by itself (design section 5, Which refusals clear by
+    # themselves). A refusal of mainGreen other than "did not finish" now
+    # waits for the owner, so this test uses the pause, which clears.
+    It 'a refuse for the head that clears by itself: waits with the guard''s reason, and does not merge' {
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.') -Check 'factoryPaused') })
         $out.Step | Should -Be 'wait'
         $out.Reason | Should -Be 'The guard refused the merge. Main is not green.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
@@ -508,10 +512,11 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     # written. The coordinator now gives the guard a real merge proof, and a
     # real refusal can have more text than the reason field holds, so the
     # words keep the whole reasons that fit and count the rest
-    # (Get-SfGuardRefusalWords). The refusal stays a plain refusal.
+    # (Get-SfGuardRefusalWords). The refusal stays a plain refusal: its check
+    # is one that clears by itself (SF-SECURITY-PASS-STALL-1).
     It 'a guard reason too long for the status comment: the whole reasons that fit and a count, the status written, no merge' {
         $long = @(1..80 | ForEach-Object { 'The guard refused this one.' })
-        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons $long) })
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons $long -Check 'releaseStop') })
         $out.Step | Should -Be 'wait'
         $out.Reason.Length | Should -BeLessOrEqual 1000
         $out.Reason | Should -Match ' The guard gave [0-9]+ more reasons\.$'
@@ -1732,5 +1737,291 @@ Describe 'the step table: Review moves to CI only with an open pull request or n
         $r = Get-SfStep (New-SfShipAtReview -PullState $null)
         $r.Reason | Should -BeExactly 'The review said SHIP. The coordinator opened the pull request.'
         @($r.Actions | ForEach-Object { $_['do'] }) | Should -Contain 'open-pull-request'
+    }
+}
+# SF-SECURITY-PASS-STALL-1 (design section 5, The guard's answer, Which
+# refusals clear by themselves). Finding SR-06 of the independent review: a
+# job that changes a risky path with no risk: label reaches CI with no
+# security reviewer. The guard refuses it with "no security pass is on
+# record" in every run. Before this item that was a plain wait: the job stood
+# still, and Your actions did not list it. A refusal that no later run can
+# clear by itself now makes the job wait for the owner, with the guard's
+# reason. The guard decisions here come from the real guard
+# (Test-SfMergeAllowed) on the merge-proof sample, so a change of a guard
+# text that the table reads makes these tests fail.
+Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS-STALL-1)' {
+
+    BeforeAll {
+        $script:proofText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/merge-proof.json'))
+        $script:H = (ConvertFrom-Json -InputObject $script:proofText -AsHashtable).headCommit
+        $script:stallText = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+
+        function New-SfRealGuard {
+            <# The real guard's decision on the merge-proof sample after -Change, with the job's labels in the proof. #>
+            param([scriptblock]$Change = $null, [string[]]$Labels = @('factory:ci', 'worker:pc-claude', 'round:2'))
+            $proof = ConvertFrom-Json -InputObject $script:proofText -AsHashtable
+            $proof.labels = @($Labels)
+            if ($Change) { & $Change $proof }
+            Test-SfMergeAllowed -ProofJson (ConvertTo-Json -InputObject $proof -Depth 30) | ConvertFrom-Json -AsHashtable
+        }
+        # The SR-06 proof: the branch changes a risky path (the sample changes
+        # a guard file), and no security pass is on record.
+        $script:noPass = { param($pr) $pr.securityPass = @{ found = $false } }
+
+        function New-SfStallJob {
+            <#
+                A job at CI with every proof the step table reads for the
+                sample's head commit, NO risk: label, and no security reviewer:
+                the SR-06 job. -Change replaces fields.
+            #>
+            param([hashtable]$Change = @{})
+            $base = @{
+                labels      = @('factory:ci', 'worker:pc-claude', 'round:2')
+                branch      = @{ head = $script:H }
+                pullRequest = @{ number = 42; state = 'open'; head = $script:H; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/42' }
+                ciRuns      = @((New-SfRun -Commit $script:H -RunEvent 'push' -Id 41), (New-SfRun -Commit $script:H -RunEvent 'pull_request' -Id 42))
+                verdicts    = @((New-SfVerdict -Commit $script:H -Id 51))
+                workers     = @((New-SfWorker -Round 2 -StartCommit $script:B), (New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:H))
+            }
+            foreach ($k in $Change.Keys) { $base[$k] = $Change[$k] }
+            New-SfJob $base
+        }
+        function Test-SfNeedsOwnerFromTest {
+            param($Reason, [switch]$SecurityReviewerRuns)
+            InModuleScope SoftwareFactory -Parameters @{ r = $Reason; s = [bool]$SecurityReviewerRuns } { param($r, $s) Test-SfGuardRefusalNeedsOwner -Reason $r -SecurityReviewerRuns:$s }
+        }
+    }
+
+    It 'the SR-06 job: the guard refuses with no security pass, and the job waits for the owner with the guard''s reason' {
+        $guard = New-SfRealGuard -Change $script:noPass
+        @($guard.reasons | ForEach-Object { $_.text }) | Should -Be @($script:stallText) -Because 'the real guard makes exactly this one refusal'
+        $out = Get-SfStep (New-SfStallJob @{ guardDecision = $guard })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly "The guard refused the merge. $script:stallText"
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status' -Because 'the flag first, then the status (hard rule 3)'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        $out.Status.state | Should -BeExactly 'ci'
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Status.reason | Should -BeExactly $out.Reason
+        $out.Status.security.needed | Should -BeFalse -Because 'the job has no risk: label'
+    }
+
+    It 'a security reviewer that runs on the head commit: the same refusal clears by itself, and the job waits at CI' {
+        $guard = New-SfRealGuard -Change $script:noPass
+        $workers = @((New-SfWorker -Round 2 -StartCommit $script:B), (New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:H), (New-SfWorker -Kind 'security-reviewer' -Round 2 -StartCommit $script:H -State 'running'))
+        $out = Get-SfStep (New-SfStallJob @{ guardDecision = $guard; workers = $workers })
+        $out.Step | Should -BeExactly 'wait'
+        $out.NeedsOwner | Should -BeFalse
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        $out.Reason | Should -BeExactly "The guard refused the merge. $script:stallText"
+    }
+
+    It 'a security reviewer that <What>: the job waits for the owner' -ForEach @(
+        @{ What = 'runs on an older commit'; Start = 'older'; State = 'running'; Kind = 'security-reviewer' }
+        @{ What = 'finished on the head commit with no pass on record'; Start = 'head'; State = 'finished'; Kind = 'security-reviewer' }
+        @{ What = 'failed on the head commit'; Start = 'head'; State = 'failed'; Kind = 'security-reviewer' }
+        @{ What = 'is a reviewer, not a security reviewer, and runs on the head commit'; Start = 'head'; State = 'running'; Kind = 'reviewer' }
+    ) {
+        $guard = New-SfRealGuard -Change $script:noPass
+        $startAt = if ($Start -eq 'head') { $script:H } else { $script:B }
+        $workers = @((New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:H), (New-SfWorker -Kind $Kind -Round 2 -StartCommit $startAt -State $State))
+        $out = Get-SfStep (New-SfStallJob @{ guardDecision = $guard; workers = $workers })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+    }
+
+    It 'a refusal that clears by itself stays a plain wait at CI: <What>' -ForEach @(
+        @{ What = 'a CI result run on the head did not finish'; Change = { param($pr) $pr.ciResult.runs[0].status = 'in_progress'; $pr.ciResult.runs[0].conclusion = $null } }
+        @{ What = 'a run of the CI workflow on the head did not finish'; Change = { param($pr) $pr.ciResult.workflowRuns[0].status = 'queued'; $pr.ciResult.workflowRuns[0].conclusion = $null } }
+        @{ What = 'CI result on main did not finish'; Change = { param($pr) $pr.mainCiResult.runs[0].status = 'in_progress'; $pr.mainCiResult.runs[0].conclusion = $null } }
+        @{ What = 'main moved, and the guard reads it first'; Change = { param($pr) $pr.mergeBaseCommit = ('9' * 40) } }
+        @{ What = 'the factory is paused'; Change = { param($pr) $pr.factoryPaused = $true } }
+        @{ What = 'merging stopped for a release'; Change = { param($pr) $pr.mergingStoppedForRelease = $true } }
+        @{ What = 'the item is for a later version'; Change = { param($pr) $pr.version.itemVersion = '1.2.0' } }
+        @{ What = 'the pause and the release stop together'; Change = { param($pr) $pr.factoryPaused = $true; $pr.mergingStoppedForRelease = $true } }
+    ) {
+        $guard = New-SfRealGuard -Change $Change
+        $guard.decision | Should -BeExactly 'refuse'
+        @($guard.reasons | Where-Object { $_.outcome -cne 'refused' }).Count | Should -Be 0 -Because 'each reason is a refusal of a check the guard read'
+        $out = Get-SfStep (New-SfStallJob @{ guardDecision = $guard })
+        $out.Step | Should -BeExactly 'wait'
+        $out.NeedsOwner | Should -BeFalse
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        $out.Status.needsOwner | Should -BeFalse
+        $out.Reason | Should -BeExactly ('The guard refused the merge. ' + (@($guard.reasons | ForEach-Object { $_.text }) -join ' '))
+    }
+
+    It 'a refusal that no later run clears waits for the owner: <What>' -ForEach @(
+        @{ What = 'a CI result run on the head did not pass'; Change = { param($pr) $pr.ciResult.runs[1].conclusion = 'failure' } }
+        @{ What = 'the CI result job does not need every job'; Change = { param($pr) $pr.ciResultJob.missingNeeds = @('lint') } }
+        @{ What = 'the review is not SHIP'; Change = { param($pr) $pr.review.verdict = 'FIX FIRST' } }
+        @{ What = 'the review is for an older commit'; Change = { param($pr) $pr.review.commit = '9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a' } }
+        @{ What = 'the security pass is not CLEAN'; Change = { param($pr) $pr.securityPass.verdict = '1 to fix' } }
+        @{ What = 'the job needs a layer-2 scan, and none is on record'; Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $false } } }
+        @{ What = 'CI result on main did not pass'; Change = { param($pr) $pr.mainCiResult.runs[0].conclusion = 'failure' } }
+        @{ What = 'no run of the CI workflow on the head of main'; Change = { param($pr) $pr.mainCiResult.runs[0].commit = '5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b' } }
+        @{ What = 'the pause (clears) and no security pass (needs the owner) together'; Change = { param($pr) $pr.factoryPaused = $true; $pr.securityPass = @{ found = $false } } }
+    ) {
+        $guard = New-SfRealGuard -Change $Change
+        $guard.decision | Should -BeExactly 'refuse'
+        @($guard.reasons | Where-Object { $_.outcome -cne 'refused' }).Count | Should -Be 0 -Because 'each reason is a refusal of a check the guard read'
+        $out = Get-SfStep (New-SfStallJob @{ guardDecision = $guard })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        $out.Reason | Should -BeExactly ('The guard refused the merge. ' + (@($guard.reasons | ForEach-Object { $_.text }) -join ' '))
+    }
+
+    It 'a refused reason that the table does not know needs the owner: <What>' -ForEach @(
+        @{ What = 'a new text of a check with a one-reason row'; Check = 'ciResult'; Text = 'CI result: a reason the table does not know.' }
+        @{ What = 'a check whose reasons are only Not known today'; Check = 'proof'; Text = 'Merge proof: a refusal the table does not know.' }
+        @{ What = 'a check the schema does not know'; Check = 'somethingNew'; Text = 'A check the table does not know.' }
+        @{ What = 'the security pass text with a word more'; Check = 'securityPass'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record. Now.' }
+    ) {
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = $Check; outcome = 'refused'; text = $Text }) -SecurityReviewerRuns | Should -BeTrue
+    }
+
+    It 'the classifier: a Not known reason needs the owner, whatever its check; the classes of the rows with one reason' {
+        foreach ($c in 'factoryPaused', 'mainMergedIn', 'waitsForOwner', 'version', 'releaseStop') {
+            Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = $c; outcome = 'notKnown'; text = 'Not known.' }) -SecurityReviewerRuns | Should -BeTrue -Because $c
+        }
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'factoryPaused'; outcome = 'refused'; text = 'The factory is paused.' }) | Should -BeFalse
+        Test-SfNeedsOwnerFromTest -Reason $null | Should -BeTrue -Because 'a reason that is not an object is not known'
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'factoryPaused'; outcome = 'Refused'; text = 'The factory is paused.' }) | Should -BeTrue -Because 'an outcome outside the fixed set is not known'
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'FactoryPaused'; outcome = 'refused'; text = 'The factory is paused.' }) | Should -BeTrue -Because 'a check compares with its case'
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'ciResult'; outcome = 'refused'; text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not finish.' }) | Should -BeFalse
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'ciResult'; outcome = 'refused'; text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not pass.' }) | Should -BeTrue
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'mainGreen'; outcome = 'refused'; text = 'CI result on main: 1 of 1 runs on commit c7d2e8f did not finish.' }) | Should -BeFalse
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'securityPass'; outcome = 'refused'; text = $script:stallText }) | Should -BeTrue
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'securityPass'; outcome = 'refused'; text = $script:stallText }) -SecurityReviewerRuns | Should -BeFalse
+        Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'securityPass'; outcome = 'refused'; text = 'Security pass: the result is not CLEAN.' }) -SecurityReviewerRuns | Should -BeTrue
+    }
+
+    It 'a refuse with no reason names nothing that clears: the job waits for the owner' {
+        $guard = New-SfRealGuard -Change $script:noPass
+        $guard.reasons = @()
+        $out = Get-SfStep (New-SfStallJob @{ guardDecision = $guard })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'The guard refused the merge.'
+    }
+
+    It 'the table is data, and it has a row for every check of the guard-decision schema' {
+        $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/guard-decision.schema.json')) | ConvertFrom-Json -AsHashtable
+        $checks = @($schema.properties.reasons.items.properties.check.enum)
+        $checks.Count | Should -BeGreaterThan 10 -Because 'the schema read found the checks'
+        $rows = @(InModuleScope SoftwareFactory { Get-SfGuardRefusalRows })
+        $rows.Count | Should -BeGreaterThan 10
+        foreach ($r in $rows) {
+            $r.check | Should -BeIn $checks -Because 'a row names a check of the guard'
+            $r.clears | Should -BeIn @('always', 'never', 'while-security-reviewer-runs')
+            $r.why | Should -Not -BeNullOrEmpty
+        }
+        foreach ($c in $checks) { @($rows | Where-Object { $_.check -ceq $c }).Count | Should -BeGreaterThan 0 -Because "the check $c has its class" }
+    }
+
+    It 'a cut of the words puts the reasons that need the owner first: Not known, then the other owner reasons, then the rest' {
+        $words = InModuleScope SoftwareFactory {
+            Get-SfGuardRefusalWords -Limit 140 -Reasons @(
+                [ordered]@{ check = 'factoryPaused'; outcome = 'refused'; text = 'The factory is paused.' }
+                [ordered]@{ check = 'review'; outcome = 'refused'; text = 'Review: the verdict is not SHIP.' }
+                [ordered]@{ check = 'releaseStop'; outcome = 'notKnown'; text = 'Release stop: Not known.' }
+                [ordered]@{ check = 'version'; outcome = 'refused'; text = ('v' * 60) })
+        }
+        $words | Should -BeExactly 'The guard refused the merge. Release stop: Not known. Review: the verdict is not SHIP. The factory is paused. The guard gave 1 more reason.'
+    }
+
+    It 'the shared fixture tests/fixtures/job-status/security-pass-stall.json is what the step table writes for the SR-06 job' {
+        $out = Get-SfStep (New-SfStallJob @{ guardDecision = (New-SfRealGuard -Change $script:noPass) })
+        $labels = [System.Collections.Generic.List[string]]::new()
+        foreach ($l in @((New-SfStallJob).labels)) { $labels.Add($l) }
+        foreach ($l in @((Get-SfDo $out 'labels')[0].add)) { $labels.Add($l) }
+        $want = [ordered]@{ labels = @($labels); status = $out.Status } | ConvertTo-Json -Depth 10
+        $fixture = Join-Path $script:repoRoot 'tests/fixtures/job-status/security-pass-stall.json'
+        Test-Path -LiteralPath $fixture | Should -BeTrue
+        $got = [System.IO.File]::ReadAllText($fixture) | ConvertFrom-Json -AsHashtable | ConvertTo-Json -Depth 10
+        $got | Should -BeExactly $want
+        # The node test (tests/js/app.test.js) reads this fixture through the
+        # app's Your actions.
+        $statusSchema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/job-status.schema.json'))
+        Test-Json -Json ($out.Status | ConvertTo-Json -Depth 10) -Schema $statusSchema -ErrorAction SilentlyContinue | Should -BeTrue
+    }
+
+    Context 'kill and resume at the flag write (hard rule 3)' {
+        BeforeAll {
+            function Invoke-SfStallLife {
+                <#
+                    Runs the SR-06 job at CI as the coordinator does: each run
+                    reads the job fresh with no guard decision, asks the real
+                    guard when the step table asks for it (with the job's
+                    labels in the proof), and does the actions in order. The
+                    action numbered -KillAt (over the whole life) is not done,
+                    and the run stops there. Ends when a run has no action; at
+                    most 6 runs, then it throws.
+                #>
+                param([int]$KillAt = 0)
+                $world = @{ labels = [System.Collections.Generic.List[string]]::new(); statusComment = $null; actions = 0; writes = 0; asks = 0 }
+                foreach ($l in @('factory:ci', 'worker:pc-claude', 'round:2')) { $world.labels.Add($l) }
+                $killed = $false
+                for ($run = 0; $run -lt 6; $run++) {
+                    $job = New-SfStallJob @{ labels = @($world.labels); statusComment = $world.statusComment }
+                    $out = Get-SfStep $job
+                    if (@($out.Actions | Where-Object { $_.do -eq 'ask-guard' }).Count) {
+                        $world.asks++
+                        $job.guardDecision = New-SfRealGuard -Change $script:noPass -Labels @($world.labels)
+                        $out = Get-SfStep $job
+                    }
+                    $todo = @($out.Actions | Where-Object { $_.do -ne 'ask-guard' })
+                    if (-not $todo.Count) { $world['last'] = $out; return $world }
+                    foreach ($a in $todo) {
+                        $world.actions++
+                        if (-not $killed -and $world.actions -eq $KillAt) { $killed = $true; break }
+                        switch ($a.do) {
+                            'labels' { foreach ($r in @($a.remove)) { [void]$world.labels.Remove($r) }; foreach ($n in @($a.add)) { if (-not $world.labels.Contains($n)) { $world.labels.Add($n) } } }
+                            'write-status' { $world.statusComment = Write-SfBody $a.status; $world.writes++ }
+                            default { throw "the SR-06 job must not $($a.do)" }
+                        }
+                    }
+                }
+                throw "the job did not settle after the stop at action $KillAt"
+            }
+            $script:stallClean = Invoke-SfStallLife
+        }
+
+        It 'the clean life: one run writes the flag, then the status; the next run writes nothing' {
+            $w = $script:stallClean
+            $w.actions | Should -Be 2
+            $w.writes | Should -Be 1
+            @($w.labels) | Should -Contain 'factory:needs-owner'
+            $st = (Read-SfBody $w.statusComment).Status
+            $st.needsOwner | Should -BeTrue
+            $st.state | Should -BeExactly 'ci'
+            $st.reason | Should -BeExactly "The guard refused the merge. $script:stallText"
+            $w.last.Step | Should -BeExactly 'wait'
+            $w.last.NeedsOwner | Should -BeTrue
+        }
+
+        It 'a life stopped before action <K> ends with the flag, the state CI and a status that shows the wait' -ForEach @(@{ K = 1 }, @{ K = 2 }) {
+            $w = Invoke-SfStallLife -KillAt $K
+            (@($w.labels | Sort-Object) -join ',') | Should -BeExactly (@($script:stallClean.labels | Sort-Object) -join ',')
+            $w.writes | Should -Be 1 -Because 'one status write, wherever the run stopped'
+            $st = (Read-SfBody $w.statusComment).Status
+            $clean = (Read-SfBody $script:stallClean.statusComment).Status
+            $st.needsOwner | Should -BeTrue
+            $st.state | Should -BeExactly 'ci'
+            if ($K -eq 2) {
+                # Known gap (SF-OWNER-WAIT-REASON-1): a stop after the flag and
+                # before the status write. The next run sees the flag, does
+                # not ask the guard, and writes "The job waits for the owner."
+                # Every other field is the clean one.
+                $st.reason | Should -BeExactly 'The job waits for the owner.'
+                $clean.reason = 'The job waits for the owner.'
+            }
+            ($st | ConvertTo-Json -Depth 5 -Compress) | Should -BeExactly ($clean | ConvertTo-Json -Depth 5 -Compress)
+            $w.last.Step | Should -BeExactly 'wait'
+        }
     }
 }
