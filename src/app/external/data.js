@@ -122,8 +122,8 @@ function liveSource() {
 /* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode). The
  * example data is the app snapshot src/app/demo/demo-snapshot.json, and the
  * page reads it from the script demo/demo-snapshot.js, which
- * tools/Update-SfAppDemo.ps1 writes from that file: a page opened from the
- * disk cannot read a JSON file, and it can load a script beside it. */
+ * tools/Update-SfAppDemo.ps1 writes from that file: a page opened as a local
+ * file cannot read a JSON file, and it can load a script beside it. */
 const DEMO_DATA = {
   scriptPath: 'demo/demo-snapshot.js',
   globalName: 'SF_DEMO_SNAPSHOT',

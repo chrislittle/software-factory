@@ -8,7 +8,7 @@
  * - the address: ?demo asks for the demo, and nothing else does;
  * - the demo source reads the example data from the script file, and the
  *   first source of a demo page makes no fetch at all, served by Start-SfApp
- *   or opened from the disk;
+ *   or opened as a local file;
  * - the session with Start-SfApp keeps ?demo in the address when it removes
  *   the launch token, so a reload stays in the demo;
  * - every screen shows the notice in the demo, and no screen shows it outside
@@ -163,10 +163,10 @@ test('the demo source is Not known when the script does not load or holds no dat
   }
 });
 
-test('a demo page makes no fetch at all for its first source, served or opened from the disk', async () => {
+test('a demo page makes no fetch at all for its first source, served or opened as a local file', async () => {
   const places = [
     ['Start-SfApp -Demo', at('http:', '127.0.0.1', '50123', '?demo'), { ok: true, token: 'a1'.repeat(32), reason: null }],
-    ['the disk', at('file:', '', '', '?demo'), null],
+    ['a local file', at('file:', '', '', '?demo'), null],
     ['another host', at('https:', 'example.com', '', '?demo=1'), null],
   ];
   for (const [what, loc, session] of places) {

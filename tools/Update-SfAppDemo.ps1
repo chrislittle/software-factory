@@ -5,7 +5,7 @@
 .DESCRIPTION
     SF-APP-DEMO-1, design section 11 (The demo mode). The demo of the app
     shows the example data in demo-snapshot.json, an app snapshot (schema
-    app-snapshot). A page that a browser opens from the disk cannot read a
+    app-snapshot). A page that a browser opens as a local file cannot read a
     JSON file beside it, so the page reads the same data from a script file.
     This tool writes that script file: one line that sets
     window.SF_DEMO_SNAPSHOT to the JSON text, as it is.

@@ -316,7 +316,7 @@ Describe 'the example data of the demo' {
     }
 }
 
-Describe 'the page that opens the demo from the disk' {
+Describe 'the page that opens the demo as a local file' {
 
     It 'demo.html only sends the browser to index.html?demo, and holds no script' {
         $text = [System.IO.File]::ReadAllText((Join-Path $script:appRoot 'demo.html'))

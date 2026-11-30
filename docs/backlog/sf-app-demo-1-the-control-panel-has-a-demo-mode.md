@@ -2,7 +2,7 @@
 
 **DONE 2026-11-29.** PR: feat/sf-app-demo-1. Filed 2026-11-29 by SF-README-REVIEW-1 at the owner's request. Kind: code.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-APP-DEMO-1** | 2026-11-29. **A newcomer can see the control panel with example data: Start-SfApp -Demo, or src/app/demo.html from the disk.** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-DEMO-1** | 2026-11-29. **A newcomer can see the control panel with example data: Start-SfApp -Demo, or src/app/demo.html as a local file.** |
 
 ## What it is
 
@@ -48,11 +48,11 @@ written into the design first.
 - The pause works in the demo and changes only the page (`runOwnerAction`,
   `demoOwnerAction`). It starts off, and the status bar follows each change.
   The repository picker offers only the demo source.
-- From the disk with nothing but a browser: `src/app/demo.html` only sends
+- As a local file, with nothing but a browser: `src/app/demo.html` only sends
   the browser to `index.html?demo`. Why this and not a second page: one page
   holds the screens, so the demo cannot drift from the real app, and a
   double click cannot add `?demo` to an address. Measured 2026-11-29:
-  Microsoft Edge (headless) opened `demo.html` from the disk and showed the
+  Microsoft Edge (headless) opened `demo.html` as a local file and showed the
   demo with the example data.
 - The example data: `src/app/demo/demo-snapshot.json`, an app snapshot
   (schema `app-snapshot`, no schema change) with one repository,
@@ -81,7 +81,7 @@ written into the design first.
 JSON hold the same data; the data has every stage and only contoso links;
 `?demo` and nothing else asks for the demo; the demo source loads the script
 and is Not known when it fails; a demo page makes no fetch for its first
-source, served by Start-SfApp, from the disk or from another host; the
+source, served by Start-SfApp, as a local file or from another host; the
 session keeps `?demo` in the address; all 13 screens, wide and narrow, show
 the notice at the top in the demo and never outside it; the status bar and
 Connections claim no GitHub read; the click handler of the page sends
@@ -119,7 +119,7 @@ and the second run caught it).
 **Left out, each its own item.**
 
 - SF-APP-DEMO-BROWSER-1: the node tests drive the page with a stand-in
-  document. No automated test loads the page in a real browser from the
-  disk.
+  document. No automated test loads the page in a real browser as a local
+  file.
 - A module from the PowerShell Gallery has no `src/app`, so also no
   `src/app/demo`. SF-APP-LOCAL-2 already holds that.

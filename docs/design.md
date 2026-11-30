@@ -1480,7 +1480,7 @@ There are two ways to open it:
 - `Start-SfApp -Demo [-Port <n>] [-Minutes 60] [-NoBrowser]`. It needs
   PowerShell 7 and the module. It needs no `gh`, no repository and no
   sign-in.
-- Open `src/app/demo.html` from the disk in a browser. It needs only a
+- Open `src/app/demo.html` as a local file in a browser. It needs only a
   browser and a copy of `src/app`.
 
 The demo is the page `index.html` with `?demo` in its address. `demo.html`
@@ -1491,7 +1491,7 @@ as the real app, and no second copy of the screens can drift from it.
 - The example data is `src/app/demo/demo-snapshot.json`, an app snapshot
   (schema `app-snapshot`). It names only contoso and example repositories,
   no person, and no product of a target.
-- A page that a browser opens from the disk cannot read a JSON file beside
+- A page that a browser opens as a local file cannot read a JSON file beside
   it. So `src/app/demo/demo-snapshot.js` holds the same data as a script.
   `tools/Update-SfAppDemo.ps1` writes it from the JSON file, and a test fails
   when the two differ.
