@@ -430,6 +430,15 @@ Describe 'the rulesets: who may bypass them' {
         $r.Reason | Should -Match 'rulesets of the repository'
     }
 
+    It 'a read that does not say who may bypass it is Not known, never nobody' {
+        $r = InModuleScope SoftwareFactory {
+            $all = [ordered]@{ pullRequest = $true; ciResult = $true; noForcePush = $true }
+            Join-SfBranchProtectionState -Classic ([ordered]@{ State = 'protected'; Reason = $null; Needs = $all }) -Rules ([ordered]@{ State = 'none'; Reason = $null; Needs = [ordered]@{ pullRequest = $false; ciResult = $false; noForcePush = $false } })
+        }
+        $r.State | Should -BeExactly 'not-known'
+        $r.Reason | Should -Match 'who can bypass the rules'
+    }
+
     It 'a bypassed ruleset is covered by a full classic rule that admins cannot bypass' {
         $r = Invoke-SfRuleJoin -ClassicStatus 200 -ClassicMessage '' -ClassicBody (Get-SfRuleFixture 'classic-full').Data -Rules (Get-SfRuleFixture 'rules-full').Data -Rulesets (Get-SfRuleFixture 'rulesets-bypass-actors').Data
         $r.State | Should -BeExactly 'protected'
