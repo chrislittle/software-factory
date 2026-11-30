@@ -46,9 +46,15 @@ BeforeAll {
         }
     }
 
+    # SF-USER-GUIDE-1: a picture file is bytes, not words. The user guide's
+    # PNG screenshots are the first binary files in the repository, and their
+    # bytes matched a short case-sensitive word by chance. A picture's own
+    # words are its alt text, in the document that shows it, and this scan
+    # reads that document.
+    $script:pictureFile = '(?i)\.(png|jpe?g|gif|ico|webp)$'
     $script:files = @(
         & git -C $script:repoRoot ls-files --cached --others --exclude-standard |
-            Where-Object { $_ -ne $script:self -and (Test-Path -LiteralPath (Join-Path $script:repoRoot $_) -PathType Leaf) } |
+            Where-Object { $_ -ne $script:self -and $_ -notmatch $script:pictureFile -and (Test-Path -LiteralPath (Join-Path $script:repoRoot $_) -PathType Leaf) } |
             ForEach-Object { [pscustomobject]@{ Rel = $_; Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $_)) } }
     )
 }
@@ -57,6 +63,14 @@ Describe 'factory words: the scan reads something' {
 
     It 'finds files to check' {
         $script:files.Count | Should -BeGreaterThan 30
+    }
+
+    It 'reads no picture file, and still reads the documents and the svg pictures' {
+        # SF-USER-GUIDE-1: the guide's PNG screenshots are not read as text.
+        @(& git -C $script:repoRoot ls-files --cached --others --exclude-standard | Where-Object { $_ -match $script:pictureFile }).Count | Should -BeGreaterThan 0 -Because 'the rule must have a picture file to skip'
+        @($script:files.Rel | Where-Object { $_ -match $script:pictureFile }) | Should -BeNullOrEmpty
+        @($script:files.Rel) | Should -Contain 'docs/user-guide.md'
+        @($script:files.Rel | Where-Object { $_ -like '*.svg' }).Count | Should -BeGreaterThan 5
     }
 
     # One planted text for each entry of the list, by its index. Each text is
