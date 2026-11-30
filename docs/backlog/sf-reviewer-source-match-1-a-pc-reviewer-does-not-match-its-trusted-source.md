@@ -1,0 +1,39 @@
+# SF-REVIEWER-SOURCE-MATCH-1: a reviewer on the PC posts with no GitHub App, so its verdict does not match the reviewer's trusted source
+
+**OPEN.** Filed 2026-11-29 by SF-ARCHITECTURE-DOC-1 (the fact-check of the architecture document). Kind: design and code.
+
+> **Open board** | Open work | 92 | **SF-REVIEWER-SOURCE-MATCH-1** | **The Claude reviewer runs on the PC, but its verdict counts only when it comes through the Claude GitHub App** |
+
+## What it is
+
+Three facts on `main` do not fit together:
+
+- The work-type catalogue
+  (`src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json`) gives
+  `claude-reviewer` and `claude-security-reviewer` `runsOn` `pc`.
+- The install writes the trusted source of both kinds as the owner's login
+  through the GitHub App `claude` (`Get-SfDefaultTrustedSource`), the way a
+  Claude Code cloud scheduled task posts.
+- A comment that `gh` posts from the PC carries the owner's login and no
+  GitHub App (measured 2026-11-29, design section 5, SF-BUILDER-SOURCE-1).
+  `Test-SfTrustedCommentAuthor` compares the GitHub App with its case, and
+  null does not match `claude`.
+
+So a verdict that a reviewer posts from the PC, as the catalogue says it
+runs, does not count. The coordinator reads the reviewer as running, and the
+merge proof finds no review. The job waits at Review.
+
+SF-REVIEW-BAKEOFF-1 decides where reviewers run, SF-RECORD-WRITE-1 decides
+who writes the record line, and SF-REVIEWER-APP-1 gives the reviewer its own
+GitHub App. None of them says that the catalogue and the trusted source of
+today disagree.
+
+## What it must prove
+
+- The catalogue's place for each reviewer and the trusted source that the
+  install writes for that reviewer match, or the install's report says that
+  they do not.
+- A test drives the install's plan for `-Tools claude` and the record reader
+  with a verdict comment of the shape the chosen place posts, and the record
+  counts.
+- The design says where each reviewer posts from, and with which identity.

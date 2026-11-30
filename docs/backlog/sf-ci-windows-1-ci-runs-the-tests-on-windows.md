@@ -21,3 +21,5 @@ reads the new job.
   is not in its `needs`.
 - One pull request shows the Windows job passed on its head commit.
 - The minutes of one run are measured and written in this item.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-07), 2026-11-29: CI tests on Linux only, and `HttpListener` has another implementation on Windows. The review's own full run on Windows 11 passed in 736 seconds (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

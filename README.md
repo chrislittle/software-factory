@@ -20,7 +20,7 @@ A person approves what matters, and watches each job in one control panel.
 </picture>
 
 - The repository that the factory works on is the target. In each command, `<owner>/<repo>` is the target.
-- The guard is tested code. No AI model can open it.
+- The guard is tested code. No AI model can change its rules. The reviewer has no GitHub identity of its own yet. Until it has one, a worker can write the review that the guard reads.
 - The state of each job is on GitHub, in labels, issues and comments. The factory keeps no state on your PC.
 
 ## Supported tools (summary)
@@ -48,7 +48,7 @@ Each role is a choice in the work-type registry of the target.
 | Install it | [Install](#install) below |
 | Update it | [Update the factory](#update-the-factory) |
 | Do daily work with it | [Use the factory](#use-the-factory), then the [user guide](docs/user-guide.md) |
-| Know how it works inside | [The design](docs/design.md) |
+| Know how it works inside | [The architecture](docs/architecture.md), then [the design](docs/design.md) |
 | Work on the factory itself | [Working on the product](#working-on-the-product) |
 
 ---
@@ -202,6 +202,7 @@ Until then, open the job ticket yourself. [The design](docs/design.md#4-a-job-ti
 | Document | What it holds |
 |---|---|
 | [The user guide](docs/user-guide.md) | Each screen of the control panel, and each daily task of the owner |
+| [The architecture](docs/architecture.md) | What is built today: each part, where it runs, and what it reads and writes, with pictures |
 | [The design](docs/design.md) | Every part and every rule of the factory. It is the authority. |
 | [Owner actions](docs/owner-actions.md) | The decisions that wait for the owner of this repository |
 | [Progress](docs/progress.md) | What each build session did and measured, by date |
@@ -209,7 +210,7 @@ Until then, open the job ticket yourself. [The design](docs/design.md#4-a-job-ti
 | [Schema changes](docs/schema-changes.md) | Each change to a document schema |
 | [The cloud scheduled tasks](src/routines/README.md) | How to make the Claude Code cloud scheduled task |
 
-[Coming](docs/backlog/sf-architecture-doc-1-an-architecture-document-shows-each-part.md): an architecture document that shows each part and how the parts connect.
+[The architecture](docs/architecture.md) shows each part that is built and how the parts connect.
 
 ---
 

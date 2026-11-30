@@ -39,3 +39,5 @@ the App, its key and the environment secret (docs/owner-actions.md, action
 - In the sandbox: the reviewer's verdict and an owner comment with the same
   words are both on one pull request, and only the reviewer's counts
   (SF-VERDICT-SOURCE-1, What it must prove).
+
+Found again by SF-SECURITY-REVIEW-1 (SR-01), 2026-11-29: one GitHub account signs every proof, so a cloud worker can write a SHIP or CLEAN record that the guard trusts. The review ranks it High and a block on cut-over (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
