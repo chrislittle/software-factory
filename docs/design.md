@@ -120,8 +120,9 @@ target is the owner's choice at cut-over (section 10).
    holds only the app. This is a long-term goal, not a rule: a work type that
    proves better on the PC stays on the PC, and its jobs wait while the PC is
    off. Decided 2026-11-30 by the owner: the PC is not a default place. No
-   PC work type is on unless the owner sets it on (section 7, How a worker
-   starts).
+   PC work type is to be on unless the owner sets it on (section 7, How a
+   worker starts). The bootstrap's catalogue still sets the PC work types
+   on today; SF-NO-PC-DEFAULT-1 changes it.
 3. **The target's own CI runners run only CI.** A GitHub-hosted runner may
    run these, each in its own workflow (decided 2026-11-29 from
    SF-ARCH-REVIEW-1; the owner can reverse it; section 14.5):
