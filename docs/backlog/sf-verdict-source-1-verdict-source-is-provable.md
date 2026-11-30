@@ -68,10 +68,10 @@ merger. Design section 5 has a new part, One identity for each role:
   coordinator source's login, in any case (`Get-SfOtherRoleLogin`,
   `Get-SfRecordFinding -OtherRoleLogins`). While the owner presses merge,
   the guard allows what it allowed before. No schema changed.
-- The bootstrap writes no reviewer and no security reviewer source. It
-  writes the coordinator (when the GitHub Actions coordinator is off) and
-  the layer-2 scan record. Your actions asks for a reviewer GitHub App and
-  says not to use the owner's own login. Design section 13 says so.
+- The bootstrap (as changed in review round 1, below) keeps its four
+  default sources. Your actions says when a reviewer source uses an account
+  that builders use, and asks for one reviewer GitHub App for both reviewer
+  kinds before the factory merges by itself. Design section 13 says so.
 
 **Tests.** Guard.Tests.ps1: a new Describe with 18 cases. Distinct
 identities of each kind allow when the factory merges by itself; the
@@ -85,8 +85,7 @@ and a layer-2 record from an owner; the trust check comes first; the list
 of other-role logins. MergeProof.Tests.ps1: with a reviewer App as the
 reviewer source, a SHIP from the owner's login is not read; only the App's
 verdict is. InstallNovice.Tests.ps1 and ActionsBootstrap.Tests.ps1: the
-four-source tests are rewritten on purpose to two sources, with the new
-Your actions lines.
+Your actions lines (round 1 below).
 
 **Mutation checks: 15 applied, 15 caught.**
 
@@ -95,11 +94,49 @@ Your actions lines.
   the review, the security pass, the layer-2 record; M8 owners left out;
   M9 `github-actions[bot]` left out; M10 coordinator logins left out; M11 the
   wrong source kind read as the coordinator: each caught by Guard.Tests.ps1.
-- M12 the bootstrap writes a reviewer source again (InstallNovice,
-  ActionsBootstrap); M13 the "Do not use your own login" sentence removed
-  (InstallNovice); M14 the layer-2 sentence removed (InstallNovice,
-  ActionsBootstrap); M15 the Claude coordinator written beside the GitHub
-  Actions one (ActionsBootstrap).
+- M12 to M15 checked the first bootstrap change (no reviewer defaults),
+  which review round 1 reversed; round 1 has its own mutations below.
+
+**Review round 1 (FIX FIRST on 47bab1d), and what was done:**
+
+- Must fix 1 (High): with the reviewer defaults removed, a new target's
+  merge command refused every job, while the owner text said nothing
+  changes while the owner presses merge. Fixed: `Get-SfDefaultTrustedSource`
+  writes the owner's login through `claude` for the reviewer and the
+  security reviewer again. The bootstrap writes `factoryMergesByItself`
+  false, so these count while the owner presses merge. A new Your actions
+  line says the reviewers post as an account that builders also use, and
+  asks for one reviewer GitHub App before the factory merges by itself (it
+  says the guard refuses them when the file already merges by itself).
+  Design sections 5 and 13 and owner action 11 say so. Tests: a fresh
+  `-Tools claude` settings file with a routine SHIP gives an allow while the
+  owner presses merge, and a refusal when the factory merges by itself; the
+  four defaults; the line in both forms; no line for an App source.
+- Must fix 2: the line for a file with no reviewer source names the
+  reviewer and the security reviewer and one GitHub App for both; owner
+  action 11 says the build session writes the App as both sources. Test in
+  ActionsBootstrap.Tests.ps1.
+- Note, layering: `Get-SfActionsHostLogin` and `Get-SfActionsHostApp` moved
+  from the bootstrap to `Private/settings/Get-SfActionsHostIdentity.ps1`.
+- Note, sibling place: the merge command's finish of a pull request merged
+  by another hand passes `-OtherRoleLogins` when the factory merges by
+  itself. Test in MergeCommand.Tests.ps1.
+- Note, owner steps: GitHub's pages were read again today and cited at
+  each group of steps: the 34-character name limit (quoted), the key pages
+  (Edit, Credentials, Key pairs, New key), and the install page. Where
+  GitHub shows the App ID is not in the page: the step says not verified.
+- Note, design: the identity sentence now rests on "attributed to the app"
+  (GitHub) and on the Claude page that all Claude features share one App;
+  the quote about one permission set is not used for identity. The Copilot
+  cloud agent and Copilot code review login question is in
+  SF-COPILOT-REVIEW-SOURCE-1 and design option (c).
+- Round 1 mutations: 8 applied, 8 caught. R1 the reviewer defaults removed
+  (InstallNovice); R2 the shared-account line never written (InstallNovice,
+  ActionsBootstrap); R3 the line for any reviewer source, shared or not
+  (InstallNovice); R4 the "merges by itself" form never chosen
+  (InstallNovice); R5 the security reviewer left out of the no-source line,
+  R6 the one-App sentence removed (ActionsBootstrap); R7 the merge command
+  finish path without the rule, R8 with the rule always on (MergeCommand).
 
 **What it must prove, item by item.** The edited-record rule of
 SF-MERGE-PROOF-1 is unchanged. The merge proof test shows that an owner
