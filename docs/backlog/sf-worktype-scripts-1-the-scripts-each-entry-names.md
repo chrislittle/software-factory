@@ -37,19 +37,27 @@ place where the work type runs. A coordinator in the cloud cannot run a
 script on the PC. So the scripts had no caller, and their content could not
 be decided.
 
+**Why it passes the scope freeze** (design section 14.10). The freeze lets
+through the work that the end to end run of SF-FLOWS-1 needs. No job
+passes Building while nothing starts a worker, so that run needs the start
+scripts, and the scripts needed this design and this contract first. The
+item starts no new part.
+
 **The design** (`docs/design.md` section 7, How a worker starts; section 12;
 section 13). For each place:
 
 - The owner's PC: a command of the factory module on the PC reads the start
-  records with `gh` and runs the scripts. What keeps it running is the
-  owner's decision.
+  records with `gh` and runs the scripts. The owner decided on 2026-11-30
+  that the PC is not a default place, so this is only for an owner who sets
+  a PC work type on.
 - Anthropic's cloud: the work type's own cloud scheduled task (formerly a
   routine) runs the start script as the first step of its fixed prompt.
-  Which trigger starts it is the owner's decision.
+  The owner decided on 2026-11-30 that the GitHub trigger on issue events
+  starts it.
 - A GitHub-hosted runner: GitHub runs the worker after one REST call. For
   the Copilot cloud agent (formerly Copilot coding agent), the start script
-  makes the call that assigns the job ticket. Where the user token for that
-  call lives is the owner's decision.
+  makes the call that assigns the job ticket. The owner decided on
+  2026-11-30 that two sandbox probes say first what can make that call.
 - The owner's own session, a coordinator and a decider get no start record.
 
 Each fact about Claude Code, cloud scheduled tasks and GitHub in that
@@ -86,7 +94,8 @@ in part, and each rest is its own item:
   (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). No script exists yet: each place has
   its own item.
 
-**Tests.** `tests/unit/WorkerScripts.Tests.ps1`, 89 tests: the input from
+**Tests.** `tests/unit/WorkerScripts.Tests.ps1`, 102 tests after the fix
+round (89 before it): the input from
 the factory's own start record writer and reader, for each kind; the
 samples; each exit code; each result of each script; a result for another
 script, work type, job ticket, kind, round or start commit; the check for
@@ -139,13 +148,72 @@ the input. The schema check of the same text refuses a list.
 
 **New items.**
 
-- Waiting on the owner: SF-PC-WORKERS-DECISION-1,
-  SF-CLOUD-WORKER-START-DECISION-1, SF-COPILOT-AGENT-START-DECISION-1.
-- One for each place: SF-WORKER-START-PC-1, SF-WORKER-START-CLOUD-1,
-  SF-WORKER-START-GITHUB-1.
+- The owner's decisions: SF-PC-WORKERS-DECISION-1 and
+  SF-CLOUD-WORKER-START-DECISION-1 (both decided 2026-11-30, below), and
+  SF-COPILOT-AGENT-START-DECISION-1 (open: it waits for
+  SF-COPILOT-AGENT-START-PROBE-1).
+- One for each place: SF-WORKER-START-CLOUD-1, SF-WORKER-START-GITHUB-1,
+  and SF-WORKER-START-PC-1 (optional since the decision).
+- From the decisions: SF-NO-PC-DEFAULT-1, SF-COPILOT-AGENT-START-PROBE-1.
 - The common rest: SF-WORKTYPE-SCRIPTS-GATE-1,
   SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1, SF-WORKTYPE-SCRIPTS-ROLES-1.
 - Found on the way: SF-JSON-LIST-READ-1.
 - SF-REVIEWER-RULES-CHECKOUT-1, SF-MODEL-CHOICE-1, SF-COPILOT-AGENT-1,
   SF-CLOUD-BUILDER-1 and SF-COPILOT-CLI-1 each got a section that points to
   the contract and to its place's item.
+
+**The review (2026-11-30): FIX FIRST, 1 to fix and 2 notes. What happened
+to each.**
+
+- MUST FIX, fixed: `ConvertFrom-SfWorkerScriptResult` threw for a `job`
+  too big for a `[long]`, for example 99999999999999999999999. Both schemas
+  had `minimum: 1` and no `maximum`. `job` now has `maximum: 9999999999` in
+  `worker-script-input` and `worker-script-result`: the largest issue
+  number that the coordinator takes. The version stays 1, because version 1
+  was never on `main` and no document of it exists
+  (`docs/schema-changes.md` says so in both entries). The reader also says
+  Not known, and does not throw, for a number that it cannot cast. The
+  other casts in the new readers: `round` is bounded 1 to 3 by both
+  schemas and is inside the same catch; the exit code and the schema
+  version are cast only after a check that they are an `[int]` or a
+  `[long]`; `WorkTypeScripts.ps1` has no cast. The input writer takes the
+  job as a `[long]` and its schema check refuses one over the maximum.
+- NOTE, fixed: the readiness line said "No worker of such a work type can
+  start." when only a status or a stop script was missing. It now ends
+  with "A work type with no start script starts no worker." only when a
+  start script is among the problems. The bootstrap's line uses the same
+  rule.
+- NOTE, done: the scope freeze paragraph above.
+- The new trap kind is in the review-traps skill: a number that a schema
+  bounds below and not above, cast to a fixed-width type.
+
+Tests of the fix round: a job number of 10000000000, 9223372036854775808,
+99999999999999999999999 and 1e30 in the result and in the input; the
+largest job number, 9999999999; a number that does not cast, for `job` and
+`round` on each side, with the schema check taken away; an exit code too
+big for a `[long]`; the last sentence of the line for a missing start,
+status and stop script.
+
+**Mutation checks of the fix round: 5 applied, 5 caught**, and the 7 checks
+of the block that moved into the `try` run again, 7 caught. In all, 44
+applied, 44 caught.
+
+- The `maximum` of `job` taken out of the result schema: caught.
+- The `maximum` of `job` taken out of the input schema: caught.
+- The reader's catch changed to a throw: caught.
+- The last sentence said always: caught.
+- The last sentence said never: caught.
+
+**The owner's decisions of 2026-11-30**, recorded in `docs/design.md`
+design rule 2, section 7 (How a worker starts) and section 12:
+
+- The PC is not a default place. SF-PC-WORKERS-DECISION-1 is DECIDED. The
+  catalogue is not changed in this branch: SF-NO-PC-DEFAULT-1 holds it, with
+  what routing does for a risky path when no PC builder is on.
+  SF-WORKER-START-PC-1 is optional and off the path of SF-FLOWS-1.
+- A Claude cloud worker starts by the GitHub trigger on issue events.
+  SF-CLOUD-WORKER-START-DECISION-1 is DECIDED, and SF-WORKER-START-CLOUD-1
+  builds it.
+- The Copilot cloud agent: probe first, in the sandbox only.
+  SF-COPILOT-AGENT-START-PROBE-1 holds the two probes, and
+  SF-COPILOT-AGENT-START-DECISION-1 waits for it.
