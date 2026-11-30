@@ -47,22 +47,35 @@ BeforeAll {
                 $watch = [System.Diagnostics.Stopwatch]::StartNew()
                 $stream.Write($bytes, 0, $bytes.Length)
                 $stream.Flush()
+                # A drip sends the body one byte at a time, and stops when an
+                # answer is there or the write fails. At most 40 bytes.
+                if ($step.Drip) {
+                    for ($i = 0; $i -lt [Math]::Min([int]$step.Drip, 40); $i++) {
+                        if ($client.Available -gt 0) { break }
+                        Start-Sleep -Milliseconds 250
+                        if ($client.Available -gt 0) { break }
+                        try { $stream.WriteByte([byte]0x20) } catch { break }
+                    }
+                }
                 if (-not $step.Read) { continue }
                 $status = 0
+                $head = ''
                 try {
-                    $buffer = [byte[]]::new(64)
+                    # The status line and the headers, at most 4096 bytes.
+                    $buffer = [byte[]]::new(4096)
                     $got = 0
-                    while ($got -lt 12) {
+                    while ($got -lt $buffer.Length) {
                         $n = $stream.Read($buffer, $got, $buffer.Length - $got)
                         if ($n -le 0) { break }
                         $got += $n
+                        $head = [System.Text.Encoding]::ASCII.GetString($buffer, 0, $got)
+                        if ($head.Contains([string][char]13 + [char]10 + [char]13 + [char]10)) { break }
                     }
-                    $line = [System.Text.Encoding]::ASCII.GetString($buffer, 0, $got)
-                    if ($line -match '^HTTP/1\.[01] (\d{3})') { $status = [int]$Matches[1] }
+                    if ($head -match '^HTTP/1\.[01] (\d{3})') { $status = [int]$Matches[1] }
                 }
                 catch { $status = 0 }
                 $watch.Stop()
-                $results[$step.Name] = [pscustomobject]@{ Status = $status; Ms = $watch.ElapsedMilliseconds }
+                $results[$step.Name] = [pscustomobject]@{ Status = $status; Ms = $watch.ElapsedMilliseconds; Head = $head }
             }
         }
         finally {
@@ -172,6 +185,8 @@ Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)
         }
         $run.Results['wrong-host'].Status | Should -Be 403
         $run.Results['wrong-host'].Ms | Should -BeLessThan 1000
+        # The body was not read, so the connection closes after the answer.
+        $run.Results['wrong-host'].Head | Should -Match '(?im)^Connection: close'
     }
 
     It 'answers 403 at once to a request with no session token, and never waits for its body' {
@@ -183,6 +198,21 @@ Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)
         }
         $run.Results['no-token'].Status | Should -Be 403
         $run.Results['no-token'].Ms | Should -BeLessThan 1000
+        $run.Results['no-token'].Head | Should -Match '(?im)^Connection: close'
+    }
+
+    It 'the time limit is for the whole body: a body sent one byte at a time gets 408 at the limit' {
+        # 40 bytes, one each 250 ms, take 10 seconds. A time limit for each
+        # read, not for the whole body, would wait for all of them.
+        $run = Invoke-SfStallRun -BodyMilliseconds 1000 -Steps {
+            param($port, $token)
+            $hostName = "127.0.0.1:$port"
+            [pscustomobject]@{ Name = 'drip'; Pause = 0; Read = $true; Drip = 40
+                Text = (New-SfRawRequest -Method POST -Path '/api/action' -HostHeader $hostName -Origin "http://$hostName" -Session $token -ContentType 'application/json' -ContentLength 40) }
+        }
+        $run.Results['drip'].Status | Should -Be 408
+        $run.Results['drip'].Ms | Should -BeLessThan 3000
+        $run.Handled | Should -Not -Contain '/api/action'
     }
 
     It 'answers 408 to a request with the session token whose body does not come in time, and the loop goes on' {
@@ -199,6 +229,7 @@ Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)
         $run.Results['slow-body'].Status | Should -Be 408
         $run.Results['slow-body'].Ms | Should -BeGreaterOrEqual 900
         $run.Results['slow-body'].Ms | Should -BeLessThan 3000
+        $run.Results['slow-body'].Head | Should -Match '(?im)^Connection: close'
         $run.Results['page'].Status | Should -Be 200
         $run.Results['page'].Ms | Should -BeLessThan 2000
         # The action never reached the handler: nothing was written.
