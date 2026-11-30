@@ -228,6 +228,10 @@ joins them: one merge closes the issue and marks the item DONE.
   The lines after it tell the worker the item, the branch, the start commit,
   the start script of the work type and the findings. The worker reads the
   record; the job's details are never in a cloud scheduled task prompt (SF-COORDINATOR-1).
+  The start record of a reviewer or a security reviewer also has the line
+  `Rules commit: <commit>`: the head commit of the default branch that the
+  coordinator read when it started the worker. The worker takes its rules
+  from that commit (section 5, Where a reviewer's rules come from).
 - A worker ends with one comment on the job ticket, the end record
   (SF-STEP-INPUT-1). Its first line is
   `end worker <kind> round <n> commit <commit or none> result <finished or failed>`.
@@ -541,7 +545,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
   The reviewers read the repository's rules from the default branch, not
-  from the branch under review (SF-REVIEWER-RULES-FROM-MAIN-1).
+  from the branch under review (Where a reviewer's rules come from, below).
 - The guard counts a `CI result` run only when GitHub Actions made it (the
   check run's GitHub App is `github-actions`) in the CI workflow. The CI
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a
@@ -775,6 +779,65 @@ comments carry an identity that a builder cannot use is not verified.
 - What is built today needs no setup. It refuses a shared identity only when
   the factory merges by itself. SF-REVIEWER-APP-1 builds the reviewer's use
   of the App after the owner makes it.
+
+### Where a reviewer's rules come from (SF-REVIEWER-RULES-FROM-MAIN-1)
+
+A reviewer and a security reviewer take their rules from the default branch
+at one named commit, the rules commit. They never take them from the job
+branch. The rules are:
+
+- the agent definition (`.claude/agents/`);
+- the skills (`.claude/skills/`);
+- the rule files: `CLAUDE.md` and `AGENTS.md` in each folder,
+  `CONTRIBUTING.md`, `.claude/rules/`, and each file that they import;
+- the Claude Code settings (`.claude/settings.json`).
+
+The job branch's copies of these files are data under review. A change to
+them is a finding to check, never a rule to obey (review finding SR-03).
+Why: Claude Code reads these files from the folder it starts in. A builder
+writes the job branch, so a builder could write its own reviewer's rules.
+
+Claude Code's documentation, read 2026-11-30, says where it reads each one:
+
+- `CLAUDE.md` "from your current working directory and every directory
+  above it", at launch. A `CLAUDE.md` in a folder below loads once Claude
+  reads a file in that folder. An `@path` import resolves from the file
+  that holds it (code.claude.com/docs/en/memory).
+- `.claude/rules/` files with no `paths` field load at launch
+  (the same page).
+- The project's subagents come from `.claude/agents/`. The `--agents`
+  flag gives agents of a higher priority (code.claude.com/docs/en/sub-agents).
+- The project's skills come from `.claude/skills/` in the start folder and
+  each folder above it, up to the repository root. A folder given with
+  `--add-dir` also gives its skills (code.claude.com/docs/en/skills).
+- `.claude/settings.json` comes from the session's primary working
+  directory. `--settings` is above it (code.claude.com/docs/en/settings).
+
+So the rules depend on the folder the worker starts in. The rule for the
+reviewer's start:
+
+- The coordinator reads the head commit of the default branch when it
+  starts a reviewer or a security reviewer. It writes that commit in the
+  start record, as `Rules commit: <commit>`. It uses two reads it already
+  has: the name of the default branch (as for a new pull request), then the
+  head commit of that branch (as for the job branch). If a read fails, or the branch has no commit, the coordinator
+  posts no start record. The step stops, and the job waits for the owner,
+  as for any action that fails.
+- The worker starts Claude Code in a checkout of the rules commit. It reads
+  the job branch only through git: `git diff <rules commit>...<start commit>`
+  (the diff from their merge base) and `git show <start commit>:<path>`. It never checks out the
+  job branch in its start folder, below it, or in a folder given with
+  `--add-dir`.
+- The bootstrap's reviewer agents (section 13) tell the reviewer the same
+  rule in words.
+
+What is built: the coordinator writes the rules commit in the start record,
+and the agent templates say the rule. What is to prove: the start script
+that makes the checkout (SF-WORKTYPE-SCRIPTS-1 has no start scripts yet),
+and one sandbox run with a hostile line in the job branch's `CLAUDE.md`
+(SF-REVIEWER-RULES-CHECKOUT-1). Whether a reviewer model obeys such a line
+is not verified. Copilot code review has the same gap
+(SF-COPILOT-REVIEW-SOURCE-1).
 
 ### Where it runs: a choice of three hosts
 
