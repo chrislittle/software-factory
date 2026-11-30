@@ -436,6 +436,32 @@ Describe 'the guard: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         $decision.reasons[0].text | Should -BeExactly 'Security pass: the branch changes a risky path, and no security pass is on record.'
     }
 
+    It 'refuses a change to <Path> with no security pass, when the settings list no path (SF-RISKY-FLOOR-2)' -ForEach @(
+        # The rule and settings files of other agent tools. Each floor entry
+        # that SF-RISKY-FLOOR-2 added has one case here that only it matches:
+        # a root entry (GEMINI.md) matches GEMINI.md/x, and **/GEMINI.md
+        # matches src/a/GEMINI.md. The plain root names are here as well.
+        @{ Path = 'src/.claude/rules/x.md' }, @{ Path = 'pkg/a/.claude/settings.json' }
+        @{ Path = 'CLAUDE.local.md' }, @{ Path = 'CLAUDE.local.md/x' }, @{ Path = 'src/CLAUDE.local.md' }
+        @{ Path = 'GEMINI.md' }, @{ Path = 'GEMINI.md/x' }, @{ Path = 'src/a/GEMINI.md' }
+        @{ Path = 'AGENTS.override.md' }, @{ Path = 'AGENTS.override.md/x' }, @{ Path = 'src/AGENTS.override.md' }
+        @{ Path = 'AGENTS.local.md' }, @{ Path = 'AGENTS.local.md/x' }, @{ Path = 'src/AGENTS.local.md' }
+        @{ Path = 'AGENT.md' }, @{ Path = 'AGENT.md/x' }, @{ Path = 'src/AGENT.md' }
+        @{ Path = 'REVIEW.md' }, @{ Path = 'REVIEW.md/x' }, @{ Path = 'src/REVIEW.md' }
+        @{ Path = '.mcp.json' }, @{ Path = '.cursor/rules/review.mdc' }, @{ Path = '.cursor/mcp.json' }
+        @{ Path = '.agents/skills/review/SKILL.md' }, @{ Path = '.codex/config.toml' }, @{ Path = '.windsurfrules' }
+        @{ Path = '.windsurf/rules/style.md' }, @{ Path = '.devin/rules/style.md' }
+    ) {
+        $proof = New-SfTestProof
+        $proof.settings.risk.securityPassPaths = @(); $proof.settings.risk.layer2ScanPaths = @()
+        $proof.changedFiles = @(@{ path = 'docs/a.md' }, @{ path = $Path })
+        $proof.securityPass = @{ found = $false }
+        $decision = Invoke-SfTestGuard $proof
+        $decision.decision | Should -Be 'refuse'
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'securityPass:refused'
+        $decision.reasons[0].text | Should -BeExactly 'Security pass: the branch changes a risky path, and no security pass is on record.'
+    }
+
     It 'refuses a file renamed out of a floor path, with no security pass' {
         $proof = New-SfTestProof
         $proof.settings.risk.securityPassPaths = @(); $proof.settings.risk.layer2ScanPaths = @()

@@ -290,6 +290,9 @@ Describe 'routing a ready job: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         @{ Entry = 'CLAUDE.md' }, @{ Entry = '.claude/agents/reviewer.md' }, @{ Entry = 'src/CLAUDE.md' }, @{ Entry = 'AGENTS.md' }
         @{ Entry = 'src/AGENTS.md' }, @{ Entry = 'CONTRIBUTING.md' }, @{ Entry = '.claude' }, @{ Entry = '.claude/' }, @{ Entry = '.github' }
         @{ Entry = '.github/copilot-instructions.md' }, @{ Entry = '.factory/settings.json' }, @{ Entry = '`CLAUDE.md`' }
+        # SF-RISKY-FLOOR-2: other agent tools' rule and settings files.
+        @{ Entry = 'GEMINI.md' }, @{ Entry = 'CLAUDE.local.md' }, @{ Entry = '.mcp.json' }, @{ Entry = '.cursor' }, @{ Entry = '.cursor/rules' }
+        @{ Entry = '.agents' }, @{ Entry = '.codex/config.toml' }, @{ Entry = '.windsurfrules' }, @{ Entry = '.devin' }, @{ Entry = 'src/AGENTS.override.md' }, @{ Entry = 'src/.claude/rules/x.md' }
     ) {
         $r = Get-SfRoute -Settings $script:noRisk -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "docs/a.md, $Entry") }
         $r.result | Should -Be 'chosen'
