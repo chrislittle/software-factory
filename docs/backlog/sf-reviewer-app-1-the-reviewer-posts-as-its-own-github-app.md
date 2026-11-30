@@ -23,9 +23,9 @@ the App, its key and the environment secret (docs/owner-actions.md, action
 - That an environment limited to the default branch keeps its secret from a
   workflow that a builder pushes on a job branch is not verified (Managing
   environments for deployment, read 2026-11-29, does not say it).
-- The bootstrap writes no reviewer source since SF-VERDICT-SOURCE-1. With the
-  App's name it can write `<slug>[bot]` through `<slug>` for the reviewer and
-  the security reviewer.
+- The bootstrap writes the owner's login through `claude` as the reviewer and
+  the security reviewer, which works while the owner presses merge. With the
+  App's name it can write `<slug>[bot]` through `<slug>` for both instead.
 
 ## What it must prove
 

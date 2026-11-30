@@ -592,10 +592,14 @@ itself needs proof from rules alone.
   workflows of the pushed branch, also "workflows that are not merged into the
   default branch" (GitHub, Events that trigger workflows, read 2026-11-29). So
   a builder can push a workflow that posts as `github-actions[bot]`.
-- One GitHub App gives one identity for all its uses. The Claude GitHub App
-  documentation says "A GitHub App has a single permission set covering all
-  of its features" (https://code.claude.com/docs/en/github-actions.md, read
-  2026-11-29). Two roles that must be told apart need two GitHub Apps.
+- One GitHub App gives one identity for all its uses. GitHub attributes the
+  activity of an installation token "to the app" (About authentication with a
+  GitHub App, read 2026-11-29); no page read gives one App a second identity
+  for one of its uses. The Claude GitHub App documentation says that every
+  Claude feature on GitHub shares that one App, with one permission set
+  (https://code.claude.com/docs/en/github-actions.md, read 2026-11-29). So
+  two roles that must be told apart need two GitHub Apps. That a comment
+  carries no mark of the feature that wrote it is not verified.
 - **Built (SF-VERDICT-SOURCE-1):** when `factoryMergesByItself` is true, the
   guard refuses a review, a security pass or a layer-2 scan record whose login
   is also another role's login. Those logins are each login in `owners` (the
@@ -613,8 +617,13 @@ itself needs proof from rules alone.
 - The reviewer and the security reviewer can share one identity. Neither
   pushes a commit and neither merges. With one shared identity, the reviewer
   can write a security pass; SF-SECURITY-REVIEWER-APP-1 holds that risk.
-- The bootstrap writes no reviewer source and no security reviewer source
-  (section 13). Your actions tells the owner to make the reviewer's identity.
+- The bootstrap still writes the owner's login through the GitHub App
+  `claude` as the reviewer and the security reviewer (section 13). It writes
+  `factoryMergesByItself` false, so these verdicts count while the owner
+  presses merge. Your actions says that they use an account that builders
+  also use, and asks for one reviewer GitHub App, for both kinds, before the
+  factory merges by itself. The merge command's finish of a pull request
+  merged by another hand uses the same rule.
 
 **Each role, its identity and its proof:**
 
@@ -663,7 +672,9 @@ activity "to the app" (About authentication with a GitHub App, read
   request's head branch". A builder can change those instructions in its own
   branch, and so change what Copilot says. So the guard must also refuse a
   Copilot verdict on a branch that changes the review instruction files
-  (SF-COPILOT-REVIEW-SOURCE-1). The verdict line is to prove in the review
+  (SF-COPILOT-REVIEW-SOURCE-1). Whether the Copilot cloud agent, a builder,
+  posts with the same login is not verified; the same item measures it. The
+  verdict line is to prove in the review
   bake-off (section 10).
 - **(d) A GitHub Actions job that posts the verdict as `github-actions[bot]`.**
   Weak. Any workflow in the target posts as that account, also a workflow
@@ -1627,18 +1638,21 @@ The owner publishes it with his own key; no build session publishes it
   the one owner, the control issue and a null version in work, and keeps
   every other field.
 - **Trusted sources.** With `-Tools claude` or `both`, a new or moved settings
-  file gets two trusted sources: the account `gh` runs as through the Claude
-  GitHub App for the coordinator, and the same account with no GitHub App for
-  the layer-2 scan record. Since SF-VERDICT-SOURCE-1 it writes no reviewer
-  source and no security reviewer source: the owner's login is the builder's
-  login too, so it cannot prove a verdict (section 5, One identity for each
-  role). No Copilot source is measured.
+  file gets four trusted sources: the account `gh` runs as through the Claude
+  GitHub App for the coordinator, the reviewer and the security reviewer, and
+  the same account with no GitHub App for the layer-2 scan record. These are
+  the sources `factory-sandbox` works with. No Copilot source is measured.
   When the GitHub Actions coordinator is on, the coordinator's source is
   `github-actions[bot]` through the GitHub App `github-actions` instead, for
-  every `-Tools` choice (section 14.5). A file with no reviewer source gets
-  a Your actions line: make the reviewer's GitHub App (docs/owner-actions.md,
-  action 11), then add its source. Until then, no verdict counts, and no job
-  merges.
+  every `-Tools` choice (section 14.5).
+- **The reviewer's identity** (SF-VERDICT-SOURCE-1). The owner's login is a
+  builder's login too (section 5, One identity for each role). The file has
+  `factoryMergesByItself` false, so the reviewer sources work while the
+  owner presses merge. When a reviewer or security reviewer source uses an
+  account that builders or the coordinator use, Your actions says so. It asks
+  for one GitHub App for both kinds before the factory merges by itself
+  (docs/owner-actions.md, action 11). A file with no reviewer source gets a
+  Your actions line for both kinds.
 - **Branch protection.** The bootstrap reads the classic branch protection
   rule of the default branch and the ruleset rules that apply to it. It
   writes one line in Your actions: protected (either read finds a rule); not

@@ -128,10 +128,13 @@ and what waits for it.
       that the reviewer wrote a SHIP. A builder can write the same words.
     - What is built: if the factory merges by itself, the guard refuses a
       verdict from your user. While you press merge, nothing changes.
-    - The bootstrap now writes no reviewer source in a new target. Until you
-      add one, no verdict counts in that target, and no job merges.
-    - Choice A (recommended if you use Claude): a GitHub App for the reviewer
-      and the security reviewer. Do the steps below.
+    - The bootstrap still writes your user as the reviewer and the security
+      reviewer. Your actions of the bootstrap says that builders use that
+      account too. Do choice A before you let the factory merge by itself.
+    - Choice A (recommended if you use Claude): one GitHub App for the
+      reviewer and the security reviewer. Do the steps below. Then the build
+      session puts the App in both trusted sources: `reviewer` and
+      `securityReviewer`.
     - Choice B (if you use only GitHub Copilot): Copilot code review. You make
       nothing now. The review bake-off proves it first.
     - Choice C: you press merge for every job. The factory never merges by
@@ -141,37 +144,45 @@ and what waits for it.
       (GitHub documentation, read 2026-11-29).
     - The build session never handles the key of the App. Only you hold it.
 
-    Steps for choice A. Make the App:
+    Steps for choice A. Make the App (GitHub, Registering a GitHub App, read
+    2026-11-29):
 
     1. On GitHub, click your profile picture. Then click **Settings**.
     2. In the left sidebar, click **Developer settings**. Then click **GitHub Apps**.
     3. Click **New GitHub App**.
-    4. In **GitHub App name**, type a name of 34 characters or fewer, for
-       example `<your-login>-factory-reviewer`. Write the name down.
+    4. In **GitHub App name**, type a name. GitHub says: "The name cannot be
+       longer than 34 characters." For example, type `<your-login>-factory-reviewer`.
+       Write the name down.
     5. In **Homepage URL**, type the URL of the target repository.
-    6. Under **Webhook**, clear **Active**.
-    7. Under **Repository permissions**, set **Issues** to **Read and write**.
+    6. Clear **Active**. Then the App gets no webhook events.
+    7. Under **Permissions**, set **Issues** to **Read and write**.
     8. Set **Pull requests** to **Read and write**.
     9. Set **Contents** to **Read-only**. Keep every other permission at **No access**.
     10. Under **Where can this GitHub App be installed?**, select **Only on this account**.
     11. Click **Create GitHub App**.
-    12. On the page of the new App, write down the **App ID**.
+    12. If the page of the new App shows an **App ID**, write it down. (The
+        page read does not say where GitHub shows it: not verified.)
 
-    Make the key:
+    Make the key (GitHub, Managing private keys for GitHub Apps, read 2026-11-29):
 
-    13. In the left sidebar of the App, click **Credentials**. Then click **Key pairs**.
-    14. Click **New key**. GitHub downloads a PEM file. GitHub keeps no copy of it.
+    13. Go back to **Developer settings**, then **GitHub Apps**. Next to the
+        new App, click **Edit**.
+    14. In the left sidebar, click **Credentials**. Then click **Key pairs**.
+        Click **New key**. Your PC gets a PEM file. GitHub stores only the
+        public part of the key.
     15. Keep the PEM file on your PC only. Do not send it to a build session.
         Do not put it in a repository.
 
-    Install the App on the target:
+    Install the App on the target (GitHub, Installing your own GitHub App,
+    read 2026-11-29):
 
-    16. In the left sidebar of the App, click **Install App**.
+    16. On the **Edit** page of the App, click **Install App**.
     17. Click **Install** next to your account.
     18. Select **Only select repositories**. Then select the target repository.
     19. Click **Install**.
 
-    Put the key where only the reviewer can read it:
+    Put the key where only the reviewer can read it (GitHub, Managing
+    environments for deployment, read 2026-11-29):
 
     20. In the target repository, click **Settings**.
     21. In the left sidebar, click **Environments**. Then click **New environment**.
@@ -183,7 +194,9 @@ and what waits for it.
     27. In the name, type `FACTORY_REVIEWER_KEY`. In the value, paste all the
         text of the PEM file. Click **Add secret**.
     28. Delete the PEM file from your PC. If you need a key again, make a new key.
-    29. In the build session, give the App name and the App ID. Do not give the key.
+    29. In the build session, give the App name, and the App ID if you have it.
+        Do not give the key. The build session writes the App as the
+        `reviewer` source and as the `securityReviewer` source.
 
     - Not verified: that the branch rule keeps the secret from a workflow on a
       job branch. SF-REVIEWER-APP-1 measures it in the sandbox first.

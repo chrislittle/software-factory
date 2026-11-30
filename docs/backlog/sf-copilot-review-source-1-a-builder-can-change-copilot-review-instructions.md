@@ -20,7 +20,16 @@ example, a Copilot verdict does not count on a branch that changes a review
 instruction file. The account name of a Copilot review is not given in that
 page (not verified).
 
+Open question (SF-VERDICT-SOURCE-1 review): do the Copilot cloud agent (a
+builder) and Copilot code review (a reviewer) post with one login? If they
+do, a Copilot builder can write a verdict with the login of Copilot code
+review, and the guard must count that login as a builder's login. Not
+verified; a sandbox measurement decides it.
+
 ## What it must prove
+
+- A sandbox measurement of the login of a Copilot cloud agent comment and
+  of a Copilot code review; the design says whether they differ.
 
 - `docs/design.md` section 5 names the Copilot reviewer's login, from a
   sandbox measurement, and the guard's rule for instruction files.
