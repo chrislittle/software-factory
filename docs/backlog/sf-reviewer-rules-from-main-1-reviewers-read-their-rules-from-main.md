@@ -152,3 +152,6 @@ schema. SF-WORKTYPE-SCRIPTS-1 now names SF-REVIEWER-RULES-CHECKOUT-1.
    such file. The templates name the same files.
 
 Round 1 mutation checks: 3 applied, 3 caught (named in the next lines).
+R1 the reviewer template runs `git rev-parse HEAD` before it reads the
+start record: caught. R2 the security reviewer template loses the ancestor
+check: caught. R3 the reviewer template loses `.mcp.json`: caught.
