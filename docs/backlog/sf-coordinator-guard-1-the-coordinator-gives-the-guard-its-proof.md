@@ -97,7 +97,23 @@ ends with the same labels and status and no merge call. The existing lives
 now build the proof with the real writer against the model of GitHub, which
 holds no proof: they end at the guard's Not known, as before.
 
-**Mutation checks.** MUTATIONS-PENDING
+**Mutation checks.** 18 applied, 18 caught. Each was applied once (its text
+found), its test file run in a child process with a 15-minute limit, and
+the file restored in a `finally`; `git status` showed no source change after.
+
+- M01 to M03: the merge-call map gives `allowed` for not-decided, `allowed`
+  for coordinator-routine, `not-allowed` for owner-command.
+- M04: the owner-command allow waits for the owner (adds the label).
+- M05: the repository check of the command removed.
+- M06: the refused branch removed (the merge step comes back).
+- M07, M08: the reason limit removed; the one-reason word made plural.
+- M09: the proof null again (the old code); M10: the wrong job ticket to the
+  writer; M17: the wrong pull request to the writer.
+- M11: the stale check removed; M13: the stale stop before the claim
+  removed; M14: the stale stop after the claim removed.
+- M12: the guard not asked before the claim.
+- M15, M18: the repository left out of the job read.
+- M16: the `merge` action makes the merge call in place of the throw.
 
 **Sandbox.** Not proven in `factory-sandbox`. On 2026-11-29 no job ticket in
 `factory-sandbox` was at CI; the one open job (issue 41) was at Building, with
