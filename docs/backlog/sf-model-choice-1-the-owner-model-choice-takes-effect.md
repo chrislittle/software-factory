@@ -1,0 +1,49 @@
+# SF-MODEL-CHOICE-1: the model of a work type is only text, so the owner's choice of model takes effect nowhere
+
+**OPEN.** Filed 2026-11-30 from the app review of what the owner can set. Kind: design, schema and code.
+
+> **Open board** | Stage 1: pieces | 18 | **SF-MODEL-CHOICE-1** | **Changing the model of a work type, for example to Claude Fable 5.2, changes a label and nothing else** |
+
+## What is wrong
+
+The work-type registry's `model` field is free text
+(`schemas/work-types.schema.json`, `model`). No code in
+`src/SoftwareFactory` reads it. The step that starts a worker reads only the
+entry's key and its start script, and the start record has no model line.
+No start script exists yet (SF-WORKTYPE-SCRIPTS-1), and the agent templates
+that the bootstrap writes have no `model:` line. There is no effort field at
+all: the catalog writes "effort Max" inside a product's text, and design
+section 4a asks for a planner "at high effort".
+
+So the app's Model column shows a wish as a fact. An owner who sets a builder
+to Claude Fable 5.2 changes nothing.
+
+## How each tool takes a model (read 2026-11-30 by the review's fetch agent; each page to be read again by the builder)
+
+- Claude Code on the PC: the agent file's `model` front matter, or
+  `claude --model` and `--effort` (code.claude.com/docs/en/sub-agents,
+  code.claude.com/docs/en/cli-reference).
+- A Claude cloud scheduled task: the model is chosen in the task's settings
+  on the web; no model parameter is documented for a fire
+  (code.claude.com/docs/en/routines). Not verified further.
+- GitHub Copilot cloud agent: a model at assignment, through the REST or
+  GraphQL assignment call (docs.github.com, Changing the AI model for
+  Copilot cloud agent). With no choice, Auto is used.
+- GitHub Copilot CLI: SF-COPILOT-CLI-1 measured that an organization
+  administrator setting fixed the model.
+
+## What it must prove
+
+- The design first: `model` and `effort` are fields of each work type, from
+  an allowed list for each product, and complexity (SF-JOB-FACTS-1) can pick
+  a different model and effort.
+- The schema change with a `schemaVersion` bump, samples and a
+  docs/schema-changes.md entry.
+- Each start script hands the model and effort to its tool, with a test
+  that a changed registry entry changes the call.
+- The start or end record names the model actually used, and the app shows
+  "asked for" next to "used". A model that no record shows is Not known.
+- Until the start scripts pass the model, the app says on the Work types
+  screen that the factory does not use the model yet (SF-APP-HONEST-1).
+- A sandbox run with a builder set to a model other than the default, and
+  the record shows that model.

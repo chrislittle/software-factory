@@ -26,3 +26,5 @@ has no size label."
 - A test for each writer: the facts it writes are the ones routing reads.
 - In `factory-sandbox`: a new job ticket at Ready with its facts written by
   that part is routed with no person's label.
+- Changed 2026-11-30: SF-JOB-FACTS-1 replaces the size label with scope,
+  risk and complexity. This item writes those labels, not a size.
