@@ -20,7 +20,11 @@ Not verified, and decided by this probe:
   there, which says Missing, never Passed);
 - that `allow_force_pushes` is always in the classic answer (the reader reads
   its absence as Not known);
-- whether a ruleset in evaluate mode is listed by "Get rules for a branch".
+- whether a ruleset in evaluate mode is listed by "Get rules for a branch";
+- that GitHub honours per_page=100 on "Get rules for a branch": the paging in
+  `Get-SfBranchProtectionState` stops on the first page with fewer than 100
+  rules, so a smaller page size would end the read early. The probe records
+  a paged answer.
 
 ## What it must prove
 

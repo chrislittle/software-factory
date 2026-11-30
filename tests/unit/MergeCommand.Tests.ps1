@@ -1049,6 +1049,20 @@ Describe 'SR-01: the merge command says who wrote each proof' {
         $run.Lines | Should -Contain 'Layer-2 scan record: a builder or the coordinator can also post as contoso-owner. This record can come from a builder.'
     }
 
+    It 'warns for an account that differs from an owner only in case, as GitHub logins ignore case' {
+        $answers = New-SfMcAnswers
+        $settings = Get-SfTestSettings $answers
+        foreach ($s in $settings.trustedSources) { if ($s.kind -eq 'reviewer') { $s.login = 'Contoso-Owner' } }
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        foreach ($c in $answers[$script:jobKeys.comments][0]) { if ($c.id -eq 9000000001) { $c.user.login = 'Contoso-Owner' } }
+        @((Get-SfTestSettings $answers).owners) | Should -Be @('contoso-owner') -Because 'the owner login must differ from the review account in case only'
+        (Get-SfMcGuard $answers).decision | Should -BeExactly 'allow'
+        Use-SfMcWorld -World $answers
+        $run = Invoke-SfMc
+        $run.Lines | Should -Contain "Review: SHIP. Account Contoso-Owner, GitHub App claude. Link: $script:reviewLink"
+        $run.Lines | Should -Contain 'Review: a builder or the coordinator can also post as Contoso-Owner. This record can come from a builder.'
+    }
+
     It 'a record on an older commit is no record on the head' {
         $answers = New-SfMcAnswers
         $old = New-SfTestComment -Id 9000000062 -Body (New-SfTestRecordBody -Verdict CLEAN -Kind securityReviewer -Commit $script:older)

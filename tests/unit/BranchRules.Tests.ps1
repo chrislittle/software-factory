@@ -60,7 +60,7 @@ Describe 'the classic rule: what it asks' {
 
     It 'reads CI result from <Where> alone' -ForEach @(
         @{ Where = 'contexts'; Contexts = @('CI result'); Checks = @() }
-        @{ Where = 'checks'; Contexts = @(); Checks = @(@{ context = 'CI result'; app_id = 15368 }) }
+        @{ Where = 'checks'; Contexts = @(); Checks = @(@{ context = 'CI result'; app_id = 12345 }) }
     ) {
         $body = (Get-SfRuleFixture 'classic-full').Data
         $body['required_status_checks']['contexts'] = $Contexts
