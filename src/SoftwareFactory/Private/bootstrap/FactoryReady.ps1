@@ -155,9 +155,9 @@ function Get-SfFactoryReadiness {
     # The start, status and stop script of each work type that is on
     # (SF-WORKTYPE-SCRIPTS-1; design section 7, How a worker starts). The
     # file list is the boundary's: every file of the default branch, or the
-    # read threw. A target with no list is Not known, never "no script".
-    $scriptPaths = if ($Target.Contains('paths') -and $null -ne $Target['paths']) { , @($Target['paths']) } else { $null }
-    Get-SfWorkTypeScriptLine -Registry $registry -Paths $scriptPaths
+    # read threw. With no list, the registry was not read either, and the
+    # line says Not known, never "no script".
+    Get-SfWorkTypeScriptLine -Registry $registry -Paths $Target['paths']
 
     Get-SfReviewerIdentityLine -Settings $settings
 }

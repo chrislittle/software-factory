@@ -953,10 +953,9 @@ function New-SfBootstrapPlan {
     # SF-WORKTYPE-SCRIPTS-1 (design section 7, How a worker starts): the
     # bootstrap writes no start, status or stop script yet
     # (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). The owner reads which work types
-    # cannot start, from the same check as Test-SfFactoryReady: the files of
-    # the default branch, and the files this pull request adds or changes.
-    $scriptPaths = [string[]]@(@($Target['paths'] | ForEach-Object { [string]$_ }) + @($files | Where-Object { $_.change -cne 'delete' } | ForEach-Object { [string]$_.path }))
-    $scriptProblems = @(Get-SfWorkTypeScriptProblem -Registry $registry -Paths $scriptPaths)
+    # cannot start, from the same check as Test-SfFactoryReady, on the files
+    # of the default branch: this pull request adds no script.
+    $scriptProblems = @(Get-SfWorkTypeScriptProblem -Registry $registry -Paths ([string[]]@($Target['paths'] | ForEach-Object { [string]$_ })))
     if ($scriptProblems.Count) {
         $actions.Add('The bootstrap writes no start, status or stop script yet. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + ' No worker of such a work type can start.')
     }
