@@ -794,6 +794,7 @@ Describe 'the step table: Ready with no work type label is routed (SF-ROUTE-1)' 
     It 'a routing answer the step table cannot read (<What>): Not known' -ForEach @(
         @{ What = 'not a document'; Routing = 'chosen' }
         @{ What = 'an unknown result'; Routing = [ordered]@{ result = 'maybe'; workType = 'x'; needsOwner = $false; reason = 'r' } }
+        @{ What = 'a result in other case'; Routing = [ordered]@{ result = 'Chosen'; workType = 'pc-claude'; needsOwner = $false; reason = 'r' } }
         @{ What = 'chosen with no type'; Routing = [ordered]@{ result = 'chosen'; workType = $null; needsOwner = $false; reason = 'r' } }
         @{ What = 'chosen with a type that is not a key'; Routing = [ordered]@{ result = 'chosen'; workType = 'Bad Key'; needsOwner = $false; reason = 'r' } }
         @{ What = 'chosen with no reason'; Routing = [ordered]@{ result = 'chosen'; workType = 'pc-claude'; needsOwner = $false; reason = '' } }
