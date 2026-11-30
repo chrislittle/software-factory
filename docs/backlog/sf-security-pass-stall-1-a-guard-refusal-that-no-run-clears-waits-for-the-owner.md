@@ -106,3 +106,29 @@ caught.
   for the owner. For the SR-06 job, removing the label alone gives the same
   wait in the next run.
 - The cause of SR-06, no `risk:` label, is SF-ROUTE-RISK-LABEL-1 (open).
+
+**Review round 1 (commit 2829378, FIX FIRST).**
+
+- MUST FIX: the version row read every version refusal as "clears by
+  itself", but the guard refuses a version in either direction. An item for
+  an earlier version than the version in work never clears. Fixed: the row
+  is now `while-item-version-is-later` (`Test-SfItemVersionIsLater`). An item
+  version later than the version in work, compared by numbers, stays a wait
+  at CI. An earlier one, or a text whose versions cannot be compared, needs
+  the owner. A version the guard could not read was already Not known, so it
+  needs the owner. Design section 5 has two version rows now. Tests: 3 new
+  guard cases (an earlier version, and 1.10.0 against 1.9.0 in both
+  directions), a step table case with the real guard, and 11 classifier
+  cases. The cut-order test used a version reason as a filler that clears;
+  it now uses mainMergedIn. Mutations: 7 applied, 7 caught (either
+  direction clears; versions compared as text; text after the sentence
+  allowed; a version that cannot be parsed clears; a text of another shape
+  clears; the class not read; the row flipped to always).
+- NOTE: SF-MAIN-NO-RUN-WAIT-1 now says that the probe must time the
+  `CI result` check run on `main`, which the guard reads, not the workflow
+  run. That check run can come only when its job starts.
+- NOTE: filed SF-RUNNING-WORKER-NO-END-1: a worker that stays running forever
+  keeps a plain wait with no end, in Review, in Building and in the new
+  security reviewer class at CI. It was there before this branch.
+
+Mutation checks for the whole item: 37 applied, 37 caught.
