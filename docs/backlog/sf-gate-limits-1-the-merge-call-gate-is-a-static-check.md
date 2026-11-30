@@ -40,6 +40,19 @@ coordinator today):
 - `System.IO.File::WriteAllText` with a path from a variable (the REST
   boundary writes its temporary body file this way).
 
+Known limits found in the round-5 re-review (deliberate code only):
+
+- The cast rule reads only `[T]$x`. The `-as` operator (`$sb -as
+  [System.Func[object]]`, `$t -as [type]`) makes the same delegate or type
+  and is not checked.
+- The drive-string rule reads constant strings only. A string built from
+  parts (`('func' + 'tion:Get-SfX')`) gets past it. With Remove-Item, this
+  removes a function; it does not run a merge.
+- The exemption of Invoke-SfGitHubRest and Invoke-SfGitHubCall covers their
+  whole bodies, so a literal block written inside them is exempt too. A
+  change to those two functions relies on the review and on
+  GitHubRest.Tests.ps1.
+
 Closed in round 5 with a one-line rule each: a switch clause that is not a
 constant or a literal script block, `$Host`, a cast to a delegate or a
 script block, and a string that names the `function:` or `alias:` drive

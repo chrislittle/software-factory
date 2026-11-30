@@ -44,8 +44,11 @@
 #   6. No member read, ForEach-Object property, or string that names
 #      ScriptBlock, Module, SessionState, InvokeCommand, ExecutionContext,
 #      ExportedFunctions, ExportedCommands or MyCommand; no member name that
-#      is not a constant; no $MyInvocation, $PSCmdlet, $ExecutionContext or
-#      $args; no variable on the function: or alias: drive.
+#      is not a constant; no $MyInvocation, $PSCmdlet, $ExecutionContext,
+#      $Host or $args; no variable on the function: or alias: drive, and no
+#      constant string that names one; no switch clause that is not a
+#      constant or a literal script block; no [T]$x cast to a delegate type
+#      or to [scriptblock]. SF-GATE-LIMITS-1 lists what is not checked.
 #   7. Invoke-SfGitHubRest and Invoke-SfGitHubCall only with one constant
 #      -Method of GET, POST, PATCH or DELETE, never splatted. Only those two
 #      functions of GitHubRest.ps1, by name, are exempt from the rules on
