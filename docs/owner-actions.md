@@ -62,9 +62,12 @@ and what waits for it.
      run this scan on such a branch. It merged after its review and security
      pass, so the scan reads the merged guard.
    - Do this in your own Claude Code session in the software-factory folder:
-     `/claude-security scan my branch at medium` on branch
-     `feat/sf-guard-1-the-guard`.
-   - The same scan applies to branch `feat/sf-merge-proof-1` (it changes what the guard refuses).
+     `/claude-security scan branch feat/sf-guard-1-the-guard at medium`.
+   - The same scan applies to branch `feat/sf-merge-proof-1` (it changes what the guard refuses):
+     `/claude-security scan branch feat/sf-merge-proof-1 at medium`.
+   - Branch `feat/sf-verdict-source-1` (it adds a refusal of the guard):
+     `/claude-security scan branch feat/sf-verdict-source-1 at medium`.
+     **Done 2026-11-30:** the owner ran it. It found 0 vulnerabilities.
    - What waits: nothing; a finding becomes its own work item.
 
 6. **Choose a licence** (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
@@ -120,6 +123,89 @@ and what waits for it.
       install meets your limit of no security warning (design section 14.6).
       SF-INSTALL-CLEAN-PC-1 records whether it shows.
     - What waits: nothing. Each decision stands until you reverse it.
+
+11. **Choose the reviewer's identity, and make its GitHub App** (SF-VERDICT-SOURCE-1,
+    design section 5, One identity for each role).
+    - What was found: the builders, the reviewer, the security reviewer and
+      the coordinator all post as your GitHub user. So the guard cannot prove
+      that the reviewer wrote a SHIP. A builder can write the same words.
+    - What is built: if the factory merges by itself, the guard refuses a
+      verdict from your user. While you press merge, nothing changes.
+    - The bootstrap still writes your user as the reviewer and the security
+      reviewer. Your actions of the bootstrap says that builders use that
+      account too. Do choice A before you let the factory merge by itself.
+    - Choice A (recommended if you use Claude): one GitHub App for the
+      reviewer and the security reviewer. Do the steps below. Then the build
+      session puts the App in both trusted sources: `reviewer` and
+      `securityReviewer`.
+    - Choice B (if you use only GitHub Copilot): Copilot code review. You make
+      nothing now. The review bake-off proves it first.
+    - Choice C: you press merge for every job. The factory never merges by
+      itself, and you make nothing.
+    - Choice A needs a public target, or GitHub Pro or Team for a private
+      target. GitHub Free allows environments only in public repositories
+      (GitHub documentation, read 2026-11-29).
+    - The build session never handles the key of the App. Only you hold it.
+
+    Steps for choice A. Make the App (GitHub, Registering a GitHub App, read
+    2026-11-29):
+
+    1. On GitHub, click your profile picture. Then click **Settings**.
+    2. In the left sidebar, click **Developer settings**. Then click **GitHub Apps**.
+    3. Click **New GitHub App**.
+    4. In **GitHub App name**, type a name. GitHub says: "The name cannot be
+       longer than 34 characters." For example, type `<your-login>-factory-reviewer`.
+       Write the name down.
+    5. In **Homepage URL**, type the URL of the target repository.
+    6. Clear **Active**. Then the App gets no webhook events.
+    7. Under **Permissions**, set **Issues** to **Read and write**.
+    8. Set **Pull requests** to **Read-only**. The reviewer writes its verdict as
+       an issue comment, not as a pull request review.
+    9. Set **Contents** to **Read-only**. Keep every other permission at **No access**.
+    10. Under **Where can this GitHub App be installed?**, select **Only on this account**.
+    11. Click **Create GitHub App**.
+    12. If the page of the new App shows an **App ID**, write it down. (The
+        page read does not say where GitHub shows it: not verified.)
+
+    Make the key (GitHub, Managing private keys for GitHub Apps, read 2026-11-29):
+
+    13. Go back to **Developer settings**, then **GitHub Apps**. Next to the
+        new App, click **Edit**.
+    14. In the left sidebar, click **Credentials**. Then click **Key pairs**.
+        Click **New key**. Your PC gets a PEM file. GitHub stores only the
+        public part of the key.
+    15. Keep the PEM file on your PC only. Do not send it to a build session.
+        Do not put it in a repository.
+
+    Install the App on the target (GitHub, Installing your own GitHub App,
+    read 2026-11-29):
+
+    16. On the **Edit** page of the App, click **Install App**.
+    17. Click **Install** next to your account.
+    18. Select **Only select repositories**. Then select the target repository.
+    19. Click **Install**.
+
+    Put the key where only the reviewer can read it (GitHub, Managing
+    environments for deployment, read 2026-11-29):
+
+    20. In the target repository, click **Settings**.
+    21. In the left sidebar, click **Environments**. Then click **New environment**.
+    22. Type `factory-reviewer`. Then click **Configure environment**.
+    23. In **Deployment branches**, select **Selected branches and tags**.
+    24. Click **Add deployment branch or tag rule**. In **Ref type**, click **Branch**.
+    25. Type the name of the default branch, for example `main`. Click **Add rule**.
+    26. Under **Environment secrets**, click **Add secret**.
+    27. In the name, type `FACTORY_REVIEWER_KEY`. In the value, paste all the
+        text of the PEM file. Click **Add secret**.
+    28. Delete the PEM file from your PC. If you need a key again, make a new key.
+    29. In the build session, give the App name, and the App ID if you have it.
+        Do not give the key. The build session writes the App as the
+        `reviewer` source and as the `securityReviewer` source.
+
+    - Not verified: that the branch rule keeps the secret from a workflow on a
+      job branch. SF-REVIEWER-APP-1 measures it in the sandbox first.
+    - What waits: SF-REVIEWER-APP-1 (the reviewer posts with the App), and
+      every merge that the factory makes by itself.
 
 ## Done
 

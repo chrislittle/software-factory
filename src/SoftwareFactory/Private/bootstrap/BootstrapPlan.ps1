@@ -318,6 +318,13 @@ function Get-SfDefaultTrustedSource {
         GitHub App. These are the four sources factory-sandbox works with.
         No Copilot source is measured, so a Copilot-only choice gets none.
 
+        The reviewer pair is the owner's login, which a builder uses too
+        (SF-VERDICT-SOURCE-1, design section 5, One identity for each role).
+        It stays: the bootstrap writes factoryMergesByItself false, and the
+        owner's merge press is the check. The guard refuses it when the
+        factory merges by itself; Your actions asks for a reviewer GitHub App
+        before that.
+
         -ActionsHost (SF-ACTIONS-BOOTSTRAP-1): the GitHub Actions coordinator
         is on, so the coordinator's source is github-actions[bot] through the
         GitHub App github-actions (measured by probe 3 of SF-ACTIONS-HOST-1,
@@ -331,22 +338,6 @@ function Get-SfDefaultTrustedSource {
     $kinds = if ($ActionsHost) { @('reviewer', 'securityReviewer') } else { @('coordinator', 'reviewer', 'securityReviewer') }
     foreach ($kind in $kinds) { [ordered]@{ kind = $kind; login = $Login; performedViaGitHubApp = 'claude' } }
     [ordered]@{ kind = 'layer2ScanRecord'; login = $Login; performedViaGitHubApp = $null }
-}
-
-function Get-SfActionsHostLogin {
-    <# The login of a comment the coordinator workflow writes with GITHUB_TOKEN (design section 14.5, probe 3). #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param()
-    'github-actions[bot]'
-}
-
-function Get-SfActionsHostApp {
-    <# The performed_via_github_app slug of such a comment (design section 14.5, probe 3). #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param()
-    'github-actions'
 }
 
 function Set-SfSettingsControlIssue {
@@ -873,8 +864,29 @@ function New-SfBootstrapPlan {
     if (@($settings.trustedSources).Count) {
         # SF-ACTIONS-BOOTSTRAP-1: a -Tools copilot file names the coordinator
         # only, because no Copilot reviewer source is measured.
+        # SF-VERDICT-SOURCE-1 review: one GitHub App serves the reviewer and
+        # the security reviewer (design section 5, One identity for each
+        # role), so the line names both kinds.
         if (-not @($settings.trustedSources | Where-Object { $_.kind -eq 'reviewer' }).Count) {
-            $actions.Add("Add a trusted source for the reviewer to $settingsPath. Until then, no comment counts as a reviewer's.")
+            $actions.Add((@(
+                        "Add trusted sources for the reviewer and the security reviewer to $settingsPath. Until then, no comment counts as a review or a security pass."
+                        'Use one GitHub App for both, with its login and its GitHub App name.'
+                        'If the factory merges by itself, do not use your own login: builders post as it.'
+                    ) -join ' '))
+        }
+        # SF-VERDICT-SOURCE-1: a reviewer or security reviewer source on an
+        # account that a builder or the coordinator uses works while the owner
+        # presses merge; the guard refuses it when the factory merges by itself.
+        $otherRoles = @(Get-SfOtherRoleLogin -Settings $settings)
+        $sharedLogins = @(@($settings.trustedSources | Where-Object { $_['kind'] -cin 'reviewer', 'securityReviewer' -and $otherRoles -contains [string]$_['login'] }) |
+                ForEach-Object { [string]$_['login'] } | Sort-Object -Unique)
+        if ($sharedLogins.Count) {
+            $now = if ($settings.factoryMergesByItself -eq $true) { 'The factory merges by itself, so the guard refuses their verdicts.' } else { 'While you press merge, this works.' }
+            $actions.Add((@(
+                        "The reviewer and the security reviewer post as $($sharedLogins -join ' and '), which builders also use. $now"
+                        'Before you let the factory merge by itself, make one GitHub App for the reviewer and the security reviewer.'
+                        "Put its login and its GitHub App name in both sources. The factory's docs/owner-actions.md, action 11, gives the steps."
+                    ) -join ' '))
         }
         if ($actionsOn -and -not @($settings.trustedSources | Where-Object { $_.kind -eq 'coordinator' -and $_.login -ceq (Get-SfActionsHostLogin) -and $_.performedViaGitHubApp -ceq (Get-SfActionsHostApp) }).Count) {
             $actions.Add("Add $(Get-SfActionsHostLogin) through the GitHub App $(Get-SfActionsHostApp) as the coordinator's trusted source in $settingsPath. Until then, no comment of the GitHub Actions coordinator counts as its own.")

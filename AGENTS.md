@@ -266,9 +266,10 @@ any other.
 
 A branch that changes the GitHub App's permissions, its key handling, a
 refusal of the guard, or an identity in `infra/` also gets a Claude Security
-branch scan, which the owner runs in his own Claude Code session. The session
-tells the owner the branch name and gives him the line
-`/claude-security scan my branch at medium`.
+branch scan, which the owner runs in their own Claude Code session. The session
+gives the owner the line with the branch named in it:
+`/claude-security scan branch <branch-name> at medium`. A line that does not
+name the branch is wrong.
 
 **The saved agents** (`.claude/agents/`): `sf-builder` builds one item to a
 pushed branch; `sf-reviewer` is the independent reviewer, read-only;
