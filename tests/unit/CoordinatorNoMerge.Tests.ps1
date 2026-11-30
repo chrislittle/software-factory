@@ -81,6 +81,10 @@ Describe 'the coordinator never makes the merge call (an allow-list gate over ev
         $names.Contains('Replace') | Should -BeTrue
         $names.Contains('ConvertAll') | Should -BeTrue -Because 'List.ConvertAll takes a delegate: the reflection reads the instance types'
         $names.Contains('Substring') | Should -BeFalse
+        # With no type to read, the answer is an empty set, never nothing.
+        $script:SfGateInstanceTypesSaved = $script:SfGateInstanceTypes
+        try { $script:SfGateInstanceTypes = @(); (Get-SfGateDelegateMethods -StaticTypes @()).Count | Should -Be 0 }
+        finally { $script:SfGateInstanceTypes = $script:SfGateInstanceTypesSaved }
     }
 
     It 'System.IO.File: the coordinator reads with ReadAllText and writes only with WriteAllText (the REST boundary''s temporary body file), named in what the gate does not prove' {
@@ -200,6 +204,7 @@ function Invoke-SfRootX {
         @{ What = 'Regex Replace with a script block as the evaluator'; Root = 'function Invoke-SfRootX { param($sb) [System.Text.RegularExpressions.Regex]::Replace(''a'', ''a'', $sb) }'; Want = '*the method Replace has a delegate overload*' }
         @{ What = '.Replace with a script block'; Root = 'function Invoke-SfRootX { param($re, $sb) $re.Replace(''a'', $sb) }'; Want = '*the method Replace has a delegate overload*' }
         @{ What = 'a foreach variable called'; Root = 'function Invoke-SfRootX { foreach ($b in @({ 1 })) { & $b } }'; Want = '*ampersand call*' }
+        @{ What = 'a block variable written again by a foreach'; Root = 'function Invoke-SfRootX { param($xs) $b = { 1 }; foreach ($b in $xs) { }; & $b }'; Want = '*ampersand call*' }
         @{ What = 'a parameter called'; Root = 'function Invoke-SfRootX { param($Name, $b) & $b $Name }'; Want = '*ampersand call*' }
         @{ What = 'a block variable also written through [ref]'; Root = 'function Invoke-SfRootX { $b = { 1 }; Get-SfHelperX ([ref]$b); & $b }'; Want = '*ampersand call*' }
         @{ What = 'a parameter given a block in a branch the call is outside'; Root = 'function Invoke-SfRootX { param($Name, $b) if ($false) { $b = { 1 } }; & $b $Name }'; Want = '*ampersand call*' }

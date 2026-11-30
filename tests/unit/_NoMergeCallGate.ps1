@@ -136,7 +136,8 @@ function Get-SfGateDelegateMethods {
             if (@($m.GetParameters() | Where-Object { [Delegate].IsAssignableFrom($_.ParameterType) }).Count) { $null = $names.Add($m.Name) }
         }
     }
-    $names
+    # The comma keeps an empty set a set: a function gives back nothing for it otherwise.
+    , $names
 }
 
 function Get-SfMergeCallGateFindings {
@@ -254,7 +255,6 @@ function Get-SfMergeCallGateFindings {
             $paramBlock = $par.Parent
             $sbAst = $paramBlock.Parent
             $literal = $sbAst.Parent
-            if ($literal -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $false }
             # The call must be inside that literal block.
             if (-not ($varAst.Extent.StartOffset -gt $literal.Extent.StartOffset -and $varAst.Extent.EndOffset -le $literal.Extent.EndOffset)) { return $false }
             # The literal must be the one top-level assignment of a variable,
