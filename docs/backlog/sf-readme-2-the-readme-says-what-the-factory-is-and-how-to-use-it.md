@@ -94,9 +94,26 @@ Edge in headless mode, in both variants, and looked at.
 - Gates on the branch: ReadmeQuickStart 22, ProductNames 35, FactoryWords
   19, NoLiveIdentifiers 21, SourceHygiene 3, Ledger 20.
 
-**Mutation checks: MUTATION_COUNT.**
+**Mutation checks: 19 applied, 19 caught (one survivor in the first run, fixed with a test, then caught).**
 
-MUTATION_LIST
+Each mutation was applied to one file, its test file was run, and the file
+was restored in a `finally`. `git status` was clean after each run.
+
+- ReadmeQuickStart: the heading "### The commands" renamed; the section
+  made 17 lines; the reader stops only at "## "; the reader ignores the
+  "## Install" anchor; the link reader skips `srcset`; the link reader keeps
+  the `#anchor`; a "Coming" link to a missing item file; a wrong dark
+  picture path; the install command shows `-Tool`; the PowerShell Gallery
+  sentence removed. Each caught.
+- ProductNames: "(formerly routine)" removed; "routine" in prose. Each
+  caught.
+- FactoryWords: a target's product word in prose. Caught.
+- Ledger: the board line of SF-INTAKE-1 broken; the "What it must prove"
+  section of SF-ARCHITECTURE-DOC-1 removed; the Done heading of this item
+  removed. Each caught, against a clean baseline run (0 failed).
+- SourceHygiene: a control character in `job-flow-dark.svg` SURVIVED the
+  first run: the gate did not read `.svg` files. Fixed (the gate reads
+  them now); then caught. `svg` taken out of the list again: caught.
 
 **Found on the way, filed:**
 
