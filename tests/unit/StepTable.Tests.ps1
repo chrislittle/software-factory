@@ -1915,6 +1915,8 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
         @{ What = 'an earlier item version needs the owner'; Text = 'Version: the item is for version 1.1.0, and the factory works on version 1.1.2.'; Want = $true }
         @{ What = 'an earlier item version by its numbers needs the owner'; Text = 'Version: the item is for version 1.9.0, and the factory works on version 1.10.0.'; Want = $true }
         @{ What = 'an earlier major version needs the owner'; Text = 'Version: the item is for version 0.9.9, and the factory works on version 1.0.0.'; Want = $true }
+        @{ What = 'an earlier minor version with numbers of one length needs the owner'; Text = 'Version: the item is for version 1.2.5, and the factory works on version 1.3.0.'; Want = $true }
+        @{ What = 'a later minor version with numbers of one length clears'; Text = 'Version: the item is for version 1.3.0, and the factory works on version 1.2.5.'; Want = $false }
         @{ What = 'the same two versions (the guard never refuses them) need the owner'; Text = 'Version: the item is for version 1.1.2, and the factory works on version 1.1.2.'; Want = $true }
         @{ What = 'a version that is not x.y.z needs the owner'; Text = 'Version: the item is for version 1.2, and the factory works on version 1.1.2.'; Want = $true }
         @{ What = 'a text of another shape needs the owner'; Text = 'Version: the item is later.'; Want = $true }
