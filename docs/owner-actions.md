@@ -62,9 +62,12 @@ and what waits for it.
      run this scan on such a branch. It merged after its review and security
      pass, so the scan reads the merged guard.
    - Do this in your own Claude Code session in the software-factory folder:
-     `/claude-security scan my branch at medium` on branch
-     `feat/sf-guard-1-the-guard`.
-   - The same scan applies to branch `feat/sf-merge-proof-1` (it changes what the guard refuses).
+     `/claude-security scan branch feat/sf-guard-1-the-guard at medium`.
+   - The same scan applies to branch `feat/sf-merge-proof-1` (it changes what the guard refuses):
+     `/claude-security scan branch feat/sf-merge-proof-1 at medium`.
+   - Branch `feat/sf-verdict-source-1` (it adds a refusal of the guard):
+     `/claude-security scan branch feat/sf-verdict-source-1 at medium`.
+     **Done 2026-11-30:** the owner ran it. It found 0 vulnerabilities.
    - What waits: nothing; a finding becomes its own work item.
 
 6. **Choose a licence** (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
