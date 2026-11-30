@@ -3,7 +3,51 @@
 What the build session did, newest first. The owner reads this in the
 morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
-## 2026-11-29
+## 2026-11-30
+
+Pull requests 40 to 60 merged. Each code change had an independent review,
+and each risky one a security pass. Main's CI result passed after each set
+of merges.
+
+- The coordinator reads what each worker did (40), installs one pinned and
+  checked PowerShell (41), and opens the job's pull request once (44).
+- The control panel follows the approved mock-up with real data only (43).
+- SF-VERDICT-SOURCE-1 (48): each role has its own identity in the design.
+  When the factory merges by itself, the guard refuses a review from a
+  builder's account. The owner's Claude Security scan found 0 findings.
+- The Claude Security line names the branch, and scan folders are never
+  committed (49).
+- The public face, after the owner's review of the README:
+  - SF-README-2 (50): a new README in the structure of the owner's other
+    public repository, with pictures in light and dark.
+  - SF-APP-DEMO-1 (52): `Start-SfApp -Demo` and `src/app/demo.html`, with
+    example data only.
+  - SF-USER-GUIDE-1 (53): a user guide with 19 screenshots from the demo.
+  - SF-ARCHITECTURE-DOC-1 (56): what is built, with two pictures. A separate
+    reviewer checked its facts against the code.
+- SF-ROUTE-1 (51): a job at Ready gets its work type. A risky path, or any
+  folder above one, goes to the PC builder. Three review rounds.
+- SF-COORDINATOR-GUARD-1 (54): the coordinator asks the guard at CI, names
+  the merge command, and can never merge. A gate test keeps merge calls out
+  of the coordinator. Five review rounds turned it from a list of known
+  tricks into an allow-list. Its header says that it is a static check, not
+  a proof against hostile code; SF-GATE-LIMITS-1 lists what it does not see.
+- SF-SECURITY-REVIEW-1 (55): an independent review of the whole factory on
+  Fable 5.2 at x-high. It found 0 Critical, 3 High, 5 Medium and 7 Low
+  findings. The report is in `docs/reviews/`. Every finding is in a work
+  item. Its main advice: add no new parts until one job goes from item to
+  merge in the sandbox.
+- Fixes from that review:
+  - SF-APP-STALL-1 (57): one stalled connection no longer blocks the control
+    panel. The first CI run on Linux showed that the .NET listener answers a
+    wrong Host with 404; the test now accepts that.
+  - SF-READY-PROOF-1 (58): the readiness check reads the real branch rules.
+    The merge command names who wrote each proof, and refuses a pull request
+    from another branch or a fork.
+  - SF-RISKY-FLOOR-1 (59): CLAUDE.md, AGENTS.md, CONTRIBUTING.md, `.claude`,
+    `.github` and `.factory` always need the security pass.
+  - SF-SECURITY-PASS-STALL-1 (60): a guard refusal that no run can clear
+    makes the job wait for the owner, with the guard's reason.
 
 - Merged from the architecture review (pull requests 30 to 38). Each had an
   independent review, and each risky one a security pass. Every review found
@@ -134,7 +178,8 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## Next
 
-- SF-STEP-TABLE-1 merges; SF-BOOTSTRAP-1 is reviewed, then run into
-  `factory-sandbox` (an existing project) and `factory-sandbox-new` (empty).
-- SF-COORDINATOR-1: the coordinator routine with the comment lock.
-- Stage 2: the end-to-end flows on the bootstrapped sandbox.
+- The owner decides on the scope freeze (SF-SCOPE-FREEZE-1), the reviewer's
+  own GitHub App (owner action 11), the merge flow, and the delivery route
+  (SF-DELIVERY-ROUTE-1).
+- One job goes from item file to merge in the sandbox (SF-FLOWS-1).
+- The open findings of the security review, by severity.
