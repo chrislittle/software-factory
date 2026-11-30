@@ -44,3 +44,65 @@ CONTRIBUTING.md, named as "Coming").
   Ledger pass.
 - Each picture renders in the light and the dark theme, and its alt text
   says everything the picture says.
+
+## Done (2026-11-29)
+
+**README.md, rewritten in the owner's structure.** A centred banner, a
+statement of what the factory does, "How a job moves" (a picture),
+"Supported tools (summary)" (a picture), Where to go, Scope, Install (What
+you need; What it creates, and what it costs; The commands; Then), Update
+the factory, Use the factory (the stand-in for the user guide),
+Documentation map, Working on the product, Version and Licence.
+
+- Every sandbox detail and measurement is out of the README. They are in
+  `docs/progress.md` and the items already, so nothing was copied.
+- No item ID is in the README text. Each part that is not finished is one
+  line that starts with the link `[Coming](docs/backlog/<item file>)`.
+- "Team" is gone: the README says "an owner with Claude Code" and "an owner
+  with GitHub Copilot". Each product has its full name: Claude Code, GitHub
+  Copilot, GitHub Copilot CLI, GitHub Copilot cloud agent, GitHub Copilot
+  code review. The old names stay once, in brackets, as ProductNames needs.
+- "Update the factory" is from the code on `main`: update the clone; the
+  Claude Code cloud scheduled task reads the factory at each run; the
+  bootstrap updates an unchanged older module copy in a pull request
+  (design section 14.5); a merged `factory/bootstrap` branch stops a second
+  run until the owner deletes it (SF-BOOTSTRAP-BRANCH-REUSE-1); the
+  coordinator workflow file is not updated (SF-ACTIONS-WORKFLOW-UPDATE-1,
+  linked as "Coming").
+- The roles picture uses the proof values of the work-type catalogue:
+  proven, built and not proven yet (to prove), and not built or none. The
+  decider is "not built yet": no code on `main` runs it.
+
+**The pictures,** in `docs/images/readme/`: `banner`, `job-flow` and
+`tools`, each a `-light.svg` and a `-dark.svg`, shown with `<picture>` and
+`prefers-color-scheme`. Plain shapes, plain text, no external font. Each
+alt text says everything its picture says. Each was rendered with Microsoft
+Edge in headless mode, in both variants, and looked at.
+
+**Tests.**
+
+- `tests/unit/ReadmeQuickStart.Tests.ps1`, changed on purpose: the owner's
+  structure has no "## Quick start". The length check now reads "### The
+  commands" under "## Install" (at most 12 lines), with planted texts for
+  each heading kind and for a section outside Install. Every command check
+  stays as it was. New: every relative link and picture of the README names
+  a file that exists, with four planted broken links and three planted good
+  ones. The new test failed on the old README for the right reason (no
+  "### The commands" under "## Install").
+- `tests/unit/SourceHygiene.Tests.ps1` reads `.svg` files. The first
+  mutation run showed that a control character in a picture passed.
+- Gates on the branch: ReadmeQuickStart 22, ProductNames 35, FactoryWords
+  19, NoLiveIdentifiers 21, SourceHygiene 3, Ledger 20.
+
+**Mutation checks: MUTATION_COUNT.**
+
+MUTATION_LIST
+
+**Found on the way, filed:**
+
+- SF-ARCHITECTURE-DOC-1: an architecture document shows each part and how
+  the parts connect (the owner's finding 8).
+- SF-INTAKE-1: no code makes a job ticket from an item file; the owner
+  opens each issue by hand.
+- SF-README-STATE-1 changed: README.md names no item ID now, so the rule
+  reads the "Coming" links.
