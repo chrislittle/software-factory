@@ -46,3 +46,11 @@ so a verdict or a claim is trusted by where it is written and by the
 
 Still to prove: the branch passes the same review and CI as any other, and the
 start, status and stop scripts of its registry entry.
+
+## The scripts (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
+
+The start, status and stop scripts of this entry are SF-WORKER-START-GITHUB-1,
+on the contract of design section 7 (How a worker starts). What makes the
+call that starts the agent is to probe first
+(SF-COPILOT-AGENT-START-PROBE-1), by the owner's decision of 2026-11-30
+(SF-COPILOT-AGENT-START-DECISION-1).

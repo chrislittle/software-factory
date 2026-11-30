@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "script": "status",
+  "workType": "claude-reviewer",
+  "job": 7,
+  "kind": "reviewer",
+  "round": 2,
+  "startCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "result": "not-known",
+  "reason": "The status script could not read the worker's process."
+}

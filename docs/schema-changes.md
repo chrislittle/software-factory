@@ -9,6 +9,55 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## worker-script-result v1 new (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
+
+**Change.** A new schema: what a start, status or stop script of a work
+type writes (design section 7, How a worker starts). It holds the script,
+the work type, the job ticket, the kind, the round and the start commit of
+its input, a `result` from a fixed set for each script, a `reason` (required
+for `refused`, `failed` and `not-known`) and an optional `workerId`. A
+script writes it; `ConvertFrom-SfWorkerScriptResult` reads it.
+
+**Why.** The registry named three scripts for each work type, and nothing
+said what a script answers. The document crosses from a script to the part
+that ran it (CLAUDE.md hard rule 1).
+
+**Old documents.** None: no script exists yet. The reader refuses any other
+schema version by name, and a document for another worker than the input, as
+Not known (`tests/unit/WorkerScripts.Tests.ps1`). SF-MODEL-CHOICE-1 adds the
+model that the worker used, with version 2.
+
+**The version after the review.** The review of this item found that `job`
+had `minimum: 1` and no `maximum`. A number too big for the reader's cast
+made the reader stop. `job` now has `maximum: 9999999999`, the largest issue
+number that the coordinator takes. The version stays 1: version 1 was never
+on `main`, no script exists, and no document of the first form was written.
+A later change to this schema takes version 2.
+
+## worker-script-input v1 new (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
+
+**Change.** A new schema: what a start, status or stop script of a work
+type gets (design section 7, How a worker starts). It holds the script name,
+the repository, the job ticket, the work type, the kind, the round, the
+start commit, the rules commit and the job's branch. The rules commit is a
+commit id for a reviewer and a security reviewer, and null for a builder.
+`New-SfWorkerScriptInput` writes it from the coordinator's start record; a
+script reads it.
+
+**Why.** The start record is plain lines with no schema
+(SF-START-RECORD-SCHEMA-1), and each script would read them in its own way.
+The document crosses from the part that runs a script to the script
+(CLAUDE.md hard rule 1).
+
+**Old documents.** None: no script exists yet. A script refuses a version it
+does not know with exit code 2. The writer refuses a start record that the
+schema does not accept (`tests/unit/WorkerScripts.Tests.ps1`).
+SF-MODEL-CHOICE-1 adds the model and the effort, with version 2.
+
+**The version after the review.** `job` got `maximum: 9999999999`, as in
+`worker-script-result` (above), for the same defect. The version stays 1,
+for the same reason: version 1 was never on `main`.
+
 ## job-status v1 -> v2 (2026-11-29, SF-READ-WAIT-1)
 
 **Change.** A new required field, `failedReadRuns`: the coordinator runs in a

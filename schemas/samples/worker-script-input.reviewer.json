@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "script": "status",
+  "repository": "contoso/target",
+  "job": 7,
+  "workType": "claude-reviewer",
+  "kind": "reviewer",
+  "round": 2,
+  "startCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "rulesCommit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "branch": "factory/job-7"
+}

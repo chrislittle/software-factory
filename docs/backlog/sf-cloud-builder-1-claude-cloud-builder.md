@@ -55,3 +55,10 @@ which checks it cannot run there.
 
 Still to decide: Claude Managed Agents is not measured, so the routine is the
 cloud builder in version 1. The registry entry (SF-REGISTRY-1) records it.
+
+## The scripts (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
+
+The fixed prompt and the start, status and stop scripts of the Claude cloud
+builder are SF-WORKER-START-CLOUD-1, on the contract of design section 7
+(How a worker starts). The owner decided on 2026-11-30 that the GitHub
+trigger on issue events starts the task (SF-CLOUD-WORKER-START-DECISION-1).

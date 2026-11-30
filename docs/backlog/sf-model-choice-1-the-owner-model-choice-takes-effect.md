@@ -47,3 +47,19 @@ to Claude Fable 5.2 changes nothing.
   screen that the factory does not use the model yet (SF-APP-HONEST-1).
 - A sandbox run with a builder set to a model other than the default, and
   the record shows that model.
+
+## Where the model goes in (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
+
+SF-WORKTYPE-SCRIPTS-1 set the contract of the scripts (design section 7,
+How a worker starts) and left the seam:
+
+- the input document of a script (schema `worker-script-input`,
+  `New-SfWorkerScriptInput`) gets the model and the effort, with version 2;
+- the result document (schema `worker-script-result`) gets the model that
+  the worker used, with version 2;
+- each place hands the model to its tool in its own item:
+  SF-WORKER-START-PC-1 (`claude --model`, for a PC work type that an owner
+  sets on), SF-WORKER-START-GITHUB-1 (the
+  `model` field of the assignment call) and SF-WORKER-START-CLOUD-1 (the
+  model is set in the task on the web; the page gives no model field for a
+  fire or an event, read 2026-11-30).

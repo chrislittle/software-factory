@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Worker script input",
+  "description": "What a start, status or stop script of a work type gets (design section 7, How a worker starts; SF-WORKTYPE-SCRIPTS-1). The part that runs the script in the work type's place writes it from the coordinator's start record on the job ticket (New-SfWorkerScriptInput), as one JSON file. The script reads it. The item and the findings are not here: the worker reads them from the start record. SF-MODEL-CHOICE-1 adds the model and the effort here, with a new schema version.",
+  "type": "object",
+  "required": ["schemaVersion", "script", "repository", "job", "workType", "kind", "round", "startCommit", "rulesCommit", "branch"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "description": "The version of this schema. A script refuses a version it does not know, with exit code 2.", "const": 1 },
+    "script": { "description": "Which of the three scripts this input is for.", "enum": ["start", "status", "stop"] },
+    "repository": { "description": "The target repository, as <owner>/<name>.", "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
+    "job": { "description": "The number of the job ticket. The largest is the largest issue number that the coordinator takes.", "type": "integer", "minimum": 1, "maximum": 9999999999 },
+    "workType": { "description": "The key of the work type in the registry, from the start record.", "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "kind": { "description": "The kind of worker, from the start record.", "enum": ["builder", "reviewer", "security-reviewer"] },
+    "round": { "description": "The round, from the start record.", "type": "integer", "minimum": 1, "maximum": 3 },
+    "startCommit": { "description": "The commit the worker starts from, or null when the job branch has no commit.", "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+    "rulesCommit": { "description": "For a reviewer or a security reviewer: the commit of the default branch that holds its rules (design section 5). Null for a builder.", "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+    "branch": { "description": "The job's branch.", "type": "string", "pattern": "^factory/job-[1-9][0-9]*$" }
+  },
+  "if": { "required": ["kind"], "properties": { "kind": { "const": "builder" } } },
+  "then": { "properties": { "rulesCommit": { "type": "null" } } },
+  "else": { "properties": { "rulesCommit": { "type": "string" } } }
+}
