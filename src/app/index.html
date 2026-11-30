@@ -131,6 +131,7 @@ span.tchip { cursor: default; }
 /* The demo (SF-APP-DEMO-1): the notice stays at the top of every screen, and
    a screen that fills the work area takes the height under it. */
 .main.demo { display: flex; flex-direction: column; gap: 10px; }
+.main.demo > * { flex: none; }
 .main.demo > .live, .main.demo > .screen { flex: 1 1 auto; min-height: 0; height: auto; }
 .demo-note { position: sticky; top: 0; z-index: 5; flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 5px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; }
 .demo-note b { color: var(--fg); font-weight: 600; }
@@ -1720,7 +1721,7 @@ function sConnections(m) {
   const rows = connectionsOf(m.sourceKind || 'snapshot', m.list, m.entry, m.now);
   const nk = rows.filter(r => r.state === 'Not known').length;
   return '<div class="sh"><h1>Connections</h1><p>The source the app reads, each read with its time, and the coordinator. Not known is its own state. It does not mean connected.</p></div>' +
-    '<div style="margin:12px 0">' + facts([[String(rows.length), 'All'], [String(nk), 'Not known', nk > 0], [String(rows.length - nk), 'Read or written']]) + '</div>' +
+    '<div style="margin:12px 0">' + facts([[String(rows.length), 'All'], [String(nk), 'Not known', nk > 0], [String(rows.length - nk), m.demo === true ? 'Example data' : 'Read or written']]) + '</div>' +
     '<h2 class="sec">Reads</h2><div class="tscroll">' + connectionsBody(rows) + '</div>' +
     '<p class="note">The app shows what GitHub said at the read time. Reload the page to read again.</p>' +
     '<h2 class="sec">Sign-ins, tokens and local tools</h2>' + nkYet('Not known yet', NOT_KNOWN_YET.signins);
@@ -2195,6 +2196,9 @@ async function onClick(ev) {
     // The status bar shows the pause that Start-SfApp read back, and only
     // that: an answer with no pause read leaves it Not known.
     ui.paused = answer && (answer.paused === true || answer.paused === false) ? answer.paused : null;
+    // The status bar shows the new pause at once (SF-APP-DEMO-1: the demo
+    // switches between paused and running, and the bar must follow).
+    paint();
     showToast('The pause: ' + (ui.paused === true ? 'On' : ui.paused === false ? 'Off' : 'Not known') + '.');
     return;
   }

@@ -1179,7 +1179,7 @@ window.SF_DEMO_SNAPSHOT = {
               "roles": [
                 "builder"
               ],
-              "product": "GitHub Copilot coding agent, started by assigning the issue",
+              "product": "Copilot cloud agent, started by assigning the issue",
               "model": "GPT-6.1 Sol",
               "runsOn": "github-hosted-runner",
               "canDo": [
@@ -1214,7 +1214,7 @@ window.SF_DEMO_SNAPSHOT = {
               "roles": [
                 "builder"
               ],
-              "product": "A Claude Code routine or Claude Managed Agents",
+              "product": "A Claude Code cloud scheduled task or Claude Managed Agents",
               "model": "Claude Opus 5.5",
               "runsOn": "anthropic-cloud",
               "canDo": [
@@ -1379,7 +1379,7 @@ window.SF_DEMO_SNAPSHOT = {
               "roles": [
                 "coordinator"
               ],
-              "product": "Claude Code routines",
+              "product": "Claude Code cloud scheduled tasks",
               "model": "Claude Opus 5.5",
               "runsOn": "anthropic-cloud",
               "canDo": [],
@@ -1448,7 +1448,7 @@ window.SF_DEMO_SNAPSHOT = {
               "roles": [
                 "decider"
               ],
-              "product": "A Claude Code routine",
+              "product": "A Claude Code cloud scheduled task",
               "model": "Claude Opus 5.5",
               "runsOn": "anthropic-cloud",
               "canDo": [],

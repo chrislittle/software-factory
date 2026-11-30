@@ -234,6 +234,10 @@ test('Connections in the demo says that the app read nothing from GitHub', () =>
   eq(rows[0].name, 'Demo, example data', 'the source row');
   ok(!rows.some(r => /GitHub was read|^Read at/.test(r.detail)), 'no row says GitHub was read');
   ok(rows.slice(1, 6).every(r => r.state === 'Example data'), 'each read is example data');
+  const screen = app.screenHTML('connections', modelOf(demoEntry()));
+  ok(!/Read or written|GitHub was read/.test(screen), 'the Connections screen claims no read');
+  const real = app.connectionsOf('snapshot', null, demoEntry(), Date.parse('2026-11-28T12:30:00Z'));
+  ok(/^GitHub was read/.test(real[0].detail) && real[1].state === 'Read', 'outside the demo, the old rows');
 });
 
 // ---- the pause in the demo --------------------------------------------------------------
@@ -243,7 +247,8 @@ test('Connections in the demo says that the app read nothing from GitHub', () =>
 function setupPage() {
   const els = {};
   global.document = {
-    getElementById: id => els[id] || (els[id] = { id, innerHTML: '', value: '', focus() { } }),
+    // The return paths are drawn only on a real layout: no drawing here.
+    getElementById: id => (id === 'returns' || id === 'flow' ? null : els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
     querySelector: () => null, contains: () => false, activeElement: null, title: '',
   };
   global.window = { matchMedia: () => ({ matches: true }), location: { hash: '' }, history: { replaceState() { } } };
@@ -266,10 +271,13 @@ test('the pause in the demo changes only the page, and sends nothing', async () 
   eq(global.ui.pause.answer.result, 'done', 'the answer');
   ok(global.ui.pause.answer.lines.join(' ').includes('Nothing went to GitHub'), 'the answer says nothing went to GitHub');
   ok(els.parts.innerHTML.includes('The pause: On'), 'the part shows the pause on');
+  ok(els.topdyn.innerHTML.includes('Pause: On'), 'the status bar follows at once');
+  ok(els.main.innerHTML.includes(NOTICE), 'the screen painted again keeps the notice');
   global.ui.pause = { state: 'choose', answer: null };
   await app.onClick(clickOn('resume'));
   eq(fetched, [], 'fetches after resume');
   eq(global.ui.paused, false, 'the pause is off again');
+  ok(els.topdyn.innerHTML.includes('Pause: Off'), 'the status bar shows the pause off');
 });
 
 test('the same click outside the demo sends one action to api/action', async () => {

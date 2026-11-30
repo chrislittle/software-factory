@@ -359,6 +359,7 @@ test('a second click while Start-SfApp writes sends nothing, and an answer after
   const sent = [];
   global.sendOwnerAction = (action, token) => { sent.push([action, token]); return new Promise(r => { release = r; }); };
   global.paintParts = () => {};
+  global.paint = () => {}; // SF-APP-DEMO-1: the status bar repaints after an answer
   // SF-APP-MOCKUP-1: the answer also shows a message at the bottom, and the
   // status bar keeps the pause that Start-SfApp read back.
   const toasts = [];
@@ -397,6 +398,7 @@ test('an answer with no pause read leaves the pause of the status bar Not known'
   const toasts = [];
   global.showToast = text => { toasts.push(text); };
   global.paintParts = () => {};
+  global.paint = () => {}; // SF-APP-DEMO-1: the status bar repaints after an answer
   global.sendOwnerAction = async () => ({ result: 'not-known', paused: null, lines: ['x'] });
   global.ui = { pause: { state: 'choose', answer: null }, session: SESSION, paused: true };
   const button = { getAttribute: name => (name === 'data-action' ? 'resume' : null) };
