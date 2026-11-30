@@ -85,11 +85,15 @@ BeforeAll {
     }
 
     function New-SfRawRequest {
-        <# The text of one raw HTTP request. No body: the stall tests never send one. #>
+        <#
+            The text of one raw HTTP request. -Body goes after the headers as
+            it is; with -Chunked it goes as one chunk and the last chunk. The
+            stall cases send no body.
+        #>
         param(
             [string]$Method = 'GET', [string]$Path = '/', [string]$HostHeader,
             [string]$Origin = $null, [string]$Session = $null, [string]$ContentType = $null,
-            [int]$ContentLength = -1, [switch]$Close
+            [int]$ContentLength = -1, [switch]$Close, [string]$Body = '', [switch]$Chunked
         )
         $crlf = [string][char]13 + [char]10
         $lines = [System.Collections.Generic.List[string]]::new()
@@ -99,8 +103,11 @@ BeforeAll {
         if ($Session) { $lines.Add("X-Sf-Session: $Session") }
         if ($ContentType) { $lines.Add("Content-Type: $ContentType") }
         if ($ContentLength -ge 0) { $lines.Add("Content-Length: $ContentLength") }
+        if ($Chunked) { $lines.Add('Transfer-Encoding: chunked') }
         if ($Close) { $lines.Add('Connection: close') }
-        ($lines -join $crlf) + $crlf + $crlf
+        $text = ($lines -join $crlf) + $crlf + $crlf
+        if ($Chunked) { return $text + ('{0:x}' -f $Body.Length) + $crlf + $Body + $crlf + '0' + $crlf + $crlf }
+        $text + $Body
     }
 
     function Invoke-SfStallRun {
@@ -122,8 +129,9 @@ BeforeAll {
             $null = $client.AddScript($script:clientScript.ToString()).AddArgument($opened.Port).AddArgument($stepList).AddArgument($ReceiveMs)
             $handle = $client.BeginInvoke()
             $handled = [System.Collections.Generic.List[string]]::new()
-            InModuleScope SoftwareFactory -Parameters @{ l = $opened.Listener; s = $session; h = $handled; secs = $LoopSeconds; bodyMs = $BodyMilliseconds } {
-                param($l, $s, $h, $secs, $bodyMs)
+            $bodies = [System.Collections.Generic.List[object]]::new()
+            InModuleScope SoftwareFactory -Parameters @{ l = $opened.Listener; s = $session; h = $handled; b = $bodies; secs = $LoopSeconds; bodyMs = $BodyMilliseconds } {
+                param($l, $s, $h, $b, $secs, $bodyMs)
                 $loop = @{
                     Listener  = $l
                     Until     = [DateTime]::UtcNow.AddSeconds($secs)
@@ -131,6 +139,7 @@ BeforeAll {
                     Handler   = {
                         param($request)
                         $h.Add([string]$request.RawUrl)
+                        $b.Add([pscustomobject]@{ RawUrl = [string]$request.RawUrl; Body = $request.Body; TooLarge = [bool]$request.BodyTooLarge })
                         Invoke-SfAppRequest -Request $request -Session $s
                     }
                 }
@@ -141,7 +150,7 @@ BeforeAll {
             # a hard limit too.
             if (-not $handle.AsyncWaitHandle.WaitOne(20000)) { throw 'The test client did not end in 20 seconds.' }
             $out = @($client.EndInvoke($handle))
-            [pscustomobject]@{ Results = $out[0]; Handled = @($handled) }
+            [pscustomobject]@{ Results = $out[0]; Handled = @($handled); Bodies = @($bodies) }
         }
         finally {
             if ($null -ne $client) {
@@ -183,10 +192,21 @@ Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)
             [pscustomobject]@{ Name = 'wrong-host'; Pause = 0; Read = $true
                 Text = (New-SfRawRequest -Method POST -Path '/api/action' -HostHeader 'stall.example.com' -Origin "http://127.0.0.1:$port" -Session $token -ContentType 'application/json' -ContentLength 40) }
         }
-        $run.Results['wrong-host'].Status | Should -Be 403
+        # The .NET HttpListener on Linux matches the Host to its prefix
+        # itself, and can answer another Host with its own 400 before the
+        # loop sees the request (not verified; CI runs on Linux). Either way
+        # the answer comes at once and no body is read.
+        if ($IsLinux) {
+            $run.Results['wrong-host'].Status | Should -BeIn @(400, 403)
+        }
+        else {
+            $run.Results['wrong-host'].Status | Should -Be 403
+            # The body was not read, so the connection closes after the answer.
+            $run.Results['wrong-host'].Head | Should -Match '(?im)^Connection: close'
+        }
         $run.Results['wrong-host'].Ms | Should -BeLessThan 1000
-        # The body was not read, so the connection closes after the answer.
-        $run.Results['wrong-host'].Head | Should -Match '(?im)^Connection: close'
+        # The handler refuses the request; it gets no body.
+        foreach ($seen in @($run.Bodies)) { $seen.Body | Should -BeNullOrEmpty }
     }
 
     It 'answers 403 at once to a request with no session token, and never waits for its body' {
@@ -235,6 +255,56 @@ Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)
         # The action never reached the handler: nothing was written.
         $run.Handled | Should -Not -Contain '/api/action'
         $run.Handled | Should -Contain '/'
+    }
+
+    It 'hands a complete action body to the handler with its exact text, and the action runs' {
+        # Review round 1 (M-A): a body that comes in full must reach the
+        # handler at once, not end at the time limit with 408.
+        Mock -ModuleName SoftwareFactory Invoke-SfAppOwnerAction {
+            [ordered]@{ schemaVersion = 1; action = 'pause'; result = 'done'; paused = $true; lines = @('The factory is paused.') }
+        }
+        $json = '{"schemaVersion":1,"action":"pause"}'
+        $run = Invoke-SfStallRun -Steps {
+            param($port, $token)
+            $hostName = "127.0.0.1:$port"
+            [pscustomobject]@{ Name = 'action'; Pause = 0; Read = $true
+                Text = (New-SfRawRequest -Method POST -Path '/api/action' -HostHeader $hostName -Origin "http://$hostName" -Session $token -ContentType 'application/json' -ContentLength $json.Length -Body $json) }
+        }
+        $run.Results['action'].Status | Should -Be 200
+        $run.Results['action'].Ms | Should -BeLessThan 2000
+        @($run.Bodies).Count | Should -Be 1
+        $run.Bodies[0].Body | Should -BeExactly $json
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfAppOwnerAction -Times 1 -Exactly -ParameterFilter { $Action -ceq 'pause' -and $Repository -eq 'contoso/factory-sandbox' }
+    }
+
+    It 'answers 413 with Connection: close to <What>, and the owner action never runs' -ForEach @(
+        @{ What = 'a Content-Length of 5000'; Chunked = $false }
+        @{ What = 'a chunked body of 5000 bytes'; Chunked = $true }
+    ) {
+        # Review round 1 (M-B): a body over the size limit is not read in
+        # full, so the connection closes after the answer.
+        Mock -ModuleName SoftwareFactory Invoke-SfAppOwnerAction { throw 'the owner action must not run' }
+        $script:bigChunked = $Chunked
+        $run = Invoke-SfStallRun -Steps {
+            param($port, $token)
+            $hostName = "127.0.0.1:$port"
+            $big = '{"schemaVersion":1,"action":"pause","pad":"' + ('x' * 4950) + '"}'
+            $text = if ($script:bigChunked) {
+                New-SfRawRequest -Method POST -Path '/api/action' -HostHeader $hostName -Origin "http://$hostName" -Session $token -ContentType 'application/json' -Body $big -Chunked
+            }
+            else {
+                # The headers say 5000 bytes; the body is not sent.
+                New-SfRawRequest -Method POST -Path '/api/action' -HostHeader $hostName -Origin "http://$hostName" -Session $token -ContentType 'application/json' -ContentLength 5000
+            }
+            [pscustomobject]@{ Name = 'big'; Pause = 0; Read = $true; Text = $text }
+        }
+        $run.Results['big'].Status | Should -Be 413
+        $run.Results['big'].Ms | Should -BeLessThan 2000
+        $run.Results['big'].Head | Should -Match '(?im)^Connection: close'
+        @($run.Bodies).Count | Should -Be 1
+        $run.Bodies[0].TooLarge | Should -BeTrue
+        $run.Bodies[0].Body | Should -BeNullOrEmpty
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfAppOwnerAction -Times 0 -Exactly
     }
 }
 
