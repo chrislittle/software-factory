@@ -957,7 +957,7 @@ function New-SfBootstrapPlan {
     # of the default branch: this pull request adds no script.
     $scriptProblems = @(Get-SfWorkTypeScriptProblem -Registry $registry -Paths ([string[]]@($Target['paths'] | ForEach-Object { [string]$_ })))
     if ($scriptProblems.Count) {
-        $actions.Add('The bootstrap writes no start, status or stop script yet. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + ' No worker of such a work type can start.')
+        $actions.Add('The bootstrap writes no start, status or stop script yet. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
     }
     if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")

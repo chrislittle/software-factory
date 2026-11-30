@@ -168,12 +168,19 @@ function ConvertFrom-SfWorkerScriptResult {
 
     # The result names its worker again. Every field must be the input's: a
     # result for another job, round or commit is not an answer for this one.
-    $same = ([string]$doc['script'] -ceq $name) -and
-        ([string]$doc['workType'] -ceq [string]$in['workType']) -and
-        ([long]$doc['job'] -eq [long]$in['job']) -and
-        ([string]$doc['kind'] -ceq [string]$in['kind']) -and
-        ([long]$doc['round'] -eq [long]$in['round']) -and
-        (Test-SfWorkerScriptSameCommit -Left $doc['startCommit'] -Right $in['startCommit'])
+    # Both schemas bound each number (the job ticket to 9999999999, the
+    # round to 3), so each fits a [long]. A script writes the result, so the
+    # reader does not rest on that alone: a number that does not cast is Not
+    # known, never a throw (review of SF-WORKTYPE-SCRIPTS-1).
+    try {
+        $same = ([string]$doc['script'] -ceq $name) -and
+            ([string]$doc['workType'] -ceq [string]$in['workType']) -and
+            ([long]$doc['job'] -eq [long]$in['job']) -and
+            ([string]$doc['kind'] -ceq [string]$in['kind']) -and
+            ([long]$doc['round'] -eq [long]$in['round']) -and
+            (Test-SfWorkerScriptSameCommit -Left $doc['startCommit'] -Right $in['startCommit'])
+    }
+    catch { return (& $notKnown "the result of the $name script, or its input, has a number that the reader cannot read.") }
     if (-not $same) { return (& $notKnown "the result of the $name script names another worker than its input.") }
 
     [pscustomobject]@{ Result = 'ok'; Document = $doc; Reason = $null }

@@ -27,6 +27,13 @@ schema version by name, and a document for another worker than the input, as
 Not known (`tests/unit/WorkerScripts.Tests.ps1`). SF-MODEL-CHOICE-1 adds the
 model that the worker used, with version 2.
 
+**The version after the review.** The review of this item found that `job`
+had `minimum: 1` and no `maximum`. A number too big for the reader's cast
+made the reader stop. `job` now has `maximum: 9999999999`, the largest issue
+number that the coordinator takes. The version stays 1: version 1 was never
+on `main`, no script exists, and no document of the first form was written.
+A later change to this schema takes version 2.
+
 ## worker-script-input v1 new (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
 
 **Change.** A new schema: what a start, status or stop script of a work
@@ -46,6 +53,10 @@ The document crosses from the part that runs a script to the script
 does not know with exit code 2. The writer refuses a start record that the
 schema does not accept (`tests/unit/WorkerScripts.Tests.ps1`).
 SF-MODEL-CHOICE-1 adds the model and the effort, with version 2.
+
+**The version after the review.** `job` got `maximum: 9999999999`, as in
+`worker-script-result` (above), for the same defect. The version stays 1,
+for the same reason: version 1 was never on `main`.
 
 ## job-status v1 -> v2 (2026-11-29, SF-READ-WAIT-1)
 

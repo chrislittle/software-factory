@@ -58,7 +58,8 @@ How a worker starts) and left the seam:
 - the result document (schema `worker-script-result`) gets the model that
   the worker used, with version 2;
 - each place hands the model to its tool in its own item:
-  SF-WORKER-START-PC-1 (`claude --model`), SF-WORKER-START-GITHUB-1 (the
+  SF-WORKER-START-PC-1 (`claude --model`, for a PC work type that an owner
+  sets on), SF-WORKER-START-GITHUB-1 (the
   `model` field of the assignment call) and SF-WORKER-START-CLOUD-1 (the
   model is set in the task on the web; the page gives no model field for a
   fire or an event, read 2026-11-30).

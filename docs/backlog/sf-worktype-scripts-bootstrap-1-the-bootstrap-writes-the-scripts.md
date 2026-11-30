@@ -12,9 +12,9 @@ type. The bootstrap writes none: no script template exists. Since
 SF-WORKTYPE-SCRIPTS-1 it says so in Your actions, and the readiness line
 "Work-type scripts" is Missing after a new install.
 
-The templates come from the items of each place: SF-WORKER-START-PC-1,
-SF-WORKER-START-CLOUD-1, SF-WORKER-START-GITHUB-1 and
-SF-REVIEWER-RULES-CHECKOUT-1. This item is the common part, as `agentFile`
+The templates come from the items of each place: SF-WORKER-START-CLOUD-1,
+SF-WORKER-START-GITHUB-1, SF-REVIEWER-RULES-CHECKOUT-1 and, for a PC work
+type that an owner sets on, SF-WORKER-START-PC-1. This item is the common part, as `agentFile`
 is for the agent definitions.
 
 ## What it must prove

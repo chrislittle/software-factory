@@ -70,6 +70,12 @@ reviewer reports it under NEW TRAP KINDS).
 - A paged listing read as if one page were the whole set (a GitHub list with
   a next link). Spot: each list call follows the pages, or throws on a next
   page it does not follow.
+- A reader of a document that the factory did not write checks a number
+  against a schema that bounds it below and not above, then casts it to a
+  fixed-width type (`[long]`, `[int]`). A number too big for the type makes
+  the reader throw, where its contract says Not known. Spot: for each
+  `[long]` or `[int]` cast in a reader, open the schema field: it needs a
+  `maximum`, and the cast needs an answer for a value that does not fit.
 - `@(Get-Summary).Count` after a function changed from a list to a summary:
   always 1. Spot: open the function each counted result comes from.
 

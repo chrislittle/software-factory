@@ -289,6 +289,66 @@ Describe 'The worker script result (schema worker-script-result)' {
         (Read-SfTestResult -Json $json -ExitCode 0 -InputJson $script:startInput).Result | Should -Be 'not-known'
     }
 
+    It 'says Not known, and does not throw, for a job number that is too big: <Number>' -ForEach @(
+        @{ Number = '10000000000' }
+        @{ Number = '9223372036854775808' }
+        @{ Number = '99999999999999999999999' }
+        @{ Number = '1e30' }
+    ) {
+        # The number goes in as text: ConvertTo-Json cannot write it.
+        $good = New-SfTestResultJson -InputJson $script:startInput -Result 'started'
+        $json = $good -replace '"job":\s*7\b', ('"job": ' + $Number)
+        $json | Should -Not -Be $good
+        $read = Read-SfTestResult -Json $json -ExitCode 0 -InputJson $script:startInput
+        $read.Result | Should -Be 'not-known'
+        $read.Reason | Should -Match 'does not match the worker-script-result schema'
+        # The same number in the input: the result has no worker to answer for.
+        $bigInput = $script:startInput -replace '"job":\s*7\b', ('"job": ' + $Number)
+        $bigInput | Should -Not -Be $script:startInput
+        $read = Read-SfTestResult -Json $json -ExitCode 0 -InputJson $bigInput
+        $read.Result | Should -Be 'not-known'
+        $read.Reason | Should -Match 'input does not match the worker-script-input schema'
+    }
+
+    It 'takes the largest job number of the coordinator, 9999999999' {
+        $rec = New-SfTestStartRecord -Issue 9999999999
+        $in = New-SfTestInput -Script 'start' -StartRecord $rec -Job 9999999999
+        $json = New-SfTestResultJson -InputJson $in -Result 'started'
+        (Read-SfTestResult -Json $json -ExitCode 0 -InputJson $in).Result | Should -Be 'ok'
+        { New-SfTestInput -Script 'start' -StartRecord (New-SfTestStartRecord) -Job 10000000000 } | Should -Throw -ExpectedMessage 'Not known:*'
+    }
+
+    It 'says Not known, and does not throw, for a number it cannot read when a schema lets it through: <Field>' -ForEach @(
+        @{ Field = 'job'; Side = 'result' }
+        @{ Field = 'round'; Side = 'result' }
+        @{ Field = 'job'; Side = 'input' }
+        @{ Field = 'round'; Side = 'input' }
+    ) {
+        # The schema is the first defence. This test takes it away, so the
+        # reader's own rule shows: a value it cannot cast is Not known.
+        $good = New-SfTestResultJson -InputJson $script:startInput -Result 'started'
+        $pattern = '"' + $Field + '":\s*\d+\b'
+        $big = '"' + $Field + '": 99999999999999999999999'
+        $json = if ($Side -eq 'result') { $good -replace $pattern, $big } else { $good }
+        $in = if ($Side -eq 'input') { $script:startInput -replace $pattern, $big } else { $script:startInput }
+        ($json + $in) | Should -Match '99999999999999999999999'
+        $read = InModuleScope SoftwareFactory -Parameters @{ j = $json; i = $in } {
+            param($j, $i)
+            Mock Test-SfWorkTypeDocument { @() }
+            ConvertFrom-SfWorkerScriptResult -Json $j -ExitCode 0 -InputJson $i
+        }
+        $read.Result | Should -Be 'not-known'
+        $read.Document | Should -BeNullOrEmpty
+        $read.Reason | Should -Match '^Not known: .*a number that the reader cannot read'
+    }
+
+    It 'says Not known, and does not throw, for an exit code that is too big' {
+        $good = New-SfTestResultJson -InputJson $script:startInput -Result 'started'
+        $read = Read-SfTestResult -Json $good -ExitCode ([bigint]::Parse('99999999999999999999999')) -InputJson $script:startInput
+        $read.Result | Should -Be 'not-known'
+        $read.Reason | Should -Match 'gave no exit code'
+    }
+
     It 'says Not known when the input is not a worker script input' {
         $json = New-SfTestResultJson -InputJson $script:startInput -Result 'started'
         $read = Read-SfTestResult -Json $json -ExitCode 0 -InputJson '{"schemaVersion":1,"script":"start"}'
@@ -449,7 +509,7 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
         $line[0].Result | Should -Be 'Missing'
         $line[0].Detail | Should -Match ([regex]::Escape('Claude Code builder on the PC is on. The target has no start script (.factory/work-types/claude-code-pc-builder/start.ps1), no status script (.factory/work-types/claude-code-pc-builder/status.ps1) and no stop script (.factory/work-types/claude-code-pc-builder/stop.ps1).'))
         $line[0].Detail | Should -Match 'Claude reviewer is on\.'
-        $line[0].Detail | Should -Match 'No worker of such a work type can start\.$'
+        $line[0].Detail | Should -Match 'A work type with no start script starts no worker\.$'
     }
 
     It 'says Passed when every script is in the target' {
@@ -468,7 +528,26 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
         $t.paths = @($script:bootTarget.paths) + @($all | Where-Object { $_ -cne $gone })
         $line = Get-SfScriptsLine $t
         $line[0].Result | Should -Be 'Missing'
-        $line[0].Detail | Should -Be "Claude security reviewer is on. The target has no status script ($gone). No worker of such a work type can start."
+        # Only the status script is missing: the work type can still start a
+        # worker, so the line does not say that it cannot.
+        $line[0].Detail | Should -Be "Claude security reviewer is on. The target has no status script ($gone)."
+    }
+
+    It 'says that no worker starts only when a start script is among the problems: <Script>' -ForEach @(
+        @{ Script = 'start'; Ends = $true }
+        @{ Script = 'status'; Ends = $false }
+        @{ Script = 'stop'; Ends = $false }
+    ) {
+        $all = @(Get-SfTestScriptPaths $script:bootRegistry)
+        $gone = ".factory/work-types/claude-cloud-builder/$Script.ps1"
+        $all | Should -Contain $gone
+        $t = $script:bootTarget.Clone()
+        $t.paths = @($script:bootTarget.paths) + @($all | Where-Object { $_ -cne $gone })
+        $line = Get-SfScriptsLine $t
+        $line[0].Result | Should -Be 'Missing'
+        $words = "Claude cloud builder is on. The target has no $Script script ($gone)."
+        if ($Ends) { $words += ' A work type with no start script starts no worker.' }
+        $line[0].Detail | Should -Be $words
     }
 
     It 'says Not known when the registry was not read' {
@@ -545,7 +624,7 @@ Describe 'The bootstrap says which scripts it does not write (New-SfBootstrapPla
         $mine.Count | Should -Be 1
         $mine[0] | Should -Match ([regex]::Escape('Claude Code builder on the PC is on. The target has no start script (.factory/work-types/claude-code-pc-builder/start.ps1)'))
         $mine[0] | Should -Match 'Claude reviewer is on\.'
-        $mine[0] | Should -Match 'No worker of such a work type can start\.'
+        $mine[0] | Should -Match 'A work type with no start script starts no worker\.$'
         $plan.PullRequest.body | Should -Match 'The bootstrap writes no start, status or stop script yet\.'
         # The plan writes no script file: the line is the truth about it.
         @($plan.Files | Where-Object { $_.path -like '.factory/work-types/*' }).Count | Should -Be 0

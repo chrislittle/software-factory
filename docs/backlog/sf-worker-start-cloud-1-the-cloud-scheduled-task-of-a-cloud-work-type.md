@@ -1,10 +1,18 @@
 # SF-WORKER-START-CLOUD-1: the cloud scheduled task of a Claude cloud work type runs its start script for its own start record
 
-**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code and sandbox run. Waits for SF-CLOUD-WORKER-START-DECISION-1.
+**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code and sandbox run. SF-FLOWS-1 needs it.
 
 > **Open board** | Stage 1: pieces | 50 | **SF-WORKER-START-CLOUD-1** | **A start record for the Claude cloud builder starts nothing, because no cloud scheduled task reads it** |
 
 ## What it is
+
+The owner decided on 2026-11-30 (SF-CLOUD-WORKER-START-DECISION-1): the
+GitHub trigger on issue events starts a cloud worker, not the API trigger.
+The owner also decided that the PC is not a default place
+(SF-PC-WORKERS-DECISION-1). So the Claude builder and the Claude reviewers
+default to this place after SF-NO-PC-DEFAULT-1, and the end to end run of
+SF-FLOWS-1 needs this item. SF-REVIEWER-RULES-CHECKOUT-1 builds the
+reviewer's and the security reviewer's start script for this place.
 
 Design section 7 (How a worker starts), the place `anthropic-cloud`. This
 item builds the fixed prompt of a cloud worker task (in `src/routines/`),
@@ -23,6 +31,9 @@ routine) can build one item.
   label that the coordinator writes after the start record, as the wake
   label of section 14.4).
 - Whether an issue trigger can have a filter (not verified).
+- A reviewer in a cloud scheduled task is to prove (design section 7, the
+  review bake-off). Whether its run can start in a checkout of the rules
+  commit is not verified (SF-REVIEWER-RULES-CHECKOUT-1).
 - The count of runs for one job from Ready to Merged, against the spend
   limit (SF-SPEND-LIMIT-1).
 - How the run gets PowerShell (the "Default" environment has none), as

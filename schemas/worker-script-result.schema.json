@@ -9,7 +9,7 @@
     "schemaVersion": { "description": "The version of this schema. The reader refuses a version it does not know, by name.", "const": 1 },
     "script": { "description": "The script that wrote this result, from its input.", "enum": ["start", "status", "stop"] },
     "workType": { "description": "The key of the work type, from the input.", "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
-    "job": { "description": "The number of the job ticket, from the input.", "type": "integer", "minimum": 1 },
+    "job": { "description": "The number of the job ticket, from the input. The largest is the largest issue number that the coordinator takes.", "type": "integer", "minimum": 1, "maximum": 9999999999 },
     "kind": { "description": "The kind of worker, from the input.", "enum": ["builder", "reviewer", "security-reviewer"] },
     "round": { "description": "The round, from the input.", "type": "integer", "minimum": 1, "maximum": 3 },
     "startCommit": { "description": "The start commit, from the input.", "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },

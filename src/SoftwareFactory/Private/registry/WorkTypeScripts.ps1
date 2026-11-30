@@ -108,6 +108,21 @@ function Get-SfWorkTypeScriptSentence {
     }
 }
 
+function Get-SfWorkTypeScriptEnding {
+    <#
+        The last sentence after the problems, or '' when there is none to
+        say. A work type with no start script starts no worker. A work type
+        with its start script, and no status or stop script, can still start
+        one, so the sentence is said only for a start script (review of
+        SF-WORKTYPE-SCRIPTS-1).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Problems)
+    if (@($Problems | Where-Object { $_.Script -ceq 'start' }).Count) { return ' A work type with no start script starts no worker.' }
+    ''
+}
+
 function Get-SfWorkTypeScriptLine {
     <#
         The readiness line "Work-type scripts" (Test-SfFactoryReady; design
@@ -125,7 +140,7 @@ function Get-SfWorkTypeScriptLine {
     $problems = @(Get-SfWorkTypeScriptProblem -Registry $Registry -Paths ([string[]]@($Paths | ForEach-Object { [string]$_ })))
     if ($problems.Count) {
         $sentences = @(Get-SfWorkTypeScriptSentence -Problems $problems)
-        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail (($sentences -join ' ') + ' No worker of such a work type can start.'))
+        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail (($sentences -join ' ') + (Get-SfWorkTypeScriptEnding -Problems $problems)))
     }
     $kinds = @(Get-SfWorkerScriptKind)
     $asked = @($Registry['workTypes'] | Where-Object { $_['on'] -eq $true -and @(@($_['roles']) | Where-Object { $kinds -ccontains [string]$_ }).Count })

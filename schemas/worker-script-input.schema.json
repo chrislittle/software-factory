@@ -9,7 +9,7 @@
     "schemaVersion": { "description": "The version of this schema. A script refuses a version it does not know, with exit code 2.", "const": 1 },
     "script": { "description": "Which of the three scripts this input is for.", "enum": ["start", "status", "stop"] },
     "repository": { "description": "The target repository, as <owner>/<name>.", "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
-    "job": { "description": "The number of the job ticket.", "type": "integer", "minimum": 1 },
+    "job": { "description": "The number of the job ticket. The largest is the largest issue number that the coordinator takes.", "type": "integer", "minimum": 1, "maximum": 9999999999 },
     "workType": { "description": "The key of the work type in the registry, from the start record.", "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
     "kind": { "description": "The kind of worker, from the start record.", "enum": ["builder", "reviewer", "security-reviewer"] },
     "round": { "description": "The round, from the start record.", "type": "integer", "minimum": 1, "maximum": 3 },

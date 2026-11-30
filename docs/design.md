@@ -119,7 +119,9 @@ target is the owner's choice at cut-over (section 10).
 2. **As little as possible depends on the owner's PC.** The aim is that the PC
    holds only the app. This is a long-term goal, not a rule: a work type that
    proves better on the PC stays on the PC, and its jobs wait while the PC is
-   off.
+   off. Decided 2026-11-30 by the owner: the PC is not a default place. No
+   PC work type is on unless the owner sets it on (section 7, How a worker
+   starts).
 3. **The target's own CI runners run only CI.** A GitHub-hosted runner may
    run these, each in its own workflow (decided 2026-11-29 from
    SF-ARCH-REVIEW-1; the owner can reverse it; section 14.5):
@@ -1477,6 +1479,25 @@ start record and runs the start script there. This section says what that
 part is for each place. None of these parts is built yet. The contract, the
 check and the readiness line below are built.
 
+**The owner's decisions of 2026-11-30.** The owner's goal is a factory that
+runs with nothing pressed by hand and with the PC not needed.
+
+- The PC is not a default place. The bootstrap's catalogue sets no `pc`
+  work type on by default, and the Claude builder and the Claude reviewers
+  default to `anthropic-cloud`. The catalogue still sets the PC work types
+  on today; SF-NO-PC-DEFAULT-1 changes it. `pc` stays a place that an owner
+  can set on. For that case only, a command of the factory module in a
+  PowerShell window starts the PC workers (SF-WORKER-START-PC-1). The end to
+  end run of SF-FLOWS-1 does not need it.
+- A Claude cloud worker starts by the GitHub trigger on issue events, not by
+  the API trigger (SF-CLOUD-WORKER-START-DECISION-1).
+- What makes the call that starts the Copilot cloud agent is not decided.
+  Two probes in the sandbox come first (SF-COPILOT-AGENT-START-PROBE-1):
+  a GitHub Actions workflow that an issue event starts makes the call with
+  its own `GITHUB_TOKEN`; then a Claude cloud scheduled task makes it. The
+  owner chooses a token only if both fail
+  (SF-COPILOT-AGENT-START-DECISION-1).
+
 **The rules for every place.**
 
 - The start record is the only start signal that holds the job's details.
@@ -1517,6 +1538,10 @@ check and the readiness line below are built.
   work type, the kind, the round, the start commit, the rules commit and the
   job's branch. The worker reads the item and the findings from the start
   record itself.
+- Each number has a lowest and a highest value in both schemas: the job
+  ticket from 1 to 9999999999, the largest issue number that the
+  coordinator takes (section 5), and the round from 1 to 3. The reader also
+  says Not known, and does not stop, for a number that it cannot read.
 - A reviewer's or a security reviewer's start record with no rules commit
   gives no input, so no script runs for it (section 5, Where a reviewer's
   rules come from).
@@ -1547,9 +1572,9 @@ check and the readiness line below are built.
 
 | Place | What notices the start record | What runs the start script | Status and stop |
 |---|---|---|---|
-| The owner's PC (`pc`) | A command of the factory module that runs on the PC. It reads the start records of the PC work types from GitHub with `gh`, at a fixed interval. | That command, in a clone of the default branch. The start script starts Claude Code or Copilot CLI with no prompt, in a folder of its own. | The command runs the status script for each worker it started. When a worker ended with no end record, the command writes the end record with `failed`. It runs the stop script. |
+| The owner's PC (`pc`), only when the owner sets a PC work type on | A command of the factory module that runs on the PC. It reads the start records of the PC work types from GitHub with `gh`, at a fixed interval. | That command, in a clone of the default branch. The start script starts Claude Code or Copilot CLI with no prompt, in a folder of its own. | The command runs the status script for each worker it started. When a worker ended with no end record, the command writes the end record with `failed`. It runs the stop script. |
 | Anthropic's cloud (`anthropic-cloud`) | The work type's own cloud scheduled task, by a GitHub trigger on the issue events of the target. | The session of that run, as the first step of its fixed prompt, in its clone of the default branch. The session is the worker: the script checks the start record and prepares the folder. | Nothing runs them between two runs. The worker writes its own end record, and the time limit covers a session that writes none. |
-| A GitHub-hosted runner (`github-hosted-runner`) | No part of the factory: GitHub runs the worker after one REST call. For the Copilot cloud agent, the call assigns the job ticket to it. | The start script makes that call. It runs in a place that holds a user token of the owner. Which place is the owner's decision (section 12). | The status script reads GitHub's own events of the agent. The part that ran the start script writes the end record from them. |
+| A GitHub-hosted runner (`github-hosted-runner`) | No part of the factory: GitHub runs the worker after one REST call. For the Copilot cloud agent, the call assigns the job ticket to it. | The start script makes that call. Which place can make it is to probe first (SF-COPILOT-AGENT-START-PROBE-1). | The status script reads GitHub's own events of the agent. The part that ran the start script writes the end record from them. |
 | The owner's own session (`owner-session`) | No start record: the owner starts the layer-2 scan and the release security scan. | No script runs. | Not needed. |
 | The Azure Functions app (`azure-functions`) | Not built. | | |
 
@@ -1557,10 +1582,11 @@ A coordinator and a decider get no start record either. The registry still
 names three script paths for each entry, and nothing runs them for these
 roles (SF-WORKTYPE-SCRIPTS-ROLES-1).
 
-**The owner's PC.** While the PC is off, or the command does not run, a
-start record for a PC work type starts nothing, and the job waits (design
-rule 2). The time limit then reads the worker as failed (section 14.3);
-what the job does after a day with the PC off is to prove in SF-FLOWS-1.
+**The owner's PC.** This place is optional (decided 2026-11-30, above).
+While the PC is off, or the command does not run, a start record for a PC
+work type starts nothing, and the job waits (design rule 2). The time limit
+then reads the worker as failed (section 14.3); what the job does then is
+to prove in SF-WORKER-START-PC-1.
 
 - Claude Code runs with no prompt as `claude -p`. It exits with code 0 on
   success and with another code when the run fails. Without `--bare`, it
@@ -1568,9 +1594,12 @@ what the job does after a day with the PC off is to prove in SF-FLOWS-1.
   shows no workspace trust dialog
   (https://code.claude.com/docs/en/headless.md, read 2026-11-30). So the
   start folder decides the rules, as section 5 says for a reviewer.
-- The Claude reviewer and the Claude security reviewer run on the PC in the
-  bootstrap's catalogue. Their start script makes the checkout of the rules
-  commit (SF-REVIEWER-RULES-CHECKOUT-1).
+- The Claude reviewer and the Claude security reviewer still run on the PC
+  in the bootstrap's catalogue. SF-NO-PC-DEFAULT-1 moves them to
+  `anthropic-cloud` by default. In each place, their start script makes the
+  checkout of the rules commit (SF-REVIEWER-RULES-CHECKOUT-1). Section 7
+  marks a reviewer in a cloud scheduled task as to prove, in the review
+  bake-off.
 - Copilot CLI built one job with no prompt on the PC, with `copilot -p`.
   The call allowed every tool except `git push`, `gh` and `curl` (measured,
   SF-COPILOT-CLI-1).
@@ -1580,9 +1609,9 @@ what the job does after a day with the PC off is to prove in SF-FLOWS-1.
   owner's login through the Claude GitHub App there (section 13). So a PC
   reviewer's verdict does not count with those settings; SF-WORKER-START-PC-1
   must prove the source.
-- What keeps the command running is the owner's decision (section 12,
-  SF-PC-WORKERS-DECISION-1). The build session makes no process that is
-  always on.
+- The command runs in a PowerShell window that the owner starts, with a time
+  limit, as `Start-SfApp` (decided 2026-11-30, SF-PC-WORKERS-DECISION-1).
+  The factory makes no process that is always on.
 
 **Anthropic's cloud.** From the cloud scheduled tasks page
 (https://code.claude.com/docs/en/routines.md, read 2026-11-30):
@@ -1612,8 +1641,8 @@ what the job does after a day with the PC off is to prove in SF-FLOWS-1.
   page gives no model field for a fire or an event.
 - A cloud scheduled task belongs to one claude.ai account (section 14.5).
 
-Which trigger starts a cloud worker is the owner's decision (section 12,
-SF-CLOUD-WORKER-START-DECISION-1): the GitHub trigger uses more runs and
+Decided 2026-11-30 by the owner (SF-CLOUD-WORKER-START-DECISION-1): the
+GitHub trigger on issue events starts a cloud worker. It uses more runs and
 needs no secret. The "Default" cloud environment has no `pwsh` (measured,
 section 5), so the fixed prompt gets PowerShell as the coordinator's prompt
 does. No documented call stops a session from outside (not verified). A
@@ -1630,6 +1659,9 @@ products: the Copilot cloud agent, and Copilot code review.
   a personal access token or a GitHub App user-to-server token"
   (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api,
   read 2026-11-30). The `GITHUB_TOKEN` of a workflow is not a user token.
+  Whether GitHub refuses the call with a `GITHUB_TOKEN` is not measured:
+  probe 1 of SF-COPILOT-AGENT-START-PROBE-1 measures it. Probe 2 measures
+  the call from a Claude cloud scheduled task.
 - The same page gives the call an `agent_assignment` object with `model`,
   `base_branch` and `custom_instructions`. That is the seam for
   SF-MODEL-CHOICE-1.
@@ -2108,9 +2140,9 @@ Content-Security-Policy. These things are different:
 | A licence, and whether the factory's repository goes public (section 14.6) | the owner's choice; a public repository also gets branch protection with no paid plan |
 | A PowerShell Gallery account and its API key (section 14.6) | the owner makes them and publishes from his own PC, with the key in his own keeping, never in a repository secret; the build session never holds it |
 | A Windows CI job for the factory (SF-CI-WINDOWS-1) | one `windows-latest` job that `CI result` needs |
-| What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | a command of the factory module that the owner starts in a PowerShell window, with a time limit, as `Start-SfApp`; the other choices are a Windows Task Scheduler task at sign-in, a local scheduled task of Claude Code Desktop, or a self-hosted GitHub Actions runner on the PC |
-| What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | the GitHub trigger on issue events, which needs no secret and uses more runs of the owner's plan; the other choice is the API trigger, with the task's token on the coordinator's host |
-| What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | the PC command, with `gh` as the owner: the one measured way, and it needs no secret; the other choices are a personal access token of the owner as a secret of a GitHub Actions workflow, or the cloud scheduled task coordinator after a probe |
+| What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30 by the owner: the PC is not a default place, and no PC work type is on by default (SF-NO-PC-DEFAULT-1). When an owner sets one on, a command of the factory module in a PowerShell window starts its workers. |
+| What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
+| What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | Decided 2026-11-30 by the owner: probe first, in the sandbox only (SF-COPILOT-AGENT-START-PROBE-1). Probe 1: a GitHub Actions workflow makes the call with its own `GITHUB_TOKEN`. Probe 2: a Claude cloud scheduled task makes it. The owner chooses a token only if both fail. |
 | Any decision of section 14 | each one stands until the owner reverses it |
 
 ## 13. The bootstrap: putting the factory into a repository
@@ -2210,7 +2242,7 @@ The steps:
      cloud scheduled task is to prove (SF-BOOTSTRAP-1).
    - Confirm the PC work types (step 3).
    - Read the line about the scripts of the work types: the bootstrap writes
-     none yet, and no worker of such a work type can start.
+     none yet, and a work type with no start script starts no worker.
    - Name the version in work (section 8) in the settings file. A new
      settings file names the account `gh` runs as as the one owner, and
      gives null for the version in work. The bootstrap makes the control

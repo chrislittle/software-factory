@@ -1,8 +1,8 @@
 # SF-CLOUD-WORKER-START-DECISION-1: the owner decides which trigger starts a Claude cloud worker
 
-**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: owner decision (spend, and a secret).
+**DECIDED.** Decided 2026-11-30 by the owner: choice A. Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: owner decision (spend, and a secret).
 
-> **Open board** | Waiting on the owner | 21 | **SF-CLOUD-WORKER-START-DECISION-1** | **A Claude cloud worker can start by a GitHub trigger or by the API trigger: one uses more runs, the other needs a secret** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CLOUD-WORKER-START-DECISION-1** | 2026-11-30. **The owner decided: a Claude cloud worker starts by the GitHub trigger on issue events** |
 
 ## What it is
 
@@ -27,3 +27,11 @@ against the spend limit, then decide again.
   the date.
 - SF-WORKER-START-CLOUD-1 builds the choice and measures the runs of one
   job.
+
+## Decided (2026-11-30)
+
+The owner chose A: the GitHub trigger on issue events starts a Claude cloud
+worker. `docs/design.md` sections 7 (How a worker starts) and 12 hold the
+decision with its date. SF-WORKER-START-CLOUD-1 builds it and measures the
+runs of one job against the spend limit. The owner can decide again after
+that measurement.
