@@ -67,48 +67,74 @@ function Close-SfAppListener {
 
 function Read-SfAppHttpRequest {
     <#
-        One request as a plain hashtable for Invoke-SfAppRequest. The body is
-        read only up to MaxBodyBytes; a larger body is BodyTooLarge, with no
-        text.
+        One request as a plain hashtable for Invoke-SfAppRequest, from its
+        headers ONLY. It never reads the body (SF-APP-STALL-1): Body is $null,
+        BodyTooLarge is false, and HasBody says whether the request announced
+        one. The loop reads a body with Read-SfAppHttpBody, and only for a
+        request that passed the checks.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object]$Context, [int]$MaxBodyBytes = 4096)
+    param([Parameter(Mandatory)][object]$Context)
     $req = $Context.Request
-    $body = $null
-    $tooLarge = $false
-    if ($req.HasEntityBody) {
-        if ($req.ContentLength64 -gt $MaxBodyBytes) { $tooLarge = $true }
-        else {
-            $buffer = [byte[]]::new($MaxBodyBytes + 1)
-            $total = 0
-            while ($total -le $MaxBodyBytes) {
-                $n = $req.InputStream.Read($buffer, $total, $buffer.Length - $total)
-                if ($n -le 0) { break }
-                $total += $n
-            }
-            if ($total -gt $MaxBodyBytes) { $tooLarge = $true }
-            else { $body = [System.Text.UTF8Encoding]::new($false).GetString($buffer, 0, $total) }
-        }
-    }
     @{
-        Method       = $req.HttpMethod
-        RawUrl       = $req.RawUrl
-        HostHeader   = $req.Headers['Host']
+        Method        = $req.HttpMethod
+        RawUrl        = $req.RawUrl
+        HostHeader    = $req.Headers['Host']
         Origin        = $req.Headers['Origin']
         SessionHeader = $req.Headers['X-Sf-Session']
         LaunchHeader  = $req.Headers['X-Sf-Launch']
-        ContentType  = $req.ContentType
-        Body         = $body
-        BodyTooLarge = $tooLarge
+        ContentType   = $req.ContentType
+        Body          = $null
+        BodyTooLarge  = $false
+        HasBody       = [bool]$req.HasEntityBody
     }
 }
 
+function Read-SfAppHttpBody {
+    <#
+        Reads the body of one request, with a size limit and a time limit
+        (SF-APP-STALL-1, review finding SR-09). A body over MaxBodyBytes is
+        TooLarge, with no text. A body that is not all there within
+        -Milliseconds is TimedOut: the read is not waited for any longer, and
+        the loop answers and closes the connection. Gives Body, TooLarge and
+        TimedOut.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Context, [int]$MaxBodyBytes = 4096, [Parameter(Mandatory)][ValidateRange(1, 60000)][int]$Milliseconds)
+    $req = $Context.Request
+    $answer = { param($body, $tooLarge, $timedOut) [pscustomobject]@{ Body = $body; TooLarge = $tooLarge; TimedOut = $timedOut } }
+    if (-not $req.HasEntityBody) { return (& $answer $null $false $false) }
+    if ($req.ContentLength64 -gt $MaxBodyBytes) { return (& $answer $null $true $false) }
+    $buffer = [byte[]]::new($MaxBodyBytes + 1)
+    $total = 0
+    # One deadline for the whole body, not for each read: a client that
+    # sends one byte at a time cannot stretch it.
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($Milliseconds)
+    while ($total -le $MaxBodyBytes) {
+        $left = [int][Math]::Ceiling(($deadline - [DateTime]::UtcNow).TotalMilliseconds)
+        if ($left -le 0) { return (& $answer $null $false $true) }
+        $read = $req.InputStream.ReadAsync($buffer, $total, $buffer.Length - $total)
+        if (-not $read.Wait($left)) { return (& $answer $null $false $true) }
+        $n = $read.Result
+        if ($n -le 0) { break }
+        $total += $n
+    }
+    if ($total -gt $MaxBodyBytes) { return (& $answer $null $true $false) }
+    & $answer ([System.Text.UTF8Encoding]::new($false).GetString($buffer, 0, $total)) $false $false
+}
+
 function Write-SfAppHttpResponse {
-    <# Writes one answer hashtable (Status, ContentType, Body, Headers) and closes the response. #>
+    <#
+        Writes one answer hashtable (Status, ContentType, Body, Headers) and
+        closes the response. With Close true, the answer says
+        Connection: close, so no byte left on the connection is read as a
+        new request (SF-APP-STALL-1).
+    #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Context, [Parameter(Mandatory)][System.Collections.IDictionary]$Response)
     $resp = $Context.Response
     try {
+        if ($Response['Close']) { $resp.KeepAlive = $false }
         $resp.StatusCode = [int]$Response.Status
         foreach ($name in @($Response.Headers.Keys)) { $resp.Headers[$name] = [string]$Response.Headers[$name] }
         $resp.ContentType = [string]$Response.ContentType
@@ -126,13 +152,27 @@ function Invoke-SfAppListenerLoop {
         handler that throws gives HTTP 500 for that request only. One wait
         for a request is at most -WaitMilliseconds, so the loop stops on time
         and on Ctrl+C.
+
+        SF-APP-STALL-1 (review finding SR-09): the loop reads a request's
+        headers first, and reads its body only when -TakesBody says yes for
+        those headers (Start-SfApp gives Test-SfAppRequestTakesBody: the Host,
+        the Origin and the session token passed, and the path takes a body).
+        The body read has the time limit -BodyMilliseconds. A body that does
+        not come in time gets HTTP 408 and never reaches the handler. A
+        request with a body that the loop did not read all of gets its answer
+        with Connection: close.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][object]$Listener,
         [Parameter(Mandatory)][datetime]$Until,
         [Parameter(Mandatory)][scriptblock]$Handler,
-        [int]$WaitMilliseconds = 250
+        [Parameter(Mandatory)][scriptblock]$TakesBody,
+        [int]$WaitMilliseconds = 250,
+        # A few seconds: the page sends a body of a few bytes on this PC. Only
+        # a holder of the session token gets a body read, so only the page can
+        # hold the loop, and for this long at most.
+        [ValidateRange(1, 60000)][int]$BodyMilliseconds = 3000
     )
     $pending = $null
     while ([DateTime]::UtcNow -lt $Until) {
@@ -141,16 +181,33 @@ function Invoke-SfAppListenerLoop {
         $context = $pending.Result
         $pending = $null
         $answer = $null
+        $unread = $false
         try {
             $request = Read-SfAppHttpRequest -Context $context
-            $answer = & $Handler $request
+            $unread = [bool]$request['HasBody']
+            if (& $TakesBody $request) {
+                $body = Read-SfAppHttpBody -Context $context -Milliseconds $BodyMilliseconds
+                if ($body.TimedOut) { $answer = New-SfAppBodyTimeoutAnswer }
+                else {
+                    $request['Body'] = $body.Body
+                    $request['BodyTooLarge'] = [bool]$body.TooLarge
+                    $unread = [bool]$body.TooLarge
+                    $answer = & $Handler $request
+                }
+            }
+            else { $answer = & $Handler $request }
         }
         catch { $answer = $null }
         if ($answer -isnot [System.Collections.IDictionary]) {
             $answer = @{ Status = 500; ContentType = 'text/plain; charset=utf-8'; Body = 'Start-SfApp could not answer the request.'; Headers = (Get-SfAppResponseHeaders) }
         }
+        if ($unread) { $answer['Close'] = $true }
         try { Write-SfAppHttpResponse -Context $context -Response $answer }
-        catch { Write-Verbose "Start-SfApp could not write an answer: $($_.Exception.Message)" }
+        catch {
+            Write-Verbose "Start-SfApp could not write an answer: $($_.Exception.Message)"
+            # A connection that cannot take its answer is dropped, so it holds nothing.
+            try { $context.Response.Abort() } catch { Write-Verbose 'Start-SfApp could not drop the connection.' }
+        }
     }
 }
 

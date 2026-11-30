@@ -1602,7 +1602,10 @@ for an owner with only GitHub Copilot.
   address bar and the history (`history.replaceState`), and sends it once to
   `POST /api/session` in the header `X-Sf-Launch`. The server answers with the
   session token (schema `app-session`) and spends the launch token: a second
-  use gets HTTP 403. A wrong launch token does not spend it.
+  use gets HTTP 403. A wrong launch token does not spend it. Another program
+  that reads the address can use the token first. So when the server refuses
+  the address, the page tells the owner to stop `Start-SfApp` and start it
+  again (SF-APP-STALL-1).
 - The page keeps the session token in `sessionStorage`, which belongs to one
   origin, so to one port, and to one browser tab. It sends the token in the
   header `X-Sf-Session` on every `/api/` request. The server compares it in
@@ -1618,6 +1621,13 @@ for an owner with only GitHub Copilot.
 - An Origin header, when a request has one, must be exactly
   `http://127.0.0.1:<port>`. A POST must have one. Another origin gets HTTP 403.
 - It sends no CORS header, so a page from another origin cannot read an answer.
+- It answers one request at a time, so no connection may hold it
+  (SF-APP-STALL-1). It checks the Host, the Origin and the session token from
+  the headers first. It reads a body only for a request that passed them,
+  and only for `POST /api/action`. It reads that body with a size limit of
+  4096 bytes and a time limit of 3 seconds. A body that does not come in time
+  gets HTTP 408, and the action never starts. A request with a body that the
+  server did not read gets its answer with `Connection: close`.
 - It serves a fixed list of files of `src/app`: the page and
   `external/data.js`. Any other path gets HTTP 404. No path can reach another
   file.
