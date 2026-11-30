@@ -21,6 +21,7 @@ BeforeAll {
     $script:settingsText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
     $script:settings = InModuleScope SoftwareFactory -Parameters @{ t = $script:settingsText } { param($t) Read-SfTargetSettings -Json $t }
     $script:itemPath = 'docs/backlog/sf-demo-1-a-demo-item.md'
+    $script:badPath = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.'
 
     # The keys of the sample registry. A key is data, never a word in a sentence.
     $script:pcClaude = 'claude-code-pc-builder'
@@ -145,6 +146,31 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
         $r.workType | Should -Be $script:pcClaude
     }
 
+    # Review of SF-ROUTE-1 (MUST FIX): each form below chose the cloud
+    # builder for a risky job before the fix.
+    It 'a risky path in one pair of backticks is read as that path, and sends the job to the PC builder' {
+        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs/a.md, `.github/workflows/ci.yml`') }
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'a plain path in one pair of backticks is still a plain path: the cloud builder takes the job' {
+        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths '`src/Demo/Get-Demo.ps1`') }
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:agent
+    }
+
+    It 'a folder <Folder> that holds a risky path sends the job to the PC builder' -ForEach @(@{ Folder = 'infra' }, @{ Folder = '.github' }, @{ Folder = 'infra/' }, @{ Folder = '`.github/`' }) {
+        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "docs/a.md, $Folder") }
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'a folder with no risky path under it does not make the job risky' {
+        $r = Get-SfRoute -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths 'docs, src/Demo/') }
+        $r.workType | Should -Be $script:agent
+    }
+
     It 'a risk label on the job ticket sends the job to the PC builder, with no Paths line needed' {
         $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'size:S', 'risk:src')) -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths $null) }
         $r.result | Should -Be 'chosen'
@@ -170,8 +196,10 @@ Describe 'routing a ready job: a fact that cannot be read is Not known' {
     It '<What>: Not known, the job waits for the owner, and no type is chosen' -ForEach @(
         @{ What = 'no size label'; Labels = @('factory:ready'); Want = 'Not known: the job ticket has no size label.*' }
         @{ What = 'two size labels'; Labels = @('factory:ready', 'size:S', 'size:L'); Want = 'Not known: the job ticket has more than one size label.*' }
-        @{ What = 'a size label the factory does not know'; Labels = @('factory:ready', 'size:XL'); Want = 'Not known: the job ticket has no size label.*' }
-        @{ What = 'a size label in other case'; Labels = @('factory:ready', 'size:s'); Want = 'Not known: the job ticket has no size label.*' }
+        # Review of SF-ROUTE-1: a size label that is there but not known says
+        # so; "no size label" was false for it.
+        @{ What = 'a size label the factory does not know'; Labels = @('factory:ready', 'size:XL'); Want = 'Not known: the size label of the job ticket is not S, M or L.' }
+        @{ What = 'a size label in other case'; Labels = @('factory:ready', 'size:s'); Want = 'Not known: the size label of the job ticket is not S, M or L.' }
     ) {
         $r = Get-SfRoute -Issue (New-SfIssue -Labels $Labels)
         $r.result | Should -Be 'not-known'
@@ -211,9 +239,22 @@ Describe 'routing a ready job: a fact that cannot be read is Not known' {
         @{ What = 'two Paths lines'; Make = { New-SfItemText -Extra '> **Paths** | b.ps1 |' }; Want = 'Not known: the item file has more than one Paths line.' }
         @{ What = 'an empty Paths line'; Make = { New-SfItemText -Paths ' ' }; Want = 'Not known: the Paths line of the item file names no path.' }
         @{ What = 'an empty path in the Paths line'; Make = { New-SfItemText -Paths 'a.ps1, , b.ps1' }; Want = 'Not known: the Paths line of the item file names no path.' }
-        @{ What = 'a pattern with *'; Make = { New-SfItemText -Paths 'src/**' }; Want = 'Not known: the Paths line of the item file names a pattern, not a file.' }
-        @{ What = 'a pattern with ?'; Make = { New-SfItemText -Paths 'src/a?.ps1' }; Want = 'Not known: the Paths line of the item file names a pattern, not a file.' }
-        @{ What = 'a pattern with ['; Make = { New-SfItemText -Paths 'src/[ab].ps1' }; Want = 'Not known: the Paths line of the item file names a pattern, not a file.' }
+        # Review of SF-ROUTE-1: a path the classifier cannot read as written
+        # must not read as "not risky". Every form outside a plain path is
+        # Not known (fail closed).
+        @{ What = 'a pattern with *'; Make = { New-SfItemText -Paths 'src/**' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a pattern with ?'; Make = { New-SfItemText -Paths 'src/a?.ps1' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a pattern with ['; Make = { New-SfItemText -Paths 'src/[ab].ps1' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a .. segment'; Make = { New-SfItemText -Paths 'src/../infra/main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a . segment'; Make = { New-SfItemText -Paths './infra/main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a leading /'; Make = { New-SfItemText -Paths '/infra/main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'an empty segment'; Make = { New-SfItemText -Paths 'infra//main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a backslash'; Make = { New-SfItemText -Paths 'infra\main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a space'; Make = { New-SfItemText -Paths 'infra/main file.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'quotes'; Make = { New-SfItemText -Paths '"infra/main.bicep"' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'one backtick'; Make = { New-SfItemText -Paths '`infra/main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'two pairs of backticks'; Make = { New-SfItemText -Paths '``infra/main.bicep``' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
+        @{ What = 'a backtick inside'; Make = { New-SfItemText -Paths '`infra`/main.bicep' }; Want = 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.' }
         @{ What = 'no Needs line'; Make = { New-SfItemText -Needs $null }; Want = 'Not known: the item file has no Needs line. Whether the job needs a tool that only the PC has, or a local suite run, is not known.' }
         @{ What = 'two Needs lines'; Make = { New-SfItemText -Extra '> **Needs** | none |' }; Want = 'Not known: the item file has more than one Needs line.' }
         @{ What = 'a need outside the fixed words'; Make = { New-SfItemText -Needs 'gpu' }; Want = 'Not known: the Needs line of the item file is not none, pc-tools or local-suite.' }

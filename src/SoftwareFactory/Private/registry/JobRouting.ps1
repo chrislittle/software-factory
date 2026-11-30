@@ -72,7 +72,8 @@ function Get-SfJobRouteFacts {
     if ($sizes.Count -gt 1) { return (& $notKnown 'Not known: the job ticket has more than one size label.') }
     $size = if ($sizes.Count -eq 1) { @{ 'size:S' = 'S'; 'size:M' = 'M'; 'size:L' = 'L' }[$sizes[0]] } else { $null }
     # A hashtable key ignores case: the label must also match with its case.
-    if (-not $size -or $sizes[0] -cne "size:$size") { return (& $notKnown 'Not known: the job ticket has no size label.') }
+    if ($sizes.Count -eq 0) { return (& $notKnown 'Not known: the job ticket has no size label.') }
+    if (-not $size -or $sizes[0] -cne "size:$size") { return (& $notKnown 'Not known: the size label of the job ticket is not S, M or L.') }
 
     # ---- the item file the job ticket names, as main holds it ----
     $path = Get-SfJobTicketItemPath -Issue $Issue
@@ -91,14 +92,30 @@ function Get-SfJobRouteFacts {
         if (-not $pathsLine['found']) { return (& $notKnown 'Not known: the item file has no Paths line. Whether the job changes a risky path is not known.') }
         $paths = @($pathsLine['value'].Split(',') | ForEach-Object { $_.Trim() })
         if (@($paths | Where-Object { -not $_ }).Count) { return (& $notKnown 'Not known: the Paths line of the item file names no path.') }
-        # A pattern is not a file: the classifier compares a path with the
-        # settings' patterns, and a pattern compared as a path can miss a
-        # risky path (design section 7).
-        if (@($paths | Where-Object { $_.IndexOfAny([char[]]'*?[]') -ge 0 }).Count) { return (& $notKnown 'Not known: the Paths line of the item file names a pattern, not a file.') }
+        # FAIL CLOSED (review of SF-ROUTE-1). The classifier compares a path,
+        # as written, with the settings' patterns. A form it does not read
+        # (a path in backticks, a folder, a .. segment, a pattern) matched
+        # nothing and read as "not risky", so a risky job went to a cloud
+        # builder. So: one pair of surrounding backticks and one trailing /
+        # come off; what is left must be a plain path of safe characters with
+        # no empty, . or .. segment, or the fact is Not known.
+        $plain = [System.Collections.Generic.List[string]]::new()
+        $badEntry = $false
+        foreach ($entry in $paths) {
+            $one = $entry
+            if ($one.Length -gt 2 -and $one.StartsWith('`') -and $one.EndsWith('`')) { $one = $one.Substring(1, $one.Length - 2) }
+            if ($one.Length -gt 1 -and $one.EndsWith('/')) { $one = $one.Substring(0, $one.Length - 1) }
+            if ($one -cnotmatch '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') { $badEntry = $true }
+            elseif (@($one.Split('/') | Where-Object { $_ -ceq '.' -or $_ -ceq '..' }).Count) { $badEntry = $true }
+            else { $plain.Add($one) }
+        }
+        if ($badEntry) { return (& $notKnown 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.') }
         if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
             return (& $notKnown 'Not known: the coordinator could not read the risky paths of the settings file.')
         }
-        $risky = Test-SfRiskyPath -Settings $Settings -Path $paths
+        # A path may name a folder: it is risky when a path under it is (the
+        # path and <path>/x), so a folder routes strictly.
+        $risky = Test-SfRiskyPath -Settings $Settings -Path @(@($plain) | ForEach-Object { $_; "$_/x" })
     }
 
     # ---- the needs: none, or pc-tools and local-suite, with their case ----

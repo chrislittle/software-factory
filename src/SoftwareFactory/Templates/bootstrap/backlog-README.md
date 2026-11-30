@@ -39,7 +39,8 @@ The coordinator chooses the work type of a job from two lines of its item
 file and the `size:` label of its job ticket. If a line is missing, the job
 waits for the owner.
 
-- The files the item changes, not patterns:
+- The files or folders the item changes, as plain paths from the root of the
+  repository (no patterns, no spaces, no `..`):
   `> **Paths** | src/report.ps1, tests/report.Tests.ps1 |`.
 - What the job needs beyond a cloud builder: `> **Needs** | none |`, or
   `pc-tools` (a tool that only the PC has) and `local-suite` (a local suite

@@ -249,7 +249,8 @@ joins them: one merge closes the issue and marks the item DONE.
 - The issue text names the item file by its path, `docs/backlog/<file>.md`.
   The merge proof reads the item's version from that file (section 8).
 - The item file says what routing needs (section 7; SF-ROUTE-1), in two lines:
-  `> **Paths** | <path>, <path> |` names the files the item changes, and
+  `> **Paths** | <path>, <path> |` names the files or folders the item
+  changes, as plain paths, and
   `> **Needs** | none |` or `> **Needs** | pc-tools, local-suite |` names what
   the job needs beyond a cloud builder (`pc-tools`: a tool that only the PC
   has; `local-suite`: a local suite run). The size is the `size:` label.
@@ -980,17 +981,23 @@ is tested code (`Select-SfWorkType`), never a model. Its facts:
 
 - the size: the one `size:S`, `size:M` or `size:L` label of the job ticket;
 - a risky path: true when the job ticket has a `risk:<path>` label, or when a
-  path of the item's Paths line is on a risky path of main's settings file
-  (`Test-SfRiskyPath`, the guard's classifier); else false;
+  path of the item's Paths line, or a path under it, is on a risky path of
+  main's settings file (`Test-SfRiskyPath`, the guard's classifier); else
+  false. A Paths entry can name a file or a folder, in one pair of backticks
+  or not;
 - a tool only the PC has, and a local suite run: the item's Needs line
   (section 4).
 
 A fact the coordinator cannot read is Not known, and the job waits for the
-owner: no size label or two, no item file or two named, an item file that is
-not on the default branch, no Paths or Needs line or two of one kind, a path
-with a pattern character (`*`, `?`, `[` or `]`), a need outside the fixed
-words, or no settings file. A Paths line names files, not patterns: the
-guard still reads the real changed files at the merge.
+owner: no size label or two, a size label that is not S, M or L, no item
+file or two named, an item file that is not on the default branch, no Paths
+or Needs line or two of one kind, a need outside the fixed words, or no
+settings file. A Paths entry that is not a plain path is Not known too: a
+character outside letters, digits, `.`, `_`, `-` and `/` (a pattern, a
+space, a quote, a backslash, a backtick left over), or an empty, `.` or `..`
+segment. The classifier reads a path only as it is written, so a form it
+cannot read never counts as "not risky" (review of SF-ROUTE-1). The guard
+still reads the real changed files at the merge.
 
 - On a chosen type, the step writes the `worker:<type>` label and then the
   status comment. The job stays at Ready, and the next step starts the
