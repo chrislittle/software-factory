@@ -47,7 +47,7 @@ Each role is a choice in the work-type registry of the target.
 | Know if the factory fits your repository | [Supported tools](#supported-tools-summary) above, then [Scope](#scope) |
 | Install it | [Install](#install) below |
 | Update it | [Update the factory](#update-the-factory) |
-| Do daily work with it | [Use the factory](#use-the-factory) |
+| Do daily work with it | [Use the factory](#use-the-factory), then the [user guide](docs/user-guide.md) |
 | Know how it works inside | [The design](docs/design.md) |
 | Work on the factory itself | [Working on the product](#working-on-the-product) |
 
@@ -166,7 +166,7 @@ Then update the target:
 
 ## Use the factory
 
-[Coming](docs/backlog/sf-user-guide-1-a-user-guide-for-a-new-owner.md): a user guide for daily work. Until then, these are the main tasks.
+The [user guide](docs/user-guide.md) tells you each screen of the control panel and each daily task. These are the main tasks.
 
 **Write a backlog item.** Each item is one file in the `docs/backlog` folder of the target.
 The `docs/backlog/README.md` file of the target says the form of an item file.
@@ -201,6 +201,7 @@ Until then, open the job ticket yourself. [The design](docs/design.md#4-a-job-ti
 
 | Document | What it holds |
 |---|---|
+| [The user guide](docs/user-guide.md) | Each screen of the control panel, and each daily task of the owner |
 | [The design](docs/design.md) | Every part and every rule of the factory. It is the authority. |
 | [Owner actions](docs/owner-actions.md) | The decisions that wait for the owner of this repository |
 | [Progress](docs/progress.md) | What each build session did and measured, by date |
