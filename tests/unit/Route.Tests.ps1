@@ -215,6 +215,22 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
         $r.workType | Should -Be $script:pcClaude
     }
 
+    # Mutations S01, S03 and S09 (re-review): each rule needs a case only it
+    # decides.
+    It 'only rule <Rule> makes <Entry> risky with <Pattern>' -ForEach @(
+        @{ Rule = '(a), the entry on a pattern with no pattern character'; Entry = 'infra/main.bicep'; Pattern = 'infra' }
+        @{ Rule = '(c), a folder above the literal head'; Entry = 'config'; Pattern = 'config/app/*.json' }
+        @{ Rule = '(c) with case ignored'; Entry = 'Config'; Pattern = 'config/app/*.json' }
+        @{ Rule = '(d) with case ignored'; Entry = 'CONFIG/APP/sub'; Pattern = 'config/app/*.json' }
+    ) {
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        $doc.risk.securityPassPaths = @($Pattern)
+        $doc.risk.layer2ScanPaths = @()
+        $own = InModuleScope SoftwareFactory -Parameters @{ t = ($doc | ConvertTo-Json -Depth 10) } { param($t) Read-SfTargetSettings -Json $t }
+        $r = Get-SfRoute -Settings $own -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths "docs/a.md, $Entry") }
+        $r.workType | Should -Be $script:pcClaude
+    }
+
     It 'a folder beside the literal head of a pattern is not risky: <Folder> with <Pattern>' -ForEach @(
         @{ Folder = 'infrastructure'; Pattern = 'infra/*.bicep' }
         @{ Folder = 'config/other/x.json'; Pattern = 'config/app/*.json' }
