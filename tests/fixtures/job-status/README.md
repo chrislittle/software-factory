@@ -7,3 +7,12 @@ it. The Pester tests (`tests/unit/JobStatusComment.Tests.ps1`,
 `tests/unit/StepTable.Tests.ps1`) and the node tests (`tests/js/app.test.js`)
 read this one file. Do not change it: it stands for comments that are already
 on GitHub.
+
+`security-pass-stall.json` is what the step table writes for the SR-06 job of
+SF-SECURITY-PASS-STALL-1: a job at CI that changes a risky path with no
+`risk:` label, and no security pass on record. It holds the labels after the
+step (with `factory:needs-owner`) and the status document. The Pester test
+(`tests/unit/StepTable.Tests.ps1`) fails when `Get-SfNextStep` writes anything
+else, and the node test (`tests/js/app.test.js`) reads the same file through
+the app's Your actions. Change it only when the step table's answer changes
+on purpose.

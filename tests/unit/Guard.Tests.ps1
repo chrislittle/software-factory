@@ -122,257 +122,266 @@ Describe 'the guard: each refusal alone' {
 
     It 'refuses when <What>' -ForEach @(
         # ---- CI result on the head commit ----
-        @{ What = 'one of two CI result runs on the head failed'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not pass.'
+        @{ What = 'one of two CI result runs on the head failed'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not pass.'; Owner = $true
            Change = { param($pr) $pr.ciResult.runs[1].conclusion = 'failure' } }
-        @{ What = 'one of two CI result runs on the head did not finish'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not finish.'
+        @{ What = 'one of two CI result runs on the head did not finish'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not finish.'; Owner = $false
            Change = { param($pr) $pr.ciResult.runs[0].status = 'in_progress'; $pr.ciResult.runs[0].conclusion = $null } }
-        @{ What = 'a CI result run says success before it is completed'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not finish.'
+        @{ What = 'a CI result run says success before it is completed'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not finish.'; Owner = $false
            Change = { param($pr) $pr.ciResult.runs[1].status = 'queued' } }
-        @{ What = 'a CI result conclusion is not exactly success'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not pass.'
+        @{ What = 'a CI result conclusion is not exactly success'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 runs on commit 3f6c1a9 did not pass.'; Owner = $true
            Change = { param($pr) $pr.ciResult.runs[1].conclusion = 'Success' } }
-        @{ What = 'no CI result run exists'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'
+        @{ What = 'no CI result run exists'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) $pr.ciResult.runs = @() } }
-        @{ What = 'CI result passed on an older commit only'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'
+        @{ What = 'CI result passed on an older commit only'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.commit = $script:older } } }
-        @{ What = 'the CI result runs are not readable'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'the CI result runs are not readable'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult = $null } }
-        @{ What = 'the CI result field is missing'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'the CI result field is missing'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.Remove('ciResult') } }
-        @{ What = 'a CI result run has no readable commit'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'a CI result run has no readable commit'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult.runs[0].commit = 'not-a-commit' } }
-        @{ What = 'the CI result runs are not a list'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'the CI result runs are not a list'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult.runs = 'success' } }
 
         # ---- which CI result runs count (SF-MERGE-PROOF-1) ----
         # Only runs that GitHub Actions made in the CI workflow on main count.
         # A run that another GitHub App made, or a run of a workflow the branch
         # added, says success for nothing.
-        @{ What = 'every passing CI result run on the head comes from another GitHub App'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'
+        @{ What = 'every passing CI result run on the head comes from another GitHub App'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.app = 'contoso-checks' } } }
-        @{ What = 'every passing CI result run on the head says no GitHub App'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'
+        @{ What = 'every passing CI result run on the head says no GitHub App'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.app = $null } } }
-        @{ What = 'the GitHub App name differs in case only'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'
+        @{ What = 'the GitHub App name differs in case only'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.app = 'GitHub-Actions' } } }
-        @{ What = 'every passing CI result run on the head is of a workflow the branch added'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'
+        @{ What = 'every passing CI result run on the head is of a workflow the branch added'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.workflowPath = '.github/workflows/always-pass.yml' } } }
-        @{ What = 'every passing CI result run on the head has no workflow file'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'
+        @{ What = 'every passing CI result run on the head has no workflow file'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.workflowPath = $null } } }
-        @{ What = 'the CI workflow is not readable'; Want = 'ciResult:notKnown, mainGreen:notKnown'; Text = 'CI result: Not known. The guard could not read which workflow on main has the CI result job.'
+        @{ What = 'the CI workflow is not readable'; Want = 'ciResult:notKnown, mainGreen:notKnown'; Text = 'CI result: Not known. The guard could not read which workflow on main has the CI result job.'; Owner = $true
            Change = { param($pr) $pr.ciWorkflowPath = $null } }
-        @{ What = 'the CI workflow path is empty'; Want = 'ciResult:notKnown, mainGreen:notKnown'; Text = 'CI result: Not known. The guard could not read which workflow on main has the CI result job.'
+        @{ What = 'the CI workflow path is empty'; Want = 'ciResult:notKnown, mainGreen:notKnown'; Text = 'CI result: Not known. The guard could not read which workflow on main has the CI result job.'; Owner = $true
            Change = { param($pr) $pr.ciWorkflowPath = '' } }
-        @{ What = 'a CI result run does not say its GitHub App'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'a CI result run does not say its GitHub App'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult.runs[0].Remove('app') } }
         # ---- every workflow run of the CI workflow passed (SF-MERGE-PROOF-1 review) ----
         # A step can make a check run named CI result through the Checks API,
         # so a passing check run is not proof while its workflow run failed.
-        @{ What = 'one of two runs of the CI workflow on the head failed, while every CI result check run passed'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 workflow runs of the CI workflow on commit 3f6c1a9 did not pass.'
+        @{ What = 'one of two runs of the CI workflow on the head failed, while every CI result check run passed'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 workflow runs of the CI workflow on commit 3f6c1a9 did not pass.'; Owner = $true
            Change = { param($pr) $pr.ciResult.workflowRuns[1].conclusion = 'failure' } }
-        @{ What = 'a run of the CI workflow on the head did not finish'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 workflow runs of the CI workflow on commit 3f6c1a9 did not finish.'
+        @{ What = 'a run of the CI workflow on the head did not finish'; Want = 'ciResult:refused'; Text = 'CI result: 1 of 2 workflow runs of the CI workflow on commit 3f6c1a9 did not finish.'; Owner = $false
            Change = { param($pr) $pr.ciResult.workflowRuns[0].status = 'in_progress'; $pr.ciResult.workflowRuns[0].conclusion = $null } }
-        @{ What = 'no run of the CI workflow is on the head'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'
+        @{ What = 'no run of the CI workflow is on the head'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) $pr.ciResult.workflowRuns = @() } }
-        @{ What = 'the only workflow runs on the head are of another workflow'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'
+        @{ What = 'the only workflow runs on the head are of another workflow'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.workflowRuns) { $run.workflowPath = '.github/workflows/always-pass.yml' } } }
-        @{ What = 'the runs of the CI workflow are on an older commit only'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'
+        @{ What = 'the runs of the CI workflow are on an older commit only'; Want = 'ciResult:refused'; Text = 'CI result: no workflow run of the CI workflow is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.workflowRuns) { $run.commit = $script:older } } }
-        @{ What = 'the workflow runs are missing'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'the workflow runs are missing'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult.Remove('workflowRuns') } }
-        @{ What = 'a workflow run has no status'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'a workflow run has no status'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult.workflowRuns[0].Remove('status') } }
-        @{ What = 'a workflow run does not say its workflow file'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'a workflow run does not say its workflow file'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult.workflowRuns[0].Remove('workflowPath') } }
-        @{ What = 'a workflow run has no readable commit'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'a workflow run has no readable commit'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult.workflowRuns[0].commit = 'abc' } }
-        @{ What = 'a CI result run does not say its workflow file'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'
+        @{ What = 'a CI result run does not say its workflow file'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
            Change = { param($pr) $pr.ciResult.runs[0].Remove('workflowPath') } }
 
         # ---- the CI result job needs every other job (SF-CI-RESULT-NEEDS-1) ----
-        @{ What = 'the CI result job on the head does not need two jobs'; Want = 'ciResult:refused'; Text = 'CI result: the CI result job on the head commit does not need these jobs: lint, docs.'
+        @{ What = 'the CI result job on the head does not need two jobs'; Want = 'ciResult:refused'; Text = 'CI result: the CI result job on the head commit does not need these jobs: lint, docs.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.missingNeeds = @('lint', 'docs') } }
-        @{ What = 'the CI result job on the head has no if: always()'; Want = 'ciResult:refused'; Text = 'CI result: the CI result job on the head commit has no if: always(), so it does not run when a job it needs fails.'
+        @{ What = 'the CI result job on the head has no if: always()'; Want = 'ciResult:refused'; Text = 'CI result: the CI result job on the head commit has no if: always(), so it does not run when a job it needs fails.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.hasAlways = $false } }
-        @{ What = 'the CI workflow on the head has no CI result job'; Want = 'ciResult:refused'; Text = 'CI result: the CI workflow on the head commit has no CI result job.'
+        @{ What = 'the CI workflow on the head has no CI result job'; Want = 'ciResult:refused'; Text = 'CI result: the CI workflow on the head commit has no CI result job.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob = @{ found = $false } } }
-        @{ What = 'the CI result job on the head is not readable'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
+        @{ What = 'the CI result job on the head is not readable'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob = $null } }
-        @{ What = 'the CI result job field is missing'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
+        @{ What = 'the CI result job field is missing'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.Remove('ciResultJob') } }
-        @{ What = 'the CI result job does not say if it needs every job'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
+        @{ What = 'the CI result job does not say if it needs every job'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.Remove('missingNeeds') } }
-        @{ What = 'the CI result job does not say if it has if: always()'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
+        @{ What = 'the CI result job does not say if it has if: always()'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.hasAlways = 'yes' } }
-        @{ What = 'a job the CI result job does not need has a name that is not a job id'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
+        @{ What = 'a job the CI result job does not need has a name that is not a job id'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.missingNeeds = @('lint <b>now</b>') } }
-        @{ What = 'the found field of the CI result job is text'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
+        @{ What = 'the found field of the CI result job is text'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.found = 'true' } }
 
         # ---- the review ----
-        @{ What = 'the review verdict is not SHIP'; Want = 'review:refused'; Text = 'Review: the verdict is not SHIP.'
+        @{ What = 'the review verdict is not SHIP'; Want = 'review:refused'; Text = 'Review: the verdict is not SHIP.'; Owner = $true
            Change = { param($pr) $pr.review.verdict = 'FIX' } }
-        @{ What = 'the review verdict is ship in lower case'; Want = 'review:refused'; Text = 'Review: the verdict is not SHIP.'
+        @{ What = 'the review verdict is ship in lower case'; Want = 'review:refused'; Text = 'Review: the verdict is not SHIP.'; Owner = $true
            Change = { param($pr) $pr.review.verdict = 'ship' } }
-        @{ What = 'the review said SHIP on an older commit'; Want = 'review:refused'; Text = 'Review: the SHIP verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9.'
+        @{ What = 'the review said SHIP on an older commit'; Want = 'review:refused'; Text = 'Review: the SHIP verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) $pr.review.commit = $script:older } }
-        @{ What = 'no review verdict exists'; Want = 'review:refused'; Text = 'Review: no review verdict is on record.'
+        @{ What = 'no review verdict exists'; Want = 'review:refused'; Text = 'Review: no review verdict is on record.'; Owner = $true
            Change = { param($pr) $pr.review = @{ found = $false } } }
-        @{ What = 'the review is not readable'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+        @{ What = 'the review is not readable'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'; Owner = $true
            Change = { param($pr) $pr.review = $null } }
-        @{ What = 'the review record has no commit'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+        @{ What = 'the review record has no commit'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'; Owner = $true
            Change = { param($pr) $pr.review.Remove('commit') } }
 
         # ---- who wrote the record: kind, login and GitHub App, from the settings ----
-        @{ What = 'a SHIP comes from a login that is not trusted'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+        @{ What = 'a SHIP comes from a login that is not trusted'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
            Change = { param($pr) $pr.review.source.login = 'contoso-somebody' } }
-        @{ What = 'a SHIP comes from the trusted login with no GitHub App: the owner typed it by hand'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+        @{ What = 'a SHIP comes from the trusted login with no GitHub App: the owner typed it by hand'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
            Change = { param($pr) $pr.review.source.performedViaGitHubApp = $null } }
-        @{ What = 'a SHIP comes from the trusted login through another GitHub App'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+        @{ What = 'a SHIP comes from the trusted login through another GitHub App'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
            Change = { param($pr) $pr.review.source.performedViaGitHubApp = 'other-app' } }
-        @{ What = 'a SHIP comes from a trusted security reviewer, not a reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+        @{ What = 'a SHIP comes from a trusted security reviewer, not a reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
            Change = { param($pr) $pr.review.source.kind = 'securityReviewer' } }
-        @{ What = 'the review login differs in case only'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+        @{ What = 'the review login differs in case only'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
            Change = { param($pr) $pr.review.source.login = 'Contoso-Owner' } }
-        @{ What = 'the settings trust no reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'
+        @{ What = 'the settings trust no reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
            Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources | Where-Object { $_.kind -ne 'reviewer' }) } }
-        @{ What = 'the review record has no source'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+        @{ What = 'the review record has no source'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'; Owner = $true
            Change = { param($pr) $pr.review.Remove('source') } }
-        @{ What = 'the review source has no login'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+        @{ What = 'the review source has no login'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'; Owner = $true
            Change = { param($pr) $pr.review.source.Remove('login') } }
-        @{ What = 'the review source does not say its GitHub App'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'
+        @{ What = 'the review source does not say its GitHub App'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'; Owner = $true
            Change = { param($pr) $pr.review.source.Remove('performedViaGitHubApp') } }
-        @{ What = 'a CLEAN security pass comes from a login that is not trusted'; Want = 'securityPass:refused'; Text = 'Security pass: the result is not from a trusted security reviewer.'
+        @{ What = 'a CLEAN security pass comes from a login that is not trusted'; Want = 'securityPass:refused'; Text = 'Security pass: the result is not from a trusted security reviewer.'; Owner = $true
            Change = { param($pr) $pr.securityPass.source.login = 'contoso-somebody' } }
-        @{ What = 'a CLEAN layer-2 scan record comes from a reviewer'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'
+        @{ What = 'a CLEAN layer-2 scan record comes from a reviewer'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'; Owner = $true
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } } }
-        @{ What = 'a CLEAN layer-2 scan record comes through a GitHub App the settings do not name for it'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'
+        @{ What = 'a CLEAN layer-2 scan record comes through a GitHub App the settings do not name for it'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record is not from a trusted layer-2 scan record source.'; Owner = $true
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } } }
 
         # ---- the security pass on a risky path (Test-SfRiskyPath decides) ----
-        @{ What = 'a risky path changed and no security pass exists'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'a risky path changed and no security pass exists'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.securityPass = @{ found = $false } } }
-        @{ What = 'the security pass is CLEAN on an older commit'; Want = 'securityPass:refused'; Text = 'Security pass: the CLEAN result is for commit 9a1e5c7, not for the head commit 3f6c1a9.'
+        @{ What = 'the security pass is CLEAN on an older commit'; Want = 'securityPass:refused'; Text = 'Security pass: the CLEAN result is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) $pr.securityPass.commit = $script:older } }
-        @{ What = 'the security pass found something to fix'; Want = 'securityPass:refused'; Text = 'Security pass: the result is not CLEAN.'
+        @{ What = 'the security pass found something to fix'; Want = 'securityPass:refused'; Text = 'Security pass: the result is not CLEAN.'; Owner = $true
            Change = { param($pr) $pr.securityPass.verdict = '1 to fix' } }
-        @{ What = 'the risky path pattern differs from the file in case only'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'the risky path pattern differs from the file in case only'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.settings.risk.securityPassPaths = @('.GitHub/**'); $pr.changedFiles = @(@{ path = '.github/workflows/ci.yml' }); $pr.securityPass = @{ found = $false } } }
-        @{ What = 'src/**/external/** and a file straight under src/external'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'src/**/external/** and a file straight under src/external'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'src/external/a.ps1' }); $pr.securityPass = @{ found = $false } } }
-        @{ What = 'a changed path starts with ./'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'a changed path starts with ./'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @(@{ path = './src/external/a.ps1' }); $pr.securityPass = @{ found = $false } } }
-        @{ What = 'a changed path has backslashes'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'a changed path has backslashes'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'src\external\a.ps1' }); $pr.securityPass = @{ found = $false } } }
-        @{ What = 'a pattern with brackets and the same path'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'a pattern with brackets and the same path'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.settings.risk.securityPassPaths = @('src/app[1]/**'); $pr.changedFiles = @(@{ path = 'src/app[1]/x.js' }); $pr.securityPass = @{ found = $false } } }
-        @{ What = 'the last of several changed files is the risky one'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'the last of several changed files is the risky one'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'docs/a.md' }, @{ path = 'tests/unit/b.Tests.ps1' }, @{ path = 'src/SoftwareFactory/Private/external/Invoke-SfGh.ps1' }); $pr.securityPass = @{ found = $false } } }
-        @{ What = 'a file is renamed out of a risky path'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'a file is renamed out of a risky path'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'docs/old-gh.ps1'; previousPath = 'src/SoftwareFactory/Private/external/Invoke-SfGh.ps1' }); $pr.securityPass = @{ found = $false } } }
-        @{ What = 'a layer-2 scan path changed, which needs the security pass too'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'
+        @{ What = 'a layer-2 scan path changed, which needs the security pass too'; Want = 'securityPass:refused'; Text = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'infra/main.bicep' }); $pr.securityPass = @{ found = $false }; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
-        @{ What = 'a risky path changed and the security pass is not readable'; Want = 'securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the security pass.'
+        @{ What = 'a risky path changed and the security pass is not readable'; Want = 'securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the security pass.'; Owner = $true
            Change = { param($pr) $pr.securityPass = $null } }
-        @{ What = 'the changed files are not readable'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'
+        @{ What = 'the changed files are not readable'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = $null } }
-        @{ What = 'the pull request changes no file: the read can have failed'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'
+        @{ What = 'the pull request changes no file: the read can have failed'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @() } }
-        @{ What = 'a changed file is a plain text, not a path and an old path'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'
+        @{ What = 'a changed file is a plain text, not a path and an old path'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @('src/a.ps1') } }
 
         # ---- the layer-2 scan record ----
-        @{ What = 'a layer-2 scan is necessary and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'
+        @{ What = 'a layer-2 scan is necessary and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'; Owner = $true
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $false } } }
-        @{ What = 'a layer-2 scan path changed and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'
+        @{ What = 'a layer-2 scan path changed and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'infra/main.bicep' }) } }
-        @{ What = 'a file is renamed out of a layer-2 scan path and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'
+        @{ What = 'a file is renamed out of a layer-2 scan path and no scan record exists'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the job needs a layer-2 scan, and no scan record is on record.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'docs/main.bicep'; previousPath = 'infra/main.bicep' }) } }
-        @{ What = 'the layer-2 scan record is for an older commit'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the CLEAN result is for commit 9a1e5c7, not for the head commit 3f6c1a9.'
+        @{ What = 'the layer-2 scan record is for an older commit'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the CLEAN result is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:older; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
-        @{ What = 'the layer-2 scan found something to fix'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the result is not CLEAN.'
+        @{ What = 'the layer-2 scan found something to fix'; Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the result is not CLEAN.'; Owner = $true
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = '2 to fix'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
-        @{ What = 'a layer-2 scan is necessary and the record is not readable'; Want = 'layer2Scan:notKnown'; Text = 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.'
+        @{ What = 'a layer-2 scan is necessary and the record is not readable'; Want = 'layer2Scan:notKnown'; Text = 'Layer-2 scan: Not known. The guard could not read the layer-2 scan record.'; Owner = $true
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = $null } }
-        @{ What = 'it is not known if a layer-2 scan is necessary'; Want = 'layer2Scan:notKnown'; Text = 'Layer-2 scan: Not known. The guard could not read if the job needs a layer-2 scan.'
+        @{ What = 'it is not known if a layer-2 scan is necessary'; Want = 'layer2Scan:notKnown'; Text = 'Layer-2 scan: Not known. The guard could not read if the job needs a layer-2 scan.'; Owner = $true
            Change = { param($pr) $pr.layer2ScanNeeded = $null } }
 
         # ---- the settings document ----
-        @{ What = 'the settings are not readable'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+        @{ What = 'the settings are not readable'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings = $null } }
-        @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+        @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.Remove('settings') } }
-        @{ What = 'the settings reader refuses settings version 3'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+        @{ What = 'the settings reader refuses settings version 3'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings.schemaVersion = 3 } }
         # SF-MERGE-PROOF-2: settings version 1 is the old form, and has no owners.
-        @{ What = 'the settings reader refuses settings version 1, the old form'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+        @{ What = 'the settings reader refuses settings version 1, the old form'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings.schemaVersion = 1; foreach ($n in 'owners', 'controlIssue', 'versionInWork') { $pr.settings.Remove($n) } } }
-        @{ What = 'the settings reader refuses settings with no trusted sources field'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+        @{ What = 'the settings reader refuses settings with no trusted sources field'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings.Remove('trustedSources') } }
-        @{ What = 'the settings are a text'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'
+        @{ What = 'the settings are a text'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings = 'risk: none' } }
 
         # ---- the pull request number ----
-        @{ What = 'the pull request number is null'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+        @{ What = 'the pull request number is null'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'; Owner = $true
            Change = { param($pr) $pr.pullRequest = $null } }
-        @{ What = 'the pull request number is missing'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+        @{ What = 'the pull request number is missing'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'; Owner = $true
            Change = { param($pr) $pr.Remove('pullRequest') } }
-        @{ What = 'the pull request number is a text'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+        @{ What = 'the pull request number is a text'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'; Owner = $true
            Change = { param($pr) $pr.pullRequest = '42' } }
-        @{ What = 'the pull request number is 0'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+        @{ What = 'the pull request number is 0'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'; Owner = $true
            Change = { param($pr) $pr.pullRequest = 0 } }
-        @{ What = 'the pull request number is not whole'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'
+        @{ What = 'the pull request number is not whole'; Want = 'pullRequest:notKnown'; Text = 'Pull request: Not known. The guard could not read the pull request number.'; Owner = $true
            Change = { param($pr) $pr.pullRequest = 42.5 } }
         # ---- main merged into the branch ----
-        @{ What = 'main is not merged into the branch'; Want = 'mainMergedIn:refused'; Text = 'Main merged in: the branch does not contain commit c7d2e8f, the head commit of main.'
+        @{ What = 'main is not merged into the branch'; Want = 'mainMergedIn:refused'; Text = 'Main merged in: the branch does not contain commit c7d2e8f, the head commit of main.'; Owner = $false
            Change = { param($pr) $pr.mergeBaseCommit = $script:oldBase } }
-        @{ What = 'the merge base is not readable'; Want = 'mainMergedIn:notKnown'; Text = 'Main merged in: Not known. The guard could not read the head commit of main or the merge base.'
+        @{ What = 'the merge base is not readable'; Want = 'mainMergedIn:notKnown'; Text = 'Main merged in: Not known. The guard could not read the head commit of main or the merge base.'; Owner = $true
            Change = { param($pr) $pr.mergeBaseCommit = $null } }
 
         # ---- waits for the owner ----
-        @{ What = 'the job waits for the owner'; Want = 'waitsForOwner:refused'; Text = 'The job waits for the owner.'
+        @{ What = 'the job waits for the owner'; Want = 'waitsForOwner:refused'; Text = 'The job waits for the owner.'; Owner = $false
            Change = { param($pr) $pr.labels += 'factory:needs-owner' } }
-        @{ What = 'the Waits for the owner label differs in case only'; Want = 'waitsForOwner:refused'; Text = 'The job waits for the owner.'
+        @{ What = 'the Waits for the owner label differs in case only'; Want = 'waitsForOwner:refused'; Text = 'The job waits for the owner.'; Owner = $false
            Change = { param($pr) $pr.labels = @('Factory:Needs-Owner') } }
-        @{ What = 'the labels are not readable'; Want = 'waitsForOwner:notKnown'; Text = 'Waits for the owner: Not known. The guard could not read the labels of the job ticket.'
+        @{ What = 'the labels are not readable'; Want = 'waitsForOwner:notKnown'; Text = 'Waits for the owner: Not known. The guard could not read the labels of the job ticket.'; Owner = $true
            Change = { param($pr) $pr.labels = $null } }
 
         # ---- the factory is paused ----
-        @{ What = 'the factory is paused'; Want = 'factoryPaused:refused'; Text = 'The factory is paused.'
+        @{ What = 'the factory is paused'; Want = 'factoryPaused:refused'; Text = 'The factory is paused.'; Owner = $false
            Change = { param($pr) $pr.factoryPaused = $true } }
-        @{ What = 'the pause is not readable'; Want = 'factoryPaused:notKnown'; Text = 'Factory pause: Not known. The guard could not read if the factory is paused.'
+        @{ What = 'the pause is not readable'; Want = 'factoryPaused:notKnown'; Text = 'Factory pause: Not known. The guard could not read if the factory is paused.'; Owner = $true
            Change = { param($pr) $pr.factoryPaused = $null } }
-        @{ What = 'the pause is the text false, not a boolean'; Want = 'factoryPaused:notKnown'; Text = 'Factory pause: Not known. The guard could not read if the factory is paused.'
+        @{ What = 'the pause is the text false, not a boolean'; Want = 'factoryPaused:notKnown'; Text = 'Factory pause: Not known. The guard could not read if the factory is paused.'; Owner = $true
            Change = { param($pr) $pr.factoryPaused = 'false' } }
 
         # ---- main itself is green ----
-        @{ What = 'CI result failed on the head of main'; Want = 'mainGreen:refused'; Text = 'CI result on main: 1 of 1 runs on commit c7d2e8f did not pass.'
+        @{ What = 'CI result failed on the head of main'; Want = 'mainGreen:refused'; Text = 'CI result on main: 1 of 1 runs on commit c7d2e8f did not pass.'; Owner = $true
            Change = { param($pr) $pr.mainCiResult.runs[0].conclusion = 'failure' } }
-        @{ What = 'CI result did not finish on the head of main'; Want = 'mainGreen:refused'; Text = 'CI result on main: 1 of 1 runs on commit c7d2e8f did not finish.'
+        @{ What = 'CI result did not finish on the head of main'; Want = 'mainGreen:refused'; Text = 'CI result on main: 1 of 1 runs on commit c7d2e8f did not finish.'; Owner = $false
            Change = { param($pr) $pr.mainCiResult.runs[0].status = 'in_progress'; $pr.mainCiResult.runs[0].conclusion = $null } }
-        @{ What = 'CI result passed on an older commit of main only'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'
+        @{ What = 'CI result passed on an older commit of main only'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'; Owner = $true
            Change = { param($pr) $pr.mainCiResult.runs[0].commit = $script:oldBase } }
-        @{ What = 'CI result on main is not readable'; Want = 'mainGreen:notKnown'; Text = 'CI result on main: Not known. The guard could not read the CI result runs on main.'
+        @{ What = 'CI result on main is not readable'; Want = 'mainGreen:notKnown'; Text = 'CI result on main: Not known. The guard could not read the CI result runs on main.'; Owner = $true
            Change = { param($pr) $pr.mainCiResult = $null } }
-        @{ What = 'the only passing CI result run on main comes from another GitHub App'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'
+        @{ What = 'the only passing CI result run on main comes from another GitHub App'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'; Owner = $true
            Change = { param($pr) $pr.mainCiResult.runs[0].app = 'contoso-checks' } }
-        @{ What = 'the run of the CI workflow on main failed, while its CI result check run passed'; Want = 'mainGreen:refused'; Text = 'CI result on main: 1 of 1 workflow runs of the CI workflow on commit c7d2e8f did not pass.'
+        @{ What = 'the run of the CI workflow on main failed, while its CI result check run passed'; Want = 'mainGreen:refused'; Text = 'CI result on main: 1 of 1 workflow runs of the CI workflow on commit c7d2e8f did not pass.'; Owner = $true
            Change = { param($pr) $pr.mainCiResult.workflowRuns[0].conclusion = 'cancelled' } }
-        @{ What = 'the only passing CI result run on main is of another workflow'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'
+        @{ What = 'the only passing CI result run on main is of another workflow'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'; Owner = $true
            Change = { param($pr) $pr.mainCiResult.runs[0].workflowPath = '.github/workflows/always-pass.yml' } }
 
         # ---- the version ----
-        @{ What = 'the item is for a later version'; Want = 'version:refused'; Text = 'Version: the item is for version 1.2.0, and the factory works on version 1.1.2.'
+        @{ What = 'the item is for a later version'; Want = 'version:refused'; Text = 'Version: the item is for version 1.2.0, and the factory works on version 1.1.2.'; Owner = $false
            Change = { param($pr) $pr.version.itemVersion = '1.2.0' } }
-        @{ What = 'the version in work is not readable'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'
+        # SF-SECURITY-PASS-STALL-1 review: an item for an earlier version
+        # never clears (nothing moves the version in work back), so it needs
+        # the owner. A version compares by its numbers: 1.10.0 is later than 1.9.0.
+        @{ What = 'the item is for an earlier version'; Want = 'version:refused'; Text = 'Version: the item is for version 1.1.0, and the factory works on version 1.1.2.'; Owner = $true
+           Change = { param($pr) $pr.version.itemVersion = '1.1.0' } }
+        @{ What = 'the item is for a later version by its numbers, not by its text'; Want = 'version:refused'; Text = 'Version: the item is for version 1.10.0, and the factory works on version 1.9.0.'; Owner = $false
+           Change = { param($pr) $pr.version.itemVersion = '1.10.0'; $pr.version.versionInWork = '1.9.0'; $pr.settings.versionInWork = '1.9.0' } }
+        @{ What = 'the item is for an earlier version by its numbers, not by its text'; Want = 'version:refused'; Text = 'Version: the item is for version 1.9.0, and the factory works on version 1.10.0.'; Owner = $true
+           Change = { param($pr) $pr.version.itemVersion = '1.9.0'; $pr.version.versionInWork = '1.10.0'; $pr.settings.versionInWork = '1.10.0' } }
+        @{ What = 'the version in work is not readable'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'; Owner = $true
            Change = { param($pr) $pr.version.versionInWork = $null } }
-        @{ What = 'the version is not readable'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'
+        @{ What = 'the version is not readable'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'; Owner = $true
            Change = { param($pr) $pr.version = $null } }
-        @{ What = 'the item version is not a version number'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'
+        @{ What = 'the item version is not a version number'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'; Owner = $true
            Change = { param($pr) $pr.version.itemVersion = '1.1.2 <b>now</b>' } }
 
         # ---- merging stopped for a release ----
-        @{ What = 'merging stopped for a release'; Want = 'releaseStop:refused'; Text = 'Merging stopped for a release. It starts again after the Release press.'
+        @{ What = 'merging stopped for a release'; Want = 'releaseStop:refused'; Text = 'Merging stopped for a release. It starts again after the Release press.'; Owner = $false
            Change = { param($pr) $pr.mergingStoppedForRelease = $true } }
-        @{ What = 'the release stop is not readable'; Want = 'releaseStop:notKnown'; Text = 'Release stop: Not known. The guard could not read if merging stopped for a release.'
+        @{ What = 'the release stop is not readable'; Want = 'releaseStop:notKnown'; Text = 'Release stop: Not known. The guard could not read if merging stopped for a release.'; Owner = $true
            Change = { param($pr) $pr.mergingStoppedForRelease = $null } }
     ) {
         $proof = New-SfTestProof
@@ -382,6 +391,18 @@ Describe 'the guard: each refusal alone' {
         $decision.headCommit | Should -BeExactly $script:head
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly $Want
         $decision.reasons[0].text | Should -BeExactly $Text
+        # SF-SECURITY-PASS-STALL-1 (design section 5, Which refusals clear by
+        # themselves): every refusal the guard makes has its class. Owner is
+        # $true when the step table must make the job wait for the owner,
+        # with no security reviewer that runs on the head commit. A case with
+        # no Owner key fails here, so a new refusal must be classified.
+        $Owner | Should -BeOfType [bool] -Because 'each refusal case says if it needs the owner'
+        $needs = InModuleScope SoftwareFactory -Parameters @{ rs = @($decision.reasons) } {
+            param($rs)
+            @($rs | ForEach-Object { Test-SfGuardRefusalNeedsOwner -Reason $_ })
+        }
+        @($needs).Count | Should -Be @($decision.reasons).Count
+        ($needs -contains $true) | Should -Be $Owner
     }
 }
 

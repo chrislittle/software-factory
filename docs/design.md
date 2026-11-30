@@ -441,9 +441,48 @@ not show the wait, the step table writes it with the reason of the owner
 wait, or "The job waits for the owner." when there is none.
 
 **The guard's answer.** An allow counts only for the head commit, in the same
-run. A refusal of checks that the guard read makes the job wait. A refusal
-with a check the guard could not read (notKnown), or with no head commit,
-makes the job wait for the owner.
+run. A refusal with a check the guard could not read (notKnown), or with no
+head commit, makes the job wait for the owner. A refusal of checks that the
+guard read makes the job wait, at CI, only when a later run can clear each of
+its reasons with no step from the owner. If one reason needs the owner, the
+job waits for the owner (`factory:needs-owner`), with the guard's reason
+(SF-SECURITY-PASS-STALL-1).
+
+Before this rule, a job that changed a risky path with no `risk:` label
+reached CI, and no security reviewer started for it. The guard refused it
+with "no security pass is on record" in every run. The job stood still, and
+Your actions did not show it.
+
+**Which refusals clear by themselves** (`Get-SfGuardRefusalRows`,
+`Test-SfGuardRefusalNeedsOwner`). The table is data: each row names a check
+of the guard, the end of the reason's text when the row is for one reason
+only, and its class. A refused reason with no row needs the owner, so a new
+refusal of the guard never makes a quiet wait. A test holds every check of
+the guard-decision schema to at least one row, and holds every refusal that
+the guard tests make to its class.
+
+| Check | Reason | Class | Why |
+|---|---|---|---|
+| ciResult | a run "did not finish" | clears by itself | The run ends, and the next run asks the guard again. |
+| ciResult | any other refusal | needs the owner | The CI workflow, or its runs, do not agree with the `CI result` that the step table read. No builder runs at CI to push a new commit. |
+| review | every refusal | needs the owner | No reviewer runs at CI. |
+| securityPass | "no security pass is on record", while a security reviewer runs on the head commit | clears by itself | The security reviewer writes its verdict. |
+| securityPass | every other refusal, and the same reason with no security reviewer that runs on the head commit | needs the owner | At CI the step table starts no security reviewer. |
+| layer2Scan | every refusal | needs the owner | The owner runs the layer-2 scan. |
+| mainMergedIn | every refusal | clears by itself | The next run reads that main is not merged in, and the step table's own row for it answers. |
+| waitsForOwner | every refusal | clears by itself | The job already has `factory:needs-owner`, and the step table moves nothing while it is set. |
+| factoryPaused | every refusal | clears by itself | The owner set the pause, and the guard allows again when the pause ends. |
+| mainGreen | a run "did not finish" | clears by itself | The run on `main` ends, and the next run asks the guard again. |
+| mainGreen | any other refusal | needs the owner | Nothing in the factory makes `main` green while the guard refuses every merge. |
+| version | the item is for a later version than the version in work, compared by numbers | clears by itself | The version in work moves up at the Release press (section 9). |
+| version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
+| releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
+| proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
+
+A stop between the needs-owner label and the status write keeps the label,
+and the next run writes "The job waits for the owner." in place of the
+guard's reason. That gap is the same for every owner wait at the guard step
+(SF-OWNER-WAIT-REASON-1).
 
 **The status comment** holds one fenced json block (schema `job-status`)
 between `<!-- software-factory:job-status -->` and
@@ -967,8 +1006,9 @@ the head commit.
   order. A reason that is Not known stays Not known. The reason field holds
   at most 1000 characters: when the texts do not fit, the status comment
   keeps the whole reasons that fit, then says how many more the guard gave.
-  Before that cut, the Not known reasons go first, then the refused ones:
-  the owner must read the reason that makes the job wait for the owner.
+  Before that cut, the Not known reasons go first, then the other reasons
+  that need the owner (The guard's answer, above), then the rest: the owner
+  must read the reason that makes the job wait for the owner.
 - The question has a cost. The merge proof is 18 GitHub reads with one
   workflow file, and 2 more for each workflow file more. A job at CI with a
   passed `CI result` and a SHIP takes it in every run that reads the job,
@@ -979,8 +1019,9 @@ the head commit.
   measured, so the hourly run's 10 jobs are not sure to fit its time limit
   (SF-GUARD-READ-COST-1).
 - A refusal with a Not known check makes the job wait for the owner. A
-  refusal of checks the guard read makes the job wait at CI (The guard's
-  answer, above).
+  refusal of checks the guard read makes the job wait at CI when each of its
+  reasons clears by itself, and wait for the owner when one reason needs the
+  owner (The guard's answer, above: Which refusals clear by themselves).
 - On an allow, the job stays at CI, and the coordinator makes no merge call,
   whatever the settings say:
   - `mergeCall` `owner-command` or `not-decided`: the job waits at CI with no

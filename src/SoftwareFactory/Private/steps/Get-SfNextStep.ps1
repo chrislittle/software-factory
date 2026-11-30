@@ -141,19 +141,26 @@ function Get-SfGuardRefusalWords {
         characters; when the texts do not fit, the words keep the whole
         reasons that fit, then say how many more the guard gave. A cut reason
         would say something the guard did not say. Before a cut, the Not
-        known reasons go first, then the refused ones, each in the guard's
-        order: a Not known reason makes the job wait for the owner, so the
-        owner must read it (review of SF-COORDINATOR-GUARD-1).
+        known reasons go first, then the other reasons that need the owner
+        (Test-SfGuardRefusalNeedsOwner; SF-SECURITY-PASS-STALL-1), then the
+        rest, each group in the guard's order: those reasons make the job
+        wait for the owner, so the owner must read them (review of
+        SF-COORDINATOR-GUARD-1).
         -Reasons: the guard's reasons, each with outcome and text.
+        -SecurityReviewerRuns: a security reviewer runs on the head commit.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter()][AllowEmptyCollection()][object[]]$Reasons = @(), [int]$Limit = 1000)
+    param([Parameter()][AllowEmptyCollection()][object[]]$Reasons = @(), [int]$Limit = 1000, [switch]$SecurityReviewerRuns)
     $words = 'The guard refused the merge.'
     $given = @($Reasons | Where-Object { $null -ne $_ -and $_['text'] })
     $whole = (@($words) + @($given | ForEach-Object { [string]$_['text'] })) -join ' '
     if ($whole.Length -le $Limit) { return $whole }
-    $all = @(@($given | Where-Object { $_['outcome'] -ceq 'notKnown' }) + @($given | Where-Object { $_['outcome'] -cne 'notKnown' }) | ForEach-Object { [string]$_['text'] })
+    $notKnownFirst = @($given | Where-Object { $_['outcome'] -ceq 'notKnown' })
+    $rest = @($given | Where-Object { $_['outcome'] -cne 'notKnown' })
+    $ownerNext = @($rest | Where-Object { Test-SfGuardRefusalNeedsOwner -Reason $_ -SecurityReviewerRuns:$SecurityReviewerRuns })
+    $clearsLast = @($rest | Where-Object { -not (Test-SfGuardRefusalNeedsOwner -Reason $_ -SecurityReviewerRuns:$SecurityReviewerRuns) })
+    $all = @($notKnownFirst + $ownerNext + $clearsLast | ForEach-Object { [string]$_['text'] })
     for ($kept = $all.Count - 1; $kept -ge 0; $kept--) {
         $more = $all.Count - $kept
         $tail = if ($more -eq 1) { 'The guard gave 1 more reason.' } else { "The guard gave $more more reasons." }
@@ -738,7 +745,11 @@ function Get-SfNextStep {
             if ($null -ne $guard -and -not (Test-SfGuardDecisionShape -Decision $guard)) {
                 return (& $notKnown 'Not known: the guard decision does not match the guard-decision schema.')
             }
-            $refusedWords = if ($null -ne $guard) { Get-SfGuardRefusalWords -Reasons @($guard['reasons']) } else { '' }
+            # A security reviewer that runs on the head commit writes its
+            # verdict, so "no security pass is on record" clears by itself
+            # only then (SF-SECURITY-PASS-STALL-1).
+            $securityRuns = [bool]@($running | Where-Object { $_['kind'] -ceq 'security-reviewer' -and $_['startCommit'] -ceq $branchHead }).Count
+            $refusedWords = if ($null -ne $guard) { Get-SfGuardRefusalWords -Reasons @($guard['reasons']) -SecurityReviewerRuns:$securityRuns } else { '' }
             if ($null -ne $guard -and $null -eq $guard['headCommit']) {
                 # The guard could not read the commit: asking again would loop.
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $refusedWords)
@@ -749,8 +760,16 @@ function Get-SfNextStep {
             }
             if ($guard['decision'] -ceq 'refuse') {
                 # A check the guard could not read is unknown (hard rule 13):
-                # the job waits for the owner. A plain refusal only waits.
-                $refuseStep = if (@($guard['reasons'] | Where-Object { $_['outcome'] -ceq 'notKnown' }).Count) { 'wait-for-owner' } else { 'wait' }
+                # the job waits for the owner. A refusal of checks the guard
+                # read waits at CI only when a later run clears each reason by
+                # itself; one reason that needs the owner makes the job wait
+                # for the owner, with the guard's reason. The classes are data
+                # (Get-SfGuardRefusalRows; design section 5, Which refusals
+                # clear by themselves; SF-SECURITY-PASS-STALL-1, finding SR-06:
+                # a missing security pass was a quiet wait forever).
+                $ownerReasons = @($guard['reasons'] | Where-Object { Test-SfGuardRefusalNeedsOwner -Reason $_ -SecurityReviewerRuns:$securityRuns })
+                # A refuse with no reason names nothing that could clear.
+                $refuseStep = if ($ownerReasons.Count -or -not @($guard['reasons']).Count) { 'wait-for-owner' } else { 'wait' }
                 return (Build-SfNextStepResult -Context $ctx -Step $refuseStep -Reason $refusedWords)
             }
             if ($guard['decision'] -cne 'allow') { return (& $notKnown 'Not known: the guard decision is not allow or refuse.') }

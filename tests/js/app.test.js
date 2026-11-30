@@ -247,6 +247,32 @@ test('a job that waits with no readable status still reaches Your actions', () =
   eq(a.text, 'The job waits for the owner. The reason is Not known: the job ticket has no status comment.', 'text');
 });
 
+// SF-SECURITY-PASS-STALL-1: a guard refusal that no later run clears makes the
+// job wait for the owner. The labels and the status document come from the
+// step table itself: tests/unit/StepTable.Tests.ps1 holds the fixture to what
+// Get-SfNextStep writes for the SR-06 job (a risky path, no risk: label, no
+// security pass on record). Before the item, that job was a plain wait at CI,
+// and Your actions did not list it.
+test('the SR-06 job: the owner flag of the step table reaches Your actions with the guard reason', () => {
+  const stall = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-status/security-pass-stall.json'), 'utf8'));
+  ok(stall.labels.includes('factory:needs-owner'), 'the step table wrote the owner flag');
+  ok(stall.status.needsOwner === true, 'the status shows the wait');
+  const entry = repo();
+  const job = jobOf(entry, 42);
+  ok(!app.actionsOf(app.boardOf(entry)).some(x => x.issue === 42), 'job #42 does not wait for the owner in the sample');
+  job.labels = stall.labels.slice();
+  job.status = { result: 'ok', document: stall.status };
+  const acts = app.actionsOf(app.boardOf(entry));
+  const a = acts.find(x => x.issue === 42);
+  ok(a, 'job #42 is in Your actions');
+  eq(a.text, 'The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record.', 'the guard reason');
+  eq(a.stage, 'CI', 'the job keeps its stage');
+  // The same job as the step table wrote it before the item: a plain wait.
+  job.labels = stall.labels.filter(l => l !== 'factory:needs-owner');
+  job.status = { result: 'ok', document: Object.assign({}, stall.status, { needsOwner: false }) };
+  ok(!app.actionsOf(app.boardOf(entry)).some(x => x.issue === 42), 'a plain wait is not in Your actions');
+});
+
 test('Problems lists each Not known and each failed read', () => {
   const entry = repo();
   const probs = app.problemsOf(app.boardOf(entry), entry);
