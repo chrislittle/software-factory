@@ -63,3 +63,5 @@ script block, and a string that names the `function:` or `alias:` drive
 - A planted test for each limit above that the gate then refuses, and a
   mutation for each new rule; or a decision in this file that a limit stays,
   with the reason.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-08, SR-11), 2026-11-29: the review says a token that cannot merge closes this for certain, and a source scan helps only against accidents. The token rule is SF-MERGE-IDENTITY-BYPASS-1 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

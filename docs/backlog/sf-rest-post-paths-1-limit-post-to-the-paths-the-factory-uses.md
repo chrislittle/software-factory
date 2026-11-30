@@ -29,3 +29,5 @@ with a test.
   other path (a merge path among them) is refused before `gh` runs.
 - The bootstrap and coordinator tests still pass.
 - A mutation of the list makes a test fail.
+
+Found again by SF-SECURITY-REVIEW-1 (SR-11), 2026-11-29: the review asks for the same list of POST path shapes in `Invoke-SfGitHubCall` too, which sends any method it is given (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

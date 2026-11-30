@@ -19,3 +19,5 @@ Impact Low. Recorded so that the cost is known.
   part is named here.
 - If a change makes it faster, the full suite still finds the same tests
   (the count before and after is equal).
+
+Found again by SF-SECURITY-REVIEW-1 (SR-07), 2026-11-29: each test file takes about 13 seconds to start, and the full suite took 736 seconds on Windows 11 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
