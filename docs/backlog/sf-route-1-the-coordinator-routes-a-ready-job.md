@@ -135,9 +135,10 @@ The independent review of 2a88af4 said FIX FIRST.
   pair of surrounding backticks and one trailing `/` come off; what is left
   must be letters, digits, `.`, `_`, `-` and `/`, with no empty, `.` or `..`
   segment, or the fact is Not known and the job waits for the owner. An entry
-  is risky when the entry itself, or `<entry>/x`, is on a risky path, so a
-  folder routes strictly. Design section 7, section 4 and the backlog README
-  template say so.
+  was risky when the entry itself, or `<entry>/x`, was on a risky path. The
+  re-review below found that this rule missed a folder deeper above a risky
+  pattern, and replaced it. Design section 7, section 4 and the backlog
+  README template say so.
 - **NOTE: `size:s` said "the job ticket has no size label".** Fixed: a size
   label that is not S, M or L says "Not known: the size label of the job
   ticket is not S, M or L."
@@ -157,3 +158,53 @@ segment refused; `.` and `..` segments refused; a `..` segment refused; a
 path under a folder counts; the entry itself counts (it survived first, and
 the new test on a file-only pattern catches it); a refusal stops routing; an
 unknown size label says so.
+
+## Re-review (2026-11-29)
+
+The re-review of 2af4cf9 said FIX FIRST.
+
+- **MUST FIX: `<entry>/x` caught only a risky pattern that starts right under
+  the folder.** With the sample settings, `src`, `src/SoftwareFactory` and
+  `src/SoftwareFactory/Private` chose the Copilot cloud agent, though
+  `src/**/external/**` lies under each; `infra` with `infra/*.bicep` did the
+  same. Fixed in `Test-SfRouteEntryRisky`, fail closed, segment by segment,
+  with case ignored. The literal head of a risky pattern (both lists) is its
+  segments before the first segment that holds `*`, `?` or `[`. An entry is
+  risky when (a) it is on the pattern, (b) it is on the pattern with `/x`
+  added, (c) its segments are a prefix of the literal head, or (d) the head's
+  segments are a prefix of the entry and the pattern goes on with a pattern
+  character. So with `src/**/external/**` every entry under `src` is risky,
+  and a pattern with no literal head (`**/secrets/**`, `*.pem`) makes every
+  entry risky. That is strict on purpose; design section 7 says so.
+- **NOTE: a segment that ends in `.`** (`infra./main.bicep`, `docs/a.`) is
+  now Not known, with `.` and `..`.
+- **NOTE: a look-alike letter outside ASCII and a full-width slash** are
+  Not known; tests now hold both, and a full-width letter.
+
+Tests added in `tests/unit/Route.Tests.ps1` (now 89): `src`,
+`src/SoftwareFactory`, `src/SoftwareFactory/Private` and
+`SRC/softwarefactory` go to the PC builder; `infra` with `infra/*.bicep`,
+`infra/modules` with `infra/*/main.bicep` and `config/app` with
+`config/**/secret.json` go to the PC builder (each case first proves that the
+path and `<path>/x` checks miss it); `docs`, `docs/backlog` and
+`docs/backlog/` still go to the cloud builder; `infrastructure` and a sibling
+folder of a head are not risky; `**/secrets/**` and `*.pem` make an entry
+risky; one case for each of rules (a), (c), (c) with case and (d) with case
+that only that rule decides; Not known for a segment that ends in `.`, a
+last segment that ends in `.`, a look-alike letter, a full-width slash and a
+full-width letter. The default test paths moved out of `src/`, because
+every entry under `src` is now risky with the sample settings.
+
+Mutation checks: 14 applied, 12 caught, 2 equivalent.
+- Caught: (a) and (b) removed; (c) removed; the (c) prefix compare; (d)
+  removed; the (d) head compare; the head stops at a pattern character; the
+  case in (c); the case in (d); both lists read; the entry rule used; a
+  segment that ends in a dot; ASCII letters only. (a)+(b), (c) and the case
+  in (c) survived first; the new "only rule" cases catch them.
+- Equivalent, (b) alone removed: with (a), (c) and (d) in place, an entry
+  whose `<entry>/x` is on a pattern is either a parent of a literal pattern
+  (c), on or under it (a), or a path whose segments meet the literal head
+  ((c) or (d)). No answer changes, so no test can tell.
+- Equivalent, "goes on" removed from (d): for a pattern with no pattern
+  character, the head is the whole pattern, and an entry under it is on the
+  pattern by (a). No answer changes.
