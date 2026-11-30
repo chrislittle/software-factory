@@ -111,6 +111,10 @@ function Invoke-SfRootX {
         @{ What = 'a thread job'; Root = 'function Invoke-SfRootX { Start-ThreadJob -ScriptBlock { 1 } }'; Want = '*calls Start-ThreadJob*' }
         @{ What = 'a script added to a PowerShell object'; Root = "function Invoke-SfRootX { [powershell]::Create().AddScript('x').Invoke() }"; Want = '*AddScript*' }
         @{ What = 'NewScriptBlock of the execution context'; Root = "function Invoke-SfRootX { `$x = `$ExecutionContext.InvokeCommand.NewScriptBlock('x') }"; Want = '*NewScriptBlock*' }
+        # Each rule alone (the three survivors of the first mutation run: each form above is caught by more than one rule).
+        @{ What = 'InvokeCommand read from any object'; Root = 'function Invoke-SfRootX { $ic = $y.InvokeCommand }'; Want = '*reads the execution context''s InvokeCommand*' }
+        @{ What = 'the execution context read'; Root = 'function Invoke-SfRootX { $s = $ExecutionContext.SessionState }'; Want = '*reads $ExecutionContext*' }
+        @{ What = 'a script added to a PowerShell object it was given'; Root = 'function Invoke-SfRootX { param($ps) $null = $ps.AddScript(''x'') }'; Want = '*runs code built at run time (AddScript*' }
         @{ What = 'a method name in a variable'; Root = 'function Invoke-SfRootX { $m = 1; $x.$m() }'; Want = '*a method call whose name is not a constant*' }
         @{ What = 'the -Method parameter abbreviated'; Root = "function Invoke-SfRootX { Invoke-SfGitHubCall -Meth ('P' + 'UT') -Path x }"; Want = '*-Method is not one constant*' }
         @{ What = 'file the parser cannot read'; Root = 'function Invoke-SfRootX { if ( }'; Want = '*does not parse*' }
