@@ -1919,7 +1919,9 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
         @{ What = 'a version that is not x.y.z needs the owner'; Text = 'Version: the item is for version 1.2, and the factory works on version 1.1.2.'; Want = $true }
         @{ What = 'a text of another shape needs the owner'; Text = 'Version: the item is later.'; Want = $true }
         @{ What = 'a later version with text after it needs the owner'; Text = 'Version: the item is for version 1.2.0, and the factory works on version 1.1.2. More.'; Want = $true }
-        @{ What = 'a number too large to compare needs the owner'; Text = 'Version: the item is for version 99999999999.0.0, and the factory works on version 1.1.2.'; Want = $true }
+        @{ What = 'a number larger than a 32-bit number still compares, and a later one clears'; Text = 'Version: the item is for version 99999999999.0.0, and the factory works on version 1.1.2.'; Want = $false }
+        @{ What = 'a leading zero does not make a number larger'; Text = 'Version: the item is for version 009.0.0, and the factory works on version 10.0.0.'; Want = $true }
+        @{ What = 'a later minor version clears when the patch number is lower'; Text = 'Version: the item is for version 1.2.0, and the factory works on version 1.1.9.'; Want = $false }
     ) {
         Test-SfNeedsOwnerFromTest -Reason ([ordered]@{ check = 'version'; outcome = 'refused'; text = $Text }) | Should -Be $Want
     }

@@ -94,17 +94,25 @@ function Test-SfItemVersionIsLater {
         later than 1.9.0). The guard refuses a version in either direction
         with one text (Get-SfVersionFinding): "Version: the item is for
         version <x.y.z>, and the factory works on version <x.y.z>." A text of
-        any other shape, a number too large to compare, or two versions that
-        are not in that order give false: the job then waits for the owner
-        (review of SF-SECURITY-PASS-STALL-1).
+        any other shape, or two versions that are not in that order, give
+        false: the job then waits for the owner (review of
+        SF-SECURITY-PASS-STALL-1).
+        Each number compares as digits, with no cast: leading zeros go, then
+        the longer number is the larger, then the digits compare. So a number
+        of any length compares, and the coordinator's no-merge gate
+        (tests/unit/_NoMergeCallGate.ps1) needs no new static call.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter()][AllowNull()][string]$Text)
-    $m = [regex]::Match([string]$Text, '^Version: the item is for version ([0-9]+\.[0-9]+\.[0-9]+), and the factory works on version ([0-9]+\.[0-9]+\.[0-9]+)\.$')
+    $m = [regex]::Match([string]$Text, '^Version: the item is for version ([0-9]+)\.([0-9]+)\.([0-9]+), and the factory works on version ([0-9]+)\.([0-9]+)\.([0-9]+)\.$')
     if (-not $m.Success) { return $false }
-    $item = $null
-    $inWork = $null
-    if (-not [version]::TryParse($m.Groups[1].Value, [ref]$item) -or -not [version]::TryParse($m.Groups[2].Value, [ref]$inWork)) { return $false }
-    $item -gt $inWork
+    for ($i = 1; $i -le 3; $i++) {
+        $a = $m.Groups[$i].Value.TrimStart('0')
+        $b = $m.Groups[$i + 3].Value.TrimStart('0')
+        if ($a.Length -ne $b.Length) { return ($a.Length -gt $b.Length) }
+        # Same length, digits only: the string compare is the number compare.
+        if ($a -cne $b) { return ($a -cgt $b) }
+    }
+    $false
 }
