@@ -15,10 +15,12 @@
 # editor and every diff, so the guard is "is the byte there at all".
 BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
-    # Everything this repository writes, the documents included.
+    # Everything this repository writes, the documents included. SF-README-2
+    # added svg: the README pictures are text that an agent writes, and a
+    # planted control character in one passed this gate before.
     $script:sourceFiles = @(
         & git -C $script:repoRoot ls-files --cached --others --exclude-standard |
-            Where-Object { $_ -match '\.(ps1|psm1|psd1|sh|yml|yaml|json|js|mjs|html|css|md|bicep)$' } |
+            Where-Object { $_ -match '\.(ps1|psm1|psd1|sh|yml|yaml|json|js|mjs|html|css|md|bicep|svg)$' } |
             ForEach-Object { Join-Path $script:repoRoot $_ } |
             Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
             ForEach-Object { Get-Item -LiteralPath $_ }
@@ -29,6 +31,8 @@ Describe 'source hygiene: no control character survives an edit' {
 
     It 'found a real number of files to check, or this proves nothing' {
         @($script:sourceFiles).Count | Should -BeGreaterThan 30
+        # SF-README-2: the README pictures are read too.
+        @($script:sourceFiles | Where-Object Extension -EQ '.svg').Count | Should -BeGreaterThan 5
     }
 
     It 'no source file holds a control character' {
