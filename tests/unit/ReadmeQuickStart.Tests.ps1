@@ -235,14 +235,15 @@ Describe 'README quick start: every command it shows is real' {
         # SF-APP-DEMO-1: Start-SfApp has two parameter sets, Repository (the
         # default) and Demo. A mandatory parameter is needed only in the set
         # that the shown parameters choose, as PowerShell chooses it.
-        @{ What = 'the Demo set alone';                 Text = 'Start-SfApp -Demo';                                 Problems = 0 }
-        @{ What = 'the Demo set with a common choice';  Text = 'Start-SfApp -Demo -NoBrowser -Minutes <n>';         Problems = 0 }
-        @{ What = 'the Repository set';                 Text = 'Start-SfApp -Repository <owner>/<repo> -NoBrowser';  Problems = 0 }
-        @{ What = 'two sets at once';                   Text = 'Start-SfApp -Demo -Repository <owner>/<repo>';      Problems = 1 }
-        @{ What = 'no set chosen: the default set needs -Repository'; Text = 'Start-SfApp -Minutes <n>';            Problems = 1 }
+        @{ What = 'the Demo set alone';                 Text = 'Start-SfApp -Demo';                                 Problems = 0; Says = $null }
+        @{ What = 'the Demo set with a common choice';  Text = 'Start-SfApp -Demo -NoBrowser -Minutes <n>';         Problems = 0; Says = $null }
+        @{ What = 'the Repository set';                 Text = 'Start-SfApp -Repository <owner>/<repo> -NoBrowser';  Problems = 0; Says = $null }
+        @{ What = 'two sets at once';                   Text = 'Start-SfApp -Demo -Repository <owner>/<repo>';      Problems = 1; Says = '*no parameter set*' }
+        @{ What = 'no set chosen: the default set needs -Repository'; Text = 'Start-SfApp -Minutes <n>';            Problems = 1; Says = '*needs -Repository.' }
     ) {
         $result = Test-SfReadmeCommand -CodeText @($Text)
         @($result.Problems).Count | Should -Be $Problems -Because ($result.Problems -join '; ')
+        if ($Says) { $result.Problems[0] | Should -BeLike $Says }
     }
 
     It 'passes a planted correct command' {

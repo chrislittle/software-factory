@@ -322,6 +322,7 @@ test('the picker of the demo offers only the demo source, and a source change in
   const asked = [];
   global.openSnapshotSource = async (u) => { asked.push(u); return { kind: 'snapshot', listRepositories: async () => list }; };
   global.liveSource = () => { asked.push('live'); return { kind: 'live', listRepositories: async () => list }; };
+  global.openServerSource = async () => { asked.push('server'); return { kind: 'server', listRepositories: async () => list }; };
   const demoSource = { kind: 'demo' };
   Object.assign(global.ui, { demo: true, pending: { source: demoSource, list, chosen: 'contoso/example-app', snapshot: demoSource } });
   for (const value of ['snapshot', 'live', 'server']) {
