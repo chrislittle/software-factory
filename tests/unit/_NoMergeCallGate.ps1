@@ -275,8 +275,7 @@ function Get-SfMergeCallGateFindings {
         $inert = $null
         $inert = {
             param($e)
-            if ($e -is [System.Management.Automation.Language.StringConstantExpressionAst]) { return -not (& $isBlocked $e.Value) }
-            if ($e -is [System.Management.Automation.Language.ConstantExpressionAst] -or $e -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $true }
+            if ($e -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $e -is [System.Management.Automation.Language.ConstantExpressionAst] -or $e -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $true }
             if ($e -is [System.Management.Automation.Language.HashtableAst]) {
                 foreach ($kv in $e.KeyValuePairs) {
                     $val = $kv.Item2

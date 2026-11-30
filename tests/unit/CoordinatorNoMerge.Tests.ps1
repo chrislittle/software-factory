@@ -217,6 +217,8 @@ function Invoke-SfRootX {
         @{ What = 'a parameter not on the list'; Root = 'function Invoke-SfRootX { Remove-Item -LiteralPath x -Recurse }'; Want = '*Remove-Item with the parameter -Recurse*' }
         @{ What = 'an abbreviated parameter'; Root = 'function Invoke-SfRootX { Remove-Item -Lit x }'; Want = '*Remove-Item with the parameter -Lit*' }
         @{ What = 'a File write method not on the list'; Root = "function Invoke-SfRootX { [System.IO.File]::AppendAllText('x', 'y') }"; Want = '*a static call System.IO.File::AppendAllText, which is not on the allow-list*' }
+        @{ What = 'a parameter given a block at the top level (refused: a parameter is never a block variable)'; Root = 'function Invoke-SfRootX { param($b) $b = { 1 }; & $b }'; Want = '*ampersand call*' }
+        @{ What = 'the $try pattern with an untyped parameter'; Root = 'function Invoke-SfRootX { $try = { param($Read) & $Read }; $null = & $try { 1 } }'; Want = '*ampersand call of something that is not a literal script block (& $Read)*' }
         @{ What = '-replace with a script block as the replacement'; Root = 'function Invoke-SfRootX { param($sb) $x = ''a'' -replace ''a'', $sb }'; Want = '*the right side of -replace is not a constant*' }
         @{ What = '-split with a script block as the separator'; Root = 'function Invoke-SfRootX { param($sb) $x = ''a,b'' -split $sb }'; Want = '*the right side of -split is not a constant*' }
         @{ What = 'merge command in the top-level code of a file it reads'; Root = "Invoke-SfJobMerge -Repository x -Job 1 -PullRequest 2`nfunction Invoke-SfRootX { 1 }"; Want = '*top-level code: calls the merge function Invoke-SfJobMerge*' }
