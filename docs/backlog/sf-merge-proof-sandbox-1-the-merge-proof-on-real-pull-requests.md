@@ -37,3 +37,5 @@ sandbox pull request for each case. Record the answers into
   into `tests/fixtures/merge-proof/`. The tests build it from the shape of a
   `labeled` event; the recording shows the fields are the same (`actor.login`,
   `label.name`, `created_at`, `id`).
+
+Found again by SF-SECURITY-REVIEW-1 (SR-07), 2026-11-29: every fact about GitHub rests on two recorded files. The review asks for a read-only contract check that the owner runs against the sandbox before each release: it replays the merge proof reads and compares the shape of each answer with the fixtures (`docs/reviews/2026-11-30-security-and-engineering-review.md`).

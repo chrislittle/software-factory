@@ -9,7 +9,8 @@
 #
 # This gate fails on an old name in the documents the owner and the agents
 # read as the factory's rules: the standing brief, the design, the owner
-# actions, the user guide (SF-USER-GUIDE-1), the skills, the saved agents, the generated Copilot files and the
+# actions, the user guide (SF-USER-GUIDE-1), the architecture document
+# (SF-ARCHITECTURE-DOC-1), the skills, the saved agents, the generated Copilot files and the
 # app. An old name may stay in three places, by the owner-words skill:
 #   - in brackets after the new name ("formerly ..."), once per document;
 #   - in an identifier, a file name, a path, a label name or a JSON key
@@ -68,7 +69,7 @@ BeforeAll {
     }
 
     $script:scanned = @(
-        'CLAUDE.md', 'AGENTS.md', 'README.md', 'docs/design.md', 'docs/owner-actions.md', 'docs/user-guide.md',
+        'CLAUDE.md', 'AGENTS.md', 'README.md', 'docs/design.md', 'docs/owner-actions.md', 'docs/user-guide.md', 'docs/architecture.md',
         '.github/copilot-instructions.md', '.github/skills/code-review/SKILL.md'
     )
     $script:scanned += @(& git -C $script:repoRoot ls-files -- '.claude/skills/*/SKILL.md' '.claude/agents/*.md' 'src/app/*')
@@ -89,6 +90,7 @@ Describe 'product names: the scan reads something' {
         $script:files.Count | Should -BeGreaterThan 20
         @($script:files.Rel) | Should -Contain 'docs/design.md'
         @($script:files.Rel) | Should -Contain 'docs/user-guide.md'
+        @($script:files.Rel) | Should -Contain 'docs/architecture.md'
         @($script:files.Rel) | Should -Contain '.claude/skills/owner-words/SKILL.md'
         @($script:files.Rel) | Should -Contain 'src/app/index.html'
     }
@@ -147,6 +149,9 @@ Describe 'product names: the documents' {
         # SF-USER-GUIDE-1: the user guide names both renamed products.
         @{ Rel = 'docs/user-guide.md'; Old = 'formerly routine' }
         @{ Rel = 'docs/user-guide.md'; Old = 'formerly Copilot coding agent' }
+        # SF-ARCHITECTURE-DOC-1: the architecture document names both too.
+        @{ Rel = 'docs/architecture.md'; Old = 'formerly routine' }
+        @{ Rel = 'docs/architecture.md'; Old = 'formerly Copilot coding agent' }
         @{ Rel = '.claude/skills/owner-words/SKILL.md'; Old = 'formerly routine' }
         @{ Rel = '.claude/skills/owner-words/SKILL.md'; Old = 'formerly Copilot coding agent' }
     ) {

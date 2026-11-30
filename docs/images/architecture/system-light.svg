@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="884" viewBox="0 0 1040 884" role="img" aria-labelledby="title desc">
+  <title id="title">The parts of the Software Factory and where they run</title>
+  <desc id="desc">Where each part of the Software Factory runs, and what reads and writes what. Four areas. The owner&apos;s PC has PowerShell 7, and gh signed in as the owner. It holds the SoftwareFactory module with the guard, the install, the merge command, and the control panel on 127.0.0.1. GitHub, the target repository, holds the state of each job. It holds the job tickets: issues with labels, a status comment and records. It holds the Factory control issue with the label factory:paused, and the lock issue with claim and release comments. It holds the job branches, the pull requests, and the CI workflow, whose last job is CI result. It holds the factory files on main: .factory/settings.json and .factory/work-types.json. The coordinator host is one of two, and the work-type registry turns one on. Both are to prove. One is a Claude Code cloud scheduled task with the comment lock. The other is a GitHub Actions workflow in the target, with a concurrency group as its lock. Both run Invoke-SfCoordinatorRun, with the step table and routing. The workers read and write only GitHub. One is Claude Code on the PC, with the builder and reviewer agents. GitHub Copilot cloud agent, a builder, is to prove. GitHub Copilot code review, a reviewer, is to prove. The arrows. 1: The install reads the target, makes the factory labels and the Factory control issue, and opens one pull request. 2: The merge command reads the merge proof and runs the guard. On an allow, it merges at the checked commit. 3: The control panel reads the job tickets, pull requests, CI results and factory files. Its one write is the pause label. 4: An issue event or a pull request event starts one coordinator run. The cloud scheduled task also runs once an hour. 5: The coordinator writes labels, the status comment, start records and lock comments. It opens the pull request. No probe measured the pull request opened from either host. The GitHub Actions workflow can only read pull requests. 6: A builder reads its start record, pushes the branch, then writes its end record. A reviewer writes a verdict comment. 7: No factory code starts GitHub Copilot cloud agent or GitHub Copilot code review yet. Each one is to prove. A solid line is built on main. A dashed line is to prove: no code starts it, or no probe measured it.</desc>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+    </marker>
+    <marker id="head-start" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+    </marker>    <marker id="head-owner" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9a6700"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1038" height="882" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <g font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
+    <rect x="16" y="16" width="272" height="356" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="32" y="44" font-size="15" font-weight="700" fill="#1f2328">The owner&apos;s PC</text>
+    <text x="32" y="62" font-size="12" fill="#59636e">PowerShell 7, and gh signed in as the owner</text>
+    <rect x="32" y="80" width="240" height="56" rx="8" fill="#ddf4ff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="46" y="104" font-size="14" font-weight="600" fill="#1f2328">SoftwareFactory module</text>
+    <text x="46" y="123" font-size="12" fill="#59636e">src/SoftwareFactory, with the guard</text>
+    <rect x="32" y="152" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="46" y="176" font-size="14" font-weight="600" fill="#1f2328">Install</text>
+    <text x="46" y="195" font-size="12" fill="#59636e">tools/Install-SfFactory.ps1</text>
+    <rect x="32" y="224" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="46" y="248" font-size="14" font-weight="600" fill="#1f2328">Merge command</text>
+    <text x="46" y="267" font-size="12" fill="#59636e">tools/Merge-SfJob.ps1, runs the guard</text>
+    <rect x="32" y="296" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="46" y="320" font-size="14" font-weight="600" fill="#1f2328">Control panel</text>
+    <text x="46" y="339" font-size="12" fill="#59636e">Start-SfApp, on 127.0.0.1 only</text>
+    <rect x="384" y="16" width="272" height="588" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="400" y="44" font-size="15" font-weight="700" fill="#1f2328">GitHub: the target repository</text>
+    <text x="400" y="62" font-size="12" fill="#59636e">The state of each job lives here</text>
+    <rect x="400" y="80" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="414" y="104" font-size="14" font-weight="600" fill="#1f2328">Job tickets (issues)</text>
+    <text x="414" y="123" font-size="12" fill="#59636e">labels, status comment, records</text>
+    <rect x="400" y="152" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="414" y="176" font-size="14" font-weight="600" fill="#1f2328">Factory control issue</text>
+    <text x="414" y="195" font-size="12" fill="#59636e">the label factory:paused</text>
+    <rect x="400" y="224" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="414" y="248" font-size="14" font-weight="600" fill="#1f2328">Lock issue</text>
+    <text x="414" y="267" font-size="12" fill="#59636e">claim and release comments</text>
+    <rect x="400" y="296" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="414" y="320" font-size="14" font-weight="600" fill="#1f2328">Job branches, pull requests</text>
+    <text x="414" y="339" font-size="12" fill="#59636e">factory/job-&lt;n&gt;, Closes #&lt;n&gt;</text>
+    <rect x="400" y="368" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="414" y="392" font-size="14" font-weight="600" fill="#1f2328">CI workflow</text>
+    <text x="414" y="411" font-size="12" fill="#59636e">its last job: CI result</text>
+    <rect x="400" y="440" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="414" y="464" font-size="14" font-weight="600" fill="#1f2328">Factory files on main</text>
+    <text x="414" y="483" font-size="12" fill="#59636e">.factory/settings.json, work-types.json</text>
+    <rect x="752" y="16" width="272" height="284" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="768" y="44" font-size="15" font-weight="700" fill="#1f2328">Coordinator host</text>
+    <text x="768" y="62" font-size="12" fill="#59636e">One is on, in the work-type registry</text>
+    <rect x="768" y="80" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="782" y="104" font-size="14" font-weight="600" fill="#1f2328">Cloud scheduled task</text>
+    <text x="782" y="123" font-size="12" fill="#59636e">Claude Code; comment lock; to prove</text>
+    <rect x="768" y="152" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="782" y="176" font-size="14" font-weight="600" fill="#1f2328">GitHub Actions workflow</text>
+    <text x="782" y="195" font-size="12" fill="#59636e">in the target; to prove</text>
+    <rect x="768" y="224" width="240" height="56" rx="8" fill="#ddf4ff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="782" y="248" font-size="14" font-weight="600" fill="#1f2328">Invoke-SfCoordinatorRun</text>
+    <text x="782" y="267" font-size="12" fill="#59636e">both run it: step table, routing</text>
+    <rect x="752" y="324" width="272" height="280" rx="12" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="768" y="352" font-size="15" font-weight="700" fill="#1f2328">Workers</text>
+    <text x="768" y="370" font-size="12" fill="#59636e">They read and write only GitHub</text>
+    <rect x="768" y="388" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <text x="782" y="412" font-size="14" font-weight="600" fill="#1f2328">Claude Code on the PC</text>
+    <text x="782" y="431" font-size="12" fill="#59636e">builder and reviewer agents</text>
+    <rect x="768" y="460" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="782" y="484" font-size="14" font-weight="600" fill="#1f2328">GitHub Copilot cloud agent</text>
+    <text x="782" y="503" font-size="12" fill="#59636e">builder; to prove</text>
+    <rect x="768" y="532" width="240" height="56" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="782" y="556" font-size="14" font-weight="600" fill="#1f2328">GitHub Copilot code review</text>
+    <text x="782" y="575" font-size="12" fill="#59636e">reviewer; to prove</text>
+    <path d="M 290 180 L 382 180" fill="none" stroke="#0969da" stroke-width="2" marker-end="url(#head)"/>
+    <circle cx="336" cy="180" r="11" fill="#0969da"/>
+    <text x="336" y="184" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+    <path d="M 290 252 L 382 252" fill="none" stroke="#0969da" stroke-width="2" marker-end="url(#head)" marker-start="url(#head-start)"/>
+    <circle cx="336" cy="252" r="11" fill="#0969da"/>
+    <text x="336" y="256" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+    <path d="M 290 324 L 382 324" fill="none" stroke="#0969da" stroke-width="2" marker-end="url(#head)" marker-start="url(#head-start)"/>
+    <circle cx="336" cy="324" r="11" fill="#0969da"/>
+    <text x="336" y="328" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+    <path d="M 658 108 L 750 108" fill="none" stroke="#0969da" stroke-width="2" marker-end="url(#head)"/>
+    <circle cx="704" cy="108" r="11" fill="#0969da"/>
+    <text x="704" y="112" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+    <path d="M 750 180 L 658 180" fill="none" stroke="#0969da" stroke-width="2" marker-end="url(#head)"/>
+    <circle cx="704" cy="180" r="11" fill="#0969da"/>
+    <text x="704" y="184" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+    <path d="M 658 416 L 750 416" fill="none" stroke="#0969da" stroke-width="2" marker-end="url(#head)" marker-start="url(#head-start)"/>
+    <circle cx="704" cy="416" r="11" fill="#0969da"/>
+    <text x="704" y="420" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+    <path d="M 658 488 L 750 488" fill="none" stroke="#0969da" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#head)" marker-start="url(#head-start)"/>
+    <circle cx="704" cy="488" r="11" fill="#0969da"/>
+    <text x="704" y="492" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+    <path d="M 658 560 L 750 560" fill="none" stroke="#0969da" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#head)" marker-start="url(#head-start)"/>
+    <circle cx="704" cy="560" r="11" fill="#0969da"/>
+    <text x="704" y="564" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+    <circle cx="40" cy="647" r="11" fill="#0969da"/>
+    <text x="40" y="651" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+    <text x="62" y="652" font-size="14" fill="#1f2328">The install reads the target, makes the factory labels and the Factory control issue, and opens one pull request.</text>
+    <circle cx="40" cy="673" r="11" fill="#0969da"/>
+    <text x="40" y="677" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+    <text x="62" y="678" font-size="14" fill="#1f2328">The merge command reads the merge proof and runs the guard. On an allow, it merges at the checked commit.</text>
+    <circle cx="40" cy="699" r="11" fill="#0969da"/>
+    <text x="40" y="703" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+    <text x="62" y="704" font-size="14" fill="#1f2328">The control panel reads the job tickets, pull requests, CI results and factory files. Its one write is the pause label.</text>
+    <circle cx="40" cy="725" r="11" fill="#0969da"/>
+    <text x="40" y="729" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+    <text x="62" y="730" font-size="14" fill="#1f2328">An issue event or a pull request event starts one coordinator run. The cloud scheduled task also runs once an hour.</text>
+    <circle cx="40" cy="751" r="11" fill="#0969da"/>
+    <text x="40" y="755" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+    <text x="62" y="756" font-size="14" fill="#1f2328">The coordinator writes labels, the status comment, start records and lock comments. It opens the pull request.</text>
+
+    <text x="62" y="782" font-size="14" fill="#1f2328">No probe measured the pull request opened from either host. The GitHub Actions workflow can only read pull requests.</text>
+    <circle cx="40" cy="803" r="11" fill="#0969da"/>
+    <text x="40" y="807" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+    <text x="62" y="808" font-size="14" fill="#1f2328">A builder reads its start record, pushes the branch, then writes its end record. A reviewer writes a verdict comment.</text>
+    <circle cx="40" cy="829" r="11" fill="#0969da"/>
+    <text x="40" y="833" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+    <text x="62" y="834" font-size="14" fill="#1f2328">No factory code starts GitHub Copilot cloud agent or GitHub Copilot code review yet. Each one is to prove.</text>
+    <line x1="30" y1="856" x2="60" y2="856" stroke="#0969da" stroke-width="2"/>
+    <text x="68" y="860" font-size="13" fill="#59636e">Built on main</text>
+    <line x1="190" y1="856" x2="220" y2="856" stroke="#0969da" stroke-width="2" stroke-dasharray="6 4"/>
+    <text x="228" y="860" font-size="13" fill="#59636e">To prove: no code starts it, or no probe measured it</text>
+
+  </g>
+</svg>

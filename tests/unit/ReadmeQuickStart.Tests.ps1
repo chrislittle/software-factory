@@ -26,6 +26,13 @@
 # text and is a file of docs/images/guide that is at most 250 KB, each such
 # file is shown, and the guide holds no factory item ID, no rejected word and
 # no "team" (owner-words skill).
+#
+# SF-ARCHITECTURE-DOC-1: docs/architecture.md goes through the same link
+# checks, from the docs folder, and the command checks for its fenced blocks.
+# The README must link it in its text and in the documentation map. Each of
+# its pictures is a light and a dark SVG file of docs/images/architecture, and
+# its alt text is the desc text of both files, so the alt text says what the
+# picture says. Its links into docs/design.md name headings that exist.
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -245,6 +252,89 @@ BeforeAll {
         $plain = $prose.ToString() -replace '`[^`]*`', ' ' -replace '\]\([^)]*\)', '] '
         foreach ($m in [regex]::Matches($plain, '\bSF-[A-Z0-9-]*[0-9]\b')) { "The item ID $($m.Value) is in the text. Link the item file instead." }
         foreach ($m in [regex]::Matches($plain, '(?i)\bbelt\b|\binbox\b|\bnumbers\b|GitHub cloud|Delivery Desk|\bteams?\b')) { "The word '$($m.Value)' is a rejected word." }
+    }
+
+    # SF-ARCHITECTURE-DOC-1: the architecture document, its links read from
+    # the docs folder, and its pictures in docs/images/architecture.
+    $script:archFile = Join-Path $script:repoRoot 'docs/architecture.md'
+    $script:archImages = Join-Path $script:repoRoot 'docs/images/architecture'
+    $script:arch = if (Test-Path -LiteralPath $script:archFile -PathType Leaf) { [System.IO.File]::ReadAllText($script:archFile) } else { '' }
+
+    function Get-SfArchitectureProblem {
+        <#
+            The problems of the architecture document that the README checks
+            do not read: a link to a heading that is not there, a rejected
+            word, and "team". It is a developer document, so an item ID is
+            allowed. Code spans, fenced blocks and link targets are not prose.
+        #>
+        param([string]$Text)
+        $slugs = @(Get-SfGuideSlug -Text $Text)
+        foreach ($m in [regex]::Matches($Text, '\]\(#([^)\s]+)\)')) {
+            if ($m.Groups[1].Value -cnotin $slugs) { "The link #$($m.Groups[1].Value) names no heading." }
+        }
+        $inFence = $false
+        $prose = [System.Text.StringBuilder]::new()
+        foreach ($line in ($Text -split "`r?`n")) {
+            if ($line.TrimStart().StartsWith('```')) { $inFence = -not $inFence; continue }
+            if (-not $inFence) { [void]$prose.AppendLine($line) }
+        }
+        $plain = $prose.ToString() -replace '`[^`]*`', ' ' -replace '\]\([^)]*\)', '] '
+        foreach ($m in [regex]::Matches($plain, '(?i)\bbelt\b|\binbox\b|\bnumbers\b|GitHub cloud|Delivery Desk|\bteams?\b')) { "The word '$($m.Value)' is a rejected word." }
+    }
+
+    function Get-SfFencedCodeLine {
+        <#
+            Each line of a fenced code block, and nothing else. The
+            architecture document names private functions in code spans
+            (`Get-SfNextStep`) as references, not as commands to run; its
+            commands are in fenced blocks.
+        #>
+        param([string]$Text)
+        $inFence = $false
+        foreach ($line in ($Text -split "`r?`n")) {
+            if ($line.TrimStart().StartsWith('```')) { $inFence = -not $inFence; continue }
+            if ($inFence) { $line }
+        }
+    }
+
+    function Get-SfSvgDescription {
+        <# The text of the desc element of one SVG file, decoded, with its white space made single. #>
+        param([string]$Path)
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+        $svg = [System.IO.File]::ReadAllText($Path)
+        $m = [regex]::Match($svg, '<desc id="desc">([^<]*)</desc>')
+        if (-not $m.Success) { return $null }
+        ([System.Net.WebUtility]::HtmlDecode($m.Groups[1].Value) -replace '\s+', ' ').Trim()
+    }
+
+    function Get-SfArchitecturePictureProblem {
+        <#
+            Each picture block of the document: a dark source and a light img
+            of one picture in docs/images/architecture, both files there, and
+            an alt text that is the desc text of both files. The alt text then
+            says everything that the picture says (the item's proof).
+        #>
+        param([string]$Text, [string]$Root)
+        $blocks = @([regex]::Matches($Text, '(?s)<picture>(.*?)</picture>'))
+        if (-not $blocks.Count) { 'The document has no picture.'; return }
+        foreach ($b in $blocks) {
+            $inner = $b.Groups[1].Value
+            $img = [regex]::Match($inner, '<img\s+alt="([^"]*)"\s+src="([^"]+)"')
+            $dark = [regex]::Match($inner, '<source\s+media="\(prefers-color-scheme: dark\)"\s+srcset="([^"]+)"')
+            if (-not $img.Success) { 'A picture has no img with alt text and a source.'; continue }
+            $src = $img.Groups[2].Value
+            if ($src -notmatch '^images/architecture/([a-z0-9-]+)-light\.svg$') { "The picture $src is not a light SVG file in docs/images/architecture."; continue }
+            $name = $Matches[1]
+            if (-not $dark.Success) { "The picture $src has no dark variant."; continue }
+            if ($dark.Groups[1].Value -cne "images/architecture/$name-dark.svg") { "The dark variant of $src is $($dark.Groups[1].Value)." ; continue }
+            $alt = ([System.Net.WebUtility]::HtmlDecode($img.Groups[1].Value) -replace '\s+', ' ').Trim()
+            if ($alt.Length -lt 100) { "The picture $src has no alt text that says what it shows." }
+            foreach ($file in "images/architecture/$name-light.svg", "images/architecture/$name-dark.svg") {
+                $desc = Get-SfSvgDescription -Path (Join-Path $Root $file)
+                if ($null -eq $desc) { "The file $file is not there, or has no desc text."; continue }
+                if ($desc -cne $alt) { "The alt text of $src is not the desc text of $file." }
+            }
+        }
     }
 }
 
@@ -480,6 +570,115 @@ Describe 'User guide: its own checks' {
             '```'
         ) -join "`n"
         @(Get-SfGuideProblem -Text $good) | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Architecture document: the same checks as the user guide' {
+    # SF-ARCHITECTURE-DOC-1: docs/architecture.md shows what is built on main,
+    # with pictures. Its links, its commands and the links of its contents go
+    # through the checks above. It is a developer document, so it may name
+    # item IDs; it still has no rejected word and no "team".
+
+    It 'exists, and the README links it in its text and in the documentation map' {
+        $script:arch | Should -Not -BeNullOrEmpty -Because 'docs/architecture.md is the architecture document'
+        $script:readme | Should -Match '\]\(docs/architecture\.md\)'
+        $script:readme | Should -Match '(?m)^\| \[[^\]]+\]\(docs/architecture\.md\) \|'
+    }
+
+    It 'replaces the README line that named it as coming' {
+        $script:readme | Should -Not -Match 'sf-architecture-doc-1-'
+    }
+
+    It 'finds and checks each factory command it shows in a fenced block' {
+        $result = Test-SfReadmeCommand -CodeText @(Get-SfFencedCodeLine -Text $script:arch)
+        foreach ($name in 'Invoke-SfCoordinatorRun', 'Start-SfApp', './tools/Merge-SfJob.ps1', './tools/Install-SfFactory.ps1') {
+            $result.Checked | Should -Contain $name
+        }
+        $result.Problems | Should -BeNullOrEmpty
+    }
+
+    It 'reads commands from fenced blocks only, and finds a planted defect there' {
+        $planted = "The step table is ``Get-SfNextStep``.`n``````powershell`nStart-SfApp -Repository <owner>/<repo> -Browser`n```````n"
+        @(Get-SfFencedCodeLine -Text $planted) | Should -Be @('Start-SfApp -Repository <owner>/<repo> -Browser')
+        (Test-SfReadmeCommand -CodeText @(Get-SfFencedCodeLine -Text $planted)).Problems.Count | Should -Be 1
+    }
+
+    It 'reads links, and names only files and folders that exist, from the docs folder' {
+        ([regex]::Matches($script:arch, '\]\((?:backlog/|\.\./src/|\.\./tests/|design\.md)[^)]*\)')).Count | Should -BeGreaterThan 15
+        @(Get-SfReadmeMissingLink -Text $script:arch -Root $script:guideRoot) | Should -BeNullOrEmpty
+    }
+
+    It 'links only headings of the design that exist' {
+        $designSlugs = @(Get-SfGuideSlug -Text ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md'))))
+        $anchors = @([regex]::Matches($script:arch, '\]\(design\.md#([^)\s]+)\)') | ForEach-Object { $_.Groups[1].Value })
+        $anchors.Count | Should -BeGreaterThan 5
+        @($anchors | Where-Object { $_ -cnotin $designSlugs }) | Should -BeNullOrEmpty
+    }
+
+    It 'has contents whose links each name a heading, and no rejected word' {
+        ([regex]::Matches($script:arch, '\]\(#')).Count | Should -BeGreaterThan 6
+        @(Get-SfArchitectureProblem -Text $script:arch) | Should -BeNullOrEmpty
+    }
+
+    It 'shows each picture of docs/images/architecture in a light and a dark variant, with the alt text of the picture' {
+        $files = @(Get-ChildItem -LiteralPath $script:archImages -File -Filter '*.svg' -ErrorAction SilentlyContinue)
+        $files.Count | Should -Be 4
+        ([regex]::Matches($script:arch, '<picture>')).Count | Should -Be 2
+        @(Get-SfArchitecturePictureProblem -Text $script:arch -Root $script:guideRoot) | Should -BeNullOrEmpty
+        foreach ($f in $files) {
+            $script:arch | Should -Match ([regex]::Escape("images/architecture/$($f.Name)")) -Because "$($f.Name) is in docs/images/architecture"
+        }
+    }
+
+    It 'finds each planted problem: <What>' -ForEach @(
+        @{ What = 'a link to no heading'; Text = "## One`n[Go](#two)" }
+        @{ What = 'a rejected word'; Text = 'Open your ' + 'inbox.' }
+        @{ What = 'the word team'; Text = 'The ' + 'team works the backlog.' }
+    ) {
+        @(Get-SfArchitectureProblem -Text $Text).Count | Should -Be 1 -Because $What
+    }
+
+    It 'finds each planted picture problem: <What>' -ForEach @(
+        @{ What = 'no dark variant'; Text = '<picture><img alt="ALT" src="images/architecture/system-light.svg"></picture>' }
+        @{ What = 'a dark variant of another picture'; Text = '<picture><source media="(prefers-color-scheme: dark)" srcset="images/architecture/job-flow-dark.svg"><img alt="ALT" src="images/architecture/system-light.svg"></picture>' }
+        @{ What = 'an alt text that is not the text of the picture'; Text = '<picture><source media="(prefers-color-scheme: dark)" srcset="images/architecture/system-dark.svg"><img alt="ALT More words." src="images/architecture/system-light.svg"></picture>' }
+        @{ What = 'a picture outside the folder'; Text = '<picture><source media="(prefers-color-scheme: dark)" srcset="images/readme/tools-dark.svg"><img alt="ALT" src="images/readme/tools-light.svg"></picture>' }
+        @{ What = 'a picture file that is not there'; Text = '<picture><source media="(prefers-color-scheme: dark)" srcset="images/architecture/nothing-dark.svg"><img alt="ALT" src="images/architecture/nothing-light.svg"></picture>' }
+        @{ What = 'no picture'; Text = 'Only words.' }
+    ) {
+        # ALT stands for the real text of the system picture, so only the
+        # planted defect is wrong.
+        $desc = Get-SfSvgDescription -Path (Join-Path $script:archImages 'system-light.svg')
+        $desc | Should -Not -BeNullOrEmpty
+        $planted = $Text.Replace('ALT', [System.Net.WebUtility]::HtmlEncode($desc))
+        @(Get-SfArchitecturePictureProblem -Text $planted -Root $script:guideRoot).Count | Should -BeGreaterThan 0 -Because $What
+    }
+
+    It 'finds a picture whose own text is too short to say what it shows' {
+        # The alt text matches the desc text of both files, but both are short.
+        $folder = Join-Path $TestDrive 'images/architecture'
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        foreach ($theme in 'light', 'dark') {
+            [System.IO.File]::WriteAllText((Join-Path $folder "short-$theme.svg"), '<svg xmlns="http://www.w3.org/2000/svg"><title id="title">Short</title><desc id="desc">A picture.</desc></svg>')
+        }
+        $planted = '<picture><source media="(prefers-color-scheme: dark)" srcset="images/architecture/short-dark.svg"><img alt="A picture." src="images/architecture/short-light.svg"></picture>'
+        @(Get-SfArchitecturePictureProblem -Text $planted -Root $TestDrive) | Should -Be @('The picture images/architecture/short-light.svg has no alt text that says what it shows.')
+    }
+
+    It 'passes a planted good picture' {
+        $desc = Get-SfSvgDescription -Path (Join-Path $script:archImages 'system-light.svg')
+        $good = '<picture><source media="(prefers-color-scheme: dark)" srcset="images/architecture/system-dark.svg"><img alt="' + [System.Net.WebUtility]::HtmlEncode($desc) + '" src="images/architecture/system-light.svg"></picture>'
+        @(Get-SfArchitecturePictureProblem -Text $good -Root $script:guideRoot) | Should -BeNullOrEmpty
+    }
+
+    It 'each picture file names no outside font, image or script: <Name>' -ForEach @(
+        @{ Name = 'system-light.svg' }, @{ Name = 'system-dark.svg' }, @{ Name = 'job-flow-light.svg' }, @{ Name = 'job-flow-dark.svg' }
+    ) {
+        $file = Join-Path $script:archImages $Name
+        Test-Path -LiteralPath $file -PathType Leaf | Should -BeTrue
+        $svg = [System.IO.File]::ReadAllText($file)
+        $svg | Should -Not -Match '(?i)@import|@font-face|<script|<image|<foreignObject|href\s*=|url\(\s*["'']?https?:'
+        $svg | Should -Match '<title id="title">[^<]+</title>'
     }
 }
 
