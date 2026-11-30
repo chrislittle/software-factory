@@ -123,3 +123,37 @@ builder.
 or the two lines yet); SF-ROUTE-RISK-LABEL-1 (nothing writes a `risk:` label,
 so a job on a risky path gets no security reviewer); SF-ROUTE-PIN-1 stays
 open for the false reasons when the label's type cannot take the job.
+
+## Review round 1 (2026-11-29)
+
+The independent review of 2a88af4 said FIX FIRST.
+
+- **MUST FIX: a Paths entry in a form the classifier does not read counted
+  as not risky.** Measured by the reviewer: `.github/workflows/ci.yml` in
+  backticks, a folder `infra` or `.github`, and `src/../infra/main.bicep`
+  each sent a risky job to the Copilot cloud agent. Fixed, fail closed: one
+  pair of surrounding backticks and one trailing `/` come off; what is left
+  must be letters, digits, `.`, `_`, `-` and `/`, with no empty, `.` or `..`
+  segment, or the fact is Not known and the job waits for the owner. An entry
+  is risky when the entry itself, or `<entry>/x`, is on a risky path, so a
+  folder routes strictly. Design section 7, section 4 and the backlog README
+  template say so.
+- **NOTE: `size:s` said "the job ticket has no size label".** Fixed: a size
+  label that is not S, M or L says "Not known: the size label of the job
+  ticket is not S, M or L."
+
+Tests added in `tests/unit/Route.Tests.ps1` (now 67): a risky path in
+backticks; a plain path in backticks; four folder forms (`infra`, `.github`,
+`infra/`, `.github/` in backticks); a folder with no risky path; a file on a
+pattern that matches only that file; and Not known for a `..` segment, a `.`
+segment, a leading `/`, an empty segment, a backslash, a space, quotes, one
+backtick, two pairs of backticks and a backtick inside. The three pattern
+cases now give the one new sentence. The two size cases give the new size
+sentence.
+
+Mutation checks: 11 applied, 11 caught: backticks come off; an inner
+backtick refused; a trailing slash comes off; safe characters only; an empty
+segment refused; `.` and `..` segments refused; a `..` segment refused; a
+path under a folder counts; the entry itself counts (it survived first, and
+the new test on a file-only pattern catches it); a refusal stops routing; an
+unknown size label says so.
