@@ -404,8 +404,13 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     }
 
     It 'writes the default trusted sources of -Tools claude, and the schema accepts them' {
+        # SF-VERDICT-SOURCE-1 review: the reviewer and security reviewer
+        # defaults stay, because the bootstrap writes factoryMergesByItself
+        # false and the owner's merge press is the check. The guard refuses
+        # them only when the factory merges by itself (design section 5).
         $text = (Get-SfPlanFile (Get-SfPlan (New-SfTestTarget) -Choice 'claude') '.factory/settings.json').text
         $s = Read-SfTargetSettings -Json $text
+        $s.factoryMergesByItself | Should -BeFalse
         @($s.trustedSources).Count | Should -Be 4
         foreach ($kind in 'coordinator', 'reviewer', 'securityReviewer') {
             $src = @($s.trustedSources | Where-Object { $_.kind -eq $kind })
@@ -418,6 +423,62 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $l2[0].performedViaGitHubApp | Should -BeNullOrEmpty
         $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json'))
         Test-Json -Json $text -Schema $schema -ErrorAction SilentlyContinue | Should -BeTrue
+    }
+
+    It 'with -Tools <Choice>, Your actions says what it wrote, and asks for one reviewer GitHub App for both reviewers before the factory merges by itself' -ForEach @(
+        @{ Choice = 'claude' }
+        @{ Choice = 'both' }
+    ) {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice $Choice
+        $actions = @($plan.YourActions)
+        $wrote = @($actions | Where-Object { $_ -match '^Check the trusted sources' })
+        $wrote | Should -BeExactly @('Check the trusted sources in .factory/settings.json. The bootstrap wrote contoso-owner through the Claude GitHub App for the coordinator, the reviewer and the security reviewer. It wrote contoso-owner with no GitHub App for the layer-2 scan record.')
+        $shared = @($actions | Where-Object { $_ -match 'which builders also use' })
+        $shared | Should -BeExactly @((@(
+                    'The reviewer and the security reviewer post as contoso-owner, which builders also use. While you press merge, this works.'
+                    'Before you let the factory merge by itself, make one GitHub App for the reviewer and the security reviewer.'
+                    'Put its login and its GitHub App name in both sources. The factory''s docs/owner-actions.md, action 11, gives the steps.'
+                ) -join ' '))
+        @($actions | Where-Object { $_ -match 'Add trusted sources for the reviewer' }).Count | Should -Be 0
+    }
+
+    It 'an owner''s version 2 settings file that merges by itself with the reviewer on the owner''s login: Your actions says the guard refuses those verdicts' {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) | ConvertFrom-Json -AsHashtable
+        $doc.factoryMergesByItself = $true
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
+        $shared = @($plan.YourActions | Where-Object { $_ -match 'which builders also use' })
+        $shared.Count | Should -Be 1
+        $shared[0] | Should -Match '^The reviewer and the security reviewer post as contoso-owner, which builders also use\. The factory merges by itself, so the guard refuses their verdicts\. Before you let'
+    }
+
+    It 'an owner''s version 2 settings file with the reviewer and the security reviewer on their own GitHub App: no line about a shared account' {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) | ConvertFrom-Json -AsHashtable
+        $doc.factoryMergesByItself = $true
+        foreach ($src in @($doc.trustedSources | Where-Object { $_.kind -in 'reviewer', 'securityReviewer' })) { $src.login = 'contoso-review[bot]'; $src.performedViaGitHubApp = 'contoso-review' }
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
+        $plan.Stop | Should -BeFalse
+        @($plan.YourActions | Where-Object { $_ -match 'which builders also use' }).Count | Should -Be 0
+        @($plan.YourActions | Where-Object { $_ -match 'Add trusted sources for the reviewer' }).Count | Should -Be 0
+    }
+
+    It 'a fresh -Tools claude settings file and a routine SHIP: the guard allows while the owner presses merge, and refuses when the factory merges by itself' {
+        # SF-VERDICT-SOURCE-1 review, must fix 1: the merge command on a new
+        # target must work while the owner presses merge.
+        $settingsDoc = (Get-SfPlanFile (Get-SfPlan (New-SfTestTarget) -Choice 'claude') '.factory/settings.json').text | ConvertFrom-Json -AsHashtable
+        $proof = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/merge-proof.json')) | ConvertFrom-Json -AsHashtable
+        # The control issue and the version are filled by the bootstrap's pull request step and the item; they are not what this test reads.
+        $settingsDoc.controlIssue = 1
+        $settingsDoc.versionInWork = $proof.settings.versionInWork
+        $proof.settings = $settingsDoc
+        $proof.review.source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+        $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+        $allow = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
+        @($allow.reasons | ForEach-Object { $_.text }) -join ' | ' | Should -BeNullOrEmpty
+        $allow.decision | Should -Be 'allow'
+        $proof.settings.factoryMergesByItself = $true
+        $refuse = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
+        $refuse.decision | Should -Be 'refuse'
+        @($refuse.reasons | ForEach-Object { $_.text }) | Should -Contain 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
     }
 
     It 'writes no trusted source with <Case>, and keeps the action' -ForEach @(

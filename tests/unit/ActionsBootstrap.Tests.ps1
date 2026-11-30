@@ -304,6 +304,9 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
         $coord[0].login | Should -BeExactly 'github-actions[bot]'
         @($s.trustedSources | Where-Object kind -eq 'reviewer')[0].performedViaGitHubApp | Should -BeExactly 'claude'
         @($s.trustedSources).Count | Should -Be 4
+        # SF-VERDICT-SOURCE-1: the owner's login is shared with builders, so
+        # Your actions asks for the reviewer GitHub App before merges by itself.
+        @($plan.YourActions | Where-Object { $_ -match 'which builders also use' }).Count | Should -Be 1
     }
 
     It 'with the GitHub Actions coordinator off, writes no github-actions[bot] source' {
@@ -314,7 +317,14 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
     It 'Your actions says what it wrote, and asks for a reviewer source when none is there' {
         $actions = (Get-SfCopilotPlan).YourActions -join "`n"
         $actions | Should -Match 'Check the trusted sources in \.factory/settings\.json\. The bootstrap wrote github-actions\[bot\] through the GitHub App github-actions for the coordinator\.'
-        $actions | Should -Match 'Add a trusted source for the reviewer to \.factory/settings\.json\. Until then, no comment counts as a reviewer''s\.'
+        # SF-VERDICT-SOURCE-1 review, must fix 2: the line names both reviewer kinds and one GitHub App for both.
+        $line = @((Get-SfCopilotPlan).YourActions | Where-Object { $_ -match '^Add trusted sources for the reviewer' })
+        $line | Should -BeExactly @((@(
+                    'Add trusted sources for the reviewer and the security reviewer to .factory/settings.json. Until then, no comment counts as a review or a security pass.'
+                    'Use one GitHub App for both, with its login and its GitHub App name.'
+                    'If the factory merges by itself, do not use your own login: builders post as it.'
+                ) -join ' '))
+        $actions | Should -Not -Match 'which builders also use'
     }
 
     It 'Your actions keeps the risk of the shared identity visible, in plain sentences of 20 words or fewer' {
