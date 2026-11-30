@@ -286,8 +286,13 @@ function Get-SfMergeCommandPlan {
             Get-SfCiRunFinding -CiResult $Proof['ciResult'] -Commit $head -WorkflowPath $ciPath -Check ciResult -Label 'CI result' -NotKnownText 'not known'
         }
         else { 'no CI workflow' }
+        # The guard's rule for the review (SF-VERDICT-SOURCE-1 review): when
+        # the factory merges by itself, a SHIP from an account a builder or
+        # the coordinator uses is no proof here either.
+        $otherRoles = @(if ($settings.factoryMergesByItself -eq $true) { Get-SfOtherRoleLogin -Settings $settings })
         $reviewProblem = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trusted -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
-            -NotKnownText 'not known' -NoneText 'none' -NotPassText 'not SHIP' -NotTrustedText 'not trusted'
+            -NotKnownText 'not known' -NoneText 'none' -NotPassText 'not SHIP' -NotTrustedText 'not trusted' `
+            -OtherRoleLogins $otherRoles -SharedText 'shared'
         if ($ciProblem -or $reviewProblem) {
             return (& $notKnown "Not known: pull request #$PullRequest is merged, and the review or the CI result for its head commit is missing.")
         }

@@ -627,6 +627,23 @@ Describe 'the merge command: safe to run again (kill-resume, CLAUDE.md hard rule
         $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and the review or the CI result for its head commit is missing.'
     }
 
+    It 'a pull request merged by another hand, with the factory merging by itself and a SHIP from the owner''s login, is Not known (SF-VERDICT-SOURCE-1)' {
+        # The finish path checks the review with the guard's rule: when the
+        # factory merges by itself, a SHIP from an account a builder can use
+        # is no proof (design section 5, One identity for each role).
+        $world = New-SfMcAnswers
+        $settings = Get-SfTestSettings $world
+        $settings.factoryMergesByItself = $true
+        Set-SfTestSettings -Answers $world -Settings $settings
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and the review or the CI result for its head commit is missing.'
+    }
+
     It 'a pull request merged by another hand, with a failed CI result on its head, is Not known: no label moves' {
         $world = New-SfMcAnswers
         foreach ($page in $world[$script:keys.headChecks]) { foreach ($run in $page.check_runs) { $run.conclusion = 'failure' } }
