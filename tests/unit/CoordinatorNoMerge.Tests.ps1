@@ -67,6 +67,7 @@ function Invoke-SfRootX {
     $null = & $try { Invoke-SfGitHubRest -Method GET -Path 'repos/contoso/app' }
     Invoke-SfGitHubRest -Method POST -Path 'repos/contoso/app/issues' -Body @{ title = 'x' }
     Invoke-SfGitHubRest -Method:PATCH -Path 'x'
+    $null = @(@{ Value = 1 }) | ForEach-Object Value
     Get-SfHelperX
 }
 '@
@@ -92,6 +93,26 @@ function Invoke-SfRootX {
         @{ What = 'text run as code'; Root = "function Invoke-SfRootX { Invoke-Expression 'x' }"; Want = '*calls Invoke-Expression*' }
         @{ What = 'web call outside the boundary'; Root = "function Invoke-SfRootX { Invoke-RestMethod -Uri 'https://example.com' -Method Get }"; Want = '*calls Invoke-RestMethod*' }
         @{ What = 'gh outside the boundary'; Root = 'function Invoke-SfRootX { gh api -X GET repos/x }'; Want = '*calls gh outside the REST boundary*' }
+        # Re-review of SF-COORDINATOR-GUARD-1: code built from strings and run.
+        @{ What = 'script block created from parts and invoked'; Root = "function Invoke-SfRootX { [scriptblock]::Create('Invoke-SfJob' + 'Merge -Repository x').Invoke() }"; Want = '*runs code built at run time*' }
+        @{ What = 'script block created through its full type name'; Root = "function Invoke-SfRootX { `$b = [System.Management.Automation.ScriptBlock]::Create('x') }"; Want = '*Create*' }
+        @{ What = 'Invoke-Command with a created script block'; Root = "function Invoke-SfRootX { Invoke-Command -ScriptBlock ([scriptblock]::Create('Invoke-SfJob' + 'Merge')) }"; Want = '*calls Invoke-Command*' }
+        @{ What = 'InvokeScript of the execution context'; Root = "function Invoke-SfRootX { `$ExecutionContext.InvokeCommand.InvokeScript('Invoke-SfJob' + 'Merge') }"; Want = '*InvokeScript*' }
+        @{ What = 'the found command invoked'; Root = "function Invoke-SfRootX { (Get-Command ('Invoke-SfJob' + 'Merge')).Invoke('x', 1, 2) }"; Want = '*Invoke*' }
+        @{ What = 'the found command invoked through ForEach-Object'; Root = "function Invoke-SfRootX { Get-Command ('Invoke-SfJob' + 'Merge') | ForEach-Object Invoke }"; Want = '*ForEach-Object with no script block*' }
+        @{ What = 'ForEach-Object with a member name from a variable'; Root = 'function Invoke-SfRootX { $m = 1; Get-Command x | ForEach-Object $m }'; Want = '*ForEach-Object with no script block*' }
+        @{ What = 'ForEach-Object -MemberName Invoke'; Root = "function Invoke-SfRootX { Get-Command x | ForEach-Object -MemberName Invoke }"; Want = '*ForEach-Object with no script block*' }
+        @{ What = 'the found command called with the call operator'; Root = "function Invoke-SfRootX { & (Get-Command ('Invoke-SfJob' + 'Merge')) -Repository x }"; Want = '*not a constant*' }
+        @{ What = 'script block from a hashtable called'; Root = 'function Invoke-SfRootX { $h = @{ a = { 1 } }; & $h.a }'; Want = '*not a constant*' }
+        @{ What = 'a file dot-sourced'; Root = 'function Invoke-SfRootX { . ./other.ps1 }'; Want = '*dot-sources*' }
+        @{ What = 'a variable dot-sourced'; Root = 'function Invoke-SfRootX { . $f }'; Want = '*dot-sources*' }
+        @{ What = 'a script path called'; Root = 'function Invoke-SfRootX { & ./other.ps1 }'; Want = '*calls a script by its path*' }
+        @{ What = 'a background job'; Root = 'function Invoke-SfRootX { Start-Job -ScriptBlock { 1 } }'; Want = '*calls Start-Job*' }
+        @{ What = 'a thread job'; Root = 'function Invoke-SfRootX { Start-ThreadJob -ScriptBlock { 1 } }'; Want = '*calls Start-ThreadJob*' }
+        @{ What = 'a script added to a PowerShell object'; Root = "function Invoke-SfRootX { [powershell]::Create().AddScript('x').Invoke() }"; Want = '*AddScript*' }
+        @{ What = 'NewScriptBlock of the execution context'; Root = "function Invoke-SfRootX { `$x = `$ExecutionContext.InvokeCommand.NewScriptBlock('x') }"; Want = '*NewScriptBlock*' }
+        @{ What = 'a method name in a variable'; Root = 'function Invoke-SfRootX { $m = 1; $x.$m() }'; Want = '*a method call whose name is not a constant*' }
+        @{ What = 'the -Method parameter abbreviated'; Root = "function Invoke-SfRootX { Invoke-SfGitHubCall -Meth ('P' + 'UT') -Path x }"; Want = '*-Method is not one constant*' }
         @{ What = 'file the parser cannot read'; Root = 'function Invoke-SfRootX { if ( }'; Want = '*does not parse*' }
     ) {
         $h = if ($Helper) { $Helper } else { 'function Get-SfHelperX { 1 }' }

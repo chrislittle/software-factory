@@ -80,7 +80,7 @@ Every coordinator runs the same module. So each team can do these things:
 
 ### What no team can do yet
 
-- The coordinator merges nothing (SF-COORDINATOR-MERGE-1). If the guard allows the merge, the status comment names the merge command and the commit. You run the merge command.
+- The coordinator merges nothing (SF-COORDINATOR-MERGE-1). If the guard allows the merge and `mergeCall` is `owner-command` or `not-decided`, the status comment names the merge command and the commit. You run the merge command.
 - The coordinator does not choose the work type of a job yet. A job with no work type label waits for the owner. Add the label by hand.
 - The guard cannot yet prove that the reviewer wrote a SHIP verdict. A cloud scheduled task writes comments as the owner's GitHub account (SF-VERDICT-SOURCE-1).
 - If the pull request of the branch is merged or closed, the coordinator opens no new one. The job waits for the owner.

@@ -18,7 +18,13 @@
 #     not one constant word of GET, POST, PATCH or DELETE, or that is
 #     splatted;
 #   - gh called anywhere but the REST boundary (GitHubRest.ps1), which
-#     refuses PUT itself (Test-SfGitHubRestCall, GitHubRest.Tests.ps1).
+#     refuses PUT itself (Test-SfGitHubRestCall, GitHubRest.Tests.ps1);
+#   - code built at run time and run (re-review): a method call named
+#     Invoke, InvokeScript, NewScriptBlock, AddScript and the like, Create on
+#     the script block type, a method name that is not a constant, the
+#     execution context's InvokeCommand, Invoke-Command and the job cmdlets,
+#     ForEach-Object with no script block (ForEach-Object Invoke), a
+#     dot-sourced file or value, and a script called by its path.
 #
 # Dot-sourced, not named *.Tests.ps1, so Pester does not discover it.
 
@@ -35,7 +41,12 @@ function Get-SfMergeCallGateFindings {
         [string]$BoundaryFile = 'src/SoftwareFactory/Private/external/GitHubRest.ps1'
     )
     $banned = @('invoke-sfgithubmergecall', 'invoke-sfjobmerge', 'invoke-expression', 'iex', 'invoke-restmethod', 'irm',
-        'invoke-webrequest', 'iwr', 'curl', 'wget', 'start-process', 'saps', 'new-object')
+        'invoke-webrequest', 'iwr', 'curl', 'wget', 'start-process', 'saps', 'new-object', 'invoke-command', 'icm',
+        'start-job', 'sajb', 'start-threadjob', 'invoke-item', 'ii', 'add-type', 'import-module', 'ipmo', 'new-module', 'nmo')
+    # Methods that run code (a script block, a command, a script text).
+    $runMethods = @('invoke', 'invokereturnasis', 'invokewithcontext', 'invokescript', 'newscriptblock', 'addscript',
+        'addcommand', 'begininvoke', 'getsteppablepipeline', 'getnewclosure')
+    $forEachNames = @('foreach-object', '%', 'foreach')
     $bannedWords = @('invoke-sfgithubmergecall', 'invoke-sfjobmerge', 'put')
     $boundaryCalls = @('invoke-sfgithubrest', 'invoke-sfgithubcall')
     $methods = @('GET', 'POST', 'PATCH', 'DELETE')
@@ -85,7 +96,15 @@ function Get-SfMergeCallGateFindings {
         }
 
         foreach ($cmd in $fnAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+            if ($cmd.InvocationOperator -eq [System.Management.Automation.Language.TokenKind]::Dot) {
+                $findings.Add("${where}: dot-sources $($cmd.CommandElements[0].Extent.Text)")
+                continue
+            }
             $cmdName = $cmd.GetCommandName()
+            if ($cmdName -and ($cmdName -match '[\\/]' -or $cmdName -match '\.(ps1|psm1|psd1|exe|cmd|bat)$') -and $cmdName -notmatch '^gh(\.exe)?$') {
+                $findings.Add("${where}: calls a script by its path ($cmdName)")
+                continue
+            }
             if (-not $cmdName) {
                 $first = $cmd.CommandElements[0]
                 $ok = ($first -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) -or
@@ -95,6 +114,25 @@ function Get-SfMergeCallGateFindings {
             }
             $lower = $cmdName.ToLowerInvariant()
             if ($banned -contains $lower) { $findings.Add("${where}: calls $cmdName") }
+            if ($forEachNames -contains $lower -and -not @($cmd.CommandElements | Select-Object -Skip 1 | Where-Object { $_ -is [System.Management.Automation.Language.ScriptBlockExpressionAst] }).Count) {
+                # The real code reads a property this way (ForEach-Object
+                # Verdict, Value, Id). That stays allowed only for one constant
+                # name that is not a method that runs code; anything else, such
+                # as ForEach-Object Invoke or a name from a variable, fails closed.
+                $memberArg = $null
+                $rest = @($cmd.CommandElements | Select-Object -Skip 1)
+                for ($i = 0; $i -lt $rest.Count; $i++) {
+                    $e = $rest[$i]
+                    if ($e -is [System.Management.Automation.Language.CommandParameterAst]) {
+                        if ($e.ParameterName -like 'M*') { $memberArg = if ($null -ne $e.Argument) { $e.Argument } elseif ($i + 1 -lt $rest.Count) { $rest[$i + 1] } else { $null }; break }
+                        continue
+                    }
+                    $memberArg = $e
+                    break
+                }
+                $safeMember = $memberArg -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $runMethods -notcontains $memberArg.Value.ToLowerInvariant()
+                if (-not $safeMember) { $findings.Add("${where}: ForEach-Object with no script block ($($cmd.Extent.Text))") }
+            }
             if (($lower -eq 'gh' -or $lower -eq 'gh.exe') -and -not $inBoundary) { $findings.Add("${where}: calls gh outside the REST boundary") }
             if ($boundaryCalls -contains $lower -and -not $inBoundary) {
                 if (@($cmd.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.VariableExpressionAst] -and $_.Splatted }).Count) {
@@ -116,6 +154,26 @@ function Get-SfMergeCallGateFindings {
                 }
             }
             if ($defs.ContainsKey($lower) -and $reached.Add($lower)) { $queue.Enqueue($lower) }
+        }
+
+        foreach ($call in $fnAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {
+            $member = $call.Member
+            if ($member -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                $findings.Add("${where}: a method call whose name is not a constant ($($call.Extent.Text))")
+                continue
+            }
+            $m = $member.Value.ToLowerInvariant()
+            if ($runMethods -contains $m) { $findings.Add("${where}: runs code built at run time ($($member.Value): $($call.Extent.Text))") }
+            if ($m -eq 'create' -and $call.Expression -is [System.Management.Automation.Language.TypeExpressionAst] -and $call.Expression.TypeName.FullName -match '(?i)(^|\.)(scriptblock|powershell)$') {
+                $findings.Add("${where}: runs code built at run time (Create: $($call.Extent.Text))")
+            }
+        }
+        foreach ($mem in $fnAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.MemberExpressionAst] -and $n -isnot [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {
+            if ($mem.Member -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) { $findings.Add("${where}: a member whose name is not a constant ($($mem.Extent.Text))"); continue }
+            if ($mem.Member.Value -ieq 'InvokeCommand') { $findings.Add("${where}: reads the execution context's InvokeCommand ($($mem.Extent.Text))") }
+        }
+        foreach ($var in $fnAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+            if ($var.VariablePath.UserPath -ieq 'ExecutionContext') { $findings.Add("${where}: reads `$ExecutionContext") }
         }
 
         if (-not $inBoundary) {
