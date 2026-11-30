@@ -654,6 +654,17 @@ Describe 'Architecture document: the same checks as the user guide' {
         @(Get-SfArchitecturePictureProblem -Text $planted -Root $script:guideRoot).Count | Should -BeGreaterThan 0 -Because $What
     }
 
+    It 'finds a picture whose own text is too short to say what it shows' {
+        # The alt text matches the desc text of both files, but both are short.
+        $folder = Join-Path $TestDrive 'images/architecture'
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        foreach ($theme in 'light', 'dark') {
+            [System.IO.File]::WriteAllText((Join-Path $folder "short-$theme.svg"), '<svg xmlns="http://www.w3.org/2000/svg"><title id="title">Short</title><desc id="desc">A picture.</desc></svg>')
+        }
+        $planted = '<picture><source media="(prefers-color-scheme: dark)" srcset="images/architecture/short-dark.svg"><img alt="A picture." src="images/architecture/short-light.svg"></picture>'
+        @(Get-SfArchitecturePictureProblem -Text $planted -Root $TestDrive) | Should -Be @('The picture images/architecture/short-light.svg has no alt text that says what it shows.')
+    }
+
     It 'passes a planted good picture' {
         $desc = Get-SfSvgDescription -Path (Join-Path $script:archImages 'system-light.svg')
         $good = '<picture><source media="(prefers-color-scheme: dark)" srcset="images/architecture/system-dark.svg"><img alt="' + [System.Net.WebUtility]::HtmlEncode($desc) + '" src="images/architecture/system-light.svg"></picture>'
