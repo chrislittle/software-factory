@@ -1,0 +1,55 @@
+# SF-TOOL-PARITY-1: each role has a Claude choice and a GitHub Copilot choice in each place
+
+**OPEN.** Filed 2026-12-02 by SF-README-CLOUD-BUILDER-1. Kind: design and work types.
+
+> **Open board** | Stage 1: pieces | 21 | **SF-TOOL-PARITY-1** | **Some roles have a Claude choice but no GitHub Copilot choice, or the other way, so an owner with one tool gets less** |
+
+## What it is
+
+The owner said on 2026-12-02: "its very important we have like for like
+solutions for github copilot with claude". The factory is agnostic (design
+section 1): an owner with only Claude, or only GitHub Copilot, gets a
+working factory.
+
+The work-type catalogue
+(`src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json`) on
+2026-12-02, role by role:
+
+| Role | Place | Claude | GitHub Copilot |
+|---|---|---|---|
+| Coordinator | cloud | Claude Code routines coordinator (to prove) | GitHub Actions workflow coordinator (to prove, off) |
+| Builder | PC | Claude Code builder on the PC (proven) | GitHub Copilot CLI builder on the PC (to prove) |
+| Builder | cloud | Claude cloud builder (to prove) | GitHub Copilot coding agent (to prove) |
+| Reviewer | PC | Claude reviewer (proven) | Copilot CLI reviewer (place to prove, off) |
+| Reviewer | cloud | **none** (SF-CLOUD-REVIEWERS-1) | Copilot code review at Max (to prove, off) |
+| Security reviewer | PC | Claude security reviewer (proven) | Copilot CLI security reviewer (place to prove, off) |
+| Security reviewer | cloud | **none** (SF-CLOUD-REVIEWERS-1) | **none** |
+| Decider | cloud | Claude Code routine decider, Claude API decider (to prove) | **none**: the Copilot CLI decider has no place yet (to prove, off) |
+| Scan | owner session or CI | Claude Security branch and release scans (proven) | the target's code scanning (to prove, off) |
+
+The gaps:
+- Claude has no cloud reviewer and no cloud security reviewer
+  (SF-CLOUD-REVIEWERS-1).
+- GitHub Copilot has no security reviewer that runs: an owner with only
+  GitHub Copilot sees each job on a risky path wait for the owner (README).
+- GitHub Copilot has no decider with a place.
+- Whether GitHub Copilot code review can be a security reviewer, and
+  whether a Claude choice runs on a GitHub-hosted runner, are not verified.
+
+## What it must prove
+
+- A design rule in docs/design.md section 9: each role has a Claude choice
+  and a GitHub Copilot choice for each place where the factory runs it,
+  or the design names the gap and its item.
+- A test reads the catalogue and fails when a role has a choice for one
+  tool and none for the other, unless the gap is named in the design with
+  its item.
+- An item for each gap above, each with the sources read and the date.
+- The README picture shows every row of the table, with its proof state.
+- The app shows the same table, by role and place, with a Claude column and
+  a GitHub Copilot column, in the demo too. Today the demo's Work types
+  screen lists the Claude cloud builder as "A Claude Code cloud scheduled
+  task or Claude Managed Agents", and the owner did not recognise it as
+  Claude Code on the web. The app names it with Claude's own name, Claude
+  Code on the web, beside the GitHub Copilot cloud agent.
+- `tools/Update-SfAppDemo.ps1` is run after the demo data changes.

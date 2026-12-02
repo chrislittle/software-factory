@@ -27,13 +27,14 @@ A person approves what matters, and watches each job in one control panel.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/tools-dark.svg">
-  <img alt="Which tool fills each role. For an owner with Claude Code: the coordinator is a Claude Code cloud scheduled task, built and not proven yet. The builder is Claude Code on your PC, proven. The reviewer is the Claude Code reviewer agent, proven. The security reviewer is the Claude Code security reviewer agent, proven. For an owner with GitHub Copilot: the coordinator is a GitHub Actions workflow in your repository, built and not proven yet. The builders are GitHub Copilot CLI on your PC and the GitHub Copilot cloud agent, both built and not proven yet. The reviewer is GitHub Copilot code review, built and not proven yet. There is no security reviewer yet, so a job on a risky path waits for you. For both owners, the decider is not built yet. For both owners, you run the merge command, and the guard checks every proof for the exact commit first." src="docs/images/readme/tools-light.svg" width="880">
+  <img alt="Which tool fills each role. For an owner with Claude Code: the coordinator is a Claude Code cloud scheduled task, built and not proven yet. The builders are Claude Code on your PC, proven, and a Claude Code cloud session in Anthropics cloud, not built yet. The reviewer is the Claude Code reviewer agent, proven. The security reviewer is the Claude Code security reviewer agent, proven. For an owner with GitHub Copilot: the coordinator is a GitHub Actions workflow in your repository, built and not proven yet. The builders are GitHub Copilot CLI on your PC and the GitHub Copilot cloud agent, both built and not proven yet. The reviewer is GitHub Copilot code review, built and not proven yet. There is no security reviewer yet, so a job on a risky path waits for you. For both owners, the decider is not built yet. For both owners, you run the merge command, and the guard checks every proof for the exact commit first." src="docs/images/readme/tools-light.svg" width="880">
 </picture>
 
 The factory works with Claude Code, with GitHub Copilot, or with both.
 Each role is a choice in the work-type registry of the target.
 
 - The Claude Code coordinator is a Claude Code cloud scheduled task (formerly routine).
+- The Claude cloud builder works in Anthropic's cloud, with your PC off. Each run of a cloud scheduled task is a [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) session. The part that starts it is not built yet.
 - The GitHub Copilot cloud agent (formerly Copilot coding agent) starts when a job ticket is assigned to it.
 - An owner with both tools gets the Claude Code choices, and the GitHub Copilot CLI builder too.
 - Some choices that are not proven stay off until you accept them with `-AcceptUnproven`.
