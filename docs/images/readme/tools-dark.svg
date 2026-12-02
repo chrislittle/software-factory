@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="486" viewBox="0 0 880 486" role="img" aria-labelledby="title desc">
   <title id="title">Which tool fills each role</title>
-  <desc id="desc">Which tool fills each role. For an owner with Claude Code: the coordinator is a Claude Code cloud scheduled task, built and not proven yet. The builder is Claude Code on your PC, proven. The reviewer is the Claude Code reviewer agent, proven. The security reviewer is the Claude Code security reviewer agent, proven. For an owner with GitHub Copilot: the coordinator is a GitHub Actions workflow in your repository, built and not proven yet. The builders are GitHub Copilot CLI on your PC and the GitHub Copilot cloud agent, both built and not proven yet. The reviewer is GitHub Copilot code review, built and not proven yet. There is no security reviewer yet, so a job on a risky path waits for you. For both owners, the decider is not built yet. For both owners, you run the merge command, and the guard checks every proof for the exact commit first.</desc>
+  <desc id="desc">Which tool fills each role. For an owner with Claude Code: the coordinator is a Claude Code cloud scheduled task, built and not proven yet. The builders are Claude Code on your PC, proven, and a Claude Code cloud session in Anthropics cloud, not built yet. The reviewer is the Claude Code reviewer agent, proven. The security reviewer is the Claude Code security reviewer agent, proven. For an owner with GitHub Copilot: the coordinator is a GitHub Actions workflow in your repository, built and not proven yet. The builders are GitHub Copilot CLI on your PC and the GitHub Copilot cloud agent, both built and not proven yet. The reviewer is GitHub Copilot code review, built and not proven yet. There is no security reviewer yet, so a job on a risky path waits for you. For both owners, the decider is not built yet. For both owners, you run the merge command, and the guard checks every proof for the exact commit first.</desc>
   <rect x="1" y="1" width="878" height="484" rx="16" fill="#0d1117" stroke="#30363d" stroke-width="2"/>
   <g font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
     <!-- The header row. -->
@@ -40,8 +40,10 @@
       <text><tspan x="576" y="90">GitHub Actions workflow</tspan><tspan x="576" y="108">in your repository</tspan></text>
 
       <!-- Builder. -->
-      <circle cx="220" cy="158" r="6" fill="#3fb950"/>
-      <text x="236" y="163">Claude Code on your PC</text>
+      <circle cx="220" cy="145" r="6" fill="#3fb950"/>
+      <text x="236" y="150">Claude Code on your PC</text>
+      <line x1="214" y1="173" x2="226" y2="173" stroke="#6e7681" stroke-width="3" stroke-linecap="round"/>
+      <text x="236" y="178">Claude Code cloud session</text>
       <circle cx="560" cy="145" r="6" fill="none" stroke="#4493f8" stroke-width="2.5"/>
       <text x="576" y="150">GitHub Copilot CLI on your PC</text>
       <circle cx="560" cy="173" r="6" fill="none" stroke="#4493f8" stroke-width="2.5"/>
