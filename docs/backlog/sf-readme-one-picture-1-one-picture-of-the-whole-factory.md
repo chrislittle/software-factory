@@ -24,6 +24,9 @@ join them in his head.
   outer loop and the memory loop. The seam and the merge sit where the
   inner and outer rings meet, and the rule files sit where the memory ring
   meets the other two. Each job step is placed on its ring.
+- The queue keeps what "How a job moves" shows today: intake by the decider.
+  It adds the decider's priority and difficulty and the split into the Claude
+  path and the GitHub Copilot path (SF-QUEUE-AGENT-1).
 - No more than one arrow on each ring shows its direction. No arrow crosses
   another arrow.
 - The built, built-not-proven and not-built marks of design section 3b
