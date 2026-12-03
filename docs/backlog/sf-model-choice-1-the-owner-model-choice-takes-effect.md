@@ -51,7 +51,7 @@ to Claude Fable 5.2 changes nothing.
 ## Where the model goes in (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
 
 SF-WORKTYPE-SCRIPTS-1 set the contract of the scripts (design section 7,
-How a worker starts) and left the seam:
+How a worker starts) and left the place for the model:
 
 - the input document of a script (schema `worker-script-input`,
   `New-SfWorkerScriptInput`) gets the model and the effort, with version 2;

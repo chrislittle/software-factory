@@ -29,3 +29,11 @@ Each flow, run in the sandbox, with its result written here:
 - the app closed and opened again mid-batch: every job carried on.
 
 Found again by SF-SECURITY-REVIEW-1 (SR-06), 2026-11-29: no job has gone from item file to merge, and the review says most of the remaining risk is at the joints. The freeze it asks for is SF-SCOPE-FREEZE-1 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
+
+## Added 2026-12-03 (SF-LOOPS-DESIGN-1)
+
+The owner decided on 2026-12-03 that three items come before this run
+(design section 14.10): SF-DONE-MEANS-1, SF-FAIL-BEFORE-PASS-AFTER-1 and
+SF-GAMING-REVIEW-1. The flow "intake to merged, with every gate" then has
+these gates too. The flow "main goes red after a merge" is the first
+feedback source of the outer loop (design section 3b; SF-OUTER-LOOP-1).

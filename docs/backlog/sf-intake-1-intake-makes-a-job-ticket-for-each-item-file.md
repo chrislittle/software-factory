@@ -31,3 +31,9 @@ when this item closes.
 - A failed read of the issues is Not known, and the step makes no issue
   (CLAUDE.md hard rule 13).
 - A mutation check on each rule, and one sandbox run in `factory-sandbox`.
+
+## Added 2026-12-03 (SF-LOOPS-DESIGN-1)
+
+SF-DONE-MEANS-1 adds one write to intake: the sentences that say what
+"done" means for the job (design section 3b). SF-OUTER-LOOP-1 sends each
+backlog item that feedback made through this same intake step.

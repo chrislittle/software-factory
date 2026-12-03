@@ -32,3 +32,13 @@ This is a spend and a choice of person, so it is the owner's decision
 - The owner's decision: yes or no, when, and the spend limit.
 - If yes: the reader's report saved in `docs/reviews/`, and each finding
   fixed with a test or filed as its own item.
+
+## Added 2026-12-03 (SF-LOOPS-DESIGN-1)
+
+The owner decided on 2026-12-03 that no person reads code at the seam of a
+target's jobs (design sections 3b and 12). That decision is about the jobs
+of a target. It does not answer this item, which is one read of the
+factory's own trust code, and this item still waits for the owner.
+SF-GAMING-REVIEW-1 takes the blind spot of one model family for each job:
+where the registry has a choice, a reviewer of another model family checks
+the fix.

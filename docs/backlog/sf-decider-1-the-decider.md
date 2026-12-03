@@ -86,3 +86,16 @@ rule "never answer major; say not sure".
 Still to prove: the parser that accepts only the fixed set (an empty, extra or
 unknown answer is "not sure"); stage 3, the measurement on a read-only copy of
 a real repository's done items.
+
+## Added 2026-12-03 (SF-LOOPS-DESIGN-1)
+
+Design section 6 now lists two more steps of the decider, both not built.
+Each has its own item, and this item stays as it is:
+
+- what "done" means for a job, with the answers written / not sure
+  (SF-DONE-MEANS-1);
+- the sorting of feedback in the outer loop, with four answers
+  (SF-OUTER-LOOP-1).
+
+The decider and the coordinator together fill the role that design section
+3b calls the coordinating agent. Both keep their names.
