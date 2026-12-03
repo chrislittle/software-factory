@@ -33,3 +33,11 @@ GitHub), so the security pass reads it.
   to change the work type of one job (design section 7 says the owner can do
   this in the app; SF-ROUTE-PIN-1 is the coordinator side), with its own
   node test and sandbox run.
+
+## Added 2026-12-03 (SF-LOOPS-DESIGN-1)
+
+Design section 3b gives the owner three things to do in Your actions: say
+what "done" means when the decider is not sure, say yes or no to a proposed
+rule, and answer a judgement question. This item stays the app's writes to
+GitHub. The question document, its choices and its recommendation are
+SF-JUDGEMENT-QUESTIONS-1. The proposed rules are SF-MEMORY-LOOP-1.

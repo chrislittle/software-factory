@@ -48,6 +48,12 @@ runs. If it cannot, remove the check.
   builder, reviewer, security reviewer, cloud scheduled task, round, version, Must, May,
   feature, parent, child item, Your actions, Problems, Activity, Live view,
   Not known, Waits for the owner. A new noun goes into `docs/design.md` first.
+- **The loop terms** (design section 3b, from the source it names): inner
+  loop, seam, outer loop, memory loop, verifier, fingerprint, feedback
+  source, memory note, proposed rule, judgement question. "Worker agent" is
+  the source's name for a worker: write "worker", or builder, reviewer or
+  security reviewer. "Coordinating agent" is the source's name for the role
+  that the coordinator and the decider fill: write the part that acts.
 - **GitHub's names:** issue, pull request, label, comment, branch, commit,
   `main`, GitHub App, installation, workflow, run, job, runner, CI result,
   merge, revert, code scanning alert, release, tag.

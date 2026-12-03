@@ -38,3 +38,10 @@ approve it.
   for approval on paths, read with the date.
 - A sandbox measurement: a pull request that changes a trust path waits for
   the approval, and one that changes only `docs/` does not.
+
+## Added 2026-12-03 (SF-LOOPS-DESIGN-1)
+
+The owner decided on 2026-12-03 that no person reads code at the seam of a
+target's jobs (design sections 3b and 12). This item is about the factory's
+own repository, and it still waits for the owner: design section 3b does
+not close it.

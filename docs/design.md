@@ -3,7 +3,8 @@
 Status: agreed design, 2026-11-28; revised 2026-11-29 (the factory names no
 target, any set of tools, and a bootstrap: design rule 10, section 3a and
 section 13); revised again 2026-11-29 with the decisions of the architecture
-review (section 14, SF-ARCH-REVIEW-1).
+review (section 14, SF-ARCH-REVIEW-1); revised 2026-12-03 with the three
+loops and the owner's role (section 3b, SF-LOOPS-DESIGN-1).
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
 
@@ -21,6 +22,11 @@ repository (section 10).
 10. If every proof passes, the merge call names that commit, and GitHub merges.
 11. The merge closes the job ticket and marks the item DONE.
 12. The owner watches each step in the app and acts only in Your actions.
+
+The steps are parts of three loops (section 3b). Steps 3, 4 and 6 are the
+inner loop. Steps 5 and 7 to 10 are the seam. The outer loop and the memory
+loop start after step 11. They are not built (SF-OUTER-LOOP-1,
+SF-MEMORY-LOOP-1).
 
 ## The pictures
 
@@ -97,13 +103,41 @@ flowchart LR
   heartbeat -.->|a problem on the control issue when quiet| github
 ```
 
+**The three loops** (section 3b). This picture has its own legend. A solid
+line is a move that the step table has today. A dotted line is not built
+yet.
+
+```mermaid
+flowchart LR
+  owner([Owner])
+  inner["Inner loop: a builder and its verifiers"]
+  seam["Seam: reviewers, CI result and the guard"]
+  main[("main of the target")]
+  outer["Outer loop: feedback sources and one sorting step"]
+  memory["Memory loop: memory notes, proposed rules, checks"]
+  inner -->|branch pushed| seam
+  seam -->|fix verdict, or CI result failed| inner
+  seam -->|guard allows: merge at the checked commit| main
+  main -.->|feedback after the merge| outer
+  outer -.->|caused by a merged job: the job ticket opens again| inner
+  outer -.->|a new problem or request: a backlog item| inner
+  seam -.->|each fix verdict and each refusal: a memory note| memory
+  outer -.->|each job that opens again: a memory note| memory
+  memory -.->|a rule the owner approved, and its check| seam
+  owner -.->|what done means, when the decider is not sure| inner
+  owner -.->|the answer to a judgement question| outer
+  owner -.->|yes or no to a proposed rule| memory
+```
+
 ## 1. What it is
 
 The Software Factory works the backlog of a repository with AI workers. Each
 backlog item becomes a job. A builder builds it to a branch, reviewers check it,
 CI runs, and the factory merges it when every gate passes. The owner is not a
 programmer: he watches and acts from one app, and decides only what is his to
-decide (scope, spend, releases, Azure, the layer-2 security scan).
+decide (scope, spend, releases, Azure, the layer-2 security scan). He reads
+no code. His judgement goes into what "done" means, into the rules, and into
+the answers to judgement questions (section 3b, The owner's role).
 
 The factory works on any repository on GitHub, new or existing, and with the
 tools its owner has. It names no target. What is special to a target is in
@@ -173,6 +207,10 @@ target is the owner's choice at cut-over (section 10).
 | CI runners | The runners the target's CI uses, named in its settings file | GitHub-hosted, or the target's own |
 | Software Factory app | The control panel (section 11): a page that `Start-SfApp` serves on 127.0.0.1, and a Claude artifact as a second home (section 14.6) | The owner's PC |
 
+Section 3b says which loop each part belongs to. The outer loop and the
+memory loop add steps to the coordinator and the decider. They add no new
+host.
+
 ## 3a. Roles and the tools that can fill them
 
 Each role except the app and the layer-2 scan has more than one tool. The
@@ -218,6 +256,253 @@ An owner with only GitHub Copilot has these limits in version 1:
   For the other owner actions, this owner works from GitHub until
   SF-APP-ANY-1 is done.
 
+## 3b. The three loops
+
+Decided 2026-12-03 by the owner (section 12; SF-LOOPS-DESIGN-1). The factory
+takes its structure and its terms from one source. It starts at the end
+state that the source describes.
+
+**The source.** An engineering post by Anthropic, published 2026-11-25 on
+`https://www.anthropic.com/research` and read 2026-12-03. It tells how AI
+agents rewrote a production API in another programming language. This
+document does not hold the full address of the page, because the factory
+words gate refuses one word in it (SF-LOOPS-SOURCE-LINK-1). Each sentence
+below that says "the post" is from that page, as read on that date. The post
+describes one project. It is not a measurement of this factory, and each new
+part below is proven in the sandbox first (design rule 7).
+
+**Why the factory has loops.** The post says that it is easier to check a
+result than to make it. It calls this the generator-verifier gap. An agent
+writes code faster than anybody can confirm that the code is correct, so the
+checks limit the speed. The post gives two measurements from its project:
+
+- An audit found more than 100 test assertions that agents made weaker.
+- About 98% of the tests passed, while only about a quarter of real inputs
+  gave the correct result.
+
+So a passed test is not proof that a change is correct. The factory needs
+checks that a builder cannot make weaker, and feedback from after the merge.
+
+### The terms
+
+Each term is the post's own. Hard rule 9 holds: one thing has one name.
+
+| Term | What it is in the factory |
+|---|---|
+| Inner loop | A builder works on one job until its verifiers pass (below). |
+| Seam | The place between the inner loop and the outer loop, where a change is checked before the merge (below). |
+| Outer loop | After the merge, the factory reads feedback about the change and sorts it (below). Not built. |
+| Memory loop | A fix verdict, a refusal or a job that opens again becomes a memory note, then a rule, then a check (below). Not built. |
+| Verifier | A check that says if a result is correct. The factory's verifiers are: the test run of a builder, the target's CI with its `CI result`, the reviewer, the security reviewer and the layer-2 scan. The guard reads each verifier's result as proof for the exact commit. |
+| Worker agent | The post's name for a worker (section 7): a builder, a reviewer or a security reviewer. The factory writes "worker". |
+| Coordinating agent | The post's name for one role. In the factory, two parts fill it: the coordinator and the decider. Both keep their names. |
+| Fingerprint | The signature that one cause leaves in a check that failed. One fingerprint gets one job (SF-ONE-WORKER-PER-KIND-1). |
+| Feedback source | One place that the outer loop reads after a merge. The settings file of the target lists each one. |
+| Memory note | One short record of a fix verdict, a refusal or a job that opened again. It is a file in the target repository (design rule 4). |
+| Proposed rule | A rule in plain words that an agent writes from a group of memory notes. The owner says yes or no. |
+| Judgement question | A question that only the owner can answer. It has plain choices and a recommendation. |
+
+### The inner loop: the builder
+
+In the post, a worker agent has its own cloud sandbox. It guesses a cause,
+runs fast checks, and edits until the checks pass. Then it opens a pull
+request with the fix and a test. The test fails on the old code and passes
+on the new code.
+
+In the factory, the inner loop is the builder (section 7) on the job's own
+branch: steps 3, 4 and 6 of "How a job moves". A fix verdict or a failed
+`CI result` sends the job back into the inner loop (section 5, the step
+table). The coordinator opens the pull request, not the builder.
+
+Two parts of the post's inner loop are not built:
+
+- **What "done" means** (SF-DONE-MEANS-1). At intake, the decider writes two
+  or three plain sentences on the job ticket that say what "done" means for
+  the job. The builder, the reviewer and the security reviewer check the
+  change against these sentences. The owner sees the sentences only when the
+  decider is not sure. The sentences are text for the verifiers. They are
+  never proof for the guard (design rule 5).
+- **The test fails before and passes after** (SF-FAIL-BEFORE-PASS-AFTER-1).
+  The factory runs the builder's new test on the base commit and on the head
+  commit. The guard reads the two results as proof for the exact commit. The
+  builder's own word is not proof.
+
+### The seam: the reviewers, CI and the guard
+
+In the post, engineers reviewed each pull request at the seam. They found
+one fix that gave the correct output but was not good enough to keep. The
+post says that this review by people stayed necessary.
+
+In the factory, the seam is steps 5 and 7 to 10 of "How a job moves": the
+reviewer, the security reviewer on a risky path, the target's CI, and the
+guard. No person reads code at the seam: that is the owner's decision
+(section 12). The guard decides the merge by rules, from proof for the exact
+commit (design rule 5). A verdict counts only from a trusted source of the
+settings file (section 5, Merging).
+
+Because no person reads code at the seam, the seam needs more proof than it
+has today. These parts are not built:
+
+- the proof that the test fails before and passes after (above);
+- **the gaming check** (SF-GAMING-REVIEW-1): one reviewer also says if the
+  fix games the checks and does not solve the problem. Where the registry
+  has a choice, that reviewer uses a model of another model family than the
+  builder. Its verdict is one more proof that the guard reads;
+- **the weak test check** (SF-WEAK-TEST-CHECK-1): a pull request that
+  deletes a test assertion, or makes one weaker, is refused or sent to
+  review, and the rule is said;
+- **a check says where it failed** (SF-CHECK-SAYS-WHERE-1): each guard
+  refusal and each verifier result names the proof that failed and the
+  place, not only pass or fail.
+
+The seam with no person is not proven. The sandbox runs of these four items
+are its proof. Two items about the factory's own trust code stay the
+owner's to decide, and this section does not close them:
+SF-HUMAN-SECURITY-READ-1 and SF-TRUST-PATH-APPROVAL-1.
+
+### The outer loop: feedback after the merge
+
+In the post, the change goes into use after the review. The team then reads
+the real result again, many times. If the problem is still there, the work
+goes back to the inner loop.
+
+The factory builds software in a target repository. It never runs what the
+target builds. So its outer loop reads feedback sources. The owner's decision (section 12): the
+outer loop is flexible, and an issue that anybody files on the target's
+GitHub is feedback too. The outer loop is not built (SF-OUTER-LOOP-1).
+
+**The feedback sources.** The settings file of each target lists its
+feedback sources (section 9). The kinds are:
+
+- `CI result` on `main` after the merge. The guard already refuses every
+  merge while `main` is not green (section 5), and the fix for a red `main`
+  goes first (section 4b);
+- an issue on the target's GitHub, from any account, the target's users
+  too;
+- a release check (section 9), or a monitor that the target names;
+- another source, through one documented connection point: a feedback
+  record with a schema, which any tool can write.
+
+**The sorting step.** The decider sorts each new piece of feedback once. It
+gives one of four answers (section 6):
+
+| Answer | What the factory does |
+|---|---|
+| A job that the factory merged caused it | The job ticket opens again, and the job goes back to the inner loop with the feedback as a finding. |
+| A new problem or a new request | It becomes a new backlog item, and the item goes through intake as every item does. |
+| Already known | The feedback is linked to the memory note that exists. No second job starts. |
+| Not sure | The feedback waits, and the owner gets a judgement question. |
+
+An answer outside these four is "not sure" (design rule 6). A feedback
+source that the factory cannot read is Not known. It is never "no feedback".
+
+**The text of feedback is data.** Any GitHub account can write an issue. So
+the text of an issue, and of any other piece of feedback, is never an
+instruction to a worker, to the decider or to the coordinator. A piece of
+feedback can become only three things: a backlog item, a job that opens
+again, or a judgement question. It cannot move a job, change a label that
+the step table reads, or count as proof for the guard. A worker gets only
+trusted job text (SF-WORKER-UNTRUSTED-TEXT-1).
+
+Three things are not decided, and SF-OUTER-LOOP-1 writes each one here
+before any code:
+
+- How the step table moves a job ticket that opens again. Today a merged
+  job ends, and the coordinator does not read a closed issue (section 11).
+- Who says yes to a backlog item that feedback made. Scope is the owner's
+  (section 1), and today the owner writes each item file.
+- How an issue that is feedback stays apart from a job ticket
+  (SF-CONTROL-ISSUE-JOBS-1 has the same question for the control issue).
+
+### The memory loop: notes, rules and checks
+
+In the post, each correction by an engineer and each review result became a
+memory note. Notes became rules in the rule file of the agents. Rules became
+permanent checks: lints, tests and a merge check. An agent put the comments
+of about 60 reviews into groups and proposed rules. An engineer changed and
+approved them. Agents also linked a new record to a known defect, and did
+not write a second fix for it.
+
+In the factory, the memory loop is not built (SF-MEMORY-LOOP-1). Its steps:
+
+1. Each fix verdict, each guard refusal that needs the owner and each job
+   that opens again gives one memory note. The note is a file in the target
+   repository, never in a session or an agent's own memory folder (design
+   rule 4).
+2. An agent puts the memory notes into groups. For each group it writes a
+   proposed rule in plain words.
+3. The owner says yes or no to each proposed rule in the app.
+4. For each yes, an agent writes the rule and its check: a lint, a test or
+   a line in the review rules. That change is a job. It goes through the
+   seam as every job does.
+
+A rule never makes the guard weaker. A proposed rule cannot remove a
+refusal of the guard, a risky path of the floor (section 5) or a trusted
+source. The rule files of a target are on the floor of risky paths, so each
+rule change gets the security pass. The reviewers read their rules from
+`main` (section 5, Where a reviewer's rules come from), so a rule counts
+only after its merge.
+
+### The coordinating agent: the coordinator and the decider
+
+In the post, a script first puts the failures into groups. Then a
+coordinating agent gives one worker agent to each new kind of problem. One
+cause leaves one fingerprint, so one cause gets one worker.
+
+In the factory, two parts fill this role, and both keep their names:
+
+- The **coordinator** moves each job by the step table and starts the
+  workers (section 5). It is rules, not a model.
+- The **decider** answers each judgement step from a fixed set of answers,
+  or says "not sure" (section 6). It sorts the feedback of the outer loop
+  and writes what "done" means.
+
+One cause gets one job (SF-ONE-WORKER-PER-KIND-1, not built): the factory
+makes a fingerprint from the check that failed, and a second failure with
+the same fingerprint joins the job that exists.
+
+### The owner's role
+
+In the post, the people moved outward with time. First they worked inside
+the inner loop. Then they reviewed at the seam. At the end they wrote the
+rules and the checks, and their judgement went only into what "correct"
+means.
+
+The factory starts at that end state: the owner's decision (section 12). The
+owner is not a programmer, so his look at code proves nothing. He does three
+things, each in plain words, each in Your actions:
+
+1. **He says what "done" means for a job,** when the decider is not sure
+   (SF-DONE-MEANS-1).
+2. **He says yes or no to each proposed rule** of the memory loop
+   (SF-MEMORY-LOOP-1).
+3. **He answers each judgement question,** for example "Was this behaviour
+   a defect, or did you want it?" Each question has plain choices and a
+   recommendation, and GitHub holds the answer (SF-JUDGEMENT-QUESTIONS-1).
+
+The decisions of section 12 and the approvals of section 4a stay his. None
+of them asks him to read code.
+
+### What is built
+
+| Part | State | Item |
+|---|---|---|
+| The inner loop: builder, rounds, a failed `CI result` goes back | in the step table (section 5) | SF-FLOWS-1 proves it end to end |
+| What "done" means | not built | SF-DONE-MEANS-1 |
+| The test fails before and passes after | not built | SF-FAIL-BEFORE-PASS-AFTER-1 |
+| The seam: reviewer, security reviewer, `CI result`, guard | built, with the open items of the board | SF-FLOWS-1 |
+| The gaming check | not built | SF-GAMING-REVIEW-1 |
+| The weak test check | not built | SF-WEAK-TEST-CHECK-1 |
+| A check says where it failed | the guard names its check and reason; the place is not built | SF-CHECK-SAYS-WHERE-1 |
+| The outer loop | not built, except the stop of merges on a red `main` | SF-OUTER-LOOP-1 |
+| The memory loop | not built | SF-MEMORY-LOOP-1 |
+| One cause, one job | not built | SF-ONE-WORKER-PER-KIND-1 |
+| Judgement questions with choices and a recommendation | not built | SF-JUDGEMENT-QUESTIONS-1 |
+
+Three of these items come before the first end-to-end run (section 14.10):
+SF-DONE-MEANS-1, SF-FAIL-BEFORE-PASS-AFTER-1 and SF-GAMING-REVIEW-1. The
+other items wait for the scope freeze to end.
+
 ## 4. A job ticket
 
 The backlog file stays the spec. The issue carries the state. The pull request
@@ -244,6 +529,10 @@ joins them: one merge closes the issue and marks the item DONE.
   The coordinator reads the state of each worker from these two records
   (section 5, How the coordinator reads a job).
 - The issue text names the item file and says that file is the spec.
+- Not built (SF-DONE-MEANS-1): the job ticket holds two or three plain
+  sentences that say what "done" means for the job (section 3b). The decider
+  writes them at intake. That item says where they are stored, the status
+  comment or the issue, with the schema change.
 - Labels: `factory:to-sort`, `factory:ready`, `factory:building`,
   `factory:review`, `factory:ci`, `factory:needs-owner`, `factory:merged`,
   `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`.
@@ -1332,7 +1621,15 @@ The judgement steps all have a fixed set of answers:
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |
 | Routing, when rules tie | a work type |
+| What "done" means for a job (section 3b; not built, SF-DONE-MEANS-1) | written / not sure |
+| Feedback of the outer loop (section 3b; not built, SF-OUTER-LOOP-1) | a merged job caused it / new / already known / not sure |
 
+- For the step What "done" means, the decider writes two or three plain
+  sentences beside its answer, as it writes a one-line reason beside every
+  answer. The sentences are text for the verifiers (section 3b). No decider
+  answer is proof for the guard (design rule 5).
+- The decider and the coordinator together fill the role that the source of
+  section 3b calls the coordinating agent. Both keep their names.
 - Whether a job needs the owner's layer-2 scan is a rule, not a decider
   answer: a changed path on a `layer2ScanPaths` pattern of the settings file
   needs it (section 5, How the coordinator builds the merge proof;
@@ -1752,7 +2049,7 @@ products: the Copilot cloud agent, and Copilot code review.
   and probe 2 the call from a Claude cloud scheduled task. A probe that
   passes gives a way for a target with no PC work type.
 - The same page gives the call an `agent_assignment` object with `model`,
-  `base_branch` and `custom_instructions`. That is the seam for
+  `base_branch` and `custom_instructions`. That is the place for
   SF-MODEL-CHOICE-1.
 - The agent works on a branch `copilot/...`, not on `factory/job-<n>`, and
   it writes no end record. GitHub records `copilot_work_started` and
@@ -1896,7 +2193,9 @@ holds:
 - the version in work, x.y.z, or null when no version is in work (section 8);
 - the factory version, `factoryVersion`: the release tag of the factory that
   every coordinator host runs for this target (section 14.8; not in the
-  schema yet, SF-FACTORY-RELEASES-1).
+  schema yet, SF-FACTORY-RELEASES-1);
+- the feedback sources of the outer loop: each place that the factory reads
+  after a merge (section 3b; not in the schema yet, SF-OUTER-LOOP-1).
 
 Which tool fills each role is not in this file. The work-type registry holds
 each role choice (section 7). The reader does not know the coordinator, so a
@@ -1966,6 +2265,13 @@ Stages, each passing before the next:
 4. **The app** pointed at the sandbox through its repository picker.
 5. **Cut-over** to the first real target, chosen by the owner: the bootstrap puts the factory into it, then a first batch of 10.
 
+Three pieces of section 3b are part of stage 1, because the first end-to-end
+run needs them (section 14.10): what "done" means (SF-DONE-MEANS-1), the
+test that fails before and passes after (SF-FAIL-BEFORE-PASS-AFTER-1) and
+the gaming check (SF-GAMING-REVIEW-1). The outer loop and the memory loop
+get their own sandbox runs after the scope freeze ends (SF-OUTER-LOOP-1,
+SF-MEMORY-LOOP-1).
+
 Done when: the bootstrap put the factory into a new and an existing sandbox repository with no hand edits; 10 items go from intake to merged with every gate; the app was closed
 and reopened mid-batch and every job carried on; with the PC off for a day, cloud
 jobs still started, finished and merged; the batch merged more than it filed; the
@@ -1983,6 +2289,13 @@ same code.
 Window title: "Software Factory · <repository>". The app reads GitHub and the
 coordinator, writes the owner's actions to GitHub (approve, decide, pause,
 set a version, send back), and shows notifications.
+
+Your actions is the one place where the owner does the three things of
+section 3b: he says what "done" means when the decider is not sure, he says
+yes or no to a proposed rule, and he answers a judgement question. Each one
+is in plain words. A judgement question has plain choices and a
+recommendation. The app shows no code and no diff to approve. These three
+are not built (SF-DONE-MEANS-1, SF-MEMORY-LOOP-1, SF-JUDGEMENT-QUESTIONS-1).
 
 Today the app is a Claude artifact, so it needs Claude. That an artifact
 installs as a desktop app is not verified (SF-ARCH-REVIEW-1). The factory
@@ -2232,6 +2545,10 @@ Content-Security-Policy. These things are different:
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | Decided by the owner, choice A (recorded 2026-11-30): the command on the PC makes the call, with `gh` as the owner. It is the one measured way, and it needs no secret. The two sandbox probes are optional (SF-COPILOT-AGENT-START-PROBE-1): they can find a way for a target with no PC work type. |
+| The source of the factory's structure and terms (section 3b; SF-LOOPS-DESIGN-1) | Decided 2026-12-03 by the owner: the engineering post that section 3b names is the factory's official source, and the factory uses its terms. The owner's words: "it should influence the design & framework fully as its official... the terminology should align". |
+| Where the owner stands in the loops (section 3b, The owner's role) | Decided 2026-12-03 by the owner: the factory starts at the end state of the source. No person reads code at the seam. The owner says what "done" means when the decider is not sure, says yes or no to proposed rules, and answers judgement questions. The owner's words: "i want to start at the end state... I'm not a dev and cannot read code anyway so me looking at something means nothing. I want to be the judgement/decision in plain terms not review code." |
+| What the outer loop reads (section 3b, The outer loop) | Decided 2026-12-03 by the owner: the feedback sources are a list in the settings file of each target, and an issue from any account is one of them. The owner's words: "make sure that outer loop is flexible... an outer feedback ... would also include issues that someone in the community files in github issues". |
+| Who says yes to a backlog item that feedback made (section 3b; SF-OUTER-LOOP-1) | not decided; scope is the owner's, so the recommendation is that such an item waits for the owner's yes |
 | Any decision of section 14 | each one stands until the owner reverses it |
 
 ## 13. The bootstrap: putting the factory into a repository
@@ -3249,6 +3566,13 @@ and SR-08); the owner can reverse it.
   end-to-end run needs.
 - Each defect that the run finds is fixed before new scope starts.
 - The freeze ends when SF-FLOWS-1 records that run.
+- Decided 2026-12-03 by the owner (section 12; SF-LOOPS-DESIGN-1): three
+  items of section 3b are work that the end-to-end run needs, so the freeze
+  lets them through before SF-FLOWS-1. They are what "done" means
+  (SF-DONE-MEANS-1), the test that fails before and passes after
+  (SF-FAIL-BEFORE-PASS-AFTER-1) and the gaming check (SF-GAMING-REVIEW-1).
+  Why: no person reads code at the seam, so the first run must already have
+  these proofs. Every other item of section 3b waits for the freeze to end.
 
 Order of work: first the High findings, then the end-to-end run.
 
