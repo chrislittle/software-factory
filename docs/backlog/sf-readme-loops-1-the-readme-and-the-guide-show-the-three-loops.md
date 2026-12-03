@@ -127,7 +127,7 @@ Before the change, 4 of the new tests failed for the right reason: 6
 picture files and not 8, no heading "The three loops", 3 light pictures and
 not 4, and "Anthropics" found.
 
-**Mutation checks: 7 applied, 7 caught.**
+**Mutation checks: 8 applied, 8 caught.**
 
 1. The folder parameter of the picture check is ignored (the check reads
    `images/architecture` always): caught.
@@ -135,11 +135,12 @@ not 4, and "Anthropics" found.
 3. One word changed in the desc of the dark job-flow picture only: caught.
 4. One visible line changed in the dark three-loops picture only: caught
    by "the same text".
-5. The README section "The three loops" moved below "Supported tools":
-   caught.
+5. The README heading "The three loops" renamed: caught.
 6. "Anthropic's cloud" put back to "Anthropics cloud" in the README:
    caught.
 7. An end tag removed from the light banner picture: caught by "valid XML".
+8. Words removed from the alt text of the picture in `docs/design.md`:
+   caught.
 
 **Found on the way.**
 
