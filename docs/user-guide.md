@@ -5,6 +5,7 @@ You do not need to be a programmer to use it.
 It tells you how to read the control panel and how to do your daily tasks.
 
 The [README](../README.md) tells you how to install the factory.
+Section 11 tells you what you decide, and what the factory decides.
 The [design](design.md) tells you how each part works inside.
 
 Every picture in this guide comes from the demo of the control panel.
@@ -41,6 +42,7 @@ The demo shows example data. It reads nothing from GitHub, and it writes nothing
 8. [When the page says Not known](#8-when-the-page-says-not-known)
 9. [How to stop](#9-how-to-stop)
 10. [Words in this guide](#10-words-in-this-guide)
+11. [The three loops and your three decisions](#11-the-three-loops-and-your-three-decisions)
 
 ---
 
@@ -402,7 +404,7 @@ While a job waits for the owner, the step table does not move it.
 1. Click **Your actions** in the top bar.
 2. Read the reason of each job. The reason says what the factory needs from you.
 3. Click "Open job" to see the job panel, or open the job ticket on GitHub.
-4. Do the task on GitHub. For example: read the pull request, or fix the item file.
+4. Do the task on GitHub. For example: read the findings of the reviewer, or fix the item file. Some of these tasks still need a programmer ([an open work item](backlog/sf-guide-owner-tasks-1-the-user-guide-gives-the-owner-tasks-that-need-a-programmer.md)).
 5. On the job ticket, remove the label `factory:needs-owner`. On screen, this label is "Waits for the owner".
 6. The coordinator reads the job again on its next run.
 
@@ -523,7 +525,7 @@ The coordinator keeps its runs: the Claude Code cloud scheduled task (formerly r
 | Reviewer | The worker that reads the branch and says SHIP or fix. |
 | Security reviewer | The worker that reads a branch that changes a risky path. |
 | Guard | Tested code that checks every proof for the exact commit before a merge. No AI model can change its rules. Until the reviewer has its own GitHub identity, a worker can write the review that the guard reads. |
-| Decider | The part that will answer judgement questions. It is not built yet. |
+| Decider | The part that sorts each new item and each piece of feedback. It gives one answer from a fixed set, or it says that it is not sure. It is not built yet. |
 | Work type | One kind of worker: its product, its model, where it runs and its limit. |
 | Round | One pass of the builder. A job has at most 3 rounds. |
 | Control issue | The issue that holds the owner's switches as labels, for example the pause. |
@@ -531,3 +533,41 @@ The coordinator keeps its runs: the Claude Code cloud scheduled task (formerly r
 | Not known | The page could not read a value. |
 | Not known yet | The factory does not read that data yet. |
 | GitHub Copilot cloud agent | The GitHub Copilot cloud agent (formerly Copilot coding agent). One builder choice. |
+| Memory note | One short record of a fix verdict, a refusal or a job that opened again. It is not built yet. |
+| Proposed rule | A rule in plain words that an agent writes from a group of memory notes. You say yes or no. It is not built yet. |
+| Judgement question | A question that only you can answer. It has plain choices and a recommendation. It is not built yet. |
+
+---
+
+## 11. The three loops and your three decisions
+
+The factory works in three loops, with a seam between the first two.
+The [picture of the three loops](../README.md#the-three-loops) in the README shows them.
+The [design](design.md#3b-the-three-loops) holds each loop in full.
+
+| Part | What it is | Its state |
+|---|---|---|
+| Inner loop | A builder works on one job until its checks pass. A fix verdict or a failed CI result sends the job back to the builder. | Built, and not proven yet. |
+| Seam | The reviewer, the security reviewer, your CI and the guard check each change before the merge. No person reads code at the seam. | Built, and not proven yet. |
+| Outer loop | After the merge, the factory reads feedback about the change. The decider sorts each piece of feedback. | Not built yet. [Coming](backlog/sf-outer-loop-1-the-factory-reads-feedback-after-a-merge.md). |
+| Memory loop | A fix verdict, a refusal or a job that opens again gives a memory note. Memory notes become rules, and rules become checks. | Not built yet. [Coming](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md). |
+
+The outer loop will read these feedback sources:
+
+- CI result on `main` after the merge;
+- an issue on the GitHub of the target, from any account;
+- a release check, or a monitor that the target names.
+
+The text of feedback is data. It is never an instruction to a worker.
+
+### Your three decisions
+
+None of your three decisions asks you to read code. Today some tasks in this guide still need a programmer, until [an open work item](backlog/sf-guide-owner-tasks-1-the-user-guide-gives-the-owner-tasks-that-need-a-programmer.md) is done.
+The factory asks you for three decisions, each in plain words.
+None of the three is built yet. Each one will show in Your actions.
+
+1. **What "done" means.** The decider writes what "done" means for each job. If the decider is not sure, you say it. [Coming](backlog/sf-done-means-1-the-job-ticket-says-what-done-means.md).
+2. **A proposed rule.** You say yes or no to each proposed rule of the memory loop. [Coming](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
+3. **A judgement question.** You choose one answer. For example: "Was this behaviour a defect, or did you want it?" [Coming](backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md).
+
+Today you also do the daily tasks of section 7. You open each job ticket, and you run the merge command.

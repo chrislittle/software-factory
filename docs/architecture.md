@@ -53,6 +53,13 @@ No factory code assigns a job to the GitHub Copilot cloud agent or asks GitHub C
   <img alt="How a job moves through the code. Each coordinator run reads the job fresh from GitHub, asks the step table, Get-SfNextStep, for one step, and does it. The states, each a label on the job ticket, in order: To sort, Ready, Building, Review, CI and Merged. Below them is Waits for the owner, the label factory:needs-owner, which goes beside the state label of a job at Ready, Building, Review or CI. The moves. 1: The decider is not built. Today the owner opens the job ticket and sets the label factory:ready. 2: Routing chooses the work type of a job with no worker label, and writes that label. The job stays at Ready. 3: If a builder of the work type has room, and the factory is not paused, the coordinator starts the builder. 4: When the builder's end record says finished, the coordinator starts the reviewer. A risk label adds the security reviewer. Nothing writes a risk label yet, so the security reviewer does not start by itself. 5: When the review says SHIP on the head commit, the coordinator opens the pull request. No probe measured this on either host. 6: A FIX FIRST verdict sends the job back to the builder, in the next round. A fix in round 3 waits for the owner. 7: A failed CI result sends the job back to the builder, in the same round. 8: With the default merge call setting, the owner runs the merge command. The guard checks the head commit again. 9: The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed. 10: The owner flag goes beside the state after a fix in round 3, a failed step, a Not known fact or 3 failed reads. A solid line is built on main. A dashed line is not built yet: move 1, from To sort to Ready." src="images/architecture/job-flow-light.svg" width="960">
 </picture>
 
+These moves are parts of the three loops of the design ([design section 3b](design.md#3b-the-three-loops)).
+
+- Moves 3, 6 and 7 are the inner loop: the builder, and the two ways back to the builder.
+- Moves 4, 5, 8 and 9 are the seam: the reviewers, `CI result`, the guard and the merge.
+- The outer loop and the memory loop start after the merge. Neither is built, so no picture of this document shows them.
+- No person reads code at the seam. The owner runs the merge command today, and reads no code for it.
+
 One coordinator run does these things for one job:
 
 1. It reads the job fresh from GitHub (`Read-SfCoordinatorJob`).
@@ -491,5 +498,10 @@ It recommends that the module stays the engine, and that a small signed Windows 
 - Releases of the factory itself: [SF-FACTORY-RELEASES-1](backlog/sf-factory-releases-1-the-factory-has-releases.md).
 - The Azure Functions coordinator, parked: [SF-FUNCTION-FALLBACK-1](backlog/sf-function-fallback-1-azure-functions-coordinator.md).
 - One job from intake to merged with every gate, in the sandbox: [SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md).
+- The outer loop, which reads feedback after a merge and sorts it: [SF-OUTER-LOOP-1](backlog/sf-outer-loop-1-the-factory-reads-feedback-after-a-merge.md).
+- The memory loop, which makes rules and checks from memory notes: [SF-MEMORY-LOOP-1](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
+- What "done" means for a job, on the job ticket: [SF-DONE-MEANS-1](backlog/sf-done-means-1-the-job-ticket-says-what-done-means.md).
+- The checks that the seam with no person needs: [SF-FAIL-BEFORE-PASS-AFTER-1](backlog/sf-fail-before-pass-after-1-the-new-test-fails-on-the-base-commit.md), [SF-GAMING-REVIEW-1](backlog/sf-gaming-review-1-one-reviewer-checks-that-the-fix-does-not-game-the-checks.md), [SF-WEAK-TEST-CHECK-1](backlog/sf-weak-test-check-1-a-pull-request-that-weakens-a-test-is-refused-or-reviewed.md), [SF-CHECK-SAYS-WHERE-1](backlog/sf-check-says-where-1-a-refusal-names-the-proof-and-the-place.md).
+- Judgement questions with choices and a recommendation, and one job for one cause: [SF-JUDGEMENT-QUESTIONS-1](backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md), [SF-ONE-WORKER-PER-KIND-1](backlog/sf-one-worker-per-kind-1-one-cause-gets-one-job.md).
 
 The full list of open work is the board: run `./tools/Update-SfBoard.ps1`.

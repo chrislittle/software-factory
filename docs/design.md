@@ -103,31 +103,16 @@ flowchart LR
   heartbeat -.->|a problem on the control issue when quiet| github
 ```
 
-**The three loops** (section 3b). This picture has its own legend. A solid
-line is a move that the step table has today. A dotted line is not built
-yet.
+**The three loops** (section 3b). This picture has its own legend, and it
+is the picture of the README. Each loop is drawn as a loop: the inner loop
+is a circle, the outer loop goes from the merge back to the sources, and the
+memory loop goes to the rule files in the centre. A solid line is built and
+not proven yet. A dashed line is not built yet.
 
-```mermaid
-flowchart LR
-  owner([Owner])
-  inner["Inner loop: a builder and its verifiers"]
-  seam["Seam: reviewers, CI result and the guard"]
-  main[("main of the target")]
-  outer["Outer loop: feedback sources and one sorting step"]
-  memory["Memory loop: memory notes, proposed rules, checks"]
-  inner -->|branch pushed| seam
-  seam -->|fix verdict, or CI result failed| inner
-  seam -->|guard allows: merge at the checked commit| main
-  main -.->|feedback after the merge| outer
-  outer -.->|caused by a merged job: the job ticket opens again| inner
-  outer -.->|a new problem or request: a backlog item| inner
-  seam -.->|each fix verdict and each refusal: a memory note| memory
-  outer -.->|each job that opens again: a memory note| memory
-  memory -.->|a rule the owner approved, and its check| seam
-  owner -.->|what done means, when the decider is not sure| inner
-  owner -.->|the answer to a judgement question| outer
-  owner -.->|yes or no to a proposed rule| memory
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/readme/three-loops-dark.svg">
+  <img alt="The three loops of the Software Factory, drawn as loops. The owner is above the whole factory. The owner decides in plain words: what done means, rules, and judgement questions. The owner never reviews code. These decisions are not built yet. On the left are the sources: backlog items, and feedback, which is not built yet. Both go into the job queue, the job tickets. Intake, which makes a job ticket for each backlog item file, is not built yet. The inner loop is a circle of three steps: Build, Fix and Check. If the checks fail, the job goes around again to Build. A builder works on one job until its verifiers pass: built and not proven yet. Not built yet: the builder reads what done means on the job ticket. Not built yet: a proof that the new test fails before and passes after. In the centre of the circle are the rule files, with the rules that the workers read. From Check, the job goes to the seam, a diamond. The seam holds the reviewers, your CI result and the guard, built and not proven yet. It will hold the gaming check and the weak test check, not built yet. A fix verdict or a failed CI result sends the job back into the inner loop. A green arrow goes from the seam to Merged to main, in the target repository. The guard checks every proof for the exact commit, and today you run the merge command: built and not proven yet. The outer loop is a long line from Merged to main, around the bottom, back to the sources. It is not built yet. On it are the feedback sources: CI result on main, GitHub issues from any account, and release checks. Then the decider sorts each piece of feedback into one of four answers: the job ticket opens again, a new backlog item, already known, or not sure, which gives you a judgement question. One part is built: the guard refuses every merge while main is not green. The memory loop goes from the seam and from the outer loop to the rule files in the centre. It is not built yet: memory notes, then rules with your yes or no, then checks. A solid line is built and not proven yet. A dashed line or a dashed border is not built yet." src="images/readme/three-loops-light.svg" width="880">
+</picture>
 
 ## 1. What it is
 
@@ -3553,6 +3538,13 @@ The pictures are Mermaid diagrams at the top of this document, with the
 "How a job moves" list. They replace two links to private claude.ai pages.
 Those pages were out of date, and one named a real target, against design
 rule 10.
+Changed 2026-12-03 from the owner's feedback (SF-README-LOOPS-1): the
+picture of the three loops is an SVG file, in a light and a dark variant, in
+`docs/images/readme`. A Mermaid flowchart cannot draw a loop as a circle, and
+the owner asked for loops that look like loops. The README shows the same
+files, and `tests/unit/ReadmeQuickStart.Tests.ps1` holds the alt text here
+and in the README to the text of the picture. The other pictures stay
+Mermaid diagrams.
 
 ### 14.10 The scope freeze
 

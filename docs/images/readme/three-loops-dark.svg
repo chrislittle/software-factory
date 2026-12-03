@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="656" viewBox="0 0 880 656" role="img" aria-labelledby="title desc">
+  <title id="title">The three loops</title>
+  <desc id="desc">The three loops of the Software Factory, drawn as loops. The owner is above the whole factory. The owner decides in plain words: what done means, rules, and judgement questions. The owner never reviews code. These decisions are not built yet. On the left are the sources: backlog items, and feedback, which is not built yet. Both go into the job queue, the job tickets. Intake, which makes a job ticket for each backlog item file, is not built yet. The inner loop is a circle of three steps: Build, Fix and Check. If the checks fail, the job goes around again to Build. A builder works on one job until its verifiers pass: built and not proven yet. Not built yet: the builder reads what done means on the job ticket. Not built yet: a proof that the new test fails before and passes after. In the centre of the circle are the rule files, with the rules that the workers read. From Check, the job goes to the seam, a diamond. The seam holds the reviewers, your CI result and the guard, built and not proven yet. It will hold the gaming check and the weak test check, not built yet. A fix verdict or a failed CI result sends the job back into the inner loop. A green arrow goes from the seam to Merged to main, in the target repository. The guard checks every proof for the exact commit, and today you run the merge command: built and not proven yet. The outer loop is a long line from Merged to main, around the bottom, back to the sources. It is not built yet. On it are the feedback sources: CI result on main, GitHub issues from any account, and release checks. Then the decider sorts each piece of feedback into one of four answers: the job ticket opens again, a new backlog item, already known, or not sure, which gives you a judgement question. One part is built: the guard refuses every merge while main is not green. The memory loop goes from the seam and from the outer loop to the rule files in the centre. It is not built yet: memory notes, then rules with your yes or no, then checks. A solid line is built and not proven yet. A dashed line or a dashed border is not built yet.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#9198a1"/>
+    </marker>
+    <marker id="arrow-merge" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#3fb950"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="878" height="654" rx="16" fill="#0d1117" stroke="#30363d" stroke-width="2"/>
+  <g font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
+    <!-- The owner, above the whole factory. The three decisions are not built yet. -->
+    <circle cx="34" cy="24" r="5" fill="none" stroke="#e6edf3" stroke-width="2"/>
+    <path d="M25 42 C25 34 43 34 43 42" fill="none" stroke="#e6edf3" stroke-width="2"/>
+    <text x="54" y="38" font-size="16" font-weight="600" fill="#e6edf3">Owner</text>
+    <text x="116" y="38" font-size="13" fill="#e6edf3">Decides in plain words: what "done" means, rules, judgement questions. Never reviews code.</text>
+    <line x1="700" y1="33" x2="712" y2="33" stroke="#6e7681" stroke-width="3" stroke-linecap="round"/>
+    <text x="722" y="38" font-size="13" fill="#9198a1">Not built yet</text>
+    <path d="M17 66 L17 56 L863 56 L863 66" fill="none" stroke="#9198a1" stroke-width="2"/>
+
+    <!-- The frame: the Software Factory. -->
+    <rect x="16" y="76" width="848" height="536" rx="10" fill="none" stroke="#30363d" stroke-width="2"/>
+    <text x="32" y="102" font-size="15" font-weight="600" fill="#e6edf3">Software Factory</text>
+
+    <!-- The outer loop: from the merge, around the bottom, back to the sources. Not built yet. -->
+    <path d="M795 302 C795 470 78 470 78 348" fill="none" stroke="#9198a1" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <text x="436" y="462" font-size="15" font-weight="600" fill="#e6edf3" text-anchor="middle">Outer loop</text>
+
+    <!-- The memory loop: from the seam and from the outer loop to the rule files. Not built yet. -->
+    <g fill="none" stroke="#9198a1" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)">
+      <path d="M586 320 C560 346 470 346 434 300"/>
+      <path d="M300 395 C300 350 350 340 366 300"/>
+    </g>
+    <text x="522" y="358" font-size="13" font-weight="600" fill="#e6edf3" text-anchor="middle">Memory loop</text>
+
+    <!-- The sources and the job queue. -->
+    <rect x="28" y="196" width="100" height="40" rx="8" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+    <text x="78" y="221" font-size="13" fill="#e6edf3" text-anchor="middle">Backlog items</text>
+    <rect x="28" y="304" width="100" height="40" rx="8" fill="#161b22" stroke="#6e7681" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="78" y="329" font-size="13" fill="#9198a1" text-anchor="middle">Feedback</text>
+    <text x="78" y="180" font-size="13" font-weight="600" fill="#e6edf3" text-anchor="middle">Sources</text>
+    <rect x="146" y="240" width="90" height="60" rx="8" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+    <text x="191" y="266" font-size="13" font-weight="600" fill="#e6edf3" text-anchor="middle">Job queue</text>
+    <text x="191" y="284" font-size="12" fill="#9198a1" text-anchor="middle">job tickets</text>
+    <g fill="none" stroke="#9198a1" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)">
+      <path d="M128 216 C150 216 160 222 172 238"/>
+      <path d="M128 324 C150 324 160 318 172 302"/>
+    </g>
+    <line x1="236" y1="270" x2="263" y2="270" stroke="#9198a1" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- The inner loop: a circle of three steps, with the rule files in its centre. -->
+    <text x="395" y="146" font-size="15" font-weight="600" fill="#e6edf3" text-anchor="middle">Inner loop</text>
+    <g fill="none" stroke="#9198a1" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M306.6 244.6 A92 92 0 0 1 351.8 188.8"/>
+      <path d="M438.2 188.8 A92 92 0 0 1 483.4 244.6"/>
+      <path d="M483.4 295.4 A92 92 0 0 1 306.6 295.4"/>
+    </g>
+    <text x="395" y="380" font-size="12" fill="#9198a1" text-anchor="middle">Checks fail</text>
+    <g>
+      <rect x="265" y="250" width="76" height="40" rx="8" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <circle cx="281" cy="270" r="5" fill="none" stroke="#4493f8" stroke-width="2.5"/>
+      <text x="293" y="275" font-size="14" font-weight="600" fill="#e6edf3">Build</text>
+      <rect x="357" y="158" width="76" height="40" rx="8" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <circle cx="377" cy="178" r="5" fill="none" stroke="#4493f8" stroke-width="2.5"/>
+      <text x="389" y="183" font-size="14" font-weight="600" fill="#e6edf3">Fix</text>
+      <rect x="449" y="250" width="76" height="40" rx="8" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <circle cx="463" cy="270" r="5" fill="none" stroke="#4493f8" stroke-width="2.5"/>
+      <text x="474" y="275" font-size="14" font-weight="600" fill="#e6edf3">Check</text>
+    </g>
+    <rect x="351" y="246" width="88" height="50" rx="8" fill="#0f2747" stroke="#4493f8" stroke-width="1.5"/>
+    <text x="395" y="267" font-size="13" font-weight="600" fill="#e6edf3" text-anchor="middle">Rule files</text>
+    <text x="395" y="284" font-size="12" fill="#e6edf3" text-anchor="middle">for the workers</text>
+
+    <!-- The seam: a diamond. A fix verdict goes back into the inner loop. -->
+    <line x1="525" y1="270" x2="540" y2="270" stroke="#9198a1" stroke-width="2" marker-end="url(#arrow)"/>
+    <path d="M628 170 L714 270 L628 370 L542 270 Z" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+    <text x="628" y="226" font-size="15" font-weight="600" fill="#e6edf3" text-anchor="middle">Seam</text>
+    <g fill="none" stroke="#4493f8" stroke-width="2.5">
+      <circle cx="588" cy="243" r="5"/>
+      <circle cx="588" cy="261" r="5"/>
+      <circle cx="588" cy="279" r="5"/>
+    </g>
+    <text font-size="13" fill="#e6edf3"><tspan x="600" y="248">Reviewers</tspan><tspan x="600" y="266">CI result</tspan><tspan x="600" y="284">Guard</tspan></text>
+    <line x1="583" y1="297" x2="593" y2="297" stroke="#6e7681" stroke-width="3" stroke-linecap="round"/>
+    <text x="600" y="302" font-size="13" fill="#9198a1">Gaming check</text>
+    <path d="M628 168 C620 118 500 118 437 164" fill="none" stroke="#9198a1" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="548" y="118" font-size="12" fill="#9198a1" text-anchor="middle">Fix verdict, or CI result failed</text>
+
+    <!-- The merge: a green arrow to main of the target. -->
+    <line x1="714" y1="270" x2="738" y2="270" stroke="#3fb950" stroke-width="3" marker-end="url(#arrow-merge)"/>
+    <rect x="740" y="240" width="110" height="60" rx="8" fill="#0f2d1c" stroke="#3fb950" stroke-width="2"/>
+    <circle cx="754" cy="262" r="5" fill="none" stroke="#4493f8" stroke-width="2.5"/>
+    <text x="766" y="267" font-size="13" font-weight="600" fill="#e6edf3">Merged</text>
+    <text x="766" y="285" font-size="13" font-weight="600" fill="#e6edf3">to main</text>
+    <text x="795" y="226" font-size="12" fill="#9198a1" text-anchor="middle">The target repository</text>
+
+    <!-- On the outer loop: the feedback sources, then the decider's sorting. -->
+    <rect x="490" y="386" width="250" height="60" rx="8" fill="#161b22" stroke="#6e7681" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="504" y="408" font-size="13" font-weight="600" fill="#e6edf3">Feedback sources</text>
+    <text font-size="12" fill="#9198a1"><tspan x="504" y="424">CI result on main, GitHub issues</tspan><tspan x="504" y="439">from any account, release checks</tspan></text>
+    <rect x="150" y="396" width="232" height="60" rx="8" fill="#161b22" stroke="#6e7681" stroke-width="2" stroke-dasharray="6 5"/>
+    <text x="164" y="418" font-size="13" font-weight="600" fill="#e6edf3">The decider sorts the feedback</text>
+    <text font-size="12" fill="#9198a1"><tspan x="164" y="434">The job opens again, a new item,</tspan><tspan x="164" y="449">already known, or not sure</tspan></text>
+
+    <!-- What is built in each part. -->
+    <line x1="32" y1="484" x2="848" y2="484" stroke="#30363d" stroke-width="1.5"/>
+    <g fill="none" stroke="#4493f8" stroke-width="2.5">
+      <circle cx="38" cy="502" r="5"/>
+      <circle cx="38" cy="556" r="5"/>
+      <circle cx="446" cy="502" r="5"/>
+      <circle cx="446" cy="520" r="5"/>
+    </g>
+    <g stroke="#6e7681" stroke-width="3" stroke-linecap="round">
+      <line x1="33" y1="520" x2="43" y2="520"/>
+      <line x1="33" y1="538" x2="43" y2="538"/>
+      <line x1="33" y1="574" x2="43" y2="574"/>
+      <line x1="33" y1="592" x2="43" y2="592"/>
+      <line x1="441" y1="538" x2="451" y2="538"/>
+      <line x1="441" y1="556" x2="451" y2="556"/>
+      <line x1="441" y1="592" x2="451" y2="592"/>
+    </g>
+    <text font-size="12" fill="#e6edf3"><tspan x="52" y="506">Inner loop: a builder works on one job until its verifiers pass.</tspan><tspan x="52" y="524">Build: the builder reads what "done" means on the job ticket.</tspan><tspan x="52" y="542">Check: a proof that the new test fails before and passes after.</tspan><tspan x="52" y="560">Seam: reviewer, security reviewer, CI result and guard.</tspan><tspan x="52" y="578">Seam: the gaming check and the weak test check.</tspan><tspan x="52" y="596">Intake: it makes a job ticket for each backlog item file.</tspan></text>
+    <text font-size="12" fill="#e6edf3"><tspan x="460" y="506">Merge: the guard checks every proof. Today you run the command.</tspan><tspan x="460" y="524">The guard refuses every merge while main is not green.</tspan><tspan x="460" y="542">Outer loop: the factory reads the feedback sources after a merge.</tspan><tspan x="460" y="560">The decider sorts it: the job ticket opens again, a new backlog</tspan><tspan x="460" y="578">item, already known, or not sure (a judgement question for you).</tspan><tspan x="460" y="596">Memory loop: memory notes, rules (your yes or no), then checks.</tspan></text>
+
+    <!-- The key. -->
+    <g font-size="13" fill="#9198a1">
+      <circle cx="32" cy="632" r="6" fill="none" stroke="#4493f8" stroke-width="2.5"/>
+      <text x="46" y="637">Built, not proven yet</text>
+      <line x1="206" y1="632" x2="218" y2="632" stroke="#6e7681" stroke-width="3" stroke-linecap="round"/>
+      <text x="228" y="637">Not built yet</text>
+      <line x1="336" y1="632" x2="372" y2="632" stroke="#9198a1" stroke-width="2"/>
+      <text x="382" y="637">A solid line: built, not proven yet</text>
+      <line x1="610" y1="632" x2="646" y2="632" stroke="#9198a1" stroke-width="2" stroke-dasharray="6 5"/>
+      <text x="656" y="637">A dashed line or border: not built yet</text>
+    </g>
+  </g>
+</svg>
