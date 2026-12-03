@@ -49,7 +49,7 @@ The seam with no person is not proven. It needs four checks that are not built y
 
 ### Your role
 
-None of your three decisions asks you to read code. Today some tasks still need a programmer, until SF-GUIDE-OWNER-TASKS-1 is done.
+None of your three decisions asks you to read code. Today some tasks still need a programmer, until [SF-GUIDE-OWNER-TASKS-1](docs/backlog/sf-guide-owner-tasks-1-the-user-guide-gives-the-owner-tasks-that-need-a-programmer.md) is done.
 The design gives you three decisions, each in plain words. None of the three is built yet.
 
 1. You say what "done" means for a job, when the decider is not sure. [Coming](docs/backlog/sf-done-means-1-the-job-ticket-says-what-done-means.md).
