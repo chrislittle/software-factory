@@ -20,6 +20,9 @@ tasks of the owner need a programmer:
 - "Do Your actions", the table of reasons: "Open the job ticket on GitHub
   and look at its comments" for a status comment that the coordinator
   cannot read.
+- A job on a risky path waits for the owner when no security reviewer is on
+  (an owner with only GitHub Copilot). Nothing tells the owner what to do
+  then, except judge the change.
 - "Open a job ticket": the owner opens each issue and sets its labels by
   hand, until intake is built (SF-INTAKE-1).
 

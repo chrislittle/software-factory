@@ -10,7 +10,7 @@ Each backlog item becomes a job.
 A builder builds the job on its own branch, and reviewers check it.
 Your CI runs on the pull request.
 A tested guard checks every proof for the exact commit before the merge.
-You answer the judgement questions, and you never review code.
+The goal: you answer only judgement questions, and you never review code.
 You watch each job in one control panel.
 
 ## How a job moves
@@ -49,7 +49,7 @@ The seam with no person is not proven. It needs four checks that are not built y
 
 ### Your role
 
-You never review code. No task of the factory asks you to read code.
+None of your three decisions asks you to read code. Today some tasks still need a programmer, until SF-GUIDE-OWNER-TASKS-1 is done.
 The design gives you three decisions, each in plain words. None of the three is built yet.
 
 1. You say what "done" means for a job, when the decider is not sure. [Coming](docs/backlog/sf-done-means-1-the-job-ticket-says-what-done-means.md).
