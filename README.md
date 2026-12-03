@@ -1,7 +1,7 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/banner-dark.svg">
-  <img alt="Software Factory. It works the backlog of a GitHub repository with AI workers. A person approves what matters. A tested guard checks every merge." src="docs/images/readme/banner-light.svg" width="880">
+  <img alt="Software Factory. It works the backlog of a GitHub repository with AI workers. You answer the judgement questions. You never review code. A tested guard checks every merge." src="docs/images/readme/banner-light.svg" width="880">
 </picture>
 </p>
 
@@ -10,24 +10,60 @@ Each backlog item becomes a job.
 A builder builds the job on its own branch, and reviewers check it.
 Your CI runs on the pull request.
 A tested guard checks every proof for the exact commit before the merge.
-A person approves what matters, and watches each job in one control panel.
+You answer the judgement questions, and you never review code.
+You watch each job in one control panel.
 
 ## How a job moves
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/job-flow-dark.svg">
-  <img alt="How a job moves, in five steps. 1, Intake: you write a backlog item file, and a job ticket, a GitHub issue, holds the job. Coming: the decider sorts each new item. 2, Build: a builder builds the item on the job's own branch and pushes it. 3, Review: a reviewer checks the branch, and a security reviewer checks a risky path. A fix verdict sends the job back to the builder, for at most 3 rounds. 4, CI: the coordinator opens the pull request, and your CI gives its CI result. If the CI result failed, the job goes back to the builder. 5, Merge: the guard checks every proof for the exact commit, and you run the merge command. The coordinator moves each job one step at a time. The label on the job ticket shows its step." src="docs/images/readme/job-flow-light.svg" width="880">
+  <img alt="How a job moves, in five steps. 1, Intake: you write a backlog item file, and a job ticket, a GitHub issue, holds the job. Coming: the decider sorts each new item. 2, Build: a builder builds the item on the job's own branch and pushes it. 3, Review: a reviewer checks the branch, and a security reviewer checks a risky path. A fix verdict sends the job back to the builder, for at most 3 rounds. 4, CI: the coordinator opens the pull request, and your CI gives its CI result. If the CI result failed, the job goes back to the builder. 5, Merge: the guard checks every proof for the exact commit, and you run the merge command. Step 2, Build, is the inner loop. Steps 3, 4 and 5 are the seam. Not built yet: the outer loop. After the merge, feedback can open the job again, and the job goes back to the builder. The coordinator moves each job one step at a time. The label on the job ticket shows its step." src="docs/images/readme/job-flow-light.svg" width="880">
 </picture>
 
 - The repository that the factory works on is the target. In each command, `<owner>/<repo>` is the target.
 - The guard is tested code. No AI model can change its rules. The reviewer has no GitHub identity of its own yet. Until it has one, a worker can write the review that the guard reads.
 - The state of each job is on GitHub, in labels, issues and comments. The factory keeps no state on your PC.
 
+## The three loops
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/three-loops-dark.svg">
+  <img alt="The three loops of the Software Factory, drawn as loops. The owner is above the whole factory. The owner decides in plain words: what done means, rules, and judgement questions. The owner never reviews code. These decisions are not built yet. On the left are the sources: backlog items, and feedback, which is not built yet. Both go into the job queue, the job tickets. Intake, which makes a job ticket for each backlog item file, is not built yet. The inner loop is a circle of three steps: Build, Fix and Check. If the checks fail, the job goes around again to Build. A builder works on one job until its verifiers pass: built and not proven yet. Not built yet: the builder reads what done means on the job ticket. Not built yet: a proof that the new test fails before and passes after. In the centre of the circle are the rule files, with the rules that the workers read. From Check, the job goes to the seam, a diamond. The seam holds the reviewers, your CI result and the guard, built and not proven yet. It will hold the gaming check and the weak test check, not built yet. A fix verdict or a failed CI result sends the job back into the inner loop. A green arrow goes from the seam to Merged to main, in the target repository. The guard checks every proof for the exact commit, and today you run the merge command: built and not proven yet. The outer loop is a long line from Merged to main, around the bottom, back to the sources. It is not built yet. On it are the feedback sources: CI result on main, GitHub issues from any account, and release checks. Then the decider sorts each piece of feedback into one of four answers: the job ticket opens again, a new backlog item, already known, or not sure, which gives you a judgement question. One part is built: the guard refuses every merge while main is not green. The memory loop goes from the seam and from the outer loop to the rule files in the centre. It is not built yet: memory notes, then rules with your yes or no, then checks. A solid line is built and not proven yet. A dashed line or a dashed border is not built yet." src="docs/images/readme/three-loops-light.svg" width="880">
+</picture>
+
+The factory takes its structure and its terms from an engineering post by Anthropic.
+Anthropic published the post on 2026-11-25, on [anthropic.com/research](https://www.anthropic.com/research). It was read on 2026-12-03.
+The post describes one project. It is not a measurement of this factory.
+
+- **The inner loop.** A builder works on one job until its verifiers pass. A verifier is a check that says if a result is correct.
+- **The seam.** The reviewers, your CI and the guard check each change before the merge. No person reads code at the seam.
+- **The outer loop.** After the merge, the factory reads feedback about the change, and the decider sorts it. [Coming](docs/backlog/sf-outer-loop-1-the-factory-reads-feedback-after-a-merge.md): it is not built yet.
+- **The memory loop.** A fix verdict becomes a memory note, then a rule, then a check. [Coming](docs/backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md): it is not built yet.
+
+The seam with no person is not proven. It needs four checks that are not built yet:
+
+- [Coming](docs/backlog/sf-fail-before-pass-after-1-the-new-test-fails-on-the-base-commit.md): a proof that the new test fails on the old code and passes on the new code.
+- [Coming](docs/backlog/sf-gaming-review-1-one-reviewer-checks-that-the-fix-does-not-game-the-checks.md): one reviewer says if the fix games the checks.
+- [Coming](docs/backlog/sf-weak-test-check-1-a-pull-request-that-weakens-a-test-is-refused-or-reviewed.md): a check finds a test assertion that a change made weaker.
+- [Coming](docs/backlog/sf-check-says-where-1-a-refusal-names-the-proof-and-the-place.md): each check says where it failed.
+
+### Your role
+
+You never review code. No task of the factory asks you to read code.
+The design gives you three decisions, each in plain words. None of the three is built yet.
+
+1. You say what "done" means for a job, when the decider is not sure. [Coming](docs/backlog/sf-done-means-1-the-job-ticket-says-what-done-means.md).
+2. You say yes or no to each proposed rule of the memory loop. [Coming](docs/backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
+3. You answer each judgement question. Each question has plain choices and a recommendation. [Coming](docs/backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md).
+
+Today you also run the merge command for each job. The guard checks every proof first.
+[The design](docs/design.md#3b-the-three-loops) holds each loop in full, and what is built.
+
 ## Supported tools (summary)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/tools-dark.svg">
-  <img alt="Which tool fills each role. For an owner with Claude Code: the coordinator is a Claude Code cloud scheduled task, built and not proven yet. The builders are Claude Code on your PC, proven, and a Claude Code cloud session in Anthropics cloud, not built yet. The reviewer is the Claude Code reviewer agent, proven. The security reviewer is the Claude Code security reviewer agent, proven. For an owner with GitHub Copilot: the coordinator is a GitHub Actions workflow in your repository, built and not proven yet. The builders are GitHub Copilot CLI on your PC and the GitHub Copilot cloud agent, both built and not proven yet. The reviewer is GitHub Copilot code review, built and not proven yet. There is no security reviewer yet, so a job on a risky path waits for you. For both owners, the decider is not built yet. For both owners, you run the merge command, and the guard checks every proof for the exact commit first." src="docs/images/readme/tools-light.svg" width="880">
+  <img alt="Which tool fills each role. For an owner with Claude Code: the coordinator is a Claude Code cloud scheduled task, built and not proven yet. The builders are Claude Code on your PC, proven, and a Claude Code cloud session in Anthropic's cloud, not built yet. The reviewer is the Claude Code reviewer agent, proven. The security reviewer is the Claude Code security reviewer agent, proven. For an owner with GitHub Copilot: the coordinator is a GitHub Actions workflow in your repository, built and not proven yet. The builders are GitHub Copilot CLI on your PC and the GitHub Copilot cloud agent, both built and not proven yet. The reviewer is GitHub Copilot code review, built and not proven yet. There is no security reviewer yet, so a job on a risky path waits for you. For both owners, the decider is not built yet. For both owners, you run the merge command, and the guard checks every proof for the exact commit first." src="docs/images/readme/tools-light.svg" width="880">
 </picture>
 
 The factory works with Claude Code, with GitHub Copilot, or with both.
@@ -45,6 +81,7 @@ Each role is a choice in the work-type registry of the target.
 
 | You want to | Start at |
 |---|---|
+| Know what you decide, and what the factory decides | [The three loops](#the-three-loops) above |
 | Know if the factory fits your repository | [Supported tools](#supported-tools-summary) above, then [Scope](#scope) |
 | Install it | [Install](#install) below |
 | Update it | [Update the factory](#update-the-factory) |

@@ -33,6 +33,12 @@
 # its pictures is a light and a dark SVG file of docs/images/architecture, and
 # its alt text is the desc text of both files, so the alt text says what the
 # picture says. Its links into docs/design.md name headings that exist.
+#
+# SF-README-LOOPS-1: the README pictures go through the same picture check,
+# with docs/images/readme as the folder. Before this item, nothing held the
+# alt text of a README picture to the desc text of its files, and a word with
+# no apostrophe ("Anthropics cloud") was in all three. Each README picture
+# file is also read as XML, so an edit of a desc text cannot break the file.
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -313,8 +319,11 @@ BeforeAll {
             of one picture in docs/images/architecture, both files there, and
             an alt text that is the desc text of both files. The alt text then
             says everything that the picture says (the item's proof).
+            SF-README-LOOPS-1: $Folder is the folder of the pictures as the
+            document names it, so that the README pictures use this check too.
         #>
-        param([string]$Text, [string]$Root)
+        param([string]$Text, [string]$Root, [string]$Folder = 'images/architecture')
+        $folderPattern = [regex]::Escape($Folder)
         $blocks = @([regex]::Matches($Text, '(?s)<picture>(.*?)</picture>'))
         if (-not $blocks.Count) { 'The document has no picture.'; return }
         foreach ($b in $blocks) {
@@ -323,13 +332,13 @@ BeforeAll {
             $dark = [regex]::Match($inner, '<source\s+media="\(prefers-color-scheme: dark\)"\s+srcset="([^"]+)"')
             if (-not $img.Success) { 'A picture has no img with alt text and a source.'; continue }
             $src = $img.Groups[2].Value
-            if ($src -notmatch '^images/architecture/([a-z0-9-]+)-light\.svg$') { "The picture $src is not a light SVG file in docs/images/architecture."; continue }
+            if ($src -notmatch "^$folderPattern/([a-z0-9-]+)-light\.svg`$") { "The picture $src is not a light SVG file in $Folder."; continue }
             $name = $Matches[1]
             if (-not $dark.Success) { "The picture $src has no dark variant."; continue }
-            if ($dark.Groups[1].Value -cne "images/architecture/$name-dark.svg") { "The dark variant of $src is $($dark.Groups[1].Value)." ; continue }
+            if ($dark.Groups[1].Value -cne "$Folder/$name-dark.svg") { "The dark variant of $src is $($dark.Groups[1].Value)." ; continue }
             $alt = ([System.Net.WebUtility]::HtmlDecode($img.Groups[1].Value) -replace '\s+', ' ').Trim()
             if ($alt.Length -lt 100) { "The picture $src has no alt text that says what it shows." }
-            foreach ($file in "images/architecture/$name-light.svg", "images/architecture/$name-dark.svg") {
+            foreach ($file in "$Folder/$name-light.svg", "$Folder/$name-dark.svg") {
                 $desc = Get-SfSvgDescription -Path (Join-Path $Root $file)
                 if ($null -eq $desc) { "The file $file is not there, or has no desc text."; continue }
                 if ($desc -cne $alt) { "The alt text of $src is not the desc text of $file." }
@@ -679,6 +688,105 @@ Describe 'Architecture document: the same checks as the user guide' {
         $svg = [System.IO.File]::ReadAllText($file)
         $svg | Should -Not -Match '(?i)@import|@font-face|<script|<image|<foreignObject|href\s*=|url\(\s*["'']?https?:'
         $svg | Should -Match '<title id="title">[^<]+</title>'
+    }
+}
+
+Describe 'README pictures: the alt text is the text of the picture' {
+    # SF-README-LOOPS-1. The README pictures are SVG files in two variants.
+    # GitHub shows the alt text to a reader who cannot see the picture, so it
+    # must say what the picture says: it is the desc text of both files.
+
+    BeforeAll {
+        $script:readmeImages = Join-Path $script:repoRoot 'docs/images/readme'
+        $script:readmeImageFolder = 'docs/images/readme'
+    }
+
+    It 'shows each picture of docs/images/readme in a light and a dark variant, with the alt text of the picture' {
+        $files = @(Get-ChildItem -LiteralPath $script:readmeImages -File)
+        $files.Count | Should -Be 8
+        ([regex]::Matches($script:readme, '<picture>')).Count | Should -Be 4
+        @(Get-SfArchitecturePictureProblem -Text $script:readme -Root $script:repoRoot -Folder $script:readmeImageFolder) | Should -BeNullOrEmpty
+        foreach ($f in $files) {
+            $f.Extension | Should -BeExactly '.svg'
+            $script:readme | Should -Match ([regex]::Escape("$($script:readmeImageFolder)/$($f.Name)")) -Because "$($f.Name) is in docs/images/readme"
+        }
+    }
+
+    It 'shows the three loops under their own heading, next to "How a job moves"' {
+        $lines = $script:readme -split "`r?`n"
+        $moves = [array]::IndexOf($lines, '## How a job moves')
+        $loops = [array]::IndexOf($lines, '## The three loops')
+        $tools = [array]::IndexOf($lines, '## Supported tools (summary)')
+        $moves | Should -BeGreaterThan 0
+        $loops | Should -BeGreaterThan $moves
+        $tools | Should -BeGreaterThan $loops
+        $section = ($lines[$loops..($tools - 1)]) -join "`n"
+        $section | Should -Match 'src="docs/images/readme/three-loops-light\.svg"'
+        $section | Should -Match 'srcset="docs/images/readme/three-loops-dark\.svg"'
+    }
+
+    It 'the design shows the same picture of the three loops, with the alt text of the picture' {
+        # Design section 14.9: the picture of the three loops is the README's
+        # SVG file. The design is in docs, so its folder is images/readme.
+        $design = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md'))
+        $blocks = @([regex]::Matches($design, '(?s)<picture>(.*?)</picture>'))
+        $blocks.Count | Should -Be 1
+        $blocks[0].Value | Should -Match 'src="images/readme/three-loops-light\.svg"'
+        @(Get-SfArchitecturePictureProblem -Text $design -Root $script:guideRoot -Folder 'images/readme') | Should -BeNullOrEmpty
+    }
+
+    It 'finds each planted picture problem in the README folder: <What>' -ForEach @(
+        @{ What = 'no dark variant'; Text = '<picture><img alt="ALT" src="docs/images/readme/banner-light.svg"></picture>' }
+        @{ What = 'a dark variant of another picture'; Text = '<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/tools-dark.svg"><img alt="ALT" src="docs/images/readme/banner-light.svg"></picture>' }
+        @{ What = 'an alt text that is not the text of the picture'; Text = '<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/banner-dark.svg"><img alt="ALT More words." src="docs/images/readme/banner-light.svg"></picture>' }
+        @{ What = 'a picture of another folder'; Text = '<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture/system-dark.svg"><img alt="ALT" src="docs/images/architecture/system-light.svg"></picture>' }
+    ) {
+        # ALT stands for the real text of the banner, so only the planted
+        # defect is wrong.
+        $desc = Get-SfSvgDescription -Path (Join-Path $script:readmeImages 'banner-light.svg')
+        $desc | Should -Not -BeNullOrEmpty
+        $planted = $Text.Replace('ALT', [System.Net.WebUtility]::HtmlEncode($desc))
+        @(Get-SfArchitecturePictureProblem -Text $planted -Root $script:repoRoot -Folder $script:readmeImageFolder).Count | Should -BeGreaterThan 0 -Because $What
+    }
+
+    It 'passes a planted good README picture' {
+        $desc = Get-SfSvgDescription -Path (Join-Path $script:readmeImages 'banner-light.svg')
+        $good = '<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/banner-dark.svg"><img alt="' + [System.Net.WebUtility]::HtmlEncode($desc) + '" src="docs/images/readme/banner-light.svg"></picture>'
+        @(Get-SfArchitecturePictureProblem -Text $good -Root $script:repoRoot -Folder $script:readmeImageFolder) | Should -BeNullOrEmpty
+    }
+
+    It 'each picture file is valid XML, has a title, and names no outside font, image or script' {
+        $files = @(Get-ChildItem -LiteralPath $script:readmeImages -File -Filter '*.svg')
+        $files.Count | Should -BeGreaterThan 0
+        foreach ($f in $files) {
+            $svg = [System.IO.File]::ReadAllText($f.FullName)
+            { [xml]$svg } | Should -Not -Throw -Because "$($f.Name) must be valid XML"
+            $svg | Should -Not -Match '(?i)@import|@font-face|<script|<image|<foreignObject|href\s*=|url\(\s*["'']?https?:' -Because $f.Name
+            $svg | Should -Match '<title id="title">[^<]+</title>' -Because $f.Name
+        }
+    }
+
+    It 'the light and the dark variant of a picture have the same text' {
+        # A fact changed in one variant only is a picture that says two things.
+        $light = @(Get-ChildItem -LiteralPath $script:readmeImages -File -Filter '*-light.svg')
+        $light.Count | Should -Be 4
+        foreach ($f in $light) {
+            $darkFile = Join-Path $script:readmeImages ($f.Name -replace '-light\.svg$', '-dark.svg')
+            $words = foreach ($file in $f.FullName, $darkFile) {
+                (([xml][System.IO.File]::ReadAllText($file)).DocumentElement.InnerText -replace '\s+', ' ').Trim()
+            }
+            $words[0].Length | Should -BeGreaterThan 50
+            $words[1] | Should -BeExactly $words[0] -Because $f.Name
+        }
+    }
+
+    It 'writes the possessive of a company name with its apostrophe' {
+        $texts = @($script:readme) + @(Get-ChildItem -LiteralPath $script:readmeImages -File -Filter '*.svg' | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) })
+        $pattern = '\b(?:Anthropic|GitHub|Microsoft)s\b'
+        ('in Anthropic' + 's cloud') | Should -Match $pattern
+        "in Anthropic's cloud, on GitHub's page" | Should -Not -Match $pattern
+        $texts.Count | Should -Be 9
+        @($texts | ForEach-Object { [regex]::Matches($_, $pattern) } | ForEach-Object { $_.Value }) | Should -BeNullOrEmpty
     }
 }
 
