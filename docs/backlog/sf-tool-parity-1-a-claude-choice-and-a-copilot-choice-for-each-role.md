@@ -36,6 +36,31 @@ The gaps:
 - Whether GitHub Copilot code review can be a security reviewer, and
   whether a Claude choice runs on a GitHub-hosted runner, are not verified.
 
+## Claude's new features (added 2026-12-04 by SF-CLAUDE-NEW-FEATURES-1)
+
+Design section 3a (New Claude features and the roles) holds the sources,
+all read 2026-12-04, and the decisions. These features fit a role. None
+has a catalogue entry yet, and no sandbox run measured one.
+
+| Role | Place | Claude feature | GitHub Copilot match | Items |
+|---|---|---|---|---|
+| Reviewer | PC | `/code-review` in a `claude -p` run (to prove) | Copilot CLI reviewer (place to prove, off) | SF-REVIEW-COMMANDS-ENTRY-1, SF-REVIEW-COMMANDS-PROBE-1 |
+| Reviewer | cloud | Code Review of Claude Ship, which needs a Team or Enterprise plan (to prove) | Copilot code review, started by a setting or a ruleset (to prove, off) | SF-CLAUDE-CODE-REVIEW-ENTRY-1, SF-CLAUDE-CODE-REVIEW-PROBE-1 |
+| Reviewer | cloud, started from the PC | Ultrareview, `claude ultrareview`, paid (to prove, off) | Copilot code review at Max, about $10 for each review (to prove, off) | SF-ULTRAREVIEW-ENTRY-1, SF-ULTRAREVIEW-PROBE-1 |
+| Reviewer and security reviewer | a GitHub-hosted runner | the Claude Code GitHub Action (to prove) | Copilot code review, which runs as a GitHub Actions job (to prove, off) | SF-CLAUDE-ACTION-REVIEWER-1 |
+| Security reviewer | PC | `/security-review` in a `claude -p` run (to prove; the start is not verified) | Copilot CLI security reviewer (place to prove, off) | SF-REVIEW-COMMANDS-ENTRY-1, SF-REVIEW-COMMANDS-PROBE-1 |
+
+What this changes in the gaps above:
+
+- The cloud reviewer gap has two more Claude choices to prove, beside the
+  entries of SF-CLOUD-REVIEWERS-1. The cloud security reviewer gap stays.
+- Claude's page says that the Claude Code GitHub Action runs on a
+  GitHub-hosted runner (https://code.claude.com/docs/en/github-actions,
+  read 2026-12-04). No sandbox run measured it.
+- `/ship`, `/steward`, PR Steward, auto-fix and Claude Approvals fit no
+  role, so they have no row. The GitHub Copilot match of the first four is
+  Agent Merge with "Watch and fix", which fits no role too.
+
 ## What it must prove
 
 - A design rule in docs/design.md section 9: each role has a Claude choice
