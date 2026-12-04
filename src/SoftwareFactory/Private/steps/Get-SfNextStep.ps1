@@ -222,9 +222,9 @@ function Build-SfNextStepResult {
     $doc = $null
     if ($readWait -and -not $Context.canWriteStatus) {
         if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The coordinator cannot write the count with no labels and no status comment, so it wrote nothing.") }
-        $doc = [ordered]@{}
-        foreach ($k in $BaseStatus.Keys) { $doc[$k] = $BaseStatus[$k] }
-        $doc['schemaVersion'] = 2
+        # Version 3, with what "done" means as the comment had it
+        # (SF-DONE-MEANS-1): every status write keeps the first answer.
+        $doc = Copy-SfStatusAsVersion3 -Status $BaseStatus
         $doc['failedReadRuns'] = [int]$Context.failedReadRuns
         $doc['needsOwner'] = [bool]$owner
         $doc['reason'] = $Reason
@@ -237,7 +237,7 @@ function Build-SfNextStepResult {
         $sv = Get-SfVerdictOnCommit -Verdicts $Context.verdicts -Kind 'security-reviewer' -Commit $head
         $ci = Get-SfCiResultOnCommit -Runs $Context.ciRuns -Commit $head
         $doc = [ordered]@{
-            schemaVersion = 2
+            schemaVersion = 3
             issue         = $Context.issue
             item          = $Context.item
             state         = $State
@@ -250,6 +250,9 @@ function Build-SfNextStepResult {
             needsOwner    = [bool]$owner
             failedReadRuns = [int]$Context.failedReadRuns
             reason        = $Reason
+            # What "done" means, as the status comment had it: the first
+            # answer of the decider stays (design section 4; SF-DONE-MEANS-1).
+            doneMeans     = $(if ($Context['doneMeans'] -is [System.Collections.IDictionary]) { $Context['doneMeans'] } else { Get-SfDoneMeansNone })
             merge         = $Merge
         }
     }
@@ -451,6 +454,10 @@ function Get-SfNextStep {
         statusComment  = $Job['statusComment']
         paused         = $Job['paused']
         failedReadRuns = $(if ($failedReads.Count -and $null -ne $oldCount) { $oldCount } else { 0 })
+        # What "done" means, from the status comment as it is now. A comment
+        # that cannot be read is never written over (canWriteStatus above),
+        # so the sentences are never lost to a failed read.
+        doneMeans      = $(if ($read.Result -eq 'ok') { Get-SfStatusDoneMeansField -Status $read.Status } else { Get-SfDoneMeansNone })
     }
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why }
 
@@ -536,9 +543,7 @@ function Get-SfNextStep {
         $reset = @()
         $resetDoc = $null
         if (-not $failedReads.Count -and $read.Result -eq 'ok' -and $oldCount -gt 0) {
-            $resetDoc = [ordered]@{}
-            foreach ($k in $read.Status.Keys) { $resetDoc[$k] = $read.Status[$k] }
-            $resetDoc['schemaVersion'] = 2
+            $resetDoc = Copy-SfStatusAsVersion3 -Status $read.Status
             $resetDoc['failedReadRuns'] = 0
             $reset = @([ordered]@{ do = 'write-status'; status = $resetDoc })
         }

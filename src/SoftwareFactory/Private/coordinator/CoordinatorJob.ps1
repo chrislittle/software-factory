@@ -283,6 +283,11 @@ function New-SfWorkerStartRecord {
         section 5, Where a reviewer's rules come from;
         SF-REVIEWER-RULES-FROM-MAIN-1). A reviewer with no full commit id
         there, or a builder with one, is never written.
+
+        Every record says what "done" means for the job (design section 4;
+        SF-DONE-MEANS-1): the sentences from the status comment, or Not known
+        and why. -DoneMeans is the answer of Get-SfStatusDoneMeans; $null is
+        a status comment that the coordinator could not read.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -295,7 +300,8 @@ function New-SfWorkerStartRecord {
         [Parameter(Mandatory)][string]$WorkType,
         [Parameter(Mandatory)][string]$StartScript,
         [Parameter()][AllowEmptyCollection()][string[]]$Findings = @(),
-        [Parameter()][AllowNull()][AllowEmptyString()][string]$RulesCommit
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$RulesCommit,
+        [Parameter()][AllowNull()][object]$DoneMeans = $null
     )
     $isReviewer = $Kind -cne 'builder'
     if ($isReviewer -and $RulesCommit -cnotmatch '^[0-9a-f]{40}$') { throw "Not known: the $Kind has no rules commit. The coordinator writes no start record." }
@@ -307,6 +313,7 @@ function New-SfWorkerStartRecord {
     $lines.Add('')
     $lines.Add("The coordinator started the $who for round $Round of 3.")
     $lines.Add("Item: $Item. The item file is the spec.")
+    foreach ($doneLine in (Get-SfDoneMeansRecordLine -DoneMeans $DoneMeans)) { $lines.Add($doneLine) }
     $lines.Add("Branch: $(Get-SfJobBranchName -Issue $Issue)")
     $lines.Add("Start commit: $commitWord")
     if ($isReviewer) {

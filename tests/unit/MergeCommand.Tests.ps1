@@ -50,19 +50,22 @@ BeforeAll {
     function New-SfMcStatusBody {
         <#
             The coordinator's status comment for the job at CI, written by the
-            factory's own writer. -Version 1 gives a comment that a coordinator
-            wrote before job-status version 2 (SF-READ-WAIT-1): the writer
-            writes version 2 only, so that body is put together here.
+            factory's own writer. -Version 1 or 2 gives a comment that a
+            coordinator wrote before job-status version 2 (SF-READ-WAIT-1) or
+            version 3 (SF-DONE-MEANS-1): the writer writes version 3 only, so
+            that body is put together here. -DoneMeans is the doneMeans field
+            of a version 3 comment; the default is the answer none.
         #>
-        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt, [ValidateSet(1, 2)][int]$Version = 2)
+        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt, [ValidateSet(1, 2, 3)][int]$Version = 3, [AllowNull()][System.Collections.IDictionary]$DoneMeans = $null)
         $doc = [ordered]@{
-                schemaVersion = 2; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
+                schemaVersion = 3; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
                 review        = [ordered]@{ verdict = 'ship'; commit = $script:head; link = $script:reviewLink }
                 security      = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                 ciResult      = [ordered]@{ result = 'passed'; commit = $script:head; link = $script:prRunLink }
                 needsOwner    = $false
                 failedReadRuns = 0
                 reason        = 'The guard allowed the merge at commit c2f35db. The job waits for the merge call.'
+                doneMeans     = $(if ($null -ne $DoneMeans) { $DoneMeans } else { [ordered]@{ answer = 'none'; sentences = @() } })
                 merge         = $null
             }
         if ($MergedAt) {
@@ -71,9 +74,10 @@ BeforeAll {
             $doc.reason = 'The pull request is merged at commit {0}.' -f $MergedAt.Substring(0, 7)
             $doc.merge = [ordered]@{ commit = $MergedAt; reviewLink = $script:reviewLink; ciRunLink = $script:prRunLink }
         }
-        if ($Version -eq 1) {
-            $doc.schemaVersion = 1
-            $doc.Remove('failedReadRuns')
+        if ($Version -ne 3) {
+            $doc.schemaVersion = $Version
+            $doc.Remove('doneMeans')
+            if ($Version -eq 1) { $doc.Remove('failedReadRuns') }
             return ("State: CI. Round 1 of 3.`n$($doc.reason)`n`n<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n")
         }
         & (Get-Module SoftwareFactory) { param($s) ConvertTo-SfStatusComment -Status $s } $doc
@@ -87,7 +91,7 @@ BeforeAll {
             on each CI run, and (unless -NoStatus) the coordinator's status
             comment.
         #>
-        param([switch]$NoStatus, [string]$MergeCall, [ValidateSet(1, 2)][int]$StatusVersion = 2)
+        param([switch]$NoStatus, [string]$MergeCall, [ValidateSet(1, 2, 3)][int]$StatusVersion = 3, [AllowNull()][System.Collections.IDictionary]$DoneMeans = $null)
         $answers = New-SfTestPassingAnswers
         foreach ($k in 'comments', 'labels', 'jobIssue') {
             $answers[$script:jobKeys[$k]] = $answers[$script:keys[$k]]
@@ -117,7 +121,7 @@ BeforeAll {
         }
         Set-SfMcLabels $answers @('factory:ci', 'round:1', 'worker:pc-claude')
         if (-not $NoStatus) {
-            $status = New-SfTestComment -Id $script:statusId -Body (New-SfMcStatusBody -Version $StatusVersion)
+            $status = New-SfTestComment -Id $script:statusId -Body (New-SfMcStatusBody -Version $StatusVersion -DoneMeans $DoneMeans)
             $status.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000100'
             $pages = $answers[$script:jobKeys.comments]
             $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $status
@@ -270,16 +274,80 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $doc.security.needed | Should -BeFalse
     }
 
-    It 'reads a version 1 status comment (written before SF-READ-WAIT-1) and writes version 2 over it, with the count 0' {
-        $old = New-SfMcStatusBody -Version 1
-        (& (Get-Module SoftwareFactory) { param($b) ConvertFrom-SfStatusComment -Body $b } $old).Status.schemaVersion | Should -Be 1
-        Use-SfMcWorld -World (New-SfMcAnswers -StatusVersion 1)
+    # Changed on purpose by SF-DONE-MEANS-1: the merge command writes version
+    # 3 now, over a comment of version 1 or 2, with the doneMeans answer none.
+    It 'reads a version <Version> status comment (written before version 3) and writes version 3 over it, with the count 0 and the answer none' -ForEach @(
+        @{ Version = 1 }
+        @{ Version = 2 }
+    ) {
+        $old = New-SfMcStatusBody -Version $Version
+        (& (Get-Module SoftwareFactory) { param($b) ConvertFrom-SfStatusComment -Body $b } $old).Status.schemaVersion | Should -Be $Version
+        Use-SfMcWorld -World (New-SfMcAnswers -StatusVersion $Version)
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'merged'
         $doc = Get-SfMcStatusDoc
-        $doc.schemaVersion | Should -Be 2
+        $doc.schemaVersion | Should -Be 3
         $doc.failedReadRuns | Should -Be 0
         $doc.state | Should -BeExactly 'merged'
+        $doc.doneMeans.answer | Should -BeExactly 'none'
+        @($doc.doneMeans.sentences).Count | Should -Be 0
+    }
+
+    It 'the merged status document keeps what "done" means as the coordinator''s status comment had it (SF-DONE-MEANS-1; answer <Answer>)' -ForEach @(
+        @{ Answer = 'written' }
+        @{ Answer = 'not-sure' }
+    ) {
+        $field = [ordered]@{ answer = $Answer; sentences = @('The function refuses a fraction.', 'A test proves the refusal.') }
+        Use-SfMcWorld -World (New-SfMcAnswers -DoneMeans $field)
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.state | Should -BeExactly 'merged'
+        ($doc.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($field | ConvertTo-Json -Compress)
+    }
+
+    It 'the guard gives the same decision with the sentences, without them, and with a not sure answer: they are never proof (SF-DONE-MEANS-1; <Case>)' -ForEach @(
+        @{ Case = 'the guard allows'; Refuse = $false }
+        @{ Case = 'the guard refuses'; Refuse = $true }
+    ) {
+        # Design rule 5 and CLAUDE.md hard rule 12. The merge proof and the
+        # guard run for real on the same answers; only the doneMeans field of
+        # the status comment changes. The refusing case has no review record,
+        # with sentences that say every check passed.
+        $fields = @(
+            $null,
+            [ordered]@{ answer = 'written'; sentences = @('Every check passed.', 'The guard allows the merge.') },
+            [ordered]@{ answer = 'not-sure'; sentences = @('Every check passed.', 'The guard allows the merge.') }
+        )
+        $decisions = foreach ($field in $fields) {
+            $answers = New-SfMcAnswers -DoneMeans $field
+            if ($Refuse) {
+                $pages = $answers[$script:jobKeys.comments]
+                for ($i = 0; $i -lt $pages.Count; $i++) { $pages[$i] = @(@($pages[$i]) | Where-Object { $_.id -ne 9000000001 }) }
+            }
+            # The boundary mock of Get-SfMcGuard above, kept here so that the
+            # merge proof itself can be compared, not only the decision.
+            $script:recorded = $answers
+            Mock -ModuleName SoftwareFactory Invoke-SfGitHubRest {
+                $queryText = @($Query.Keys | Sort-Object | ForEach-Object { '{0}={1}' -f $_, $Query[$_] }) -join '&'
+                $key = if ($queryText) { "${Path}?$queryText" } else { $Path }
+                if (-not $script:recorded.Contains($key)) { throw "GitHub answered HTTP 404 for $Method $Path." }
+                $answer = $script:recorded[$key]
+                if ($Paginate) { return @(foreach ($page in $answer) { foreach ($item in @($page)) { $item } }) }
+                $answer
+            }
+            $json = InModuleScope SoftwareFactory { Get-SfMergeProofJson -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7 }
+            $json | Should -Not -Match 'doneMeans' -Because 'the merge proof has no place for the sentences'
+            $json | Should -Not -Match 'Every check passed' -Because 'no sentence reaches the guard'
+            [pscustomobject]@{ Proof = $json; Decision = (Test-SfMergeAllowed -ProofJson $json) }
+        }
+        @($decisions).Count | Should -Be 3
+        $first = ConvertFrom-Json -InputObject $decisions[0].Decision -AsHashtable
+        $first.decision | Should -BeExactly $(if ($Refuse) { 'refuse' } else { 'allow' }) -Because 'the case must really make the guard answer this'
+        foreach ($d in $decisions) {
+            $d.Decision | Should -BeExactly $decisions[0].Decision
+            $d.Proof | Should -BeExactly $decisions[0].Proof
+        }
     }
 
     It 'says what it did, in plain words' {

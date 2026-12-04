@@ -321,9 +321,15 @@ function Invoke-SfCoordinatorAction {
                 $rulesCommit = Read-SfCoordinatorBranchHead -Repository $repo -Branch $mainName
                 if (-not $rulesCommit) { throw "Not known: the default branch $mainName has no commit." }
             }
+            # What "done" means (design section 4; SF-DONE-MEANS-1): from the
+            # one status comment of a coordinator source, which the job reader
+            # found. A sentence in the issue text, or in a comment from
+            # another account, is never used. With no status comment that the
+            # coordinator can read, the record says Not known.
+            $doneMeans = if ($Read.StatusKnown) { Get-SfDoneMeansFromStatusComment -Body $Read.Job['statusComment'] } else { $null }
             $body = New-SfWorkerStartRecord -Issue $Job -Item ([string]$Read.Job['item']) -Kind ([string]$Action['kind']) -Round ([int]$Action['round']) `
                 -StartCommit ([string]$Action['startCommit']) -WorkType ([string]$entry['key']) -StartScript ([string]$entry['scripts']['start']) -Findings @($Action['findings']) `
-                -RulesCommit $rulesCommit
+                -RulesCommit $rulesCommit -DoneMeans $doneMeans
             # A worker in Anthropic's cloud starts on a label event, and the
             # start record is a comment (design section 7, How a worker
             # starts; SF-WORKER-START-CLOUD-1). The order is: remove a start
