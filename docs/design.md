@@ -465,7 +465,10 @@ Two parts of the post's inner loop are not built:
   the job. The builder, the reviewer and the security reviewer check the
   change against these sentences. The owner sees the sentences only when the
   decider is not sure. The sentences are text for the verifiers. They are
-  never proof for the guard (design rule 5).
+  never proof for the guard (design rule 5). Built: the place that holds the
+  sentences, the rules for them, and the start record that gives them to
+  each worker (section 4, What "done" means). Not built: the step at intake
+  that asks the decider (SF-DONE-MEANS-INTAKE-1).
 - **The test fails before and passes after** (SF-FAIL-BEFORE-PASS-AFTER-1).
   The factory runs the builder's new test on the base commit and on the head
   commit. The guard reads the two results as proof for the exact commit. The
@@ -617,7 +620,7 @@ owner is not a programmer, so his look at code proves nothing. He does three
 things, each in plain words, each in Your actions:
 
 1. **He says what "done" means for a job,** when the decider is not sure
-   (SF-DONE-MEANS-1).
+   (SF-DONE-MEANS-OWNER-1).
 2. **He says yes or no to each proposed rule** of the memory loop
    (SF-MEMORY-LOOP-1).
 3. **He answers each judgement question,** for example "Was this behaviour
@@ -632,7 +635,7 @@ of them asks him to read code.
 | Part | State | Item |
 |---|---|---|
 | The inner loop: builder, rounds, a failed `CI result` goes back | in the step table (section 5) | SF-FLOWS-1 proves it end to end |
-| What "done" means | not built | SF-DONE-MEANS-1 |
+| What "done" means | the status comment holds the sentences, and each start record gives them to its worker (section 4); the step at intake is not built | SF-DONE-MEANS-1, SF-DONE-MEANS-INTAKE-1 |
 | The test fails before and passes after | not built | SF-FAIL-BEFORE-PASS-AFTER-1 |
 | The seam: reviewer, security reviewer, `CI result`, guard | built, with the open items of the board | SF-FLOWS-1 |
 | The gaming check | not built | SF-GAMING-REVIEW-1 |
@@ -673,17 +676,17 @@ joins them: one merge closes the issue and marks the item DONE.
   The coordinator reads the state of each worker from these two records
   (section 5, How the coordinator reads a job).
 - The issue text names the item file and says that file is the spec.
-- Not built (SF-DONE-MEANS-1): the job ticket holds two or three plain
-  sentences that say what "done" means for the job (section 3b). The decider
-  writes them at intake. That item says where they are stored, the status
-  comment or the issue, with the schema change.
+- The job ticket holds two or three plain sentences that say what "done"
+  means for the job (section 3b; SF-DONE-MEANS-1). The status comment holds
+  them, in its field `doneMeans`. The rules are below, in What "done" means.
 - Labels: `factory:to-sort`, `factory:ready`, `factory:building`,
   `factory:review`, `factory:ci`, `factory:needs-owner`, `factory:merged`,
   `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`.
 - One status comment, rewritten at each step: state, work type, CI runners,
   rounds, review and security results, CI result, whether the owner is needed,
-  the count of runs in a row with a failed read (section 14.1), and for a
-  merge the links to the review, the CI run and the commit checked.
+  the count of runs in a row with a failed read (section 14.1), what "done"
+  means for the job, and for a merge the links to the review, the CI run and
+  the commit checked.
 - The pull request says `Closes #<issue>` and, at merge, sets the item DONE with
   its Done section and release note line.
 - No state file is committed (two jobs must never change the same file).
@@ -695,6 +698,63 @@ joins them: one merge closes the issue and marks the item DONE.
   `> **Needs** | none |` or `> **Needs** | pc-tools, local-suite |` names what
   the job needs beyond a cloud builder (`pc-tools`: a tool that only the PC
   has; `local-suite`: a local suite run). The size is the `size:` label.
+
+**What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
+holds the sentences in the field `doneMeans` (schema `job-status`
+version 3). The field has an answer and a list of sentences.
+
+| The answer | What the field holds | What a worker gets |
+|---|---|---|
+| `written` | two or three sentences from the decider | the sentences, with the numbers 1 to 3 |
+| `not-sure` | the sentences that the decider proposed, or no sentence | Not known |
+| `none` | no sentence: no decider answered | Not known |
+
+- **Why the status comment.** Any account with write access can change the
+  issue text. The status comment counts only from a coordinator source of
+  the settings file (section 5). So a sentence in the issue text, or in a
+  comment from another account, is never used.
+- **The limit of that source.** A builder that runs in a cloud scheduled
+  task posts as a coordinator source today. It can change the status
+  comment, and so the sentences, until SF-COORDINATOR-SOURCE-1 is done. So
+  a sentence is never a rule for a verifier. A sentence says what the
+  change must do. It never changes a rule of the rules commit, a check or
+  the verdict. A sentence that tries is a finding, and the reviewer answers
+  FIX FIRST. The templates of the reviewer and the security reviewer hold
+  this rule.
+- **The rules for a sentence.** A sentence is one line of plain text. It has
+  at most 25 words and at most 300 characters. It holds no control character
+  and no comment marker. The decider writes each sentence in the form of the
+  owner-words skill: one fact, real terms only. No code can check that form.
+- **Written, or not sure.** The answer is written only when the decider says
+  "written" and gives two or three sentences that pass the rules. Every
+  other answer is not sure: the words "not sure", no answer, an answer
+  outside the fixed set, one sentence, four sentences, or a sentence that
+  breaks a rule. A job with the answer not sure waits for the owner, and the
+  reason says which rule failed.
+- **The answer is stored one time.** The first answer of the decider stays.
+  A second answer changes nothing, so every round of a job is checked
+  against the same sentences. Each status write copies the field from the
+  status comment as it was.
+- **The item file changes after intake.** The sentences stay as they are.
+  A reviewer reads the item file and the sentences. If they do not agree,
+  the reviewer writes a finding. No code finds the change
+  (SF-DONE-MEANS-ITEM-CHANGE-1).
+- **The start record.** The start record of a builder, a reviewer and a
+  security reviewer has the line `What "done" means:`. The lines below it
+  hold the sentences, with the numbers 1 to 3. When the answer is not
+  written, or the coordinator cannot read the status comment, the line is
+  `What "done" means: Not known.` and one sentence that says why. A worker
+  never reads Not known as a pass: the reviewer checks the change against
+  the item file and writes `What "done" means: Not known` in its report.
+- **The status comment shows the sentences** in its plain lines, above the
+  block, when the answer is written or not sure.
+- **The guard never reads the field.** The merge proof has no place for it
+  (design rule 5).
+- **Old status comments.** A status comment of version 1 or 2 has no such
+  field. The reader reads it as the answer `none`.
+- **Not built.** The step at intake that asks the decider and stores the
+  answer (SF-DONE-MEANS-INTAKE-1). The owner's choice in the app when the
+  decider is not sure (SF-DONE-MEANS-OWNER-1).
 
 **The control issue** (SF-MERGE-PROOF-2). One issue for each target holds
 the owner's switches as labels. Its number is `controlIssue` in the settings
@@ -1799,13 +1859,15 @@ The judgement steps all have a fixed set of answers:
 | Priority (section 4b; not built, SF-PRIORITY-DECIDER-1) | top / high / normal / low / not sure |
 | Difficulty: the complexity of one job (section 7, The difficulty of a job; not built, SF-JOB-FACTS-1 and SF-DIFFICULTY-1) | `routine` / `complex` / not sure |
 | Routing, when rules tie (section 7, The Claude path and the GitHub Copilot path) | one of the tied work types / not sure |
-| What "done" means for a job (section 3b; not built, SF-DONE-MEANS-1) | written / not sure |
+| What "done" means for a job (section 3b; section 4, What "done" means; the step at intake is not built, SF-DONE-MEANS-INTAKE-1) | written / not sure |
 | Feedback of the outer loop (section 3b; not built, SF-OUTER-LOOP-1) | a merged job caused it / new / already known / not sure |
 
 - For the step What "done" means, the decider writes two or three plain
   sentences beside its answer, as it writes a one-line reason beside every
   answer. The sentences are text for the verifiers (section 3b). No decider
-  answer is proof for the guard (design rule 5).
+  answer is proof for the guard (design rule 5). The coordinator reads the
+  answer by the rules of section 4, What "done" means: an answer that breaks
+  a rule is "not sure", and the job waits for the owner.
 - The decider and the coordinator together fill the role that the source of
   section 3b calls the coordinating agent. Both keep their names.
 - The decider manages the job queue in three steps (the owner's direction
@@ -3176,7 +3238,7 @@ The 2, 4 and 8 second waits are the factory's choice. SF-RETRY-1 built it.
 - The count lives on GitHub, never in a session (design rule 4).
 
 **Where the count lives** (SF-READ-WAIT-1). The job's status comment holds
-it, as `failedReadRuns` (schema `job-status` version 2): the runs in a row
+it, as `failedReadRuns` (schema `job-status`, from version 2): the runs in a row
 with a failed read for the job, from 0 to 3.
 
 - A failed read is a read of the job that GitHub did not answer after the

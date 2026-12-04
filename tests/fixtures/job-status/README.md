@@ -8,6 +8,11 @@ it. The Pester tests (`tests/unit/JobStatusComment.Tests.ps1`,
 read this one file. Do not change it: it stands for comments that are already
 on GitHub.
 
+`version-2.json` is the job-status sample as it was before job-status version
+3 (SF-DONE-MEANS-1, `docs/schema-changes.md`): it has no `doneMeans`. The
+readers must still accept it, for the same reason. The same test files read
+it. Do not change it.
+
 `security-pass-stall.json` is what the step table writes for the SR-06 job of
 SF-SECURITY-PASS-STALL-1: a job at CI that changes a risky path with no
 `risk:` label, and no security pass on record. It holds the labels after the

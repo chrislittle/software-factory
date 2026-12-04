@@ -8,6 +8,10 @@ ticket names the item file in `docs/backlog/`. The item file is the spec.
 - The repository's own rules: `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, or
   the files they name, when they exist.
 - The item file, and its `## What it must prove` section.
+- The start record on the job ticket. Its line `What "done" means:` and the
+  lines with the numbers 1 to 3 below it say what "done" means for the job.
+  Build to those sentences. If the line says `What "done" means: Not known`,
+  build to the item file.
 - The code you change, and its tests.
 
 ## Work
