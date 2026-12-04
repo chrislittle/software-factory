@@ -457,6 +457,141 @@ BeforeAll {
             if ($flat -cnotmatch ('[Dd]esign section ' + [regex]::Escape($Number) + '(?![0-9a-z])')) { "The item $one does not name design section $Number." }
         }
     }
+
+    # SF-AGENT-INSTALL-1: the prompts that the owner copies, and the one
+    # agent guide that they name.
+    $script:agentGuideRel = 'docs/agent-guide.md'
+    $script:agentGuideFile = Join-Path $script:repoRoot $script:agentGuideRel
+    $script:agentGuide = if (Test-Path -LiteralPath $script:agentGuideFile -PathType Leaf) { [System.IO.File]::ReadAllText($script:agentGuideFile) } else { '' }
+    # The four tasks of the item. Plan: the task can change the target, so
+    # its prompt names a plan-only run. Section: the README section that
+    # starts with the prompt.
+    $script:agentTasks = @(
+        @{ Task = 'Install into a new repository'; Plan = $true; Section = '## Install' }
+        @{ Task = 'Install into an existing repository'; Plan = $true; Section = '## Install' }
+        @{ Task = 'Run a health check'; Plan = $false; Section = '## Install' }
+        @{ Task = 'Update to the newest release'; Plan = $true; Section = '## Update the factory' }
+    )
+    # What each prompt says about the owner: what the agent asks first, what
+    # only the owner does, and what the agent never touches. The item and
+    # design section 16 give the list.
+    $script:agentOwnerRules = @(
+        @{ What = 'ask before anything that costs money'; Pattern = 'Ask me before[^.]*costs money' }
+        @{ What = 'ask before a change to a setting on GitHub'; Pattern = 'Ask me before[^.]*setting on GitHub' }
+        @{ What = 'the owner makes a GitHub App'; Pattern = 'Ask me to[^.]*GitHub App' }
+        @{ What = 'the owner enters a secret'; Pattern = 'Ask me to[^.]*secret' }
+        @{ What = 'the owner makes a task in the Claude app'; Pattern = 'Ask me to[^.]*task in the Claude app' }
+        @{ What = 'never a private key or a secret value'; Pattern = 'Never read or write a private key or a secret value' }
+    )
+
+    function Get-SfAgentPrompt {
+        <#
+            Each prompt of a document: a line '**Prompt: <task>**', then a
+            fenced block that starts with ```text. Text is $null when the
+            label has no such block after it, or the block does not close.
+        #>
+        param([string]$Text)
+        $lines = $Text -split "`r?`n"
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            $label = [regex]::Match($lines[$i], '^\*\*Prompt: (.+?)\*\*\s*$')
+            if (-not $label.Success) { continue }
+            $j = $i + 1
+            while ($j -lt $lines.Count -and -not $lines[$j].Trim()) { $j++ }
+            $body = $null
+            if ($j -lt $lines.Count -and $lines[$j] -ceq '```text') {
+                $found = [System.Collections.Generic.List[string]]::new()
+                $k = $j + 1
+                while ($k -lt $lines.Count -and -not $lines[$k].StartsWith('```')) { $found.Add($lines[$k]); $k++ }
+                if ($k -lt $lines.Count) { $body = $found -join "`n" }
+            }
+            [pscustomobject]@{ Task = $label.Groups[1].Value; Text = $body }
+        }
+    }
+
+    function Get-SfAgentPromptProblem {
+        <#
+            The problems of one prompt. It names the agent guide and its own
+            task, which is a heading of the guide. Each script and each
+            command that it names is a tool of the factory, read with
+            Get-Command, with each parameter that the prompt shows. A prompt
+            of a task that can change the target names a run with -PlanOnly.
+            The last line names Test-SfFactoryReady. The prompt says each
+            owner rule.
+        #>
+        param([string]$Task, [string]$Body, [bool]$Plan, [string]$GuideText, [string]$GuideRel, [object[]]$OwnerRule)
+        if (-not $Body.Trim()) { "The prompt '$Task' has no text in a text block."; return }
+        if (-not $Body.Contains($GuideRel)) { "The prompt '$Task' does not name the agent guide $GuideRel." }
+        if ($null -eq (Get-SfMarkdownSection -Text $GuideText -Heading "## $Task")) { "The agent guide does not have the heading '## $Task' one time." }
+        if (-not $Body.Contains('"' + $Task + '"')) { "The prompt '$Task' does not name its task in quotation marks." }
+
+        # Each script (a token that ends in .ps1) and each command name
+        # (Verb-SfNoun), with the parameters that follow it at once.
+        $mention = [regex]'(?:(?<script>[A-Za-z0-9_./<>-]*\.ps1)|(?<![A-Za-z0-9/.-])(?<cmd>[A-Z][a-z]+-Sf[A-Za-z]+))(?<flags>(?:[ \t]+-[A-Z][A-Za-z]+)*)'
+        $named = [System.Collections.Generic.List[object]]::new()
+        $planRun = $false
+        foreach ($m in $mention.Matches($Body)) {
+            $shownName = if ($m.Groups['script'].Success) { $m.Groups['script'].Value } else { $m.Groups['cmd'].Value }
+            if ($m.Groups['script'].Success) {
+                $rel = $shownName -replace '^\./', ''
+                if ($rel -notmatch '^tools/[A-Za-z]+-Sf[A-Za-z]+\.ps1$') { "The prompt '$Task' names the script $shownName, which is not a tool of the factory."; continue }
+                $cmd = Resolve-SfReadmeCommand -Name "./$rel"
+            }
+            else { $cmd = Resolve-SfReadmeCommand -Name $shownName }
+            if ($null -eq $cmd -or $cmd -eq 'missing') { "The prompt '$Task' names $shownName, which does not exist."; continue }
+            $named.Add($cmd)
+            foreach ($flag in @($m.Groups['flags'].Value -split '\s+' | Where-Object { $_ })) {
+                $flagName = $flag.Substring(1)
+                if (-not $cmd.Parameters.ContainsKey($flagName)) { "The prompt '$Task' : $shownName has no parameter $flag."; continue }
+                if ($flagName -eq 'PlanOnly') { $planRun = $true }
+            }
+        }
+        if (-not $named.Count) { "The prompt '$Task' names no tool of the factory." }
+
+        # A parameter that stands alone in a sentence belongs to a tool that
+        # the prompt names.
+        $rest = $mention.Replace($Body, ' ')
+        foreach ($m in [regex]::Matches($rest, '(?<![A-Za-z0-9<|/-])-([A-Z][A-Za-z]+)')) {
+            $flagName = $m.Groups[1].Value
+            if (-not @($named | Where-Object { $_.Parameters.ContainsKey($flagName) }).Count) { "The prompt '$Task' : no tool that it names has the parameter -$flagName." }
+        }
+
+        # A choice placeholder such as <claude|copilot|both>: one parameter of
+        # a named tool accepts each of its values.
+        foreach ($m in [regex]::Matches($Body, '<([A-Za-z0-9-]+(?:\|[A-Za-z0-9-]+)+)>')) {
+            $choices = @($m.Groups[1].Value -split '\|')
+            $sets = @($named | ForEach-Object { $_.Parameters.Values } | ForEach-Object { $_.Attributes } | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })
+            $fits = @($sets | Where-Object { $valid = $_.ValidValues; @($choices | Where-Object { $_ -cnotin $valid }).Count -eq 0 })
+            if (-not $fits.Count) { "The prompt '$Task' : no tool that it names accepts each value of $($m.Value)." }
+        }
+
+        if ($Plan -and -not $planRun) { "The prompt '$Task' can change the target, and it names no run with -PlanOnly." }
+        if ($Plan -and $Body -cnotmatch 'before you change anything[^.]*wait for my yes') { "The prompt '$Task' does not say: show the plan before you change anything, and wait for my yes." }
+        $lastLine = @($Body -split "`n" | Where-Object { $_.Trim() })[-1]
+        if ($lastLine -cnotmatch '(?<![A-Za-z0-9/.-])Test-SfFactoryReady(?![A-Za-z])') { "The prompt '$Task' does not end with Test-SfFactoryReady." }
+        foreach ($rule in $OwnerRule) {
+            if ($Body -cnotmatch $rule.Pattern) { "The prompt '$Task' does not say: $($rule.What)." }
+        }
+    }
+
+    function Get-SfAgentPromptPlaceProblem {
+        <#
+            A README section starts with its prompts: each prompt of the
+            section is under the first '### ' heading of the section, and no
+            powershell block of the section comes before it.
+        #>
+        param([string]$Text, [string]$Section, [string[]]$Task)
+        $body = Get-SfMarkdownSection -Text $Text -Heading $Section
+        if ($null -eq $body) { "The document does not have the section '$Section' one time."; return }
+        $lines = $body -split "`n"
+        $headings = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i].StartsWith('### ')) { $i } })
+        $firstCommand = [array]::IndexOf($lines, '```powershell')
+        foreach ($one in $Task) {
+            $at = [array]::IndexOf($lines, "**Prompt: $one**")
+            if ($at -lt 0) { "The section '$Section' does not have the prompt '$one'."; continue }
+            if ($firstCommand -ge 0 -and $at -gt $firstCommand) { "The prompt '$one' comes after the commands of the section '$Section'." }
+            if ($headings.Count -eq 0 -or $at -lt $headings[0] -or ($headings.Count -gt 1 -and $at -gt $headings[1])) { "The prompt '$one' is not under the first heading of the section '$Section'." }
+        }
+    }
 }
 
 Describe 'README links' {
@@ -1036,5 +1171,207 @@ Describe 'How the factory changes: the design section and the README (SF-FACTORY
 
     It 'finds a planted item ID that has no item file' {
         @(Get-SfItemFileProblem -Text 'SF-FACTORY-EVOLVE-1 and SF-NO-SUCH-ITEM-9.' -BacklogRoot $script:backlogRoot) | Should -Be 'The item SF-NO-SUCH-ITEM-9 has 0 item files.'
+    }
+}
+
+Describe 'An AI agent installs, updates and checks the factory: the prompts and the agent guide (SF-AGENT-INSTALL-1)' {
+
+    BeforeAll {
+        $script:readmePrompts = @(Get-SfAgentPrompt -Text $script:readme)
+        $script:guidePrompts = @(Get-SfAgentPrompt -Text $script:guide)
+        $script:agentHeading = '## 16. An AI agent installs, updates and checks the factory'
+        $script:agentSlug = @(Get-SfGuideSlug -Text $script:agentHeading)[0]
+        # One good prompt and a guide with its heading: each planted defect
+        # below changes one thing of it.
+        $script:plantedGuide = "# Guide`n`n## Install into a new repository`n`ntext`n"
+        $script:plantedPrompt = @(
+            'Install the Software Factory into my new GitHub repository <owner>/<repo>.'
+            'My tools: <claude|copilot|both>.'
+            'Read docs/agent-guide.md first, and do only its task "Install into a new repository".'
+            'Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.'
+            'Ask me before anything that costs money, and before any change to a setting on GitHub.'
+            'Ask me to do these steps myself: make a GitHub App, enter a secret, make a task in the Claude app.'
+            'Never read or write a private key or a secret value.'
+            'End with Test-SfFactoryReady, and tell me in plain words what is left.'
+        ) -join "`n"
+        function Get-SfPlantedPromptProblem {
+            param([string]$Body, [bool]$Plan = $true)
+            @(Get-SfAgentPromptProblem -Task 'Install into a new repository' -Body $Body -Plan $Plan -GuideText $script:plantedGuide -GuideRel 'docs/agent-guide.md' -OwnerRule $script:agentOwnerRules)
+        }
+    }
+
+    It 'the README has one prompt for each of the four tasks, and no other' {
+        @($script:readmePrompts | ForEach-Object Task) | Should -Be @($script:agentTasks | ForEach-Object { $_.Task })
+    }
+
+    It 'the README prompt "<Task>" has no problem' -ForEach @(
+        @{ Task = 'Install into a new repository' }
+        @{ Task = 'Install into an existing repository' }
+        @{ Task = 'Run a health check' }
+        @{ Task = 'Update to the newest release' }
+    ) {
+        $spec = @($script:agentTasks | Where-Object { $_.Task -ceq $Task })
+        $spec.Count | Should -Be 1
+        $prompt = @($script:readmePrompts | Where-Object { $_.Task -ceq $Task })
+        $prompt.Count | Should -Be 1
+        $script:agentGuide | Should -Not -BeNullOrEmpty -Because 'docs/agent-guide.md is the agent guide'
+        @(Get-SfAgentPromptProblem -Task $Task -Body ([string]$prompt[0].Text) -Plan $spec[0].Plan -GuideText $script:agentGuide -GuideRel $script:agentGuideRel -OwnerRule $script:agentOwnerRules) | Should -BeNullOrEmpty
+    }
+
+    It 'the README prompts name the tools that the manual commands use' {
+        # The checks above pass a prompt that names any tool. The install,
+        # the update and the health check each have their own.
+        foreach ($prompt in $script:readmePrompts) {
+            $wants = if ($prompt.Task -ceq 'Run a health check') { @('Test-SfFactoryReady') } else { @('tools/Install-SfFactory.ps1 -PlanOnly', 'Test-SfFactoryReady') }
+            foreach ($want in $wants) { ([string]$prompt.Text).Contains($want) | Should -BeTrue -Because "$($prompt.Task) names $want" }
+        }
+        $script:readmePrompts.Count | Should -Be 4
+    }
+
+    It 'passes the planted good prompt' {
+        Get-SfPlantedPromptProblem -Body $script:plantedPrompt | Should -BeNullOrEmpty
+    }
+
+    It 'finds each planted defect of a prompt: <What>' -ForEach @(
+        @{ What = 'no text'; Old = $null; New = $null; Says = '*has no text*' }
+        @{ What = 'no agent guide'; Old = 'docs/agent-guide.md'; New = 'the guide'; Says = '*does not name the agent guide*' }
+        @{ What = 'a task that the guide does not have'; Old = '"Install into a new repository"'; New = '"Install into a new repo"'; Says = '*does not name its task*' }
+        @{ What = 'a tool that does not exist'; Old = 'tools/Install-SfFactory.ps1 -PlanOnly'; New = 'tools/Install-SfFactory.ps1 -PlanOnly, then tools/Update-SfFactory.ps1'; Says = '*tools/Update-SfFactory.ps1, which does not exist.' }
+        @{ What = 'a script that is not in the tools folder'; Old = 'tools/Install-SfFactory.ps1 -PlanOnly'; New = 'tools/Install-SfFactory.ps1 -PlanOnly, then install.ps1'; Says = '*install.ps1, which is not a tool of the factory.' }
+        @{ What = 'a command that does not exist'; Old = 'End with Test-SfFactoryReady,'; New = 'Run Test-SfFactoryHealth. End with Test-SfFactoryReady,'; Says = '*Test-SfFactoryHealth, which does not exist.' }
+        @{ What = 'a parameter that the tool does not have'; Old = 'End with Test-SfFactoryReady,'; New = 'End with Test-SfFactoryReady -PlanOnly,'; Says = '*Test-SfFactoryReady has no parameter -PlanOnly.' }
+        @{ What = 'a parameter alone that no named tool has'; Old = 'My tools:'; New = 'Use -Tool for my tools:'; Says = '*has the parameter -Tool.' }
+        @{ What = 'a choice that the tool does not accept'; Old = '<claude|copilot|both>'; New = '<claude|copilot|gemini>'; Says = '*accepts each value of <claude|copilot|gemini>.' }
+        @{ What = 'no plan-only run'; Old = 'tools/Install-SfFactory.ps1 -PlanOnly'; New = 'tools/Install-SfFactory.ps1'; Says = '*names no run with -PlanOnly.' }
+        @{ What = 'no wait for the yes'; Old = ', and wait for my yes'; New = ''; Says = '*wait for my yes.' }
+        @{ What = 'another last line'; Old = 'End with Test-SfFactoryReady, and tell me in plain words what is left.'; New = "Run Test-SfFactoryReady.`nThen stop."; Says = '*does not end with Test-SfFactoryReady.' }
+        @{ What = 'no ask about money'; Old = 'anything that costs money, and before '; New = ''; Says = '*costs money.' }
+        @{ What = 'no ask about a setting on GitHub'; Old = ', and before any change to a setting on GitHub'; New = ''; Says = '*a setting on GitHub.' }
+        @{ What = 'no GitHub App'; Old = 'make a GitHub App, '; New = ''; Says = '*makes a GitHub App.' }
+        @{ What = 'no secret step'; Old = 'enter a secret, '; New = ''; Says = '*enters a secret.' }
+        @{ What = 'no Claude app task'; Old = ', make a task in the Claude app'; New = ''; Says = '*a task in the Claude app.' }
+        @{ What = 'no private key rule'; Old = 'Never read or write a private key or a secret value.'; New = 'Be careful with keys.'; Says = '*never a private key or a secret value.' }
+    ) {
+        $body = if ($null -eq $Old) { '' } else { $script:plantedPrompt.Replace($Old, $New) }
+        if ($null -ne $Old) { $body | Should -Not -Be $script:plantedPrompt -Because 'the planted change applies' }
+        $problems = Get-SfPlantedPromptProblem -Body $body
+        $problems.Count | Should -Be 1 -Because ($problems -join '; ')
+        $problems[0] | Should -BeLike $Says
+    }
+
+    It 'finds a task heading that the guide does not have, or has two times' {
+        $problems = @(Get-SfAgentPromptProblem -Task 'Install into a new repository' -Body $script:plantedPrompt -Plan $true -GuideText "# Guide`n`n## Install`n" -GuideRel 'docs/agent-guide.md' -OwnerRule $script:agentOwnerRules)
+        $problems | Should -Be @("The agent guide does not have the heading '## Install into a new repository' one time.")
+        $twice = $script:plantedGuide + $script:plantedGuide
+        @(Get-SfAgentPromptProblem -Task 'Install into a new repository' -Body $script:plantedPrompt -Plan $true -GuideText $twice -GuideRel 'docs/agent-guide.md' -OwnerRule $script:agentOwnerRules).Count | Should -Be 1
+    }
+
+    It 'asks no plan-only run of a task that changes nothing' {
+        $body = $script:plantedPrompt.Replace('Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.', 'Change nothing.')
+        Get-SfPlantedPromptProblem -Body $body -Plan $false | Should -BeNullOrEmpty
+        (Get-SfPlantedPromptProblem -Body $body -Plan $true).Count | Should -Be 2
+    }
+
+    It 'reads a prompt only from a label with a closed text block: <What>' -ForEach @(
+        @{ What = 'a good prompt'; Text = "**Prompt: A task**`n`n``````text`nline 1`nline 2`n```````n"; Body = "line 1`nline 2" }
+        @{ What = 'a powershell block'; Text = "**Prompt: A task**`n`n``````powershell`nline 1`n```````n"; Body = $null }
+        @{ What = 'a block that does not close'; Text = "**Prompt: A task**`n`n``````text`nline 1`n"; Body = $null }
+        @{ What = 'text between the label and the block'; Text = "**Prompt: A task**`nCopy this.`n``````text`nline 1`n```````n"; Body = $null }
+    ) {
+        $got = @(Get-SfAgentPrompt -Text $Text)
+        $got.Count | Should -Be 1
+        $got[0].Task | Should -Be 'A task'
+        $got[0].Text | Should -Be $Body
+    }
+
+    It 'finds no prompt in a document that has no label' {
+        @(Get-SfAgentPrompt -Text "## Install`n`n``````text`nline`n```````n") | Should -BeNullOrEmpty
+    }
+
+    It 'the README section "<Section>" starts with its prompts, and the commands come after them' -ForEach @(
+        @{ Section = '## Install' }
+        @{ Section = '## Update the factory' }
+    ) {
+        $tasks = @($script:agentTasks | Where-Object { $_.Section -ceq $Section } | ForEach-Object { $_.Task })
+        $tasks.Count | Should -BeGreaterThan 0
+        @(Get-SfAgentPromptPlaceProblem -Text $script:readme -Section $Section -Task $tasks) | Should -BeNullOrEmpty
+        # The manual commands stay, below the prompts.
+        (Get-SfMarkdownSection -Text $script:readme -Heading $Section) | Should -Match '(?m)^```powershell$'
+    }
+
+    It 'finds each planted place problem: <What>' -ForEach @(
+        @{ What = 'the prompt is not in the section'; Text = "## Install`n`n### Ask`n`ntext`n`n## Update`n`n**Prompt: A**`n"; Count = 1 }
+        @{ What = 'the commands come first'; Text = "## Install`n`n### Ask`n`n``````powershell`nx`n```````n`n**Prompt: A**`n"; Count = 1 }
+        @{ What = 'the prompt is under the second heading'; Text = "## Install`n`n### What you need`n`ntext`n`n### Ask`n`n**Prompt: A**`n"; Count = 1 }
+        @{ What = 'the prompt is before the first heading'; Text = "## Install`n`n**Prompt: A**`n`n### Ask`n"; Count = 1 }
+        @{ What = 'no such section'; Text = "## Update`n`n**Prompt: A**`n"; Count = 1 }
+        @{ What = 'a good section'; Text = "## Install`n`ntext`n`n### Ask`n`n**Prompt: A**`n`n### The commands`n`n``````powershell`nx`n```````n"; Count = 0 }
+    ) {
+        @(Get-SfAgentPromptPlaceProblem -Text $Text -Section '## Install' -Task 'A').Count | Should -Be $Count
+    }
+
+    It 'the user guide has the same prompts as the README, word for word' {
+        $script:guidePrompts.Count | Should -Be 4
+        @($script:guidePrompts | ForEach-Object Task) | Should -Be @($script:readmePrompts | ForEach-Object Task)
+        for ($i = 0; $i -lt $script:readmePrompts.Count; $i++) {
+            $script:guidePrompts[$i].Text | Should -Not -BeNullOrEmpty
+            $script:guidePrompts[$i].Text | Should -BeExactly $script:readmePrompts[$i].Text
+        }
+    }
+
+    It 'the agent guide exists, and the README, the user guide and AGENTS.md link it' {
+        $script:agentGuide | Should -Not -BeNullOrEmpty -Because 'docs/agent-guide.md is the one agent guide'
+        $script:readme | Should -Match '\]\(docs/agent-guide\.md\)'
+        $script:readme | Should -Match '(?m)^\| \[[^\]]+\]\(docs/agent-guide\.md\) \|'
+        $script:guide | Should -Match '\]\(agent-guide\.md\)'
+        [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'AGENTS.md')) | Should -Match '\]\(docs/agent-guide\.md\)'
+    }
+
+    It 'each README part with prompts links the agent guide' -ForEach @(
+        @{ Section = '## Install' }
+        @{ Section = '## Update the factory' }
+    ) {
+        (Get-SfMarkdownSection -Text $script:readme -Heading $Section).Contains('](docs/agent-guide.md)') | Should -BeTrue
+    }
+
+    It 'the agent guide shows only commands, parameters and work types that exist' {
+        $result = Test-SfReadmeCommand -CodeText @(Get-SfReadmeCodeText -Text $script:agentGuide)
+        foreach ($name in './tools/Install-SfFactory.ps1', 'Test-SfFactoryReady', 'Start-SfApp') {
+            $result.Checked | Should -Contain $name
+        }
+        $result.Problems | Should -BeNullOrEmpty
+    }
+
+    It 'the agent guide shows a plan-only run before each run that changes the target' {
+        # In each task that runs the install tool, the first run of the tool
+        # has -PlanOnly.
+        $ran = 0
+        foreach ($spec in @($script:agentTasks | Where-Object { $_.Plan })) {
+            $section = Get-SfMarkdownSection -Text $script:agentGuide -Heading "## $($spec.Task)"
+            $section | Should -Not -BeNullOrEmpty -Because "the guide has the task $($spec.Task)"
+            $runs = @(Get-SfReadmeCodeText -Text $section | Where-Object { $_ -match '^\./tools/Install-SfFactory\.ps1\b' })
+            if ($runs.Count) { $ran++; $runs[0] | Should -Match ' -PlanOnly\b' -Because "$($spec.Task): the first run is plan only" }
+        }
+        $ran | Should -BeGreaterThan 0
+    }
+
+    It 'the agent guide names only files, folders and design headings that exist, and no rejected word' {
+        ([regex]::Matches($script:agentGuide, '\]\((?:backlog/|design\.md|\.\./)[^)]*\)')).Count | Should -BeGreaterThan 5
+        @(Get-SfReadmeMissingLink -Text $script:agentGuide -Root $script:guideRoot) | Should -BeNullOrEmpty
+        @(Get-SfDesignAnchorProblem -Text $script:agentGuide -DesignText $script:designText -Prefix 'design.md') | Should -BeNullOrEmpty
+        @(Get-SfArchitectureProblem -Text $script:agentGuide) | Should -BeNullOrEmpty
+    }
+
+    It 'the design has one section for the agent, the guide links it, and each item that it names has one item file' {
+        $section = Get-SfMarkdownSection -Text $script:designText -Heading $script:agentHeading
+        $section | Should -Not -BeNullOrEmpty -Because "docs/design.md has the heading '$($script:agentHeading)' one time"
+        $script:agentGuide.Contains("](design.md#$($script:agentSlug))") | Should -BeTrue
+        ([regex]::Matches($section, '\bSF-[A-Z0-9-]+-[0-9]+\b')).Count | Should -BeGreaterThan 3
+        @(Get-SfItemFileProblem -Text $section -BacklogRoot $script:backlogRoot) | Should -BeNullOrEmpty
+        $section.Contains('docs/agent-guide.md') | Should -BeTrue
+    }
+
+    It 'the README no longer names the agent prompt as coming' {
+        $script:readme | Should -Not -Match 'sf-agent-install-1-'
     }
 }
