@@ -57,7 +57,10 @@ run is not done, and two proofs need it.
   A failed read is Not known.
 - Two events at once: each run posts one claim comment, waits 10 seconds
   and reads again. Only the lowest claim after the start record starts the
-  worker.
+  worker. A run takes the oldest start record with no claim, and a run
+  whose claim lost looks for another one, at most 3 claims in one run.
+- The command reads the pause as the coordinator does, and starts nothing
+  while the factory is paused or the pause is Not known.
 - The command reads the start script from the default branch and runs it
   through the new boundary function `Invoke-SfWorkerScript`, with a time
   limit. `refused` and `failed` write the end record with `failed`.
@@ -69,9 +72,9 @@ run is not done, and two proofs need it.
 - The race. Measured in `factory-sandbox` on 2026-12-04 with read-only
   calls: the start record came 4 seconds and 2 seconds after the first
   label event of two starts. The answer: for a work type in Anthropic's
-  cloud the coordinator writes the label `start:<kind>` after the start
-  record, and the next coordinator run writes a start label that a stopped
-  run did not write.
+  cloud the coordinator removes an old label `start:<kind>`, posts the
+  start record, and then adds the label. The next coordinator run writes a
+  start label that a stopped run did not write.
 - No schema changed.
 
 **The proofs of this item:**
@@ -135,3 +138,37 @@ of the templates; 14 of the start label and its repair; 8 of the prompt.
 cloud worker), SF-CLOUD-WORKER-CLAIM-1 (a run that stops after its claim
 leaves a worker that never starts), SF-CLOUD-WORKER-NOISE-1 (claim comments
 and the start label stay on the job ticket).
+
+## Review round 1 (2026-12-04)
+
+The independent review said FIX FIRST. Each finding, and what was done:
+
+1. **A job with a start record and no worker.** From round 2 on, the label
+   `start:<kind>` of the earlier start was still on the job ticket. A run
+   that stopped between the start record and the remove of that label left
+   the old label, so the repair wrote nothing and no label event came.
+   Fixed: the order is now remove the old label, post the start record,
+   add the label. A new kill-resume test starts with the label on the job
+   ticket and stops the run before each of its 6 writes. It proves one
+   start record, and one add of the label that comes after the record.
+2. **One work type in two roles.** The command took the newest start
+   record that runs, so of a reviewer and a security reviewer started in
+   one step, one never started. Fixed: the command takes the oldest start
+   record with no claim, each claim counts for one start record, and a run
+   whose claim lost looks for another start record. The command does not
+   read the label of the event: the session cannot give it as proof, and
+   the oldest free start record gives each record its own run.
+3. **The pause** (design section 14.2). Fixed: the command reads the pause
+   with the coordinator's own reader. Paused, or Not known, starts nothing.
+4. **A dropped event, or a failed PowerShell download,** leaves a start
+   record with its label and no run. Added to SF-CLOUD-WORKER-CLAIM-1.
+5. **Each remove of a label makes an `unlabeled` event,** which can start
+   one more session (not verified). Added to SF-CLOUD-WORKER-NOISE-1.
+
+Tests now: `CloudWorkerStart.Tests.ps1` 104, `Coordinator.Tests.ps1` 428.
+
+Mutation checks of this round: 24 applied, 24 caught. 4 for the order of
+the start label; 3 for the choice of the start record; 9 for which claim
+counts for which start record; 6 for the command (look again, the limit of
+3 claims, the two decisions); 2 for the pause. They replace the mutations
+of the first run for the code that changed.
