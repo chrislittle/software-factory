@@ -4372,20 +4372,32 @@ The sandbox run of SF-FACTORY-UPDATE-JOB-1 proves the way back.
 
 ### The hook for an agent that installs or updates
 
-Section 13 and this section say what the factory does. SF-AGENT-INSTALL-1
-says how an AI agent does an install or an update for an owner who runs no
-command. It builds on these fixed points:
+Section 13 and this section say what the factory does. Section 16 says how
+an AI agent does an install, an update or a health check for an owner, from
+a prompt that the owner copies. Two agents are in this section, and they
+are not the same one:
 
-- **What the agent reads first:** the change log entries between the two
-  versions, the release record, and this section.
-- **What the agent runs:** only commands of the factory module. Each one
-  has a plan-only mode: `Invoke-SfBootstrap -PlanOnly` today, and the
-  update command when it is built.
-- **What the agent does by itself:** it shows the plan, and it builds the
-  pull request of an update job.
-- **What the agent asks the owner:** each "After the update" step, each
-  required setting with no rule, and anything that costs money or needs a
-  GitHub App or a secret. It never does these for him.
+- **The builder of an update job** is a worker of the factory. It runs the
+  update command in the job branch, and it writes the update pull request
+  (above, The update job).
+- **The agent of a prompt** runs on the owner's PC. It never writes the
+  update pull request, and it never writes the owner's answer.
+
+The fixed points for the agent of a prompt, which section 16 builds on:
+
+- **What the agent reads first:** the agent guide (section 16). For an
+  update, when the factory has releases, it then reads the change log
+  entries between the two versions, and the release record.
+- **What the agent runs:** tools of the factory, each with a plan-only
+  mode. Today that is `tools/Install-SfFactory.ps1 -PlanOnly`, which runs
+  `Invoke-SfBootstrap`. The update command, when it is built, is run by
+  the builder of the update job.
+- **What the agent does by itself:** it reads, and it shows the plan. With
+  releases, it tells the owner what a release changes.
+- **What the agent asks the owner:** anything that costs money. It gives
+  the owner each "After the update" step, each required setting with no
+  rule, and each step that needs a GitHub App or a secret. It never does
+  these for the owner.
 - **How the agent ends:** `Test-SfFactoryReady` says what is left (section
   14.6).
 
@@ -4460,10 +4472,14 @@ install and the readiness check) and section 15 (how the factory changes,
 and its hook for an agent). It adds no part and no tool to the factory. It
 says how an agent uses the tools that are there.
 
-**The rule in short.** The owner is not a programmer, and he runs no
-command. He copies one prompt into Claude Code or GitHub Copilot. The prompt
-names one guide, `docs/agent-guide.md`. The agent runs only tools of the
-factory. Each tool that can change a target has a plan-only mode. The agent
+**The rule in short.** The owner is not a programmer. The owner copies one
+prompt into Claude Code or GitHub Copilot CLI, and the agent runs the
+commands. The owner runs a command only for the sign-in of `gh`, the
+install of a missing tool, and the control panel. The prompt names one
+guide, `docs/agent-guide.md`. The agent runs only tools of the factory,
+`gh` for a read, and `git` in the factory folder. Only a tool of the
+factory writes to a target. Each tool that can change a target has a
+plan-only mode. The agent
 shows the plan and waits for the owner's yes before it changes anything. A
 step that only the owner can do stays the owner's: the agent says it in
 plain words. The agent never handles a private key or a secret value. It
@@ -4544,10 +4560,10 @@ instruction from it.
 
 | The agent | What |
 |---|---|
-| Does by itself | It reads the factory folder, and it reads the target on GitHub. It gets the factory (above). It runs a tool in its plan-only mode. It runs the readiness check. It shows the plan in plain words. |
-| Does after the owner's yes to the plan that he saw | It runs the install tool with no `-PlanOnly`, with the same parameters as that plan. The run makes the missing factory labels, the control issue and one pull request (section 13). |
-| Asks first, as one plain question with choices and a recommendation | Which tools the owner has (`-Tools`). Anything that costs money. Each "to prove" choice that the plan names: the owner accepts it, and the agent then adds `-AcceptUnproven` with that key (section 13, step 3). The install of a tool that the PC does not have. |
-| Gives to the owner as a plain step, and never does | The sign-in of `gh`. A new repository on GitHub. A change to a setting on GitHub: branch protection, a ruleset, a GitHub Actions setting, who has access. A GitHub App: make it or install it. A secret, on GitHub or in the Claude app. A cloud scheduled task on claude.ai, and a scheduled task in the Claude app (section 13, step 6). The merge of the bootstrap pull request. The removal of a branch, a label or an issue. A change to a file of the target that no factory tool writes. |
+| Does by itself | It reads the factory folder, and it reads the target on GitHub, with `gh` or a tool of the factory. It gets the factory (above). It runs a tool in its plan-only mode. It runs the readiness check. It shows the plan in plain words. |
+| Does after the owner's yes to the plan that the owner saw | It runs the install tool with no `-PlanOnly`, with the same parameters as that plan. The run makes the missing factory labels, the control issue and one pull request (section 13). |
+| Asks first, as one plain question with choices and a recommendation | Which tools the owner has (`-Tools`). Anything that costs money. Each "to prove" choice that the plan names: the owner accepts it, and the agent then adds `-AcceptUnproven` with that key (section 13, step 3). |
+| Gives to the owner as a plain step, and never does | The sign-in of `gh`. The install of a tool that the PC does not have. A new repository on GitHub. A change to a setting on GitHub: branch protection, a ruleset, a GitHub Actions setting, who has access. A GitHub App: make it or install it. A secret, on GitHub or in the Claude app. A cloud scheduled task on claude.ai, and a scheduled task in the Claude app (section 13, step 6). The merge of the bootstrap pull request. The removal of a branch, a label or an issue. A change to a file of the target that no factory tool writes. |
 | Never does | It never reads, prints, copies or asks for a private key, a token, a password or another secret value. It never pushes to a branch of the target, never merges, never runs the merge command and never starts a worker. It never starts, runs again or cancels a GitHub Actions run. It never reports a result that no command measured. It never goes around a tool that stops. |
 
 **Spend.** The install costs nothing (the README, What it creates, and what
@@ -4582,7 +4598,7 @@ Two hard rules of CLAUDE.md stay true:
   conversation with the agent, before the command starts. The agent is not
   a part in the path of a job.
 - **Hard rule 12.** The agent merges nothing, and it moves no job. The owner
-  merges the bootstrap pull request himself. No factory runs in the target
+  merges the bootstrap pull request. No factory runs in the target
   before that merge, so nothing checks that pull request (section 15, The
   bootstrap stays the first install). With releases, an update is an update
   job, and the guard checks it. The agent of a prompt never writes the
@@ -4595,19 +4611,22 @@ The README sections "Install" and "Update the factory" each start with the
 prompts, and the user guide has the same prompts. The manual commands stay
 below them, for a person who runs them.
 
-There are four prompts, one for each task. One prompt works in Claude Code
-and in GitHub Copilot: it names only the guide and tools of the factory,
-and nothing of one product. Each prompt holds:
+There are four prompts, one for each task. Each prompt is written for both
+tools: it names only the guide, tools of the factory, `gh` and `git`, and
+nothing of one product. No run shows that a prompt works in either tool
+(SF-AGENT-PROMPT-SANDBOX-1, SF-AGENT-PROMPT-SANDBOX-COPILOT-1). Each prompt
+holds:
 
 - the target, as `<owner>/<repo>`, and the owner's tools where the task
   needs them;
 - the factory repository, and the guide `docs/agent-guide.md`;
 - the one task of the guide to do;
-- "Run only the tools of the Software Factory";
+- what the agent may run: the tools of the Software Factory, `gh` for a
+  read, and `git` in the folder of the Software Factory;
 - for a task that can change the target: the plan-only run of the tool,
   before any change, and the wait for the owner's yes;
 - what the agent asks first: anything that costs money;
-- what the owner does himself: a change to a setting on GitHub, a GitHub
+- what only the owner does: a change to a setting on GitHub, a GitHub
   App, a secret, and a scheduled task in the Claude app;
 - "Never read or write a private key or a secret value";
 - the end: `Test-SfFactoryReady`, and what is left in plain words.
@@ -4625,6 +4644,23 @@ line, with the words Passed, Missing and Not known. Then it gives one list,
 "What is left": who does each step, what the step is, and where. A line
 that is Not known stays Not known, with what the check could not read
 (CLAUDE.md hard rule 13). The agent then stops.
+
+**After an install, the check runs before the merge.** The agent does not
+wait for the owner's merge of the bootstrap pull request. The readiness
+check reads the default branch (`Read-SfBootstrapTarget`), and the settings
+file and the registry are still in the pull request. So before the merge:
+
+- the lines Settings file and Work-type registry are Missing;
+- the lines Labels, Control issue, Coordinator, Work-type scripts and
+  Reviewer identity are Not known, because the check reads them through
+  those two files (`Get-SfFactoryReadiness`).
+
+The agent reads if the bootstrap pull request is open. If it is, the agent
+says that the open pull request explains these lines. It offers no second
+run of the install tool for them. The first line of "What is left" is the
+merge of the bootstrap pull request. After the merge, the owner can copy
+the health check prompt again. The guide has the table of these lines, and
+a test holds the table to `Get-SfFactoryReadiness`.
 
 ### What is built, and what is not
 

@@ -6,9 +6,9 @@
 
 ## What it is
 
-Design section 16 says that one prompt works in Claude Code and in GitHub
-Copilot: the prompt names only the agent guide and tools of the factory.
-That is a claim about the words, not a measurement. SF-AGENT-PROMPT-SANDBOX-1
+Design section 16 says that each prompt is written for Claude Code and for
+GitHub Copilot: the prompt names only the agent guide, tools of the
+factory, `gh` and `git`. That is a fact about the words, not a measurement. SF-AGENT-PROMPT-SANDBOX-1
 measures the prompts with Claude Code. This item measures them with GitHub
 Copilot.
 

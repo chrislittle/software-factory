@@ -481,6 +481,7 @@ BeforeAll {
     # only the owner does, and what the agent never touches. The item and
     # design section 16 give the list.
     $script:agentOwnerRules = @(
+        @{ What = 'what the agent may run'; Pattern = 'Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory\.' }
         @{ What = 'ask before anything that costs money'; Pattern = 'Ask me before[^.]*costs money' }
         @{ What = 'the owner changes a setting on GitHub'; Pattern = 'Ask me to[^.]*setting on GitHub' }
         @{ What = 'the owner makes a GitHub App'; Pattern = 'Ask me to[^.]*GitHub App' }
@@ -576,6 +577,60 @@ BeforeAll {
         foreach ($rule in $OwnerRule) {
             if ($Body -cnotmatch $rule.Pattern) { "The prompt '$Task' does not say: $($rule.What)." }
         }
+    }
+
+    function Get-SfAgentGuideCommandProblem {
+        <#
+            Each command line of the agent guide that the prompts do not
+            allow. The prompts allow the tools of the factory, gh for a read,
+            and git in the factory folder: a read, and a fast-forward pull.
+        #>
+        param([string[]]$Line)
+        $allowed = @(
+            '^\./tools/[A-Za-z]+-Sf[A-Za-z]+\.ps1(?:\s|$)'
+            '^[A-Z][a-z]+-Sf[A-Za-z]+(?:\s|$)'
+            '^Import-Module \./src/SoftwareFactory/SoftwareFactory\.psd1(?:\s|$)'
+            '^gh repo clone\s'
+            '^gh auth status$'
+            '^gh pr list\s'
+            '^git rev-parse\s'
+            '^git diff\s'
+            '^git switch main$'
+            '^git pull --ff-only$'
+        )
+        foreach ($one in $Line) {
+            $text = $one.Trim()
+            if (-not $text) { continue }
+            if (-not @($allowed | Where-Object { $text -cmatch $_ }).Count) { "The agent guide runs '$text', which the prompts do not allow." }
+        }
+    }
+
+    function Get-SfBeforeMergeRow {
+        <# The rows of the table in the guide section "Before the owner merges the bootstrap pull request": Line and Result. #>
+        param([string]$Text)
+        $section = Get-SfMarkdownSection -Text $Text -Heading '## Before the owner merges the bootstrap pull request'
+        if ($null -eq $section) { return }
+        foreach ($row in ($section -split "`n")) {
+            $cells = [regex]::Match($row, '^\| ([^|]+?) \| (Passed|Missing|Not known) \|')
+            if ($cells.Success) { [pscustomobject]@{ Line = $cells.Groups[1].Value; Result = $cells.Groups[2].Value } }
+        }
+    }
+
+    function Get-SfAgentClaimProblem {
+        <#
+            A claim about the prompts that no run measured (CLAUDE.md hard
+            rules 13 and 14). The text does not say that a prompt works in a
+            tool. It says "No run shows it yet." exactly while the sandbox
+            run is open. It says what a prompt tells the agent, not what the
+            agent does. It names GitHub Copilot CLI as the product on the PC.
+        #>
+        param([string]$Text, [bool]$SandboxOpen)
+        if ($Text -cmatch '[Pp]rompt works in') { 'The text says that a prompt works in a tool. No run measured that.' }
+        $says = $Text.Contains('No run shows it yet.')
+        if ($SandboxOpen -and -not $says) { 'The sandbox run is open, and the text does not say "No run shows it yet."' }
+        if (-not $SandboxOpen -and $says) { 'The sandbox run is recorded, and the text still says "No run shows it yet."' }
+        if ($Text -cmatch '(?m)^- The agent (?:shows|asks|tells|never)\b') { 'A list line says what the agent does as a fact. Say what the prompt tells the agent.' }
+        if ($Text -cmatch 'GitHub Copilot on your PC') { 'The text says "GitHub Copilot on your PC". The product on a PC is GitHub Copilot CLI.' }
     }
 
     function Get-SfAgentPromptPlaceProblem {
@@ -1194,6 +1249,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
             'Install the Software Factory into my new GitHub repository <owner>/<repo>.'
             'My tools: <claude|copilot|both>.'
             'Read docs/agent-guide.md first, and do only its task "Install into a new repository".'
+            'Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.'
             'Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.'
             'Ask me before anything that costs money.'
             'Ask me to do these steps myself: change a setting on GitHub, make a GitHub App, enter a secret, make a scheduled task in the Claude app.'
@@ -1252,6 +1308,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         @{ What = 'a run of the tool with another parameter than -PlanOnly'; Old = 'tools/Install-SfFactory.ps1 -PlanOnly'; New = 'tools/Install-SfFactory.ps1 -Repository'; Says = '*names no run with -PlanOnly.' }
         @{ What = 'no wait for the yes'; Old = ', and wait for my yes'; New = ''; Says = '*wait for my yes.' }
         @{ What = 'another last line'; Old = 'End with Test-SfFactoryReady, and tell me in plain words what is left.'; New = "Run Test-SfFactoryReady.`nThen stop."; Says = '*does not end with Test-SfFactoryReady.' }
+        @{ What = 'the old line, which allowed less than the guide runs'; Old = 'Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.'; New = 'Run only the tools of the Software Factory.'; Says = '*what the agent may run.' }
         @{ What = 'no ask about money'; Old = 'Ask me before anything that costs money.'; New = 'Ask me before you spend.'; Says = '*costs money.' }
         @{ What = 'no ask about a setting on GitHub'; Old = 'change a setting on GitHub, '; New = ''; Says = '*changes a setting on GitHub.' }
         @{ What = 'no GitHub App'; Old = 'make a GitHub App, '; New = ''; Says = '*makes a GitHub App.' }
@@ -1366,7 +1423,134 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
             $runs = @(Get-SfReadmeCodeText -Text $section | Where-Object { $_ -match '^\s*\./tools/Install-SfFactory\.ps1\b' })
             if ($runs.Count) { $ran++; $runs[0] | Should -Match ' -PlanOnly\b' -Because "$($spec.Task): the first run is plan only" }
         }
-        $ran | Should -BeGreaterThan 0
+        # The review of SF-AGENT-INSTALL-1: "greater than 0" passed when the
+        # update task lost its plan-only command. Two tasks of the guide run
+        # the install tool: the install into a new repository, and the update.
+        $ran | Should -Be 2
+    }
+
+    It 'the agent guide runs only what the prompts allow: tools of the factory, gh for a read, git in the factory folder' {
+        $lines = @(Get-SfFencedCodeLine -Text $script:agentGuide | Where-Object { $_.Trim() })
+        $lines.Count | Should -BeGreaterThan 8
+        @(Get-SfAgentGuideCommandProblem -Line $lines) | Should -BeNullOrEmpty
+        foreach ($want in 'gh repo clone', 'gh auth status', 'gh pr list', 'git pull --ff-only') {
+            @($lines | Where-Object { $_.Trim().StartsWith($want) }).Count | Should -BeGreaterThan 0 -Because "the guide shows $want in a block, where this test reads it"
+        }
+        # A command in the text of the guide, outside a block, is not read
+        # here. So the text names no gh or git command that writes.
+        $script:agentGuide | Should -Not -Match '`(?:gh (?:pr (?:merge|create|close)|api|repo create|label|issue)|git (?:push|commit|reset|checkout))\b'
+    }
+
+    It 'finds a command that the prompts do not allow: <Line>' -ForEach @(
+        @{ Line = 'gh pr merge 3 --repo <owner>/<repo>' }
+        @{ Line = 'gh api repos/<owner>/<repo>/labels -f name=x' }
+        @{ Line = 'git push' }
+        @{ Line = 'git pull' }
+        @{ Line = 'winget install --id GitHub.cli' }
+        @{ Line = 'Remove-Item <factory-folder> -Recurse' }
+        @{ Line = '   gh repo delete <owner>/<repo>' }
+    ) {
+        @(Get-SfAgentGuideCommandProblem -Line $Line).Count | Should -Be 1
+    }
+
+    It 'passes each command that the prompts allow' {
+        $good = @(
+            '   gh repo clone <factory-owner>/software-factory <factory-folder>'
+            'gh auth status'
+            'gh pr list --repo <owner>/<repo> --head factory/bootstrap --state open --json number,url'
+            'git rev-parse HEAD', 'git switch main', 'git pull --ff-only', 'git diff --stat <old-commit> HEAD -- src/routines'
+            'Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1 -Force'
+            './tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -PlanOnly'
+            'Test-SfFactoryReady -Repository <owner>/<repo>'
+        )
+        @(Get-SfAgentGuideCommandProblem -Line $good) | Should -BeNullOrEmpty
+    }
+
+    It 'the agent guide says the lines that the readiness check gives before the merge, as the check gives them' {
+        # The review of SF-AGENT-INSTALL-1: the guide ended an install with
+        # the readiness check, and did not say that the check reads the
+        # default branch while the factory files are in the open pull
+        # request. The table of the guide is held to the check itself: a
+        # target with one commit, each label made, and no factory file.
+        $rows = @(Get-SfBeforeMergeRow -Text $script:agentGuide)
+        $rows.Count | Should -Be 7
+        $lines = InModuleScope SoftwareFactory {
+            $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+            $plan = New-SfBootstrapPlan -Target $target -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
+            $target['labels'] = @($plan.Labels | ForEach-Object name)
+            @(Get-SfFactoryReadiness -Target $target -Protection @{ State = 'protected'; Reason = $null })
+        }
+        $lines.Count | Should -Be 9
+        foreach ($row in $rows) {
+            $line = @($lines | Where-Object { $_.Check -ceq $row.Line })
+            $line.Count | Should -Be 1 -Because "the readiness check has the line $($row.Line)"
+            $line[0].Result | Should -BeExactly $row.Result -Because "the guide says $($row.Result) for $($row.Line)"
+        }
+        # Each line of the check that the open pull request explains is in the table.
+        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cnotin 'CI result job', 'Branch protection' } | ForEach-Object Check | Sort-Object)
+        @($rows | ForEach-Object Line | Sort-Object) | Should -Be $explained
+    }
+
+    It 'reads the rows of the table before the merge, and no other table' {
+        $text = "## Other`n`n| Line | Result |`n|---|---|`n| Labels | Passed |`n`n## Before the owner merges the bootstrap pull request`n`n| Line | Result before the merge | Why |`n|---|---|---|`n| Settings file | Missing | x |`n| Labels | Not known | y |`n`n## Next`n"
+        $rows = @(Get-SfBeforeMergeRow -Text $text)
+        $rows.Count | Should -Be 2
+        $rows[0].Line | Should -Be 'Settings file'
+        $rows[0].Result | Should -Be 'Missing'
+        $rows[1].Result | Should -Be 'Not known'
+    }
+
+    It 'the end of a task puts the merge of the bootstrap pull request first, and offers no second install' {
+        $end = Get-SfMarkdownSection -Text $script:agentGuide -Heading '## How you end each task'
+        $end | Should -Not -BeNullOrEmpty
+        $steps = @($end -split "`n" | Where-Object { $_ -match '^[0-9]+\. ' })
+        $first = @($steps | Where-Object { $_ -match 'the first line is' })
+        $first.Count | Should -Be 1
+        $first[0] | Should -Match 'If the bootstrap pull request is open, the first line is: "Merge the bootstrap pull request"'
+        $before = Get-SfMarkdownSection -Text $script:agentGuide -Heading '## Before the owner merges the bootstrap pull request'
+        $before | Should -Match 'a second run of the install tool changes nothing\. Do not offer one\.'
+        (Get-SfMarkdownSection -Text $script:agentGuide -Heading '## Run a health check') | Should -Match 'Offer no run of the install tool for them\.'
+    }
+
+    It 'says that no run shows the prompts in both tools, exactly while the sandbox run is open: <Rel>' -ForEach @(
+        @{ Rel = 'README.md' }
+        @{ Rel = 'docs/user-guide.md' }
+    ) {
+        $text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $Rel))
+        $item = @(Get-ChildItem -LiteralPath $script:backlogRoot -Filter 'sf-agent-prompt-sandbox-1-*.md')
+        $item.Count | Should -Be 1
+        $open = [System.IO.File]::ReadAllText($item[0].FullName) -match '\*\*OPEN\.\*\*'
+        @(Get-SfAgentClaimProblem -Text $text -SandboxOpen $open) | Should -BeNullOrEmpty
+    }
+
+    It 'finds each planted claim that nothing measured: <What>' -ForEach @(
+        @{ What = 'the prompt works in both tools'; Text = 'Each prompt works in Claude Code and in GitHub Copilot.'; Open = $true; Count = 2 }
+        @{ What = 'no word about the missing run'; Text = 'Each prompt is written for both tools.'; Open = $true; Count = 1 }
+        @{ What = 'the missing run, after the run is recorded'; Text = 'Each prompt is written for both tools. No run shows it yet.'; Open = $false; Count = 1 }
+        @{ What = 'the agent as a measured fact'; Text = "Each prompt is written for both tools. No run shows it yet.`n- The agent shows you a plan, and it waits for your yes."; Open = $true; Count = 1 }
+        @{ What = 'GitHub Copilot with no product'; Text = "No run shows it yet.`n1. Open Claude Code or GitHub Copilot on your PC."; Open = $true; Count = 1 }
+        @{ What = 'good text, the run is open'; Text = "Each prompt is written for both tools. No run shows it yet.`n1. Open Claude Code or GitHub Copilot CLI on your PC.`nEach prompt tells the agent these things:"; Open = $true; Count = 0 }
+        @{ What = 'good text, the run is recorded'; Text = 'Each prompt is written for both tools.'; Open = $false; Count = 0 }
+    ) {
+        @(Get-SfAgentClaimProblem -Text $Text -SandboxOpen $Open).Count | Should -Be $Count
+    }
+
+    It 'the agent guide names the owner, with no pronoun, and gives the owner only the commands that it says' {
+        $script:agentGuide | Should -Not -Match '(?i)\b(?:he|him|his|himself)\b'
+        $script:agentGuide | Should -Not -Match 'runs no command'
+        'The owner asks him. He runs no command.' | Should -Match '(?i)\b(?:he|him|his|himself)\b'
+    }
+
+    It 'the hook of design section 15 agrees with section 16: the builder of the update job writes the update pull request' {
+        $hook = Get-SfMarkdownSection -Text $script:designText -Heading '### The hook for an agent that installs or updates'
+        $hook | Should -Not -BeNullOrEmpty
+        $flat = $hook -replace '\s+', ' '
+        $flat | Should -Not -Match 'it builds the pull request of an update job'
+        $flat | Should -Match 'The builder of an update job\*\* is a worker of the factory\. It runs the update command in the job branch, and it writes the update pull request'
+        $flat | Should -Match 'The agent of a prompt\*\* runs on the owner''s PC\. It never writes the update pull request'
+        $flat | Should -Match 'What the agent reads first:\*\* the agent guide'
+        $flat.Contains('`tools/Install-SfFactory.ps1 -PlanOnly`') | Should -BeTrue
+        $flat | Should -Not -Match '`Invoke-SfBootstrap -PlanOnly` today'
     }
 
     It 'the agent guide names only files, folders and design headings that exist, and no rejected word' {

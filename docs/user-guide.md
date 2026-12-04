@@ -5,7 +5,7 @@ You do not need to be a programmer to use it.
 It tells you how to read the control panel and how to do your daily tasks.
 
 The [README](../README.md) tells you how to install the factory.
-An AI agent can do the install for you: section 12 has the prompts that you copy.
+You can ask an AI agent to do the install: section 12 has the prompts that you copy.
 Section 11 tells you what you decide, and what the factory decides.
 The [design](design.md) tells you how each part works inside.
 
@@ -578,25 +578,26 @@ Today you also do the daily tasks of section 7. You open each job ticket, and yo
 
 ## 12. Ask an AI agent to install, update or check the factory
 
-An AI agent can do the install, the update and the health check for you: Claude Code or GitHub Copilot.
-You copy one prompt. Each prompt works in both tools.
+You can ask an AI agent to do the install, the update and the health check: Claude Code or GitHub Copilot.
+You copy one prompt. Each prompt is written for both tools. No run shows it yet.
 
-1. Open Claude Code or GitHub Copilot on your PC.
+1. Open Claude Code or GitHub Copilot CLI on your PC.
 2. Copy one prompt below into it.
 3. Replace each `<...>` part of the prompt:
    - `<owner>/<repo>` is your repository on GitHub.
    - `<factory-owner>` is the GitHub account that has the Software Factory.
    - `<claude|copilot|both>` becomes one of its three words.
 
-The agent reads [the agent guide](agent-guide.md) first. That guide says what the agent does by itself, and what it asks you.
+Each prompt tells the agent to read [the agent guide](agent-guide.md) first. That guide says what the agent does by itself, and what it asks you.
 
-- The agent shows you a plan, and it waits for your yes.
-- The agent asks you before anything that costs money.
-- You do some steps yourself. The agent tells you each one in plain words.
-- The agent never reads a private key or a secret value.
-- At the end, the agent tells you what is left. It says Not known for each thing that it could not read.
+Each prompt tells the agent these things:
 
-No run of these prompts in a sandbox repository is recorded yet.
+- Show you a plan before a change, and wait for your yes.
+- Ask you before anything that costs money.
+- Give you the steps that only you do, in plain words.
+- Never read a private key or a secret value.
+- Tell you at the end what is left, and say Not known for each thing that it could not read.
+
 Coming: a run with [Claude Code](backlog/sf-agent-prompt-sandbox-1-claude-code-runs-each-prompt-in-a-sandbox-repository.md), and a run with [GitHub Copilot](backlog/sf-agent-prompt-sandbox-copilot-1-github-copilot-runs-each-prompt-in-a-sandbox-repository.md).
 
 ### Install
@@ -609,7 +610,7 @@ My tools: <claude|copilot|both>.
 The Software Factory is the GitHub repository <factory-owner>/software-factory.
 Get it, and read its file docs/agent-guide.md first.
 Do only the task "Install into a new repository" of that guide.
-Run only the tools of the Software Factory.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
 Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
 Ask me before anything that costs money.
 Ask me to do each of these steps myself:
@@ -629,7 +630,7 @@ My tools: <claude|copilot|both>.
 The Software Factory is the GitHub repository <factory-owner>/software-factory.
 Get it, and read its file docs/agent-guide.md first.
 Do only the task "Install into an existing repository" of that guide.
-Run only the tools of the Software Factory.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
 Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
 Ask me before anything that costs money.
 Ask me to do each of these steps myself:
@@ -650,7 +651,7 @@ Check the Software Factory in my GitHub repository <owner>/<repo>.
 The Software Factory is the GitHub repository <factory-owner>/software-factory.
 Get it, and read its file docs/agent-guide.md first.
 Do only the task "Run a health check" of that guide.
-Run only the tools of the Software Factory. Change nothing.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory. Change nothing.
 Ask me before anything that costs money.
 Ask me to do each of these steps myself:
 - change a setting on GitHub;
@@ -663,7 +664,7 @@ End with Test-SfFactoryReady, and tell me in plain words what is left.
 
 ### Update
 
-Today the factory has no releases. So the newest release is the newest commit of the factory. The agent tells you this.
+Today the factory has no releases. So the newest release is the newest commit of the factory.
 
 **Prompt: Update to the newest release**
 
@@ -673,7 +674,7 @@ My tools: <claude|copilot|both>.
 The Software Factory is the GitHub repository <factory-owner>/software-factory.
 Get it, and read its file docs/agent-guide.md first.
 Do only the task "Update to the newest release" of that guide.
-Run only the tools of the Software Factory.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
 Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
 Ask me before anything that costs money.
 Ask me to do each of these steps myself:

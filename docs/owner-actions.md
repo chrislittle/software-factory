@@ -227,6 +227,7 @@ and what waits for it.
     - What waits: nothing. Until you decide, the list stays as it is.
 
 ## Done
+
 - 2026-11-29: the owner made software-factory public. Measured after: the
   coordinator cloud scheduled task could be made and cloned both
   repositories (before, claude.ai answered HTTP 403). This closes the old

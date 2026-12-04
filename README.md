@@ -113,25 +113,27 @@ The factory does not do these things:
 
 The install puts the factory into your repository with one pull request.
 You read a plan first, and the plan changes nothing.
-An AI agent can do the install for you: Claude Code or GitHub Copilot.
+You can ask an AI agent to do the install: Claude Code or GitHub Copilot.
 
 ### Ask an AI agent to install it
 
-1. Open Claude Code or GitHub Copilot on your PC.
+1. Open Claude Code or GitHub Copilot CLI on your PC.
 2. Copy one prompt below into it.
 3. Replace each `<...>` part of the prompt:
    - `<owner>/<repo>` is your repository on GitHub.
    - `<factory-owner>` is the GitHub account that has the Software Factory.
    - `<claude|copilot|both>` becomes one of its three words.
 
-The agent reads [the agent guide](docs/agent-guide.md) first. Each prompt works in Claude Code and in GitHub Copilot.
+Each prompt tells the agent to read [the agent guide](docs/agent-guide.md) first.
+Each prompt is written for both tools. No run shows it yet.
 
-- The agent shows you a plan, and it waits for your yes.
-- The agent asks you before anything that costs money.
-- You do some steps yourself. The agent tells you each one in plain words.
-- The agent never reads a private key or a secret value.
+Each prompt tells the agent these things:
 
-No run of these prompts in a sandbox repository is recorded yet.
+- Show you a plan before a change, and wait for your yes.
+- Ask you before anything that costs money.
+- Give you the steps that only you do, in plain words.
+- Never read a private key or a secret value.
+
 Coming: a run with [Claude Code](docs/backlog/sf-agent-prompt-sandbox-1-claude-code-runs-each-prompt-in-a-sandbox-repository.md), and a run with [GitHub Copilot](docs/backlog/sf-agent-prompt-sandbox-copilot-1-github-copilot-runs-each-prompt-in-a-sandbox-repository.md).
 
 **Prompt: Install into a new repository**
@@ -142,7 +144,7 @@ My tools: <claude|copilot|both>.
 The Software Factory is the GitHub repository <factory-owner>/software-factory.
 Get it, and read its file docs/agent-guide.md first.
 Do only the task "Install into a new repository" of that guide.
-Run only the tools of the Software Factory.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
 Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
 Ask me before anything that costs money.
 Ask me to do each of these steps myself:
@@ -162,7 +164,7 @@ My tools: <claude|copilot|both>.
 The Software Factory is the GitHub repository <factory-owner>/software-factory.
 Get it, and read its file docs/agent-guide.md first.
 Do only the task "Install into an existing repository" of that guide.
-Run only the tools of the Software Factory.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
 Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
 Ask me before anything that costs money.
 Ask me to do each of these steps myself:
@@ -181,7 +183,7 @@ Check the Software Factory in my GitHub repository <owner>/<repo>.
 The Software Factory is the GitHub repository <factory-owner>/software-factory.
 Get it, and read its file docs/agent-guide.md first.
 Do only the task "Run a health check" of that guide.
-Run only the tools of the Software Factory. Change nothing.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory. Change nothing.
 Ask me before anything that costs money.
 Ask me to do each of these steps myself:
 - change a setting on GitHub;
@@ -268,9 +270,9 @@ The factory has no releases yet. So an update takes the newest commit of the fac
 
 ### Ask an AI agent to update it
 
-Copy this prompt into Claude Code or GitHub Copilot on your PC. Replace each `<...>` part, as [Install](#ask-an-ai-agent-to-install-it) says.
-The agent reads [the agent guide](docs/agent-guide.md) first. It shows you a plan, and it waits for your yes.
-Today the newest release is the newest commit of the factory. The agent tells you this.
+Copy this prompt into Claude Code or GitHub Copilot CLI on your PC. Replace each `<...>` part, as [Install](#ask-an-ai-agent-to-install-it) says.
+The prompt tells the agent to read [the agent guide](docs/agent-guide.md) first, to show you a plan, and to wait for your yes.
+Today the newest release is the newest commit of the factory.
 
 **Prompt: Update to the newest release**
 
@@ -280,7 +282,7 @@ My tools: <claude|copilot|both>.
 The Software Factory is the GitHub repository <factory-owner>/software-factory.
 Get it, and read its file docs/agent-guide.md first.
 Do only the task "Update to the newest release" of that guide.
-Run only the tools of the Software Factory.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
 Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
 Ask me before anything that costs money.
 Ask me to do each of these steps myself:

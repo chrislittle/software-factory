@@ -65,8 +65,8 @@ agent guide on those points. The README section "Update the factory" has a
   the README and the user guide link it.
 - The README sections "Install" and "Update the factory" start with the
   prompts: install into a new repository, install into an existing
-  repository, a health check, and the update. One prompt works in both
-  tools. The manual commands stay below, under headings that say who they
+  repository, a health check, and the update. Each prompt is written for
+  both tools; no run shows it yet. The manual commands stay below, under headings that say who they
   are for. The user guide has the same prompts in a new section 12.
 - `docs/owner-actions.md` has two new lines: the sandbox runs, and the
   decision of SF-AGENT-GUIDE-RISKY-PATH-1.
@@ -81,7 +81,7 @@ agent guide on those points. The README section "Update the factory" has a
 - Each prompt tested in the sandbox: NOT done here. A build session runs no
   agent against GitHub. The runs are SF-AGENT-PROMPT-SANDBOX-1 (Claude
   Code) and SF-AGENT-PROMPT-SANDBOX-COPILOT-1 (GitHub Copilot).
-- The owner's steps are plain questions, never done for him: met in the
+- The owner's steps are plain questions, never done for the owner: met in the
   guide, the design and each prompt. The sandbox runs show if an agent
   obeys.
 
@@ -153,3 +153,47 @@ SF-FACTORY-UPDATE-JOB-1 and SF-MODULE-PACKAGE-1.
 **Not verified.** That GitHub Copilot reads a file outside its working
 folder when a prompt names it; that an agent which is not on the owner's PC
 can do a task. The two sandbox items measure them.
+
+### Fix round 1 (2026-12-04): the findings of the independent review
+
+The review said FIX FIRST: 3 to fix and 5 notes. Each one is fixed.
+
+1. **A claim that nothing measured.** The README, the user guide and design
+   section 16 said that each prompt "works" in both tools, and listed what
+   the agent does as facts. Now: "Each prompt is written for both tools. No
+   run shows it yet." The lists say what each prompt tells the agent. A
+   test refuses "prompt works in", and a list line that states what the
+   agent does. It asks for "No run shows it yet." exactly while
+   SF-AGENT-PROMPT-SANDBOX-1 is open.
+2. **Section 15 and section 16 did not agree.** The hook of section 15 said
+   that the agent builds the pull request of an update job. Now the hook
+   names two agents: the builder of the update job writes the update pull
+   request, and the agent of a prompt never does. The hook names the guide
+   as the first thing to read, and `tools/Install-SfFactory.ps1 -PlanOnly`.
+   A test holds these sentences.
+3. **The readiness check before the merge.** The check reads the default
+   branch, and the factory files are in the open bootstrap pull request. The
+   guide has a new section with a table: Settings file and Work-type
+   registry are Missing; Labels, Control issue, Coordinator, Work-type
+   scripts and Reviewer identity are Not known. The agent reads if the pull
+   request is open, says that it explains these lines, and offers no second
+   install. The merge is the first line of "What is left". The scripts line
+   is Missing only after the merge. A test runs `Get-SfFactoryReadiness` on
+   a target with no factory file and holds the table to its result.
+4. **The prompt allowed less than the guide runs.** Each prompt now says:
+   "Run only these: the tools of the Software Factory, gh for a read, and
+   git in the folder of the Software Factory." The guide has the same list.
+   The owner installs a missing tool, not the agent. The rule about the
+   factory folder allows the fast-forward pull. A test reads each command
+   block of the guide against the allowed set.
+5. **"The owner runs no command" was false.** The guide and the design now
+   name the three commands that the owner runs. The guide has no pronoun
+   for the owner; a test holds that.
+6. **The product name.** "GitHub Copilot CLI on your PC" in the README, the
+   user guide and the guide. A test refuses the old words.
+7. **A mutation that survived.** The test of the plan-only run counted
+   "more than 0" tasks. It now counts exactly 2: the install into a new
+   repository, and the update.
+8. **docs/owner-actions.md.** The blank line after "## Done" is back.
+
+Mutation checks of this round: see the end of this section.
