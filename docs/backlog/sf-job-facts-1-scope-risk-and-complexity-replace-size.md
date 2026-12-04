@@ -45,3 +45,16 @@ owner (hard rule 13).
 - The app's Routing rules screen shows each definition from the settings
   file, and node tests drive it with real-shaped data.
 - SF-ROUTE-INPUTS-1 is changed to write these labels, not the size.
+
+## Added 2026-12-04 (SF-QUEUE-AGENT-1)
+
+Design sections 6 and 7 now use the three job facts of this item before it
+is built. This item still names the labels, their one writer and the
+settings fields. Two things build on it:
+
+- The difficulty of a job, Easy or Hard, is a rule from the three facts. It
+  is not a fourth fact, and it has no label (SF-DIFFICULTY-1).
+- The path rules read the difficulty to choose the Claude path or the
+  GitHub Copilot path (SF-ROUTE-PATHS-1). The routing map of this item, from
+  complexity to work type, must fit rule 2 of those rules: write both as one
+  setting, not two.

@@ -647,17 +647,46 @@ two on the same file; the design and split approved in the app; children built o
 two work types at once; every merge leaves the sandbox's tests passing; the
 release stays blocked until the last child and the feature review are done.
 
-## 4b. Priority: the owner decides what goes first
+## 4b. Priority: the decider proposes what goes first
 
-Every approved item has a job ticket from intake on, so its priority is a label
-on that ticket, which the owner sets in the app at intake or at any time:
-`priority:top`, `priority:high`, `priority:normal` (the default), `priority:low`.
-A feature's priority applies to all its parts.
+Every approved item has a job ticket from intake on. The priority of a job
+is one label on that job ticket: `priority:top`, `priority:high`,
+`priority:normal` or `priority:low`. A feature's priority applies to all its
+parts.
 
-Which ready item a builder takes next, in this order:
+**Who sets the priority** (the owner's direction of 2026-12-03, section 12;
+SF-QUEUE-AGENT-1). The owner stands at the end state of section 3b: the
+owner decides only when the decider is not sure. This part is not built
+(SF-PRIORITY-DECIDER-1). Today only a person writes a priority label.
+
+- At intake, the decider proposes the priority of each job (section 6). Its
+  answers are top, high, normal, low or "not sure".
+- The decider reads the item file, the version of the item, the items that
+  wait for this item, and the owner's rule for each priority. The rule is
+  plain text in the settings file of the target, with a default.
+- The decider writes the priority label and a one-line reason on the job
+  ticket. An example of a reason: "The item fixes a defect in the version in
+  work."
+- If the decider is sure, the owner gets no question. The app shows the
+  priority and the reason on the job.
+- If the decider is not sure, it writes no priority label. The job waits for
+  the owner. The owner gets a judgement question in Your actions, with the
+  four priorities as choices and a recommendation (SF-JUDGEMENT-QUESTIONS-1).
+- The owner can change the priority of any job at any time in the app.
+- The decider proposes only for a job ticket that has no priority label. It
+  never replaces a priority label that is on the job ticket, whoever set it.
+  So a priority that the owner set stays. A work type label has the same
+  rule (section 7).
+- No priority is a default. If a job ticket has no priority label, or more
+  than one, its priority is Not known, and the job waits for the owner
+  (design rule 6). An answer outside the five is "not sure".
+
+Which ready job a builder takes next, in this order:
 1. **Fixed first, always:** the fix for a red main, then security Highs.
-   Priority cannot move anything above these.
-2. **The owner's priority:** Top, then High, then Normal, then Low.
+   Priority cannot move anything above these. This level is a rule that the
+   coordinator applies from facts on GitHub. It is never a decider answer,
+   and no priority label puts a job into this level or takes one out.
+2. **The priority of the job:** Top, then High, then Normal, then Low.
 3. **Within one priority:** parts of a feature in the version being worked on;
    then items of the version being worked on and items with no version; then
    items of later versions; oldest first.
@@ -666,10 +695,13 @@ Which ready item a builder takes next, in this order:
    reviewed by the day its version starts. A value of 0 keeps no slot.
 
 Priority changes only the order of building. It never lets an item past a gate,
-a merge in the wrong version, or a version limit. To ship something sooner, the
-owner moves it into the version being worked on, and the version limits still
-apply. Every change of priority shows in Activity with who made it.
-
+a merge in the wrong version, or a version limit. That is true for a
+priority from the decider and for a priority from the owner. So a wrong
+priority, or a priority label that another account wrote, can only change
+which job a builder takes first. To ship something sooner, the owner moves
+it into the version being worked on, and the version limits still apply.
+Every change of priority shows in Activity with who made it: the decider
+with its reason, or the owner.
 ## 5. The Factory coordinator
 
 ### The step table
@@ -1605,7 +1637,9 @@ The judgement steps all have a fixed set of answers:
 | Size | one job / a feature that needs a design (section 4a) |
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |
-| Routing, when rules tie | a work type |
+| Priority (section 4b; not built, SF-PRIORITY-DECIDER-1) | top / high / normal / low / not sure |
+| Difficulty: the complexity of one job (section 7, The difficulty of a job; not built, SF-JOB-FACTS-1 and SF-DIFFICULTY-1) | routine / complex / not sure |
+| Routing, when rules tie (section 7, The Claude path and the GitHub Copilot path) | one of the tied work types / not sure |
 | What "done" means for a job (section 3b; not built, SF-DONE-MEANS-1) | written / not sure |
 | Feedback of the outer loop (section 3b; not built, SF-OUTER-LOOP-1) | a merged job caused it / new / already known / not sure |
 
@@ -1615,6 +1649,24 @@ The judgement steps all have a fixed set of answers:
   answer is proof for the guard (design rule 5).
 - The decider and the coordinator together fill the role that the source of
   section 3b calls the coordinating agent. Both keep their names.
+- The decider manages the job queue in three steps (the owner's direction
+  of 2026-12-03, section 12; SF-QUEUE-AGENT-1). It proposes the priority of
+  each job. It answers how difficult each job is. It answers a tie between
+  the Claude path and the GitHub Copilot path. None of the three is built.
+- For the step Priority, the decider proposes and the owner can change the
+  answer at any time (section 4b). "Fixed first, always" is a rule of the
+  coordinator. It is never a decider answer.
+- For the step Difficulty, the owner's words are "easy" and "hard". A rule
+  gives Easy, Hard or Not known from the three job facts: scope, risk and
+  complexity (section 7, The difficulty of a job). The difficulty is not a
+  fourth fact, and it has no label. The decider's answer in this step is
+  the complexity of the job, from the definitions in the settings file. In
+  the same step, the decider can raise the risk of the job to risky. It can
+  never lower the risk (SF-JOB-FACTS-1).
+- For the step Routing, the rules of section 7 choose first. The decider
+  answers only a tie, and only with one of the tied work types. The
+  coordinator reads any other answer as "not sure". So the decider cannot
+  send a job to a work type that the rules left out.
 - Whether a job needs the owner's layer-2 scan is a rule, not a decider
   answer: a changed path on a `layer2ScanPaths` pattern of the settings file
   needs it (section 5, How the coordinator builds the merge proof;
@@ -1685,8 +1737,90 @@ until one is. If the
 chosen type is at its limit, the job waits and does not go to a later type.
 The running jobs of a type that is off still count against its limit. Jobs
 that only a PC builder can take wait while the PC is
-off. How the two PC builders split work while both are on is decided when
-Copilot CLI is proven. The owner can change the work type of one job in the app.
+off. How two builders of one place split work while both are on is in "The
+Claude path and the GitHub Copilot path", below. The owner can change the
+work type of one job in the app.
+
+**The difficulty of a job** (the owner's direction of 2026-12-03, section
+12; SF-QUEUE-AGENT-1). This part is not built. SF-JOB-FACTS-1 replaces the
+size label with three job facts: scope, risk and complexity. That item
+names each label and its one writer. The difficulty is one word for the
+owner, Easy or Hard. A rule gives it from the three job facts
+(SF-DIFFICULTY-1):
+
+| Scope | Risk | Complexity | Difficulty |
+|---|---|---|---|
+| one job | normal | routine | Easy |
+| one job | risky | routine or complex | Hard |
+| one job | normal or risky | complex | Hard |
+| a feature that needs a design | any | any | None. The feature is split (section 4a), and each child item gets its own difficulty. |
+| any job fact is Not known | | | Not known. The job waits for the owner. |
+
+- The decider answers the complexity, and it can raise the risk (section
+  6). The rules give the other facts. No model gives the difficulty.
+- The difficulty is shown, never stored. One function makes it from the
+  labels of the job facts, in the module and in the app. One fixture holds
+  both functions to the table above.
+- The app shows Easy, Hard or Not known on each job, with the three job
+  facts and the decider's reason.
+- The difficulty does not choose the place of a job. The job facts and the
+  item's Needs line choose the PC or the cloud, as the rules above say. The
+  path rules below read the difficulty.
+
+**The Claude path and the GitHub Copilot path** (the owner's direction of
+2026-12-03, section 12; SF-QUEUE-AGENT-1). This part is not built
+(SF-ROUTE-PATHS-1). Each builder work type is on one path, by its product:
+
+| Path | Builder on the PC | Builder in the cloud |
+|---|---|---|
+| The Claude path | Claude Code builder on the PC | Claude cloud builder |
+| The GitHub Copilot path | GitHub Copilot CLI builder on the PC | GitHub Copilot cloud agent |
+
+A target has both tools when at least one builder work type of each path is
+on, and is proven or accepted by the owner. If a target has one tool, each
+job goes to that path, and the rules below do not run (design rule 10). The
+path rules are tested code, never a model. They run in this order. The first
+rule that leaves one path chooses it.
+
+1. **What the job needs.** The rules above choose the place, and they leave
+   out each work type that cannot take the job, is off, or is not usable.
+   If the work types that stay are on one path, the job goes to that path.
+2. **The owner's choice.** A work type label on the job ticket is never
+   replaced. The settings file of the target can name a path for easy jobs
+   and a path for hard jobs. The default for each is "either".
+3. **Tool limits.** A path has room when its work type is below its limit
+   in the registry, and its tool is below the owner's spend limit in the
+   settings file. A path with no room is left out while the other path has
+   room. If no path has room, the job waits, and the reason says each limit
+   as a fact.
+4. **The proven record, for a hard job.** The record of a path is the share
+   of its jobs in this target that merged in round 1. It counts the last 20
+   finished jobs of that path with the same difficulty. A path with fewer
+   than 5 such jobs has no record. The path whose record is higher by 10
+   points or more gets the job. SF-PATH-RECORD-1 proves these three values
+   and makes each a setting with a default.
+5. **Cost.** The path whose work type uses an allowance of a plan that the
+   owner already pays for goes before a path that uses paid credit.
+6. **A tie is the decider's answer.** If both paths stay, the decider
+   chooses one of the tied work types, with a one-line reason, or it says
+   "not sure" (section 6). A "not sure" job waits for the owner, with a
+   judgement question (SF-JUDGEMENT-QUESTIONS-1).
+
+- For an easy job, rule 5 runs before rule 4: the lower cost goes first,
+  then the record. For a hard job, the record goes first.
+- Rule 3 changes one rule above for two work types of one place: a job goes
+  to the other path while its first path has no room. A job still never
+  goes to another place because one place is full.
+- A limit or a record that the coordinator cannot read is Not known. The job
+  waits, and the next run reads again (section 14.1). A fact that is Not
+  known never counts as room, as no room, or as a record.
+- The coordinator reads each record from the job tickets on GitHub, never
+  from a session or a file of its own (design rule 4).
+- No path rule changes a gate. A risky job goes to a PC builder and gets the
+  security pass on each path, and the guard reads the same proof for each
+  path (section 5, Merging).
+- The status comment of the job says which rule chose the path, in one
+  plain sentence.
 
 **How the coordinator routes a job** (SF-ROUTE-1, `Get-SfJobRouting`). The
 step table routes a job at Ready that has no `worker:<type>` label. Routing
@@ -2533,6 +2667,7 @@ Content-Security-Policy. These things are different:
 | The source of the factory's structure and terms (section 3b; SF-LOOPS-DESIGN-1) | Decided 2026-12-03 by the owner: the engineering post that section 3b names is the factory's official source, and the factory uses its terms. The owner's words: "it should influence the design & framework fully as its official... the terminology should align". |
 | Where the owner stands in the loops (section 3b, The owner's role) | Decided 2026-12-03 by the owner: the factory starts at the end state of the source. No person reads code at the seam. The owner says what "done" means when the decider is not sure, says yes or no to proposed rules, and answers judgement questions. The owner's words: "i want to start at the end state... I'm not a dev and cannot read code anyway so me looking at something means nothing. I want to be the judgement/decision in plain terms not review code." |
 | What the outer loop reads (section 3b, The outer loop) | Decided 2026-12-03 by the owner: the feedback sources are a list in the settings file of each target, and an issue from any account is one of them. The owner's words: "make sure that outer loop is flexible... an outer feedback ... would also include issues that someone in the community files in github issues". |
+| Who orders and routes the job queue (sections 4b, 6 and 7; SF-QUEUE-AGENT-1) | The owner's direction of 2026-12-03: an agent manages the job queue. The decider proposes each job's priority, answers how difficult each job is, and answers a tie between the Claude path and the GitHub Copilot path. The owner's words: "the way you drew the decider is ONLY for feedback. isn't the job queue also managed by an agent as to what items in the queue are priority, easy vs hard (and eventually split that work into different paths via claude or GHCP (if you do both tools)?" The rules of the path choice and the rule that no priority is a default are recommendations until the owner confirms them. |
 | Who says yes to a backlog item that feedback made (section 3b; SF-OUTER-LOOP-1) | not decided; scope is the owner's, so the recommendation is that such an item waits for the owner's yes |
 | Any decision of section 14 | each one stands until the owner reverses it |
 
