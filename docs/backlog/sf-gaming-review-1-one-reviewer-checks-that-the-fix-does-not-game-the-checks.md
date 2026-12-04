@@ -1,8 +1,8 @@
 # SF-GAMING-REVIEW-1: no reviewer is asked if a fix games the checks, and the builder and the reviewer can be one model family
 
-**OPEN.** Filed 2026-12-03 by SF-LOOPS-DESIGN-1. Kind: design, schema and code. The scope freeze lets it through before SF-FLOWS-1 (design section 14.10).
+**DONE 2026-12-04.** PR: feat/sf-gaming-review-1. Filed 2026-12-03 by SF-LOOPS-DESIGN-1. Kind: design, schema and code. The scope freeze lets it through before SF-FLOWS-1 (design section 14.10).
 
-> **Open board** | Stage 1: pieces | 23 | **SF-GAMING-REVIEW-1** | **A fix that makes the checks pass and does not solve the problem can merge, because no reviewer is asked that question** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-GAMING-REVIEW-1** | 2026-12-04. **The reviewer answers if the fix solves the problem or games the checks, and when the settings file turns the check on, the guard refuses a merge without "solves the problem" for the head commit** |
 
 ## What is wrong
 
@@ -68,3 +68,83 @@ stays the owner's decision. This item is about every job of a target.
 - The bake-off branches (SF-REVIEW-BAKEOFF-1) get one branch with a fix
   that games its test. The reviewer finds it, and the guard refuses the
   merge, in `factory-sandbox`.
+
+## Done (2026-12-04)
+
+**The decisions** (the owner, in the task of this branch):
+
+- The reviewer's report holds one fixed line: `Gaming: solves the problem`
+  or `Gaming: games the checks`. No line is no answer. A line the reader
+  cannot read is Not known.
+- The check is on only when main's settings file sets `gamingCheck` to true.
+- No new registry field: the model family comes from the product field
+  (Claude or GitHub Copilot). Routing to another family is a new item.
+
+**What was built:**
+
+- `docs/design.md` sections 5 and 7 first: The gaming answer (the line, the
+  four refusals, the switch), and The model family (a fact in the status
+  comment, not a refusal). The README pictures and their text, the user
+  guide's refusal table, the agent guide and the architecture page follow.
+- Schemas: `merge-proof` v3 to v4 (the required field `gaming`),
+  `guard-decision` v2 to v3 (the check `gaming`), `target-settings` v3 to v4
+  (`gamingCheck`, default false). Each has its sample, its entry in
+  `docs/schema-changes.md` and its contract test. The job status schema did
+  not change.
+- The merge proof: the one record reader (`Get-SfJobRecord`) reads the
+  Gaming line of a review record only. Two Gaming lines, or reviews on the
+  head that give two answers, are Not known.
+- The guard: one more refusal step, only when the switch is on. It refuses
+  no answer, an answer for another commit, "games the checks", other words,
+  and Not known, each with its reason and refusal class. A source that is
+  not trusted or that shares an identity is refused like any record.
+- The settings reader reads versions 2, 3 and 4, and refuses `gamingCheck`
+  in a file of version 2 or 3. The bootstrap moves a file 1 to 2 to 3 to 4,
+  and a new file is version 4.
+- The reviewer and security reviewer templates ask the gaming question,
+  with the known shapes, checked against each sentence of what "done" means.
+  Only the reviewer's line is read by the guard.
+- Readiness and the merge command say if the check is on or off, and the
+  merge command gives the gaming answer for the head commit.
+- The model family: `ModelFamily.ps1` gives each work type its family from
+  its product. When the builder and the reviewer are of one family, the
+  status comment at Review and CI says so as a fact. A registry the reader
+  refused gives Not known.
+
+**Tests:** Guard, MergeProof, Settings, Bootstrap, InstallNovice,
+FactoryReady, MergeCommand, StepTable, Coordinator, and the new
+ModelFamily.Tests.ps1. They hold a kill-resume life with the families in the
+step table, two jobs with builders of two families, and two jobs whose
+gaming answers are on two head commits.
+
+**Mutation checks:** 36 applied, 36 caught. G1 switch ignored; G2 no line
+passes; G3 games passes; G4 old commit passes; G5 other words read as Not
+known; G6 an answer that is not a text; G7 found as text true; G8 untrusted
+source; G9 shared identity; G10 a found answer with no answer key; S1 v3
+with gamingCheck read; S2 switch on with no field; S3 default true; P1 two
+lines known; P2 head answers disagree; P3 word case held; P4 answer not
+trimmed; P5 an unknown answer written; P6 an older review with two lines
+known; P7 gaming not written; B1 no move 3 to 4; B2 move 4 from any version;
+B3 new file version 3; B4 a template shape removed; B5 the security
+template line removed; R1 readiness always off; C1 merge command always
+off; T1 the fact at every state; T2 no length limit; T3 families that
+differ said as one; T4 not a document says nothing; T5 an outside word read;
+F1 case ignored; F2 both words Claude; F3 builder read from the reviewer;
+F4 the coordinator gives no families. S2 and P6 survived the first run;
+each got a test (a settings object with no gamingCheck property, and an
+older review with two Gaming lines) and was caught on the second run.
+
+**Found on the way:** a `found` value of the text "true" read as true;
+the guard now wants a boolean. A backtick escape in an expandable string of
+a template test tripped the source hygiene gate; the test now uses a
+single-quoted part.
+
+**Left out, each its own item:**
+
+- SF-GAMING-ROUTE-1: the gaming question goes to a reviewer of another
+  model family when the registry has one.
+- SF-GAMING-SANDBOX-1: a fix that games its test is refused in
+  `factory-sandbox` (the bake-off branch of What it must prove).
+- Not verified: how real reviewers write the line; SF-GAMING-SANDBOX-1
+  measures it. Whether a GitHub Copilot product runs a Claude model is not
+  verified, so the family comes from the product name only.
