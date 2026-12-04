@@ -292,6 +292,8 @@ BeforeAll {
                 foreach ($l in @($Body.labels)) {
                     if (-not $i.labels.Contains($l)) {
                         $i.labels.Add($l)
+                        # Each label that is really added, with the count of start records then: GitHub makes a label event only for a new label.
+                        if ($Gh.Contains('labelAdded')) { $Gh.labelAdded.Add("$l|$(@($i.comments | Where-Object { ([string]$_.body).StartsWith('start worker ') }).Count)") }
                         if ($Gh.labelLagReads -gt 0 -and $l -like 'worker:*') { $Gh.labelLag["$($i.number)|$l"] = $Gh.labelLagReads }
                     }
                 }
@@ -4160,8 +4162,8 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
         Get-SfJobWrites $g | Should -Be @(
             'POST repos/contoso/target/issues/7/labels'
             'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
-            'POST repos/contoso/target/issues/7/comments'
             'DELETE repos/contoso/target/issues/7/labels/start%3Abuilder'
+            'POST repos/contoso/target/issues/7/comments'
             'POST repos/contoso/target/issues/7/labels'
             'POST repos/contoso/target/issues/7/comments'
         )
@@ -4174,9 +4176,10 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
     It 'the start label is not on the job ticket when the start record is posted' {
         $g = New-SfCloudGitHub
         Use-SfFakeGitHub $g
-        # Write 4 is the start record (claim, label add, label remove, start record).
+        # Write 5 is the start record (claim, label add, label remove, start
+        # label remove, start record).
         $script:labelsAtRecord = $null
-        $g.afterWrite[4] = { $script:labelsAtRecord = Get-SfLabelsSorted $script:gh; $script:startsAtRecord = @(Get-SfStarts $script:gh).Count }
+        $g.afterWrite[5] = { $script:labelsAtRecord = Get-SfLabelsSorted $script:gh; $script:startsAtRecord = @(Get-SfStarts $script:gh).Count }
         $null = Invoke-SfRun
         $script:startsAtRecord | Should -Be 1
         $script:labelsAtRecord | Should -BeExactly "factory:building,round:1,worker:$script:cloudBuilder"
@@ -4197,14 +4200,18 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
         $g = New-SfCloudGitHub -Labels @('factory:building', 'round:1', "worker:$script:cloudBuilder", 'start:builder')
         Use-SfFakeGitHub $g
         $script:labelsAfterRemove = $null
-        # Writes: claim, start record, label remove, label add.
-        $g.afterWrite[3] = { $script:labelsAfterRemove = Get-SfLabelsSorted $script:gh }
+        # Writes: claim, label remove, start record, label add. The old
+        # label goes BEFORE the start record (review finding 1): a run that
+        # stops after the start record then leaves no start label, and the
+        # repair writes it.
+        $g.afterWrite[2] = { $script:labelsAfterRemove = Get-SfLabelsSorted $script:gh; $script:startsAfterRemove = @(Get-SfStarts $script:gh).Count }
         $null = Invoke-SfRun
         @(Get-SfJobWrites $g)[0..2] | Should -Be @(
-            'POST repos/contoso/target/issues/7/comments'
             'DELETE repos/contoso/target/issues/7/labels/start%3Abuilder'
+            'POST repos/contoso/target/issues/7/comments'
             'POST repos/contoso/target/issues/7/labels'
         )
+        $script:startsAfterRemove | Should -Be 0
         $script:labelsAfterRemove | Should -BeExactly "factory:building,round:1,worker:$script:cloudBuilder"
         Get-SfLabelsSorted $g | Should -BeExactly "factory:building,round:1,start:builder,worker:$script:cloudBuilder"
     }
@@ -4224,8 +4231,8 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
         It 'a run that stopped between the start record and the start label: the next run writes the label, and starts no second worker' {
             $g = New-SfCloudGitHub
             Use-SfFakeGitHub $g
-            # Write 5 is the remove of the start label, after the start record.
-            $g.killAt = 5
+            # Write 6 is the add of the start label, after the start record.
+            $g.killAt = 6
             $null = Invoke-SfRun
             @(Get-SfStarts $g).Count | Should -Be 1
             $g.issues['7'].labels | Should -Not -Contain 'start:builder'
@@ -4316,13 +4323,48 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
         It 'a run with a failed read repairs no start label' {
             $g = New-SfCloudGitHub
             Use-SfFakeGitHub $g
-            $g.killAt = 5
+            $g.killAt = 6
             $null = Invoke-SfRun
             $g.dead = $false; $g.killAt = 0
             $g.clock = $g.clock.AddMinutes(31)
             $g.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/git/matching-refs/*' }
             $null = Invoke-SfRun
             $g.issues['7'].labels | Should -Not -Contain 'start:builder'
+        }
+    }
+
+    Context 'kill and resume with a start label left from an earlier start (review finding 1, hard rule 3)' {
+        BeforeAll {
+            Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock { $script:gh.clock }
+            $script:oldLabels = @('factory:building', 'round:1', "worker:$script:cloudBuilder", 'start:builder')
+        }
+
+        It 'the life without a stop has the 6 writes this test stops between' {
+            $g = New-SfCloudGitHub -Labels $script:oldLabels
+            Use-SfFakeGitHub $g
+            $null = Invoke-SfRun
+            # claim, start label remove, start record, start label add, status, release.
+            $g.writes | Should -Be 6
+        }
+
+        It 'a run stopped before write <K>: the job ends with one start record, and a label event that comes after it' -ForEach @(1..6 | ForEach-Object { @{ K = $_ } }) {
+            $g = New-SfCloudGitHub -Labels $script:oldLabels
+            $g.labelAdded = [System.Collections.Generic.List[string]]::new()
+            Use-SfFakeGitHub $g
+            $g.killAt = $K
+            $null = Invoke-SfRun
+            $g.dead = $false
+            $g.killAt = 0
+            for ($i = 0; $i -lt 4; $i++) {
+                $g.clock = $g.clock.AddMinutes(31)
+                $null = Invoke-SfRun
+            }
+            Assert-SfFakeGitHubStopped -Gh $g
+            @(Get-SfStarts $g).Count | Should -Be 1 -Because 'no worker starts twice'
+            Get-SfLabelsSorted $g | Should -BeExactly "factory:building,round:1,start:builder,worker:$script:cloudBuilder"
+            # The label event that starts the cloud run: start:builder was
+            # added one time, when the one start record was on the job ticket.
+            @($g.labelAdded | Where-Object { $_ -clike 'start:builder|*' }) | Should -Be @('start:builder|1')
         }
     }
 
@@ -4336,8 +4378,8 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             $g = New-SfCloudGitHub
             Use-SfFakeGitHub $g
             $null = Invoke-SfRun
-            # claim, label add, label remove, start record, start label
-            # remove, start label add, status, release.
+            # claim, label add, label remove, start label remove, start
+            # record, start label add, status, release.
             $g.writes | Should -Be 8
         }
 

@@ -132,11 +132,14 @@ function Get-SfCloudWorkerStartDecision {
         Returns Result, Reason (one plain sentence, or $null), Worker (the
         start record: kind, round, startCommit, workType, rulesCommit and id)
         and Entry (the registry entry):
-          claim      (only with -ClaimId 0) the start record is free: the run
-                     posts its claim, waits, and asks again with -ClaimId;
+          claim      (only with -ClaimId 0) Worker is the oldest start record
+                     that runs and has no claim: the run posts its claim,
+                     waits, and asks again with -ClaimId;
           start      (only with a -ClaimId) the claim of this run is the
                      lowest claim for the start record;
-          nothing    there is nothing to start, and Reason says why;
+          nothing    there is nothing to start, and Reason says why. Lost is
+                     $true when the claim of this run was not the lowest:
+                     the run can then look for another start record;
           not-known  a read failed, or GitHub did not list the claim of this
                      run. The run starts nothing (CLAUDE.md hard rule 13).
     #>
@@ -151,7 +154,7 @@ function Get-SfCloudWorkerStartDecision {
         [Parameter()][AllowNull()][string[]]$Owners,
         [Parameter()][long]$ClaimId = 0
     )
-    $answer = { param($result, $why, $worker, $entry) [pscustomobject]@{ Result = $result; Reason = $why; Worker = $worker; Entry = $entry } }
+    $answer = { param($result, $why, $worker, $entry) [pscustomobject]@{ Result = $result; Reason = $why; Worker = $worker; Entry = $entry; Lost = $false } }
 
     # ---- the work type ----
     if ($null -eq $Registry -or -not (Test-SfWorkTypeRegistryMark -Registry $Registry)) {
@@ -180,33 +183,51 @@ function Get-SfCloudWorkerStartDecision {
     if (-not $mine.Count) { return (& $answer 'nothing' "The job ticket has no start record for the work type $name." $null $entry) }
     $running = @($mine | Where-Object { $_['state'] -ceq 'running' } | Sort-Object { [long]$_['id'] })
     if (-not $running.Count) { return (& $answer 'nothing' "Each start record for the work type $name has its end record." $null $entry) }
-    $worker = $running[-1]
-    $kind = [string]$worker['kind']
-    if (@($entry['roles']) -cnotcontains $kind) {
-        $who = @{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[$kind]
-        return (& $answer 'nothing' "The start record names the $who. The work type $name does not fill that role." $worker $entry)
+    # One work type can fill two roles, and the coordinator then starts two
+    # workers in one step. Each start record gets its own run, so every
+    # start record of a kind that the work type fills is a candidate, the
+    # oldest first.
+    $candidates = @($running | Where-Object { @($entry['roles']) -ccontains [string]$_['kind'] })
+    if (-not $candidates.Count) {
+        $who = @{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[[string]$running[-1]['kind']]
+        return (& $answer 'nothing' "The start record names the $who. The work type $name does not fill that role." $running[-1] $entry)
     }
 
-    # ---- the claims for this start record ----
-    $claims = [System.Collections.Generic.List[long]]::new()
+    # ---- the claims, each for one start record ----
+    # A claim is for the newest candidate before it that has its kind, its
+    # round, its start commit and this work type.
+    $claimsOf = @{}
+    foreach ($w in $candidates) { $claimsOf[[long]$w['id']] = [System.Collections.Generic.List[long]]::new() }
     foreach ($c in @($Comments | Where-Object { $_ -is [System.Collections.IDictionary] })) {
         $line = ConvertFrom-SfWorkerClaimLine -Body ([string]$c['body'])
-        if ($null -eq $line) { continue }
-        $same = ($line['kind'] -ceq $kind) -and ($line['round'] -eq $worker['round']) -and ($line['workType'] -ceq $WorkType) -and
-            (Test-SfWorkerScriptSameCommit -Left $line['startCommit'] -Right $worker['startCommit'])
-        if (-not $same) { continue }
-        # A claim from before the start record is for an earlier worker.
-        if ([long]$c['id'] -le [long]$worker['id']) { continue }
-        if (-not (Test-SfWorkerEndAuthor -Comment $c -Kind $kind -TrustedSources $TrustedSources -Owners $Owners)) { continue }
-        $claims.Add([long]$c['id'])
+        if ($null -eq $line -or $line['workType'] -cne $WorkType) { continue }
+        $owner = $null
+        foreach ($w in $candidates) {
+            # A claim from before the start record is for an earlier worker.
+            if ([long]$c['id'] -le [long]$w['id']) { continue }
+            $same = ($line['kind'] -ceq [string]$w['kind']) -and ($line['round'] -eq $w['round']) -and
+                (Test-SfWorkerScriptSameCommit -Left $line['startCommit'] -Right $w['startCommit'])
+            if ($same) { $owner = $w }
+        }
+        if ($null -eq $owner) { continue }
+        if (-not (Test-SfWorkerEndAuthor -Comment $c -Kind ([string]$owner['kind']) -TrustedSources $TrustedSources -Owners $Owners)) { continue }
+        $claimsOf[[long]$owner['id']].Add([long]$c['id'])
     }
     if ($ClaimId -le 0) {
-        if ($claims.Count) { return (& $answer 'nothing' 'Another run claimed this worker.' $worker $entry) }
-        return (& $answer 'claim' $null $worker $entry)
+        foreach ($w in $candidates) {
+            if (-not $claimsOf[[long]$w['id']].Count) { return (& $answer 'claim' $null $w $entry) }
+        }
+        return (& $answer 'nothing' 'Another run claimed this worker.' $candidates[0] $entry)
     }
-    if (-not $claims.Contains($ClaimId)) { return (& $answer 'not-known' 'Not known: GitHub did not list the claim of this run on the job ticket.' $worker $entry) }
-    $lowest = ($claims | Measure-Object -Minimum).Minimum
-    if ([long]$lowest -ne $ClaimId) { return (& $answer 'nothing' 'Another run claimed this worker first.' $worker $entry) }
+    $worker = $null
+    foreach ($w in $candidates) { if ($claimsOf[[long]$w['id']].Contains($ClaimId)) { $worker = $w } }
+    if ($null -eq $worker) { return (& $answer 'not-known' 'Not known: GitHub did not list the claim of this run on the job ticket.' $candidates[0] $entry) }
+    $lowest = ($claimsOf[[long]$worker['id']] | Measure-Object -Minimum).Minimum
+    if ([long]$lowest -ne $ClaimId) {
+        $lost = & $answer 'nothing' 'Another run claimed this worker first.' $worker $entry
+        $lost.Lost = $true
+        return $lost
+    }
     & $answer 'start' $null $worker $entry
 }
 

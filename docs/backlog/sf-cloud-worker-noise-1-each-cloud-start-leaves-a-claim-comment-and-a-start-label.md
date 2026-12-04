@@ -17,6 +17,13 @@ No part reads them as state, so no job moves wrong. But the owner reads
 the job ticket, and each comment adds to the list that every coordinator
 run reads.
 
+A cost in runs, not verified: each remove of a label makes an `unlabeled`
+issue event. When the trigger of the cloud worker task takes every issue
+action, that event can start one more session, which finds nothing to
+start. The coordinator removes the old start label at each later start,
+and this item adds one more remove. Count the runs in the sandbox, with
+the trigger on `labeled` only and on every action.
+
 What to build: the coordinator removes the start label when it reads the
 end record of that worker. The claim comments stay, as the record of which
 run started the worker, or the app hides them: this item decides which and
@@ -29,4 +36,6 @@ says why in `docs/design.md` section 7.
 - A kill-resume test at the remove.
 - A test that a running cloud worker keeps its start label: the repair of
   SF-WORKER-START-CLOUD-1 must not write it again after the remove.
+- A sandbox measurement in `factory-sandbox`: the count of sessions that
+  one remove of a start label starts, for each of the two trigger choices.
 - A mutation check for each rule.

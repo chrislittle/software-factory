@@ -15,11 +15,16 @@ function Invoke-SfCloudWorkerStart {
           2. read the job ticket and its comments fresh, and decide
              (Get-SfCloudWorkerStartDecision): the start record counts only
              from a coordinator source, and it starts nothing with its end
-             record, for another work type, or with a claim of another run;
+             record, for another work type, or with a claim of another run.
+             It takes the oldest start record that is free. While the
+             factory is paused, or the pause is Not known, it starts
+             nothing (design section 14.2);
           3. build the script input and read the start script from the
              default branch. A run that cannot do both posts nothing;
           4. post one claim on the job ticket, wait, read the job ticket
-             again, and decide again: only the lowest claim starts;
+             again, and decide again: only the lowest claim starts. A run
+             whose claim lost looks for another start record, at most 3
+             claims in one run;
           5. run the start script (Invoke-SfWorkerScript) and read its answer
              (ConvertFrom-SfWorkerScriptResult):
              started          the session is the worker;
@@ -27,7 +32,7 @@ function Invoke-SfCloudWorkerStart {
              already-running  nothing more;
              Not known        the run writes nothing: the time limit of the
                               work type ends the wait (design section 14.3).
-        The run writes at most two comments: its claim, and the end record
+        The run writes at most four comments: 3 claims, and the end record
         with failed. It writes no label, and it never moves a job.
 
         -Issue is the number that the event names, or none.
@@ -78,33 +83,53 @@ function Invoke-SfCloudWorkerStart {
         Get-SfCloudWorkerStartDecision -Issue $issueDoc -Comments $comments -WorkType $WorkType -Registry $registry -ClaimId $claimId `
             -CoordinatorSources $sources -TrustedSources @($settings.trustedSources) -Owners ([string[]]@($settings.owners))
     }
-    $first = & $decide 0
-    if ($first.Result -cne 'claim') { return (& $no $first.Reason) }
-    $worker = $first.Worker
-    $entry = $first.Entry
+    # One try for each kind of worker: a run whose claim lost looks for
+    # another start record (one work type can fill two roles).
+    $worker = $null
+    $entry = $null
+    $pauseRead = $false
+    for ($try = 1; $try -le 3; $try++) {
+        $first = & $decide 0
+        if ($first.Result -cne 'claim') { return (& $no $first.Reason) }
+        $worker = $first.Worker
+        $entry = $first.Entry
 
-    # ---- 3. everything the start needs, before any write ----
-    try { $inputJson = New-SfWorkerScriptInput -ScriptName start -Repository $Repository -Job $job -StartRecord $worker }
-    catch { return (& $no $_.Exception.Message) }
-    $scriptPath = [string]$entry['scripts']['start']
-    if (-not (Test-SfWorkerScriptPath -Path $scriptPath)) {
-        return (& $no "The start script of the work type $($entry['name']) ($scriptPath) is not a .ps1 file under .factory/.")
-    }
-    try { $scriptText = Read-SfCoordinatorTargetFile -Repository $Repository -Path $scriptPath }
-    catch { return (& $no "Not known: the run could not read the start script ($scriptPath) from the default branch.") }
+        # The pause stops new workers (design section 14.2), read as the
+        # coordinator reads it. Only a pause that reads as off lets a start
+        # go on: Not known starts nothing.
+        if (-not $pauseRead) {
+            $pause = Read-SfCoordinatorPause -Context @{ Repository = $Repository; ControlIssue = $settings.controlIssue; Owners = [string[]]@($settings.owners) }
+            if ($pause.Paused -is [bool] -and $pause.Paused) { return (& $no 'The factory is paused.') }
+            if (-not ($pause.Paused -is [bool])) { return (& $no 'Not known: the run could not read the pause on the control issue.') }
+            $pauseRead = $true
+        }
 
-    # ---- 4. the claim: two events at once start one worker ----
-    try {
-        $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimLine -Worker $worker -Token (New-SfLockToken))
-        $claimId = [long]$posted['id']
+        # ---- 3. everything the start needs, before any write ----
+        try { $inputJson = New-SfWorkerScriptInput -ScriptName start -Repository $Repository -Job $job -StartRecord $worker }
+        catch { return (& $no $_.Exception.Message) }
+        $scriptPath = [string]$entry['scripts']['start']
+        if (-not (Test-SfWorkerScriptPath -Path $scriptPath)) {
+            return (& $no "The start script of the work type $($entry['name']) ($scriptPath) is not a .ps1 file under .factory/.")
+        }
+        try { $scriptText = Read-SfCoordinatorTargetFile -Repository $Repository -Path $scriptPath }
+        catch { return (& $no "Not known: the run could not read the start script ($scriptPath) from the default branch.") }
+
+        # ---- 4. the claim: two events at once start one worker ----
+        try {
+            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimLine -Worker $worker -Token (New-SfLockToken))
+            $claimId = [long]$posted['id']
+        }
+        catch { return (& $no 'Not known: the run could not post its claim on the job ticket.') }
+        Wait-SfCoordinatorSeconds -Seconds (Get-SfCoordinatorLimits).ClaimWaitSeconds
+        $second = & $decide $claimId
+        if ($second.Result -ceq 'start') {
+            # The claim was for the start record of the first read. Another
+            # start record is another worker: this run has no claim for it.
+            if ([long]$second.Worker['id'] -ne [long]$worker['id']) { return (& $no 'Not known: the start record changed while the run waited.') }
+            break
+        }
+        if (-not $second.Lost -or $try -ge 3) { return (& $no $second.Reason) }
     }
-    catch { return (& $no 'Not known: the run could not post its claim on the job ticket.') }
-    Wait-SfCoordinatorSeconds -Seconds (Get-SfCoordinatorLimits).ClaimWaitSeconds
-    $second = & $decide $claimId
-    if ($second.Result -cne 'start') { return (& $no $second.Reason) }
-    # The claim was for the start record of the first read. A newer start
-    # record of this work type is another worker: this run has no claim for it.
-    if ([long]$second.Worker['id'] -ne [long]$worker['id']) { return (& $no 'Not known: the start record changed while the run waited.') }
 
     # ---- 5. the start script ----
     $kindWord = @{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[[string]$worker['kind']]

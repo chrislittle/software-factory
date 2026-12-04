@@ -324,22 +324,24 @@ function Invoke-SfCoordinatorAction {
             $body = New-SfWorkerStartRecord -Issue $Job -Item ([string]$Read.Job['item']) -Kind ([string]$Action['kind']) -Round ([int]$Action['round']) `
                 -StartCommit ([string]$Action['startCommit']) -WorkType ([string]$entry['key']) -StartScript ([string]$entry['scripts']['start']) -Findings @($Action['findings']) `
                 -RulesCommit $rulesCommit
-            $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $body
-            Add-SfPostedComment -Context $Context -Job $Job -Comment $made
             # A worker in Anthropic's cloud starts on a label event, and the
             # start record is a comment (design section 7, How a worker
-            # starts; SF-WORKER-START-CLOUD-1). So the start label comes
-            # AFTER the start record: its event finds the record on the job
-            # ticket. A label left from an earlier start is removed first,
-            # so GitHub makes a new label event. A run that stops here leaves
-            # a running worker with no start label, and the next run writes
-            # the label (Get-SfStartLabelRepair).
+            # starts; SF-WORKER-START-CLOUD-1). The order is: remove a start
+            # label left from an earlier start, post the start record, add
+            # the start label. So the label event comes when the record is on
+            # the job ticket. A run that stops after the remove leaves no
+            # record and no label, and the next run does this step again. A
+            # run that stops after the record leaves a running worker with no
+            # start label, and the next run writes the label
+            # (Get-SfStartLabelRepair). The remove comes BEFORE the record:
+            # an old label beside a new record would look complete, and no
+            # label event would follow.
             $startLabel = Get-SfWorkerStartLabel -Entry $entry -Kind ([string]$Action['kind'])
+            if ($startLabel) { Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Remove @($startLabel) }
+            $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $body
+            Add-SfPostedComment -Context $Context -Job $Job -Comment $made
             if ($startLabel) {
-                try {
-                    Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Remove @($startLabel)
-                    Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($startLabel)
-                }
+                try { Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($startLabel) }
                 catch { throw "$(Get-SfStartLabelFailedWords -Kind ([string]$Action['kind'])) $($_.Exception.Message)" }
             }
         }

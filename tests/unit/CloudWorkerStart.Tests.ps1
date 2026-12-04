@@ -85,6 +85,10 @@ BeforeAll {
             lagReads  = 0
             lag       = @{}
             scriptRuns = [System.Collections.Generic.List[string]]::new()
+            # The pause on the control issue: off, on (an owner set the
+            # label), or fail (GitHub does not answer).
+            pause     = 'off'
+            pauseReads = 0
             # What the start script answers: 'template' runs the real one.
             script    = { param($inputJson) New-SfTestScriptAnswer -InputJson $inputJson -Result 'started' }
             calls     = 0
@@ -157,10 +161,20 @@ BeforeAll {
             $h = $script:hub
             $hook = $h.beforePost
             if ($hook) { $h.beforePost = $null; & $hook }
+            if ($h.Contains('beforeEveryPost') -and $h.beforeEveryPost) { & $h.beforeEveryPost }
             Step-SfTestHub -Hub $h -What 'the post of a comment'
             $made = Add-SfTestComment -Hub $h -Body $Body -Login $h.poster.login -App $h.poster.app
             if ($h.lagReads -gt 0) { $h.lag[[long]$made.id] = $h.lagReads }
             Copy-SfTestValue $made
+        }
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofList {
+            $h = $script:hub
+            $h.pauseReads++
+            if ($h.dead -or $h.pause -eq 'fail') { throw 'GitHub did not answer the read of the control issue: the run stopped.' }
+            if ($Path -notmatch '/issues/1/(labels|events)$') { throw "The model does not know the list $Path." }
+            if ($h.pause -ne 'on') { return , @() }
+            if ($Matches[1] -ceq 'labels') { return , @([ordered]@{ name = 'factory:paused' }) }
+            , @([ordered]@{ id = 1; event = 'labeled'; label = [ordered]@{ name = 'factory:paused' }; actor = [ordered]@{ login = 'contoso-owner' }; performed_via_github_app = $null; created_at = '2026-12-04T09:00:00Z' })
         }
         Mock -ModuleName SoftwareFactory Wait-SfCoordinatorSeconds {
             $h = $script:hub
@@ -173,6 +187,18 @@ BeforeAll {
             $h.scriptRuns.Add($InputJson)
             & $h.script $InputJson
         }
+    }
+    function Add-SfTestTwoRoleType {
+        <# Adds the work type cloud-reviewers to a registry document: one entry in Anthropic's cloud that fills the reviewer and the security reviewer. #>
+        param($Doc)
+        $copy = @($Doc.workTypes | Where-Object { $_.key -ceq 'claude-reviewer' })[0] | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $copy.key = 'cloud-reviewers'
+        $copy.name = 'Cloud reviewers'
+        $copy.roles = @('reviewer', 'security-reviewer')
+        $copy.runsOn = 'anthropic-cloud'
+        # The model of the target holds one start script.
+        $copy.scripts.start = ".factory/work-types/$script:cloud/start.ps1"
+        $Doc.workTypes = @($Doc.workTypes) + $copy
     }
     function Invoke-SfTestRun {
         param([string]$Issue = '7', [string]$WorkType = $script:cloud)
@@ -304,10 +330,49 @@ Describe 'which start record a cloud run starts (Get-SfCloudWorkerStartDecision)
         $d.Worker['startCommit'] | Should -BeExactly $script:commitA
     }
 
-    It 'with two start records that run, takes the newest' {
-        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody -Round 1)
-        $newest = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody -Round 2 -StartCommit $script:commitB)
-        (Get-SfTestDecision -Hub $script:h).Worker['id'] | Should -Be $newest.id
+    It 'with two start records that run, takes the oldest that has no claim (review finding 2)' {
+        # One work type in two roles: the coordinator starts the reviewer
+        # and the security reviewer in one step. Each needs its own run.
+        $reviewer = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody -Kind reviewer -WorkType cloud-reviewers -StartCommit $script:commitA -RulesCommit $script:commitB)
+        $security = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody -Kind security-reviewer -WorkType cloud-reviewers -StartCommit $script:commitA -RulesCommit $script:commitB)
+        $two = { param($doc) Add-SfTestTwoRoleType $doc }
+        $d = Get-SfTestDecision -Hub $script:h -WorkType cloud-reviewers -RegistryChange $two
+        $d.Result | Should -BeExactly 'claim'
+        $d.Worker['id'] | Should -Be $reviewer.id
+        # The reviewer has a claim: the next run takes the security reviewer.
+        $c1 = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody -Kind reviewer -WorkType cloud-reviewers -StartCommit $script:commitA)
+        $d = Get-SfTestDecision -Hub $script:h -WorkType cloud-reviewers -RegistryChange $two
+        $d.Result | Should -BeExactly 'claim'
+        $d.Worker['id'] | Should -Be $security.id
+        # The claim of the reviewer starts the reviewer, never the other one.
+        $d = Get-SfTestDecision -Hub $script:h -WorkType cloud-reviewers -RegistryChange $two -ClaimId $c1.id
+        $d.Result | Should -BeExactly 'start'
+        $d.Worker['id'] | Should -Be $reviewer.id
+        # Both have a claim: nothing is left.
+        $c2 = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody -Kind security-reviewer -WorkType cloud-reviewers -StartCommit $script:commitA)
+        $d = Get-SfTestDecision -Hub $script:h -WorkType cloud-reviewers -RegistryChange $two
+        $d.Result | Should -BeExactly 'nothing'
+        $d.Reason | Should -BeExactly 'Another run claimed this worker.'
+        $d = Get-SfTestDecision -Hub $script:h -WorkType cloud-reviewers -RegistryChange $two -ClaimId $c2.id
+        $d.Result | Should -BeExactly 'start'
+        $d.Worker['id'] | Should -Be $security.id
+    }
+
+    It 'a start record of a kind that the work type does not fill is passed over for one that it fills' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody -Kind reviewer -StartCommit $script:commitA -RulesCommit $script:commitB)
+        $builder = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $d = Get-SfTestDecision -Hub $script:h
+        $d.Result | Should -BeExactly 'claim'
+        $d.Worker['id'] | Should -Be $builder.id
+    }
+
+    It 'a claim that lost says so, so the run can look for another start record' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $low = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody)
+        $high = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody -Token ('u' * 32))
+        (Get-SfTestDecision -Hub $script:h -ClaimId $high.id).Lost | Should -BeTrue
+        (Get-SfTestDecision -Hub $script:h -ClaimId $low.id).Lost | Should -BeFalse
+        (Get-SfTestDecision -Hub $script:h).Lost | Should -BeFalse
     }
 
     It 'starts nothing for a work type that the registry does not have' {
@@ -600,6 +665,33 @@ Describe 'one run of the cloud worker command (Invoke-SfCloudWorkerStart)' {
         $script:h.scriptRuns.Count | Should -Be 0
     }
 
+    It 'starts nothing while the factory is paused: no claim and no script (design section 14.2)' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:h.pause = 'on'
+        $run = Invoke-SfTestRun
+        $run.Report | Should -Be @('Start: no', 'The factory is paused. The run starts no worker.')
+        $script:h.steps | Should -Be 0
+        # The pause is off again: the same start record starts.
+        $script:h.pause = 'off'
+        (Invoke-SfTestRun).Start | Should -BeTrue
+    }
+
+    It 'a pause that GitHub does not give is Not known: no claim and no script' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:h.pause = 'fail'
+        $run = Invoke-SfTestRun
+        $run.Report | Should -Be @('Start: no', 'Not known: the run could not read the pause on the control issue. The run starts no worker.')
+        $script:h.steps | Should -Be 0
+    }
+
+    It 'reads the pause only when a start record waits' {
+        $null = Invoke-SfTestRun
+        $script:h.pauseReads | Should -Be 0
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $null = Invoke-SfTestRun
+        $script:h.pauseReads | Should -Be 2
+    }
+
     It 'a claim post that fails starts nothing' {
         $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
         $script:h.killAt = 1
@@ -644,7 +736,8 @@ Describe 'two events at once start one worker' {
         @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 2
         $script:second.Start | Should -BeTrue
         $first.Start | Should -BeFalse
-        $first.Report[1] | Should -BeExactly 'Another run claimed this worker first. The run starts no worker.'
+        # The first run lost, looked again, and found no other start record.
+        $first.Report[1] | Should -BeExactly 'Another run claimed this worker. The run starts no worker.'
         $script:h.scriptRuns.Count | Should -Be 1
     }
 
@@ -654,6 +747,87 @@ Describe 'two events at once start one worker' {
         $later.Start | Should -BeFalse
         @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
         $script:h.scriptRuns.Count | Should -Be 1
+    }
+}
+
+Describe 'one work type in two roles: each start record gets its own run (review finding 2)' {
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Use-SfTestHub -Hub $script:h
+        $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+        Add-SfTestTwoRoleType $doc
+        $script:h.files['.factory/work-types.json'] = ($doc | ConvertTo-Json -Depth 20)
+        $script:h.issue.labels = @('factory:review', "worker:$script:cloud", 'round:1')
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody -Kind reviewer -WorkType cloud-reviewers -StartCommit $script:commitA -RulesCommit $script:commitB)
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody -Kind security-reviewer -WorkType cloud-reviewers -StartCommit $script:commitA -RulesCommit $script:commitB)
+        function Get-SfTestRunKinds { @($script:h.scriptRuns | ForEach-Object { ($_ | ConvertFrom-Json).kind }) }
+    }
+
+    It 'two runs, one after the other: the first starts the reviewer, the second the security reviewer, a third nothing' {
+        $one = Invoke-SfTestRun -WorkType cloud-reviewers
+        $two = Invoke-SfTestRun -WorkType cloud-reviewers
+        $three = Invoke-SfTestRun -WorkType cloud-reviewers
+        $one.Start | Should -BeTrue
+        $one.Report | Should -Contain 'Kind: reviewer'
+        $two.Start | Should -BeTrue
+        $two.Report | Should -Contain 'Kind: security-reviewer'
+        $three.Start | Should -BeFalse
+        Get-SfTestRunKinds | Should -Be @('reviewer', 'security-reviewer')
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 2
+    }
+
+    It 'two runs at once: the run that loses the reviewer takes the security reviewer' {
+        $script:second = $null
+        $script:h.beforePost = { $script:second = Invoke-SfTestRun -WorkType cloud-reviewers }
+        $first = Invoke-SfTestRun -WorkType cloud-reviewers
+        $script:second.Start | Should -BeTrue
+        $script:second.Report | Should -Contain 'Kind: reviewer'
+        $first.Start | Should -BeTrue
+        $first.Report | Should -Contain 'Kind: security-reviewer'
+        Get-SfTestRunKinds | Should -Be @('reviewer', 'security-reviewer')
+        # Two claims for the reviewer, one for the security reviewer.
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker reviewer ').Count | Should -Be 2
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker security-reviewer ').Count | Should -Be 1
+    }
+
+    It 'a run whose claim lost, with a claim on every start record, posts no second claim' {
+        # Before the post of this run, another run claims both workers.
+        $script:h.beforeEveryPost = {
+            foreach ($kind in 'reviewer', 'security-reviewer') {
+                $null = Add-SfTestComment -Hub $script:hub -Body (New-SfTestClaimBody -Kind $kind -WorkType cloud-reviewers -StartCommit $script:commitA -Token ('v' * 32))
+            }
+        }
+        $run = Invoke-SfTestRun -WorkType cloud-reviewers
+        $run.Start | Should -BeFalse
+        $script:h.scriptRuns.Count | Should -Be 0
+        $own = @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ' | Where-Object { -not $_.EndsWith('v' * 32) })
+        $own.Count | Should -Be 1 -Because 'after its first claim lost, every start record has a claim, so the run posts no more'
+    }
+}
+
+Describe 'a run that loses each claim stops after 3 claims' {
+    It 'four start records, and another run takes each one first: 3 claims of this run, no script, and a plain reason' {
+        $script:h = New-SfTestHub
+        Use-SfTestHub -Hub $script:h
+        $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+        Add-SfTestTwoRoleType $doc
+        $script:h.files['.factory/work-types.json'] = ($doc | ConvertTo-Json -Depth 20)
+        $script:order = @(@{ Kind = 'reviewer'; Round = 1 }, @{ Kind = 'security-reviewer'; Round = 1 }, @{ Kind = 'reviewer'; Round = 2 }, @{ Kind = 'security-reviewer'; Round = 2 })
+        foreach ($o in $script:order) {
+            $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody -Kind $o.Kind -Round $o.Round -WorkType cloud-reviewers -StartCommit $script:commitA -RulesCommit $script:commitB)
+        }
+        # Before each post of this run, another run claims the same worker.
+        $script:taken = 0
+        $script:h.beforeEveryPost = {
+            $o = $script:order[$script:taken]
+            $script:taken++
+            $null = Add-SfTestComment -Hub $script:hub -Body (New-SfTestClaimBody -Kind $o.Kind -Round $o.Round -WorkType cloud-reviewers -StartCommit $script:commitA -Token ('v' * 32))
+        }
+        $run = Invoke-SfTestRun -WorkType cloud-reviewers
+        $run.Start | Should -BeFalse
+        $run.Report[1] | Should -BeExactly 'Another run claimed this worker first. The run starts no worker.'
+        $script:h.scriptRuns.Count | Should -Be 0
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ' | Where-Object { -not $_.EndsWith('v' * 32) }).Count | Should -Be 3
     }
 }
 

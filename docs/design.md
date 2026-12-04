@@ -2328,6 +2328,8 @@ Built in SF-WORKER-START-CLOUD-1; the run in the sandbox is not done yet:
   for a start record of another work type, for a kind that the work type
   does not fill, for a stopped job, and for an issue that is not an open
   job ticket. A read that fails is Not known, and the command starts
+  nothing. The command reads the pause as the coordinator does (section
+  14.2). While the factory is paused, or the pause is Not known, it starts
   nothing.
 - **Two events at once start one worker.** Each run posts one claim
   comment on the job ticket. Its first line is `claim worker <kind> round
@@ -2336,8 +2338,11 @@ Built in SF-WORKER-START-CLOUD-1; the run in the sandbox is not done yet:
   ticket again. Only the run whose claim has the lowest comment id starts
   the worker. A claim counts only when it comes after the start record,
   and only from an author whose end record for that kind would count. A
-  run that finds a claim on its first read posts none. A claim is never
-  taken over: when its run stops before the worker ends, the time limit of
+  run that finds a claim on its first read posts none. One work type can
+  fill two roles, and the coordinator then starts two workers in one step.
+  So a run takes the oldest start record that has no claim, and a run whose
+  claim lost looks for another start record. One run posts at most 3
+  claims. A claim is never taken over: when its run stops before the worker ends, the time limit of
   the work type ends the wait (section 14.3).
 - **The start script** comes from the default branch: the command reads
   its text with the GitHub REST interface, and runs it in a new process
@@ -2357,11 +2362,15 @@ Built in SF-WORKER-START-CLOUD-1; the run in the sandbox is not done yet:
   event started a run in about 12 seconds (measured, section 5). So the
   run of an early event can find no start record, and it starts nothing.
   The answer: for a work type in Anthropic's cloud, the coordinator writes
-  the label `start:<kind>` AFTER the start record. It removes a label of
-  that name first, so GitHub makes a new label event. The run of that
-  event finds the start record. A coordinator run that stops between the
-  start record and the label leaves a running worker with no start label:
-  the next coordinator run writes the label. The label only makes an
+  the label `start:<kind>` AFTER the start record. The order is: remove a
+  label of that name that an earlier start left, post the start record,
+  add the label. GitHub then makes a new label event, and the run of that
+  event finds the start record. A coordinator run that stops after the
+  remove leaves no start record and no label, and the next run does the
+  step again. A coordinator run that stops after the start record leaves a
+  running worker with no start label: the next coordinator run writes the
+  label. The remove comes before the start record, because an old label
+  beside a new start record would get no label event. The label only makes an
   event. It is never proof: the command reads the start record. Work types
   of other places get no start label.
 - **Status and stop.** The status script of the Claude cloud builder

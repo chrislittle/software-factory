@@ -67,7 +67,8 @@ first line that the command prints is `Start: yes`.
 
 Why two events start one worker: each run posts a claim comment on the job
 ticket, waits, and reads the job ticket again. Only the lowest claim starts
-the worker.
+the worker. A run whose claim lost looks for another start record of the
+work type that has no claim.
 
 The start, status and stop scripts of the work type must be on the default
 branch of the target, at the paths that the work-type registry names. The
