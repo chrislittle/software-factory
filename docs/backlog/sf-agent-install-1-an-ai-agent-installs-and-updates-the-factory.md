@@ -109,7 +109,31 @@ tests failed before the documents were there.
   if you run them yourself". The test of the 12 lines reads the new
   heading.
 
-**Mutation checks.** See the list at the end of this section.
+**Mutation checks.** 45 applied, 45 caught. Each one ran the test file with
+a time limit, and the file was restored after it.
+
+- 13 rules of the prompt check, each set to "no problem": the guide is
+  named; the guide has the task heading; the task is named; a script is a
+  tool of the factory; a named tool exists; a shown parameter belongs to
+  its tool; the prompt names a tool; a parameter alone belongs to a named
+  tool; a choice fits a tool; a plan-only run is named; only `-PlanOnly`
+  counts as one; the wait for the yes; the last line.
+- 6 owner sentences, each taken out of the list: money, a setting on
+  GitHub, a GitHub App, a secret, a task in the Claude app, no private key.
+- 3 rules of the prompt reader: a text block only, a block that closes,
+  only blank lines after the label.
+- 4 rules of the place check: the prompt is in the section, the commands
+  come after it, it is under the first heading, the section is there.
+- 19 changes to the documents, each caught by a test of the real file. The
+  README: a parameter that the tool does not have, a prompt with no GitHub
+  App step, another guide file, a choice that the tool does not accept,
+  another last line, prompts under no heading, no row in the documentation
+  map, a fifth prompt, the old heading of the commands. The user guide: one
+  word of a prompt differs, no link to the guide. The agent guide: a task
+  heading with another name, a first run with no `-PlanOnly`, a parameter
+  that the command does not have, a link to no file, no link to the design
+  section. AGENTS.md: no link. The design: another heading, an item with no
+  file.
 
 **Found on the way.**
 
