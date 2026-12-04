@@ -147,6 +147,14 @@ that does not load is not a catch).
   version 2 always said; the test record not printed; a new settings file
   written as version 2.
 
+**Full suite.** `./tools/Invoke-SfTests.ps1` on the head with `main` merged
+in (SF-DONE-MEANS-1 and SF-FACTORY-EVOLVE-1 included): 3480 tests passed, 0
+failed, and the 8 node test files passed. An earlier full run found one
+failure: the gate over the functions the coordinator reaches refused a
+`Remove` call in the settings reader. The reader now leaves the field out
+with no method call, and the mutation of that rule ran again and was
+caught.
+
 **Found on the way.** The readiness line said "schema version 2" for each
 settings file that the reader accepted. It now names the version of the
 file.

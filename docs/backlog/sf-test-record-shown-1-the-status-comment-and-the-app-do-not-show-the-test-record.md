@@ -1,6 +1,6 @@
 # SF-TEST-RECORD-SHOWN-1: the status comment and the app do not show the test record
 
-**OPEN.** Filed 2026-12-04 by SF-FAIL-BEFORE-PASS-AFTER-1. Kind: schema and code. Waits for SF-DONE-MEANS-1, which changes the status comment at the same time.
+**OPEN.** Filed 2026-12-04 by SF-FAIL-BEFORE-PASS-AFTER-1. Kind: schema and code.
 
 > **Open board** | Open work | 109 | **SF-TEST-RECORD-SHOWN-1** | **The owner sees the review, the security pass and CI result of a job, but not its test record** |
 
