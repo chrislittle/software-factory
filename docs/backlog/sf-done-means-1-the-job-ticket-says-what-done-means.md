@@ -225,7 +225,20 @@ The review said FIX FIRST: 3 to fix and 4 notes.
    proves: the start-worker action alone.
 7. The schema stays version 3. No other open branch takes that version.
 
-FIX-ROUND-RESULTS
+Mutation checks of the fix round: 10 applied, 10 caught.
+
+- Each reviewer template, three mutations: the sentence can change a rule;
+  the agent obeys the sentence; no `Verdict: FIX FIRST`. 6 caught.
+- The line separator and the paragraph separator, one mutation each. 2
+  caught.
+- The start-worker action reads the sentences when the status comment is
+  not known. 1 caught, by the test with the new name.
+- The job reader takes the first of two status comments. 1 caught, by four
+  tests; the new test is one of them.
+
+The full suite after the fix round, on `origin/main` 44dae7a merged in:
+every gate passed, 3354 Pester tests passed with 0 failed and 0 skipped,
+and the 8 node test files passed.
 
 ### New items
 
