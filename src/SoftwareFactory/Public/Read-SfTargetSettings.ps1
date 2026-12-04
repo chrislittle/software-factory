@@ -90,12 +90,7 @@ function Read-SfTargetSettings {
     foreach ($key in $docKeys) { if ($key -cne 'schemaVersion') { $body[$key] = $doc[$key] } }
     $refusals = [System.Collections.Generic.List[string]]::new()
     $values = Read-SfSettingsObject -Fields (Get-SfTargetSettingsField) -Node $body -Prefix '' -Refusals $refusals
-    # The testRecord section is the switch of the test record check
-    # (SF-FAIL-BEFORE-PASS-AFTER-1; design section 5, The test record, The
-    # switch). A file with no section gives a result with no testRecord
-    # field: Test-SfTestRecordOn reads that as off. A section that is null
-    # was refused above, so it never reads as off.
-    if ($docKeys -cnotcontains 'testRecord') { $values.Remove('testRecord') }
+
 
     # The rules across fields. Each one reads whether a field was GIVEN, from
     # the file itself, so a value already refused for its form is not named a
@@ -118,8 +113,16 @@ function Read-SfTargetSettings {
 
     if ($refusals.Count) { & $refuse $refusals.ToArray() }
 
+    # The testRecord section is the switch of the test record check
+    # (SF-FAIL-BEFORE-PASS-AFTER-1; design section 5, The test record, The
+    # switch). A file with no section gives a result with no testRecord
+    # field: Test-SfTestRecordOn reads that as off. A section that is null
+    # was refused above, so it never reads as off.
     $result = [ordered]@{ schemaVersion = 3 }
-    foreach ($key in $values.Keys) { $result[$key] = $values[$key] }
+    foreach ($key in $values.Keys) {
+        if ($key -ceq 'testRecord' -and $docKeys -cnotcontains 'testRecord') { continue }
+        $result[$key] = $values[$key]
+    }
     $settings = [pscustomobject]$result
     $settings.PSObject.TypeNames.Insert(0, 'SoftwareFactory.TargetSettings')
     $settings
