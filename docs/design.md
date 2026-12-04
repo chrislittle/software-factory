@@ -681,7 +681,9 @@ joins them: one merge closes the issue and marks the item DONE.
   them, in its field `doneMeans`. The rules are below, in What "done" means.
 - Labels: `factory:to-sort`, `factory:ready`, `factory:building`,
   `factory:review`, `factory:ci`, `factory:needs-owner`, `factory:merged`,
-  `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`.
+  `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`;
+  `start:<kind>` for a worker in Anthropic's cloud (section 7, How a worker
+  starts). It only makes a label event, and no part reads it as state.
 - One status comment, rewritten at each step: state, work type, CI runners,
   rounds, review and security results, CI result, whether the owner is needed,
   the count of runs in a row with a failed read (section 14.1), what "done"
@@ -2231,7 +2233,7 @@ section 5 rejects.
 | Place | What notices the start record | What runs the start script | Status and stop |
 |---|---|---|---|
 | The owner's PC (`pc`): the owner's computer, with Windows or macOS | A local scheduled task of Claude Code Desktop. Each run of the task runs one command of the factory module. The command reads the start records of the PC work types from GitHub with `gh`. | That command, in a clone of the default branch. The start script starts Claude Code or Copilot CLI with no prompt, in a folder of its own. | The command runs the status script for each worker it started. When a worker ended with no end record, the command writes the end record with `failed`. It runs the stop script. |
-| Anthropic's cloud (`anthropic-cloud`) | The work type's own cloud scheduled task, by a GitHub trigger on the issue events of the target. | The session of that run, as the first step of its fixed prompt, in its clone of the default branch. The session is the worker: the script checks the start record and prepares the folder. | Nothing runs them between two runs. The worker writes its own end record, and the time limit covers a session that writes none. |
+| Anthropic's cloud (`anthropic-cloud`) | The work type's own cloud scheduled task, by a GitHub trigger on the issue events of the target. The coordinator writes the label `start:<kind>` after the start record, so a label event comes after the record. | The session of that run: its fixed prompt runs one command of the factory module (`Invoke-SfCloudWorkerStart`). The command reads the start script from the default branch and runs it. The session is the worker: the script checks its input and starts nothing. | Nothing runs them between two runs. The worker writes its own end record, and the time limit covers a session that writes none. The status script answers `not-known`, and the stop script answers `failed`. |
 | A GitHub-hosted runner (`github-hosted-runner`) | No part of the factory: GitHub runs the worker after one REST call. For the Copilot cloud agent, the call assigns the job ticket to it. | The start script makes that call. The command on the PC runs it, with `gh` as the owner (decided, section 12). So a Copilot cloud agent job starts only at a run of the PC's task. | The status script reads GitHub's own events of the agent. The part that ran the start script writes the end record from them. |
 | The owner's own session (`owner-session`) | No start record: the owner starts the layer-2 scan and the release security scan. | No script runs. | Not needed. |
 | The Azure Functions app (`azure-functions`) | Not built. | | |
@@ -2337,40 +2339,111 @@ of PC work types wait.
   part that stays open.
 
 **Anthropic's cloud.** From the cloud scheduled tasks page
-(https://code.claude.com/docs/en/routines.md, read 2026-11-30):
+(https://code.claude.com/docs/en/routines.md, read 2026-12-04):
 
 - A GitHub trigger starts a new session for an issue that is "opened,
-  edited, closed, reopened, labeled, assigned, or otherwise updated". The
-  page lists filters for pull requests only. So each issue event of the
-  target starts one run of each such task. Whether an issue trigger can
-  have a filter is not verified.
-- A label event started a run in about 12 seconds (measured, section 5).
-  Each step that starts a worker writes a label first and the start record
-  after it (section 5). So a run can read the job ticket before the start
-  record is there, and then it starts nothing. Not measured; the answer is
-  for SF-WORKER-START-CLOUD-1.
+  edited, closed, reopened, labeled, assigned, or otherwise updated".
+  "Within each category you can pick a specific action", or all actions of
+  the category. The page lists filter fields for pull requests only, and it
+  does not list the names of the issue actions. So a task can start on one
+  issue action, and no filter on a label name is documented. Whether the
+  task can start on the `labeled` action only is not verified.
+- "Claude Code doesn't reuse sessions across events": each event starts
+  its own session.
 - "GitHub webhook events are subject to per-task and per-account hourly
-  caps. Events beyond the limit are dropped." Each run uses the owner's
-  plan, and the spend limit of the settings file counts it
-  (SF-SPEND-LIMIT-1).
+  caps. Events beyond the limit are dropped until the window resets." Each
+  run uses the owner's plan, and the spend limit of the settings file
+  counts it (SF-SPEND-LIMIT-1).
 - Each run clones the repository, and "Claude starts from the repository's
-  default branch unless your prompt specifies otherwise". So the scripts
-  come from the default branch.
+  default branch unless your prompt specifies otherwise". "Claude pushes
+  its work to a branch prefixed with `claude/` unless your prompt directs
+  it to push to another branch." So the prompt names the job branch.
 - The other trigger is the API trigger: a POST to the task's own `/fire`
   address, with a bearer token that belongs to that one task and is shown
   once. It starts only the task it names, at most 30 times an hour. The
   coordinator's host would hold that token, which is a secret.
 - The model and the effort of a task are set in the task, on the web. The
   page gives no model field for a fire or an event.
+- The page names no call that stops a session or reads its state. The
+  owner can archive a session on claude.ai, and the run then reads as
+  cancelled.
 - A cloud scheduled task belongs to one claude.ai account (section 14.5).
 
 Decided 2026-11-30 by the owner (SF-CLOUD-WORKER-START-DECISION-1): the
 GitHub trigger on issue events starts a cloud worker. It uses more runs and
-needs no secret. The "Default" cloud environment has no `pwsh` (measured,
-section 5), so the fixed prompt gets PowerShell as the coordinator's prompt
-does. No documented call stops a session from outside (not verified). A
-cloud builder built one item this way, with a fixed prompt
-(SF-CLOUD-BUILDER-1).
+needs no secret. A cloud builder built one item this way, with a fixed
+prompt (SF-CLOUD-BUILDER-1).
+
+Built in SF-WORKER-START-CLOUD-1; the run in the sandbox is not done yet:
+
+- **The fixed prompt** is `src/routines/cloud-worker.prompt.md`. It holds
+  no job detail. Only the target repository and the work type go into it
+  when the task is made. The "Default" cloud environment has no `pwsh`
+  (measured, section 5), so the prompt gets PowerShell with the same pinned
+  lines as the coordinator's prompt (SF-ROUTINE-PWSH-1).
+- **One command decides the start**, never the model:
+  `Invoke-SfCloudWorkerStart`, with the repository, the issue number of
+  the event and the work type. It reads the settings file and the registry
+  from the default branch, and the job ticket and its comments fresh. A
+  start record counts only from a coordinator source of the settings file.
+  The command starts nothing for a start record that has its end record,
+  for a start record of another work type, for a kind that the work type
+  does not fill, for a stopped job, and for an issue that is not an open
+  job ticket. A read that fails is Not known, and the command starts
+  nothing. The command reads the pause as the coordinator does (section
+  14.2). While the factory is paused, or the pause is Not known, it starts
+  nothing.
+- **Two events at once start one worker.** Each run posts one claim
+  comment on the job ticket. Its first line is `claim worker <kind> round
+  <n> commit <commit or none> type <work type> token <token>`. The run
+  waits 10 seconds (the claim wait of the coordinator) and reads the job
+  ticket again. Only the run whose claim has the lowest comment id starts
+  the worker. A claim counts only when it comes after the start record,
+  and only from an author whose end record for that kind would count. A
+  run that finds a claim on its first read posts none. One work type can
+  fill two roles, and the coordinator then starts two workers in one step.
+  So a run takes the oldest start record that has no claim, and a run whose
+  claim lost looks for another start record. One run posts at most 3
+  claims. A claim is never taken over: when its run stops before the worker ends, the time limit of
+  the work type ends the wait (section 14.3).
+- **The start script** comes from the default branch: the command reads
+  its text with the GitHub REST interface, and runs it in a new process
+  with a time limit of 120 seconds. With `started`, the session is the
+  worker: the command prints the kind, the job ticket, the start record,
+  the branch, the agent file and the two end record lines, and the prompt
+  tells the session to do that work. With `refused` or `failed`, the
+  command writes the end record with `failed`. With `already-running` it
+  writes nothing. With an answer that is Not known it writes nothing, and
+  the time limit of the work type ends the wait.
+- **The run that reads the job ticket before the start record.** Each step
+  that starts a worker writes its labels first and the start record after
+  them (section 5). Measured in `factory-sandbox` on 2026-12-04, with
+  read-only calls: the start record came 4 seconds after the first label
+  event of one start (the coordinator as a cloud scheduled task), and 2
+  seconds after it in another (the coordinator in GitHub Actions). A label
+  event started a run in about 12 seconds (measured, section 5). So the
+  run of an early event can find no start record, and it starts nothing.
+  The answer: for a work type in Anthropic's cloud, the coordinator writes
+  the label `start:<kind>` AFTER the start record. The order is: remove a
+  label of that name that an earlier start left, post the start record,
+  add the label. GitHub then makes a new label event, and the run of that
+  event finds the start record. A coordinator run that stops after the
+  remove leaves no start record and no label, and the next run does the
+  step again. A coordinator run that stops after the start record leaves a
+  running worker with no start label: the next coordinator run writes the
+  label. The remove comes before the start record, because an old label
+  beside a new start record would get no label event. The label only makes an
+  event. It is never proof: the command reads the start record. Work types
+  of other places get no start label.
+- **Status and stop.** The status script of the Claude cloud builder
+  answers `not-known`: the end record on the job ticket says when the
+  worker ended. The stop script answers `failed`, and its reason tells the
+  owner to archive the session on claude.ai. A cloud worker does not read
+  the stop label before it pushes (SF-CLOUD-WORKER-STOP-1).
+- **Not verified yet:** one job through the task in `factory-sandbox`;
+  how many runs one job starts, against the hourly caps and the spend
+  limit; and the identity that posts a session's comments in a target
+  whose owner is not the account of the task.
 
 **A GitHub-hosted runner.** The entries of this place are GitHub's own
 products: the Copilot cloud agent, and Copilot code review.

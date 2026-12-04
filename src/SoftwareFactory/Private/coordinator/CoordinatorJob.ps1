@@ -125,6 +125,19 @@ function Get-SfPostedMissingWords {
     'Not known: GitHub did not list a comment that this run posted on the job ticket.'
 }
 
+function Get-SfReadStartLabel {
+    <#
+        The start labels that one read of a job says to write (StartLabels of
+        ConvertTo-SfCoordinatorJob). A read with no such list names none:
+        $null is never a label.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter()][AllowNull()][object]$Read)
+    if ($null -eq $Read) { return }
+    foreach ($label in @($Read.StartLabels)) { if ($label) { [string]$label } }
+}
+
 function Get-SfCoordinatorClaimNeed {
     <#
     .SYNOPSIS
@@ -135,7 +148,7 @@ function Get-SfCoordinatorClaimNeed {
         answer on it ($null when the run did not ask: a read it cannot act
         on), -Counted whether this run counted a failed read for the job.
         Act is $true when the run would write something for the job: a label
-        repair, the guard to ask, a step that is not a wait, or a wait with
+        repair, a start label to write, the guard to ask, a step that is not a wait, or a wait with
         an action (a status write, the needs-owner label). The run then
         claims, and decides again on a fresh read after the claim. Act is
         $false, with Line, when the run would write nothing: GitHub did not
@@ -152,7 +165,7 @@ function Get-SfCoordinatorClaimNeed {
         return (& $skip 'Not known: the coordinator could not read the comments of the job ticket. It cannot read the count of failed reads, so it wrote nothing for the job. It posted no claim.')
     }
     # A run with a failed read repairs no label (design section 14.1).
-    if (@($Read.Repair).Count -and -not @($Read.Job['failedReads']).Count) { return $act }
+    if ((@($Read.Repair).Count -or @(Get-SfReadStartLabel -Read $Read).Count) -and -not @($Read.Job['failedReads']).Count) { return $act }
     if ($null -eq $Next) { return $act }
     if (@($Next.Actions | Where-Object { $_['do'] -ceq 'ask-guard' }).Count) { return $act }
     if ($Next.Step -ceq 'read-wait' -and $Counted) {
@@ -401,7 +414,8 @@ function Get-SfJobWorkers {
         worker. A reviewer or a security reviewer that still runs is
         finished when a trusted verdict record of its kind is on its start
         commit (Get-SfJobRecord). Returns Workers (each @{ kind; round;
-        startCommit; state }) and Known: $false when an end record that
+        startCommit; state; workType; rulesCommit; id, the comment id of the
+        start record }) and Known: $false when an end record that
         counts was edited after it was made (updated_at is not created_at,
         the merge proof's rule), when a verdict record cannot be read, or
         when a comment has no id. Then the state of the workers is Not known.
@@ -422,7 +436,12 @@ function Get-SfJobWorkers {
         $start = ConvertFrom-SfWorkerStartRecord -Body $body
         if ($null -ne $start) {
             if (Test-SfTrustedCommentAuthor -Comment $c -Sources $CoordinatorSources -Kind coordinator) {
-                $workers.Add([ordered]@{ kind = $start['kind']; round = $start['round']; startCommit = $start['startCommit']; state = 'running' })
+                # workType, rulesCommit and id (the comment id of the start record)
+                # are for the part that starts a worker in its place
+                # (Get-SfCloudWorkerStartDecision; SF-WORKER-START-CLOUD-1). The
+                # step table does not read them.
+                $workers.Add([ordered]@{ kind = $start['kind']; round = $start['round']; startCommit = $start['startCommit']; state = 'running'
+                        workType = $start['workType']; rulesCommit = $start['rulesCommit']; id = [long]$c['id'] })
             }
             continue
         }
@@ -837,7 +856,8 @@ function ConvertTo-SfCoordinatorJob {
         a job; SF-STEP-INPUT-1). A part that a state needs
         (Get-SfJobReadNeed) and that -Read does not hold is Not known.
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
-        Get-SfLabelRepair names), StatusCommentId, CommentsRead ($false when
+        Get-SfLabelRepair names), StartLabels (the labels
+        Get-SfStartLabelRepair names), StatusCommentId, CommentsRead ($false when
         the comment list was not read: the count of failed reads cannot be
         read), StatusKnown ($false when the one status comment is not
         known: no comment list, or two status comments) and Title (the job
@@ -984,5 +1004,13 @@ function ConvertTo-SfCoordinatorJob {
     $repair = if ($statusKnown) { @(Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) } else { @() }
     # Title: the job ticket's title, for the pull request the coordinator
     # opens (New-SfJobPullRequestText; SF-COORDINATOR-2).
-    [pscustomobject]@{ Job = $job; Repair = $repair; StatusCommentId = $statusId; CommentsRead = ($null -ne $Read['comments']); StatusKnown = $statusKnown; Title = $title }
+    # StartLabels: the start label that a running worker in Anthropic's cloud
+    # lacks (Get-SfStartLabelRepair; SF-WORKER-START-CLOUD-1). Only with the
+    # job ticket read: a failed read of it gives no labels, which is never
+    # "the label is not there".
+    # A plain assignment: an if expression turns an empty list into $null,
+    # and @($null) counts 1.
+    [string[]]$startLabels = @()
+    if ($issue -is [System.Collections.IDictionary]) { $startLabels = @(Get-SfStartLabelRepair -Workers $workers -Labels $labels -Registry $Read['registry']) }
+    [pscustomobject]@{ Job = $job; Repair = $repair; StartLabels = $startLabels; StatusCommentId = $statusId; CommentsRead = ($null -ne $Read['comments']); StatusKnown = $statusKnown; Title = $title }
 }
