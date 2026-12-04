@@ -100,7 +100,8 @@ says that they are recommendations):
 the changed documents (the ledger, the factory words, source hygiene, no
 live identifiers, the product names). Full suite after the merge of
 `origin/main`: the first run had 3189 passed and 1 failed, the product
-names gate (below). After the fix, the result is in the pull request.
+names gate (below). After the fix, the second run was green: 3190 Pester
+tests passed, 0 failed, and the 8 node test files passed.
 
 **Mutation checks.** 0 applied, 0 caught: the change adds no rule in code.
 
