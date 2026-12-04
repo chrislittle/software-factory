@@ -28,3 +28,24 @@ routine run clones the factory's default branch, the module version stays
   its jobs wait for the owner.
 
 Found again by SF-SECURITY-REVIEW-1 (SR-05), 2026-11-29: every target runs the newest factory `main` as the owner. The pin is SF-FACTORY-PIN-1, and the approval by a person on the trust paths is SF-TRUST-PATH-APPROVAL-1 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", now holds the design for this
+item. Read it first. It adds these points, and each one is this item's to
+build:
+
+- The kind of a release (Patch, Minor, Major) follows the table in design
+  section 15, The version number.
+- The change log is `CHANGELOG.md`. Each entry has the kind, one line for
+  each item, "After the update" and "Security" (design section 15, What a
+  release holds).
+- The pin is two fields: `factoryVersion` and `factoryCommit`. One schema
+  change of `target-settings` adds both. SF-FACTORY-PIN-1 needs the same
+  change: the item that is built first makes it for both.
+- The owner starts a release. The factory makes none by itself.
+
+Not this item's: the release record (SF-RELEASE-RECORD-1), the check of the
+pin at the start of a run (SF-FACTORY-VERSION-CHECK-1), the question in the
+app (SF-FACTORY-VERSION-QUESTION-1) and the update job
+(SF-FACTORY-UPDATE-JOB-1).

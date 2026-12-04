@@ -63,3 +63,11 @@ Items that this one builds on, and does not repeat:
   the owner-words rules.
 - One run in `factory-sandbox`: a decider that is not sure gives a question
   in Your actions, the owner answers, and the job goes on.
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", has one more judgement
+question: "Factory 0.3.0 is ready. This repository runs factory 0.2.0. Do
+you want the update?" SF-FACTORY-VERSION-QUESTION-1 builds it on the
+question document of this item. Its recommendation comes from a rule, not
+from the decider.
