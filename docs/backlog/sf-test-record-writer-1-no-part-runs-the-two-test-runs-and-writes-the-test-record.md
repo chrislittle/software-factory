@@ -2,13 +2,14 @@
 
 **OPEN.** Filed 2026-12-04 by SF-FAIL-BEFORE-PASS-AFTER-1. Kind: design, schema and code. It is the second part of SF-FAIL-BEFORE-PASS-AFTER-1, so the scope freeze lets it through before SF-FLOWS-1 (design section 14.10).
 
-> **Open board** | Stage 1: pieces | 23 | **SF-TEST-RECORD-WRITER-1** | **The guard refuses each merge that needs a test record, because no part of the factory writes one** |
+> **Open board** | Stage 1: pieces | 23 | **SF-TEST-RECORD-WRITER-1** | **The test record check is off on each target, because no part of the factory writes a test record** |
 
 ## What is wrong
 
-Design section 5, Merging, The test record. The guard reads the test record
-and refuses a merge without it (SF-FAIL-BEFORE-PASS-AFTER-1). Nothing writes
-the test record:
+Design section 5, Merging, The test record. When main's settings file has a
+`testRecord` section, the guard reads the test record and refuses a merge
+without it (SF-FAIL-BEFORE-PASS-AFTER-1). With no section, the check is
+off. Nothing writes the test record, so no settings file has the section:
 
 - No part runs the new or changed tests of a pull request on the merge base
   and on the head commit.
@@ -20,9 +21,11 @@ the test record:
   the builder.
 - The settings file does not say which changed files are tests.
 
-So each job that changes a path outside `testRecord.notNeededPaths` waits
-for the owner at the guard. The owner can write `**` in that list to switch
-the check off for one target.
+So the check is off on each target, and a builder can still add a test that
+also passes on the old code. The readiness check and the merge command say
+that the check is off. If an owner writes the section today, each job that
+changes a path outside `testRecord.notNeededPaths` waits for the owner at
+the guard.
 
 ## What to build
 
@@ -48,12 +51,13 @@ the check off for one target.
   `NO TEST` record sends the job back to the builder, with the record as a
   finding. The rows of the check `testRecord` in the table of refusals that
   clear by themselves change with it (`Get-SfGuardRefusalRows`).
-- The bootstrap proposes the `testRecord` source, and the readiness check
-  says when a target has none. Until then, the merge command refuses on a
-  new target, and nothing in Your actions tells the owner why.
+- The switch: the bootstrap writes the `testRecord` section and proposes
+  the `testRecord` source, for a new target and for a target that has a
+  settings file. The readiness check says when a target has the section
+  and no source.
 - The bootstrap moves a version 1 settings file to version 2, and it leaves
   a version 2 file as it is. It moves each to version 3 when it writes the
-  `testRecord` source.
+  `testRecord` section (SF-SCHEMA-MOVES-1 holds the rule for a move).
 
 ## What it must prove
 
@@ -67,6 +71,9 @@ the check off for one target.
   gives `PASSES ON BASE`; a new test that fails on the head commit gives
   `FAILS ON HEAD`; a pull request with no new or changed test gives
   `NO TEST`. A run that could not start gives no record, never a verdict.
+- A test that the bootstrap writes the `testRecord` section and the source
+  only together with the part that writes the record, and that a settings
+  file of version 2 moves to version 3 with each field the owner wrote.
 - A kill-resume test of the step that asks for the two runs: stopped at
   each point and run again, it gives one record for the head commit.
 - A step table test: each of the three verdicts that are not `PROVEN`

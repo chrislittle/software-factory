@@ -47,10 +47,12 @@ function Get-SfTargetSettingsField {
                 @{ Name = 'layer2ScanPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $true; Words = 'the paths that need the layer-2 scan' }
             )
         }
-        # SF-FAIL-BEFORE-PASS-AFTER-1 (design section 5, The test record): a
-        # job needs no test record when every path it changes is on this
-        # list. With no list, every job needs one, until the owner writes a
-        # pattern. Test-SfTestRecordNeeded is the one reader.
+        # SF-FAIL-BEFORE-PASS-AFTER-1 (design section 5, The test record):
+        # the section switches the test record check on (Test-SfTestRecordOn;
+        # the reader gives no testRecord field for a file with no section).
+        # A job needs no test record when every path it changes is on this
+        # list. With the section and no list, every job needs one.
+        # Test-SfTestRecordNeeded is the one reader of the list.
         @{ Name = 'testRecord'; Kind = 'object'; Required = $false; Words = 'the test record rule'; Fields = @(
                 @{ Name = 'notNeededPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $false; Words = 'the paths that need no test record' }
             )

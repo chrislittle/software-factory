@@ -7,8 +7,10 @@
 ## What is wrong
 
 Design section 5, Merging, The test record. The guard reads the test record
-(SF-FAIL-BEFORE-PASS-AFTER-1). The owner sees it only as a reason of the
-guard, when the guard refuses.
+(SF-FAIL-BEFORE-PASS-AFTER-1), when main's settings file has a `testRecord`
+section. The owner sees it only as a reason of the guard, when the guard
+refuses, and in the lines of the merge command. That the check is off shows
+only in the readiness check and in the merge command.
 
 - The status comment of a job ticket (schema `job-status`) holds the
   review, the security pass and the `CI result`, each with its commit and a
@@ -22,13 +24,13 @@ guard, when the guard refuses.
 
 ## What to build
 
-- The `job-status` schema holds the test record: needed or not, the
+- The `job-status` schema holds the test record: the check on or off, needed or not, the
   verdict, the two commits and the link to the record comment. Not known is
   its own value.
 - The coordinator and the merge command write it. The app shows it beside
   the other proofs, with "Not known" when it could not be read.
-- The app's settings view shows the paths that need no test record, and
-  the trusted source of the test record.
+- The app's settings view shows if the test record check is on, the paths
+  that need no test record, and the trusted source of the test record.
 
 ## What it must prove
 
@@ -38,6 +40,8 @@ guard, when the guard refuses.
   shows its own record, its own commits and its own link.
 - A test that a record that could not be read shows as "Not known", never
   as passed and never as failed.
+- A test that a job of a target with no `testRecord` section shows the
+  check as off, never as passed.
 - A node test of the app with the same two jobs, from one fixture in
   `tests/fixtures/` that the module tests read too.
 - One mutation for each rule, each caught.
