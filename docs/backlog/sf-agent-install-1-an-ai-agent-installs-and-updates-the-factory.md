@@ -1,8 +1,8 @@
 # SF-AGENT-INSTALL-1: an AI agent installs and updates the factory from a prompt in the guide
 
-**OPEN.** Filed 2026-12-03 from an owner question. Kind: design, documents and tools.
+**DONE 2026-12-04.** PR: docs/sf-agent-install-1. Filed 2026-12-03 from an owner question. Kind: design, documents and tools.
 
-> **Open board** | Open work | 4 | **SF-AGENT-INSTALL-1** | **The install and update guides are written for a person who runs commands, but an AI agent will usually do the install** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-AGENT-INSTALL-1** | 2026-12-04. **The README and the user guide start with four prompts that the owner copies into Claude Code or GitHub Copilot, and one agent guide says what the agent does and what it asks** |
 
 ## What it is
 
@@ -48,3 +48,84 @@ SF-FACTORY-VERSION-QUESTION-1. This item writes the prompts and the one
 agent guide on those points. The README section "Update the factory" has a
 "Coming" line that links this item: put the update prompt above its
 "Today" part.
+
+## Done (2026-12-04)
+
+**What changed.**
+
+- `docs/design.md` has a new section 16, "An AI agent installs, updates and
+  checks the factory". It says the four tasks and the tool of each, where
+  the one guide is and why, how the agent gets the factory, what it reads
+  first, what it does by itself, what it does after the owner's yes, what
+  it asks, what only the owner does, and what it never does. Section 13,
+  the hook of section 15 and the table of section 15 name it.
+- `docs/agent-guide.md` is the one agent guide. It is a plain document, not
+  a skill: the agent runs outside the factory repository, so no rule file
+  of the factory is loaded for it. The prompt names the file. AGENTS.md,
+  the README and the user guide link it.
+- The README sections "Install" and "Update the factory" start with the
+  prompts: install into a new repository, install into an existing
+  repository, a health check, and the update. One prompt works in both
+  tools. The manual commands stay below, under headings that say who they
+  are for. The user guide has the same prompts in a new section 12.
+- `docs/owner-actions.md` has two new lines: the sandbox runs, and the
+  decision of SF-AGENT-GUIDE-RISKY-PATH-1.
+
+**What "What it must prove" says, point by point.**
+
+- The design section: met. It says that the agent does not remove the
+  factory, because no tool does (SF-BOOTSTRAP-REMOVE-1).
+- One agent guide for both tools, with the four tasks: met.
+- The README starts with one prompt for each task, and the manual commands
+  stay: met.
+- Each prompt tested in the sandbox: NOT done here. A build session runs no
+  agent against GitHub. The runs are SF-AGENT-PROMPT-SANDBOX-1 (Claude
+  Code) and SF-AGENT-PROMPT-SANDBOX-COPILOT-1 (GitHub Copilot).
+- The owner's steps are plain questions, never done for him: met in the
+  guide, the design and each prompt. The sandbox runs show if an agent
+  obeys.
+
+**Tests.** `tests/unit/ReadmeQuickStart.Tests.ps1`, the Describe "An AI
+agent installs, updates and checks the factory". Tests first: 21 of the new
+tests failed before the documents were there.
+
+- The README has the four prompts, and no other.
+- Each prompt names the guide and its own task, and the guide has that
+  task as a heading. Each script and command that a prompt names is read
+  with `Get-Command`, with each parameter that the prompt shows. A choice
+  such as `<claude|copilot|both>` is checked against the tool's own values.
+  A prompt that can change the target names a run with `-PlanOnly` and the
+  wait for the owner's yes. The last line names `Test-SfFactoryReady`.
+  Each prompt has the six owner sentences.
+- 18 planted defects of a prompt each give exactly one problem.
+- Each README section starts with its prompts, and the commands come after.
+- The user guide has the same prompts, word for word.
+- The guide exists and is linked. Each command that it shows is real. The
+  first run of the install tool in a task has `-PlanOnly`. Its links and
+  its design headings exist.
+- The design has section 16 one time, and each item that it names has one
+  item file.
+- The heading of the manual commands changed on purpose, to "The commands,
+  if you run them yourself". The test of the 12 lines reads the new
+  heading.
+
+**Mutation checks.** See the list at the end of this section.
+
+**Found on the way.**
+
+- A change to the guide or to a prompt is a change to documents, so it gets
+  no review and no security pass, but an agent with the owner's sign-in
+  follows that text: SF-AGENT-GUIDE-RISKY-PATH-1.
+- A module from the PowerShell Gallery has no `docs` folder, so it has no
+  guide: a note on SF-MODULE-PACKAGE-1.
+- Some of Your actions after an install change the settings file, and no
+  tool writes that change. The guide tells the agent to give the owner the
+  file, the setting and the value (SF-APP-PROPOSE-CHANGE-1, which was open).
+
+**New items.** SF-AGENT-PROMPT-SANDBOX-1, SF-AGENT-PROMPT-SANDBOX-COPILOT-1,
+SF-AGENT-GUIDE-RISKY-PATH-1. Notes with the date on SF-BOOTSTRAP-REMOVE-1,
+SF-FACTORY-UPDATE-JOB-1 and SF-MODULE-PACKAGE-1.
+
+**Not verified.** That GitHub Copilot reads a file outside its working
+folder when a prompt names it; that an agent which is not on the owner's PC
+can do a task. The two sandbox items measure them.

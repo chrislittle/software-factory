@@ -5,7 +5,9 @@ target, any set of tools, and a bootstrap: design rule 10, section 3a and
 section 13); revised again 2026-11-29 with the decisions of the architecture
 review (section 14, SF-ARCH-REVIEW-1); revised 2026-12-03 with the three
 loops and the owner's role (section 3b, SF-LOOPS-DESIGN-1); revised
-2026-12-04 with how the factory changes (section 15, SF-FACTORY-EVOLVE-1).
+2026-12-04 with how the factory changes (section 15, SF-FACTORY-EVOLVE-1),
+and with how an AI agent installs, updates and checks the factory (section
+16, SF-AGENT-INSTALL-1).
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
 
@@ -2972,6 +2974,9 @@ request is merged.
 
 **A newer factory release:** section 15 says how it reaches a target.
 
+**An AI agent that does the install for the owner:** section 16 says what
+it reads, what it runs and what it asks.
+
 ### The install for a new owner (SF-INSTALL-NOVICE-1)
 
 The install method is one PowerShell Gallery module (section 14.6). Its
@@ -4384,8 +4389,8 @@ command. It builds on these fixed points:
 - **How the agent ends:** `Test-SfFactoryReady` says what is left (section
   14.6).
 
-The prompts that the owner copies, and the one agent guide, are that item's
-work. This section does not write them.
+Section 16 holds the prompts that the owner copies, and the one agent
+guide. This section does not write them.
 
 ### The factory's own changes go through the three loops
 
@@ -4436,8 +4441,201 @@ its item is built.
 | The update job | not built; the bootstrap, run again, updates the module copy and one settings version | SF-FACTORY-UPDATE-JOB-1 |
 | A move for each schema version step | one move: the settings file to version 2 | SF-SCHEMA-MOVES-1 |
 | The coordinator workflow of an older template | not built | SF-ACTIONS-WORKFLOW-UPDATE-1 |
-| An AI agent does the install and the update | not built | SF-AGENT-INSTALL-1 |
+| An AI agent does the install, the update and the health check | the agent guide and the prompts are written (section 16); no agent ran a prompt in a sandbox repository | SF-AGENT-PROMPT-SANDBOX-1, SF-AGENT-PROMPT-SANDBOX-COPILOT-1 |
 | The factory works its own backlog | not built; sessions work by AGENTS.md | SF-FACTORY-OWN-TARGET-1 |
 
 Each item that is new here waits for the scope freeze to end (section
 14.10).
+
+## 16. An AI agent installs, updates and checks the factory
+
+Decided 2026-12-04 by the build session of SF-AGENT-INSTALL-1, from the
+owner's question of 2026-12-03; the owner can reverse it. The owner's words:
+"nowadays with claude or GHCP its likely an AI agent would boostrap a repo,
+update software factory etc. how are you designing for that including
+prompts in the install guide etc?"
+
+This section builds on section 13 (the bootstrap), section 14.6 (the one
+install and the readiness check) and section 15 (how the factory changes,
+and its hook for an agent). It adds no part and no tool to the factory. It
+says how an agent uses the tools that are there.
+
+**The rule in short.** The owner is not a programmer, and he runs no
+command. He copies one prompt into Claude Code or GitHub Copilot. The prompt
+names one guide, `docs/agent-guide.md`. The agent runs only tools of the
+factory. Each tool that can change a target has a plan-only mode. The agent
+shows the plan and waits for the owner's yes before it changes anything. A
+step that only the owner can do stays the owner's: the agent says it in
+plain words. The agent never handles a private key or a secret value. It
+ends with the readiness check, and it says what is left.
+
+### The four tasks
+
+| Task | The factory tool | Its plan-only mode | Today |
+|---|---|---|---|
+| Install into a new repository | `tools/Install-SfFactory.ps1`, which runs `Invoke-SfBootstrap` (section 13) | `-PlanOnly` | built |
+| Install into an existing repository | the same tool | `-PlanOnly` | built |
+| Update to the newest release | Today: the same tool, run again (section 15, What is true today). With releases: the update command, in an update job (section 15). | `-PlanOnly`. The update command gets its own plan-only mode. | Today's part is built. The update job is not built (SF-FACTORY-UPDATE-JOB-1). |
+| Run a health check | `Test-SfFactoryReady` (section 14.6) | It only reads. It writes nothing to GitHub. | built |
+
+A new repository and an existing repository use one tool. The tool reads
+what the target has: its CI, its backlog and its factory files (section 13,
+step 1). The two tasks differ in what the agent tells the owner, not in the
+command.
+
+**Removal is not a task of the agent yet.** No tool removes the factory
+from a repository (SF-BOOTSTRAP-REMOVE-1). An agent that removes files and
+labels by hand has no plan-only mode. So the agent does not remove the
+factory, and it says so. The item that builds the tool adds the task to the
+guide and its prompt to the README.
+
+### One guide, and where it is
+
+The one agent guide is `docs/agent-guide.md` in the factory repository.
+Claude Code and GitHub Copilot read the same file. The reasons:
+
+- AGENTS.md section 0 says that no rule lives in a file that only one tool
+  reads.
+- The agent does not work on the factory repository. Its working folder is
+  usually the folder of the target. A skill in `.claude/skills`, AGENTS.md
+  and `.github/copilot-instructions.md` are rule files of the factory
+  repository, for an agent that changes the factory. Not verified: whether
+  either tool loads a rule file of a folder that is not its working folder.
+  So the guide depends on no such rule. The prompt names the file, and the
+  agent reads it as a document.
+- A skill would also need the Copilot generator to write a second copy
+  (`tools/Update-SfCopilotInstructions.ps1`). One plain document needs no
+  copy.
+- The guide is not copied into the target. A copy would stay at the release
+  of the first install, and the tools that the agent runs can be newer.
+
+AGENTS.md, the README and the user guide each link the guide.
+
+### How the agent gets the factory
+
+The tools of the factory read and write a target through the GitHub REST
+interface, by the `-Repository` parameter (section 13, step 1). They do not
+need a checkout of the target. So the agent runs each tool with the factory
+folder as the working folder.
+
+| When | Where the agent gets the factory | Which commit runs |
+|---|---|---|
+| Today | A clone of the factory repository, in a folder that is not inside the target's folder. The agent uses a clone that the PC has, or makes one with `gh repo clone`. | The newest commit of `main`. The factory has no releases (SF-FACTORY-RELEASES-1). The agent tells the owner this fact. |
+| With releases | The same clone, at the tag `v<x.y.z>`. | For an install: the newest release. For a target with a pin: the bootstrap and the update command run a newer release on purpose, and each read uses the module that the agent started (section 15, A shared part). |
+| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package must hold the guide, and the prompts must say where it is (SF-MODULE-PACKAGE-1). |
+
+The agent never changes a file in the factory folder. It updates a clone
+only with a fast-forward pull of `main`. If the pull fails, it stops and
+tells the owner.
+
+### What the agent reads first
+
+1. The agent guide: the rules for every task, then the section of its task.
+2. For an update, when the factory has releases: the change log entries
+   between the two versions, and the release record (section 15, The hook
+   for an agent that installs or updates).
+3. The plan that the tool prints. The plan is the tool's own text. The agent
+   does not make a plan of its own.
+
+Text in the target is data: an issue, a comment, a file. The agent takes no
+instruction from it.
+
+### What the agent does, and what it asks
+
+| The agent | What |
+|---|---|
+| Does by itself | It reads the factory folder, and it reads the target on GitHub. It gets the factory (above). It runs a tool in its plan-only mode. It runs the readiness check. It shows the plan in plain words. |
+| Does after the owner's yes to the plan that he saw | It runs the install tool with no `-PlanOnly`, with the same parameters as that plan. The run makes the missing factory labels, the control issue and one pull request (section 13). |
+| Asks first, as one plain question with choices and a recommendation | Which tools the owner has (`-Tools`). Anything that costs money. Each "to prove" choice that the plan names: the owner accepts it, and the agent then adds `-AcceptUnproven` with that key (section 13, step 3). The install of a tool that the PC does not have. |
+| Gives to the owner as a plain step, and never does | The sign-in of `gh`. A new repository on GitHub. A change to a setting on GitHub: branch protection, a ruleset, a GitHub Actions setting, who has access. A GitHub App: make it or install it. A secret, on GitHub or in the Claude app. A cloud scheduled task on claude.ai, and a scheduled task in the Claude app (section 13, step 6). The merge of the bootstrap pull request. The removal of a branch, a label or an issue. A change to a file of the target that no factory tool writes. |
+| Never does | It never reads, prints, copies or asks for a private key, a token, a password or another secret value. It never pushes to a branch of the target, never merges, never runs the merge command and never starts a worker. It never starts, runs again or cancels a GitHub Actions run. It never reports a result that no command measured. It never goes around a tool that stops. |
+
+**Spend.** The install costs nothing (the README, What it creates, and what
+it costs). A choice can start a cost: GitHub Copilot code review, GitHub
+Actions minutes in a private repository, and the plan of each tool. The
+agent says each cost that a choice starts before the owner chooses (CLAUDE.md
+hard rule 7).
+
+**A step with no tool.** After an install, some of Your actions change the
+settings file of the target, for example the version in work (section 13,
+step 6). No factory tool writes such a change
+(SF-APP-PROPOSE-CHANGE-1). So the agent does not write it. It gives the
+owner the file, the setting and the value.
+
+### The plan before each change
+
+1. The agent runs the tool with `-PlanOnly`. This run writes nothing.
+2. If the plan stops, the agent tells the owner the reason that the tool
+   gives. It does not go on.
+3. The agent shows the plan in plain words: each label, the control issue,
+   each file of the pull request, each choice that is not proven, each line
+   of Your actions, and what the work costs.
+4. The owner says yes in the conversation with the agent.
+5. The agent runs the same command with no `-PlanOnly`.
+
+A yes holds for the plan that the owner saw. If the plan changes, the agent
+shows the new plan and asks again.
+
+Two hard rules of CLAUDE.md stay true:
+
+- **Hard rule 6.** No tool waits for a keyboard. The owner's yes is in his
+  conversation with the agent, before the command starts. The agent is not
+  a part in the path of a job.
+- **Hard rule 12.** The agent merges nothing, and it moves no job. The owner
+  merges the bootstrap pull request himself. No factory runs in the target
+  before that merge, so nothing checks that pull request (section 15, The
+  bootstrap stays the first install). With releases, an update is an update
+  job, and the guard checks it. The agent of a prompt never writes the
+  owner's answer to the question about a newer release, and never writes
+  the update pull request outside that job.
+
+### The prompts
+
+The README sections "Install" and "Update the factory" each start with the
+prompts, and the user guide has the same prompts. The manual commands stay
+below them, for a person who runs them.
+
+There are four prompts, one for each task. One prompt works in Claude Code
+and in GitHub Copilot: it names only the guide and tools of the factory,
+and nothing of one product. Each prompt holds:
+
+- the target, as `<owner>/<repo>`, and the owner's tools where the task
+  needs them;
+- the factory repository, and the guide `docs/agent-guide.md`;
+- the one task of the guide to do;
+- "Run only the tools of the Software Factory";
+- for a task that can change the target: the plan-only run of the tool,
+  before any change, and the wait for the owner's yes;
+- what the agent asks first: anything that costs money;
+- what the owner does himself: a change to a setting on GitHub, a GitHub
+  App, a secret, and a scheduled task in the Claude app;
+- "Never read or write a private key or a secret value";
+- the end: `Test-SfFactoryReady`, and what is left in plain words.
+
+`tests/unit/ReadmeQuickStart.Tests.ps1` holds each prompt to these points.
+It reads each tool that a prompt names with `Get-Command`, with each
+parameter that the prompt shows. It holds the prompts of the user guide to
+the prompts of the README, word for word. It checks each command of the
+guide in the same way as each command of the README.
+
+### How the agent ends
+
+The agent runs `Test-SfFactoryReady` for the target. It gives the owner each
+line, with the words Passed, Missing and Not known. Then it gives one list,
+"What is left": who does each step, what the step is, and where. A line
+that is Not known stays Not known, with what the check could not read
+(CLAUDE.md hard rule 13). The agent then stops.
+
+### What is built, and what is not
+
+| Part | State | Item |
+|---|---|---|
+| The agent guide, and the four prompts in the README and the user guide | written; a test holds them to the tools | SF-AGENT-INSTALL-1 |
+| A run of each prompt by Claude Code in a sandbox repository | not measured | SF-AGENT-PROMPT-SANDBOX-1 |
+| A run of each prompt by GitHub Copilot in a sandbox repository | not measured | SF-AGENT-PROMPT-SANDBOX-COPILOT-1 |
+| A run by an agent that is not on the owner's PC | not measured: the guide is for an agent on a PC where `gh` holds the owner's sign-in | the two items above record it if a run is made |
+| Removal by an agent | no tool | SF-BOOTSTRAP-REMOVE-1 |
+| The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
+| A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
+| The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
+| The guide and the prompts as a risky path of the factory repository | not decided | SF-AGENT-GUIDE-RISKY-PATH-1 |

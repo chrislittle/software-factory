@@ -9,6 +9,11 @@ work-type registry, a version rule, a per-target settings file and a control
 panel app. It works the backlog of a target repository with AI workers. The
 design is [docs/design.md](docs/design.md).
 
+**An agent that installs, updates or checks the factory for an owner** does not
+work on this repository. Its guide is [docs/agent-guide.md](docs/agent-guide.md):
+the owner's prompt names that file, so Claude Code and GitHub Copilot read the
+same guide (design section 16).
+
 ---
 
 ## 0. The order of authority

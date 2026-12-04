@@ -113,6 +113,86 @@ The factory does not do these things:
 
 The install puts the factory into your repository with one pull request.
 You read a plan first, and the plan changes nothing.
+An AI agent can do the install for you: Claude Code or GitHub Copilot.
+
+### Ask an AI agent to install it
+
+1. Open Claude Code or GitHub Copilot on your PC.
+2. Copy one prompt below into it.
+3. Replace each `<...>` part of the prompt:
+   - `<owner>/<repo>` is your repository on GitHub.
+   - `<factory-owner>` is the GitHub account that has the Software Factory.
+   - `<claude|copilot|both>` becomes one of its three words.
+
+The agent reads [the agent guide](docs/agent-guide.md) first. Each prompt works in Claude Code and in GitHub Copilot.
+
+- The agent shows you a plan, and it waits for your yes.
+- The agent asks you before anything that costs money.
+- You do some steps yourself. The agent tells you each one in plain words.
+- The agent never reads a private key or a secret value.
+
+No run of these prompts in a sandbox repository is recorded yet.
+Coming: a run with [Claude Code](docs/backlog/sf-agent-prompt-sandbox-1-claude-code-runs-each-prompt-in-a-sandbox-repository.md), and a run with [GitHub Copilot](docs/backlog/sf-agent-prompt-sandbox-copilot-1-github-copilot-runs-each-prompt-in-a-sandbox-repository.md).
+
+**Prompt: Install into a new repository**
+
+```text
+Install the Software Factory into my new GitHub repository <owner>/<repo>.
+My tools: <claude|copilot|both>.
+The Software Factory is the GitHub repository <factory-owner>/software-factory.
+Get it, and read its file docs/agent-guide.md first.
+Do only the task "Install into a new repository" of that guide.
+Run only the tools of the Software Factory.
+Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
+Ask me before anything that costs money.
+Ask me to do each of these steps myself:
+- change a setting on GitHub;
+- make a GitHub App;
+- enter a secret;
+- make a scheduled task in the Claude app.
+Never read or write a private key or a secret value.
+End with Test-SfFactoryReady, and tell me in plain words what is left.
+```
+
+**Prompt: Install into an existing repository**
+
+```text
+Install the Software Factory into my GitHub repository <owner>/<repo>. The repository has files.
+My tools: <claude|copilot|both>.
+The Software Factory is the GitHub repository <factory-owner>/software-factory.
+Get it, and read its file docs/agent-guide.md first.
+Do only the task "Install into an existing repository" of that guide.
+Run only the tools of the Software Factory.
+Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
+Ask me before anything that costs money.
+Ask me to do each of these steps myself:
+- change a setting on GitHub;
+- make a GitHub App;
+- enter a secret;
+- make a scheduled task in the Claude app.
+Never read or write a private key or a secret value.
+End with Test-SfFactoryReady, and tell me in plain words what is left.
+```
+
+**Prompt: Run a health check**
+
+```text
+Check the Software Factory in my GitHub repository <owner>/<repo>.
+The Software Factory is the GitHub repository <factory-owner>/software-factory.
+Get it, and read its file docs/agent-guide.md first.
+Do only the task "Run a health check" of that guide.
+Run only the tools of the Software Factory. Change nothing.
+Ask me before anything that costs money.
+Ask me to do each of these steps myself:
+- change a setting on GitHub;
+- make a GitHub App;
+- enter a secret;
+- make a scheduled task in the Claude app.
+Never read or write a private key or a secret value.
+End with Test-SfFactoryReady, and tell me in plain words what is left.
+```
+
+The parts below are for a person who runs the commands. The agent runs the same commands.
 
 ### What you need
 
@@ -153,7 +233,7 @@ The install costs nothing. The work costs this:
 - GitHub Copilot code review costs about $10 for each review.
 - The GitHub Actions coordinator and your CI use GitHub Actions minutes. In a private repository, these minutes count against your GitHub plan.
 
-### The commands
+### The commands, if you run them yourself
 
 ```powershell
 gh auth login
@@ -186,7 +266,33 @@ You can run it again. A second run adds only what is missing.
 The factory has no releases yet. So an update takes the newest commit of the factory.
 [The design](docs/design.md#15-how-the-factory-changes) says how the factory changes: its versions, its releases, and how a target gets a newer one.
 
-### Today
+### Ask an AI agent to update it
+
+Copy this prompt into Claude Code or GitHub Copilot on your PC. Replace each `<...>` part, as [Install](#ask-an-ai-agent-to-install-it) says.
+The agent reads [the agent guide](docs/agent-guide.md) first. It shows you a plan, and it waits for your yes.
+Today the newest release is the newest commit of the factory. The agent tells you this.
+
+**Prompt: Update to the newest release**
+
+```text
+Update the Software Factory in my GitHub repository <owner>/<repo> to the newest release.
+My tools: <claude|copilot|both>.
+The Software Factory is the GitHub repository <factory-owner>/software-factory.
+Get it, and read its file docs/agent-guide.md first.
+Do only the task "Update to the newest release" of that guide.
+Run only the tools of the Software Factory.
+Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
+Ask me before anything that costs money.
+Ask me to do each of these steps myself:
+- change a setting on GitHub;
+- make a GitHub App;
+- enter a secret;
+- make a scheduled task in the Claude app.
+Never read or write a private key or a secret value.
+End with Test-SfFactoryReady, and tell me in plain words what is left.
+```
+
+### Today, if you run the commands yourself
 
 Update your clone of the factory first. Run these commands in the clone:
 
@@ -213,8 +319,6 @@ Then update the target:
 - [A refusal](docs/backlog/sf-factory-version-check-1-a-run-of-another-factory-version-refuses.md): a coordinator of another version than the target names does nothing, and says why.
 - [One PC for many targets](docs/backlog/sf-pc-pinned-release-1-the-pc-runs-each-write-in-the-release-of-the-targets-pin.md): your PC runs each merge with the release that the target names. An update of a target needs no step on the PC.
 - [The coordinator workflow](docs/backlog/sf-actions-workflow-update-1-a-newer-template-never-reaches-the-target.md): the update also changes the coordinator workflow file. Today the install keeps the first one.
-- [A prompt for an AI agent](docs/backlog/sf-agent-install-1-an-ai-agent-installs-and-updates-the-factory.md): you copy one prompt, and Claude Code or GitHub Copilot does the update.
-
 ---
 
 ## Use the factory
@@ -255,6 +359,7 @@ Until then, open the job ticket yourself. [The design](docs/design.md#4-a-job-ti
 | Document | What it holds |
 |---|---|
 | [The user guide](docs/user-guide.md) | Each screen of the control panel, and each daily task of the owner |
+| [The agent guide](docs/agent-guide.md) | What an AI agent does when it installs, updates or checks the factory for you |
 | [The architecture](docs/architecture.md) | What is built today: each part, where it runs, and what it reads and writes, with pictures |
 | [The design](docs/design.md) | Every part and every rule of the factory. It is the authority. |
 | [Owner actions](docs/owner-actions.md) | The decisions that wait for the owner of this repository |

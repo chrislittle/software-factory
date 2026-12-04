@@ -8,6 +8,9 @@
 #   changed where it is, on purpose: the owner's README structure puts the
 #   commands under '## Install', in the section '### The commands', and has
 #   no '## Quick start' heading. The limit and every command check stay.
+#   SF-AGENT-INSTALL-1 changed the heading, on purpose: the section starts
+#   with the prompts for an AI agent, so the heading of the commands says
+#   who they are for: '### The commands, if you run them yourself'.
 # - Every factory command that README.md shows exists, with every parameter
 #   it shows, every mandatory parameter, a -Tools value the command accepts,
 #   and -AcceptUnproven keys that the work-type catalogue has. The commands
@@ -62,15 +65,17 @@ BeforeAll {
 
     function Get-SfQuickStartLine {
         <#
-            The lines with text between the heading '### The commands' and
-            the next '## ' or '### ' heading. The heading counts only after
-            '## Install' (SF-README-2: the owner's structure).
+            The lines with text between the heading of the commands and the
+            next '## ' or '### ' heading. The heading counts only after
+            '## Install' (SF-README-2: the owner's structure). The heading
+            says who the commands are for (SF-AGENT-INSTALL-1: the prompts
+            for an AI agent come first).
         #>
         param([string]$Text)
         $lines = $Text -split "`r?`n"
         $install = [array]::IndexOf($lines, '## Install')
         if ($install -lt 0) { return $null }
-        $start = [array]::IndexOf($lines, '### The commands', $install)
+        $start = [array]::IndexOf($lines, '### The commands, if you run them yourself', $install)
         if ($start -lt 0) { return $null }
         $found = [System.Collections.Generic.List[string]]::new()
         for ($i = $start + 1; $i -lt $lines.Count; $i++) {
@@ -477,7 +482,7 @@ BeforeAll {
     # design section 16 give the list.
     $script:agentOwnerRules = @(
         @{ What = 'ask before anything that costs money'; Pattern = 'Ask me before[^.]*costs money' }
-        @{ What = 'ask before a change to a setting on GitHub'; Pattern = 'Ask me before[^.]*setting on GitHub' }
+        @{ What = 'the owner changes a setting on GitHub'; Pattern = 'Ask me to[^.]*setting on GitHub' }
         @{ What = 'the owner makes a GitHub App'; Pattern = 'Ask me to[^.]*GitHub App' }
         @{ What = 'the owner enters a secret'; Pattern = 'Ask me to[^.]*secret' }
         @{ What = 'the owner makes a task in the Claude app'; Pattern = 'Ask me to[^.]*task in the Claude app' }
@@ -627,9 +632,9 @@ Describe 'README links' {
 
 Describe 'README quick start: its length' {
 
-    It 'has a section "The commands" under Install with at most 12 lines' {
+    It 'has a section of the commands under Install with at most 12 lines' {
         $lines = Get-SfQuickStartLine -Text $script:readme
-        $lines | Should -Not -BeNullOrEmpty -Because 'README.md needs the heading "### The commands" under "## Install"'
+        $lines | Should -Not -BeNullOrEmpty -Because 'README.md needs the heading "### The commands, if you run them yourself" under "## Install"'
         $lines.Count | Should -BeLessOrEqual 12
     }
 
@@ -637,12 +642,13 @@ Describe 'README quick start: its length' {
         @{ Name = 'a ### heading'; Next = '### Then' }
         @{ Name = 'a ## heading'; Next = '## Update' }
     ) {
-        $planted = "# T`n`n## Install`n`n### The commands`n`n1. a`n2. b`n`n3. c`n$Next`nx`n"
+        $planted = "# T`n`n## Install`n`n### The commands, if you run them yourself`n`n1. a`n2. b`n`n3. c`n$Next`nx`n"
         (Get-SfQuickStartLine -Text $planted).Count | Should -Be 3
     }
 
-    It 'finds no section when "The commands" is not under Install' {
-        $planted = "# T`n`n### The commands`n`n1. a`n`n## Install`n`nb`n"
+    It 'finds no section when the heading of the commands is not under Install, or is the old heading' {
+        Get-SfQuickStartLine -Text "# T`n`n## Install`n`n### The commands`n`n1. a`n" | Should -BeNullOrEmpty
+        $planted = "# T`n`n### The commands, if you run them yourself`n`n1. a`n`n## Install`n`nb`n"
         Get-SfQuickStartLine -Text $planted | Should -BeNullOrEmpty
     }
 }
@@ -1189,8 +1195,8 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
             'My tools: <claude|copilot|both>.'
             'Read docs/agent-guide.md first, and do only its task "Install into a new repository".'
             'Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.'
-            'Ask me before anything that costs money, and before any change to a setting on GitHub.'
-            'Ask me to do these steps myself: make a GitHub App, enter a secret, make a task in the Claude app.'
+            'Ask me before anything that costs money.'
+            'Ask me to do these steps myself: change a setting on GitHub, make a GitHub App, enter a secret, make a scheduled task in the Claude app.'
             'Never read or write a private key or a secret value.'
             'End with Test-SfFactoryReady, and tell me in plain words what is left.'
         ) -join "`n"
@@ -1229,13 +1235,13 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
     }
 
     It 'passes the planted good prompt' {
-        Get-SfPlantedPromptProblem -Body $script:plantedPrompt | Should -BeNullOrEmpty
+        @(Get-SfPlantedPromptProblem -Body $script:plantedPrompt) | Should -BeNullOrEmpty
     }
 
     It 'finds each planted defect of a prompt: <What>' -ForEach @(
         @{ What = 'no text'; Old = $null; New = $null; Says = '*has no text*' }
         @{ What = 'no agent guide'; Old = 'docs/agent-guide.md'; New = 'the guide'; Says = '*does not name the agent guide*' }
-        @{ What = 'a task that the guide does not have'; Old = '"Install into a new repository"'; New = '"Install into a new repo"'; Says = '*does not name its task*' }
+        @{ What = 'another task than its label'; Old = '"Install into a new repository"'; New = '"Install into a new repo"'; Says = '*does not name its task*' }
         @{ What = 'a tool that does not exist'; Old = 'tools/Install-SfFactory.ps1 -PlanOnly'; New = 'tools/Install-SfFactory.ps1 -PlanOnly, then tools/Update-SfFactory.ps1'; Says = '*tools/Update-SfFactory.ps1, which does not exist.' }
         @{ What = 'a script that is not in the tools folder'; Old = 'tools/Install-SfFactory.ps1 -PlanOnly'; New = 'tools/Install-SfFactory.ps1 -PlanOnly, then install.ps1'; Says = '*install.ps1, which is not a tool of the factory.' }
         @{ What = 'a command that does not exist'; Old = 'End with Test-SfFactoryReady,'; New = 'Run Test-SfFactoryHealth. End with Test-SfFactoryReady,'; Says = '*Test-SfFactoryHealth, which does not exist.' }
@@ -1243,18 +1249,19 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         @{ What = 'a parameter alone that no named tool has'; Old = 'My tools:'; New = 'Use -Tool for my tools:'; Says = '*has the parameter -Tool.' }
         @{ What = 'a choice that the tool does not accept'; Old = '<claude|copilot|both>'; New = '<claude|copilot|gemini>'; Says = '*accepts each value of <claude|copilot|gemini>.' }
         @{ What = 'no plan-only run'; Old = 'tools/Install-SfFactory.ps1 -PlanOnly'; New = 'tools/Install-SfFactory.ps1'; Says = '*names no run with -PlanOnly.' }
+        @{ What = 'a run of the tool with another parameter than -PlanOnly'; Old = 'tools/Install-SfFactory.ps1 -PlanOnly'; New = 'tools/Install-SfFactory.ps1 -Repository'; Says = '*names no run with -PlanOnly.' }
         @{ What = 'no wait for the yes'; Old = ', and wait for my yes'; New = ''; Says = '*wait for my yes.' }
         @{ What = 'another last line'; Old = 'End with Test-SfFactoryReady, and tell me in plain words what is left.'; New = "Run Test-SfFactoryReady.`nThen stop."; Says = '*does not end with Test-SfFactoryReady.' }
-        @{ What = 'no ask about money'; Old = 'anything that costs money, and before '; New = ''; Says = '*costs money.' }
-        @{ What = 'no ask about a setting on GitHub'; Old = ', and before any change to a setting on GitHub'; New = ''; Says = '*a setting on GitHub.' }
+        @{ What = 'no ask about money'; Old = 'Ask me before anything that costs money.'; New = 'Ask me before you spend.'; Says = '*costs money.' }
+        @{ What = 'no ask about a setting on GitHub'; Old = 'change a setting on GitHub, '; New = ''; Says = '*changes a setting on GitHub.' }
         @{ What = 'no GitHub App'; Old = 'make a GitHub App, '; New = ''; Says = '*makes a GitHub App.' }
         @{ What = 'no secret step'; Old = 'enter a secret, '; New = ''; Says = '*enters a secret.' }
-        @{ What = 'no Claude app task'; Old = ', make a task in the Claude app'; New = ''; Says = '*a task in the Claude app.' }
+        @{ What = 'no Claude app task'; Old = ', make a scheduled task in the Claude app'; New = ''; Says = '*a task in the Claude app.' }
         @{ What = 'no private key rule'; Old = 'Never read or write a private key or a secret value.'; New = 'Be careful with keys.'; Says = '*never a private key or a secret value.' }
     ) {
         $body = if ($null -eq $Old) { '' } else { $script:plantedPrompt.Replace($Old, $New) }
         if ($null -ne $Old) { $body | Should -Not -Be $script:plantedPrompt -Because 'the planted change applies' }
-        $problems = Get-SfPlantedPromptProblem -Body $body
+        $problems = @(Get-SfPlantedPromptProblem -Body $body)
         $problems.Count | Should -Be 1 -Because ($problems -join '; ')
         $problems[0] | Should -BeLike $Says
     }
@@ -1266,10 +1273,17 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         @(Get-SfAgentPromptProblem -Task 'Install into a new repository' -Body $script:plantedPrompt -Plan $true -GuideText $twice -GuideRel 'docs/agent-guide.md' -OwnerRule $script:agentOwnerRules).Count | Should -Be 1
     }
 
+    It 'finds a prompt that names no tool of the factory' {
+        $body = $script:plantedPrompt.Replace('tools/Install-SfFactory.ps1 -PlanOnly', 'the install tool').Replace('Test-SfFactoryReady', 'the readiness check')
+        $body | Should -Not -Match 'Sf[A-Z]'
+        @(Get-SfPlantedPromptProblem -Body $body) | Should -Contain "The prompt 'Install into a new repository' names no tool of the factory."
+    }
     It 'asks no plan-only run of a task that changes nothing' {
-        $body = $script:plantedPrompt.Replace('Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.', 'Change nothing.')
-        Get-SfPlantedPromptProblem -Body $body -Plan $false | Should -BeNullOrEmpty
-        (Get-SfPlantedPromptProblem -Body $body -Plan $true).Count | Should -Be 2
+        # A prompt that names no install tool has no choice of tools either.
+        $body = $script:plantedPrompt.Replace('Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.', 'Change nothing.').Replace("My tools: <claude|copilot|both>.`n", '')
+        $body | Should -Not -Match 'PlanOnly|My tools'
+        @(Get-SfPlantedPromptProblem -Body $body -Plan $false) | Should -BeNullOrEmpty
+        @(Get-SfPlantedPromptProblem -Body $body -Plan $true).Count | Should -Be 2
     }
 
     It 'reads a prompt only from a label with a closed text block: <What>' -ForEach @(
@@ -1349,7 +1363,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         foreach ($spec in @($script:agentTasks | Where-Object { $_.Plan })) {
             $section = Get-SfMarkdownSection -Text $script:agentGuide -Heading "## $($spec.Task)"
             $section | Should -Not -BeNullOrEmpty -Because "the guide has the task $($spec.Task)"
-            $runs = @(Get-SfReadmeCodeText -Text $section | Where-Object { $_ -match '^\./tools/Install-SfFactory\.ps1\b' })
+            $runs = @(Get-SfReadmeCodeText -Text $section | Where-Object { $_ -match '^\s*\./tools/Install-SfFactory\.ps1\b' })
             if ($runs.Count) { $ran++; $runs[0] | Should -Match ' -PlanOnly\b' -Because "$($spec.Task): the first run is plan only" }
         }
         $ran | Should -BeGreaterThan 0

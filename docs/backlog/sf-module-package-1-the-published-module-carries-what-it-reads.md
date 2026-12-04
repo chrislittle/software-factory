@@ -39,3 +39,12 @@ Design section 15, "How the factory changes", names one more file that the
 package must hold: the release record (SF-RELEASE-RECORD-1). The readers
 take their schema versions from it, so a package with no record cannot read
 a settings file.
+
+## Added 2026-12-04 (SF-AGENT-INSTALL-1)
+
+Design section 16: an AI agent reads `docs/agent-guide.md` from the factory
+before it installs, updates or checks a target. Today it reads the file
+from a clone. A module from the PowerShell Gallery has no `docs` folder. So
+the package also holds the agent guide, and the prompts in the README say
+where the guide is in an installed module. A test reads the guide from the
+copied package.

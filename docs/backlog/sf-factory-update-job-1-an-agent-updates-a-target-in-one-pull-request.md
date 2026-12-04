@@ -72,3 +72,12 @@ workflow, the agent definitions, the rule files or the start scripts.
     back).
 - This item touches `.github/` templates and code that writes to GitHub, so
   it gets the security pass (AGENTS.md section 5).
+
+## Added 2026-12-04 (SF-AGENT-INSTALL-1)
+
+Design section 16 and `docs/agent-guide.md` have the task "Update to the
+newest release". Today that task runs the install tool again. When this
+item builds the update command and the update job, it also changes that
+task of the guide, the update prompt in the README and the user guide, and
+the test of the prompts: the prompt then names the tool that shows the
+plan of the update.
