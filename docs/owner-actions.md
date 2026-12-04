@@ -75,6 +75,13 @@ and what waits for it.
    - Branch `feat/sf-fail-before-pass-after-1` (it adds the test record
      refusal of the guard, SF-FAIL-BEFORE-PASS-AFTER-1):
      `/claude-security scan branch feat/sf-fail-before-pass-after-1 at medium`.
+     **Done 2026-12-04:** the owner ran it on the merge commit of pull
+     request 81. It found 0 vulnerabilities.
+   - Branch `feat/sf-gaming-review-1` (it adds the gaming refusal of the
+     guard, SF-GAMING-REVIEW-1):
+     `/claude-security scan branch feat/sf-gaming-review-1 at medium`.
+     **Done 2026-12-04:** the owner ran it on the merge commit of pull
+     request 85 (50 changed files). It found 0 vulnerabilities.
    - What waits: nothing; a finding becomes its own work item.
 
 6. **Choose a licence** (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
