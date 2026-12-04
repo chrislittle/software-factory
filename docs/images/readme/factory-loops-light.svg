@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1300" viewBox="0 0 1200 1300" role="img" aria-labelledby="title desc">
+  <title id="title">The Software Factory and its three loops</title>
+  <desc id="desc">The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no part runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#59636e"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="1298" rx="16" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+  <g font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
+
+    <!-- The owner and the three decisions, above the loops. None of the three is built yet. -->
+    <circle cx="44" cy="44" r="7" fill="none" stroke="#1f2328" stroke-width="2.5"/>
+    <path d="M31 70 C31 57 57 57 57 70" fill="none" stroke="#1f2328" stroke-width="2.5"/>
+    <text x="70" y="66" font-size="28" font-weight="600" fill="#1f2328">Owner</text>
+    <text x="172" y="65" font-size="21" fill="#1f2328">You decide three things, in plain words. You never review code.</text>
+    <g font-size="21" fill="#1f2328">
+      <rect x="30" y="88" width="366" height="52" rx="10" fill="#f6f8fa" stroke="#8c959f" stroke-width="2" stroke-dasharray="7 5"/>
+      <line x1="48" y1="114" x2="60" y2="114" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="72" y="121">What "done" means for a job</text>
+      <rect x="417" y="88" width="366" height="52" rx="10" fill="#f6f8fa" stroke="#8c959f" stroke-width="2" stroke-dasharray="7 5"/>
+      <line x1="435" y1="114" x2="447" y2="114" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="459" y="121">Yes or no to each proposed rule</text>
+      <rect x="804" y="88" width="366" height="52" rx="10" fill="#f6f8fa" stroke="#8c959f" stroke-width="2" stroke-dasharray="7 5"/>
+      <line x1="822" y1="114" x2="834" y2="114" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="846" y="121">Answers to judgement questions</text>
+    </g>
+    <path d="M30 172 L30 160 L1170 160 L1170 172" fill="none" stroke="#59636e" stroke-width="2"/>
+
+    <!-- The three rings, of one size. Solid: built, not proven yet. Dashed: not built yet. -->
+    <circle cx="430" cy="510" r="300" fill="#0969da" fill-opacity="0.07" stroke="#59636e" stroke-width="3"/>
+    <circle cx="770" cy="510" r="300" fill="#8250df" fill-opacity="0.07" stroke="#59636e" stroke-width="3" stroke-dasharray="10 7"/>
+    <circle cx="600" cy="900" r="300" fill="#bc4c00" fill-opacity="0.07" stroke="#59636e" stroke-width="3" stroke-dasharray="10 7"/>
+
+    <!-- One arrow on each ring: all three turn clockwise. -->
+    <path d="M134.6 562.1 A300 300 0 0 1 134.6 457.9" fill="none" stroke="#59636e" stroke-width="3" marker-end="url(#arrow)"/>
+    <path d="M1065.4 457.9 A300 300 0 0 1 1065.4 562.1" fill="none" stroke="#59636e" stroke-width="3" marker-end="url(#arrow)"/>
+    <path d="M652.1 1195.4 A300 300 0 0 1 547.9 1195.4" fill="none" stroke="#59636e" stroke-width="3" marker-end="url(#arrow)"/>
+
+    <!-- Inner loop: steps 1 to 5. -->
+    <text x="340" y="345" font-size="27" font-weight="600" fill="#1f2328" text-anchor="middle">Inner loop</text>
+    <text x="330" y="372" font-size="17" fill="#59636e" text-anchor="middle">One job, from intake to a pass</text>
+    <g font-size="20" fill="#1f2328">
+      <circle cx="202" cy="410" r="11" fill="#1f2328"/><text x="202" y="415" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+      <line x1="221" y1="410" x2="233" y2="410" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="243" y="417">Intake by the decider</text>
+      <text x="243" y="440" font-size="17" fill="#59636e">From your backlog items</text>
+
+      <circle cx="202" cy="470" r="11" fill="#1f2328"/><text x="202" y="475" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+      <circle cx="227" cy="470" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="243" y="477">Job queue</text>
+      <line x1="249" y1="495" x2="259" y2="495" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="267" y="501" font-size="17" fill="#59636e">Priority, difficulty, path</text>
+
+      <circle cx="202" cy="530" r="11" fill="#1f2328"/><text x="202" y="535" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+      <circle cx="227" cy="530" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="243" y="537">Build</text>
+
+      <circle cx="202" cy="567" r="11" fill="#1f2328"/><text x="202" y="572" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+      <circle cx="227" cy="567" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="243" y="574">Check</text>
+      <circle cx="254" cy="592" r="5" fill="none" stroke="#0969da" stroke-width="2.5"/>
+      <text x="267" y="598" font-size="17" fill="#59636e">Reads what "done" means</text>
+      <line x1="249" y1="616" x2="259" y2="616" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="267" y="622" font-size="17" fill="#59636e">New test fails first</text>
+
+      <circle cx="202" cy="648" r="11" fill="#1f2328"/><text x="202" y="653" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+      <circle cx="227" cy="648" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="243" y="655">Fix</text>
+    </g>
+
+    <!-- The seam: where the inner and outer rings meet. Steps 6 to 9. -->
+    <text x="600" y="352" font-size="23" font-weight="600" fill="#1f2328" text-anchor="middle">The seam</text>
+    <g font-size="20" fill="#1f2328">
+      <circle cx="534" cy="388" r="11" fill="#1f2328"/><text x="534" y="393" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+      <circle cx="559" cy="388" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="575" y="395">Reviewers</text>
+      <circle cx="568" cy="413" r="5" fill="none" stroke="#0969da" stroke-width="2.5"/>
+      <text x="581" y="419" font-size="17" fill="#59636e">Gaming check</text>
+      <line x1="563" y1="437" x2="573" y2="437" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="581" y="443" font-size="17" fill="#59636e">Weak test check</text>
+
+      <circle cx="528" cy="472" r="11" fill="#1f2328"/><text x="528" y="477" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+      <circle cx="553" cy="472" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="569" y="479">CI result</text>
+
+      <circle cx="528" cy="506" r="11" fill="#1f2328"/><text x="528" y="511" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+      <circle cx="553" cy="506" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="569" y="513">Guard</text>
+
+      <rect x="512" y="528" width="176" height="58" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="2.5"/>
+      <circle cx="534" cy="549" r="11" fill="#1f2328"/><text x="534" y="554" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+      <circle cx="559" cy="549" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="575" y="556" font-weight="600">Merge</text>
+      <text x="600" y="576" font-size="15" fill="#1f2328" text-anchor="middle">You run the command</text>
+    </g>
+
+    <!-- Rule files: where all three rings meet. -->
+    <text x="600" y="642" font-size="20" font-weight="600" fill="#1f2328" text-anchor="middle">Rule files</text>
+    <text x="600" y="663" font-size="15" fill="#59636e" text-anchor="middle">Workers read them</text>
+
+    <!-- Outer loop: steps 10 and 11, then back to step 2. Not built yet. -->
+    <text x="860" y="345" font-size="27" font-weight="600" fill="#1f2328" text-anchor="middle">Outer loop</text>
+    <text x="870" y="372" font-size="17" fill="#59636e" text-anchor="middle">Feedback after a merge</text>
+    <g font-size="20" fill="#1f2328">
+      <circle cx="764" cy="410" r="13" fill="#1f2328"/><text x="764" y="415" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+      <line x1="786" y1="410" x2="798" y2="410" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="808" y="417">Feedback sources</text>
+      <text x="808" y="441" font-size="17" fill="#59636e">CI result on main</text>
+      <text x="808" y="463" font-size="17" fill="#59636e">GitHub issues</text>
+      <text x="808" y="485" font-size="17" fill="#59636e">Release checks</text>
+
+      <circle cx="764" cy="522" r="13" fill="#1f2328"/><text x="764" y="527" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+      <line x1="786" y1="522" x2="798" y2="522" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="808" y="529">The decider sorts it</text>
+      <text x="808" y="553" font-size="17" fill="#59636e">The job opens again,</text>
+      <text x="808" y="575" font-size="17" fill="#59636e">a new item, already known,</text>
+      <text x="808" y="597" font-size="17" fill="#59636e">or not sure</text>
+
+      <text x="808" y="636" font-size="17" font-weight="600" fill="#1f2328">Then back to step 1 or 2</text>
+    </g>
+
+    <!-- Memory loop: mistakes become rules. Not built yet. -->
+    <text x="600" y="862" font-size="27" font-weight="600" fill="#1f2328" text-anchor="middle">Memory loop</text>
+    <text x="600" y="889" font-size="17" fill="#59636e" text-anchor="middle">Mistakes become rules</text>
+    <g font-size="19" fill="#1f2328">
+      <line x1="398" y1="925" x2="410" y2="925" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="932">A fix verdict, a refusal, or a job that opens again</text>
+      <line x1="398" y1="959" x2="410" y2="959" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="966">A memory note records the mistake</text>
+      <line x1="398" y1="993" x2="410" y2="993" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="1000">The factory proposes a rule</text>
+      <line x1="398" y1="1027" x2="410" y2="1027" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="1034">You say yes or no</text>
+      <line x1="398" y1="1061" x2="410" y2="1061" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="1068">The rule goes into the rule files</text>
+      <line x1="398" y1="1095" x2="410" y2="1095" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="1102">A check holds each rule</text>
+    </g>
+
+    <!-- The key. -->
+    <line x1="30" y1="1232" x2="1170" y2="1232" stroke="#d0d7de" stroke-width="2"/>
+    <g font-size="18" fill="#1f2328">
+      <circle cx="44" cy="1264" r="11" fill="#1f2328"/><text x="44" y="1269" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+      <text x="64" y="1270">The order of a job</text>
+      <circle cx="252" cy="1264" r="6" fill="none" stroke="#0969da" stroke-width="3"/>
+      <text x="268" y="1270">Built, not proven yet</text>
+      <line x1="470" y1="1264" x2="482" y2="1264" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="494" y="1270">Not built yet</text>
+      <line x1="640" y1="1264" x2="700" y2="1264" stroke="#59636e" stroke-width="3"/>
+      <text x="712" y="1270">Solid ring: built</text>
+      <line x1="890" y1="1264" x2="950" y2="1264" stroke="#59636e" stroke-width="3" stroke-dasharray="10 7"/>
+      <text x="962" y="1270">Dashed ring: not built</text>
+    </g>
+  </g>
+</svg>

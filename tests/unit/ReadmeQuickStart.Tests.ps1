@@ -1011,8 +1011,10 @@ Describe 'README pictures: the alt text is the text of the picture' {
 
     It 'shows each picture of docs/images/readme in a light and a dark variant, with the alt text of the picture' {
         $files = @(Get-ChildItem -LiteralPath $script:readmeImages -File)
-        $files.Count | Should -Be 8
-        ([regex]::Matches($script:readme, '<picture>')).Count | Should -Be 4
+        # SF-README-ONE-PICTURE-1: one picture of the whole factory replaces
+        # "How a job moves" and "The three loops", so 6 files and 3 pictures.
+        $files.Count | Should -Be 6
+        ([regex]::Matches($script:readme, '<picture>')).Count | Should -Be 3
         @(Get-SfArchitecturePictureProblem -Text $script:readme -Root $script:repoRoot -Folder $script:readmeImageFolder) | Should -BeNullOrEmpty
         foreach ($f in $files) {
             $f.Extension | Should -BeExactly '.svg'
@@ -1020,27 +1022,41 @@ Describe 'README pictures: the alt text is the text of the picture' {
         }
     }
 
-    It 'shows the three loops under their own heading, next to "How a job moves"' {
+    It 'shows the whole factory in one picture, under its own heading' {
+        # SF-README-ONE-PICTURE-1: the owner asked for one picture of the
+        # entire factory, not two. The old headings and files are gone.
         $lines = $script:readme -split "`r?`n"
-        $moves = [array]::IndexOf($lines, '## How a job moves')
-        $loops = [array]::IndexOf($lines, '## The three loops')
+        $works = [array]::IndexOf($lines, '## How the factory works')
         $tools = [array]::IndexOf($lines, '## Supported tools (summary)')
-        $moves | Should -BeGreaterThan 0
-        $loops | Should -BeGreaterThan $moves
-        $tools | Should -BeGreaterThan $loops
-        $section = ($lines[$loops..($tools - 1)]) -join "`n"
-        $section | Should -Match 'src="docs/images/readme/three-loops-light\.svg"'
-        $section | Should -Match 'srcset="docs/images/readme/three-loops-dark\.svg"'
+        $works | Should -BeGreaterThan 0
+        $tools | Should -BeGreaterThan $works
+        [array]::IndexOf($lines, '## How a job moves') | Should -Be -1
+        [array]::IndexOf($lines, '## The three loops') | Should -Be -1
+        $section = ($lines[$works..($tools - 1)]) -join "`n"
+        ([regex]::Matches($section, '<picture>')).Count | Should -Be 1
+        $section | Should -Match 'src="docs/images/readme/factory-loops-light\.svg"'
+        $section | Should -Match 'srcset="docs/images/readme/factory-loops-dark\.svg"'
+        foreach ($old in 'job-flow-light.svg', 'job-flow-dark.svg', 'three-loops-light.svg', 'three-loops-dark.svg') {
+            Test-Path -LiteralPath (Join-Path $script:readmeImages $old) | Should -BeFalse -Because "$old is replaced by the one picture"
+        }
     }
 
-    It 'the design shows the same picture of the three loops, with the alt text of the picture' {
-        # Design section 14.9: the picture of the three loops is the README's
+    It 'the design shows the same picture of the whole factory, with the alt text of the picture' {
+        # Design section 14.9: the picture of the whole factory is the README's
         # SVG file. The design is in docs, so its folder is images/readme.
         $design = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md'))
         $blocks = @([regex]::Matches($design, '(?s)<picture>(.*?)</picture>'))
         $blocks.Count | Should -Be 1
-        $blocks[0].Value | Should -Match 'src="images/readme/three-loops-light\.svg"'
+        $blocks[0].Value | Should -Match 'src="images/readme/factory-loops-light\.svg"'
         @(Get-SfArchitecturePictureProblem -Text $design -Root $script:guideRoot -Folder 'images/readme') | Should -BeNullOrEmpty
+    }
+
+    It 'every link to the README picture names its heading' {
+        $guide = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/user-guide.md'))
+        $guide | Should -Match ([regex]::Escape('../README.md#how-the-factory-works'))
+        $guide | Should -Not -Match ([regex]::Escape('README.md#the-three-loops'))
+        $script:readme | Should -Not -Match ([regex]::Escape('(#the-three-loops)'))
+        $script:readme | Should -Not -Match ([regex]::Escape('(#how-a-job-moves)'))
     }
 
     It 'finds each planted picture problem in the README folder: <What>' -ForEach @(
@@ -1077,7 +1093,8 @@ Describe 'README pictures: the alt text is the text of the picture' {
     It 'the light and the dark variant of a picture have the same text' {
         # A fact changed in one variant only is a picture that says two things.
         $light = @(Get-ChildItem -LiteralPath $script:readmeImages -File -Filter '*-light.svg')
-        $light.Count | Should -Be 4
+        # SF-README-ONE-PICTURE-1: banner, factory-loops and tools.
+        $light.Count | Should -Be 3
         foreach ($f in $light) {
             $darkFile = Join-Path $script:readmeImages ($f.Name -replace '-light\.svg$', '-dark.svg')
             $words = foreach ($file in $f.FullName, $darkFile) {
@@ -1093,7 +1110,8 @@ Describe 'README pictures: the alt text is the text of the picture' {
         $pattern = '\b(?:Anthropic|GitHub|Microsoft)s\b'
         ('in Anthropic' + 's cloud') | Should -Match $pattern
         "in Anthropic's cloud, on GitHub's page" | Should -Not -Match $pattern
-        $texts.Count | Should -Be 9
+        # The README and its 6 picture files (SF-README-ONE-PICTURE-1).
+        $texts.Count | Should -Be 7
         @($texts | ForEach-Object { [regex]::Matches($_, $pattern) } | ForEach-Object { $_.Value }) | Should -BeNullOrEmpty
     }
 }
