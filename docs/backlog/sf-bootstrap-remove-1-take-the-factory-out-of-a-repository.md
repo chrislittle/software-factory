@@ -19,3 +19,14 @@ as they are. SF-BOOTSTRAP-1 builds only the way in.
 - The owner's approval comes from a parameter, never a keyboard prompt.
 - In `factory-sandbox-new`: a removal, then a bootstrap again, leaves the
   same result as the first bootstrap.
+
+## Added 2026-12-04 (SF-AGENT-INSTALL-1)
+
+Design section 16: an AI agent does the install, the update and the health
+check from a prompt, and it runs only tools that have a plan-only mode. It
+does not remove the factory, because no tool does. This item also adds:
+
+- a plan-only mode to the removal command;
+- the task "Remove the factory" to `docs/agent-guide.md`;
+- its prompt to the README and the user guide, with the test of the prompts
+  (`tests/unit/ReadmeQuickStart.Tests.ps1`).

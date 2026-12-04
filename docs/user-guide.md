@@ -5,6 +5,7 @@ You do not need to be a programmer to use it.
 It tells you how to read the control panel and how to do your daily tasks.
 
 The [README](../README.md) tells you how to install the factory.
+You can ask an AI agent to do the install: section 12 has the prompts that you copy.
 Section 11 tells you what you decide, and what the factory decides.
 The [design](design.md) tells you how each part works inside.
 
@@ -43,6 +44,7 @@ The demo shows example data. It reads nothing from GitHub, and it writes nothing
 9. [How to stop](#9-how-to-stop)
 10. [Words in this guide](#10-words-in-this-guide)
 11. [The three loops and your three decisions](#11-the-three-loops-and-your-three-decisions)
+12. [Ask an AI agent to install, update or check the factory](#12-ask-an-ai-agent-to-install-update-or-check-the-factory)
 
 ---
 
@@ -571,3 +573,115 @@ None of the three is built yet. Each one will show in Your actions.
 3. **A judgement question.** You choose one answer. For example: "Was this behaviour a defect, or did you want it?" [Coming](backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md).
 
 Today you also do the daily tasks of section 7. You open each job ticket, and you run the merge command.
+
+---
+
+## 12. Ask an AI agent to install, update or check the factory
+
+You can ask an AI agent to do the install, the update and the health check: Claude Code or GitHub Copilot.
+You copy one prompt. Each prompt is written for both tools. No run shows it yet.
+
+1. Open Claude Code or GitHub Copilot CLI on your PC.
+2. Copy one prompt below into it.
+3. Replace each `<...>` part of the prompt:
+   - `<owner>/<repo>` is your repository on GitHub.
+   - `<factory-owner>` is the GitHub account that has the Software Factory.
+   - `<claude|copilot|both>` becomes one of its three words.
+
+Each prompt tells the agent to read [the agent guide](agent-guide.md) first. That guide says what the agent does by itself, and what it asks you.
+
+Each prompt tells the agent these things:
+
+- Show you a plan before a change, and wait for your yes.
+- Ask you before anything that costs money.
+- Give you the steps that only you do, in plain words.
+- Never read a private key or a secret value.
+- Tell you at the end what is left, and say Not known for each thing that it could not read.
+
+Coming: a run with [Claude Code](backlog/sf-agent-prompt-sandbox-1-claude-code-runs-each-prompt-in-a-sandbox-repository.md), and a run with [GitHub Copilot](backlog/sf-agent-prompt-sandbox-copilot-1-github-copilot-runs-each-prompt-in-a-sandbox-repository.md).
+
+### Install
+
+**Prompt: Install into a new repository**
+
+```text
+Install the Software Factory into my new GitHub repository <owner>/<repo>.
+My tools: <claude|copilot|both>.
+The Software Factory is the GitHub repository <factory-owner>/software-factory.
+Get it, and read its file docs/agent-guide.md first.
+Do only the task "Install into a new repository" of that guide.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
+Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
+Ask me before anything that costs money.
+Ask me to do each of these steps myself:
+- change a setting on GitHub;
+- make a GitHub App;
+- enter a secret;
+- make a scheduled task in the Claude app.
+Never read or write a private key or a secret value.
+End with Test-SfFactoryReady, and tell me in plain words what is left.
+```
+
+**Prompt: Install into an existing repository**
+
+```text
+Install the Software Factory into my GitHub repository <owner>/<repo>. The repository has files.
+My tools: <claude|copilot|both>.
+The Software Factory is the GitHub repository <factory-owner>/software-factory.
+Get it, and read its file docs/agent-guide.md first.
+Do only the task "Install into an existing repository" of that guide.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
+Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
+Ask me before anything that costs money.
+Ask me to do each of these steps myself:
+- change a setting on GitHub;
+- make a GitHub App;
+- enter a secret;
+- make a scheduled task in the Claude app.
+Never read or write a private key or a secret value.
+End with Test-SfFactoryReady, and tell me in plain words what is left.
+```
+
+### Check the factory in your repository
+
+**Prompt: Run a health check**
+
+```text
+Check the Software Factory in my GitHub repository <owner>/<repo>.
+The Software Factory is the GitHub repository <factory-owner>/software-factory.
+Get it, and read its file docs/agent-guide.md first.
+Do only the task "Run a health check" of that guide.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory. Change nothing.
+Ask me before anything that costs money.
+Ask me to do each of these steps myself:
+- change a setting on GitHub;
+- make a GitHub App;
+- enter a secret;
+- make a scheduled task in the Claude app.
+Never read or write a private key or a secret value.
+End with Test-SfFactoryReady, and tell me in plain words what is left.
+```
+
+### Update
+
+Today the factory has no releases. So the newest release is the newest commit of the factory.
+
+**Prompt: Update to the newest release**
+
+```text
+Update the Software Factory in my GitHub repository <owner>/<repo> to the newest release.
+My tools: <claude|copilot|both>.
+The Software Factory is the GitHub repository <factory-owner>/software-factory.
+Get it, and read its file docs/agent-guide.md first.
+Do only the task "Update to the newest release" of that guide.
+Run only these: the tools of the Software Factory, gh for a read, and git in the folder of the Software Factory.
+Show me the plan of tools/Install-SfFactory.ps1 -PlanOnly before you change anything, and wait for my yes.
+Ask me before anything that costs money.
+Ask me to do each of these steps myself:
+- change a setting on GitHub;
+- make a GitHub App;
+- enter a secret;
+- make a scheduled task in the Claude app.
+Never read or write a private key or a secret value.
+End with Test-SfFactoryReady, and tell me in plain words what is left.
+```

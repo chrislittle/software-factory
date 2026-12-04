@@ -207,6 +207,25 @@ and what waits for it.
     - What waits: SF-REVIEWER-APP-1 (the reviewer posts with the App), and
       every merge that the factory makes by itself.
 
+12. **Run the four prompts for an AI agent in a sandbox repository** (SF-AGENT-PROMPT-SANDBOX-1,
+    SF-AGENT-PROMPT-SANDBOX-COPILOT-1).
+    - The README has four prompts: two for an install, one for a health
+      check and one for an update. No agent ran one of them yet.
+    - What to do: copy each prompt into Claude Code on your PC, with a
+      sandbox repository as the target. Do the same with GitHub Copilot.
+    - Each item file says which sandbox repository each run needs.
+    - What waits: the proof that an agent with only the prompt does the
+      task, shows the plan first, and asks you what it must ask.
+
+13. **Decide if a change to the agent guide or to a prompt gets a security pass**
+    (SF-AGENT-GUIDE-RISKY-PATH-1).
+    - An agent with your GitHub sign-in follows that text. Today a change
+      to it is a change to documents, with no review.
+    - The choices: add the agent guide and the prompts to the risky paths
+      of AGENTS.md section 5, or leave the list as it is.
+    - The build session recommends the first choice.
+    - What waits: nothing. Until you decide, the list stays as it is.
+
 ## Done
 
 - 2026-11-29: the owner made software-factory public. Measured after: the
