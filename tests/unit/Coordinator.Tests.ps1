@@ -4243,6 +4243,21 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             $r.Summary | Should -Match 'It posted no claim\.'
         }
 
+        It 'a start label that is gone while the job only waits: the run claims, and writes the label again' {
+            # The status comment is written, so the step table gives a wait
+            # with no action. The missing start label alone makes the run act.
+            $g = New-SfCloudGitHub
+            Use-SfFakeGitHub $g
+            $null = Invoke-SfRun
+            $g.issues['7'].labels.Remove('start:builder') | Should -BeTrue
+            $g.clock = $g.clock.AddMinutes(31)
+            $before = @(Get-SfJobWrites $g).Count
+            $null = Invoke-SfRun
+            $g.issues['7'].labels | Should -Contain 'start:builder'
+            @(Get-SfJobWrites $g | Select-Object -Skip $before) | Should -Be @('POST repos/contoso/target/issues/7/labels')
+            @(Get-SfStarts $g).Count | Should -Be 1
+        }
+
         It 'the repair names the label only for a worker that runs in Anthropic''s cloud' {
             InModuleScope SoftwareFactory -Parameters @{ reg = $script:registryText } {
                 param($reg)
