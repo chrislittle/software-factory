@@ -159,7 +159,11 @@ Describe 'how the cloud worker task is made' {
     }
 
     It 'the task starts on the issue events of the target, with no schedule and no connector' {
-        $script:readme | Should -Match '(?m)^- Trigger: the target''s issue events\. Choose the action `labeled` only,$'
+        # The sandbox run of SF-WORKER-START-CLOUD-1 (2026-12-04) measured that
+        # the trigger takes the action labeled with a label filter, so the README
+        # now says both, not "when the trigger offers it".
+        $script:readme | Should -Match '(?m)^- Trigger: the target''s issue events, the action `labeled` only, with the$'
+        $script:readme | Should -Match ([regex]::Escape('filter "issue labels include `start:<kind>`"'))
         $script:readme | Should -Match 'No schedule\.'
         $script:readme | Should -Match 'Make the task with no connector, as the coordinator routine\.'
     }

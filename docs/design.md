@@ -2532,8 +2532,10 @@ of PC work types wait.
   "Within each category you can pick a specific action", or all actions of
   the category. The page lists filter fields for pull requests only, and it
   does not list the names of the issue actions. So a task can start on one
-  issue action, and no filter on a label name is documented. Whether the
-  task can start on the `labeled` action only is not verified.
+  issue action, and no filter on a label name is documented. Measured in
+  factory-sandbox on 2026-12-04 (SF-WORKER-START-CLOUD-1): a trigger on the
+  event `issues.labeled` with the filter `issue.labels` in `start:builder`
+  was saved with its filter, and one label event started one run.
 - "Claude Code doesn't reuse sessions across events": each event starts
   its own session.
 - "GitHub webhook events are subject to per-task and per-account hourly
