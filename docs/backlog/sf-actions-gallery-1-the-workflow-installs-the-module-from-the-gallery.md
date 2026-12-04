@@ -25,3 +25,10 @@ changes 60 files.
 - Pester tests of the workflow text: the install names an exact version and
   the PowerShell Gallery, each with a mutation check.
 - A run in `factory-sandbox` installs the published module and moves a job.
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", says how the GitHub Actions
+coordinator runs the pin. The version that the workflow installs is
+`factoryVersion` of the settings file. A run of another version refuses
+(SF-FACTORY-VERSION-CHECK-1).

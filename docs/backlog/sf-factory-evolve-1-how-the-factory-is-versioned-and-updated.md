@@ -1,8 +1,8 @@
 # SF-FACTORY-EVOLVE-1: the design says how the factory itself is versioned and how each target gets a new version
 
-**OPEN.** Filed 2026-12-03 from an owner question. Kind: design.
+**DONE 2026-12-04.** PR: docs/sf-factory-evolve-1. Filed 2026-12-03 from an owner question. Kind: design.
 
-> **Open board** | Open work | 2 | **SF-FACTORY-EVOLVE-1** | **Nothing says how the factory gets a new version, how a target learns of it, or how a target's settings and files move to it** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-FACTORY-EVOLVE-1** | 2026-12-04. **The design now says how the factory takes a version, what a release holds, how a target names its release, and how an agent updates a target in one pull request that the guard checks.** |
 
 ## What it is
 
