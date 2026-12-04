@@ -566,7 +566,7 @@ None of your three decisions asks you to read code. Today some tasks in this gui
 The factory asks you for three decisions, each in plain words.
 None of the three is built yet. Each one will show in Your actions.
 
-1. **What "done" means.** The decider writes what "done" means for each job. If the decider is not sure, you say it. [Coming](backlog/sf-done-means-1-the-job-ticket-says-what-done-means.md).
+1. **What "done" means.** The decider writes what "done" means for each job. [Coming](backlog/sf-done-means-intake-1-intake-asks-the-decider-what-done-means.md). If the decider is not sure, you say it. [Coming](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
 2. **A proposed rule.** You say yes or no to each proposed rule of the memory loop. [Coming](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
 3. **A judgement question.** You choose one answer. For example: "Was this behaviour a defect, or did you want it?" [Coming](backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md).
 

@@ -681,8 +681,9 @@ function plainReason(reason) {
 /* The status comment of a job, as the factory's reader left it in the
  * snapshot. Only a document the reader accepted, in the shape this app reads,
  * is shown; anything else is Not known with why. The reader accepts the
- * job-status versions 1 and 2 (SF-READ-WAIT-1 added failedReadRuns), and
- * leaves a version 1 document as it was written. */
+ * job-status versions 1, 2 and 3 (SF-READ-WAIT-1 added failedReadRuns, and
+ * SF-DONE-MEANS-1 added doneMeans), and leaves an older document as it was
+ * written. The app does not show doneMeans (SF-DONE-MEANS-OWNER-1). */
 function statusOf(status) {
   if (!status || typeof status !== 'object') {
     return { known: false, doc: null, why: 'The status comment could not be read.' };
@@ -692,7 +693,7 @@ function statusOf(status) {
     return { known: false, doc: null, why: plainReason(status.reason) || 'The status comment could not be read.' };
   }
   const d = status.document;
-  if (!d || typeof d !== 'object' || (d.schemaVersion !== 1 && d.schemaVersion !== 2) || !STAGE_ORDER.includes(d.state) ||
+  if (!d || typeof d !== 'object' || ![1, 2, 3].includes(d.schemaVersion) || !STAGE_ORDER.includes(d.state) ||
       typeof d.reason !== 'string' || typeof d.needsOwner !== 'boolean' || !Number.isInteger(d.round)) {
     return { known: false, doc: null, why: 'The status comment does not have the shape this app reads.' };
   }

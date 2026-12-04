@@ -6,6 +6,9 @@
 #
 #   State: Review. Round 2 of 3.
 #   The security reviewer runs on the head commit.
+#   What "done" means:
+#   1. <sentence>
+#   2. <sentence>
 #   <!-- software-factory:job-status -->
 #   ```json
 #   { ...the document... }
@@ -66,6 +69,10 @@ function ConvertTo-SfStatusComment {
         reason holds a marker: a body with two blocks would read as not known.
         Inside the block, each angle bracket is written as its JSON escape
         (backslash, u, 003c or 003e), so no value can close a marker.
+        The plain lines show what "done" means (design section 4;
+        SF-DONE-MEANS-1). It throws when one of those sentences breaks a rule
+        that the schema cannot check: a marker, a control character or more
+        than 25 words.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -81,6 +88,7 @@ function ConvertTo-SfStatusComment {
     if ($reasonText.Contains('<!--') -or $reasonText.Contains('-->')) {
         throw 'The status reason holds a comment marker. The status comment is not written.'
     }
+    $doneLines = Get-SfDoneMeansStatusLine -Status $Status
 
     $stateWords = @{
         'to-sort' = 'To sort'; 'ready' = 'Ready'; 'building' = 'Building'; 'review' = 'Review'
@@ -90,6 +98,7 @@ function ConvertTo-SfStatusComment {
     $lines.Add(('State: {0}. Round {1} of 3.' -f $stateWords[[string]$Status['state']], $Status['round']))
     $lines.Add($reasonText)
     if ($Status['needsOwner'] -eq $true) { $lines.Add('Waits for the owner.') }
+    foreach ($doneLine in $doneLines) { $lines.Add($doneLine) }
     $lines.Add('')
     $lines.Add($marker.Start)
     $lines.Add('```json')
@@ -138,22 +147,35 @@ function ConvertFrom-SfStatusComment {
     $version = $doc['schemaVersion']
     if ($null -eq $version) { return (& $notKnown 'the status block has no schema version.') }
     if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the status block has a schema version that is not a number.') }
-    if ($version -ne 1 -and $version -ne 2) { return (& $notKnown "the status block has schema version $version. This factory reads versions 1 and 2.") }
+    if ($version -ne 1 -and $version -ne 2 -and $version -ne 3) { return (& $notKnown "the status block has schema version $version. This factory reads versions 1, 2 and 3.") }
 
-    # Version 2 (SF-READ-WAIT-1) added failedReadRuns. A version 1 comment is
-    # still read: it is a version 2 document with the count 0, so it is
-    # checked against the one schema that way, after a check that it holds no
-    # count. The document comes back as it was written, version 1.
+    # Version 2 (SF-READ-WAIT-1) added failedReadRuns, and version 3
+    # (SF-DONE-MEANS-1) added doneMeans. A version 1 or 2 comment is still
+    # read: it is a version 3 document with the count 0 and the doneMeans
+    # answer none, so it is checked against the one schema that way, after a
+    # check that it holds no field of a later version. The document comes
+    # back as it was written, with its own version.
     $schemaJson = $json
-    if ($version -eq 1) {
-        if ($doc.Contains('failedReadRuns')) { return (& $notKnown 'the status block has schema version 1 and the field failedReadRuns of version 2.') }
-        $asTwo = $json | ConvertFrom-Json -AsHashtable
-        $asTwo['schemaVersion'] = 2
-        $asTwo['failedReadRuns'] = 0
-        $schemaJson = $asTwo | ConvertTo-Json -Depth 10
+    if ($version -ne 3) {
+        if ($version -eq 1 -and $doc.Contains('failedReadRuns')) { return (& $notKnown 'the status block has schema version 1 and the field failedReadRuns of version 2.') }
+        if ($doc.Contains('doneMeans')) { return (& $notKnown "the status block has schema version $version and the field doneMeans of version 3.") }
+        $asThree = $json | ConvertFrom-Json -AsHashtable
+        $asThree['schemaVersion'] = 3
+        if ($version -eq 1) { $asThree['failedReadRuns'] = 0 }
+        $asThree['doneMeans'] = Get-SfDoneMeansNone
+        $schemaJson = $asThree | ConvertTo-Json -Depth 10
     }
     if (@(Test-SfJobStatusDocument -Json $schemaJson).Count) {
         return (& $notKnown 'the status block does not match the job-status schema.')
+    }
+    # The rules of a sentence that the schema cannot check (25 words, a control
+    # character, a comment marker). The writer refuses such a sentence, so a
+    # comment that holds one did not come from the writer. Without this check
+    # each step copied the field and the writer threw on every run.
+    if ($version -eq 3) {
+        foreach ($sentence in @($doc['doneMeans']['sentences'])) {
+            if (Test-SfDoneMeansSentence -Sentence $sentence) { return (& $notKnown 'the status block holds a sentence of what "done" means that breaks a rule.') }
+        }
     }
     [pscustomobject]@{ Result = 'ok'; Status = $doc; Reason = $null }
 }
@@ -162,7 +184,8 @@ function Get-SfStatusFailedReadRuns {
     <#
         The count of runs in a row with a failed read (design section 14.1)
         from a status document that ConvertFrom-SfStatusComment accepted: its
-        failedReadRuns, or 0 for a version 1 document, which has none.
+        failedReadRuns, or 0 for a version 1 document, which has none. What
+        "done" means has its own reader, Get-SfStatusDoneMeans.
     #>
     [CmdletBinding()]
     [OutputType([int])]

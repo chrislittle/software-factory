@@ -306,9 +306,15 @@ function Invoke-SfCoordinatorAction {
                 $rulesCommit = Read-SfCoordinatorBranchHead -Repository $repo -Branch $mainName
                 if (-not $rulesCommit) { throw "Not known: the default branch $mainName has no commit." }
             }
+            # What "done" means (design section 4; SF-DONE-MEANS-1): from the
+            # one status comment of a coordinator source, which the job reader
+            # found. A sentence in the issue text, or in a comment from
+            # another account, is never used. With no status comment that the
+            # coordinator can read, the record says Not known.
+            $doneMeans = if ($Read.StatusKnown) { Get-SfDoneMeansFromStatusComment -Body $Read.Job['statusComment'] } else { $null }
             $body = New-SfWorkerStartRecord -Issue $Job -Item ([string]$Read.Job['item']) -Kind ([string]$Action['kind']) -Round ([int]$Action['round']) `
                 -StartCommit ([string]$Action['startCommit']) -WorkType ([string]$entry['key']) -StartScript ([string]$entry['scripts']['start']) -Findings @($Action['findings']) `
-                -RulesCommit $rulesCommit
+                -RulesCommit $rulesCommit -DoneMeans $doneMeans
             $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $body
             Add-SfPostedComment -Context $Context -Job $Job -Comment $made
         }
