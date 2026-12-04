@@ -33,9 +33,9 @@ The post describes one project. It is not a measurement of this factory.
 - **The outer loop.** After the merge, the factory reads feedback about the change, and the decider sorts it. [Coming](docs/backlog/sf-outer-loop-1-the-factory-reads-feedback-after-a-merge.md): it is not built yet.
 - **The memory loop.** A fix verdict becomes a memory note, then a rule, then a check. [Coming](docs/backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md): it is not built yet.
 
-The seam with no person is not proven. It needs four checks. Two are built and not proven yet. Two are not built yet:
+The seam with no person is not proven. It needs four checks. One is built and not proven yet. One is partly built. Two are not built yet:
 
-- [Built, not proven yet](docs/backlog/sf-fail-before-pass-after-1-the-new-test-fails-on-the-base-commit.md): a proof that the new test fails on the old code and passes on the new code. The check is off until a part writes the test record.
+- [Partly built](docs/backlog/sf-fail-before-pass-after-1-the-new-test-fails-on-the-base-commit.md): a proof that the new test fails on the old code and passes on the new code. The guard's check is built. It is off until a part writes the test record. [Coming](docs/backlog/sf-test-record-writer-1-no-part-runs-the-two-test-runs-and-writes-the-test-record.md): the part that runs the two test runs is not built yet.
 - [Built, not proven yet](docs/backlog/sf-gaming-review-1-one-reviewer-checks-that-the-fix-does-not-game-the-checks.md): one reviewer says if the fix games the checks. The check is off until you set `gamingCheck` to true in the settings file.
 - [Coming](docs/backlog/sf-weak-test-check-1-a-pull-request-that-weakens-a-test-is-refused-or-reviewed.md): a check finds a test assertion that a change made weaker.
 - [Coming](docs/backlog/sf-check-says-where-1-a-refusal-names-the-proof-and-the-place.md): each check says where it failed.
@@ -56,14 +56,14 @@ Today you also run the merge command for each job. The guard checks every proof 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/tools-dark.svg">
-  <img alt="Which tool fills each role. For an owner with Claude Code: the coordinator is a Claude Code cloud scheduled task, built and not proven yet. The builders are Claude Code on your PC, proven, and a Claude Code cloud session in Anthropic's cloud, not built yet. The reviewer is the Claude Code reviewer agent, proven. The security reviewer is the Claude Code security reviewer agent, proven. For an owner with GitHub Copilot: the coordinator is a GitHub Actions workflow in your repository, built and not proven yet. The builders are GitHub Copilot CLI on your PC and the GitHub Copilot cloud agent, both built and not proven yet. The reviewer is GitHub Copilot code review, built and not proven yet. There is no security reviewer yet, so a job on a risky path waits for you. For both owners, the decider is not built yet. For both owners, you run the merge command, and the guard checks every proof for the exact commit first." src="docs/images/readme/tools-light.svg" width="880">
+  <img alt="Which tool fills each role. For an owner with Claude Code: the coordinator is a Claude Code cloud scheduled task, built and not proven yet. The builders are Claude Code on your PC, proven, and a Claude Code cloud session in Anthropic's cloud, built and not proven yet. The reviewer is the Claude Code reviewer agent, proven. The security reviewer is the Claude Code security reviewer agent, proven. For an owner with GitHub Copilot: the coordinator is a GitHub Actions workflow in your repository, built and not proven yet. The builders are GitHub Copilot CLI on your PC and the GitHub Copilot cloud agent, both built and not proven yet. The reviewer is GitHub Copilot code review, built and not proven yet. There is no security reviewer yet, so a job on a risky path waits for you. For both owners, the decider is not built yet. For both owners, you run the merge command, and the guard checks every proof for the exact commit first." src="docs/images/readme/tools-light.svg" width="880">
 </picture>
 
 The factory works with Claude Code, with GitHub Copilot, or with both.
 Each role is a choice in the work-type registry of the target.
 
 - The Claude Code coordinator is a Claude Code cloud scheduled task (formerly routine).
-- The Claude cloud builder works in Anthropic's cloud, with your PC off. Each run of a cloud scheduled task is a [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) session. The part that starts it is not built yet.
+- The Claude cloud builder works in Anthropic's cloud, with your PC off. Each run of a cloud scheduled task is a [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) session. The part that starts it is built. It ran once in a sandbox repository. It is not proven end to end yet.
 - The GitHub Copilot cloud agent (formerly Copilot coding agent) starts when a job ticket is assigned to it.
 - An owner with both tools gets the Claude Code choices, and the GitHub Copilot CLI builder too.
 - Some choices that are not proven stay off until you accept them with `-AcceptUnproven`.

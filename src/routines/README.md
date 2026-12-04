@@ -55,7 +55,8 @@ in each target repository (design section 7, How a worker starts).
 - Tools: Bash, Read, Glob, Grep, Edit and Write.
 - Environment: the "Default" cloud environment. The worker gets Pester and
   PSScriptAnalyzer from two pinned files (The pinned test tools, below). It
-  installs nothing from the PowerShell Gallery.
+  installs nothing from the PowerShell Gallery. That step is to prove in a
+  live cloud run (SF-CLOUD-TEST-TOOLS-1).
 
 Make the task with no connector, as the coordinator routine.
 

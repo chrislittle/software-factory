@@ -16,9 +16,9 @@ and what waits for it.
    - Not known: why the rule did not apply. The documentation does not say
      whether a cloud scheduled task run reads permission rules from the repository.
    - The build session removes the allow rule again, because it does nothing.
-   - Meanwhile the build session builds choice C (SF-MERGE-COMMAND-1). It
-     costs nothing and changes no safety setting. Choose B if you want merges
-     with no step from you.
+   - Choice C is built (SF-MERGE-COMMAND-1, done 2026-11-29). It costs
+     nothing and changes no safety setting. Choose B if you want merges with
+     no step from you.
    - The text below is the decision as it was first asked.
 
    **Decide who makes the merge call.**
@@ -34,7 +34,7 @@ and what waits for it.
    - Choice B: the Azure Functions coordinator makes the merge with the
      factory's GitHub App (about $2.50 to $10 a month, design section 5).
    - Choice C: you run the factory's merge command on your PC for each merge
-     (not built yet: SF-MERGE-COMMAND-1).
+     (built: SF-MERGE-COMMAND-1, `./tools/Merge-SfJob.ps1`).
    - What waits: the factory's own merges in the sandbox. Until you choose, a
      job the guard allows waits at `factory:ci`. Everything else goes on.
 

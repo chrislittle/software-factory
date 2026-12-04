@@ -3,6 +3,42 @@
 What the build session did, newest first. The owner reads this in the
 morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
+## 2026-12-04
+
+Pull requests 61 to 86 merged, from 2026-11-30 to 2026-12-04. Each item
+file holds its review rounds and its mutation checks.
+
+- The owner decided the scope freeze (SF-SCOPE-FREEZE-1, 62): no new part
+  until one job goes from item file to merge in the sandbox.
+- Fixes on the seam: the readiness check reads who may bypass the branch
+  rules (SF-READY-BYPASS-1, 63). A reviewer reads its rules from main
+  (SF-REVIEWER-RULES-FROM-MAIN-1, 64). More files that steer an agent need
+  the security pass (SF-RISKY-FLOOR-2, 65).
+- SF-WORKTYPE-SCRIPTS-1 (67): the contract of the start, status and stop
+  scripts, and their check. SF-PC-CHOICE-1 (68): a work type on the PC is a
+  valid choice.
+- The design: the three loops and the owner's role (SF-LOOPS-DESIGN-1, 71),
+  new Claude features (SF-CLAUDE-NEW-FEATURES-1, 75), the job queue
+  (SF-QUEUE-AGENT-1, 76), how the factory changes (SF-FACTORY-EVOLVE-1,
+  77), and an AI agent that installs the factory (SF-AGENT-INSTALL-1, 80).
+- The three items before the first end-to-end run are done:
+  - SF-DONE-MEANS-1 (78): the status comment holds what "done" means.
+  - SF-FAIL-BEFORE-PASS-AFTER-1 (81): the guard's test record check. It is
+    off until a part writes the test record (SF-TEST-RECORD-WRITER-1, open).
+  - SF-GAMING-REVIEW-1 (85): the guard reads the gaming answer of the
+    review. It is off until the settings file sets `gamingCheck` to true.
+  - Your Claude Security scans of these two branches found 0
+    vulnerabilities.
+- SF-WORKER-START-CLOUD-1 (79, 82): the cloud worker start is built. In
+  `factory-sandbox`, one coordinator run and one cloud worker run took job
+  46 to a pushed branch. It is not proven end to end (SF-FLOWS-1).
+- SF-CLOUD-TEST-TOOLS-1 (83): the cloud worker prompt gets Pester and
+  PSScriptAnalyzer from two pinned files. The live cloud run is not done.
+- SF-CI-TEST-TIMEOUT-1 (84): the tests job has a limit of 30 minutes, after
+  two runs on main hit the old limit.
+- The README: the cloud builder (70), the three loops (72), and one picture
+  of the whole factory (SF-README-ONE-PICTURE-1, 86).
+
 ## 2026-11-30
 
 Pull requests 40 to 60 merged. Each code change had an independent review,
@@ -178,8 +214,10 @@ of merges.
 
 ## Next
 
-- The owner decides on the scope freeze (SF-SCOPE-FREEZE-1), the reviewer's
-  own GitHub App (owner action 11), the merge flow, and the delivery route
-  (SF-DELIVERY-ROUTE-1).
+- The owner decides on the reviewer's own GitHub App (owner action 11), the
+  merge flow, and the delivery route (SF-DELIVERY-ROUTE-1).
+- A part runs the two test runs and writes the test record
+  (SF-TEST-RECORD-WRITER-1). It is the open item of design section 3b that
+  comes before the end-to-end run.
 - One job goes from item file to merge in the sandbox (SF-FLOWS-1).
 - The open findings of the security review, by severity.
