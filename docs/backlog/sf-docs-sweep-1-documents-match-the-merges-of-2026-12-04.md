@@ -96,3 +96,15 @@ tests in 8 files passed. No mutation check: no rule changed.
 
 **New item filed:** SF-ARCH-PICTURE-CLOUD-WORKER-1 (the picture of where
 each part runs does not show the cloud worker task).
+
+Independent review round 1, FIX FIRST, all fixed in the next commit:
+
+- MUST FIX: the progress log said each item file holds its review rounds.
+  Some items do not, and five chore pull requests have no item file. It
+  now says each item file holds what was built and how it was checked.
+- MUST FIX: architecture section 3.13 said one claim comment. The code
+  tries up to 3 times, so it now says up to 3 claim comments.
+- NOTES: design 14.10 names where the freeze line for
+  SF-TEST-RECORD-WRITER-1 comes from, and that the owner can reverse it;
+  the progress log names the two scanned branches; the SF-CLOUD-TEST-TOOLS-1
+  item says its sentence is the record of the prompt update.

@@ -4296,8 +4296,9 @@ and SR-08); the owner can reverse it.
   Why: no person reads code at the seam, so the first run must already have
   these proofs. Every other item of section 3b waits for the freeze to end.
 - On 2026-12-04, the three items are done. The freeze also lets through
-  SF-TEST-RECORD-WRITER-1, the second part of SF-FAIL-BEFORE-PASS-AFTER-1.
-  It is still open: no part runs the two test runs or writes the test
+  SF-TEST-RECORD-WRITER-1, the second part of SF-FAIL-BEFORE-PASS-AFTER-1,
+  as its item file says (filed by SF-FAIL-BEFORE-PASS-AFTER-1). The owner
+  can reverse it. It is still open: no part runs the two test runs or writes the test
   record.
 
 Order of work: first the High findings, then the end-to-end run.

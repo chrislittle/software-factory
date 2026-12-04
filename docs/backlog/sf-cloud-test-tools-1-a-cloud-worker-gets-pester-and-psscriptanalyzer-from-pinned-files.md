@@ -79,8 +79,9 @@ and `tools/Invoke-SfTests.ps1`).
   two modules. Its end record says on its second line that the tests did
   not run. It never says that they passed.
 - No cloud environment changes in this item. The coordinating session
-  updated the prompt of the sandbox cloud worker task on 2026-12-04, as
-  `src/routines/README.md` says. The task stays disabled.
+  updated the prompt of the sandbox cloud worker task on 2026-12-04, with
+  the recipe of `src/routines/README.md`. The task stays disabled. This
+  sentence is the record of that update.
 
 ## What it must prove
 

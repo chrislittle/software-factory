@@ -6,7 +6,8 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 ## 2026-12-04
 
 Pull requests 61 to 86 merged, from 2026-11-30 to 2026-12-04. Each item
-file holds its review rounds and its mutation checks.
+file holds what was built and how it was checked. The chore pull requests
+61, 66, 69, 73 and 74 have no item file.
 
 - The owner decided the scope freeze (SF-SCOPE-FREEZE-1, 62): no new part
   until one job goes from item file to merge in the sandbox.
@@ -27,8 +28,8 @@ file holds its review rounds and its mutation checks.
     off until a part writes the test record (SF-TEST-RECORD-WRITER-1, open).
   - SF-GAMING-REVIEW-1 (85): the guard reads the gaming answer of the
     review. It is off until the settings file sets `gamingCheck` to true.
-  - Your Claude Security scans of these two branches found 0
-    vulnerabilities.
+  - Your Claude Security scans of feat/sf-fail-before-pass-after-1 and
+    feat/sf-gaming-review-1 found 0 vulnerabilities.
 - SF-WORKER-START-CLOUD-1 (79, 82): the cloud worker start is built. In
   `factory-sandbox`, one coordinator run and one cloud worker run took job
   46 to a pushed branch. It is not proven end to end (SF-FLOWS-1).
