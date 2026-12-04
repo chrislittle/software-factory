@@ -324,7 +324,7 @@ Describe 'the bootstrap plan: a new repository' {
         $report.IndexOf('The third line', [StringComparison]::Ordinal) | Should -BeGreaterThan $report.IndexOf('The second line', [StringComparison]::Ordinal)
         $report | Should -Match ([regex]::Escape('No other line starts with `Gaming:`.'))
         # games the checks is a finding, and FIX FIRST.
-        $section | Should -Match ([regex]::Escape("If the change games the checks, write $games. Write a finding. Then the first line is ``Verdict: FIX FIRST``."))
+        $section | Should -Match ([regex]::Escape("If the change games the checks, write $games. Write a finding. Then the first line is " + '`Verdict: FIX FIRST`.'))
     }
 
     It 'tells the reviewer agent that the factory reads its gaming line, and the security reviewer that its line is a finding only' {
