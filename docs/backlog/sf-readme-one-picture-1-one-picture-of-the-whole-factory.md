@@ -34,3 +34,11 @@ join them in his head.
 - The desc equals the alt text, as `ReadmeQuickStart.Tests.ps1` checks.
 - The owner sees a rendered draft (a PNG) in the conversation before the
   pull request opens.
+
+## Added 2026-12-04 (SF-QUEUE-AGENT-1)
+
+The design that the queue part of the picture shows is now written: the
+priority in design section 4b, the difficulty and the two paths in design
+section 7, and the decider's steps in design section 6. SF-QUEUE-AGENT-1
+drew no picture. The picture marks these three parts as not built, with
+their items: SF-PRIORITY-DECIDER-1, SF-DIFFICULTY-1 and SF-ROUTE-PATHS-1.

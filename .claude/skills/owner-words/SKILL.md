@@ -54,6 +54,9 @@ runs. If it cannot, remove the check.
   the source's name for a worker: write "worker", or builder, reviewer or
   security reviewer. "Coordinating agent" is the source's name for the role
   that the coordinator and the decider fill: write the part that acts.
+- **The terms of a factory update** (design section 15): factory version,
+  release, change log, release record, pin, move, update job. A file of a
+  target "moves" to a schema version by a move.
 - **GitHub's names:** issue, pull request, label, comment, branch, commit,
   `main`, GitHub App, installation, workflow, run, job, runner, CI result,
   merge, revert, code scanning alert, release, tag.

@@ -39,6 +39,17 @@
 # alt text of a README picture to the desc text of its files, and a word with
 # no apostrophe ("Anthropics cloud") was in all three. Each README picture
 # file is also read as XML, so an edit of a desc text cannot break the file.
+#
+# SF-FACTORY-EVOLVE-1: the design has one section, "How the factory changes",
+# and the README sections "Update the factory" and "Version" link it. Before
+# this item, nothing read a README link to a heading of the design: the file
+# check passes docs/design.md with any text after the '#'. The Version
+# section also said a version that nothing compared with the module manifest.
+# So this file also checks: each README link to a heading of the design names
+# a heading; the Version section says the manifest's version, and says "no
+# releases yet" exactly while the releases item is open; the items that build
+# the parts name the section; and each item that the section names has one
+# item file.
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -343,6 +354,107 @@ BeforeAll {
                 if ($null -eq $desc) { "The file $file is not there, or has no desc text."; continue }
                 if ($desc -cne $alt) { "The alt text of $src is not the desc text of $file." }
             }
+        }
+    }
+
+    # SF-FACTORY-EVOLVE-1: the design section "How the factory changes".
+    $script:designText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md'))
+    $script:backlogRoot = Join-Path $script:repoRoot 'docs/backlog'
+    $script:manifestVersion = [string](Import-PowerShellDataFile -LiteralPath (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1')).ModuleVersion
+
+    function Get-SfMarkdownSection {
+        <#
+            The text under the heading line $Heading, up to the next heading
+            of the same level or a higher one. A heading line inside a fenced
+            block does not end it. $null when the heading is not there
+            exactly one time.
+        #>
+        param([string]$Text, [string]$Heading)
+        $lines = $Text -split "`r?`n"
+        $at = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -ceq $Heading) { $i } })
+        if ($at.Count -ne 1) { return $null }
+        $level = ([regex]::Match($Heading, '^#+')).Length
+        $found = [System.Collections.Generic.List[string]]::new()
+        $inFence = $false
+        for ($i = $at[0] + 1; $i -lt $lines.Count; $i++) {
+            if ($lines[$i].TrimStart().StartsWith('```')) { $inFence = -not $inFence }
+            $mark = [regex]::Match($lines[$i], '^(#{1,6})\s')
+            if (-not $inFence -and $mark.Success -and $mark.Groups[1].Length -le $level) { break }
+            $found.Add($lines[$i])
+        }
+        $found -join "`n"
+    }
+
+    function Get-SfDesignChangeHeading {
+        <# The one heading of the design section "How the factory changes": Heading, Number and Slug. $null when it is not there one time. #>
+        param([string]$DesignText)
+        $found = @([regex]::Matches($DesignText, '(?m)^## ([0-9]+[a-z]?)\. How the factory changes(?=\r?$)'))
+        if ($found.Count -ne 1) { return $null }
+        [pscustomobject]@{ Heading = $found[0].Value; Number = $found[0].Groups[1].Value; Slug = @(Get-SfGuideSlug -Text $found[0].Value)[0] }
+    }
+
+    function Get-SfDesignAnchorProblem {
+        <# Each link of $Text to a heading of the design (<prefix>#<anchor>) that the design does not have. #>
+        param([string]$Text, [string]$DesignText, [string]$Prefix = 'docs/design.md')
+        $slugs = @(Get-SfGuideSlug -Text $DesignText)
+        foreach ($m in [regex]::Matches($Text, '\]\(' + [regex]::Escape($Prefix) + '#([^)\s]+)\)')) {
+            if ($m.Groups[1].Value -cnotin $slugs) { "The link ${Prefix}#$($m.Groups[1].Value) names no heading of the design." }
+        }
+    }
+
+    function Get-SfReadmeVersionProblem {
+        <#
+            The Version section of the README against the module manifest and
+            the state of the releases item: it says the manifest's version one
+            time, and it says "no releases yet" exactly while that item is open.
+        #>
+        param([string]$Text, [string]$ManifestVersion, [bool]$ReleasesOpen)
+        $section = Get-SfMarkdownSection -Text $Text -Heading '## Version'
+        if ($null -eq $section) { 'The README has no one section "## Version".'; return }
+        $said = @([regex]::Matches($section, 'The module version is ([0-9]+\.[0-9]+\.[0-9]+)\.'))
+        if ($said.Count -ne 1) { 'The Version section does not say "The module version is <x.y.z>." one time.' }
+        elseif ($said[0].Groups[1].Value -cne $ManifestVersion) { "The Version section says $($said[0].Groups[1].Value), and the module manifest says $ManifestVersion." }
+        $saysNone = $section -cmatch 'The factory has no releases yet\.'
+        if ($saysNone -and -not $ReleasesOpen) { 'The Version section says that the factory has no releases, and the releases item is closed.' }
+        if (-not $saysNone -and $ReleasesOpen) { 'The Version section does not say that the factory has no releases yet, and the releases item is open.' }
+    }
+
+    function Get-SfItemFileProblem {
+        <# Each item ID in $Text that does not have exactly one item file in $BacklogRoot. #>
+        param([string]$Text, [string]$BacklogRoot)
+        $ids = @([regex]::Matches($Text, '\bSF-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]+\b') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+        foreach ($id in $ids) {
+            $files = @(Get-ChildItem -LiteralPath $BacklogRoot -Filter ($id.ToLowerInvariant() + '-*.md'))
+            if ($files.Count -ne 1) { "The item $id has $($files.Count) item files." }
+        }
+    }
+
+    function Get-SfItemFiledOrNotedBy {
+        <#
+            The ID of each item whose file says "Filed <date> by <By>", or
+            has a heading "## Added <date> (<By>)", in the order of the file
+            names. An item that only names <By> in its text is not one.
+        #>
+        param([string]$By, [string]$BacklogRoot)
+        $id = [regex]::Escape($By)
+        foreach ($file in @(Get-ChildItem -LiteralPath $BacklogRoot -Filter '*.md' | Sort-Object Name)) {
+            $text = [System.IO.File]::ReadAllText($file.FullName)
+            $filed = $text -cmatch ('(?m)^\*\*[A-Z]+[^\r\n]*\bFiled [0-9]{4}-[0-9]{2}-[0-9]{2} by ' + $id + '(?![0-9A-Z-])')
+            $noted = $text -cmatch ('(?m)^## Added [0-9]{4}-[0-9]{2}-[0-9]{2} \(' + $id + '\)\s*$')
+            if (-not ($filed -or $noted)) { continue }
+            $first = [regex]::Match($text, '^# (SF-[A-Z0-9-]+):')
+            if ($first.Success) { $first.Groups[1].Value }
+        }
+    }
+
+    function Get-SfItemNotNamingSection {
+        <# Each item of $Id whose file does not say "design section <Number>", also at the start of a sentence. #>
+        param([string[]]$Id, [string]$Number, [string]$BacklogRoot)
+        foreach ($one in $Id) {
+            $files = @(Get-ChildItem -LiteralPath $BacklogRoot -Filter ($one.ToLowerInvariant() + '-*.md'))
+            if ($files.Count -ne 1) { "The item $one has $($files.Count) item files."; continue }
+            $flat = [System.IO.File]::ReadAllText($files[0].FullName) -replace '\s+', ' '
+            if ($flat -cnotmatch ('[Dd]esign section ' + [regex]::Escape($Number) + '(?![0-9a-z])')) { "The item $one does not name design section $Number." }
         }
     }
 }
@@ -798,5 +910,131 @@ Describe 'README quick start: the PowerShell Gallery' {
         $open = [System.IO.File]::ReadAllText($item[0].FullName) -match '\*\*OPEN\.\*\*'
         $says = $script:readme -match 'not on the PowerShell Gallery'
         $says | Should -Be $open
+    }
+}
+
+Describe 'How the factory changes: the design section and the README (SF-FACTORY-EVOLVE-1)' {
+
+    BeforeAll {
+        $script:changeHeading = Get-SfDesignChangeHeading -DesignText $script:designText
+        # The items that build the parts of the section: each item that
+        # SF-FACTORY-EVOLVE-1 filed, and each item that got a dated note from
+        # it. The list comes from the item files, so an item with a new note
+        # cannot be left out of it (review of SF-FACTORY-EVOLVE-1: a list
+        # kept by hand had 7 of the 16 items).
+        $script:changeItems = @(Get-SfItemFiledOrNotedBy -By 'SF-FACTORY-EVOLVE-1' -BacklogRoot $script:backlogRoot)
+    }
+
+    It 'the design has one section "How the factory changes"' {
+        $script:changeHeading | Should -Not -BeNullOrEmpty
+        $script:changeHeading.Slug | Should -Match '^[0-9]+[a-z]?-how-the-factory-changes$'
+    }
+
+    It 'finds the heading only when it is there one time: <Name>' -ForEach @(
+        @{ Name = 'one'; Text = "## 8. Versions`n`n## 15. How the factory changes`ntext"; Want = '15' }
+        @{ Name = 'none'; Text = "## 8. Versions`n### How the factory changes`n"; Want = $null }
+        @{ Name = 'two'; Text = "## 15. How the factory changes`n## 16. How the factory changes`n"; Want = $null }
+        @{ Name = 'a longer heading'; Text = "## 15. How the factory changes its mind`n"; Want = $null }
+    ) {
+        $got = Get-SfDesignChangeHeading -DesignText $Text
+        if ($null -eq $Want) { $got | Should -BeNullOrEmpty } else { $got.Number | Should -Be $Want }
+    }
+
+    It 'the README links only headings of the design that exist' {
+        ([regex]::Matches($script:readme, '\]\(docs/design\.md#')).Count | Should -BeGreaterThan 1
+        @(Get-SfDesignAnchorProblem -Text $script:readme -DesignText $script:designText) | Should -BeNullOrEmpty
+    }
+
+    It 'finds a planted link to a heading that the design does not have, and passes a good one' {
+        $design = "## 4. A job ticket`n`n## 15. How the factory changes`n"
+        @(Get-SfDesignAnchorProblem -Text '[a](docs/design.md#15-how-the-factory-changed)' -DesignText $design).Count | Should -Be 1
+        @(Get-SfDesignAnchorProblem -Text '[a](docs/design.md#15-how-the-factory-changes) and [b](docs/design.md#4-a-job-ticket)' -DesignText $design) | Should -BeNullOrEmpty
+    }
+
+    It 'the README section "<Heading>" links the design section' -ForEach @(
+        @{ Heading = '## Update the factory' }
+        @{ Heading = '## Version' }
+    ) {
+        $section = Get-SfMarkdownSection -Text $script:readme -Heading $Heading
+        $section | Should -Not -BeNullOrEmpty
+        $section.Contains("](docs/design.md#$($script:changeHeading.Slug))") | Should -BeTrue
+    }
+
+    It 'reads one section and stops at the next heading of the same level' {
+        $text = "## A`none`n### A1`ntwo`n``````text`n## not a heading`n```````n## B`nthree`n"
+        $got = Get-SfMarkdownSection -Text $text -Heading '## A'
+        $got | Should -Match 'one'
+        $got | Should -Match 'two'
+        $got | Should -Match 'not a heading'
+        $got | Should -Not -Match 'three'
+        Get-SfMarkdownSection -Text $text -Heading '## C' | Should -BeNullOrEmpty
+        Get-SfMarkdownSection -Text "## A`n## A`n" -Heading '## A' | Should -BeNullOrEmpty
+    }
+
+    It 'the Version section says the version of the module manifest, and "no releases yet" exactly while SF-FACTORY-RELEASES-1 is open' {
+        $script:manifestVersion | Should -Match '^[0-9]+\.[0-9]+\.[0-9]+$'
+        $item = @(Get-ChildItem -LiteralPath $script:backlogRoot -Filter 'sf-factory-releases-1-*.md')
+        $item.Count | Should -Be 1
+        $open = [System.IO.File]::ReadAllText($item[0].FullName) -match '\*\*OPEN\.\*\*'
+        @(Get-SfReadmeVersionProblem -Text $script:readme -ManifestVersion $script:manifestVersion -ReleasesOpen $open) | Should -BeNullOrEmpty
+    }
+
+    It 'finds each planted problem of the Version section: <What>' -ForEach @(
+        @{ What = 'another version'; Text = "## Version`n`nThe module version is 0.2.0. The factory has no releases yet.`n"; Open = $true; Count = 1 }
+        @{ What = 'no version'; Text = "## Version`n`nThe factory has no releases yet.`n"; Open = $true; Count = 1 }
+        @{ What = 'the version in another section'; Text = "## Version`n`nThe factory has no releases yet.`n`n## Licence`n`nThe module version is 0.1.0.`n"; Open = $true; Count = 1 }
+        @{ What = 'no releases, and the item is closed'; Text = "## Version`n`nThe module version is 0.1.0. The factory has no releases yet.`n"; Open = $false; Count = 1 }
+        @{ What = 'releases, and the item is open'; Text = "## Version`n`nThe module version is 0.1.0.`n"; Open = $true; Count = 1 }
+        @{ What = 'no section'; Text = "## Licence`n`nThe module version is 0.1.0.`n"; Open = $true; Count = 1 }
+        @{ What = 'a good section, item open'; Text = "## Version`n`nThe module version is 0.1.0. The factory has no releases yet.`n"; Open = $true; Count = 0 }
+        @{ What = 'a good section, item closed'; Text = "## Version`n`nThe module version is 0.1.0.`n"; Open = $false; Count = 0 }
+    ) {
+        @(Get-SfReadmeVersionProblem -Text $Text -ManifestVersion '0.1.0' -ReleasesOpen $Open).Count | Should -Be $Count
+    }
+
+    It 'finds each item that SF-FACTORY-EVOLVE-1 filed or gave a note, from the item files' {
+        # The two items that the item's proof names, one new item, and a count
+        # that a matcher which finds nothing cannot reach.
+        $script:changeItems | Should -Contain 'SF-FACTORY-RELEASES-1'
+        $script:changeItems | Should -Contain 'SF-ACTIONS-WORKFLOW-UPDATE-1'
+        $script:changeItems | Should -Contain 'SF-FACTORY-UPDATE-JOB-1'
+        $script:changeItems.Count | Should -BeGreaterThan 15
+    }
+
+    It 'finds a planted item by its Filed line or its note heading, and no other item' {
+        $folder = Join-Path $TestDrive 'backlog-by'
+        $null = New-Item -ItemType Directory -Path $folder
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-filed-1-x.md'), "# SF-FILED-1: x`n`n**OPEN.** Filed 2026-12-04 by SF-MAKER-1, from its review. Kind: code.`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-noted-1-x.md'), "# SF-NOTED-1: x`n`n**OPEN.** Filed 2026-11-29 by SF-OLD-1.`n`n## Added 2026-12-04 (SF-MAKER-1)`n`ntext`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-names-1-x.md'), "# SF-NAMES-1: x`n`n**OPEN.** Filed 2026-11-29 by SF-OLD-1.`n`nSF-MAKER-1 builds on this. Filed by SF-MAKER-10.`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-ten-1-x.md'), "# SF-TEN-1: x`n`n**OPEN.** Filed 2026-12-04 by SF-MAKER-10. Kind: code.`n`n## Added 2026-12-04 (SF-MAKER-10)`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-maker-1-x.md'), "# SF-MAKER-1: x`n`n**DONE 2026-12-04.**`n")
+        @(Get-SfItemFiledOrNotedBy -By 'SF-MAKER-1' -BacklogRoot $folder) | Should -Be @('SF-FILED-1', 'SF-NOTED-1')
+    }
+
+    It 'each item that builds a part names the design section' {
+        @(Get-SfItemNotNamingSection -Id $script:changeItems -Number $script:changeHeading.Number -BacklogRoot $script:backlogRoot) | Should -BeNullOrEmpty
+    }
+
+    It 'finds a planted item that does not name the section, and reads a name that a line break splits' {
+        $folder = Join-Path $TestDrive 'backlog-names'
+        $null = New-Item -ItemType Directory -Path $folder
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-good-1-x.md'), "# SF-GOOD-1: x`n`nSee design`nsection 15.`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-other-1-x.md'), "# SF-OTHER-1: x`n`nSee design section 150 and design section 1.`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-start-1-x.md'), "# SF-START-1: x`n`nDesign section 15 holds it.`n")
+        @(Get-SfItemNotNamingSection -Id 'SF-GOOD-1', 'SF-START-1' -Number '15' -BacklogRoot $folder) | Should -BeNullOrEmpty
+        @(Get-SfItemNotNamingSection -Id 'SF-OTHER-1' -Number '15' -BacklogRoot $folder).Count | Should -Be 1
+        @(Get-SfItemNotNamingSection -Id 'SF-NONE-1' -Number '15' -BacklogRoot $folder).Count | Should -Be 1
+    }
+
+    It 'each item that the design section names has one item file' {
+        $section = Get-SfMarkdownSection -Text $script:designText -Heading $script:changeHeading.Heading
+        # A matcher that finds nothing passes: the section names many items.
+        ([regex]::Matches($section, '\bSF-[A-Z0-9-]+-[0-9]+\b')).Count | Should -BeGreaterThan 15
+        @(Get-SfItemFileProblem -Text $section -BacklogRoot $script:backlogRoot) | Should -BeNullOrEmpty
+    }
+
+    It 'finds a planted item ID that has no item file' {
+        @(Get-SfItemFileProblem -Text 'SF-FACTORY-EVOLVE-1 and SF-NO-SUCH-ITEM-9.' -BacklogRoot $script:backlogRoot) | Should -Be 'The item SF-NO-SUCH-ITEM-9 has 0 item files.'
     }
 }
