@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "decision": "refuse",
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "pullRequest": 43,
@@ -29,10 +29,16 @@
       "outcome": "notKnown",
       "text": "Layer-2 scan: Not known. The guard could not read the changed files, or the list is empty."
     },
+
     {
       "check": "mainMergedIn",
       "outcome": "refused",
       "text": "Main merged in: the branch does not contain commit c7d2e8f, the head commit of main."
+    },
+    {
+      "check": "testRecord",
+      "outcome": "notKnown",
+      "text": "Test record: Not known. The guard could not read the changed files, or the list is empty."
     },
     {
       "check": "waitsForOwner",

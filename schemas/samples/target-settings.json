@@ -1,5 +1,10 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
+  "testRecord": {
+    "notNeededPaths": [
+      "docs/**"
+    ]
+  },
   "risk": {
     "securityPassPaths": [
       ".github/**",
@@ -94,6 +99,11 @@
       "kind": "layer2ScanRecord",
       "login": "contoso-owner",
       "performedViaGitHubApp": null
+    },
+    {
+      "kind": "testRecord",
+      "login": "contoso-test-runner[bot]",
+      "performedViaGitHubApp": "contoso-test-runner"
     }
   ],
   "owners": [

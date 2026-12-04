@@ -9,6 +9,62 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## merge-proof v2 -> v3 (2026-12-04, SF-FAIL-BEFORE-PASS-AFTER-1)
+
+**Change.** One new required field, `testRecord`: the test record of design
+section 5 (The test record). It is null when the writer could not read it,
+`{ "found": false }` when the job ticket has none, or the record with its
+`verdict`, its `commit`, its `baseCommit` and its `source`. The kind of a
+`source` can now be `testRecord`. `New-SfMergeProof` writes it from the
+record comments of the job ticket, through `Get-SfJobRecord`. The record
+line of a test record names the base commit:
+`<!-- software-factory:record kind=testRecord commit=<commit id> base=<commit id> -->`.
+
+**Why.** The guard read that `CI result` passed on the head commit. It did
+not read whether a new test can fail. A test that passes on the old code
+proves nothing about the change, and no person reads the test at the seam
+(design section 3b).
+
+**Old documents.** The guard knows only version 3. It refuses a version 2
+proof as Not known, by name, and checks nothing else
+(`tests/unit/Guard.Tests.ps1`). No proof is stored: the coordinator writes
+each one fresh from GitHub, so no old document needs a change.
+
+## guard-decision v1 -> v2 (2026-12-04, SF-FAIL-BEFORE-PASS-AFTER-1)
+
+**Change.** One new value of `check` in a reason: `testRecord`. The guard
+(`Test-SfMergeAllowed`) writes it when the changed paths need a test record
+and the record does not pass, or is Not known. No field changed.
+
+**Why.** A reader that holds the list of checks (the table of refusals that
+clear by themselves, `Get-SfGuardRefusalRows`) must know the new check. A
+refused reason with no row there needs the owner.
+
+**Old documents.** The step table reads only version 2
+(`Test-SfGuardDecisionShape`): a version 1 answer is Not known, and no merge
+call is made (`tests/unit/StepTable.Tests.ps1`). No decision is stored: the
+guard runs again at each merge call.
+
+## target-settings v2 -> v3 (2026-12-04, SF-FAIL-BEFORE-PASS-AFTER-1)
+
+**Change.** Two additions, both optional. A trusted source can have the
+kind `testRecord`: the account whose comment counts as the test record. A
+new object `testRecord` holds `notNeededPaths`, a list of path patterns: a
+job needs no test record when every path it changes is on the list. With no
+list, every job needs one. The bootstrap writes version 3 for a new
+settings file; the owner writes the two new parts.
+
+**Why.** The guard needs to know whose test record counts, and which jobs
+need none (a change to documents only). Both are special to one target
+(design rule 10), and both must come from main, never from the job's branch.
+
+**Old documents.** `Read-SfTargetSettings` still reads version 2: a version
+2 file is a version 3 file with neither new part. A version 2 file that
+holds one of them is refused by name, with "Set schemaVersion to 3."
+(`tests/unit/Settings.Tests.ps1`). With no `testRecord` source and no list,
+the guard refuses each merge that changes a file, and the job waits for the
+owner: no proof means no merge.
+
 ## worker-script-result v1 new (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
 
 **Change.** A new schema: what a start, status or stop script of a work

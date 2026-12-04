@@ -201,7 +201,7 @@ function Get-SfMergeCommandPlan {
     .DESCRIPTION
         -Answers is what Read-SfMergeProofAnswer read, -Proof the merge proof
         New-SfMergeProof built from them, and -Decision the guard's answer
-        for that proof (schema guard-decision v1), each as a hashtable.
+        for that proof (schema guard-decision v2), each as a hashtable.
 
         Returns Outcome, Commit, Lines (plain sentences for the owner),
         AddLabels, RemoveLabels, StatusBody and StatusCommentId:
@@ -414,7 +414,7 @@ function Get-SfMergeCommandProofLines {
     $short = Get-SfShortCommit $Head
     $trusted = @($Settings.trustedSources)
     $otherRoles = @(Get-SfOtherRoleLogin -Settings $Settings)
-    $names = [ordered]@{ reviewer = 'Review'; securityReviewer = 'Security pass'; layer2ScanRecord = 'Layer-2 scan record' }
+    $names = [ordered]@{ reviewer = 'Review'; securityReviewer = 'Security pass'; layer2ScanRecord = 'Layer-2 scan record'; testRecord = 'Test record' }
     foreach ($kind in @($names.Keys)) {
         $name = $names[$kind]
         $record = Get-SfJobRecord -Comments $Answers['comments'] -TrustedSources $trusted -Kind $kind -HeadCommit $Head

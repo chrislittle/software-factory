@@ -53,9 +53,10 @@ function Get-SfGuardDecision {
         $version = $Proof['schemaVersion']
         # Version 1 had no GitHub App and no workflow file on a CI result
         # run, so the guard could not tell a run that counts from one that
-        # does not (SF-MERGE-PROOF-1).
-        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 2)) {
-            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 2.'))
+        # does not (SF-MERGE-PROOF-1). Version 2 had no test record
+        # (SF-FAIL-BEFORE-PASS-AFTER-1).
+        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 3)) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 3.'))
             return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
         }
 
@@ -73,7 +74,7 @@ function Get-SfGuardDecision {
         # Names are compared with their case: ConvertFrom-Json keeps
         # "HeadCommit" beside "headCommit" (measured, PowerShell 7.6.10).
         $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'changedFiles',
-            'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
+            'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'testRecord', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
             'ciWorkflowPath', 'ciResultJob', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
         $unknownFields = @($Proof.Keys | Where-Object { $known -cnotcontains $_ })
         if ($unknownFields.Count) {
@@ -192,6 +193,24 @@ function Get-SfGuardDecision {
             $reasons.Add((New-SfGuardReason -Check mainMergedIn -Outcome refused -Text ('Main merged in: the branch does not contain commit {0}, the head commit of main.' -f (Get-SfShortCommit $mainHead))))
         }
 
+        # ---- 5b. the test record: a new test fails on the merge base and
+        # ---- passes on the head (SF-FAIL-BEFORE-PASS-AFTER-1) ----
+        # Necessary unless every changed path is on the settings' list of
+        # paths that need none. Nothing else passes without a record. It
+        # needs the settings, as the three records above: without them the
+        # one settings reason says so. The record's base commit is held to
+        # the merge base of 5.
+        if ($null -ne $settings) {
+            if ($null -eq $paths) {
+                $reasons.Add((New-SfGuardReason -Check testRecord -Outcome notKnown -Text 'Test record: Not known. The guard could not read the changed files, or the list is empty.'))
+            }
+            elseif (Test-SfTestRecordNeeded -Settings $settings -Path $paths) {
+                $finding = Get-SfTestRecordFinding -Record $Proof['testRecord'] -TrustedSources $trustedSources -HeadCommit $head -MergeBaseCommit $mergeBase `
+                    -OtherRoleLogins $otherRoles -SharedText "Test record: the record $sharedTail"
+                if ($finding) { $reasons.Add($finding) }
+            }
+        }
+
         # ---- 6. nothing on the job waits for the owner ----
         $labels = $Proof['labels']
         if (-not (Test-SfGuardList $labels) -or @($labels | Where-Object { $_ -isnot [string] }).Count) {
@@ -290,7 +309,7 @@ function New-SfGuardDecisionDocument {
         $Reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'))
     }
     [ordered]@{
-        schemaVersion = 1
+        schemaVersion = 2
         decision      = if ($allow) { 'allow' } else { 'refuse' }
         headCommit    = $HeadCommit
         pullRequest   = $PullRequest

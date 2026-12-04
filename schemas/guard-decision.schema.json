@@ -6,7 +6,7 @@
   "required": ["schemaVersion", "decision", "headCommit", "pullRequest", "reasons"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "description": "Version 2 added the check testRecord (SF-FAIL-BEFORE-PASS-AFTER-1).", "const": 2 },
     "decision": { "enum": ["allow", "refuse"] },
     "headCommit": {
       "description": "The exact commit the decision is for, or null when the guard could not read it.",
@@ -37,6 +37,7 @@
               "review",
               "securityPass",
               "layer2Scan",
+              "testRecord",
               "mainMergedIn",
               "waitsForOwner",
               "factoryPaused",

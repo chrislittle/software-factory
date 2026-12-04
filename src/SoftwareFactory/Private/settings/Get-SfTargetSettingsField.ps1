@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v2, as
+        The fields of the target settings file, schema target-settings v3, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,
@@ -45,6 +45,14 @@ function Get-SfTargetSettingsField {
         @{ Name = 'risk'; Kind = 'object'; Required = $true; Words = 'the risky paths'; Fields = @(
                 @{ Name = 'securityPassPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $true; Words = 'the paths that need the security pass' }
                 @{ Name = 'layer2ScanPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $true; Words = 'the paths that need the layer-2 scan' }
+            )
+        }
+        # SF-FAIL-BEFORE-PASS-AFTER-1 (design section 5, The test record): a
+        # job needs no test record when every path it changes is on this
+        # list. With no list, every job needs one, until the owner writes a
+        # pattern. Test-SfTestRecordNeeded is the one reader.
+        @{ Name = 'testRecord'; Kind = 'object'; Required = $false; Words = 'the test record rule'; Fields = @(
+                @{ Name = 'notNeededPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $false; Words = 'the paths that need no test record' }
             )
         }
         @{ Name = 'versionLimits'; Kind = 'object'; Required = $false; Words = 'the version limits'; Fields = @(
@@ -96,7 +104,7 @@ function Get-SfTargetSettingsField {
         # carries the owner's GitHub user with performed_via_github_app
         # "claude". No default: the accounts are the target's own.
         @{ Name = 'trustedSources'; Kind = 'objects'; Required = $true; Words = 'the trusted sources'; Fields = @(
-                @{ Name = 'kind'; Kind = 'enum'; Values = @('coordinator', 'reviewer', 'securityReviewer', 'layer2ScanRecord'); Required = $true; Words = 'the kind of a trusted source' }
+                @{ Name = 'kind'; Kind = 'enum'; Values = @('coordinator', 'reviewer', 'securityReviewer', 'layer2ScanRecord', 'testRecord'); Required = $true; Words = 'the kind of a trusted source' }
                 @{ Name = 'login'; Kind = 'string'; Pattern = '^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?$'; Form = '<login>, or <app>[bot] for a GitHub App'; Required = $true; Words = 'the login of a trusted source' }
                 @{ Name = 'performedViaGitHubApp'; Kind = 'string'; Pattern = '^[a-z0-9-]+$'; Form = 'the GitHub App name in lower-case letters, digits and dashes, such as claude'; Nullable = $true; Required = $true; Words = 'the GitHub App of a trusted source' }
             )

@@ -252,7 +252,7 @@ function New-SfBootstrapSettingsText {
         [object[]]$TrustedSources = @()
     )
     $doc = [ordered]@{
-        schemaVersion         = 2
+        schemaVersion         = 3
         risk                  = [ordered]@{ securityPassPaths = @('.github/**', '.factory/**'); layer2ScanPaths = @() }
         paidTests             = @()
         ciRunners             = @($CiRunners)

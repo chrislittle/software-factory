@@ -7,8 +7,8 @@
   "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources", "owners", "controlIssue", "versionInWork"],
   "properties": {
     "schemaVersion": {
-      "description": "The version of this schema. A reader refuses a version it does not know.",
-      "const": 2
+      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). The reader still reads version 2: a version 2 document is a version 3 document with neither.",
+      "const": 3
     },
     "risk": {
       "description": "The risky paths. Each entry is a path pattern from the root of the repository: ** is any number of folders, * is any characters in one folder or file name, ? is one character. Case is ignored.",
@@ -22,6 +22,17 @@
         },
         "layer2ScanPaths": {
           "description": "A job that changes a path here needs the owner's layer-2 scan, and the security pass too.",
+          "$ref": "#/$defs/globs"
+        }
+      }
+    },
+    "testRecord": {
+      "description": "The test record rule (design section 5, The test record).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "notNeededPaths": {
+          "description": "A job needs no test record when every path it changes, and the old path of every renamed file, matches a pattern here (for example docs/**). No list, or an empty list: every job needs a test record.",
           "$ref": "#/$defs/globs"
         }
       }
@@ -133,14 +144,14 @@
       "default": "not-decided"
     },
     "trustedSources": {
-      "description": "The accounts whose comments count as the factory's own: the coordinator (its lock claims), the reviewer and the security reviewer (their verdicts), and the layer-2 scan record. A comment from any other account counts for nothing (design section 5). A routine's comment carries the owner's GitHub user with performed_via_github_app claude (measured).",
+      "description": "The accounts whose comments count as the factory's own: the coordinator (its lock claims), the reviewer and the security reviewer (their verdicts), the layer-2 scan record and the test record. A comment from any other account counts for nothing (design section 5). A routine's comment carries the owner's GitHub user with performed_via_github_app claude (measured).",
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["kind", "login", "performedViaGitHubApp"],
         "properties": {
-          "kind": { "description": "What a comment from this source counts as.", "enum": ["coordinator", "reviewer", "securityReviewer", "layer2ScanRecord"] },
+          "kind": { "description": "What a comment from this source counts as.", "enum": ["coordinator", "reviewer", "securityReviewer", "layer2ScanRecord", "testRecord"] },
           "login": { "description": "The GitHub login the comment carries, or <app>[bot] for a GitHub App.", "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\[bot\\])?$" },
           "performedViaGitHubApp": { "description": "The GitHub App name in the comment's performed_via_github_app, or null for a comment made with no GitHub App.", "type": ["string", "null"], "minLength": 1, "pattern": "^[a-z0-9-]+$" }
         }
