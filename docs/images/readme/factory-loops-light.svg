@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1300" viewBox="0 0 1200 1300" role="img" aria-labelledby="title desc">
   <title id="title">The Software Factory and its three loops</title>
-  <desc id="desc">The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop: the builder makes one job pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means and proves that the new test fails first: built and not proven yet. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: you run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then the job goes back to step 2, the job queue. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, or a job that opens again, shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet.</desc>
+  <desc id="desc">The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no part runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#59636e"/>
@@ -39,7 +39,7 @@
 
     <!-- Inner loop: steps 1 to 5. -->
     <text x="340" y="345" font-size="27" font-weight="600" fill="#1f2328" text-anchor="middle">Inner loop</text>
-    <text x="330" y="372" font-size="17" fill="#59636e" text-anchor="middle">The builder makes one job pass</text>
+    <text x="330" y="372" font-size="17" fill="#59636e" text-anchor="middle">One job, from intake to a pass</text>
     <g font-size="20" fill="#1f2328">
       <circle cx="202" cy="410" r="11" fill="#1f2328"/><text x="202" y="415" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
       <line x1="221" y1="410" x2="233" y2="410" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
@@ -61,7 +61,7 @@
       <text x="243" y="574">Check</text>
       <circle cx="254" cy="592" r="5" fill="none" stroke="#0969da" stroke-width="2.5"/>
       <text x="267" y="598" font-size="17" fill="#59636e">Reads what "done" means</text>
-      <circle cx="254" cy="616" r="5" fill="none" stroke="#0969da" stroke-width="2.5"/>
+      <line x1="249" y1="616" x2="259" y2="616" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
       <text x="267" y="622" font-size="17" fill="#59636e">New test fails first</text>
 
       <circle cx="202" cy="648" r="11" fill="#1f2328"/><text x="202" y="653" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
@@ -117,23 +117,25 @@
       <text x="808" y="575" font-size="17" fill="#59636e">a new item, already known,</text>
       <text x="808" y="597" font-size="17" fill="#59636e">or not sure</text>
 
-      <text x="808" y="636" font-size="17" font-weight="600" fill="#1f2328">Then back to step 2</text>
+      <text x="808" y="636" font-size="17" font-weight="600" fill="#1f2328">Then back to step 1 or 2</text>
     </g>
 
     <!-- Memory loop: mistakes become rules. Not built yet. -->
     <text x="600" y="862" font-size="27" font-weight="600" fill="#1f2328" text-anchor="middle">Memory loop</text>
     <text x="600" y="889" font-size="17" fill="#59636e" text-anchor="middle">Mistakes become rules</text>
     <g font-size="19" fill="#1f2328">
-      <line x1="398" y1="935" x2="410" y2="935" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
-      <text x="420" y="942">A fix verdict, or a job that opens again</text>
-      <line x1="398" y1="971" x2="410" y2="971" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
-      <text x="420" y="978">A memory note records the mistake</text>
-      <line x1="398" y1="1007" x2="410" y2="1007" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
-      <text x="420" y="1014">The factory proposes a rule</text>
-      <line x1="398" y1="1043" x2="410" y2="1043" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
-      <text x="420" y="1050">You say yes or no</text>
-      <line x1="398" y1="1079" x2="410" y2="1079" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
-      <text x="420" y="1086">The rule goes into the rule files</text>
+      <line x1="398" y1="925" x2="410" y2="925" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="932">A fix verdict, a refusal, or a job that opens again</text>
+      <line x1="398" y1="959" x2="410" y2="959" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="966">A memory note records the mistake</text>
+      <line x1="398" y1="993" x2="410" y2="993" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="1000">The factory proposes a rule</text>
+      <line x1="398" y1="1027" x2="410" y2="1027" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="1034">You say yes or no</text>
+      <line x1="398" y1="1061" x2="410" y2="1061" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="1068">The rule goes into the rule files</text>
+      <line x1="398" y1="1095" x2="410" y2="1095" stroke="#8c959f" stroke-width="4" stroke-linecap="round"/>
+      <text x="420" y="1102">A check holds each rule</text>
     </g>
 
     <!-- The key. -->

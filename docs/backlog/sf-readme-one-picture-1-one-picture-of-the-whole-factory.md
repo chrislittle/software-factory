@@ -68,8 +68,16 @@ What was found on the way, from the owner's drafts:
 - Draft 2 had numbers and labels that touched the ring lines. Draft 3 has
   larger rings. A measure in headless Chrome found every label and number at
   least 14 pixels from each ring line (the bounding box of each element).
-- The gaming check and "new test fails first" were merged on 2026-12-04, so
-  the picture marks them built and not proven yet.
+- The gaming check was merged on 2026-12-04, so the picture marks it built
+  and not proven yet. "New test fails first" stays not built: the guard's
+  refusal is merged, but no part runs the two test runs yet
+  (SF-TEST-RECORD-WRITER-1). The independent review found this mark wrong
+  in the first build of draft 3, and the fix marks it not built.
+- The review also asked for: an inner ring title that holds intake and the
+  queue ("One job, from intake to a pass"); step 11 back to step 1 or 2,
+  because a new item goes to intake; the merge state in the alt text; the
+  guard refusal as a memory trigger, and the check at the end of the memory
+  loop, as design section 3b says. All five are fixed.
 
 Tests: `tests/unit/ReadmeQuickStart.Tests.ps1` checks the one heading and
 picture, that the old headings and files are gone, the design picture, the
@@ -78,7 +86,7 @@ heading back, the heading renamed, a wrong dark file, the design with
 another file, the old user guide link, the old README table link, an alt text
 one word off, and an old picture file back.
 
-What was left out: the work item IDs of the priority, difficulty and path
+What was left out: the Claude path and the GitHub Copilot path are one word, "path", on the not-built line under the job queue, not two drawn paths. The work item IDs of the priority, difficulty and path
 parts (SF-PRIORITY-DECIDER-1, SF-DIFFICULTY-1, SF-ROUTE-PATHS-1) are no longer
 in the picture, to keep it readable. The alt text and the design still say
 those parts are not built yet. No new item: nothing is missing.
