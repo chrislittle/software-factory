@@ -192,7 +192,7 @@ function Get-SfDoneMeansFromStatusComment {
     if ($read.Result -eq 'none') {
         return [pscustomobject]@{ Result = 'not-known'; Sentences = @(); Proposed = @(); Why = 'The job ticket has no status comment.' }
     }
-    if ($read.Result -ne 'ok') { return (Get-SfStatusDoneMeans -Status $null) }
+    # A body that the reader refuses has no document: $null is Not known.
     Get-SfStatusDoneMeans -Status $read.Status
 }
 
