@@ -17,6 +17,14 @@ plan code of the bootstrap. The registry has none: its reader still reads
 version 1. The next version of either schema has no place to put its move,
 and no test fails when the move is missing.
 
+SF-FAIL-BEFORE-PASS-AFTER-1 (review round 1) built two parts of this item
+for the settings file, in the plan code of the bootstrap:
+`ConvertTo-SfSettingsVersion3`, the move of version 2 to version 3, and
+`ConvertTo-SfSettingsNewestVersion`, which runs the moves in order. A test
+holds the newest version they reach to the `const` of the schema
+(`tests/unit/InstallNovice.Tests.ps1`). The registry has no move yet, and
+the gate does not read `work-types`.
+
 ## What to build
 
 - A move is one function with no external call. It takes the text of a

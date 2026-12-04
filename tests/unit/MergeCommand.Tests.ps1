@@ -365,7 +365,8 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
                 'Security pass: no record on commit c2f35db.'
                 'Layer-2 scan record: no record on commit c2f35db.'
                 # SF-FAIL-BEFORE-PASS-AFTER-1: the test record is a proof too.
-                "Test record: PROVEN. Account contoso-test-runner[bot], GitHub App contoso-test-runner. Link: $script:testRecordLink"
+                # Review round 1: the line names the base commit of the record.
+                "Test record: PROVEN. Base commit $mainShort. Account contoso-test-runner[bot], GitHub App contoso-test-runner. Link: $script:testRecordLink"
                 "CI result: passed. GitHub App github-actions. A check run has no account. Link: $script:prRunLink"
                 'GitHub merged pull request #16 at commit c2f35db.'
                 "The merge commit aaaaaaa is on commit $mainShort of main. The guard checked main at that commit."
@@ -384,6 +385,27 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'merged'
         @($run.Lines | Where-Object { $_ -like 'Test record:*' }) | Should -BeExactly @('Test record: the check is off. The settings file on main has no testRecord section.')
+    }
+
+    It 'the check is on, the job ticket has no test record, and <What>: the run says <Says>' -ForEach @(
+        # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: the guard allows a
+        # merge whose changed paths need no test record. The line said "no
+        # record on commit", as if a proof were missing.
+        @{ What = 'each changed path is on the list'; Patterns = @('docs/**', 'src/**', 'tests/**'); Outcome = 'merged'
+           Says = 'Test record: no record is needed. Each changed path is on testRecord.notNeededPaths of the settings file on main.' }
+        @{ What = 'one changed path is off the list'; Patterns = @('docs/**', 'tests/**'); Outcome = 'refused'
+           Says = 'Test record: no record on commit c2f35db.' }
+    ) {
+        $world = New-SfMcAnswers
+        $pages = $world[$script:jobKeys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 })
+        $settings = Get-SfTestSettings $world
+        $settings.testRecord = @{ notNeededPaths = @($Patterns) }
+        Set-SfTestSettings -Answers $world -Settings $settings
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly $Outcome
+        if ($Outcome -eq 'merged') { @($run.Lines | Where-Object { $_ -like 'Test record:*' }) | Should -BeExactly @($Says) }
+        else { ($run.Lines -join ' | ') | Should -Match 'Test record: the branch changes a path that needs a test record, and the job ticket has none\.' }
     }
 
     It 'with no status comment from the coordinator, merges and moves the labels, and writes no status comment' {

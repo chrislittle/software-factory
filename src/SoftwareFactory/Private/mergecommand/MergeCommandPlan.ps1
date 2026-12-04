@@ -401,7 +401,9 @@ function Get-SfMergeCommandProofLines {
 
         The test record is the fourth record (SF-FAIL-BEFORE-PASS-AFTER-1).
         When the test record check is off (Test-SfTestRecordOn), its line
-        says that, and names no record.
+        says that, and names no record. When the changed paths need no test
+        record (Test-SfTestRecordNeeded), its line says that. A record's
+        line names its base commit.
 
         When a record's account is one that a builder or the coordinator can
         also post as (Get-SfOtherRoleLogin, the compare without case, as the
@@ -430,13 +432,26 @@ function Get-SfMergeCommandProofLines {
             "${name}: the check is off. The settings file on main has no testRecord section."
             continue
         }
+        # With the check on, a job whose changed paths are all on the list
+        # needs no test record, and the guard asks for none: the line says
+        # that, from the guard's own classifier (review round 1). Changed
+        # files that are not readable give no such line.
+        if ($kind -ceq 'testRecord') {
+            $changed = Get-SfChangedPath -ChangedFiles $Proof['changedFiles']
+            if ($null -ne $changed -and -not (Test-SfTestRecordNeeded -Settings $Settings -Path $changed)) {
+                "${name}: no record is needed. Each changed path is on testRecord.notNeededPaths of the settings file on main."
+                continue
+            }
+        }
         $record = Get-SfJobRecord -Comments $Answers['comments'] -TrustedSources $trusted -Kind $kind -HeadCommit $Head
         if ($null -eq $record) { "${name}: Not known. The merge command could not read the record."; continue }
         if (-not $record['found'] -or $record['commit'] -cne $Head) { "${name}: no record on commit $short."; continue }
         $login = [string]$record['login']
         $app = if ($record['app']) { "GitHub App $($record['app'])" } else { 'no GitHub App' }
         $link = if ($record['link']) { "Link: $($record['link'])" } else { 'No link.' }
-        "${name}: $($record['verdict']). Account $login, $app. $link"
+        # A test record is for two commits: the line names its base commit.
+        $baseWords = if ($kind -ceq 'testRecord' -and $record['base']) { " Base commit $(Get-SfShortCommit $record['base'])." } else { '' }
+        "${name}: $($record['verdict']).$baseWords Account $login, $app. $link"
         if ($otherRoles -contains $login) { "${name}: a builder or the coordinator can also post as $login. This record can come from a builder." }
     }
 

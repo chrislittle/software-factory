@@ -182,7 +182,8 @@ function Get-SfReviewerIdentityLine {
         reviewer source, or when such a source uses a login that a builder or
         the coordinator can also post as (Get-SfOtherRoleLogin: each owner,
         github-actions[bot] and each coordinator login). The compare ignores
-        case, as the guard's does. Passed otherwise. This line refuses
+        case, as the guard's does. With the test record check on, the same
+        holds for the test record source. Passed otherwise. This line refuses
         nothing: the guard's own rule (factoryMergesByItself) is unchanged.
     #>
     [CmdletBinding()]
@@ -207,6 +208,21 @@ function Get-SfReviewerIdentityLine {
         $that = if ($shared.Count -gt 1) { 'those accounts' } else { 'that account' }
         $words.Add("The reviewer or the security reviewer posts as $($shared -join ' and '). A builder or the coordinator can also post as $that.")
         $words.Add("Make one GitHub App for the reviewer and the security reviewer. The factory's docs/owner-actions.md, action 11, gives the steps.")
+    }
+    # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: with the test record check
+    # on (Test-SfTestRecordOn), the test record source is held to the same
+    # rule, and a check with no source is said. With the check off, a test
+    # record source counts for nothing.
+    if (Test-SfTestRecordOn -Settings $Settings) {
+        $testLogins = @(@($Settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'testRecord' } | ForEach-Object { [string]$_['login'] } | Sort-Object -Unique)
+        if (-not $testLogins.Count) {
+            $words.Add('The test record check is on, and the settings file has no trusted source for the test record. No comment counts as a test record.')
+        }
+        $sharedTest = @($testLogins | Where-Object { $otherRoles -contains $_ })
+        if ($sharedTest.Count) {
+            $thatTest = if ($sharedTest.Count -gt 1) { 'those accounts' } else { 'that account' }
+            $words.Add("The test record source posts as $($sharedTest -join ' and '). A builder or the coordinator can also post as $thatTest. Give the part that writes the test record a GitHub App of its own.")
+        }
     }
     if ($words.Count) { return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ($words -join ' ')) }
     $that = if ($logins.Count -gt 1) { 'those accounts' } else { 'that account' }

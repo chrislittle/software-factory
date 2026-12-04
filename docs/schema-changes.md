@@ -68,6 +68,17 @@ holds one of them is refused by name, with "Set schemaVersion to 3."
 object, so the test record check is off for it, and the readiness check
 says so.
 
+The move is the answer for a file of the old version (design section 15).
+`ConvertTo-SfSettingsVersion3` moves a version 2 file to version 3: it
+changes the version number only, because a version 2 file has neither new
+part and no rule gives a value for them. `ConvertTo-SfSettingsNewestVersion`
+runs the moves in order, and the bootstrap runs it for a version 1 file,
+which goes to version 2 and then to version 3
+(`tests/unit/InstallNovice.Tests.ps1`). The schema accepts version 3 only:
+it is the form the factory writes. The reader also reads version 2, the
+version before, as design section 15 allows, until the update job runs the
+move for each target (SF-FACTORY-UPDATE-JOB-1).
+
 ## job-status v2 -> v3 (2026-12-04, SF-DONE-MEANS-1)
 
 **Change.** A new required field, `doneMeans`: what "done" means for the job

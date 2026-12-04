@@ -218,6 +218,44 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder or coordinator.'
     }
 
+    # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: with the test record check
+    # on, the test record source is held to the same identity rule.
+    It 'with the test record check <State>, a test record source on the owner''s login makes the reviewer identity <Result>' -ForEach @(
+        @{ State = 'on'; Section = $true; Result = 'Missing' }
+        @{ State = 'off'; Section = $false; Result = 'Passed' }
+    ) {
+        $shared = @{ kind = 'testRecord'; login = 'Contoso-Owner'; performedViaGitHubApp = 'claude' }
+        $t = Set-SfReadySources -Sources @($script:coordinatorSource, $script:appReviewer, $script:appSecurity, $shared)
+        $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion = 3
+        if ($Section) { $doc.testRecord = @{} }
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        $line = Get-SfLine (Invoke-SfReady $t) 'Reviewer identity'
+        $line.Result | Should -Be $Result
+        if ($Section) {
+            $line.Detail | Should -BeExactly 'The test record source posts as Contoso-Owner. A builder or the coordinator can also post as that account. Give the part that writes the test record a GitHub App of its own.'
+        }
+        else {
+            $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder or coordinator.'
+        }
+    }
+
+    It 'with the test record check on, a test record source on its own GitHub App leaves the reviewer identity Passed, and no test record source makes it Missing' {
+        $own = @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
+        foreach ($case in @(@{ Sources = @($script:coordinatorSource, $script:appReviewer, $script:appSecurity, $own); Want = 'Passed' }, @{ Sources = @($script:coordinatorSource, $script:appReviewer, $script:appSecurity); Want = 'Missing' })) {
+            $t = Set-SfReadySources -Sources $case.Sources
+            $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+            $doc.schemaVersion = 3
+            $doc.testRecord = @{}
+            $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+            $line = Get-SfLine (Invoke-SfReady $t) 'Reviewer identity'
+            $line.Result | Should -Be $case.Want
+            if ($case.Want -eq 'Missing') {
+                $line.Detail | Should -BeExactly 'The test record check is on, and the settings file has no trusted source for the test record. No comment counts as a test record.'
+            }
+        }
+    }
+
     It 'says the reviewer identity is Not known when the settings file was not read' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $t.files['.factory/settings.json'] = '{"schemaVersion": 1}'

@@ -1175,8 +1175,13 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     merge proof holds. Each other case refuses: no record; a record for
     another head commit; a record for another base commit; a verdict that
     is not `PROVEN`; a source that is not trusted. A record that the guard
-    cannot read is Not known. Each reason names the commit that the record
-    is for.
+    cannot read is Not known. A reason names each commit it is about: the
+    head commit and the commit of a record for another head commit; the
+    base commit and the merge base of a record for another base commit; the
+    base commit of a `PASSES ON BASE` record; the commit of a `FAILS ON
+    HEAD` or a `NO TEST` record. The reasons for no record, for a source
+    that is not trusted and for a first line that is none of the four
+    verdicts name no commit: the guard has no record that counts.
   - **A job that needs no test.** The `testRecord` section holds
     `notNeededPaths`, a list of path patterns (for example `docs/**`).
     When each changed path, and the old path of each renamed file, matches
@@ -1864,7 +1869,9 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   repository is Not known.
 - Before the merge call, it prints each proof: the review, the security
   pass, the layer-2 scan record, the test record and the CI result. When
-  the test record check is off, it prints that. For each record it prints
+  the test record check is off, it prints that. When the changed paths need
+  no test record, it prints that. It prints the base commit of a test
+  record. For each record it prints
   the account and the GitHub App of the comment, and its link. For the CI
   result it prints the GitHub App of the check run and the link of the run
   (a check run has no account). When a record's account is one that a
@@ -3148,9 +3155,12 @@ The owner publishes it with his own key; no build session publishes it
   the bootstrap never changes it, and names the issue it found in Your
   actions.
 - **Settings version 1.** Every reader refuses a version 1 settings file, so
-  the pull request moves it to version 2. It adds the account `gh` runs as as
-  the one owner, the control issue and a null version in work, and keeps
-  every other field.
+  the pull request moves it to version 3, with one move for each version
+  step, in order (section 15). The move to version 2 adds the account `gh`
+  runs as as the one owner, the control issue and a null version in work,
+  and keeps every other field. The move to version 3 changes the version
+  only: it writes no `testRecord` section, so the test record check stays
+  off (section 5, The test record).
 - **Trusted sources.** With `-Tools claude` or `both`, a new or moved settings
   file gets four trusted sources: the account `gh` runs as through the Claude
   GitHub App for the coordinator, the reviewer and the security reviewer, and
@@ -4428,7 +4438,7 @@ security reviewer, CI and the guard. It has no way round any of them.
 
 | Part of the target | How it changes | Built today |
 |---|---|---|
-| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The one move to version 2, in the bootstrap |
+| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2 and to version 3. The bootstrap runs them, in order, for a version 1 file. Nothing runs the move to version 3 for a version 2 file yet: the reader reads version 2. |
 | The work-type registry | The same, with its own moves. A work type that is new in the catalogue goes in by the rules of section 13, step 3. | No move. The reader reads version 1. |
 | The module copy (GitHub Actions coordinator) | Each file of the new commit: added, changed or removed (section 14.5). | In the bootstrap |
 | The coordinator workflow | An unchanged copy of the older template gets the new template. A workflow that the owner changed is never written over. | Not built (SF-ACTIONS-WORKFLOW-UPDATE-1) |
@@ -4578,7 +4588,7 @@ its item is built.
 | The owner's PC runs each write in the release of the target's pin | not built; the PC runs one clone for each target | SF-PC-PINNED-RELEASE-1 |
 | The question about a newer release | not built | SF-FACTORY-VERSION-QUESTION-1, SF-JUDGEMENT-QUESTIONS-1 |
 | The update job | not built; the bootstrap, run again, updates the module copy and one settings version | SF-FACTORY-UPDATE-JOB-1 |
-| A move for each schema version step | one move: the settings file to version 2 | SF-SCHEMA-MOVES-1 |
+| A move for each schema version step | two moves: the settings file to version 2 and to version 3, run in order by the bootstrap for a version 1 file | SF-SCHEMA-MOVES-1 |
 | The coordinator workflow of an older template | not built | SF-ACTIONS-WORKFLOW-UPDATE-1 |
 | An AI agent does the install and the update | not built | SF-AGENT-INSTALL-1 |
 | The factory works its own backlog | not built; sessions work by AGENTS.md | SF-FACTORY-OWN-TARGET-1 |
