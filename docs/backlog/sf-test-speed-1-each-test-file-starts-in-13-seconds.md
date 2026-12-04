@@ -13,6 +13,11 @@ guard, or the runner's Pester check.
 
 Impact Low. Recorded so that the cost is known.
 
+Added 2026-12-04 by SF-CI-TEST-TIMEOUT-1: the suite also gets slower in CI as
+items add tests. The tests job on GitHub took 5m42s to 8m38s on 2026-12-04,
+and two runs on main passed the old limit of 10 minutes. The limit is now 30
+minutes. A faster suite in CI is part of this item.
+
 ## What it must prove
 
 - The start time of one test file is measured in its parts, and the largest
