@@ -51,6 +51,9 @@ and 2. No document says this for a release. So:
   check for one reader: a version taken out of the record is then refused.
 - A Pester test: the factory version in the record is the `ModuleVersion`
   of the manifest.
+- The record's facts include the count of target files (in `.factory/`,
+  `.github/` and the rule files) that the update changes. It is the same
+  for every target, so the app reads it without running the newer release.
 - A Pester test: the facts of the record and the newest change log entry
   agree, count by count. A mutation check: one more line in the change
   log with no change to the record fails.

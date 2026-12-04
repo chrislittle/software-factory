@@ -4004,8 +4004,9 @@ or `work-types` with no move fails (SF-SCHEMA-MOVES-1).
      that it reads;
    - the lowest factory version from which an update job can start;
    - the facts of the release, each one a count or a yes or no: the
-     security fixes, the defect fixes, the new parts, the "After the
-     update" steps, if a target needs a new install, and each tool choice
+     security fixes, the defect fixes, the new parts, the count of target
+     files (in `.factory/`, `.github/` and the rule files) that the
+     update changes, the "After the update" steps, if a target needs a new install, and each tool choice
      that ends. The question to the owner takes its sentences from these
      facts (below);
    - the same facts for each earlier release, back to the lowest version
@@ -4237,7 +4238,7 @@ whose fact is true:
 | The releases fix one security defect or more | Update | "The release fixes 2 security defects." |
 | The releases fix one defect or more | Update | "The release fixes 3 defects." |
 | The releases add one new part or more | Update | "The release adds 2 new parts." |
-| The releases change one file of this repository or more | Update | "The release changes 4 files of this repository." |
+| The releases change one target file or more | Update | "The release changes 4 factory files in your repository." |
 | The releases add one step for the owner or more | Update | "1 step for you follows the update." |
 | None of the rows above | Not known: no recommendation | "The release records do not say what changed." |
 
