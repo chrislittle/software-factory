@@ -1638,7 +1638,7 @@ The judgement steps all have a fixed set of answers:
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |
 | Priority (section 4b; not built, SF-PRIORITY-DECIDER-1) | top / high / normal / low / not sure |
-| Difficulty: the complexity of one job (section 7, The difficulty of a job; not built, SF-JOB-FACTS-1 and SF-DIFFICULTY-1) | routine / complex / not sure |
+| Difficulty: the complexity of one job (section 7, The difficulty of a job; not built, SF-JOB-FACTS-1 and SF-DIFFICULTY-1) | `routine` / `complex` / not sure |
 | Routing, when rules tie (section 7, The Claude path and the GitHub Copilot path) | one of the tied work types / not sure |
 | What "done" means for a job (section 3b; not built, SF-DONE-MEANS-1) | written / not sure |
 | Feedback of the outer loop (section 3b; not built, SF-OUTER-LOOP-1) | a merged job caused it / new / already known / not sure |
@@ -1750,9 +1750,9 @@ owner, Easy or Hard. A rule gives it from the three job facts
 
 | Scope | Risk | Complexity | Difficulty |
 |---|---|---|---|
-| one job | normal | routine | Easy |
-| one job | risky | routine or complex | Hard |
-| one job | normal or risky | complex | Hard |
+| one job | normal | `routine` | Easy |
+| one job | risky | `routine` or `complex` | Hard |
+| one job | normal or risky | `complex` | Hard |
 | a feature that needs a design | any | any | None. The feature is split (section 4a), and each child item gets its own difficulty. |
 | any job fact is Not known | | | Not known. The job waits for the owner. |
 

@@ -58,3 +58,11 @@ settings fields. Two things build on it:
   GitHub Copilot path (SF-ROUTE-PATHS-1). The routing map of this item, from
   complexity to work type, must fit rule 2 of those rules: write both as one
   setting, not two.
+
+Found by SF-QUEUE-AGENT-1: the answer word `routine` for the complexity is
+also the old name of a Claude product. The product names gate
+(`tests/unit/ProductNames.Tests.ps1`) refuses it in the design and in the
+app outside a code span. The design writes the two answer words in code
+spans for now. This item chooses the word that the owner reads on screen,
+for example "simple", and asks the owner, because the owner decided the
+words on 2026-11-30.

@@ -98,13 +98,18 @@ says that they are recommendations):
 
 **Tests.** None added: no code changed. The gates of the full suite read
 the changed documents (the ledger, the factory words, source hygiene, no
-live identifiers). Full suite after the merge of `origin/main`: see the
-pull request.
+live identifiers, the product names). Full suite after the merge of
+`origin/main`: the first run had 3189 passed and 1 failed, the product
+names gate (below). After the fix, the result is in the pull request.
 
 **Mutation checks.** 0 applied, 0 caught: the change adds no rule in code.
 
 **Found on the way.**
 
+- The complexity answer `routine` of SF-JOB-FACTS-1 is also the old name of
+  a Claude product, and the product names gate refused it in the design.
+  The design writes the answer words in code spans. SF-JOB-FACTS-1 now holds
+  the choice of the word that the owner reads.
 - The bootstrap's label description says "The owner set the priority". It
   stays true until the decider writes a label. SF-PRIORITY-DECIDER-1
   changes it.
