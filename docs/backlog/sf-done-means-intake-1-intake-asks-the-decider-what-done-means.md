@@ -37,6 +37,10 @@ says `What "done" means: Not known. No decider wrote the sentences.`
   come between that read and that write, and the sentences are then lost.
 - A job with the answer "not sure" does not go to Ready before the owner
   chooses the sentences (SF-DONE-MEANS-OWNER-1).
+- A sentence can hold `@name`. The status comment and each start record show
+  the sentence, so GitHub can send a notice to that account. The step
+  refuses a sentence with `@`, or writes it so that GitHub sends no notice.
+  The security pass of SF-DONE-MEANS-1 found this (2026-12-04).
 
 ## What it must prove
 
@@ -54,6 +58,8 @@ says `What "done" means: Not known. No decider wrote the sentences.`
   nothing.
 - A Pester test: a failed read of the answer is Not known. The step stores
   nothing, and the job waits (CLAUDE.md hard rule 13).
+- A Pester test: a decider sentence with `@name` sends no notice. The step
+  refuses it, or writes it in a form that GitHub does not read as a mention.
 - A mutation check on each rule.
 - One run in `factory-sandbox`: a job ticket shows its sentences, the start
   record of the reviewer holds them, and the review report names them. This
