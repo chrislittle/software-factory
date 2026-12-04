@@ -52,7 +52,7 @@ The seam with no person is not proven. It needs four checks that are not built y
 None of your three decisions asks you to read code. Today some tasks still need a programmer, until [SF-GUIDE-OWNER-TASKS-1](docs/backlog/sf-guide-owner-tasks-1-the-user-guide-gives-the-owner-tasks-that-need-a-programmer.md) is done.
 The design gives you three decisions, each in plain words. None of the three is built yet.
 
-1. You say what "done" means for a job, when the decider is not sure. [Coming](docs/backlog/sf-done-means-1-the-job-ticket-says-what-done-means.md).
+1. You say what "done" means for a job, when the decider is not sure. [Coming](docs/backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
 2. You say yes or no to each proposed rule of the memory loop. [Coming](docs/backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
 3. You answer each judgement question. Each question has plain choices and a recommendation. [Coming](docs/backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md).
 

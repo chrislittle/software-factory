@@ -5,9 +5,9 @@
   "description": "The one status comment on a job ticket, as data (design section 4). The coordinator writes it at each step from the step table's output; the coordinator, the guard and the app read it. It sits in the comment body as one fenced json block between the markers <!-- software-factory:job-status --> and <!-- /software-factory:job-status -->. The labels hold the state; this document mirrors them and keeps the results and the links.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "failedReadRuns", "reason", "merge"],
+  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "failedReadRuns", "reason", "doneMeans", "merge"],
   "properties": {
-    "schemaVersion": { "description": "Version 2 added failedReadRuns (SF-READ-WAIT-1). The reader still reads version 1: a version 1 document is a version 2 document with failedReadRuns 0.", "const": 2 },
+    "schemaVersion": { "description": "Version 2 added failedReadRuns (SF-READ-WAIT-1). Version 3 added doneMeans (SF-DONE-MEANS-1). The reader still reads versions 1 and 2: an older document is a version 3 document with failedReadRuns 0 and the doneMeans answer none.", "const": 3 },
     "issue": { "description": "The job ticket: the issue number in the target repository.", "type": "integer", "minimum": 1 },
     "item": { "description": "The backlog item ID that the job builds.", "type": "string", "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$" },
     "state": {
@@ -54,6 +54,30 @@
     "needsOwner": { "description": "True when the job ticket has the factory:needs-owner label, or the step adds it.", "type": "boolean" },
     "failedReadRuns": { "description": "The coordinator runs in a row with a failed read for this job (design section 14.1). At 3 the job waits for the owner. A run whose reads all work writes 0.", "type": "integer", "minimum": 0, "maximum": 3 },
     "reason": { "description": "Plain ASD-STE100 sentences for the owner: what the coordinator did, or why the job waits.", "type": "string", "minLength": 1, "maxLength": 1000 },
+    "doneMeans": {
+      "description": "What \"done\" means for the job (design section 4, What \"done\" means; SF-DONE-MEANS-1). answer written: two or three plain sentences from the decider, which each worker gets in its start record. answer not-sure: the decider is not sure, or its answer broke a rule; the sentences are the ones it proposed, or none, and no worker gets them. answer none: no decider answered. The first answer stays: each status write copies this field as it was. Text for the verifiers only: the guard never reads it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answer", "sentences"],
+      "properties": {
+        "answer": { "enum": ["written", "not-sure", "none"] },
+        "sentences": {
+          "type": "array",
+          "maxItems": 3,
+          "items": { "description": "One sentence on one line: no line break. The writer also refuses a control character, a comment marker and more than 25 words.", "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[^\\r\\n]+$" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "answer": { "const": "written" } }, "required": ["answer"] },
+          "then": { "properties": { "sentences": { "minItems": 2 } } }
+        },
+        {
+          "if": { "properties": { "answer": { "const": "none" } }, "required": ["answer"] },
+          "then": { "properties": { "sentences": { "maxItems": 0 } } }
+        }
+      ]
+    },
     "merge": {
       "description": "For a merge: the commit checked, and the links to the review and the CI run. Null before the merge.",
       "oneOf": [

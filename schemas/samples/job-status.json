@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "issue": 42,
   "item": "SF-DEMO-1",
   "state": "review",
@@ -25,5 +25,13 @@
   "needsOwner": false,
   "failedReadRuns": 0,
   "reason": "The security reviewer runs on the head commit.",
+  "doneMeans": {
+    "answer": "written",
+    "sentences": [
+      "The command prints one line for each open job ticket.",
+      "The command prints the words \"No open job ticket\" when the list is empty.",
+      "A test proves each of the two results."
+    ]
+  },
   "merge": null
 }

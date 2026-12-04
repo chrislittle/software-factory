@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "issue": 42,
+  "item": "SF-DEMO-1",
+  "state": "review",
+  "round": 2,
+  "workType": "pc-claude",
+  "ciRunners": "fixed",
+  "review": {
+    "verdict": "ship",
+    "commit": "2222222222222222222222222222222222222222",
+    "link": "https://github.com/contoso/target/issues/42#issuecomment-1002"
+  },
+  "security": {
+    "needed": true,
+    "verdict": "none",
+    "commit": null,
+    "link": null
+  },
+  "ciResult": {
+    "result": "none",
+    "commit": null,
+    "link": null
+  },
+  "needsOwner": false,
+  "failedReadRuns": 0,
+  "reason": "The security reviewer runs on the head commit.",
+  "merge": null
+}
