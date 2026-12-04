@@ -2,8 +2,8 @@ function Read-SfTargetSettings {
     <#
     .SYNOPSIS
         Reads the JSON text of a target's settings file (schema
-        target-settings v2), or refuses it with every reason, in plain
-        sentences.
+        target-settings v3, and v2), or refuses it with every reason, in
+        plain sentences.
     .DESCRIPTION
         Design section 9 and design rule 10: the settings file holds what is
         special to one target. The bootstrap writes it as
@@ -15,10 +15,14 @@ function Read-SfTargetSettings {
         It refuses, by throwing one error that starts with "The settings file
         is refused.":
         - an empty text, text that is not JSON, or JSON that is not an object;
-        - no schemaVersion, or a schemaVersion other than 2. Then it names
-          nothing else: the fields of a version it does not know are not read.
-          A version 1 file gets one more sentence: the three fields to add
-          (owners, controlIssue, versionInWork; SF-MERGE-PROOF-2);
+        - no schemaVersion, or a schemaVersion other than 2 or 3. Then it
+          names nothing else: the fields of a version it does not know are
+          not read. A version 1 file gets one more sentence: the three fields
+          to add (owners, controlIssue, versionInWork; SF-MERGE-PROOF-2);
+        - a version 2 file that holds a part of version 3: the testRecord
+          field, or a trusted source of the kind testRecord
+          (SF-FAIL-BEFORE-PASS-AFTER-1). A version 2 file with neither is
+          read as version 3;
         - each required field that is missing or null, each field it does not
           know (names are compared with their case), and each value of the
           wrong kind;
@@ -62,18 +66,31 @@ function Read-SfTargetSettings {
     if ($docKeys -cnotcontains 'schemaVersion') { & $refuse 'The settings file does not give its schema version (schemaVersion).' }
     $version = $doc['schemaVersion']
     $whole = if ($version -is [bool]) { $null } else { ConvertTo-SfSettingsWhole $version }
-    if ($whole -ne 2) {
-        $said = "The settings file has schema version $(ConvertTo-Json -InputObject $version -Compress). The factory reads only version 2."
+    if ($whole -ne 2 -and $whole -ne 3) {
+        $said = "The settings file has schema version $(ConvertTo-Json -InputObject $version -Compress). The factory reads only versions 2 and 3."
         # Version 1 is the form the factory wrote before SF-MERGE-PROOF-2:
         # the owner adds the three new fields, and nothing is guessed.
         if ($whole -eq 1) { & $refuse @($said, 'Add owners, controlIssue and versionInWork, and set schemaVersion to 2.') }
         & $refuse $said
+    }
+    # Version 3 (SF-FAIL-BEFORE-PASS-AFTER-1) added the testRecord field and
+    # the trusted source kind testRecord. A version 2 file is still read: it
+    # is a version 3 file with neither, after a check that it holds neither.
+    if ($whole -eq 2) {
+        $ofThree = [System.Collections.Generic.List[string]]::new()
+        if ($docKeys -ccontains 'testRecord') { $ofThree.Add('The settings file has schema version 2, and it has the field testRecord of version 3.') }
+        $sources = $doc['trustedSources']
+        if ((Test-SfSettingsList $sources) -and @($sources | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'testRecord' }).Count) {
+            $ofThree.Add('The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3.')
+        }
+        if ($ofThree.Count) { & $refuse @($ofThree.ToArray() + 'Set schemaVersion to 3.') }
     }
 
     $body = [ordered]@{}
     foreach ($key in $docKeys) { if ($key -cne 'schemaVersion') { $body[$key] = $doc[$key] } }
     $refusals = [System.Collections.Generic.List[string]]::new()
     $values = Read-SfSettingsObject -Fields (Get-SfTargetSettingsField) -Node $body -Prefix '' -Refusals $refusals
+
 
     # The rules across fields. Each one reads whether a field was GIVEN, from
     # the file itself, so a value already refused for its form is not named a
@@ -96,8 +113,16 @@ function Read-SfTargetSettings {
 
     if ($refusals.Count) { & $refuse $refusals.ToArray() }
 
-    $result = [ordered]@{ schemaVersion = 2 }
-    foreach ($key in $values.Keys) { $result[$key] = $values[$key] }
+    # The testRecord section is the switch of the test record check
+    # (SF-FAIL-BEFORE-PASS-AFTER-1; design section 5, The test record, The
+    # switch). A file with no section gives a result with no testRecord
+    # field: Test-SfTestRecordOn reads that as off. A section that is null
+    # was refused above, so it never reads as off.
+    $result = [ordered]@{ schemaVersion = 3 }
+    foreach ($key in $values.Keys) {
+        if ($key -ceq 'testRecord' -and $docKeys -cnotcontains 'testRecord') { continue }
+        $result[$key] = $values[$key]
+    }
     $settings = [pscustomobject]$result
     $settings.PSObject.TypeNames.Insert(0, 'SoftwareFactory.TargetSettings')
     $settings

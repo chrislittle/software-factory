@@ -466,9 +466,13 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         @($plan.YourActions | Where-Object { $_ -match 'Add trusted sources for the reviewer' }).Count | Should -Be 0
     }
 
-    It 'a fresh -Tools claude settings file and a routine SHIP: the guard allows while the owner presses merge, and refuses when the factory merges by itself' {
+    It 'a fresh -Tools claude settings file and a routine SHIP: the guard allows while the owner presses merge, asks for the test record only with a testRecord section, and refuses when the factory merges by itself' {
         # SF-VERDICT-SOURCE-1 review, must fix 1: the merge command on a new
         # target must work while the owner presses merge.
+        # SF-FAIL-BEFORE-PASS-AFTER-1: the bootstrap writes no testRecord
+        # section, because no part writes the record yet
+        # (SF-TEST-RECORD-WRITER-1). So the test record check is off on a
+        # new target, and the guard allows. With the section, it refuses.
         $settingsDoc = (Get-SfPlanFile (Get-SfPlan (New-SfTestTarget) -Choice 'claude') '.factory/settings.json').text | ConvertFrom-Json -AsHashtable
         $proof = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/merge-proof.json')) | ConvertFrom-Json -AsHashtable
         # The control issue and the version are filled by the bootstrap's pull request step and the item; they are not what this test reads.
@@ -477,9 +481,15 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $proof.settings = $settingsDoc
         $proof.review.source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
         $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+        $settingsDoc.Contains('testRecord') | Should -BeFalse
         $allow = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
         @($allow.reasons | ForEach-Object { $_.text }) -join ' | ' | Should -BeNullOrEmpty
         $allow.decision | Should -Be 'allow'
+        $proof.settings.testRecord = @{}
+        $withSection = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
+        $withSection.decision | Should -Be 'refuse'
+        @($withSection.reasons | ForEach-Object { $_.text }) -join ' | ' | Should -BeExactly 'Test record: the record is not from a trusted test record source.'
+        $proof.settings.Remove('testRecord')
         $proof.settings.factoryMergesByItself = $true
         $refuse = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
         $refuse.decision | Should -Be 'refuse'
@@ -496,19 +506,27 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         ($plan.YourActions -join "`n") | Should -Match 'Add the trusted sources'
     }
 
-    It 'moves a version 1 settings file to version 2 and keeps every field the owner wrote' {
+    # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: the bootstrap runs the
+    # moves in order, version 1 to 2 to 3 (design section 15).
+    It 'moves a version 1 settings file to version 3, through version 2, and keeps every field the owner wrote' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = $script:v1Settings }) -Choice 'claude'
         $plan.Stop | Should -BeFalse
         $f = Get-SfPlanFile $plan '.factory/settings.json'
         $f.change | Should -Be 'change'
         $s = Read-SfTargetSettings -Json $f.text
-        $s.schemaVersion | Should -Be 2
+        # The reader's result always says 3, so the version the bootstrap
+        # wrote is read from the text. The move to 3 adds no testRecord
+        # section and no testRecord source: the check stays off.
+        $moved = $f.text | ConvertFrom-Json -AsHashtable
+        $moved['schemaVersion'] | Should -Be 3
+        $moved.Contains('testRecord') | Should -BeFalse
+        @($moved.trustedSources | Where-Object { $_.kind -ceq 'testRecord' }).Count | Should -Be 0
         @($s.owners) | Should -BeExactly @('contoso-owner')
         $s.versionInWork | Should -BeNullOrEmpty
         $s.spendLimits.routineRunsPerHour | Should -Be 7
         @($s.trustedSources).Count | Should -Be 4
         $plan.ControlIssue.Make | Should -BeTrue
-        ($plan.Notes -join "`n") | Should -Match 'has schema version 1\. The pull request moves it to version 2\.'
+        ($plan.Notes -join "`n") | Should -Match 'has schema version 1\. The pull request moves it to version 3\.'
     }
 
     It 'while a bootstrap branch is in the way, says the next pull request moves the file and makes the issue, and claims no write' {
@@ -521,7 +539,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $all = $plan.YourActions -join "`n"
         $all | Should -Not -Match 'Make one issue'
         $all | Should -Not -Match 'The bootstrap wrote'
-        ($plan.Notes -join "`n") | Should -Match 'The next bootstrap pull request moves it to version 2'
+        ($plan.Notes -join "`n") | Should -Match 'The next bootstrap pull request moves it to version 3'
         $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
         ($lines -join "`n") | Should -Match "Control issue: none yet\. The bootstrap makes the issue 'Factory control' with its next pull request\."
     }
@@ -529,7 +547,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     It 'stops when a version 1 settings file stays refused after the move, and says so' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' }) -Choice 'claude'
         $plan.Stop | Should -BeTrue
-        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 2, but the reader refuses the result'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 3, but the reader refuses the result'
     }
 
     It 'never changes a version 2 settings file that names no control issue; it names the issue it found' {
@@ -701,6 +719,85 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
         $out = InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) ConvertTo-SfSettingsVersion2 -Text $t -Owner 'contoso-owner' }
         $keys = @([regex]::Matches($out, '(?m)^  "([A-Za-z]+)":') | ForEach-Object { $_.Groups[1].Value })
         $keys | Should -Be @('schemaVersion', 'trustedSources', 'spendLimits', 'risk', 'paidTests', 'ciRunners', 'release', 'factoryMergesByItself', 'owners', 'controlIssue', 'versionInWork')
+    }
+
+    # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1 (design section 15: one
+    # move for each schema version step, run in order).
+    It 'the move of version 2 to version 3 changes the version only, keeps each field in its order, and the reader accepts the result' {
+        $text = '{"trustedSources":[{"kind":"reviewer","login":"contoso-review[bot]","performedViaGitHubApp":"contoso-review"}],"schemaVersion":2,"owners":["contoso-owner"],"controlIssue":4,"versionInWork":"1.2.0","spendLimits":{"azureUsdPerMonth":0,"claudeApiUsdPerMonth":0,"paidReviewsPerMonth":0,"routineRunsPerHour":7,"paidTestUsdPerMonth":0},"risk":{"securityPassPaths":["src/**"],"layer2ScanPaths":[]},"paidTests":[],"ciRunners":["ubuntu-latest"],"release":{"workflow":"release.yml"},"factoryMergesByItself":false}'
+        $out = InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) ConvertTo-SfSettingsVersion3 -Text $t }
+        $again = InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) ConvertTo-SfSettingsVersion3 -Text $t }
+        $out | Should -BeExactly $again
+        $keys = @([regex]::Matches($out, '(?m)^  "([A-Za-z]+)":') | ForEach-Object { $_.Groups[1].Value })
+        $keys | Should -Be @('trustedSources', 'schemaVersion', 'owners', 'controlIssue', 'versionInWork', 'spendLimits', 'risk', 'paidTests', 'ciRunners', 'release', 'factoryMergesByItself')
+        $before = $text | ConvertFrom-Json -AsHashtable
+        $after = $out | ConvertFrom-Json -AsHashtable
+        $after['schemaVersion'] | Should -Be 3
+        $before['schemaVersion'] = 3
+        ($after | ConvertTo-Json -Depth 10 -Compress) | Should -BeExactly ($before | ConvertTo-Json -Depth 10 -Compress)
+        $s = Read-SfTargetSettings -Json $out
+        $s.spendLimits.routineRunsPerHour | Should -Be 7
+        $s.PSObject.Properties['testRecord'] | Should -BeNullOrEmpty -Because 'the move writes no testRecord section: the check stays off'
+    }
+
+    It 'the move of version 2 to version 3 refuses a text of <What>' -ForEach @(
+        @{ What = 'version 1'; Text = '{"schemaVersion":1}' }
+        @{ What = 'version 3'; Text = '{"schemaVersion":3}' }
+        @{ What = 'no version'; Text = '{"owners":[]}' }
+        @{ What = 'a version as text'; Text = '{"schemaVersion":"2"}' }
+    ) {
+        { InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) ConvertTo-SfSettingsVersion3 -Text $t } } | Should -Throw -ExpectedMessage '*is not of schema version 2*'
+    }
+
+    It 'the moves run in order from the version of the file: <From> to 3' -ForEach @(
+        @{ From = 1 }
+        @{ From = 2 }
+        @{ From = 3 }
+    ) {
+        $one = $script:v1Settings
+        $two = InModuleScope SoftwareFactory -Parameters @{ t = $one } { param($t) ConvertTo-SfSettingsVersion2 -Text $t -Owner 'contoso-owner' -ControlIssue 4 }
+        $three = InModuleScope SoftwareFactory -Parameters @{ t = $two } { param($t) ConvertTo-SfSettingsVersion3 -Text $t }
+        $start = @{ 1 = $one; 2 = $two; 3 = $three }[$From]
+        $out = InModuleScope SoftwareFactory -Parameters @{ t = $start } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' -ControlIssue 4 }
+        $out | Should -BeExactly $three
+        ($out | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 3
+        ($out | ConvertFrom-Json -AsHashtable)['controlIssue'] | Should -Be 4
+        { Read-SfTargetSettings -Json $out } | Should -Not -Throw
+    }
+
+    It 'the moves stop at a version that has no move: <What>' -ForEach @(
+        @{ What = 'version 4'; Text = '{"schemaVersion":4}' }
+        @{ What = 'version 0'; Text = '{"schemaVersion":0}' }
+        @{ What = 'no version'; Text = '{"owners":[]}' }
+    ) {
+        { InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' } } | Should -Throw -ExpectedMessage '*no move*'
+    }
+
+    It 'the newest version the moves reach is the version of the target-settings schema' {
+        $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json')) | ConvertFrom-Json -AsHashtable
+        $three = InModuleScope SoftwareFactory -Parameters @{ t = $script:v1Settings } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' }
+        ($three | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be $schema.properties.schemaVersion.const -Because 'a schema version step with no move fails here (design section 15)'
+    }
+
+    It 'the test record source on a login that builders use: Your actions says so when the check is on, and <Now>' -ForEach @(
+        @{ Merges = $true; Now = 'The factory merges by itself, so the guard refuses its test records.' }
+        @{ Merges = $false; Now = 'While you press merge, this works.' }
+    ) {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) | ConvertFrom-Json -AsHashtable
+        $doc.factoryMergesByItself = $Merges
+        foreach ($src in @($doc.trustedSources | Where-Object { $_.kind -in 'reviewer', 'securityReviewer' })) { $src.login = 'contoso-review[bot]'; $src.performedViaGitHubApp = 'contoso-review' }
+        $doc.Contains('testRecord') | Should -BeTrue
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
+        @($plan.YourActions | Where-Object { $_ -match '^The test record source' }).Count | Should -Be 0 -Because 'the sample source is a GitHub App of its own'
+        foreach ($src in @($doc.trustedSources | Where-Object { $_.kind -eq 'testRecord' })) { $src.login = 'Contoso-Owner'; $src.performedViaGitHubApp = 'claude' }
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
+        $said = @($plan.YourActions | Where-Object { $_ -match '^The test record source' })
+        $said | Should -BeExactly @("The test record source posts as Contoso-Owner, which builders also use. $Now Before you let the factory merge by itself, give the part that writes the test record a GitHub App of its own.")
+        @($plan.YourActions | Where-Object { $_ -match 'The reviewer and the security reviewer post as' }).Count | Should -Be 0
+        # With no testRecord section the check is off, and the source counts for nothing.
+        $doc.Remove('testRecord')
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
+        @($plan.YourActions | Where-Object { $_ -match '^The test record source' }).Count | Should -Be 0
     }
 
     It 'writes the control issue number by changing only its own line' {

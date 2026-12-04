@@ -36,7 +36,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives the head commit, the pull request, the head of main and the merge base GitHub gave' {
-        $script:baseline.schemaVersion | Should -Be 2
+        $script:baseline.schemaVersion | Should -Be 3
         $script:baseline.pullRequest | Should -Be 16
         $script:baseline.headCommit | Should -BeExactly $script:head
         $script:baseline.mainHeadCommit | Should -BeExactly $script:mainHead
@@ -73,7 +73,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives found false for each record, because main trusts no source and no comment is a record' {
-        foreach ($field in 'review', 'securityPass', 'layer2Scan') {
+        foreach ($field in 'review', 'securityPass', 'layer2Scan', 'testRecord') {
             (ConvertTo-Json $script:baseline[$field] -Compress) | Should -BeExactly '{"found":false}' -Because $field
         }
     }
@@ -104,7 +104,9 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         $decision.decision | Should -Be 'refuse'
         $decision.headCommit | Should -BeExactly $script:head
         # PR 16 was merged: main is ahead of it. The review is not on record.
-        # CI result passes on both commits.
+        # CI result passes on both commits. The recorded settings have no
+        # testRecord section, so the test record check is off and gives no
+        # reason (SF-FAIL-BEFORE-PASS-AFTER-1).
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@('mainMergedIn:refused', 'review:refused') -join ', ')
     }
 
@@ -132,17 +134,17 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
 Describe 'the merge proof: a read that fails is null, never a guess' {
 
     It 'when the <What> read fails, exactly <Want> are null' -ForEach @(
-        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, version' }
+        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, testRecord, version' }
         @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
-        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, version' }
+        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
         @{ What = 'check runs on the head'; Key = 'headChecks'; Want = 'ciResult' }
         @{ What = 'workflow runs on the head'; Key = 'headRuns'; Want = 'ciResult' }
         @{ What = 'check runs on main'; Key = 'mainChecks'; Want = 'mainCiResult' }
         @{ What = 'workflow runs on main'; Key = 'mainRuns'; Want = 'mainCiResult' }
-        @{ What = 'job ticket comments'; Key = 'comments'; Want = 'layer2Scan, review, securityPass' }
+        @{ What = 'job ticket comments'; Key = 'comments'; Want = 'layer2Scan, review, securityPass, testRecord' }
         @{ What = 'job ticket labels'; Key = 'labels'; Want = 'labels' }
-        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, review, securityPass, settings, version' }
+        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
         @{ What = 'job ticket'; Key = 'jobIssue'; Want = 'version' }
         @{ What = 'control issue labels'; Key = 'controlLabels'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'control issue events'; Key = 'controlEvents'; Want = 'factoryPaused, mergingStoppedForRelease' }
@@ -540,6 +542,150 @@ Describe 'the merge proof: the records on the job ticket' {
         $proof = Invoke-SfTestProof $answers
         $expected = $Want.Replace('<head>', $script:head).Replace('<older>', $script:older)
         (ConvertTo-Json -InputObject $proof.review -Depth 10 -Compress) | Should -BeExactly $expected
+    }
+
+    # SF-FAIL-BEFORE-PASS-AFTER-1 (design section 5, The test record): the
+    # test record is a record comment of the kind testRecord, from its own
+    # trusted source. Its record line names the base commit too.
+    It 'reads the test record: <What>' -ForEach @(
+        @{ What = 'a trusted PROVEN for the head commit and the merge base'
+           Want = '{"found":true,"verdict":"PROVEN","commit":"<head>","baseCommit":"<main>","source":{"kind":"testRecord","login":"contoso-test-runner[bot]","performedViaGitHubApp":"contoso-test-runner"}}'
+           Comments = { @(New-SfTestRunnerComment -Id 9000000060 -Verdict PROVEN -Commit $script:head -Base $script:mainHead) } }
+        @{ What = 'the base commit that the record line names, not the merge base GitHub gave'
+           Want = '{"found":true,"verdict":"PROVEN","commit":"<head>","baseCommit":"<oldest>","source":{"kind":"testRecord","login":"contoso-test-runner[bot]","performedViaGitHubApp":"contoso-test-runner"}}'
+           Comments = { @(New-SfTestRunnerComment -Id 9000000061 -Verdict PROVEN -Commit $script:head -Base $script:oldest) } }
+        @{ What = 'a verdict of the fixed set that is not PROVEN, as the comment says it'
+           Want = '{"found":true,"verdict":"PASSES ON BASE","commit":"<head>","baseCommit":"<main>","source":{"kind":"testRecord","login":"contoso-test-runner[bot]","performedViaGitHubApp":"contoso-test-runner"}}'
+           Comments = { @(New-SfTestRunnerComment -Id 9000000062 -Verdict 'PASSES ON BASE' -Commit $script:head -Base $script:mainHead) } }
+        @{ What = 'the newest record when none is on the head, with its own commit and its own base'
+           Want = '{"found":true,"verdict":"PROVEN","commit":"<older>","baseCommit":"<oldest>","source":{"kind":"testRecord","login":"contoso-test-runner[bot]","performedViaGitHubApp":"contoso-test-runner"}}'
+           Comments = { @(
+                   New-SfTestRunnerComment -Id 9000000063 -Verdict 'NO TEST' -Commit $script:oldest -Base $script:mainHead
+                   New-SfTestRunnerComment -Id 9000000064 -Verdict PROVEN -Commit $script:older -Base $script:oldest) } }
+        @{ What = 'the record on the head, with its own base, over a newer one on an older commit'
+           Want = '{"found":true,"verdict":"FAILS ON HEAD","commit":"<head>","baseCommit":"<main>","source":{"kind":"testRecord","login":"contoso-test-runner[bot]","performedViaGitHubApp":"contoso-test-runner"}}'
+           Comments = { @(
+                   New-SfTestRunnerComment -Id 9000000065 -Verdict 'FAILS ON HEAD' -Commit $script:head -Base $script:mainHead
+                   New-SfTestRunnerComment -Id 9000000066 -Verdict PROVEN -Commit $script:older -Base $script:oldest) } }
+        @{ What = 'found false for a PROVEN from the owner''s login through claude: a builder posts as it, and it is not a test record source'
+           Want = '{"found":false}'
+           Comments = { @(New-SfTestComment -Id 9000000067 -Body (New-SfTestRecordBody -Verdict PROVEN -Kind testRecord -Commit $script:head -Base $script:mainHead)) } }
+        @{ What = 'found false for a PROVEN from the trusted login with another GitHub App'
+           Want = '{"found":false}'
+           Comments = { @(New-SfTestComment -Id 9000000068 -Login 'contoso-test-runner[bot]' -App 'contoso-bot' -Body (New-SfTestRecordBody -Verdict PROVEN -Kind testRecord -Commit $script:head -Base $script:mainHead)) } }
+        @{ What = 'found false for a review record from the test record source: it is not a test record'
+           Want = '{"found":false}'
+           Comments = { @(New-SfTestComment -Id 9000000069 -Login 'contoso-test-runner[bot]' -App 'contoso-test-runner' -Body (New-SfTestRecordBody -Verdict PROVEN -Kind reviewer -Commit $script:head)) } }
+        @{ What = 'null for a trusted test record whose record line names no base commit'
+           Want = 'null'
+           Comments = { @(New-SfTestRunnerComment -Id 9000000070 -Verdict PROVEN -Commit $script:head) } }
+        @{ What = 'null for two trusted test records on the head that do not agree'
+           Want = 'null'
+           Comments = { @(
+                   New-SfTestRunnerComment -Id 9000000071 -Verdict PROVEN -Commit $script:head -Base $script:mainHead
+                   New-SfTestRunnerComment -Id 9000000072 -Verdict 'PASSES ON BASE' -Commit $script:head -Base $script:mainHead) } }
+        @{ What = 'null for a trusted test record that was edited after it was made'
+           Want = 'null'
+           Comments = {
+               $edited = New-SfTestRunnerComment -Id 9000000073 -Verdict PROVEN -Commit $script:head -Base $script:mainHead
+               $edited.updated_at = $edited.created_at.AddMinutes(5)
+               @($edited) } }
+    ) {
+        $answers = New-SfTestAnswers
+        Set-SfTestTrusted $answers
+        Add-SfTestComment $answers (& $Comments)
+        $proof = Invoke-SfTestProof $answers
+        $expected = $Want.Replace('<head>', $script:head).Replace('<older>', $script:older).Replace('<oldest>', $script:oldest).Replace('<main>', $script:mainHead)
+        (ConvertTo-Json -InputObject $proof.testRecord -Depth 10 -Compress) | Should -BeExactly $expected
+        # A test record is never read as a review.
+        (ConvertTo-Json -InputObject $proof.review -Depth 10 -Compress) | Should -BeExactly '{"found":false}'
+    }
+
+    It 'gives a null review when a trusted review record line names a base commit: only a test record has one' {
+        $answers = New-SfTestAnswers
+        Set-SfTestTrusted $answers
+        Add-SfTestComment $answers @(New-SfTestComment -Id 9000000074 -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head -Base $script:mainHead))
+        $proof = Invoke-SfTestProof $answers
+        $proof.review | Should -BeNullOrEmpty
+        $proof.Contains('review') | Should -BeTrue
+        (ConvertTo-Json -InputObject $proof.testRecord -Compress) | Should -BeExactly '{"found":false}'
+    }
+
+    It 'gives a null test record, and a null review, when the settings reader refuses the settings' {
+        $answers = New-SfTestPassingAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.schemaVersion = 2      # version 2 cannot name a test record source
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        $proof = Invoke-SfTestProof $answers
+        $proof.Contains('testRecord') | Should -BeTrue
+        $proof.testRecord | Should -BeNullOrEmpty
+        $proof.review | Should -BeNullOrEmpty
+    }
+
+    It 'from the recorded answers to the guard: <What>' -ForEach @(
+        @{ What = 'a PROVEN test record for the head and the merge base allows'; Want = ''
+           Change = { param($a) } }
+        @{ What = 'with no test record, the guard refuses for it alone'; Want = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'
+           Change = { param($a) $pages = $a[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 }) } }
+        @{ What = 'a newer PASSES ON BASE record on the head beside the PROVEN one is Not known'; Want = 'Test record: Not known. The guard could not read the test record.'
+           Change = { param($a) Add-SfTestComment $a @(New-SfTestRunnerComment -Id 9000000080 -Verdict 'PASSES ON BASE' -Commit $script:head -Base $script:mainHead) } }
+        @{ What = 'a PROVEN record for another base commit refuses'; Want = 'Test record: the record is for the base commit <oldest7>, not for the merge base <main7> of the pull request.'
+           Change = { param($a)
+               $pages = $a[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 })
+               Add-SfTestComment $a @(New-SfTestRunnerComment -Id 9000000081 -Verdict PROVEN -Commit $script:head -Base $script:oldest) } }
+        @{ What = 'a PROVEN record from the owner''s login through claude does not count: the job ticket has no test record'; Want = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'
+           Change = { param($a)
+               $pages = $a[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 })
+               Add-SfTestComment $a @(New-SfTestComment -Id 9000000082 -Body (New-SfTestRecordBody -Verdict PROVEN -Kind testRecord -Commit $script:head -Base $script:mainHead)) } }
+        @{ What = 'with no test record, and every changed path on the list of main''s settings, the guard allows'; Want = ''
+           Change = { param($a)
+               $pages = $a[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 })
+               $settings = Get-SfTestSettings $a
+               $settings.testRecord = @{ notNeededPaths = @('docs/**', 'src/**', 'tests/**') }
+               Set-SfTestSettings -Answers $a -Settings $settings } }
+        @{ What = 'with no test record, and one changed path off the list of main''s settings, the guard refuses'; Want = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'
+           Change = { param($a)
+               $pages = $a[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 })
+               $settings = Get-SfTestSettings $a
+               $settings.testRecord = @{ notNeededPaths = @('docs/**', 'tests/**') }
+               Set-SfTestSettings -Answers $a -Settings $settings } }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        & $Change $answers
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        $expected = $Want.Replace('<oldest7>', $script:oldest.Substring(0, 7)).Replace('<main7>', $script:mainHead.Substring(0, 7))
+        (@($decision.reasons | ForEach-Object { $_.text }) -join ' | ') | Should -BeExactly $expected
+        $decision.decision | Should -Be $(if ($Want) { 'refuse' } else { 'allow' })
+    }
+
+    It 'main''s settings with no testRecord section switch the check off, and a section on the branch does not switch it on' {
+        # No record on the job ticket. Main has no section: the guard allows.
+        # The branch adds the section: nothing changes, the settings come
+        # from main.
+        $answers = New-SfTestPassingAnswers
+        $pages = $answers[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 })
+        (Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)).decision | Should -Be 'refuse' -Because 'with the section on main, the job needs a record'
+        $onMain = Get-SfTestSettings $answers
+        $onBranch = Get-SfTestSettings $answers
+        $onMain.Remove('testRecord')
+        Set-SfTestSettings -Answers $answers -Settings $onMain
+        Set-SfTestSettings -Answers $answers -Settings $onBranch -Key $script:keys.settingsHead
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        (@($decision.reasons | ForEach-Object { $_.text }) -join ' | ') | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+
+    It 'the list of the pull request''s own branch does not count: the settings come from main' {
+        # The branch writes ** into its own settings file. Main's settings
+        # have no list, so the job still needs a test record.
+        $answers = New-SfTestPassingAnswers
+        $pages = $answers[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 })
+        $onBranch = Get-SfTestSettings $answers
+        $onBranch.testRecord = @{ notNeededPaths = @('**') }
+        Set-SfTestSettings -Answers $answers -Settings $onBranch -Key $script:keys.settingsHead
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        (@($decision.reasons | ForEach-Object { $_.text }) -join ' | ') | Should -BeExactly 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'
+        @($script:calls | Where-Object Key -EQ $script:keys.settingsHead).Count | Should -Be 0
     }
 
     It 'gives a null record when a trusted record comment was edited after it was made' {

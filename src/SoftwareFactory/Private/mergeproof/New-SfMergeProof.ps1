@@ -1,7 +1,7 @@
 # The merge proof writer (SF-MERGE-PROOF-1; design section 5, How the
 # coordinator builds the merge proof). Pure: it takes the answers the boundary
 # read (Read-SfMergeProofAnswer) and gives the document in the shape of
-# schemas/merge-proof.schema.json (version 2). No external call (CLAUDE.md
+# schemas/merge-proof.schema.json (version 3). No external call (CLAUDE.md
 # hard rule 2).
 #
 # It writes facts, never decisions: which CI result runs count, and whether a
@@ -184,36 +184,43 @@ function ConvertTo-SfMergeProofChangedFile {
 
 function Get-SfMergeProofRecord {
     <#
-        One record of the merge proof (review, securityPass or layer2Scan),
-        in the schema's shape: found, verdict, commit and source. The record
-        comes from Get-SfJobRecord, the one reader of record comments, which
-        the coordinator's job reader also uses (SF-STEP-INPUT-1). $null when
-        that reader gives $null.
+        One record of the merge proof (review, securityPass, layer2Scan or
+        testRecord), in the schema's shape: found, verdict, commit and
+        source, and for a test record baseCommit too
+        (SF-FAIL-BEFORE-PASS-AFTER-1). The record comes from Get-SfJobRecord,
+        the one reader of record comments, which the coordinator's job reader
+        also uses (SF-STEP-INPUT-1). $null when that reader gives $null.
     #>
     [CmdletBinding()]
     param(
         [Parameter()][AllowNull()][object]$Comments,
         [Parameter()][AllowNull()][object]$TrustedSources,
-        [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer', 'layer2ScanRecord')][string]$Kind,
+        [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer', 'layer2ScanRecord', 'testRecord')][string]$Kind,
         [Parameter(Mandatory)][string]$HeadCommit
     )
     $chosen = Get-SfJobRecord -Comments $Comments -TrustedSources $TrustedSources -Kind $Kind -HeadCommit $HeadCommit
     if ($null -eq $chosen) { return $null }
     if (-not $chosen['found']) { return [ordered]@{ found = $false } }
-    [ordered]@{
+    $record = [ordered]@{
         found   = $true
         verdict = $chosen['verdict']
         commit  = $chosen['commit']
-        source  = [ordered]@{ kind = $Kind; login = $chosen['login']; performedViaGitHubApp = $(if ($chosen['app']) { $chosen['app'] } else { $null }) }
     }
+    if ($Kind -ceq 'testRecord') { $record['baseCommit'] = $chosen['base'] }
+    $record['source'] = [ordered]@{ kind = $Kind; login = $chosen['login']; performedViaGitHubApp = $(if ($chosen['app']) { $chosen['app'] } else { $null }) }
+    $record
 }
 
 function Get-SfJobRecord {
     <#
-        One record (a review, a security pass or a layer-2 scan record) from
-        the job ticket's comments, in the form design section 5 gives: the
-        first line is "Verdict: <verdict>", and one line is
+        One record (a review, a security pass, a layer-2 scan record or a
+        test record) from the job ticket's comments, in the form design
+        section 5 gives: the first line is "Verdict: <verdict>", and one
+        line is
         <!-- software-factory:record kind=<kind> commit=<commit id> -->.
+        The record line of a test record names the base commit too
+        (SF-FAIL-BEFORE-PASS-AFTER-1):
+        <!-- software-factory:record kind=testRecord commit=<commit id> base=<commit id> -->.
         The one reader of record comments: the merge proof
         (Get-SfMergeProofRecord) and the coordinator's job reader
         (Get-SfJobVerdicts, SF-STEP-INPUT-1) both read through it.
@@ -222,7 +229,8 @@ function Get-SfJobRecord {
         this kind in main's settings are read (Test-SfTrustedCommentAuthor).
         Of those with a record line of this kind:
         - one that is not readable (no verdict first line, two record lines,
-          or an edit after it was made: updated_at is not created_at)
+          an edit after it was made: updated_at is not created_at, a test
+          record with no base, or a record of another kind with a base)
           makes the record $null;
         - the records on the head commit count: if they do not give one
           verdict, $null; else the newest (by comment id);
@@ -230,18 +238,19 @@ function Get-SfJobRecord {
           commit: the guard refuses it for that commit;
         - with none at all, found false.
         $null when the comments or the settings are not readable.
-        A found record gives found, verdict, commit, login, app (the GitHub
-        App or $null), id and link (the comment's html_url, or $null).
+        A found record gives found, verdict, commit, base (the base commit
+        of a test record, or $null), login, app (the GitHub App or $null),
+        id and link (the comment's html_url, or $null).
     #>
     [CmdletBinding()]
     param(
         [Parameter()][AllowNull()][object]$Comments,
         [Parameter()][AllowNull()][object]$TrustedSources,
-        [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer', 'layer2ScanRecord')][string]$Kind,
+        [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer', 'layer2ScanRecord', 'testRecord')][string]$Kind,
         [Parameter(Mandatory)][string]$HeadCommit
     )
     if ($Comments -isnot [System.Collections.IList] -or $TrustedSources -isnot [System.Collections.IList]) { return $null }
-    $marker = '^<!-- software-factory:record kind=(?<kind>[A-Za-z0-9]+) commit=(?<commit>[0-9a-f]{40}) -->$'
+    $marker = '^<!-- software-factory:record kind=(?<kind>[A-Za-z0-9]+) commit=(?<commit>[0-9a-f]{40})(?: base=(?<base>[0-9a-f]{40}))? -->$'
     $records = [System.Collections.Generic.List[object]]::new()
     foreach ($comment in $Comments) {
         if ($comment -isnot [System.Collections.IDictionary]) { return $null }
@@ -249,13 +258,17 @@ function Get-SfJobRecord {
         $lines = @($comment['body'] -split '\r?\n')
         $markers = @(foreach ($line in $lines) {
                 $m = [regex]::Match($line.Trim(), $marker)
-                if ($m.Success) { [pscustomobject]@{ Kind = $m.Groups['kind'].Value; Commit = $m.Groups['commit'].Value } }
+                if ($m.Success) { [pscustomobject]@{ Kind = $m.Groups['kind'].Value; Commit = $m.Groups['commit'].Value; Base = $(if ($m.Groups['base'].Success) { $m.Groups['base'].Value } else { $null }) } }
             })
         if (@($markers | Where-Object { $_.Kind -ceq $Kind }).Count -eq 0) { continue }
         if (-not (Test-SfTrustedCommentAuthor -Comment $comment -Sources @($TrustedSources) -Kind $Kind)) { continue }
         # From here the comment is a trusted record of this kind: a shape the
         # reader does not know is Not known, never left out.
         if ($markers.Count -ne 1) { return $null }
+        # A test record names its base commit, and no other record has one
+        # (SF-FAIL-BEFORE-PASS-AFTER-1): the guard holds the base to the
+        # merge base, so a test record that does not say it is Not known.
+        if (($null -ne $markers[0].Base) -ne ($Kind -ceq 'testRecord')) { return $null }
         # An edit keeps the comment's id, login and GitHub App, so an old
         # FIX FIRST edited to SHIP would read as the reviewer's own words.
         # A record that was edited, or that does not say when it was made
@@ -269,7 +282,7 @@ function Get-SfJobRecord {
         $id = $comment['id']
         if ($id -isnot [int] -and $id -isnot [long]) { return $null }
         $records.Add([pscustomobject]@{
-                Id = [long]$id; Verdict = $verdict; Commit = $commit
+                Id = [long]$id; Verdict = $verdict; Commit = $commit; Base = $markers[0].Base
                 Login = $comment['user']['login']
                 App = $(if ($comment['performed_via_github_app'] -is [System.Collections.IDictionary]) { $comment['performed_via_github_app']['slug'] } else { $null })
                 Link = $(if ($comment['html_url'] -is [string] -and $comment['html_url']) { $comment['html_url'] } else { $null })
@@ -288,6 +301,7 @@ function Get-SfJobRecord {
         found   = $true
         verdict = $chosen.Verdict
         commit  = $chosen.Commit
+        base    = $chosen.Base
         login   = $chosen.Login
         app     = $(if ($chosen.App) { $chosen.App } else { $null })
         id      = $chosen.Id
@@ -298,7 +312,7 @@ function Get-SfJobRecord {
 function New-SfMergeProof {
     <#
     .SYNOPSIS
-        The merge proof (schemas/merge-proof.schema.json, version 2) from the
+        The merge proof (schemas/merge-proof.schema.json, version 3) from the
         answers Read-SfMergeProofAnswer read, as an ordered hashtable.
     .DESCRIPTION
         Each field is a fact GitHub gave, or null when the read it needs
@@ -374,7 +388,7 @@ function New-SfMergeProof {
     }
 
     # ---- the records on the job ticket ----
-    $records = @{ reviewer = $null; securityReviewer = $null; layer2ScanRecord = $null }
+    $records = @{ reviewer = $null; securityReviewer = $null; layer2ScanRecord = $null; testRecord = $null }
     if ($head -and $null -ne $trustedSources) {
         foreach ($kind in @($records.Keys)) {
             $records[$kind] = Get-SfMergeProofRecord -Comments $Answers['comments'] -TrustedSources $trustedSources -Kind $kind -HeadCommit $head
@@ -401,7 +415,7 @@ function New-SfMergeProof {
     if ($null -ne $changedFiles) { $pullFiles = $Answers['files'] }
 
     [ordered]@{
-        schemaVersion            = 2
+        schemaVersion            = 3
         pullRequest              = $pullRequest
         headCommit               = $head
         ciResult                 = $(if ($head) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['headCheckRuns'] -WorkflowRuns $Answers['headWorkflowRuns'] } else { $null })
@@ -410,6 +424,7 @@ function New-SfMergeProof {
         securityPass             = $records['securityReviewer']
         layer2ScanNeeded         = Get-SfMergeProofLayer2Need -Settings $settingsRead -ChangedFiles $changedFiles
         layer2Scan               = $records['layer2ScanRecord']
+        testRecord               = $records['testRecord']
         mainHeadCommit           = $mainHead
         mergeBaseCommit          = $mergeBase
         mainCiResult             = $(if ($mainHead) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['mainCheckRuns'] -WorkflowRuns $Answers['mainWorkflowRuns'] } else { $null })

@@ -12,7 +12,7 @@
 #
 # SF-INSTALL-NOVICE-1 added: the -Tools choice, the proof not-built, the
 # control issue (found here, made by the pull request step), the move of a
-# version 1 settings file to version 2, default trusted sources, and one Your
+# version 1 settings file to version 3, default trusted sources, and one Your
 # actions line about branch protection. The catalogue entry's needs and
 # agentFile replace the fixed lists this file held.
 #
@@ -252,7 +252,7 @@ function New-SfBootstrapSettingsText {
         [object[]]$TrustedSources = @()
     )
     $doc = [ordered]@{
-        schemaVersion         = 2
+        schemaVersion         = 3
         risk                  = [ordered]@{ securityPassPaths = @('.github/**', '.factory/**'); layer2ScanPaths = @() }
         paidTests             = @()
         ciRunners             = @($CiRunners)
@@ -388,6 +388,72 @@ function ConvertTo-SfSettingsVersion2 {
     if (-not $doc.Contains('versionInWork')) { $doc['versionInWork'] = $null }
     if ($doc.Contains('trustedSources') -and @($doc['trustedSources']).Count -eq 0) { $doc['trustedSources'] = @($TrustedSources) }
     (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+}
+
+function ConvertTo-SfSettingsVersion3 {
+    <#
+        A version 2 settings file moved to version 3
+        (SF-FAIL-BEFORE-PASS-AFTER-1; design section 15, one move for each
+        schema version step). Version 3 added two parts, both optional: the
+        testRecord section and the trusted source kind testRecord. A version
+        2 file has neither (Read-SfTargetSettings refuses one that has), and
+        no rule gives a value for them, so the move changes the version
+        number only. The test record check stays off: the section is its
+        switch (design section 5, The test record).
+
+        Every field stays as the owner wrote it, in the order he wrote it,
+        and two runs give the same text, as ConvertTo-SfSettingsVersion2. A
+        text that is not of version 2 is refused: the move never guesses.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Text)
+    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
+    $version = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
+    if ($null -eq $version -or ($version.Value -isnot [long] -and $version.Value -isnot [int]) -or $version.Value -ne 2) {
+        throw 'The settings text is not of schema version 2. The move to version 3 does not change it.'
+    }
+    $doc = [ordered]@{}
+    # Two plain assignments, not an if expression: an if expression unrolls
+    # a list, so an empty list would become null and a list of one a text.
+    foreach ($prop in @($read.PSObject.Properties)) {
+        $doc[$prop.Name] = $prop.Value
+        if ($prop.Name -ceq 'schemaVersion') { $doc[$prop.Name] = 3 }
+    }
+    (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+}
+
+function ConvertTo-SfSettingsNewestVersion {
+    <#
+        Runs the moves of the settings file in order, from the version of
+        the text to version 3, the version this factory writes (design
+        section 15): version 1 to 2 (ConvertTo-SfSettingsVersion2, with the
+        values its rules give), then 2 to 3 (ConvertTo-SfSettingsVersion3).
+        A text of version 3 comes back as it is. A text of any other
+        version, or of none, has no move: the function stops and names it.
+        The caller reads the result with Read-SfTargetSettings.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][string]$Text,
+        [Parameter(Mandatory)][string]$Owner,
+        [AllowNull()][object]$ControlIssue = $null,
+        [object[]]$TrustedSources = @()
+    )
+    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
+    $field = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
+    $version = if ($null -ne $field -and ($field.Value -is [long] -or $field.Value -is [int])) { $field.Value } else { $null }
+    if ($null -eq $version -or $version -lt 1 -or $version -gt 3) {
+        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 3.'
+    }
+    $moved = $Text
+    if ($version -eq 1) {
+        $moved = ConvertTo-SfSettingsVersion2 -Text $moved -Owner $Owner -ControlIssue $ControlIssue -TrustedSources $TrustedSources
+        $version = 2
+    }
+    if ($version -eq 2) { $moved = ConvertTo-SfSettingsVersion3 -Text $moved }
+    $moved
 }
 
 function Get-SfBranchProtectionAction {
@@ -731,10 +797,13 @@ function New-SfBootstrapPlan {
     }
 
     # The settings file: the target's own when it has one, else a new one.
-    # A version 1 file is moved to version 2 in the pull request
-    # (SF-INSTALL-NOVICE-1): every reader refuses version 1, and the three
-    # new fields have values the bootstrap knows. A version 2 file is the
-    # owner's, and the bootstrap never changes it.
+    # A version 1 file is moved to version 3 in the pull request, through
+    # version 2 (SF-INSTALL-NOVICE-1; the moves run in order,
+    # ConvertTo-SfSettingsNewestVersion): every reader refuses version 1,
+    # and the three new fields of version 2 have values the bootstrap knows.
+    # A version 2 or 3 file is the owner's, and the bootstrap never changes
+    # it: the reader reads version 2, and the update job of design section
+    # 15 runs the move to 3 (SF-FACTORY-UPDATE-JOB-1).
     $settingsPath = '.factory/settings.json'
     $newSettings = $paths -notcontains $settingsPath
     $ownerLogin = [string]$Target['ghLogin']
@@ -767,14 +836,14 @@ function New-SfBootstrapPlan {
         $settingsText = New-SfBootstrapSettingsText -CiRunners $ci.Runners -ReleaseWorkflow $releaseWorkflow -Owner $ownerLogin -ControlIssue $foundControl -TrustedSources $trusted
     }
     elseif ($isVersion1) {
-        $settingsText = ConvertTo-SfSettingsVersion2 -Text $settingsText -Owner $ownerLogin -ControlIssue $foundControl -TrustedSources $trusted
+        $settingsText = ConvertTo-SfSettingsNewestVersion -Text $settingsText -Owner $ownerLogin -ControlIssue $foundControl -TrustedSources $trusted
         $settingsChange = 'change'
     }
     try { $settings = Read-SfTargetSettings -Json $settingsText }
     catch {
         if ($newSettings) { throw "The bootstrap made a settings file its reader refuses: $($_.Exception.Message)" }
         if ($isVersion1) {
-            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 2, but the reader refuses the result. $($_.Exception.Message)")
+            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 3, but the reader refuses the result. $($_.Exception.Message)")
         }
         else { $stopReasons.Add("The settings file $settingsPath of $repo cannot be read. $($_.Exception.Message)") }
         return (& $stopped $roleCheck)
@@ -911,6 +980,16 @@ function New-SfBootstrapPlan {
                         "Put its login and its GitHub App name in both sources. The factory's docs/owner-actions.md, action 11, gives the steps."
                     ) -join ' '))
         }
+        # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: with the test record
+        # check on, the test record source is held to the same rule.
+        if (Test-SfTestRecordOn -Settings $settings) {
+            $sharedTest = @(@($settings.trustedSources | Where-Object { $_['kind'] -ceq 'testRecord' -and $otherRoles -contains [string]$_['login'] }) |
+                    ForEach-Object { [string]$_['login'] } | Sort-Object -Unique)
+            if ($sharedTest.Count) {
+                $now = if ($settings.factoryMergesByItself -eq $true) { 'The factory merges by itself, so the guard refuses its test records.' } else { 'While you press merge, this works.' }
+                $actions.Add("The test record source posts as $($sharedTest -join ' and '), which builders also use. $now Before you let the factory merge by itself, give the part that writes the test record a GitHub App of its own.")
+            }
+        }
         if ($actionsOn -and -not @($settings.trustedSources | Where-Object { $_.kind -eq 'coordinator' -and $_.login -ceq (Get-SfActionsHostLogin) -and $_.performedViaGitHubApp -ceq (Get-SfActionsHostApp) }).Count) {
             $actions.Add("Add $(Get-SfActionsHostLogin) through the GitHub App $(Get-SfActionsHostApp) as the coordinator's trusted source in $settingsPath. Until then, no comment of the GitHub Actions coordinator counts as its own.")
         }
@@ -965,7 +1044,7 @@ function New-SfBootstrapPlan {
     if ($isVersion1) {
         # Say which pull request moves it: none while the branch is in the way.
         $mover = if ($open) { "The bootstrap pull request #$($open['number'])" } elseif ($branchInTheWay) { 'The next bootstrap pull request' } else { 'The pull request' }
-        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 2. The owner is $ownerLogin, and no version is in work.")
+        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 3. The owner is $ownerLogin, and no version is in work.")
     }
 
     # The control issue (SF-INSTALL-NOVICE-1): the pull request step makes

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "pullRequest": 43,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
@@ -17,6 +17,7 @@
   "securityPass": { "found": false },
   "layer2ScanNeeded": false,
   "layer2Scan": { "found": false },
+  "testRecord": { "found": true, "verdict": "PASSES ON BASE", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "baseCommit": "5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b", "source": { "kind": "testRecord", "login": "contoso-test-runner[bot]", "performedViaGitHubApp": "contoso-test-runner" } },
   "mainHeadCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
   "mergeBaseCommit": "5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b",
   "mainCiResult": null,
@@ -27,11 +28,12 @@
   "version": { "hasVersion": false },
   "mergingStoppedForRelease": false,
   "settings": {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "risk": {
       "securityPassPaths": [ ".github/**", "src/**/external/**", "src/**/guard/**" ],
       "layer2ScanPaths": [ "infra/**" ]
     },
+    "testRecord": {},
     "paidTests": [],
     "ciRunners": [ "ubuntu-latest" ],
     "release": { "workflow": "release.yml" },
@@ -47,7 +49,8 @@
       { "kind": "coordinator", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
       { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
       { "kind": "securityReviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" },
-      { "kind": "layer2ScanRecord", "login": "contoso-owner", "performedViaGitHubApp": null }
+      { "kind": "layer2ScanRecord", "login": "contoso-owner", "performedViaGitHubApp": null },
+      { "kind": "testRecord", "login": "contoso-test-runner[bot]", "performedViaGitHubApp": "contoso-test-runner" }
     ],
     "owners": [ "contoso-owner" ],
     "controlIssue": 1,

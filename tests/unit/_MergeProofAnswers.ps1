@@ -55,10 +55,11 @@ $script:controlText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 
 function New-SfTestAnswers {
     <#
         A fresh copy of the recorded answers. The settings on main were
-        recorded at version 1; they are written here as version 2, with
+        recorded at version 1; they are written here as version 3, with
         the three fields SF-MERGE-PROOF-2 added: the recorded owner, the
         control issue 8 and the version in work 1.1.2. Nothing else in
-        them changes.
+        them changes. Version 3 (SF-FAIL-BEFORE-PASS-AFTER-1) adds no
+        required field.
     #>
     $answers = (ConvertFrom-Json -InputObject $script:fixtureText -AsHashtable).answers
     $control = ConvertFrom-Json -InputObject $script:controlText -AsHashtable
@@ -68,7 +69,7 @@ function New-SfTestAnswers {
     $answers[$script:keys.itemFile] = $control.itemFile
     $settings = ConvertFrom-Json -InputObject ([System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($answers[$script:keys.settings].content))) -AsHashtable
     if ($settings.schemaVersion -ne 1) { throw 'The recorded settings are no longer version 1: change this helper.' }
-    $settings.schemaVersion = 2
+    $settings.schemaVersion = 3
     $settings.owners = @('contoso-owner')
     $settings.controlIssue = 8
     $settings.versionInWork = '1.1.2'
@@ -144,14 +145,22 @@ function Set-SfTestSettings {
 }
 
 function Set-SfTestTrusted {
-    <# Main's settings trust the routine (contoso-owner through claude) as reviewer and security reviewer, and the owner by hand for the layer-2 scan record. #>
+    <#
+        Main's settings trust the routine (contoso-owner through claude) as
+        reviewer and security reviewer, the owner by hand for the layer-2
+        scan record, and a GitHub App of its own for the test record
+        (SF-FAIL-BEFORE-PASS-AFTER-1). They have a testRecord section with no
+        list, so the test record check is on and every job needs a record.
+    #>
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers)
     $settings = Get-SfTestSettings $Answers
+    $settings.testRecord = @{}
     $settings.trustedSources = @(
         @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
         @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
         @{ kind = 'securityReviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
         @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null }
+        @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
     )
     Set-SfTestSettings -Answers $Answers -Settings $settings
 }
@@ -176,9 +185,20 @@ function New-SfTestComment {
 }
 
 function New-SfTestRecordBody {
-    <# A record comment in the form design section 5 gives, with a footer after it as Claude Code adds one. #>
-    param([Parameter(Mandatory)][string]$Verdict, [Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][string]$Commit)
-    "Verdict: $Verdict`n`nOne line for each finding.`n<!-- software-factory:record kind=$Kind commit=$Commit -->`n`n---`nA footer that Claude Code adds."
+    <#
+        A record comment in the form design section 5 gives, with a footer
+        after it as Claude Code adds one. -Base: the base commit that the
+        record line of a test record names (SF-FAIL-BEFORE-PASS-AFTER-1).
+    #>
+    param([Parameter(Mandatory)][string]$Verdict, [Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][string]$Commit, [string]$Base)
+    $baseWords = if ($Base) { " base=$Base" } else { '' }
+    "Verdict: $Verdict`n`nOne line for each finding.`n<!-- software-factory:record kind=$Kind commit=$Commit$baseWords -->`n`n---`nA footer that Claude Code adds."
+}
+
+function New-SfTestRunnerComment {
+    <# A test record comment from the trusted test record source of Set-SfTestTrusted. #>
+    param([Parameter(Mandatory)][long]$Id, [Parameter(Mandatory)][string]$Verdict, [Parameter(Mandatory)][string]$Commit, [string]$Base)
+    New-SfTestComment -Id $Id -Login 'contoso-test-runner[bot]' -App 'contoso-test-runner' -Body (New-SfTestRecordBody -Verdict $Verdict -Kind testRecord -Commit $Commit -Base $Base)
 }
 
 function Add-SfTestComment {
@@ -237,12 +257,15 @@ function Get-SfTestFieldDiff {
 function New-SfTestPassingAnswers {
     <#
         The recorded answers, changed so that every check the writer can
-        prove passes: main is merged in, and a trusted reviewer said SHIP
-        on the head commit.
+        prove passes: main is merged in, a trusted reviewer said SHIP on the
+        head commit, and the trusted test record source said PROVEN for the
+        head commit and the merge base (SF-FAIL-BEFORE-PASS-AFTER-1).
     #>
     $answers = New-SfTestAnswers
     $answers[$script:keys.compare].merge_base_commit.sha = $script:mainHead
     Set-SfTestTrusted $answers
-    Add-SfTestComment $answers @(New-SfTestComment -Id 9000000001 -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head))
+    Add-SfTestComment $answers @(
+        New-SfTestComment -Id 9000000001 -Body (New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head)
+        New-SfTestRunnerComment -Id 9000000002 -Verdict PROVEN -Commit $script:head -Base $script:mainHead)
     $answers
 }

@@ -461,7 +461,9 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     }
 
     It 'a guard decision that does not match the guard-decision schema (<What>): Not known, no merge call' -ForEach @(
-        @{ What = 'schema version 2'; Change = { param($g) $g.schemaVersion = 2 } }
+        # SF-FAIL-BEFORE-PASS-AFTER-1: the guard decision is version 2 now.
+        @{ What = 'schema version 1'; Change = { param($g) $g.schemaVersion = 1 } }
+        @{ What = 'schema version 3'; Change = { param($g) $g.schemaVersion = 3 } }
         @{ What = 'a reason as plain text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @('Main is not green.') } }
         @{ What = 'a reason with no text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'refused' }) } }
         @{ What = 'a reason outcome outside the set'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'maybe'; text = 'x' }) } }
@@ -1842,7 +1844,7 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
         @{ What = 'a CI result run on the head did not finish'; Change = { param($pr) $pr.ciResult.runs[0].status = 'in_progress'; $pr.ciResult.runs[0].conclusion = $null } }
         @{ What = 'a run of the CI workflow on the head did not finish'; Change = { param($pr) $pr.ciResult.workflowRuns[0].status = 'queued'; $pr.ciResult.workflowRuns[0].conclusion = $null } }
         @{ What = 'CI result on main did not finish'; Change = { param($pr) $pr.mainCiResult.runs[0].status = 'in_progress'; $pr.mainCiResult.runs[0].conclusion = $null } }
-        @{ What = 'main moved, and the guard reads it first'; Change = { param($pr) $pr.mergeBaseCommit = ('9' * 40) } }
+        @{ What = 'main moved, and the guard reads it first'; Change = { param($pr) $pr.mergeBaseCommit = ('9' * 40); $pr.testRecord.baseCommit = ('9' * 40) } }
         @{ What = 'the factory is paused'; Change = { param($pr) $pr.factoryPaused = $true } }
         @{ What = 'merging stopped for a release'; Change = { param($pr) $pr.mergingStoppedForRelease = $true } }
         @{ What = 'the item is for a later version'; Change = { param($pr) $pr.version.itemVersion = '1.2.0' } }

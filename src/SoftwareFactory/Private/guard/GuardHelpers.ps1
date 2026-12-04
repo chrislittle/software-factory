@@ -321,3 +321,64 @@ function Get-SfRecordFinding {
     }
     $null
 }
+
+function Get-SfTestRecordFinding {
+    <#
+        Checks the test record (SF-FAIL-BEFORE-PASS-AFTER-1; design section
+        5, The test record). Gives $null when the record is found, comes from
+        a trusted source of the kind testRecord, says exactly PROVEN, is for
+        the head commit, and its base commit is the merge base of the proof;
+        otherwise one reason.
+
+        The trust, the verdict and the head commit are checked by
+        Get-SfRecordFinding, as for every record. Two things are the test
+        record's own:
+        - the base commit. A PROVEN record for another base says nothing
+          about this pull request's old code;
+        - the reason for a verdict that is not PROVEN names what the record
+          says and the commit it says it for (SF-CHECK-SAYS-WHERE-1). Only
+          the three other verdicts of the fixed set have their own sentence;
+          the verdict text itself never goes into a sentence.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter()][AllowNull()][object]$Record,
+        [Parameter()][AllowNull()][object]$TrustedSources,
+        [Parameter(Mandatory)][string]$HeadCommit,
+        [Parameter()][AllowNull()][object]$MergeBaseCommit,
+        [AllowEmptyCollection()][string[]]$OtherRoleLogins = @(),
+        [Parameter(Mandatory)][string]$SharedText
+    )
+    $notKnownText = 'Test record: Not known. The guard could not read the test record.'
+    $notPassText = 'Test record: the verdict is not PROVEN.'
+    if ($Record -is [System.Collections.IDictionary] -and $Record['found'] -eq $true) {
+        # A found record that does not name its base commit is not readable.
+        if (-not (Test-SfCommitId $Record['baseCommit'])) { return New-SfGuardReason -Check testRecord -Outcome notKnown -Text $notKnownText }
+        if (Test-SfCommitId $Record['commit']) {
+            $onCommit = Get-SfShortCommit $Record['commit']
+            $onBase = Get-SfShortCommit $Record['baseCommit']
+            switch -CaseSensitive ($Record['verdict']) {
+                'PASSES ON BASE' { $notPassText = "Test record: each new or changed test passed on the base commit $onBase. At least one must fail on that commit." }
+                'FAILS ON HEAD' { $notPassText = "Test record: a new or changed test failed on commit $onCommit." }
+                'NO TEST' { $notPassText = "Test record: commit $onCommit adds or changes no test, and the branch changes a path that needs a test record." }
+            }
+        }
+    }
+    $finding = Get-SfRecordFinding -Record $Record -TrustedSources $TrustedSources -HeadCommit $HeadCommit -Check testRecord -Label 'Test record' -SourceKind testRecord -PassVerdict 'PROVEN' -PassName 'PROVEN verdict' `
+        -NotKnownText $notKnownText `
+        -NoneText 'Test record: the branch changes a path that needs a test record, and the job ticket has none.' `
+        -NotPassText $notPassText `
+        -NotTrustedText 'Test record: the record is not from a trusted test record source.' `
+        -OtherRoleLogins $OtherRoleLogins -SharedText $SharedText
+    if ($finding) { return $finding }
+
+    # From here the record is PROVEN, trusted and for the head commit.
+    if (-not (Test-SfCommitId $MergeBaseCommit)) {
+        return New-SfGuardReason -Check testRecord -Outcome notKnown -Text 'Test record: Not known. The guard could not read the merge base of the pull request.'
+    }
+    if ($Record['baseCommit'] -cne $MergeBaseCommit) {
+        return New-SfGuardReason -Check testRecord -Outcome refused -Text ('Test record: the record is for the base commit {0}, not for the merge base {1} of the pull request.' -f (Get-SfShortCommit $Record['baseCommit']), (Get-SfShortCommit $MergeBaseCommit))
+    }
+    $null
+}

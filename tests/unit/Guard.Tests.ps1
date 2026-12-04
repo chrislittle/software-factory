@@ -272,11 +272,11 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.changedFiles = @(@{ path = 'infra/main.bicep' }); $pr.securityPass = @{ found = $false }; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{ kind = 'layer2ScanRecord'; login = 'contoso-owner'; performedViaGitHubApp = $null } } } }
         @{ What = 'a risky path changed and the security pass is not readable'; Want = 'securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the security pass.'; Owner = $true
            Change = { param($pr) $pr.securityPass = $null } }
-        @{ What = 'the changed files are not readable'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
+        @{ What = 'the changed files are not readable'; Want = 'layer2Scan:notKnown, securityPass:notKnown, testRecord:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = $null } }
-        @{ What = 'the pull request changes no file: the read can have failed'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
+        @{ What = 'the pull request changes no file: the read can have failed'; Want = 'layer2Scan:notKnown, securityPass:notKnown, testRecord:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @() } }
-        @{ What = 'a changed file is a plain text, not a path and an old path'; Want = 'layer2Scan:notKnown, securityPass:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
+        @{ What = 'a changed file is a plain text, not a path and an old path'; Want = 'layer2Scan:notKnown, securityPass:notKnown, testRecord:notKnown'; Text = 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'; Owner = $true
            Change = { param($pr) $pr.changedFiles = @('src/a.ps1') } }
 
         # ---- the layer-2 scan record ----
@@ -300,8 +300,11 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.settings = $null } }
         @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.Remove('settings') } }
-        @{ What = 'the settings reader refuses settings version 3'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
-           Change = { param($pr) $pr.settings.schemaVersion = 3 } }
+        @{ What = 'the settings reader refuses settings version 4'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
+           Change = { param($pr) $pr.settings.schemaVersion = 4 } }
+        # SF-FAIL-BEFORE-PASS-AFTER-1: a version 2 file cannot name a test record source.
+        @{ What = 'the settings reader refuses settings version 2 with a test record source of version 3'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
+           Change = { param($pr) $pr.settings.schemaVersion = 2 } }
         # SF-MERGE-PROOF-2: settings version 1 is the old form, and has no owners.
         @{ What = 'the settings reader refuses settings version 1, the old form'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings.schemaVersion = 1; foreach ($n in 'owners', 'controlIssue', 'versionInWork') { $pr.settings.Remove($n) } } }
@@ -323,8 +326,9 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.pullRequest = 42.5 } }
         # ---- main merged into the branch ----
         @{ What = 'main is not merged into the branch'; Want = 'mainMergedIn:refused'; Text = 'Main merged in: the branch does not contain commit c7d2e8f, the head commit of main.'; Owner = $false
-           Change = { param($pr) $pr.mergeBaseCommit = $script:oldBase } }
-        @{ What = 'the merge base is not readable'; Want = 'mainMergedIn:notKnown'; Text = 'Main merged in: Not known. The guard could not read the head commit of main or the merge base.'; Owner = $true
+           # The test record is for that same merge base (SF-FAIL-BEFORE-PASS-AFTER-1).
+           Change = { param($pr) $pr.mergeBaseCommit = $script:oldBase; $pr.testRecord.baseCommit = $script:oldBase } }
+        @{ What = 'the merge base is not readable'; Want = 'mainMergedIn:notKnown, testRecord:notKnown'; Text = 'Main merged in: Not known. The guard could not read the head commit of main or the merge base.'; Owner = $true
            Change = { param($pr) $pr.mergeBaseCommit = $null } }
 
         # ---- waits for the owner ----
@@ -377,6 +381,56 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.version = $null } }
         @{ What = 'the item version is not a version number'; Want = 'version:notKnown'; Text = 'Version: Not known. The guard could not read the item version or the version in work.'; Owner = $true
            Change = { param($pr) $pr.version.itemVersion = '1.1.2 <b>now</b>' } }
+
+        # ---- the test record (SF-FAIL-BEFORE-PASS-AFTER-1) ----
+        # No part writes a test record yet, and no step sends the job back
+        # to the builder, so each refusal needs the owner.
+        @{ What = 'the job ticket has no test record'; Want = 'testRecord:refused'; Text = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'; Owner = $true
+           Change = { param($pr) $pr.testRecord = @{ found = $false } } }
+        @{ What = 'the PROVEN test record is for an older head commit'; Want = 'testRecord:refused'; Text = 'Test record: the PROVEN verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.commit = $script:older } }
+        @{ What = 'the PROVEN test record is for a base commit that is not the merge base'; Want = 'testRecord:refused'; Text = 'Test record: the record is for the base commit 5e8b2d4, not for the merge base c7d2e8f of the pull request.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.baseCommit = $script:oldBase } }
+        @{ What = 'the base commit of the test record is the head commit'; Want = 'testRecord:refused'; Text = 'Test record: the record is for the base commit 3f6c1a9, not for the merge base c7d2e8f of the pull request.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.baseCommit = $script:head } }
+        @{ What = 'each new test passed on the base commit'; Want = 'testRecord:refused'; Text = 'Test record: each new or changed test passed on the base commit c7d2e8f. At least one must fail on that commit.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.verdict = 'PASSES ON BASE' } }
+        @{ What = 'a new test failed on the head commit'; Want = 'testRecord:refused'; Text = 'Test record: a new or changed test failed on commit 3f6c1a9.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.verdict = 'FAILS ON HEAD' } }
+        @{ What = 'the pull request adds or changes no test, and a changed path needs one'; Want = 'testRecord:refused'; Text = 'Test record: commit 3f6c1a9 adds or changes no test, and the branch changes a path that needs a test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.verdict = 'NO TEST' } }
+        @{ What = 'the test record verdict is PROVEN in another case'; Want = 'testRecord:refused'; Text = 'Test record: the verdict is not PROVEN.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.verdict = 'Proven' } }
+        @{ What = 'the test record verdict is a word of another record'; Want = 'testRecord:refused'; Text = 'Test record: the verdict is not PROVEN.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.verdict = 'SHIP' } }
+        @{ What = 'the PROVEN test record comes from a login the settings do not trust'; Want = 'testRecord:refused'; Text = 'Test record: the record is not from a trusted test record source.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.source.login = 'contoso-builder' } }
+        @{ What = 'the PROVEN test record comes from the trusted login with no GitHub App'; Want = 'testRecord:refused'; Text = 'Test record: the record is not from a trusted test record source.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.source.performedViaGitHubApp = $null } }
+        @{ What = 'the PROVEN test record comes from the trusted reviewer, who is not a test record source'; Want = 'testRecord:refused'; Text = 'Test record: the record is not from a trusted test record source.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } }
+        @{ What = 'the PROVEN test record says the kind testRecord with the reviewer''s login and GitHub App'; Want = 'testRecord:refused'; Text = 'Test record: the record is not from a trusted test record source.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.source = @{ kind = 'testRecord'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } }
+        @{ What = 'the settings name no test record source'; Want = 'testRecord:refused'; Text = 'Test record: the record is not from a trusted test record source.'; Owner = $true
+           Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources | Where-Object { $_.kind -ne 'testRecord' }) } }
+        @{ What = 'the test record is not readable'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord = $null } }
+        @{ What = 'the test record field is missing'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.Remove('testRecord') } }
+        @{ What = 'the found field of the test record is text'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.found = 'true' } }
+        @{ What = 'the test record has no base commit'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.Remove('baseCommit') } }
+        @{ What = 'the base commit of the test record is a short commit'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.baseCommit = 'c7d2e8f' } }
+        @{ What = 'the head commit of the test record is a short commit'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.commit = '3f6c1a9' } }
+        @{ What = 'the verdict of the test record is a number'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.verdict = 1 } }
+        @{ What = 'the source of the test record does not say its GitHub App'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord.source.Remove('performedViaGitHubApp') } }
+        @{ What = 'the test record is a list'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
+           Change = { param($pr) $pr.testRecord = @('PROVEN') } }
 
         # ---- merging stopped for a release ----
         @{ What = 'merging stopped for a release'; Want = 'releaseStop:refused'; Text = 'Merging stopped for a release. It starts again after the Release press.'; Owner = $false
@@ -504,14 +558,14 @@ Describe 'the guard: unknown is its own answer' {
 
     It 'says Not known, and never failed, for every proof it cannot read' {
         $proof = New-SfTestProof
-        foreach ($key in @('ciResult', 'ciResultJob', 'review', 'securityPass', 'layer2ScanNeeded', 'mergeBaseCommit', 'mainCiResult', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease')) {
+        foreach ($key in @('ciResult', 'ciResultJob', 'review', 'securityPass', 'layer2ScanNeeded', 'testRecord', 'mergeBaseCommit', 'mainCiResult', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease')) {
             $proof[$key] = $null
         }
         $decision = Invoke-SfTestGuard $proof
         $decision.decision | Should -Be 'refuse'
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@(
                 'ciResult:notKnown', 'ciResult:notKnown', 'factoryPaused:notKnown', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:notKnown',
-                'releaseStop:notKnown', 'review:notKnown', 'securityPass:notKnown', 'version:notKnown', 'waitsForOwner:notKnown') -join ', ')
+                'releaseStop:notKnown', 'review:notKnown', 'securityPass:notKnown', 'testRecord:notKnown', 'version:notKnown', 'waitsForOwner:notKnown') -join ', ')
         foreach ($reason in $decision.reasons) {
             $reason.text | Should -BeLike '*Not known.*'
             $reason.text | Should -Not -BeLike '*fail*'
@@ -553,12 +607,16 @@ Describe 'the guard: unknown is its own answer' {
            Change = { param($pr) $pr.headCommit = $script:head.ToUpperInvariant() } }
         @{ What = 'with a short head commit'; Text = 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'
            Change = { param($pr) $pr.headCommit = '3f6c1a9' } }
-        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 2.'
+        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
            Change = { param($pr) $pr.schemaVersion = 1 } }
-        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 2.'
+        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
+           Change = { param($pr) $pr.schemaVersion = 2; $pr.Remove('testRecord') } }
+        @{ What = 'with merge proof version 4'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
+           Change = { param($pr) $pr.schemaVersion = 4 } }
+        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
            Change = { param($pr) $pr.Remove('schemaVersion') } }
-        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 2.'
-           Change = { param($pr) $pr.schemaVersion = '2' } }
+        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
+           Change = { param($pr) $pr.schemaVersion = '3' } }
     ) {
         $proof = New-SfTestProof
         $proof.factoryPaused = $true   # a refusal that must NOT be reported: nothing else is checked
@@ -619,7 +677,7 @@ Describe 'the guard: every reason, not only the first' {
         $decision.pullRequest | Should -Be 43
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@(
                 'ciResult:refused', 'ciResult:refused', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:refused', 'review:refused',
-                'securityPass:notKnown', 'waitsForOwner:refused') -join ', ')
+                'securityPass:notKnown', 'testRecord:notKnown', 'waitsForOwner:refused') -join ', ')
     }
 
     It 'no field opens the guard: a refused proof with extra fields that say yes still refuses' {
@@ -727,10 +785,10 @@ Describe 'the guard: the contract' {
     }
 
     It 'the guard decision schema refuses <What>' -ForEach @(
-        @{ What = 'an allow with a reason'; Json = '{"schemaVersion":1,"decision":"allow","headCommit":"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c","pullRequest":1,"reasons":[{"check":"review","outcome":"refused","text":"x"}]}' }
-        @{ What = 'an allow with no commit'; Json = '{"schemaVersion":1,"decision":"allow","headCommit":null,"pullRequest":1,"reasons":[]}' }
-        @{ What = 'a refuse with no reason'; Json = '{"schemaVersion":1,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[]}' }
-        @{ What = 'an outcome of failed'; Json = '{"schemaVersion":1,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[{"check":"review","outcome":"failed","text":"x"}]}' }
+        @{ What = 'an allow with a reason'; Json = '{"schemaVersion":2,"decision":"allow","headCommit":"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c","pullRequest":1,"reasons":[{"check":"review","outcome":"refused","text":"x"}]}' }
+        @{ What = 'an allow with no commit'; Json = '{"schemaVersion":2,"decision":"allow","headCommit":null,"pullRequest":1,"reasons":[]}' }
+        @{ What = 'a refuse with no reason'; Json = '{"schemaVersion":2,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[]}' }
+        @{ What = 'an outcome of failed'; Json = '{"schemaVersion":2,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[{"check":"review","outcome":"failed","text":"x"}]}' }
     ) {
         Test-Json -Json $Json -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeFalse
     }
@@ -777,6 +835,7 @@ Describe 'the guard: a verdict from another role''s identity (SF-VERDICT-SOURCE-
                 @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
                 @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
                 @{ kind = 'layer2ScanRecord'; login = 'contoso-scan[bot]'; performedViaGitHubApp = 'contoso-scan' }
+                @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
             )
             $pr.review.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
             $pr.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
@@ -891,5 +950,247 @@ Describe 'the guard: a verdict from another role''s identity (SF-VERDICT-SOURCE-
             @(Get-SfOtherRoleLogin -Settings $s)
         }
         @($logins | Sort-Object) | Should -BeExactly @('contoso-owner', 'github-actions[bot]')
+    }
+}
+
+# SF-FAIL-BEFORE-PASS-AFTER-1 (design section 5, The test record): a test that
+# passes on the old code proves nothing. The guard allows only a PROVEN test
+# record from a trusted test record source, for the head commit and for the
+# merge base of the proof. Each refusal alone is in 'each refusal alone'
+# above; here are the allow, the rule for a job that needs no test record, the
+# merge base, the identity rule, and two jobs whose records differ.
+Describe 'the guard: the test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
+
+    BeforeAll {
+        function Set-SfTestNotNeeded {
+            <# Writes testRecord.notNeededPaths into the proof's settings. #>
+            param($Proof, [string[]]$Patterns)
+            $Proof.settings.testRecord = @{ notNeededPaths = @($Patterns) }
+        }
+    }
+
+    It 'the passing sample holds a PROVEN test record from the trusted source, for its head commit and its merge base, and its changed paths need one' {
+        # What the allow of the sample stands on: without this, the allow
+        # could come from a sample that needs no test record.
+        $proof = New-SfTestProof
+        $proof.testRecord.verdict | Should -BeExactly 'PROVEN'
+        $proof.testRecord.commit | Should -BeExactly $script:head
+        $proof.testRecord.baseCommit | Should -BeExactly $script:mainHead
+        $proof.mergeBaseCommit | Should -BeExactly $script:mainHead
+        # The section is there, so the check is on; it has no list.
+        $proof.settings.Contains('testRecord') | Should -BeTrue
+        $proof.settings.testRecord.Count | Should -Be 0
+        @($proof.settings.trustedSources | Where-Object { $_.kind -eq 'testRecord' }).Count | Should -Be 1
+        (Invoke-SfTestGuard $proof).decision | Should -Be 'allow'
+    }
+
+    It 'needs no test record when <What>' -ForEach @(
+        @{ What = 'the one changed path is on a pattern of the list, and the job ticket has no test record'
+           Patterns = @('docs/**'); Files = @(@{ path = 'docs/guide.md' }); Record = @{ found = $false } }
+        @{ What = 'each of two changed paths is on its own pattern of the list'
+           Patterns = @('docs/**', '*.md'); Files = @(@{ path = 'docs/guide.md' }, @{ path = 'README.md' }); Record = @{ found = $false } }
+        @{ What = 'the changed path needs none, and the test record is not readable'
+           Patterns = @('docs/**'); Files = @(@{ path = 'docs/guide.md' }); Record = $null }
+        @{ What = 'the changed path needs none, and a record says PASSES ON BASE'
+           Patterns = @('docs/**'); Files = @(@{ path = 'docs/guide.md' })
+           Record = @{ found = $true; verdict = 'PASSES ON BASE'; commit = '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'; baseCommit = 'c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7'; source = @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' } } }
+        @{ What = 'a file is renamed, and its new path and its old path are both on the list'
+           Patterns = @('docs/**'); Files = @(@{ path = 'docs/b.md'; previousPath = 'docs/a.md' }); Record = @{ found = $false } }
+        @{ What = 'the owner wrote ** in the list: no job of the target needs a test record'
+           Patterns = @('**'); Files = @(@{ path = 'tools/build.ps1' }, @{ path = 'lib/core/a.ps1' }); Record = @{ found = $false } }
+    ) {
+        $proof = New-SfTestProof
+        Set-SfTestNotNeeded $proof $Patterns
+        $proof.changedFiles = $Files
+        $proof.securityPass = @{ found = $false }
+        $proof.testRecord = $Record
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+
+    # The switch. Main's settings with no testRecord section: the check is
+    # off, and the guard asks for no test record, whatever the proof holds.
+    # SF-TEST-RECORD-WRITER-1 writes the section when a part writes records.
+    It 'with no testRecord section in the settings, the guard asks for no test record: <What>' -ForEach @(
+        @{ What = 'the job ticket has no record'; Record = @{ found = $false } }
+        @{ What = 'the record is not readable'; Record = $null }
+        @{ What = 'a record says PASSES ON BASE'
+           Record = @{ found = $true; verdict = 'PASSES ON BASE'; commit = '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'; baseCommit = 'c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7'; source = @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' } } }
+    ) {
+        $proof = New-SfTestProof
+        $proof.testRecord = $Record
+        (Invoke-SfTestGuard $proof).decision | Should -Be 'refuse' -Because 'with the section, this record refuses'
+        $proof.settings.Remove('testRecord')
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+
+    It 'with no testRecord section, changed files that are not readable give no test record reason' {
+        $proof = New-SfTestProof
+        $proof.changedFiles = $null
+        @((Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) | Where-Object { $_ -like 'testRecord:*' }).Count | Should -Be 1
+        $proof.settings.Remove('testRecord')
+        @((Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) | Where-Object { $_ -like 'testRecord:*' }).Count | Should -Be 0
+    }
+
+    It 'a version 2 settings file has no testRecord section: the check is off' {
+        $proof = New-SfTestProof
+        $proof.testRecord = @{ found = $false }
+        $proof.settings.Remove('testRecord')
+        $proof.settings.schemaVersion = 2
+        $proof.settings.trustedSources = @($proof.settings.trustedSources | Where-Object { $_.kind -ne 'testRecord' })
+        (Invoke-SfTestGuard $proof).decision | Should -Be 'allow'
+    }
+
+    It 'needs a test record when <What>' -ForEach @(
+        @{ What = 'the settings have the section and give no list'
+           Patterns = $null; Files = @(@{ path = 'docs/guide.md' }) }
+        @{ What = 'the list is empty'
+           Patterns = @(); Files = @(@{ path = 'docs/guide.md' }) }
+        @{ What = 'one of two changed paths is not on the list'
+           Patterns = @('docs/**'); Files = @(@{ path = 'docs/guide.md' }, @{ path = 'lib/core/a.ps1' }) }
+        @{ What = 'the first of two changed paths is not on the list'
+           Patterns = @('docs/**'); Files = @(@{ path = 'lib/core/a.ps1' }, @{ path = 'docs/guide.md' }) }
+        @{ What = 'a file is renamed into the list from a path that is not on it'
+           Patterns = @('docs/**'); Files = @(@{ path = 'docs/a.ps1'; previousPath = 'lib/core/a.ps1' }) }
+        @{ What = 'the changed path differs from the pattern in case only'
+           Patterns = @('docs/**'); Files = @(@{ path = 'Docs/guide.md' }) }
+        @{ What = 'the changed path only starts with the name of a folder on the list'
+           Patterns = @('docs'); Files = @(@{ path = 'docs-tools/run.ps1' }) }
+    ) {
+        $proof = New-SfTestProof
+        if ($null -ne $Patterns) { Set-SfTestNotNeeded $proof $Patterns }
+        $proof.changedFiles = $Files
+        $proof.securityPass = @{ found = $false }
+        $proof.testRecord = @{ found = $false }
+        $decision = Invoke-SfTestGuard $proof
+        $decision.decision | Should -Be 'refuse'
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'testRecord:refused'
+        $decision.reasons[0].text | Should -BeExactly 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'
+    }
+
+    It 'the list of the proof''s settings decides, and a list in any other field of the proof refuses' {
+        $proof = New-SfTestProof
+        $proof.changedFiles = @(@{ path = 'docs/guide.md' })
+        $proof.securityPass = @{ found = $false }
+        $proof.testRecord = @{ found = $false }
+        $proof.notNeededPaths = @('**')
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeExactly 'proof:notKnown, testRecord:refused'
+    }
+
+    It 'a pattern of the list that cannot match a path makes the settings Not known, and nothing is exempt' {
+        $proof = New-SfTestProof
+        Set-SfTestNotNeeded $proof @('/docs/**')
+        $proof.changedFiles = @(@{ path = 'docs/guide.md' })
+        $proof.testRecord = @{ found = $false }
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeExactly 'settings:notKnown'
+    }
+
+    It 'without the merge base, a PROVEN test record is Not known: the guard cannot say what base it is for' {
+        $proof = New-SfTestProof
+        $proof.mergeBaseCommit = $null
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'mainMergedIn:notKnown, testRecord:notKnown'
+        @($decision.reasons | Where-Object check -EQ 'testRecord')[0].text | Should -BeExactly 'Test record: Not known. The guard could not read the merge base of the pull request.'
+    }
+
+    It 'the base commit is held to the merge base of the proof, not to the head commit of main' {
+        # Main moved after the tests ran: the record is for the merge base
+        # the proof holds. Main merged in refuses by itself.
+        $proof = New-SfTestProof
+        $proof.mergeBaseCommit = $script:oldBase
+        $proof.testRecord.baseCommit = $script:oldBase
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeExactly 'mainMergedIn:refused'
+    }
+
+    It 'says the failed verdict before the commit: a FAILS ON HEAD record for an older commit names that commit' {
+        $proof = New-SfTestProof
+        $proof.testRecord.verdict = 'FAILS ON HEAD'
+        $proof.testRecord.commit = $script:older
+        $decision = Invoke-SfTestGuard $proof
+        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Test record: a new or changed test failed on commit 9a1e5c7.')
+    }
+
+    It 'two jobs with their own commits and records: each decision reads its own record' {
+        # Job A is the sample. Job B has another head, another merge base and
+        # a record that says PASSES ON BASE. Job C is job B with the record
+        # of job A: a PROVEN record for the commits of another job.
+        $jobA = New-SfTestProof
+        $jobB = New-SfTestProof
+        $headB = 'b1e4d7a0c3f6b9e2d5a8c1f4b7e0d3a6c9f2b5e8'
+        $mainB = 'd9c6b3a0f7e4d1c8b5a2f9e6d3c0b7a4f1e8d5c2'
+        $jobB.pullRequest = 44
+        $jobB.headCommit = $headB
+        $jobB.mainHeadCommit = $mainB
+        $jobB.mergeBaseCommit = $mainB
+        foreach ($run in @($jobB.ciResult.runs) + @($jobB.ciResult.workflowRuns)) { $run.commit = $headB }
+        foreach ($run in @($jobB.mainCiResult.runs) + @($jobB.mainCiResult.workflowRuns)) { $run.commit = $mainB }
+        $jobB.review.commit = $headB
+        $jobB.securityPass.commit = $headB
+        $jobC = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $jobB -Depth 20) -AsHashtable
+        $jobB.testRecord.verdict = 'PASSES ON BASE'
+        $jobB.testRecord.commit = $headB
+        $jobB.testRecord.baseCommit = $mainB
+
+        $a = Invoke-SfTestGuard $jobA
+        $a.decision | Should -Be 'allow'
+        $a.headCommit | Should -BeExactly $script:head
+
+        $b = Invoke-SfTestGuard $jobB
+        $b.headCommit | Should -BeExactly $headB
+        @($b.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Test record: each new or changed test passed on the base commit d9c6b3a. At least one must fail on that commit.')
+
+        $c = Invoke-SfTestGuard $jobC
+        $c.headCommit | Should -BeExactly $headB
+        @($c.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Test record: the PROVEN verdict is for commit 3f6c1a9, not for the head commit b1e4d7a.')
+
+        # The record of job A with the head of job B and the base of job A.
+        $jobC.testRecord.commit = $headB
+        $d = Invoke-SfTestGuard $jobC
+        @($d.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Test record: the record is for the base commit c7d2e8f, not for the merge base d9c6b3a of the pull request.')
+    }
+
+    It 'when the factory merges by itself, a PROVEN test record from <What> does not count' -ForEach @(
+        @{ What = 'an owner''s login'; Login = 'contoso-owner'; App = 'claude' }
+        @{ What = 'github-actions[bot]: a builder can push a workflow that posts as it'; Login = 'github-actions[bot]'; App = 'github-actions' }
+    ) {
+        $proof = New-SfTestProof
+        $proof.settings.factoryMergesByItself = $true
+        $proof.settings.trustedSources = @(
+            @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+            @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+            @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
+            @{ kind = 'testRecord'; login = $Login; performedViaGitHubApp = $App }
+        )
+        $proof.review.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+        $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
+        $proof.testRecord.source = @{ kind = 'testRecord'; login = $Login; performedViaGitHubApp = $App }
+        $decision = Invoke-SfTestGuard $proof
+        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Test record: the record comes from an account that a builder or the coordinator can also use.')
+
+        # The same proof while the owner presses merge: the owner is the check.
+        $proof.settings.factoryMergesByItself = $false
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeNullOrEmpty
+    }
+
+    It 'the merge proof schema refuses a test record with no base commit, and a proof with no test record' {
+        $proof = New-SfTestProof
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeTrue
+        $proof.testRecord.Remove('baseCommit')
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
+        $proof = New-SfTestProof
+        $proof.Remove('testRecord')
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
+        $proof = New-SfTestProof
+        $proof.schemaVersion = 2
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
+    }
+
+    It 'the guard decision schema knows the check testRecord, and refuses version 1' {
+        $doc = '{"schemaVersion":2,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[{"check":"testRecord","outcome":"refused","text":"x"}]}'
+        Test-Json -Json $doc -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeTrue
+        Test-Json -Json ($doc -replace '"schemaVersion":2', '"schemaVersion":1') -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeFalse
     }
 }

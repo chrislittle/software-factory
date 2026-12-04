@@ -46,6 +46,7 @@ function Get-SfGuardRefusalRows {
         [ordered]@{ check = 'mainGreen'; textEnd = $null; clears = 'never'; why = 'Nothing in the factory makes main green while the guard refuses every merge.' }
         [ordered]@{ check = 'version'; textEnd = $null; clears = 'while-item-version-is-later'; why = 'An item for a later version waits until the version in work moves up to it. An item for an earlier version never clears: nothing moves the version in work back.' }
         [ordered]@{ check = 'releaseStop'; textEnd = $null; clears = 'always'; why = 'Merging starts again after the Release press.' }
+        [ordered]@{ check = 'testRecord'; textEnd = $null; clears = 'never'; why = 'No part of the factory writes a test record, and no step sends the job back to the builder for it (SF-TEST-RECORD-WRITER-1).' }
         [ordered]@{ check = 'proof'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
         [ordered]@{ check = 'pullRequest'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
         [ordered]@{ check = 'settings'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }

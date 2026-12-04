@@ -66,6 +66,8 @@ BeforeAll {
         $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         $t
     }
+    # SF-FAIL-BEFORE-PASS-AFTER-1: what the Settings file line says when the file has no testRecord section.
+    $script:testRecordOff = 'The test record check is off: the file has no testRecord section. The guard does not check that a new test fails on the merge base.'
     $script:coordinatorSource = @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
     $script:appReviewer = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
     $script:appSecurity = @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
@@ -216,6 +218,44 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder or coordinator.'
     }
 
+    # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: with the test record check
+    # on, the test record source is held to the same identity rule.
+    It 'with the test record check <State>, a test record source on the owner''s login makes the reviewer identity <Result>' -ForEach @(
+        @{ State = 'on'; Section = $true; Result = 'Missing' }
+        @{ State = 'off'; Section = $false; Result = 'Passed' }
+    ) {
+        $shared = @{ kind = 'testRecord'; login = 'Contoso-Owner'; performedViaGitHubApp = 'claude' }
+        $t = Set-SfReadySources -Sources @($script:coordinatorSource, $script:appReviewer, $script:appSecurity, $shared)
+        $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion = 3
+        if ($Section) { $doc.testRecord = @{} }
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        $line = Get-SfLine (Invoke-SfReady $t) 'Reviewer identity'
+        $line.Result | Should -Be $Result
+        if ($Section) {
+            $line.Detail | Should -BeExactly 'The test record source posts as Contoso-Owner. A builder or the coordinator can also post as that account. Give the part that writes the test record a GitHub App of its own.'
+        }
+        else {
+            $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder or coordinator.'
+        }
+    }
+
+    It 'with the test record check on, a test record source on its own GitHub App leaves the reviewer identity Passed, and no test record source makes it Missing' {
+        $own = @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
+        foreach ($case in @(@{ Sources = @($script:coordinatorSource, $script:appReviewer, $script:appSecurity, $own); Want = 'Passed' }, @{ Sources = @($script:coordinatorSource, $script:appReviewer, $script:appSecurity); Want = 'Missing' })) {
+            $t = Set-SfReadySources -Sources $case.Sources
+            $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+            $doc.schemaVersion = 3
+            $doc.testRecord = @{}
+            $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+            $line = Get-SfLine (Invoke-SfReady $t) 'Reviewer identity'
+            $line.Result | Should -Be $case.Want
+            if ($case.Want -eq 'Missing') {
+                $line.Detail | Should -BeExactly 'The test record check is on, and the settings file has no trusted source for the test record. No comment counts as a test record.'
+            }
+        }
+    }
+
     It 'says the reviewer identity is Not known when the settings file was not read' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $t.files['.factory/settings.json'] = '{"schemaVersion": 1}'
@@ -235,6 +275,31 @@ Describe 'Test-SfFactoryReady' {
         $line = Get-SfLine (Invoke-SfReady $t) 'Coordinator'
         $line.Result | Should -Be 'Missing'
         $line.Detail | Should -Match 'Not built: Azure Functions app coordinator'
+    }
+
+    It 'names the schema version of the settings file it read: <Version>' -ForEach @(@{ Version = 2 }, @{ Version = 3 }) {
+        # SF-FAIL-BEFORE-PASS-AFTER-1: the reader reads versions 2 and 3.
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion = $Version
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
+        $line.Result | Should -Be 'Passed'
+        $line.Detail | Should -BeExactly ".factory/settings.json has schema version $Version, and the reader accepts it. $script:testRecordOff"
+    }
+
+    It 'says that the test record check is on when the settings file has a testRecord section, and off when it has none' {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion = 3
+        $doc.Remove('testRecord')
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        (Get-SfLine (Invoke-SfReady $t) 'Settings file').Detail | Should -BeExactly ".factory/settings.json has schema version 3, and the reader accepts it. $script:testRecordOff"
+        $doc.testRecord = @{}
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
+        $line.Result | Should -Be 'Passed'
+        $line.Detail | Should -BeExactly '.factory/settings.json has schema version 3, and the reader accepts it. The test record check is on: the guard refuses a merge whose new tests are not proven.'
     }
 
     It 'says the settings file is Missing, with the reason, when the reader refuses it' {

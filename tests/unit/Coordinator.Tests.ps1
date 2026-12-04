@@ -1464,7 +1464,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         Use-SfFakeGitHub $gh
         Use-SfCiJobRead
         Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson }
-        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { $script:guardInput = $ProofJson; '{"schemaVersion":1,"decision":"refuse","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[{"check":"mainGreen","outcome":"refused","text":"CI result on main: failed."}]}' }
+        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { $script:guardInput = $ProofJson; '{"schemaVersion":2,"decision":"refuse","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[{"check":"mainGreen","outcome":"refused","text":"CI result on main: failed."}]}' }
         $null = Invoke-SfRun
         # Two questions: one before the claim, one on the fresh read after it
         # (the refusal is new, so the run claims to write the status).
@@ -1496,10 +1496,13 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
     # SF-SECURITY-PASS-STALL-1 changed two rows: no later run clears a failed
     # CI result on main or a review that is not SHIP, so the job now waits
     # for the owner (design section 5, Which refusals clear by themselves).
+    # SF-FAIL-BEFORE-PASS-AFTER-1: the row "main not merged in" moves the base
+    # commit of the test record with the merge base, so the guard gives the
+    # one refusal the row is about.
     It 'the guard''s refusal reaches the status comment in the guard''s own words (<What>), and the job <Wait>' -ForEach @(
         @{ What = 'CI result failed on main'; Owner = $true; Wait = 'waits for the owner'; Has = 'CI result on main*'; Change = { param($p) foreach ($r in $p.mainCiResult.runs) { $r.conclusion = 'failure' }; foreach ($r in $p.mainCiResult.workflowRuns) { $r.conclusion = 'failure' } } }
         @{ What = 'CI result did not finish on main'; Owner = $false; Wait = 'waits at CI'; Has = 'CI result on main*did not finish.'; Change = { param($p) foreach ($r in $p.mainCiResult.runs) { $r.status = 'in_progress'; $r.conclusion = $null } } }
-        @{ What = 'main not merged in'; Owner = $false; Wait = 'waits at CI'; Has = 'Main merged in: the branch does not contain*'; Change = { param($p) $p.mergeBaseCommit = ('9' * 40) } }
+        @{ What = 'main not merged in'; Owner = $false; Wait = 'waits at CI'; Has = 'Main merged in: the branch does not contain*'; Change = { param($p) $p.mergeBaseCommit = ('9' * 40); $p.testRecord.baseCommit = ('9' * 40) } }
         @{ What = 'the factory paused'; Owner = $false; Wait = 'waits at CI'; Has = 'The factory is paused.'; Change = { param($p) $p.factoryPaused = $true } }
         @{ What = 'merging stopped for a release'; Owner = $false; Wait = 'waits at CI'; Has = 'Merging stopped for a release*'; Change = { param($p) $p.mergingStoppedForRelease = $true } }
         @{ What = 'the review not SHIP'; Owner = $true; Wait = 'waits for the owner'; Has = 'Review: the verdict is not SHIP.'; Change = { param($p) $p.review.verdict = 'FIX FIRST' } }
@@ -1711,7 +1714,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob { @{ Job = (New-SfCiJob -MergeCall 'not-allowed'); Repair = @(); StatusCommentId = $null; CommentsRead = $true; StatusKnown = $true } }
-        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { '{"schemaVersion":1,"decision":"allow","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[]}' }
+        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { '{"schemaVersion":2,"decision":"allow","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[]}' }
         $null = Invoke-SfRun
         $doc = Get-SfStatusDoc $gh
         $doc.reason | Should -BeLike 'The guard allowed the merge at commit ddddddd. The job waits for the merge call.'
@@ -1723,7 +1726,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob { @{ Job = (New-SfCiJob -MergeCall 'allowed'); Repair = @(); StatusCommentId = $null; CommentsRead = $true; StatusKnown = $true } }
-        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { '{"schemaVersion":1,"decision":"allow","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[]}' }
+        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { '{"schemaVersion":2,"decision":"allow","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[]}' }
         $null = Invoke-SfRun
         (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not make the merge call. The step stopped.'
         @($gh.calls | Where-Object { $_ -like '*merge*' -or $_ -like 'PUT *' }).Count | Should -Be 0

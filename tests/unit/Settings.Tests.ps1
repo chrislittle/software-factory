@@ -141,7 +141,7 @@ Describe 'target settings: the sample reads' {
 
     It 'reads the sample for the sandbox and gives back its values' {
         $s = Read-SfTargetSettings -Json $script:sampleText
-        $s.schemaVersion | Should -Be 2
+        $s.schemaVersion | Should -Be 3
         @($s.owners) | Should -Be @('contoso-owner')
         $s.controlIssue | Should -Be 1
         $s.versionInWork | Should -BeExactly '1.1.2'
@@ -152,8 +152,12 @@ Describe 'target settings: the sample reads' {
         @($s.release.laterSteps).Count | Should -Be 4
         $s.release.laterSteps[2].startedBy | Should -Be 'owner'
         $s.coordinator.lockIssue | Should -Be 1
-        @($s.trustedSources).Count | Should -Be 4
+        @($s.trustedSources).Count | Should -Be 5
         $s.trustedSources[0].performedViaGitHubApp | Should -Be 'claude'
+        # SF-FAIL-BEFORE-PASS-AFTER-1: the test record source and the paths
+        # that need no test record.
+        $s.trustedSources[4].kind | Should -BeExactly 'testRecord'
+        @($s.testRecord.notNeededPaths) | Should -Be @('docs/**')
         $s.mergeCall | Should -Be 'not-decided'
         $s.factoryMergesByItself | Should -BeFalse
         @($s.paidTests).Count | Should -Be 1
@@ -279,9 +283,9 @@ Describe 'target settings: the reader and the schema say the same thing' {
         ($found -join '; ') | Should -BeLike '*.extra: in the reader, not in the schema*'
     }
 
-    It 'the schema version is const 2, and the reader names the same version' {
-        $script:schema['properties']['schemaVersion']['const'] | Should -Be 2
-        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 2
+    It 'the schema version is const 3, and the reader names the same version' {
+        $script:schema['properties']['schemaVersion']['const'] | Should -Be 3
+        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 3
     }
 
     It 'the schema refuses a field it does not know, at the top and inside' {
@@ -323,11 +327,12 @@ Describe 'target settings: the reader refuses what it cannot read' {
     }
 
     It 'refuses a file with schema version <Version>' -ForEach @(
-        @{ Version = 3;     Want = '*schema version 3. The factory reads only version 2.' }
-        @{ Version = 0;     Want = '*schema version 0. The factory reads only version 2.' }
-        @{ Version = '2';   Want = '*schema version "2". The factory reads only version 2.' }
-        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only version 2.' }
-        @{ Version = '1';   Want = '*schema version "1". The factory reads only version 2.' }
+        @{ Version = 4;     Want = '*schema version 4. The factory reads only versions 2 and 3.' }
+        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2 and 3.' }
+        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2 and 3.' }
+        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2 and 3.' }
+        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2 and 3.' }
+        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2 and 3.' }
     ) {
         # A text "1" is not the number 1: the schema refuses it too.
         $doc = Set-SfField -Doc (Get-SfSample) -FieldPath 'schemaVersion' -Value $Version
@@ -336,12 +341,48 @@ Describe 'target settings: the reader refuses what it cannot read' {
 
     It 'names nothing but the version when the version is unknown: it never guesses at the other fields' {
         $doc = Get-SfSample
-        $doc['schemaVersion'] = 3
+        $doc['schemaVersion'] = 4
         $doc.Remove('ciRunners')
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeLike '*schema version 3*'
+        $err | Should -BeLike '*schema version 4*'
         $err | Should -Not -BeLike '*ciRunners*'
+    }
+
+    # SF-FAIL-BEFORE-PASS-AFTER-1: version 3 added the testRecord field and
+    # the trusted source kind testRecord. A version 2 file with neither is
+    # still read; a version 2 file with one of them is refused by name.
+    It 'reads a version 2 file with no part of version 3, as version 3 with no test record source and no list' {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['schemaVersion'] = 2
+        $doc['trustedSources'] = @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
+        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        $s.schemaVersion | Should -Be 3
+        @($s.trustedSources | ForEach-Object { $_.kind }) | Should -Be @('reviewer')
+        # No testRecord section: the reader gives none, and the check is off.
+        $s.PSObject.Properties['testRecord'] | Should -BeNullOrEmpty
+    }
+
+    It 'refuses a version 2 file with <What> of version 3, by name' -ForEach @(
+        @{ What = 'the testRecord field'
+           Change = { param($d) $d['testRecord'] = @{ notNeededPaths = @('docs/**') } }
+           Want = 'The settings file is refused. The settings file has schema version 2, and it has the field testRecord of version 3. Set schemaVersion to 3.' }
+        @{ What = 'a trusted source of the kind testRecord'
+           Change = { param($d) $d['trustedSources'] = @(@{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }) }
+           Want = 'The settings file is refused. The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3. Set schemaVersion to 3.' }
+        @{ What = 'both parts'
+           Change = { param($d) $d['testRecord'] = @{}; $d['trustedSources'] = @(@{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }) }
+           Want = 'The settings file is refused. The settings file has schema version 2, and it has the field testRecord of version 3. The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3. Set schemaVersion to 3.' }
+    ) {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['schemaVersion'] = 2
+        & $Change $doc
+        $err = $null
+        try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
+        $err | Should -BeExactly $Want
+        # The same file with version 3 reads.
+        $doc['schemaVersion'] = 3
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Not -Throw
     }
 
     It 'refuses a version 1 file by name, and says in one sentence what to add (SF-MERGE-PROOF-2)' {
@@ -352,7 +393,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         foreach ($name in 'owners', 'controlIssue', 'versionInWork') { $doc.Remove($name) }
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only version 2. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
+        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2 and 3. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
     }
 
     It 'refuses a file with no schema version' {
@@ -413,7 +454,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         @{ What = 'an Azure region in upper case';   FieldPath = 'coordinator.azureRegion';          Value = 'West US';  Want = '*(coordinator.azureRegion) must be a text of the form*' }
         @{ What = 'one text for a list of patterns'; FieldPath = 'risk.layer2ScanPaths';             Value = 'infra/**'; Want = '*(risk.layer2ScanPaths) must be a list of path patterns.*' }
         @{ What = 'a number in a list of patterns';  FieldPath = 'risk.layer2ScanPaths';             Value = @(7);       Want = '*(risk.layer2ScanPaths`[0`]) must be a text.*' }
-        @{ What = 'a trusted source of no kind the factory knows'; FieldPath = 'trustedSources[0].kind'; Value = 'builder'; Want = '*(trustedSources`[0`].kind) must be one of: coordinator, reviewer, securityReviewer, layer2ScanRecord.*' }
+        @{ What = 'a trusted source of no kind the factory knows'; FieldPath = 'trustedSources[0].kind'; Value = 'builder'; Want = '*(trustedSources`[0`].kind) must be one of: coordinator, reviewer, securityReviewer, layer2ScanRecord, testRecord.*' }
         @{ What = 'a login with a space';            FieldPath = 'trustedSources[0].login';          Value = 'contoso owner'; Want = '*(trustedSources`[0`].login) must be a text of the form*' }
         @{ What = 'an app name in upper case';       FieldPath = 'trustedSources[0].performedViaGitHubApp'; Value = 'Claude'; Want = '*(trustedSources`[0`].performedViaGitHubApp) must be a text of the form*' }
         @{ What = 'no owner';                        FieldPath = 'owners';                           Value = @();        Want = '*the owners (owners) must be a list of texts with at least 1 entry.*' }
@@ -1050,5 +1091,137 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         $s = Read-SfSettingsWithRisk -Layer2 @('infra/**')
         Test-SfRiskyPath -Settings $s -Path $Path -Layer2Scan | Should -BeFalse
         Test-SfRiskyPath -Settings $s -Path $Path | Should -BeTrue
+    }
+}
+
+# SF-FAIL-BEFORE-PASS-AFTER-1 (design section 5, The test record, A job that
+# needs no test): a job needs no test record only when every path it changes
+# is on a pattern of testRecord.notNeededPaths. Test-SfTestRecordNeeded is the
+# one classifier; the guard asks it.
+Describe 'target settings: which jobs need a test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
+
+    BeforeAll {
+        function Test-SfTestNeeded {
+            <# The classifier's answer for settings with this list (a section with no list when $null; no section with -NoSection) and these paths. #>
+            param([AllowNull()][string[]]$Patterns, [string[]]$Path, [switch]$NoSection)
+            $doc = Get-SfSample -Text $script:minimalText
+            $doc.Remove('testRecord')
+            if (-not $NoSection) { $doc['testRecord'] = if ($null -ne $Patterns) { @{ notNeededPaths = @($Patterns) } } else { @{} } }
+            $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+            InModuleScope SoftwareFactory -Parameters @{ s = $s; paths = $Path } { param($s, $paths) Test-SfTestRecordNeeded -Settings $s -Path $paths }
+        }
+    }
+
+    It 'the schema and the reader take the list and a test record source' {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['testRecord'] = @{ notNeededPaths = @('docs/**', '*.md') }
+        $doc['trustedSources'] = @(@{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' })
+        Test-SfSchemaAccepts (ConvertTo-SfJsonText $doc) | Should -BeTrue
+        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        @($s.testRecord.notNeededPaths) | Should -Be @('docs/**', '*.md')
+        $s.trustedSources[0].kind | Should -BeExactly 'testRecord'
+        $s.trustedSources[0].login | Should -BeExactly 'contoso-test-runner[bot]'
+    }
+
+    It 'the schema and the reader both refuse <What>' -ForEach @(
+        @{ What = 'a field they do not know in testRecord'; Value = @{ notNeededPaths = @(); always = $true }; Want = '*a field that the factory does not know (testRecord.always).*' }
+        @{ What = 'a list that is a text'; Value = @{ notNeededPaths = 'docs/**' }; Want = '*the paths that need no test record (testRecord.notNeededPaths) must be a list of path patterns.*' }
+        @{ What = 'a pattern that cannot match a path'; Value = @{ notNeededPaths = @('docs/**', '/src/**') }; Want = '*The path pattern "/src/**" in the paths that need no test record (testRecord.notNeededPaths`[1`]) cannot match a path.*' }
+        @{ What = 'testRecord as a list'; Value = @('docs/**'); Want = '*the test record rule (testRecord) must be an object.*' }
+    ) {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['testRecord'] = $Value
+        Test-SfSchemaAccepts (ConvertTo-SfJsonText $doc) | Should -BeFalse
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage $Want
+    }
+
+    # The switch: the check is on only when the settings file has a
+    # testRecord section. SF-TEST-RECORD-WRITER-1 writes the section.
+    It 'the check is <State> for <What>' -ForEach @(
+        @{ State = 'off'; What = 'a file with no testRecord section'; Section = $null; Want = $false }
+        @{ State = 'on'; What = 'a section with nothing in it'; Section = @{}; Want = $true }
+        @{ State = 'on'; What = 'a section with an empty list'; Section = @{ notNeededPaths = @() }; Want = $true }
+        @{ State = 'on'; What = 'a section whose list is **'; Section = @{ notNeededPaths = @('**') }; Want = $true }
+    ) {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc.Remove('testRecord')
+        if ($null -ne $Section) { $doc['testRecord'] = $Section }
+        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        InModuleScope SoftwareFactory -Parameters @{ s = $s } { param($s) Test-SfTestRecordOn -Settings $s } | Should -Be $Want
+    }
+
+    It 'with no testRecord section, no change needs a test record' {
+        Test-SfTestNeeded -NoSection -Path 'docs/guide.md' | Should -BeFalse
+        Test-SfTestNeeded -NoSection -Path @('README.md', 'src/a.ps1') | Should -BeFalse
+        Test-SfTestNeeded -Patterns $null -Path @('README.md', 'src/a.ps1') | Should -BeTrue -Because 'the section alone switches the check on'
+    }
+
+    It 'a testRecord section that is null is refused: it does not switch the check off' {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['testRecord'] = $null
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage '*gives no value for the test record rule (testRecord).*'
+    }
+
+    It 'with <What>, every change needs a test record' -ForEach @(
+        @{ What = 'a section with no list'; Patterns = $null }
+        @{ What = 'an empty list'; Patterns = @() }
+    ) {
+        Test-SfTestNeeded -Patterns $Patterns -Path 'docs/guide.md' | Should -BeTrue
+        Test-SfTestNeeded -Patterns $Patterns -Path @('README.md', 'src/a.ps1') | Should -BeTrue
+    }
+
+    It 'changes its answer when the file changes' {
+        Test-SfTestNeeded -Patterns @('docs/**') -Path 'docs/guide.md' | Should -BeFalse
+        Test-SfTestNeeded -Patterns @('site/**') -Path 'docs/guide.md' | Should -BeTrue
+    }
+
+    It 'needs none only when every path is on a pattern: <What>' -ForEach @(
+        @{ What = 'two paths on one pattern'; Patterns = @('docs/**'); Path = @('docs/a.md', 'docs/b/c.md'); Want = $false }
+        @{ What = 'two paths, each on its own pattern'; Patterns = @('docs/**', '*.md'); Path = @('docs/a.txt', 'README.md'); Want = $false }
+        @{ What = 'the last of three paths is on no pattern'; Patterns = @('docs/**'); Path = @('docs/a.md', 'docs/b.md', 'src/c.ps1'); Want = $true }
+        @{ What = 'the first of three paths is on no pattern'; Patterns = @('docs/**'); Path = @('src/c.ps1', 'docs/a.md', 'docs/b.md'); Want = $true }
+        @{ What = 'the middle path is on no pattern'; Patterns = @('docs/**', '*.md'); Path = @('docs/a.md', 'src/c.ps1', 'README.md'); Want = $true }
+    ) {
+        Test-SfTestNeeded -Patterns $Patterns -Path $Path | Should -Be $Want
+    }
+
+    It 'pattern <Pattern> and path <Path>: needs a test record is <Want>' -ForEach @(
+        @{ Pattern = 'docs/**';   Path = 'docs/guide.md';        Want = $false }
+        @{ Pattern = 'docs/**';   Path = 'docs/a/b/c.md';        Want = $false }
+        @{ Pattern = 'docs/**';   Path = 'documents/guide.md';   Want = $true }
+        @{ Pattern = 'docs/**';   Path = 'src/docs/guide.md';    Want = $true }
+        @{ Pattern = 'docs';      Path = 'docs/guide.md';        Want = $false }
+        @{ Pattern = 'docs';      Path = 'docs-tools/run.ps1';   Want = $true }
+        @{ Pattern = '*.md';      Path = 'README.md';            Want = $false }
+        @{ Pattern = '*.md';      Path = 'src/README.md';        Want = $true }
+        @{ Pattern = '**/*.md';   Path = 'src/a/README.md';      Want = $false }
+        @{ Pattern = '**/*.md';   Path = 'src/a/README.md.ps1';  Want = $true }
+        @{ Pattern = '**';        Path = 'src/a/b.ps1';          Want = $false }
+        # The path is matched as GitHub gives it: with its case, and with no
+        # change to a backslash or a ./ at the start. A false "needs none"
+        # skips the proof, so nothing is made wider here. Test-SfRiskyPath
+        # ignores case for the same reason, in the other direction.
+        @{ Pattern = 'docs/**';   Path = 'Docs/guide.md';        Want = $true }
+        @{ Pattern = 'Docs/**';   Path = 'docs/guide.md';        Want = $true }
+        @{ Pattern = '*.md';      Path = 'README.MD';            Want = $true }
+        @{ Pattern = 'docs/**';   Path = 'docs\guide.md';        Want = $true }
+        @{ Pattern = 'docs/**';   Path = './docs/guide.md';      Want = $true }
+    ) {
+        Test-SfTestNeeded -Patterns @($Pattern) -Path $Path | Should -Be $Want
+    }
+
+    It 'refuses settings that did not come from the reader' {
+        $plain = [pscustomobject]@{ testRecord = @{ notNeededPaths = @('**') } }
+        { InModuleScope SoftwareFactory -Parameters @{ s = $plain } { param($s) Test-SfTestRecordNeeded -Settings $s -Path 'a.ps1' } } | Should -Throw
+    }
+
+    It 'refuses <Case>' -ForEach @(
+        @{ Case = 'no path'; Value = @() }
+        @{ Case = 'an empty path'; Value = @('') }
+        @{ Case = 'a null path'; Value = $null }
+    ) {
+        # No path is not "needs none": the question has no answer.
+        $s = Read-SfTargetSettings -Json $script:sampleText
+        { InModuleScope SoftwareFactory -Parameters @{ s = $s; v = $Value } { param($s, $v) Test-SfTestRecordNeeded -Settings $s -Path $v } } | Should -Throw
     }
 }

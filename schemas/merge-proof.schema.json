@@ -13,6 +13,7 @@
     "securityPass",
     "layer2ScanNeeded",
     "layer2Scan",
+    "testRecord",
     "mainHeadCommit",
     "mergeBaseCommit",
     "mainCiResult",
@@ -26,7 +27,7 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "const": 2 },
+    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). The guard reads only version 3.", "const": 3 },
     "pullRequest": {
       "description": "The pull request number the merge call is for, or null when it could not be read. A null or a value that is not a whole number above 0 is Not known, and the guard refuses.",
       "type": ["integer", "null"],
@@ -68,6 +69,10 @@
     "layer2Scan": {
       "description": "The layer-2 scan record. It is necessary when layer2ScanNeeded is true or a changed path is on a layer-2 scan path of the settings.",
       "oneOf": [ { "$ref": "#/$defs/record" }, { "type": "null" } ]
+    },
+    "testRecord": {
+      "description": "The test record (design section 5, The test record): what the new or changed tests of the pull request did on the merge base and on the head commit. It is necessary unless every changed path, and the old path of every renamed file, is on a testRecord.notNeededPaths pattern of the settings. The guard allows only the verdict PROVEN, for headCommit and for mergeBaseCommit, from a trusted source of the kind testRecord. Null when it could not be read.",
+      "oneOf": [ { "$ref": "#/$defs/testRecord" }, { "type": "null" } ]
     },
     "mainHeadCommit": {
       "description": "The head commit of main.",
@@ -191,15 +196,38 @@
       }
     },
     "source": {
-      "description": "Who wrote a record, in the shape of a trusted source of the settings file: the kind (reviewer, securityReviewer or layer2ScanRecord), the GitHub login the comment carries, and the GitHub App in its performed_via_github_app, or null. A record counts only when all three match one trusted source of the settings exactly.",
+      "description": "Who wrote a record, in the shape of a trusted source of the settings file: the kind (reviewer, securityReviewer, layer2ScanRecord or testRecord), the GitHub login the comment carries, and the GitHub App in its performed_via_github_app, or null. A record counts only when all three match one trusted source of the settings exactly.",
       "type": "object",
       "required": ["kind", "login", "performedViaGitHubApp"],
       "additionalProperties": false,
       "properties": {
-        "kind": { "enum": ["reviewer", "securityReviewer", "layer2ScanRecord"] },
+        "kind": { "enum": ["reviewer", "securityReviewer", "layer2ScanRecord", "testRecord"] },
         "login": { "type": "string", "minLength": 1 },
         "performedViaGitHubApp": { "type": ["string", "null"], "minLength": 1 }
       }
+    },
+    "testRecord": {
+      "description": "A test record. found false means the writer read GitHub and found none. verdict is the first line of the record comment: PROVEN, PASSES ON BASE, FAILS ON HEAD or NO TEST. commit is the head commit the tests ran on, and baseCommit the base commit they ran on; both come from the record line of the comment.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["found"],
+          "additionalProperties": false,
+          "properties": { "found": { "const": false } }
+        },
+        {
+          "type": "object",
+          "required": ["found", "verdict", "commit", "baseCommit", "source"],
+          "additionalProperties": false,
+          "properties": {
+            "found": { "const": true },
+            "verdict": { "type": "string", "minLength": 1 },
+            "commit": { "$ref": "#/$defs/commit" },
+            "baseCommit": { "$ref": "#/$defs/commit" },
+            "source": { "$ref": "#/$defs/source" }
+          }
+        }
+      ]
     },
     "record": {
       "description": "A review, a security pass or a scan record. found false means the writer read GitHub and found none.",

@@ -476,6 +476,13 @@ Two parts of the post's inner loop are not built:
   commit. The guard reads the two results as proof for the exact commit. The
   builder's own word is not proof.
 
+**The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). The proof of the second
+part is the test record. When main's settings file has a `testRecord`
+section, the guard reads the test record and refuses a merge without it
+(section 5, Merging, The test record). With no section, the check is off.
+The part that runs the tests and writes the test record is not built. The
+item that builds it writes the section (SF-TEST-RECORD-WRITER-1).
+
 ### The seam: the reviewers, CI and the guard
 
 In the post, engineers reviewed each pull request at the seam. They found
@@ -638,7 +645,7 @@ of them asks him to read code.
 |---|---|---|
 | The inner loop: builder, rounds, a failed `CI result` goes back | in the step table (section 5) | SF-FLOWS-1 proves it end to end |
 | What "done" means | the status comment holds the sentences, and each start record gives them to its worker (section 4); the step at intake is not built | SF-DONE-MEANS-1, SF-DONE-MEANS-INTAKE-1 |
-| The test fails before and passes after | not built | SF-FAIL-BEFORE-PASS-AFTER-1 |
+| The test fails before and passes after | the guard reads the test record and refuses a merge without it, when main's settings file has a `testRecord` section (section 5); no part writes the test record, so no settings file has the section and the check is off | SF-TEST-RECORD-WRITER-1 |
 | The seam: reviewer, security reviewer, `CI result`, guard | built, with the open items of the board | SF-FLOWS-1 |
 | The gaming check | not built | SF-GAMING-REVIEW-1 |
 | The weak test check | not built | SF-WEAK-TEST-CHECK-1 |
@@ -1014,6 +1021,7 @@ the guard tests make to its class.
 | version | the item is for a later version than the version in work, compared by numbers | clears by itself | The version in work moves up at the Release press (section 9). |
 | version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
 | releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
+| testRecord | every refusal | needs the owner | The guard gives these only when main's settings file has a `testRecord` section. No part of the factory writes a test record, and no step sends the job back to the builder for it (SF-TEST-RECORD-WRITER-1). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
 
 A stop between the needs-owner label and the status write keeps the label,
@@ -1049,7 +1057,10 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 - The guard checks for the exact commit: `CI result` passed; the review said SHIP
   on that commit, with the security pass where needed and the layer-2 scan record
   where needed; main is merged in; nothing waits for the owner; the factory is
-  not paused; main itself is green.
+  not paused; main itself is green. Where main's settings file has a
+  `testRecord` section and the changed paths need a test record, the test
+  record says `PROVEN` for that commit and its merge base (The test record,
+  below).
 - The guard reads one document, the merge proof (`schemas/merge-proof.schema.json`),
   which the coordinator writes fresh from GitHub, and the target's settings
   file. A proof the coordinator could not read is null in that document, and
@@ -1126,6 +1137,70 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   other job of the workflow, or has no `if: always()`. A job added to the CI
   after the bootstrap then cannot fail outside `CI result`
   (SF-CI-RESULT-NEEDS-1).
+- **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). A test that passes on
+  the old code proves nothing about the change. So the guard reads one more
+  proof, the test record. The test record says what the new or changed tests
+  of the pull request did in two runs: one on the merge base, and one on the
+  head commit.
+  - **The switch.** The check is on only when main's settings file has a
+    `testRecord` section. With no section, the guard asks for no test
+    record and gives no reason of the check `testRecord`. The readiness
+    check and the merge command say that the check is off. A section with
+    nothing in it switches the check on. The switch reads main's settings,
+    never the settings of the job's branch. A version 2 settings file has
+    no section. SF-TEST-RECORD-WRITER-1 writes the section when a part
+    writes the test record.
+  - **Where it comes from.** The test record is a record comment on the job
+    ticket, in the form of a review record (How the coordinator builds the
+    merge proof, below). It counts only from a trusted source of the kind
+    `testRecord` in main's settings. A builder's report of its own test runs
+    is not a test record. When the factory merges by itself, a test record
+    from an account that a builder or the coordinator can also use does not
+    count (One identity for each role, below).
+  - **What writes it.** Not built (SF-TEST-RECORD-WRITER-1). The rule for
+    that part: it takes its script and its test command from `main`, never
+    from the job's branch, and it posts with an identity that no builder can
+    use. A job of the target's CI on the job's branch does not meet this
+    rule by itself: the builder writes that branch, and a push runs the
+    workflows of the pushed branch (One identity for each role, below).
+  - **The verdicts.** The first line of the record is one of these four:
+    - `Verdict: PROVEN`: at least one new or changed test failed on the
+      merge base, and each one passed on the head commit;
+    - `Verdict: PASSES ON BASE`: each new or changed test passed on the
+      merge base;
+    - `Verdict: FAILS ON HEAD`: a new or changed test failed on the head
+      commit;
+    - `Verdict: NO TEST`: the pull request adds or changes no test.
+
+    The record line names the two commits:
+    `<!-- software-factory:record kind=testRecord commit=<head commit id> base=<merge base commit id> -->`.
+  - **The guard's rule.** With the check on, the guard allows only a `PROVEN` record from a
+    trusted source, for the head commit and for the merge base that the
+    merge proof holds. Each other case refuses: no record; a record for
+    another head commit; a record for another base commit; a verdict that
+    is not `PROVEN`; a source that is not trusted. A record that the guard
+    cannot read is Not known. A reason names each commit it is about: the
+    head commit and the commit of a record for another head commit; the
+    base commit and the merge base of a record for another base commit; the
+    base commit of a `PASSES ON BASE` record; the commit of a `FAILS ON
+    HEAD` or a `NO TEST` record. The reasons for no record, for a source
+    that is not trusted and for a first line that is none of the four
+    verdicts name no commit: the guard has no record that counts.
+  - **A job that needs no test.** The `testRecord` section holds
+    `notNeededPaths`, a list of path patterns (for example `docs/**`).
+    When each changed path, and the old path of each renamed file, matches
+    a pattern of the list, the job needs no test record. With the section
+    and no list, or with an empty list, each job needs a test record. The
+    list has no default. The rule reads main's settings, never the
+    settings of the job's branch. Nothing else passes without a record: a
+    `NO TEST` record for a job that needs a test record refuses.
+  - **Today.** No part writes the test record. The bootstrap writes no
+    `testRecord` section and names no `testRecord` source, so the check is
+    off on each target. That is not a quiet pass: the readiness check says
+    on its Settings file line that the check is off, and the merge command
+    prints it before each merge. If an owner writes the section before a
+    part writes records, the guard refuses each merge whose changed paths
+    need a test record, and the job waits for the owner.
 - The guard runs again on the pull request's head at the moment of the merge
   call, whoever makes it. It never reuses an earlier decision.
 - The merge call carries that commit id. If anyone pushed after the checks,
@@ -1185,6 +1260,12 @@ needs it, never an empty answer.
   the newest record of the kind goes in, and the guard refuses it for its
   commit. This form is the first one; SF-SCAN-RECORD-1 decides the final
   record. One identity for each role (below) decides its source.
+- The test record (above) is a record comment of the kind `testRecord`. Its
+  record line has one more part, `base=<commit id>`, after the commit. A
+  trusted record line of this kind with no base is Not known. A trusted
+  record line of another kind with a base is Not known too. Every other rule
+  of a record comment holds: the trusted source, no edit, and the records on
+  the head commit first.
 - The pause (`factoryPaused`) and the release stop
   (`mergingStoppedForRelease`) come from the labels of the control issue and
   their issue events (section 4, The control issue). The owner sets them.
@@ -1791,7 +1872,10 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   (GitHub REST "Get a pull request", read 2026-11-29). An answer with no head
   repository is Not known.
 - Before the merge call, it prints each proof: the review, the security
-  pass, the layer-2 scan record and the CI result. For each record it prints
+  pass, the layer-2 scan record, the test record and the CI result. When
+  the test record check is off, it prints that. When the changed paths need
+  no test record, it prints that. It prints the base commit of a test
+  record. For each record it prints
   the account and the GitHub App of the comment, and its link. For the CI
   result it prints the GitHub App of the check run and the link of the run
   (a check run has no account). When a record's account is one that a
@@ -2594,9 +2678,14 @@ holds:
   Functions app, or the owner's merge command (section 5);
 - the spend limits (CLAUDE.md hard rule 7);
 - the trusted sources: the GitHub login and GitHub App of each account whose
-  comments count as the coordinator, the reviewer, the security reviewer and
-  the layer-2 scan record (section 5). A comment from any other account
-  counts for nothing;
+  comments count as the coordinator, the reviewer, the security reviewer,
+  the layer-2 scan record and the test record (section 5). A comment from
+  any other account counts for nothing;
+- the `testRecord` section (section 5, The test record). With the section,
+  the guard asks for a test record; with no section, the check is off. The
+  section holds the paths that need no test record,
+  `testRecord.notNeededPaths`. With the section and no list, each job needs
+  a test record;
 - the lock issue of the coordinator cloud scheduled task: one issue for each target, which
   holds the claim comments of the lock (section 5);
 - the Azure region of the Azure Functions app, when the coordinator or the
@@ -3144,9 +3233,12 @@ The owner publishes it with his own key; no build session publishes it
   the bootstrap never changes it, and names the issue it found in Your
   actions.
 - **Settings version 1.** Every reader refuses a version 1 settings file, so
-  the pull request moves it to version 2. It adds the account `gh` runs as as
-  the one owner, the control issue and a null version in work, and keeps
-  every other field.
+  the pull request moves it to version 3, with one move for each version
+  step, in order (section 15). The move to version 2 adds the account `gh`
+  runs as as the one owner, the control issue and a null version in work,
+  and keeps every other field. The move to version 3 changes the version
+  only: it writes no `testRecord` section, so the test record check stays
+  off (section 5, The test record).
 - **Trusted sources.** With `-Tools claude` or `both`, a new or moved settings
   file gets four trusted sources: the account `gh` runs as through the Claude
   GitHub App for the coordinator, the reviewer and the security reviewer, and
@@ -4424,7 +4516,7 @@ security reviewer, CI and the guard. It has no way round any of them.
 
 | Part of the target | How it changes | Built today |
 |---|---|---|
-| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The one move to version 2, in the bootstrap |
+| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2 and to version 3. The bootstrap runs them, in order, for a version 1 file. Nothing runs the move to version 3 for a version 2 file yet: the reader reads version 2. |
 | The work-type registry | The same, with its own moves. A work type that is new in the catalogue goes in by the rules of section 13, step 3. | No move. The reader reads version 1. |
 | The module copy (GitHub Actions coordinator) | Each file of the new commit: added, changed or removed (section 14.5). | In the bootstrap |
 | The coordinator workflow | An unchanged copy of the older template gets the new template. A workflow that the owner changed is never written over. | Not built (SF-ACTIONS-WORKFLOW-UPDATE-1) |
@@ -4586,7 +4678,7 @@ its item is built.
 | The owner's PC runs each write in the release of the target's pin | not built; the PC runs one clone for each target | SF-PC-PINNED-RELEASE-1 |
 | The question about a newer release | not built | SF-FACTORY-VERSION-QUESTION-1, SF-JUDGEMENT-QUESTIONS-1 |
 | The update job | not built; the bootstrap, run again, updates the module copy and one settings version | SF-FACTORY-UPDATE-JOB-1 |
-| A move for each schema version step | one move: the settings file to version 2 | SF-SCHEMA-MOVES-1 |
+| A move for each schema version step | two moves: the settings file to version 2 and to version 3, run in order by the bootstrap for a version 1 file | SF-SCHEMA-MOVES-1 |
 | The coordinator workflow of an older template | not built | SF-ACTIONS-WORKFLOW-UPDATE-1 |
 | An AI agent does the install, the update and the health check | the agent guide and the prompts are written (section 16); no agent ran a prompt in a sandbox repository | SF-AGENT-PROMPT-SANDBOX-1, SF-AGENT-PROMPT-SANDBOX-COPILOT-1 |
 | The factory works its own backlog | not built; sessions work by AGENTS.md | SF-FACTORY-OWN-TARGET-1 |
