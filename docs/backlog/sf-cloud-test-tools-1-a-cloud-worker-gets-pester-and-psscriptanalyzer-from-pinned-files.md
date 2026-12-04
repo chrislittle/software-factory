@@ -200,3 +200,8 @@ The independent review said FIX FIRST. Each finding, and what was done:
 
 Tests now: `CloudWorkerRoutine.Tests.ps1`, 35 tests. The new step 10 test
 failed before the prompt changed.
+
+Mutation checks of this round: 4 applied, 4 caught. `true` in place of
+`pwsh` on the extract line; no `-NoProfile` on that line; the step 9
+sentence about the full path of `pwsh` removed; the step 10 sentence
+removed. With the 23 of the first build: 27 applied, 27 caught.
