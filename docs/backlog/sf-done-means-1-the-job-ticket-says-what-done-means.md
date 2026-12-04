@@ -87,6 +87,10 @@ asked for.
     time. The first answer stays.
   - `Get-SfStatusDoneMeans` and `Get-SfDoneMeansFromStatusComment` read it
     back. A field that is missing or that breaks a rule is Not known.
+  - `ConvertFrom-SfStatusComment` refuses, by name, a status comment with a
+    sentence that breaks a rule which the schema cannot check. The job then
+    waits for the owner. Before this rule, each step copied the field and
+    the status writer threw on every run.
 - **Every status write keeps the field.** The step table (three places in
   `Get-SfNextStep.ps1`) and the merge command copy `doneMeans` from the
   status comment as it was.
@@ -143,11 +147,43 @@ asked for.
 
 ### Mutation checks
 
-MUTATION-RESULTS
+85 mutation runs. Each run broke one rule, ran the test file of the rule,
+and put the file back. Each mutation applied (the text was found one time).
+
+- First run of `DoneMeans.Tests.ps1`: 64 applied, 61 caught. Three were not
+  caught, and each got a fix:
+  - The reader took a `doneMeans` field that is not a map. New test: a row
+    that answers to the names `answer` and `sentences`. Run again: caught.
+  - The schema took `schemaVersion` 2 with the field of version 3. New test
+    for the writer. Run again: caught.
+  - The schema rule `minLength` for a sentence. The pattern of the sentence
+    refuses an empty sentence also, so the rule did nothing. It is removed.
+    The mutation of the pattern (an empty sentence passes) is caught.
+- The new reader rule (a stored sentence that breaks a rule): 2 applied, 2
+  caught.
+- The merge command, the agent templates, the app and the coordinator: 16
+  applied, 16 caught.
+
+The result for the rules as they are now: 82 applied, 82 caught. They
+cover: the set of answers and its exact words; two or three sentences; each
+rule of a sentence (text, empty, line break, control character, the two
+comment markers, 300 characters, 25 words); the first answer stays; the
+owner wait of a not sure answer; each Not known of the reader; each line of
+the start record; each plain line of the status comment; each place that
+copies the field (the step table, the count reset, the failed read, the
+merge command); each rule of the schema; the versions that the reader and
+the app read; each sentence of the agent templates that a test names; the
+trusted source of the status comment.
+
+No mutation exists for the guard: this branch adds no code there. The test
+shows that the guard decision and the merge proof are the same with each
+`doneMeans` field.
 
 ### The full suite
 
-SUITE-RESULT
+`./tools/Invoke-SfTests.ps1` after the merge of `origin/main` (44dae7a):
+every gate passed, 3349 Pester tests passed with 0 failed and 0 skipped,
+and the 8 node test files passed.
 
 ### Not checked
 
