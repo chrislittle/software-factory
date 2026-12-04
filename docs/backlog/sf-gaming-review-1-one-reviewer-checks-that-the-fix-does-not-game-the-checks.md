@@ -77,8 +77,10 @@ stays the owner's decision. This item is about every job of a target.
   or `Gaming: games the checks`. No line is no answer. A line the reader
   cannot read is Not known.
 - The check is on only when main's settings file sets `gamingCheck` to true.
-- No new registry field: the model family comes from the product field
-  (Claude or GitHub Copilot). Routing to another family is a new item.
+- No new registry field. Routing to another family is a new item.
+- The coordinator chose how the family is read. In review round 1 it
+  changed that rule (below): the family comes from the model field, never
+  from the product field.
 
 **What was built:**
 
@@ -107,9 +109,9 @@ stays the owner's decision. This item is about every job of a target.
 - Readiness and the merge command say if the check is on or off, and the
   merge command gives the gaming answer for the head commit.
 - The model family: `ModelFamily.ps1` gives each work type its family from
-  its product. When the builder and the reviewer are of one family, the
-  status comment at Review and CI says so as a fact. A registry the reader
-  refused gives Not known.
+  its model field (review round 1). When the builder and the reviewer are
+  of one family, the status comment at Review and CI says so as a fact. A
+  registry the reader refused gives Not known.
 
 **Tests:** Guard, MergeProof, Settings, Bootstrap, InstallNovice,
 FactoryReady, MergeCommand, StepTable, Coordinator, and the new
@@ -146,5 +148,41 @@ single-quoted part.
 - SF-GAMING-SANDBOX-1: a fix that games its test is refused in
   `factory-sandbox` (the bake-off branch of What it must prove).
 - Not verified: how real reviewers write the line; SF-GAMING-SANDBOX-1
-  measures it. Whether a GitHub Copilot product runs a Claude model is not
-  verified, so the family comes from the product name only.
+  measures it.
+- Left as is, the design documents it: at CI the family comes from the
+  registry of that coordinator run, so a registry change after the review
+  changes the sentence.
+
+### Review round 1 (2026-12-04): FIX FIRST
+
+- MUST FIX, `ModelFamily.ps1`: the family came from the product field, and
+  stated a family that nothing measured. The `model` field of
+  copilot-code-review names Claude and GPT models together, and the Copilot
+  CLI entries say "to be measured". Fixed: the family comes from the model
+  field. It is known only when every part of the field is one model name of
+  one maker (Claude or GPT). Anything else is Not known. GitHub Copilot is a
+  product, never a family. The Not known sentence is now "Not known: whether
+  the builder and the reviewer are of one model family." `docs/design.md`
+  section 7 says the same. ModelFamily.Tests.ps1 and the StepTable cases
+  were rewritten to the new rule, with a comment that says why. New cases: a
+  Claude Code builder with copilot-code-review gives Not known; two Copilot
+  CLI entries give Not known; three jobs with builders of Claude, GPT and
+  Not known each get their own sentence.
+- NOTE, `New-SfMergeProof.ps1`: a mutation that removed the `^` anchor of
+  the Gaming line survived. Fixed with two cases: `Gaming:` only in the
+  middle of a finding line is no answer, and a mid-line quote beside a line
+  of its own does not make the answer Not known.
+- NOTE, the templates said "the third line" while the reader takes the line
+  anywhere. Fixed: both templates ask for "one line of its own that starts
+  with `Gaming:`", which can be anywhere in the report. Design section 5
+  says the same. Two lines still give Not known.
+- Left as is, as the coordinator asked: the fact sentence on the reasons of
+  a job that waits for the owner at Review and CI, and a SHIP with "games
+  the checks", which waits for the owner.
+- Mutation checks of round 1: 14 applied, 14 caught. R1A the anchor
+  removed; R1B two makers known; R1C a part that is not a model name
+  skipped; R1D the Claude name not anchored at its end; R1E case ignored;
+  R1F GPT not read; R1G the family from the product; R1H GitHub Copilot as
+  a family; R1I the old Not known sentence; R1J no cut at " and "; R1K and
+  R1L "the third line" back in each template; T3 and T5 run again on the new
+  code. F1 and F2 of the first run checked the product rule, which is gone.
