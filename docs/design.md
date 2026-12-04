@@ -1217,13 +1217,16 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   from the expected output, or a test that cannot fail. No person reads code
   at the seam (section 3b), so the reviewer answers that question, and the
   guard reads its answer as proof.
-  - **The line.** The reviewer's report holds one line with one of two
-    fixed answers: `Gaming: solves the problem` or `Gaming: games the
-    checks`. The reviewer checks the change against the sentences of what
-    "done" means (section 4). A report with no line has no answer. A
-    report with two lines, or with a `Gaming:` line that holds other words,
-    is Not known. It is never `solves the problem`. The case of `Gaming:`
-    is ignored, and the case of the answer is not.
+  - **The line.** The reviewer's report holds one line of its own that
+    starts with `Gaming:`, with one of two fixed answers:
+    `Gaming: solves the problem` or `Gaming: games the checks`. The line
+    can be anywhere in the report. `Gaming:` in the middle of a line (a
+    finding or a quote) is not an answer. The reviewer checks the change
+    against the sentences of what "done" means (section 4). A report with
+    no line has no answer. A report with two lines, or with a `Gaming:`
+    line that holds other words, is Not known. It is never
+    `solves the problem`. The case of `Gaming:` is ignored, and the case
+    of the answer is not.
   - **Where it comes from.** The line is part of the review record: the
     comment with `Verdict: <verdict>` and the record line of the kind
     `reviewer` (How the coordinator builds the merge proof, below). So it
@@ -1327,8 +1330,9 @@ needs it, never an empty answer.
   record line of another kind with a base is Not known too. Every other rule
   of a record comment holds: the trusted source, no edit, and the records on
   the head commit first.
-- The gaming answer (above) is one line of the review record:
-  `Gaming: solves the problem` or `Gaming: games the checks`. The writer
+- The gaming answer (above) is one line of the review record that starts
+  with `Gaming:`: `Gaming: solves the problem` or
+  `Gaming: games the checks`. The writer
   takes it from the same comment as the review verdict. In `gaming`, the
   merge proof gives the words after `Gaming:`, the commit and the source
   of that comment, or null words when the comment has no such line. If the
@@ -2200,20 +2204,28 @@ rule that leaves one path chooses it.
 - The status comment of the job says which rule chose the path, in one
   plain sentence.
 
-**The model family of a work type** (SF-GAMING-REVIEW-1; decided 2026-12-04
-by the owner). Agents of one model family can share a blind spot. So the
-owner sees when the builder of a job and its reviewer are of one family. The
-registry has no field for the family: the rule takes it from the `product`
-field of the entry (`Get-SfWorkTypeModelFamily`):
+**The model family of a work type** (SF-GAMING-REVIEW-1; decided 2026-12-04:
+the coordinator chose the rule, and changed it in review round 1). Agents of
+one model family can share a blind spot. So the owner sees when the builder
+of a job and its reviewer are of one family. The registry has no field for
+the family: the rule takes it from the `model` field of the entry
+(`Get-SfWorkTypeModelFamily`). The family is known only when that field
+names models of one maker only, and says nothing that is still to be
+measured:
 
-- a product that names `Claude` and not `Copilot` is of the family Claude;
-- a product that names `Copilot` and not `Claude` is of the family GitHub
-  Copilot;
-- a product that names both, or neither, is Not known.
+- the field is cut at each comma and each " and ". Each part must be one
+  model name as its maker writes it;
+- parts that are all Claude models (`Claude Opus 5.5`) give the family
+  Claude;
+- parts that are all GPT models (`GPT-6.1 Sol`) give the family GPT;
+- anything else is Not known: models of two makers, "to be measured", "No
+  model", or other words.
 
-The compare holds the case of each word. Copilot code review at Max uses
-models of more than one maker, and the rule puts it in the family GitHub
-Copilot, by its product.
+The compare holds the case of each word. The `product` field never gives a
+family: GitHub Copilot is a product, never a family. Copilot code review at
+Max names Claude and GPT models together, so its family is Not known. The
+Copilot CLI entries say that their model is to be measured, so their family
+is Not known too.
 
 - The builder is the job's own work type, from its `worker:<type>` label.
   The reviewer is the work type that the coordinator starts for the review:
@@ -2222,9 +2234,9 @@ Copilot, by its product.
   each run.
 - At Review and at CI, the status comment adds one sentence to its reason.
   When both families are known and the same: "The builder and the reviewer
-  are of one model family: Claude." When one of them is Not known: "Model
-  family: Not known. The registry does not show the model family of the
-  builder or the reviewer." When the two are different, it adds nothing.
+  are of one model family: Claude." When one of them is Not known: "Not
+  known: whether the builder and the reviewer are of one model family." When
+  both are known and different, it adds nothing.
 - The sentence is a fact for the owner. The guard does not read it, and no
   step waits for it.
 - Not built: when the registry has a reviewer of another family than the

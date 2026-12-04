@@ -2112,7 +2112,7 @@ Describe 'the step table: the model family of the builder and the reviewer (SF-G
 
     BeforeAll {
         $script:sameFamily = 'The builder and the reviewer are of one model family: Claude.'
-        $script:familyNotKnown = 'Model family: Not known. The registry does not show the model family of the builder or the reviewer.'
+        $script:familyNotKnown = 'Not known: whether the builder and the reviewer are of one model family.'
         function New-SfReviewJob {
             param($Families, [switch]$NoKey)
             $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B -State 'running')) }
@@ -2129,12 +2129,15 @@ Describe 'the step table: the model family of the builder and the reviewer (SF-G
 
     It 'at Review, <What>: the status reason <Says>' -ForEach @(
         @{ What = 'both are Claude'; Families = [ordered]@{ builder = 'Claude'; reviewer = 'Claude' }; Says = 'adds the fact'; Want = "The reviewer runs on the head commit. The builder and the reviewer are of one model family: Claude." }
-        @{ What = 'both are GitHub Copilot'; Families = [ordered]@{ builder = 'GitHub Copilot'; reviewer = 'GitHub Copilot' }; Says = 'names GitHub Copilot'; Want = "The reviewer runs on the head commit. The builder and the reviewer are of one model family: GitHub Copilot." }
-        @{ What = 'the families differ'; Families = [ordered]@{ builder = 'GitHub Copilot'; reviewer = 'Claude' }; Says = 'adds nothing'; Want = 'The reviewer runs on the head commit.' }
-        @{ What = 'the builder family is Not known'; Families = [ordered]@{ builder = $null; reviewer = 'Claude' }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Model family: Not known. The registry does not show the model family of the builder or the reviewer." }
-        @{ What = 'the reviewer family is Not known'; Families = [ordered]@{ builder = 'Claude'; reviewer = $null }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Model family: Not known. The registry does not show the model family of the builder or the reviewer." }
-        @{ What = 'the families are not a document'; Families = 'Claude'; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Model family: Not known. The registry does not show the model family of the builder or the reviewer." }
-        @{ What = 'a family is a word outside the two'; Families = [ordered]@{ builder = 'Contoso'; reviewer = 'Contoso' }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Model family: Not known. The registry does not show the model family of the builder or the reviewer." }
+        # Review round 1: GitHub Copilot is a product, never a model family. Two GPT
+        # families give the fact; two GitHub Copilot words give Not known.
+        @{ What = 'both are GPT'; Families = [ordered]@{ builder = 'GPT'; reviewer = 'GPT' }; Says = 'names GPT'; Want = "The reviewer runs on the head commit. The builder and the reviewer are of one model family: GPT." }
+        @{ What = 'both are the product GitHub Copilot'; Families = [ordered]@{ builder = 'GitHub Copilot'; reviewer = 'GitHub Copilot' }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+        @{ What = 'the families differ'; Families = [ordered]@{ builder = 'GPT'; reviewer = 'Claude' }; Says = 'adds nothing'; Want = 'The reviewer runs on the head commit.' }
+        @{ What = 'the builder family is Not known'; Families = [ordered]@{ builder = $null; reviewer = 'Claude' }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+        @{ What = 'the reviewer family is Not known'; Families = [ordered]@{ builder = 'Claude'; reviewer = $null }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+        @{ What = 'the families are not a document'; Families = 'Claude'; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+        @{ What = 'a family is a word outside the two'; Families = [ordered]@{ builder = 'Contoso'; reviewer = 'Contoso' }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
     ) {
         $out = Get-SfStep (New-SfReviewJob -Families $Families)
         $out.Step | Should -Be 'wait'
@@ -2170,7 +2173,7 @@ Describe 'the step table: the model family of the builder and the reviewer (SF-G
 
     It 'two jobs with builders of two families and one reviewer: each status says its own fact' {
         $claude = Get-SfStep (New-SfReviewJob -Families ([ordered]@{ builder = 'Claude'; reviewer = 'Claude' }))
-        $copilot = New-SfReviewJob -Families ([ordered]@{ builder = 'GitHub Copilot'; reviewer = 'Claude' })
+        $copilot = New-SfReviewJob -Families ([ordered]@{ builder = 'GPT'; reviewer = 'Claude' })
         $copilot.issue = 8
         $copilot.labels = @('factory:review', 'worker:pc-copilot', 'round:1')
         $other = Get-SfStep $copilot
@@ -2204,7 +2207,7 @@ Describe 'the step table: the model family of the builder and the reviewer (SF-G
         $job.statusComment = Write-SfBody (Get-SfDo $first 'write-status')[0].status
         @((Get-SfStep $job).Actions).Count | Should -Be 0
         # A change of the registry that changes the fact writes once.
-        $job.modelFamilies = [ordered]@{ builder = 'GitHub Copilot'; reviewer = 'Claude' }
+        $job.modelFamilies = [ordered]@{ builder = 'GPT'; reviewer = 'Claude' }
         (Get-SfDo (Get-SfStep $job) 'write-status').Count | Should -Be 1
     }
 }

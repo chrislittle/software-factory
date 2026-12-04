@@ -318,10 +318,12 @@ Describe 'the bootstrap plan: a new repository' {
             )) {
             $section | Should -Match ([regex]::Escape($sentence)) -Because $sentence
         }
-        # The line of the report: the third line, one of the two answers.
+        # The line of the report: a line of its own that starts with Gaming:,
+        # one of the two answers. Review round 1: the reader takes the line
+        # anywhere in the report, so the template names no line number.
         $report = $text.Substring($text.IndexOf('## Report', [StringComparison]::Ordinal))
-        $report | Should -Match ([regex]::Escape("The third line is exactly $solves or $games."))
-        $report.IndexOf('The third line', [StringComparison]::Ordinal) | Should -BeGreaterThan $report.IndexOf('The second line', [StringComparison]::Ordinal)
+        $report | Should -Match ([regex]::Escape('Write one line of its own that starts with `Gaming:`. It is exactly ' + "$solves or $games."))
+        $report | Should -Not -Match 'third line'
         $report | Should -Match ([regex]::Escape('No other line starts with `Gaming:`.'))
         # games the checks is a finding, and FIX FIRST.
         $section | Should -Match ([regex]::Escape("If the change games the checks, write $games. Write a finding. Then the first line is " + '`Verdict: FIX FIRST`.'))

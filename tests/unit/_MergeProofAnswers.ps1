@@ -191,7 +191,7 @@ function New-SfTestRecordBody {
         record line of a test record names (SF-FAIL-BEFORE-PASS-AFTER-1).
         -Gaming: the whole gaming line, as the reviewer writes it
         (SF-GAMING-REVIEW-1), for example 'Gaming: solves the problem'. It
-        goes on the third line, as the reviewer templates say.
+        goes on a line of its own, as the reviewer templates say.
     #>
     param([Parameter(Mandatory)][string]$Verdict, [Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][string]$Commit, [string]$Base, [string]$Gaming)
     $baseWords = if ($Base) { " base=$Base" } else { '' }

@@ -96,9 +96,10 @@ The second line says what "done" means for your review. Write
 `What "done" means: checked, <n> sentences` when the start record has the
 sentences. Write `What "done" means: Not known` when it does not.
 
-The third line is exactly `Gaming: solves the problem` or
-`Gaming: games the checks`. The guard reads this line when the gaming check
-is on. No other line starts with `Gaming:`.
+Write one line of its own that starts with `Gaming:`. It is exactly
+`Gaming: solves the problem` or `Gaming: games the checks`. It can be
+anywhere in the report. The guard reads this line when the gaming check is
+on. No other line starts with `Gaming:`.
 
 Then one line for each finding: file:line, what happens, when, the proof, and
 the impact (High, Medium or Low). A finding about a sentence starts with

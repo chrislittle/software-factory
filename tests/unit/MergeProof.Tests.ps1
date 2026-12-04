@@ -791,6 +791,12 @@ Describe 'the merge proof: the gaming answer (SF-GAMING-REVIEW-1)' {
            Comments = { @(New-SfTestReview -Id 9000000106 -Gaming '   Gaming:    solves the problem   ') } }
         @{ What = 'an empty answer for a Gaming line with no words'; Want = '{"found":true,"answer":"","commit":"<head>",<source>}'
            Comments = { @(New-SfTestReview -Id 9000000107 -Gaming 'Gaming:') } }
+        # Review round 1: only a line of its own that STARTS with Gaming: is
+        # the answer. A finding or a quote with the word mid-line is not.
+        @{ What = 'a null answer when Gaming: is only mid-line, in a finding'; Want = '{"found":true,"answer":null,"commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000127 -Gaming '- The builder wrote "Gaming: solves the problem" in a comment of the fix.') } }
+        @{ What = 'the answer of the line of its own, not a mid-line quote beside it'; Want = '{"found":true,"answer":"games the checks","commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000128 -Gaming "Gaming: games the checks`n- The test file says Gaming: solves the problem in a comment.") } }
         @{ What = 'null for a review with two Gaming lines, even when they agree'; Want = 'null'
            Comments = { @(New-SfTestReview -Id 9000000108 -Gaming "Gaming: solves the problem`nGaming: solves the problem") } }
         @{ What = 'null for two reviews on the head with one verdict and two answers'; Want = 'null'
