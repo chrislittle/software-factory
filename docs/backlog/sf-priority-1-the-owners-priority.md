@@ -31,3 +31,17 @@ wrong version, or a version limit.
 - The later-version share: with the setting at 1, one slot takes a later
   item; at 0, none does.
 - Every change of priority shows in Activity with who made it.
+
+## Added 2026-12-04 (SF-QUEUE-AGENT-1)
+
+Design section 4b changed. This item still builds the order in which a
+builder takes the ready jobs. Three things are new for it:
+
+- The decider proposes the priority, and the owner can change it
+  (SF-PRIORITY-DECIDER-1). This item reads the label and does not ask who
+  wrote it.
+- No priority is a default. A job ticket with no priority label, or with
+  more than one, has a priority that is Not known, and the job waits for the
+  owner. This item must prove that with a test for each case.
+- "Fixed first, always" is a rule of the coordinator from facts on GitHub.
+  No priority label puts a job into that level or takes one out.
