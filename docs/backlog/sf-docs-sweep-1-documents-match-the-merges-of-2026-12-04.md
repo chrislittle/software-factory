@@ -90,8 +90,9 @@ places now say that.
 
 **Tests.** Documents only, so no test changed. The touched gates passed
 (ReadmeQuickStart, Ledger, CopilotInstructions, NoLiveIdentifiers,
-SourceHygiene), then the full suite and the node tests (the results are in
-the branch's last commit message). No mutation check: no rule changed.
+SourceHygiene, and also CloudWorkerRoutine, ProductNames and FactoryWords).
+The full suite passed: 3895 Pester tests passed, 0 failed, and 167 node
+tests in 8 files passed. No mutation check: no rule changed.
 
 **New item filed:** SF-ARCH-PICTURE-CLOUD-WORKER-1 (the picture of where
 each part runs does not show the cloud worker task).
