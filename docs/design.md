@@ -4098,7 +4098,10 @@ The factory does not do this. The rule for a shared part is:
    names,** side by side. If the PC does not have the release of a pin, the
    command gets it by itself: the exact version from the PowerShell Gallery,
    or the commit `factoryCommit` from the factory clone. It gets a release
-   from no other place. The owner does no step for this.
+   from no other place. Before it runs `factoryCommit`, it checks that the
+   commit is the commit of the tag `v<factoryVersion>`; a commit that does
+   not match stops that target, never a guess (SF-PC-PINNED-RELEASE-1). The
+   owner does no step for this.
 3. **A read uses the module that the owner started.** `Start-SfApp` and
    `Test-SfFactoryReady` read each target with their own readers. They show
    Not known for each file that their readers refuse, and one line with
@@ -4233,7 +4236,10 @@ whose fact is true:
 | One of the releases ends a tool choice that is on in this repository's registry | Stay | "The release ends a tool choice that this repository uses." |
 | The releases fix one security defect or more | Update | "The release fixes 2 security defects." |
 | The releases fix one defect or more | Update | "The release fixes 3 defects." |
-| None of the rows above | Update | "The release adds 2 new parts." |
+| The releases add one new part or more | Update | "The release adds 2 new parts." |
+| The releases change one file of this repository or more | Update | "The release changes 4 files of this repository." |
+| The releases add one step for the owner or more | Update | "1 step for you follows the update." |
+| None of the rows above | Not known: no recommendation | "The release records do not say what changed." |
 
 Below the reason, the app shows one line for each other fact that is true,
 with its count: the defect fixes, the new parts, and the steps for the
