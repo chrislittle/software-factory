@@ -94,6 +94,12 @@ and `tools/Invoke-SfTests.ps1`).
 - A live run in which a download or a hash check fails: the end record
   says that the tests did not run. A changed hash in a copy of the prompt
   in a probe task is enough.
+- That `pwsh` in the cloud session finds modules in
+  `$HOME/.local/share/powershell/Modules`. The step writes that folder as
+  fixed text. Whether `pwsh` uses another user module folder when the cloud
+  image sets `XDG_DATA_HOME` is not verified. The live run decides it. If
+  the import fails there, the fallback is to ask `pwsh` for its user module
+  path (the first entry of `PSModulePath`) and to extract into that folder.
 - If the live run works, owner action 3 is not needed, and the owner can
   remove it.
 
@@ -170,3 +176,27 @@ source of the Pester hash.
 through the cloud proxy, the 1.25.0 file in particular; that the
 `.local/share/powershell/Modules` folder works in the cloud session; the
 failure path in a real run.
+
+## Review round 1 (2026-12-04)
+
+The independent review said FIX FIRST. Each finding, and what was done:
+
+1. **A check that read nothing.** The test of the `pwsh` line removed the
+   prefix `pwsh -NoProfile -Command "` with a replace. With `true` in place
+   of `pwsh`, the replace matched nothing, and all 34 tests passed. Fixed:
+   the test asserts that the line starts with that prefix and ends with
+   `" &&`, and splits the commands between them.
+2. **No test for the full path of `pwsh` in step 9.** The "Default" cloud
+   environment has no `pwsh` on PATH, so without that sentence step 9
+   always fails. Fixed: a test asserts the sentence.
+3. **Step 10 did not say to use the full path of `pwsh`.** Step 3 says to
+   use it in step 4 only, so the worker could run the tests with a `pwsh`
+   that is not there. Fixed: step 10 now says "If step 3 printed a full
+   path of `pwsh`, use that path in place of `pwsh` each time you run
+   PowerShell." A test asserts it inside step 10.
+4. **The module folder is fixed text.** Recorded, not built: a new line
+   under "What it must prove", with the fallback if the live run fails
+   there.
+
+Tests now: `CloudWorkerRoutine.Tests.ps1`, 35 tests. The new step 10 test
+failed before the prompt changed.

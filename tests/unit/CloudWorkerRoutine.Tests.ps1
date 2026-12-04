@@ -168,8 +168,14 @@ Describe 'the cloud worker prompt: the test tools (SF-CLOUD-TEST-TOOLS-1)' {
         $line | Should -Match ([regex]::Escape("Expand-Archive -LiteralPath '`$dir/analyzer.zip' -DestinationPath '`$mods/PSScriptAnalyzer/1.25.0' -ErrorAction Stop"))
         $line | Should -Match ([regex]::Escape('Import-Module Pester -RequiredVersion 5.9.1 -ErrorAction Stop'))
         $line | Should -Match ([regex]::Escape('Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop'))
+        # Review round 1: the line itself must start pwsh. A prefix strip by a
+        # replace that stops matching (`true` in place of `pwsh`) checked nothing.
+        $prefix = '   pwsh -NoProfile -Command "'
+        $suffix = '" &&'
+        $line.StartsWith($prefix, [System.StringComparison]::Ordinal) | Should -BeTrue -Because 'the line runs pwsh'
+        $line.EndsWith($suffix, [System.StringComparison]::Ordinal) | Should -BeTrue
         # Each PowerShell command of the line stops on its first error.
-        $cmds = @(($line -replace '^\s*pwsh -NoProfile -Command "', '' -replace '" &&$', '') -split '; ')
+        $cmds = @($line.Substring($prefix.Length, $line.Length - $prefix.Length - $suffix.Length) -split '; ')
         $cmds.Count | Should -Be 5
         foreach ($c in $cmds) { $c | Should -Match ' -ErrorAction Stop$' }
     }
@@ -187,6 +193,17 @@ Describe 'the cloud worker prompt: the test tools (SF-CLOUD-TEST-TOOLS-1)' {
         $script:toolText | Should -Match 'If a command in this step fails, report its error message\. Then do not\s+run Pester or PSScriptAnalyzer, and do not run this step again\.'
         $script:prompt | Should -Match 'If a command of step 9 failed, the second line of the\s+comment is `Tests: not run\.` and the error message of step 9\.'
         $script:prompt | Should -Match 'Never\s+write that the tests passed when they did not run\.'
+    }
+
+    It 'step 9 and step 10 use the full path of pwsh that step 3 printed' {
+        # Review round 1: the "Default" cloud environment has no pwsh on PATH
+        # (measured 2026-11-29). Step 3 prints the full path of the pwsh it
+        # extracts, and says to use it in step 4 only. Without these sentences
+        # step 9 fails every time, and step 10 runs no test.
+        $script:toolText | Should -Match 'If step 3 printed a full\s+path of `pwsh`, use that path in place of `pwsh` in these lines:'
+        $step10 = $script:prompt.Substring($script:prompt.IndexOf('10. Do the task as the agent file says.'))
+        $step10 = $step10.Substring(0, $step10.IndexOf('11. Post the end record'))
+        $step10 | Should -Match 'If step 3 printed a full path of\s+`pwsh`, use that path in place of `pwsh` each time you run PowerShell\.'
     }
 
     It 'the step comes after the start record and before the task' {

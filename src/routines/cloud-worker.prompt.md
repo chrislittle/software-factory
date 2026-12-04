@@ -69,8 +69,9 @@ Do these steps in this order.
    run Pester or PSScriptAnalyzer, and do not run this step again. Do the
    rest of the task. Step 11 says what the end record then says.
    Never get Pester or PSScriptAnalyzer from another address or in another version.
-10. Do the task as the agent file says. Push your work only to the branch
-    that the line `Branch:` names.
+10. Do the task as the agent file says. If step 3 printed a full path of
+    `pwsh`, use that path in place of `pwsh` each time you run PowerShell.
+    Push your work only to the branch that the line `Branch:` names.
 11. Post the end record as one comment on the job ticket, as your last
     step. The first line of the comment is the text after
     `End record, finished:` when you finished the task. It is the text
