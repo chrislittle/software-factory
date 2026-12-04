@@ -211,3 +211,17 @@ the file-edit tool before any commit, and the diff of this round holds no
 control character.
 
 **Item filed in this round:** SF-PC-PINNED-RELEASE-1.
+
+**Mutation checks of this round: 5 applied, 5 caught.** `git status` was
+clean after.
+
+- N1 the finder reads only the Filed line; N2 it reads only the note
+  heading: the test of the real list and the planted test both failed.
+- N3 the end of the item ID in the Filed line is not checked; N5 the end of
+  the note heading is not checked: the planted test found a third item and
+  failed.
+- N4 SF-JUDGEMENT-QUESTIONS-1, which the old hand-kept list did not have,
+  names section 14: the items test failed.
+
+The other fixes of this round are sentences of the design and of items. No
+test reads them, so they have no mutation check.
