@@ -196,4 +196,20 @@ The review said FIX FIRST: 3 to fix and 5 notes. Each one is fixed.
    repository, and the update.
 8. **docs/owner-actions.md.** The blank line after "## Done" is back.
 
-Mutation checks of this round: see the end of this section.
+**Mutation checks of this round.** 25 applied, 25 caught.
+
+- The survivor of the review, run again: the update task of the guide loses
+  its plan-only command. Caught by the exact count.
+- The guide: the first run of the install with no `-PlanOnly`; a pull that
+  is not a fast-forward pull; a `gh` command that writes; "Passed" for the
+  labels before the merge; no row for the reviewer identity; the merge not
+  first in "What is left"; a second install offered; a pronoun for the
+  owner; "the owner runs no command".
+- The README and the user guide: the old line about the tools in a prompt;
+  no "No run shows it yet."; "prompt works in both tools"; "GitHub Copilot
+  on your PC"; a list line that states what the agent does.
+- The design: the hook says that the agent of a prompt writes the update
+  pull request; the hook names the old command.
+- The checkers, each rule set to "no problem": the allowed set of commands,
+  the rule of the prompt about what the agent may run, the reader of the
+  table, and the five rules of the claim check.
