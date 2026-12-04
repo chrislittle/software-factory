@@ -150,6 +150,10 @@ Each of these broke an earlier project, most of them more than once.
 - **Watch each open pull request with one wait that ends only when `CI result`
   has a conclusion on the head commit,** with a fixed time limit (section 8).
   Then read the result and act on it.
+- **After each merge, watch the run on main for the merge commit** with one
+  more wait of the same kind. A pull request that passed can still make main
+  red (SF-CI-TEST-TIMEOUT-1: two runs on main hit the job time limit). When
+  `CI result` fails on main, fix main first, before the next merge.
 - Pin every action by its full commit SHA, with the version as a comment.
 
 ---
