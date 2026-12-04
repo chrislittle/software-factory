@@ -68,6 +68,9 @@ and what waits for it.
    - Branch `feat/sf-verdict-source-1` (it adds a refusal of the guard):
      `/claude-security scan branch feat/sf-verdict-source-1 at medium`.
      **Done 2026-11-30:** the owner ran it. It found 0 vulnerabilities.
+   - Branch `feat/sf-fail-before-pass-after-1` (it adds the test record
+     refusal of the guard, SF-FAIL-BEFORE-PASS-AFTER-1):
+     `/claude-security scan branch feat/sf-fail-before-pass-after-1 at medium`.
    - What waits: nothing; a finding becomes its own work item.
 
 6. **Choose a licence** (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
