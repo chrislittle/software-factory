@@ -34,10 +34,11 @@ function Get-SfWorkerStartLabel {
         worker in Anthropic's cloud: start:<kind>. $null for every other
         place, where no cloud scheduled task waits for a label event.
 
-        Why a label: a cloud scheduled task starts on an issue event, and a
-        comment is not one (design section 7). The start record is a
-        comment. So the label event after it is the event that finds the
-        start record on the job ticket. It is never proof: the run reads the
+        Why a label: a cloud scheduled task starts on an issue event, and
+        the start record is a comment. The cloud scheduled tasks page does
+        not say that a comment makes an issue event (design section 7). A
+        label does. So the label event after the start record is the event
+        that finds the start record on the job ticket. It is never proof: the run reads the
         job ticket fresh.
     #>
     [CmdletBinding()]
