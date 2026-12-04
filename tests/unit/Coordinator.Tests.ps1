@@ -4249,12 +4249,25 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             $g = New-SfCloudGitHub
             Use-SfFakeGitHub $g
             $null = Invoke-SfRun
+            # The run after the start writes what is left, and the run after
+            # that one writes nothing: the job only waits.
+            $g.clock = $g.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            $g.clock = $g.clock.AddMinutes(31)
+            $settled = $g.writes
+            $null = Invoke-SfRun
+            $g.writes | Should -Be $settled
             $g.issues['7'].labels.Remove('start:builder') | Should -BeTrue
             $g.clock = $g.clock.AddMinutes(31)
-            $before = @(Get-SfJobWrites $g).Count
             $null = Invoke-SfRun
             $g.issues['7'].labels | Should -Contain 'start:builder'
-            @(Get-SfJobWrites $g | Select-Object -Skip $before) | Should -Be @('POST repos/contoso/target/issues/7/labels')
+            # The claim, the label and the release: nothing else.
+            @($g.calls | Where-Object { $_ -notlike 'GET *' } | Select-Object -Last 3) | Should -Be @(
+                'POST repos/contoso/target/issues/1/comments'
+                'POST repos/contoso/target/issues/7/labels'
+                'POST repos/contoso/target/issues/1/comments'
+            )
+            $g.writes | Should -Be ($settled + 3)
             @(Get-SfStarts $g).Count | Should -Be 1
         }
 
