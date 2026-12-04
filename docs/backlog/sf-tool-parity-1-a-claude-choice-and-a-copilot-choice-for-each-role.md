@@ -78,3 +78,11 @@ What this changes in the gaps above:
   Claude Code on the web. The app names it with Claude's own name, Claude
   Code on the web, beside the GitHub Copilot cloud agent.
 - `tools/Update-SfAppDemo.ps1` is run after the demo data changes.
+
+## Added 2026-12-04 (SF-QUEUE-AGENT-1)
+
+Design section 7 now names two paths for builders, the Claude path and the
+GitHub Copilot path, each with a builder on the PC and a builder in the
+cloud. The rules that choose between them are SF-ROUTE-PATHS-1. They run
+only when a target has a usable builder of each path, so each gap of this
+item's table decides whether a target has both paths.

@@ -28,3 +28,11 @@ has no size label."
   that part is routed with no person's label.
 - Changed 2026-11-30: SF-JOB-FACTS-1 replaces the size label with scope,
   risk and complexity. This item writes those labels, not a size.
+
+## Added 2026-12-04 (SF-QUEUE-AGENT-1)
+
+Design section 4b: the decider also writes the priority label at intake
+(SF-PRIORITY-DECIDER-1). That write is not part of this item. This item's
+design decision, which part writes the job facts, must give the same answer
+for a child item of a feature, because each child item gets its own
+difficulty (design section 7, The difficulty of a job).

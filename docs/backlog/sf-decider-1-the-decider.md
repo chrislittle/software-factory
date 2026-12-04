@@ -99,3 +99,17 @@ Each has its own item, and this item stays as it is:
 
 The decider and the coordinator together fill the role that design section
 3b calls the coordinating agent. Both keep their names.
+
+## Added 2026-12-04 (SF-QUEUE-AGENT-1)
+
+Design section 6 now lists the steps with which the decider manages the job
+queue. None is built. Each has its own item, and this item stays as it is:
+
+- Priority, with the answers top, high, normal, low and not sure
+  (SF-PRIORITY-DECIDER-1);
+- Difficulty: the decider answers the complexity of one job, routine,
+  complex or not sure, and it can raise the risk (SF-JOB-FACTS-1). A rule
+  gives Easy or Hard from the job facts (SF-DIFFICULTY-1);
+- Routing, when rules tie: the answer is one of the tied work types or not
+  sure, and the coordinator reads any other answer as not sure
+  (SF-ROUTE-PATHS-1).

@@ -37,3 +37,10 @@ when this item closes.
 SF-DONE-MEANS-1 adds one write to intake: the sentences that say what
 "done" means for the job (design section 3b). SF-OUTER-LOOP-1 sends each
 backlog item that feedback made through this same intake step.
+
+## Added 2026-12-04 (SF-QUEUE-AGENT-1)
+
+Design section 4b: at intake, the decider also proposes the priority of
+the job (SF-PRIORITY-DECIDER-1). This item makes the job ticket with no
+priority label. It never writes `priority:normal` as a default: no priority
+is a default.
