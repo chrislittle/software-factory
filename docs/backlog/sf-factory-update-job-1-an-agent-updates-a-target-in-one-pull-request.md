@@ -35,6 +35,10 @@ workflow, the agent definitions, the rule files or the start scripts.
   scan (CLAUDE.md hard rule 12).
 - After the merge, Your actions lists each "After the update" step of the
   change log.
+- The bootstrap writes the pin in its first pull request, so that a new
+  target is never without one. Design section 15 names the one exception
+  to "a new release does not approve itself": the first update job of a
+  target of the cloud scheduled task that has no pin.
 
 ## What it must prove
 
@@ -61,6 +65,8 @@ workflow, the agent definitions, the rule files or the start scripts.
     security pass, and the guard of the older release decides the merge;
   - the next coordinator run runs the newer release;
   - a job that was open during the update goes on;
+  - the owner's merge command on the PC needs no step for the update
+    (SF-PC-PINNED-RELEASE-1), or the run names the step that it needed;
   - a revert pull request of the update takes back the files and the pin,
     and the next run runs the older release (design section 15, The way
     back).

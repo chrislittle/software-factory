@@ -1,8 +1,8 @@
 # SF-DESIGN-SECTION-15-POINTERS-1: the status line and section 12 of the design do not name section 15
 
-**OPEN.** Filed 2026-12-04 by SF-FACTORY-EVOLVE-1. Kind: documents. Waits for the merge of the branches that change section 12 and the status line of `docs/design.md`.
+**DONE 2026-12-04.** PR: docs/sf-factory-evolve-1. Filed 2026-12-04 by SF-FACTORY-EVOLVE-1. Kind: documents.
 
-> **Open board** | Open work | 87 | **SF-DESIGN-SECTION-15-POINTERS-1** | **A reader of the design's status line and of its list of owner decisions does not learn that section 15 exists** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-DESIGN-SECTION-15-POINTERS-1** | 2026-12-04. **The status line and section 12 of the design now name section 15.** |
 
 ## What is wrong
 
@@ -24,3 +24,18 @@ other sections. So that item did not change two places:
   where the decisions are, so that no decision is written two times.
 - `tests/unit/ReadmeQuickStart.Tests.ps1` passes: the heading of section 15
   does not change.
+
+## Done (2026-12-04)
+
+The branches that changed section 12 were merged while SF-FACTORY-EVOLVE-1
+was in review, so its fix round did this item in the same branch.
+
+- The status line of `docs/design.md` says "revised 2026-12-04 with how the
+  factory changes (section 15, SF-FACTORY-EVOLVE-1)".
+- Section 12 has five rows that name section 15. The table of the same
+  decisions in section 15 is gone: one sentence there points to section 12.
+- Section 9 names the pin as two settings and points to section 15.
+
+Tests: `tests/unit/ReadmeQuickStart.Tests.ps1` passes, and the heading of
+section 15 did not change. No rule was added, so there is no mutation
+check (0 applied).

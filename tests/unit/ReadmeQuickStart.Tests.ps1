@@ -429,6 +429,24 @@ BeforeAll {
         }
     }
 
+    function Get-SfItemFiledOrNotedBy {
+        <#
+            The ID of each item whose file says "Filed <date> by <By>", or
+            has a heading "## Added <date> (<By>)", in the order of the file
+            names. An item that only names <By> in its text is not one.
+        #>
+        param([string]$By, [string]$BacklogRoot)
+        $id = [regex]::Escape($By)
+        foreach ($file in @(Get-ChildItem -LiteralPath $BacklogRoot -Filter '*.md' | Sort-Object Name)) {
+            $text = [System.IO.File]::ReadAllText($file.FullName)
+            $filed = $text -cmatch ('(?m)^\*\*[A-Z]+[^\r\n]*\bFiled [0-9]{4}-[0-9]{2}-[0-9]{2} by ' + $id + '(?![0-9A-Z-])')
+            $noted = $text -cmatch ('(?m)^## Added [0-9]{4}-[0-9]{2}-[0-9]{2} \(' + $id + '\)\s*$')
+            if (-not ($filed -or $noted)) { continue }
+            $first = [regex]::Match($text, '^# (SF-[A-Z0-9-]+):')
+            if ($first.Success) { $first.Groups[1].Value }
+        }
+    }
+
     function Get-SfItemNotNamingSection {
         <# Each item of $Id whose file does not say "design section <Number>", also at the start of a sentence. #>
         param([string[]]$Id, [string]$Number, [string]$BacklogRoot)
@@ -899,12 +917,12 @@ Describe 'How the factory changes: the design section and the README (SF-FACTORY
 
     BeforeAll {
         $script:changeHeading = Get-SfDesignChangeHeading -DesignText $script:designText
-        # The items that build the parts of the section. Each one names the
-        # section, so a builder of the item reads the design first.
-        $script:changeItems = @(
-            'SF-FACTORY-RELEASES-1', 'SF-ACTIONS-WORKFLOW-UPDATE-1', 'SF-FACTORY-PIN-1', 'SF-MODULE-PACKAGE-1',
-            'SF-GALLERY-PUBLISH-1', 'SF-ACTIONS-GALLERY-1', 'SF-AGENT-INSTALL-1'
-        )
+        # The items that build the parts of the section: each item that
+        # SF-FACTORY-EVOLVE-1 filed, and each item that got a dated note from
+        # it. The list comes from the item files, so an item with a new note
+        # cannot be left out of it (review of SF-FACTORY-EVOLVE-1: a list
+        # kept by hand had 7 of the 16 items).
+        $script:changeItems = @(Get-SfItemFiledOrNotedBy -By 'SF-FACTORY-EVOLVE-1' -BacklogRoot $script:backlogRoot)
     }
 
     It 'the design has one section "How the factory changes"' {
@@ -972,6 +990,26 @@ Describe 'How the factory changes: the design section and the README (SF-FACTORY
         @{ What = 'a good section, item closed'; Text = "## Version`n`nThe module version is 0.1.0.`n"; Open = $false; Count = 0 }
     ) {
         @(Get-SfReadmeVersionProblem -Text $Text -ManifestVersion '0.1.0' -ReleasesOpen $Open).Count | Should -Be $Count
+    }
+
+    It 'finds each item that SF-FACTORY-EVOLVE-1 filed or gave a note, from the item files' {
+        # The two items that the item's proof names, one new item, and a count
+        # that a matcher which finds nothing cannot reach.
+        $script:changeItems | Should -Contain 'SF-FACTORY-RELEASES-1'
+        $script:changeItems | Should -Contain 'SF-ACTIONS-WORKFLOW-UPDATE-1'
+        $script:changeItems | Should -Contain 'SF-FACTORY-UPDATE-JOB-1'
+        $script:changeItems.Count | Should -BeGreaterThan 15
+    }
+
+    It 'finds a planted item by its Filed line or its note heading, and no other item' {
+        $folder = Join-Path $TestDrive 'backlog-by'
+        $null = New-Item -ItemType Directory -Path $folder
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-filed-1-x.md'), "# SF-FILED-1: x`n`n**OPEN.** Filed 2026-12-04 by SF-MAKER-1, from its review. Kind: code.`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-noted-1-x.md'), "# SF-NOTED-1: x`n`n**OPEN.** Filed 2026-11-29 by SF-OLD-1.`n`n## Added 2026-12-04 (SF-MAKER-1)`n`ntext`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-names-1-x.md'), "# SF-NAMES-1: x`n`n**OPEN.** Filed 2026-11-29 by SF-OLD-1.`n`nSF-MAKER-1 builds on this. Filed by SF-MAKER-10.`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-ten-1-x.md'), "# SF-TEN-1: x`n`n**OPEN.** Filed 2026-12-04 by SF-MAKER-10. Kind: code.`n`n## Added 2026-12-04 (SF-MAKER-10)`n")
+        [System.IO.File]::WriteAllText((Join-Path $folder 'sf-maker-1-x.md'), "# SF-MAKER-1: x`n`n**DONE 2026-12-04.**`n")
+        @(Get-SfItemFiledOrNotedBy -By 'SF-MAKER-1' -BacklogRoot $folder) | Should -Be @('SF-FILED-1', 'SF-NOTED-1')
     }
 
     It 'each item that builds a part names the design section' {

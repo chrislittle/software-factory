@@ -4,7 +4,8 @@ Status: agreed design, 2026-11-28; revised 2026-11-29 (the factory names no
 target, any set of tools, and a bootstrap: design rule 10, section 3a and
 section 13); revised again 2026-11-29 with the decisions of the architecture
 review (section 14, SF-ARCH-REVIEW-1); revised 2026-12-03 with the three
-loops and the owner's role (section 3b, SF-LOOPS-DESIGN-1).
+loops and the owner's role (section 3b, SF-LOOPS-DESIGN-1); revised
+2026-12-04 with how the factory changes (section 15, SF-FACTORY-EVOLVE-1).
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
 
@@ -2468,9 +2469,10 @@ holds:
 - the control issue: the issue whose labels pause the factory and stop
   merging for a release, or null until the owner names one (section 4);
 - the version in work, x.y.z, or null when no version is in work (section 8);
-- the factory version, `factoryVersion`: the release tag of the factory that
-  every coordinator host runs for this target (section 14.8; not in the
-  schema yet, SF-FACTORY-RELEASES-1);
+- the pin of the factory release, `factoryVersion` and `factoryCommit`: the
+  version of the release that the factory runs for this target, and the
+  commit of its tag (sections 14.8 and 15; not in the schema yet,
+  SF-FACTORY-RELEASES-1);
 - the feedback sources of the outer loop: each place that the factory reads
   after a merge (section 3b; not in the schema yet, SF-OUTER-LOOP-1).
 
@@ -2831,6 +2833,11 @@ Content-Security-Policy. These things are different:
 | Whether the factory pays for ultrareview as a reviewer (section 3a; SF-ULTRAREVIEW-PROBE-1) | not decided; each review costs usage credits after three free runs. The recommendation: keep it off, and run one sandbox probe with the free runs |
 | Whether a target that the factory works has a Claude Approvals policy file (section 3a, Claude Approvals and the guard) | not decided. The recommendation: no policy file in version 1. If the owner wants one, every rule says `claude: comments`, and GitHub auto-merge and the merge queue stay off |
 | Whether PR Steward is on in a target that the factory works (section 3a) | not decided. The recommendation: off, because it is a worker that the coordinator does not start |
+| Who starts a release of the factory (section 15, What a release holds) | the owner, as for a target (section 9, step 6) |
+| A Major release of the factory, and version 1.0.0 (section 15, The version number) | always the owner's (section 8) |
+| Whether a Patch update of a target starts with no question (section 15, How a target learns of a newer release) | no: the factory asks for each update, until the owner changes this in the settings file |
+| Whether the factory repository locks each release with GitHub's immutable releases (section 15, What a release holds) | yes, if its GitHub plan has the setting; not verified |
+| Whether the factory becomes a target of itself (section 15; SF-FACTORY-OWN-TARGET-1) | the owner's choice at cut-over (section 10) |
 | Any decision of section 14 | each one stands until the owner reverses it |
 
 ## 13. The bootstrap: putting the factory into a repository
@@ -3880,15 +3887,17 @@ it evolves".
 
 This section builds on section 14.8 (releases of the factory), section 8
 (the version rule), section 9 (the release checks) and section 13 (the
-bootstrap). It changes none of them. Most of it is not built: the last table
-names the item for each part.
+bootstrap). It changes one line of section 9: the pin is two settings, not
+one. It changes nothing else in them. Most of it is not built: the last
+table names the item for each part.
 
 **The rule in short.** The factory has releases, and each release has one
 version. Each target names the one release that it runs. That name is the
 pin. A newer release reaches a target only through one pull request in that
 target. An AI agent writes that pull request, and the guard checks it like
-any job. A factory that is not the release of the pin does nothing in that
-target, and says why.
+any job. Each part that can change a target runs the release of that
+target's pin. A part that cannot do so does nothing in that target, and
+says why.
 
 ### The terms of this section
 
@@ -3993,7 +4002,18 @@ or `work-types` with no move fails (SF-SCHEMA-MOVES-1).
    - the factory version;
    - for each schema: the version that the release writes, and each version
      that it reads;
-   - the lowest factory version from which an update job can start.
+   - the lowest factory version from which an update job can start;
+   - the facts of the release, each one a count or a yes or no: the
+     security fixes, the defect fixes, the new parts, the "After the
+     update" steps, if a target needs a new install, and each tool choice
+     that ends. The question to the owner takes its sentences from these
+     facts (below);
+   - the same facts for each earlier release, back to the lowest version
+     from which an update can start.
+
+   A test holds the change log entry and the facts to each other. The
+   record is also a file of the GitHub release, so that a part can read
+   it as a document and run no code of that release.
 
    The readers take their version lists from this record, so the record and
    the code cannot disagree (SF-RELEASE-RECORD-1).
@@ -4026,12 +4046,21 @@ change, with one version bump (CLAUDE.md hard rule 1). SF-FACTORY-RELEASES-1
 and SF-FACTORY-PIN-1 both need that change: the item that is built first
 makes it for both.
 
-| Where the factory runs | Today | With the pin |
-|---|---|---|
-| The coordinator cloud scheduled task | No pin. Each run imports the module from the newest commit of the factory's `main`. | The prompt gets one fixed step before the import. The step reads `factoryCommit` from the settings file on the target's default branch, and checks out that commit in the task's clone. Then the module makes the check below. |
-| The GitHub Actions coordinator | A pin by commit: the module copy, and `factory-commit.txt`. | The same copy. The check below compares the commit of the copy with `factoryCommit`. When the module is on the PowerShell Gallery, the workflow can install the exact version (SF-ACTIONS-GALLERY-1). |
-| The Azure Functions app | Not built (section 14.7). | Not designed here. Its item decides how one deployment runs one release (SF-FUNCTION-FALLBACK-1). |
-| The owner's PC: the merge command, `Start-SfApp`, `Test-SfFactoryReady` | The clone of the factory, at the commit where it is. | The installed module. A command that moves a job or makes a merge call makes the check below. |
+**The pin keeps its form.** The two fields keep their names, their place
+and their form in each later version of the schema. So each release can
+read the pin of a settings file, also when it does not know the other
+fields of that file. A change to the form of the pin is Major.
+
+A part of the factory is of one of two kinds. A **coordinator host** works
+for one target. A **shared part** works for each target of the owner: the
+module on the owner's PC.
+
+| Where the factory runs | Kind | Today | With the pin |
+|---|---|---|---|
+| The coordinator cloud scheduled task | a coordinator host: one task for each target (`src/routines/README.md`) | No pin. Each run imports the module from the newest commit of the factory's `main`. | The prompt gets one fixed step before the import. The step reads `factoryCommit` from the settings file on the target's default branch, and checks out that commit in the task's clone. Then the module makes the check below. |
+| The GitHub Actions coordinator | a coordinator host: a workflow in the target | A pin by commit: the module copy, and `factory-commit.txt`. | The same copy. The check below compares the commit of the copy with `factoryCommit`. When the module is on the PowerShell Gallery, the workflow can install the exact version (SF-ACTIONS-GALLERY-1). |
+| The Azure Functions app | not decided | Not built (section 14.7). | Not designed here. Its item decides if one deployment works for one target or for many, and which rule below holds (SF-FUNCTION-FALLBACK-1). |
+| The owner's PC: the merge command, `Start-SfApp`, `Test-SfFactoryReady`, the bootstrap | a shared part | One clone of the factory, at the commit where it is, for each target. | The rule for a shared part, below. |
 
 Facts and what is not measured:
 
@@ -4050,42 +4079,86 @@ Facts and what is not measured:
 - A target that runs the cloud scheduled task and has no pin yet runs the
   newest `main`, as today. Its first update job writes the pin.
 
+### A shared part: the factory on the owner's PC
+
+The owner's PC has one install of the module, and the owner can have many
+targets. Two targets can name two releases. A target that merged an update
+job names a newer release than the PC has. So a check "the module on the PC
+is the release of the pin" would stop the owner's merge command in each
+such target, until the owner changes the PC. That step is in no change log.
+The factory does not do this. The rule for a shared part is:
+
+1. **Each write to a target runs in the release of that target's pin.**
+   This holds for the merge command and for each owner action of
+   `Start-SfApp`. The command that the owner starts reads only the pin. It
+   then runs the call in the code of that release, in its own process. So
+   the guard that decides a merge on the PC is the guard of the pin, the
+   same one that the coordinator runs.
+2. **The PC keeps one copy of each release that a target of the owner
+   names,** side by side. If the PC does not have the release of a pin, the
+   command gets it by itself: the exact version from the PowerShell Gallery,
+   or the commit `factoryCommit` from the factory clone. It gets a release
+   from no other place. The owner does no step for this.
+3. **A read uses the module that the owner started.** `Start-SfApp` and
+   `Test-SfFactoryReady` read each target with their own readers. They show
+   Not known for each file that their readers refuse, and one line with
+   both versions.
+4. **If the command cannot get the release of the pin, it refuses.** It
+   does nothing in that target, and it names the release and the reason.
+   The other targets are not stopped.
+5. **The bootstrap and the update command run a newer release on purpose.**
+   Neither moves a job. Each one only writes a pull request.
+
+So an update of one target needs no change on the PC, and a Patch release
+has no owner step. The module that the owner starts can be older than a
+pin: it only reads the pin and starts the release of the pin. The app says
+in one line when a newer module is ready for the PC. That update is not a
+condition for any merge.
+
+Facts and what is not measured:
+
+- `Install-PSResource` keeps two versions: "If you have an older version of
+  the module installed, the new version is installed side-by-side in a new
+  version-specific folder" (the page above, read 2026-12-04).
+- Not verified: that an older exact version installs beside a newer one,
+  and that one process loads the exact version that the command names.
+  SF-PC-PINNED-RELEASE-1 measures both on a PC.
+- Today the module is not on the PowerShell Gallery (section 14.6), and the
+  PC has one clone. Until this is built, the owner's merge command runs the
+  commit of that clone for each target.
+
+SF-PC-PINNED-RELEASE-1 builds the rule.
+
 ### The check at the start of each run: a refusal, never a guess
 
-Every command that moves a job, starts a worker or makes a merge call makes
-this check first: the coordinator run and the merge command. It is rules,
-and no model takes part.
+Each part that moves a job, starts a worker or makes a merge call makes
+this check first. It is rules, and no model takes part. A per-target check
+is never put on a shared part without the rule above.
 
-| What the command finds | What it does |
-|---|---|
-| The settings file has a schema version that this release does not read | It refuses the file by name (section 9). The reason names the factory version that runs, and each schema version that it reads. It reads no other field of the file. |
-| The pin names another version than the one that runs, older or newer | It refuses. The reason names both versions: "This repository names factory 0.3.0. This run is factory 0.2.0." |
-| The pin's commit is not the commit that runs (a clone, or the module copy) | It refuses, and names both commits. A tag that moved is found here. |
-| The registry has a schema version that this release does not read | The registry is Not known (section 7). No job gets a worker. |
-| A worker script gets an input version that it does not know | The script refuses with exit code 2 (section 7). |
-| The pin names a version that has no tag, or that the PowerShell Gallery does not have | The checkout or the install fails. The run stops as Not known. |
+| Where | What the part finds | What it does |
+|---|---|---|
+| A coordinator host | The pin names another version than the one that runs, older or newer | It refuses. The reason names both versions: "This repository names factory 0.3.0. This run is factory 0.2.0." |
+| A coordinator host | The pin's commit is not the commit that runs (a clone, or the module copy) | It refuses, and names both commits. A tag that moved is found here. |
+| A coordinator host | The pin names a version that has no tag, or that the PowerShell Gallery does not have | The checkout or the install fails. The run stops as Not known. |
+| The owner's PC | The PC does not have the release of the pin, and cannot get it | The command refuses for that target, as Not known. It names the release and the reason. |
+| Each part | The settings file has a schema version that the release does not read | It refuses the file by name (section 9). It reads the pin and no other field. The reason names the factory version that runs, the version of the pin, and each schema version that the release reads. |
+| Each part | The settings file is of a schema version from before the pin | The target has no pin yet. The part runs as today, until the first update job writes the pin (above). A settings file of a later schema version always has the pin: the reader refuses one without it. |
+| Each part | The registry has a schema version that the release does not read | The registry is Not known (section 7). No job gets a worker. |
+| A worker script | The input has a version that the script does not know | The script refuses with exit code 2 (section 7). |
 
 After a refusal:
 
-- No job moves, no worker starts, and no merge call is made. The jobs of
-  that target wait for the owner (CLAUDE.md hard rule 13).
-- The run reports the one reason. The app shows the same reason in Problems
+- No job of that target moves, no worker starts, and no merge call is made.
+  The jobs of that target wait for the owner (CLAUDE.md hard rule 13).
+- The part reports the one reason. The app shows the same reason in Problems
   (not built: SF-FACTORY-VERSION-CHECK-1).
 - The factory never reads a newer file with older rules. It never fills a
-  field that it does not know. It never changes to another release by
-  itself, and it never goes back to the newest commit of `main`.
+  field that it does not know. A coordinator host never changes to another
+  release by itself, and it never goes back to the newest commit of `main`.
 
-The check refuses in both directions. An older factory than the files need
-is the case of an owner's PC with an old module. A newer factory than the
-pin is the case of a host that did not check out the pin.
-
-Two kinds of command do not refuse on a different pin, because each runs a
-newer release on purpose: the bootstrap, and the update command of the
-update job. Neither moves a job. Each one only writes a pull request.
-
-A command that only reads (`Start-SfApp`, `Test-SfFactoryReady`) shows the
-difference as one line. It shows Not known for each file that its readers
-refuse.
+A coordinator host refuses in both directions: an older factory than the
+pin, and a newer one. A host that did not check out the pin is the second
+case.
 
 **Jobs that are open during an update.** The status comment of an open job
 has the older `job-status` version. The new release reads the version
@@ -4093,7 +4166,8 @@ before its own, so the job goes on. The release record names the lowest
 version from which an update can start. An update from an older version
 first goes to that version.
 
-SF-FACTORY-VERSION-CHECK-1 builds the check.
+SF-FACTORY-VERSION-CHECK-1 builds the check of a coordinator host.
+SF-PC-PINNED-RELEASE-1 builds the rule of the PC.
 
 ### How a target learns of a newer release
 
@@ -4108,19 +4182,34 @@ snapshot makes the read. No timer and no new run is needed.
    the created_at attribute"
    (https://docs.github.com/en/rest/releases/releases, read 2026-12-04).
 2. The snapshot compares that version with `factoryVersion` of the target.
-3. If the release is newer, and GitHub holds no answer for that version,
-   Your actions shows the question.
-4. The owner's answer goes to the control issue of the target, as every
-   owner action does (section 4). It names the version. It counts only from
-   an owner of the settings file (section 4, The control issue).
-5. The coordinator reads the answer in its next run. For "Update", it opens
+3. If the release is newer, the snapshot reads its release record as a
+   document. It runs no code of the newer release.
+4. If GitHub holds no answer for that version, Your actions shows the
+   question.
+5. The owner answers in the app. The answer is one comment on the control
+   issue of the target (section 4). `Start-SfApp` writes it with `gh`, as
+   the owner's own account (section 14.6, Owner actions count as the
+   owner's). The comment holds the answer document of
+   SF-JUDGEMENT-QUESTIONS-1, with the version and the choice.
+6. The coordinator reads the answer in its next run. For "Update", it opens
    the update job.
+
+**Whose answer counts.** The rule is the one that section 4 has for a
+label on the control issue. The author of the comment is an account in
+`owners` of the settings file, and the comment has no
+`performed_via_github_app`. A comment that a cloud scheduled task made
+carries `performed_via_github_app: claude` (measured, section 5), so it is
+not an answer. A comment from any other account, and a comment that is not
+one of the choices, is not an answer: the question stays open. Not
+verified: whether GitHub shows that another account changed a comment.
+SF-JUDGEMENT-QUESTIONS-1 decides the form of an answer and measures this,
+before a comment counts.
 
 The state is on GitHub: the pin, the releases and the answer. So a second
 snapshot shows the same question, and never a second one.
 
-**The question, in plain words.** The text comes from the change log and
-the release record, never from a model:
+**The question, in plain words.** The text comes from the release record,
+never from a model:
 
 > Factory 0.3.0 is ready. This repository runs factory 0.2.0.
 > Do you want the update?
@@ -4131,22 +4220,35 @@ the release record, never from a model:
 > - **Stay on 0.2.0.** Nothing changes. The app asks again when the next
 >   release is ready.
 
-Below the choices, the app shows the lines of each change log entry between
-the two versions, and each "After the update" step. It shows no code.
+**The recommendation and its reason come from the facts, not from the
+kind.** One kind has many causes: a Minor release can add a part, change a
+file of the target, or only add a step for the owner. So a sentence that
+the kind chose could be false. The app adds the facts of each release
+between the two versions (the release record), and takes the first row
+whose fact is true:
 
-| The highest kind between the two versions | The recommended choice | The reason that the app shows |
+| The fact, from the release records | The recommended choice | The reason, with the count from the records |
 |---|---|---|
-| Patch, with a security fix | Update | "The release fixes a security defect." |
-| Patch | Update | "The release fixes defects. No step for you follows." |
-| Minor | Update | "The release adds new parts." Then the count of the "After the update" steps. |
-| Major | Stay | "The release needs a new install. Read the change log first." |
+| One of the releases needs a new install | Stay | "The release needs a new install." |
+| One of the releases ends a tool choice that is on in this repository's registry | Stay | "The release ends a tool choice that this repository uses." |
+| The releases fix one security defect or more | Update | "The release fixes 2 security defects." |
+| The releases fix one defect or more | Update | "The release fixes 3 defects." |
+| None of the rows above | Update | "The release adds 2 new parts." |
+
+Below the reason, the app shows one line for each other fact that is true,
+with its count: the defect fixes, the new parts, and the steps for the
+owner ("1 step for you follows the update.", or "No step for you follows
+the update."). It shows the change log lines of each release between the
+two versions, and each "After the update" step. It shows no code. A fact
+that the app could not read is Not known, and then the app gives no
+recommendation: the question waits until the read works.
 
 A read that failed is Not known: "Newest factory release: Not known. GitHub
 did not answer." The app never says that a target is on the newest release
 when it could not read the releases.
 
 SF-FACTORY-VERSION-QUESTION-1 builds this, after
-SF-JUDGEMENT-QUESTIONS-1 gives the question its schema.
+SF-JUDGEMENT-QUESTIONS-1 gives the question and the answer their schema.
 
 ### The update job: one pull request that the guard checks
 
@@ -4158,13 +4260,15 @@ security reviewer, CI and the guard. It has no way round any of them.
 - The coordinator opens the job ticket from the owner's answer. The ticket
   names the two versions.
 - The builder is an AI agent of a work type that is on (section 7). It gets
-  the module of the new release, and it runs the update command of that
-  module in its checkout of the job branch.
+  the module of the new release from the PowerShell Gallery, or from the
+  factory repository at the commit of the tag. It runs the update command
+  of that module in its checkout of the job branch.
 - The update command is rules in code. It has a plan-only mode: it says
   each change before it makes one. It makes no call to GitHub.
 - The agent uses its own judgement only where a rule cannot decide (below).
 - The coordinator and the guard that check the pull request run the release
-  of the pin: the older one. So a new release never approves itself.
+  of the pin: the older one. So a new release does not approve itself, with
+  the one exception below.
 - The reviewers take their rules from `main` at the rules commit (section
   5). So the rule files that the pull request brings do not review that
   pull request.
@@ -4207,6 +4311,23 @@ The update command also makes each factory label that is missing (section
   security pass.
 - The item of an update job has no version line, so the version in work
   does not hold it (section 8).
+
+**The exception: the first update job of a target with no pin.** A target
+of the cloud scheduled task has no pin before its first update job, so its
+coordinator runs the newest `main`. For that one job, the release that the
+pull request brings can be the release that checks it. These checks still
+hold for that job:
+
+- the factory's own seam for the release: its review, its security pass
+  and its `CI result` (below);
+- the reviewers of the target, with the rules of the target's `main`;
+- the target's CI, and the security pass of the job;
+- the rule that compares the pin with the owner's answer.
+
+Only the sandbox repositories are in this case: no real target exists
+before cut-over (section 10). The bootstrap of a later target writes the
+pin in its first pull request. A target of the GitHub Actions coordinator
+is not in this case: its module copy is the older release.
 
 **After the merge.** The next run runs the new release, by the pin. Your
 actions lists each "After the update" step of the change log. One example
@@ -4269,7 +4390,7 @@ repository has no settings file and no coordinator workflow (section 10).
 | Loop | For a change to the factory, today | Not built |
 |---|---|---|
 | Inner loop | The builder agent `sf-builder` builds one item in its own worktree. It writes the tests first, and it makes a mutation check of each new rule (AGENTS.md section 5). | |
-| Seam | The reviewer agent `sf-reviewer` reads the branch with no sight of the build. The agent `sf-security-reviewer` reads each risky path. CI ends with `CI result`. The ruleset of `main` asks for a pull request and a passed `CI result`. | An approval by a person for the trust paths waits for the owner (SF-TRUST-PATH-APPROVAL-1). |
+| Seam | The reviewer agent `sf-reviewer` reads the branch with no sight of the build. The agent `sf-security-reviewer` reads each risky path. CI ends with `CI result`. The ruleset of `main` asks for a pull request and a passed `CI result` (`docs/owner-actions.md`, Done). | An approval by a person for the trust paths waits for the owner (SF-TRUST-PATH-APPROVAL-1). |
 | Outer loop | The feedback sources are the sandbox runs (section 10), the owner's words, and an issue in the factory repository. Each finding becomes an item file on the same day (AGENTS.md section 3). | A refusal that a target shows after an update is not sent to the factory repository (SF-FACTORY-OWN-TARGET-1). |
 | Memory loop | A reviewer reports each new kind of defect. The kind goes into the review-traps skill, and a rule goes into CLAUDE.md, AGENTS.md or a skill. Where a check can hold the rule, a gate test holds it (AGENTS.md section 6). | No agent puts the findings into groups and proposes rules (SF-MEMORY-LOOP-1). |
 
@@ -4279,7 +4400,8 @@ Two more rules hold for the factory's own changes:
   checks of section 9, and the owner starts it.
 - **A change reaches a target only as a release, through an update job.**
   The guard of the older release checks that job. So a defect in a new
-  guard cannot let its own release into a target.
+  guard cannot let its own release into a target that has a pin. The first
+  update job of a target with no pin is the one exception (above).
 
 Whether the factory becomes a target of itself is the owner's decision at
 cut-over (section 10). Then its coordinator works this backlog, and
@@ -4288,16 +4410,8 @@ AGENTS.md keeps the rules for a session that works by hand
 
 ### The owner's decisions in this section
 
-Section 12 holds the owner's open decisions. These belong to this section,
-and each one waits until its item is built:
-
-| Decision | Recommendation |
-|---|---|
-| Who starts a release of the factory | the owner, as for a target (section 9, step 6) |
-| A Major release, and version 1.0.0 | always the owner's (section 8) |
-| Whether a Patch update starts with no question | no: the factory asks for each update, until the owner changes this in the settings file |
-| Whether the factory repository locks each release (immutable releases) | yes, if its GitHub plan has the setting; not verified |
-| Whether the factory becomes a target of itself | the owner's choice at cut-over (SF-FACTORY-OWN-TARGET-1) |
+Section 12 holds them: five rows that name section 15. Each one waits until
+its item is built.
 
 ### What is built, and what is not
 
@@ -4309,7 +4423,8 @@ and each one waits until its item is built:
 | The pin in the settings file | not built | SF-FACTORY-RELEASES-1, SF-FACTORY-PIN-1 |
 | The cloud scheduled task runs the pin | not built | SF-FACTORY-PIN-1 |
 | The GitHub Actions coordinator runs the pin | the module copy is a pin by commit; the settings file does not name it | SF-FACTORY-VERSION-CHECK-1, SF-ACTIONS-GALLERY-1 |
-| The check at the start of each run | each reader refuses a schema version that it does not know; no check of the pin | SF-FACTORY-VERSION-CHECK-1 |
+| The check at the start of each run, for a coordinator host | each reader refuses a schema version that it does not know; no check of the pin | SF-FACTORY-VERSION-CHECK-1 |
+| The owner's PC runs each write in the release of the target's pin | not built; the PC runs one clone for each target | SF-PC-PINNED-RELEASE-1 |
 | The question about a newer release | not built | SF-FACTORY-VERSION-QUESTION-1, SF-JUDGEMENT-QUESTIONS-1 |
 | The update job | not built; the bootstrap, run again, updates the module copy and one settings version | SF-FACTORY-UPDATE-JOB-1 |
 | A move for each schema version step | one move: the settings file to version 2 | SF-SCHEMA-MOVES-1 |

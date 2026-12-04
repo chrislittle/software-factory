@@ -24,7 +24,14 @@ and 2. No document says this for a release. So:
   - the factory version x.y.z;
   - for each schema in `schemas/`: the version that the release writes, and
     each version that it reads;
-  - the lowest factory version from which an update job can start.
+  - the lowest factory version from which an update job can start;
+  - the facts of the release, each one a count or a yes or no: the
+    security fixes, the defect fixes, the new parts, the "After the
+    update" steps, if a target needs a new install, and each tool choice
+    that ends;
+  - the same facts for each earlier release, back to that lowest version.
+- The record is also a file of the GitHub release, so that the app can
+  read it as a document and run no code of that release.
 - The document is a file in the module folder, so that a module from the
   PowerShell Gallery holds it (SF-MODULE-PACKAGE-1).
 - Each reader takes its list of versions from the record. The list is then
@@ -44,3 +51,6 @@ and 2. No document says this for a release. So:
   check for one reader: a version taken out of the record is then refused.
 - A Pester test: the factory version in the record is the `ModuleVersion`
   of the manifest.
+- A Pester test: the facts of the record and the newest change log entry
+  agree, count by count. A mutation check: one more line in the change
+  log with no change to the record fails.

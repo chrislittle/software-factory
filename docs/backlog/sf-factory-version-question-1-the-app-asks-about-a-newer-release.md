@@ -16,15 +16,21 @@ learns of a change to the factory only if he reads the factory repository.
   factory repository, or the PowerShell Gallery. The read lives in the
   boundary folder. The `app-snapshot` schema gets the pin and the newest
   release, with its version bump.
-- If that release is newer than `factoryVersion`, and GitHub holds no
-  answer for that version, Your actions shows one judgement question. Its
-  text, its two choices and its recommendation are in design section 15.
-- The recommendation is a rule on the kind of the release, from the change
-  log. No model writes it.
+- If that release is newer than `factoryVersion`, the snapshot reads its
+  release record as a document, and runs no code of that release. If
+  GitHub holds no answer for that version, Your actions shows one
+  judgement question. Its text and its two choices are in design section
+  15.
+- The recommendation and its reason come from the facts of the release
+  records between the two versions, by the table in design section 15.
+  They never come from the kind of the release alone, and no model writes
+  them. Each count in a sentence is the count of the records.
 - The app shows the change log lines between the two versions, and each
   "After the update" step. It shows no code.
-- The owner's answer goes to the control issue, and names the version. The
-  coordinator reads it. For "Update" it opens the update job
+- The owner's answer is one comment on the control issue, with the answer
+  document of SF-JUDGEMENT-QUESTIONS-1. It names the version. It counts
+  only from an account in `owners`, with no `performed_via_github_app`
+  (design section 15, Whose answer counts). The coordinator reads it. For "Update" it opens the update job
   (SF-FACTORY-UPDATE-JOB-1). For "Stay" nothing changes, and the question
   comes back only for a newer release.
 
@@ -39,8 +45,12 @@ learns of a change to the factory only if he reads the factory repository.
 - A Pester test: a failed read of the releases is Not known, and the app
   never says that the target runs the newest release. A mutation check of
   that catch.
-- A Pester test of the recommendation for each row of the table in design
-  section 15, and a mutation check for each row.
+- A Pester test of the recommendation and the reason for each row of the
+  table in design section 15, and a mutation check for each row. The test
+  data has two releases of one kind with other facts, so a reason taken
+  from the kind fails. A count in a sentence is the count of the records.
+- A Pester test: a fact that could not be read gives Not known and no
+  recommendation.
 - A Pester test: an answer from an account that is not an owner, or an
   answer through a GitHub App, is not an answer (design section 4, The
   control issue).

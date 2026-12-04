@@ -145,3 +145,69 @@ IDs.
 SF-FACTORY-VERSION-CHECK-1, SF-FACTORY-VERSION-QUESTION-1,
 SF-FACTORY-UPDATE-JOB-1, SF-SCHEMA-MOVES-1 and SF-FACTORY-OWN-TARGET-1.
 For the two places that this branch left: SF-DESIGN-SECTION-15-POINTERS-1.
+
+## Fix round 1 (2026-12-04): the findings of the independent review
+
+The review said FIX FIRST: three to fix and five notes. Each one is fixed
+in this branch, after a merge of `main` (PR 75 and PR 76 changed sections
+3a, 4b, 6, 7 and 12).
+
+**To fix.**
+
+1. *A check of the pin on the owner's PC stopped the merge command in each
+   target whose pin is not the PC's release.* Section 15 now has two kinds
+   of part. A coordinator host works for one target and must be the release
+   of the pin. The module on the owner's PC is a shared part, with its own
+   rule ("A shared part: the factory on the owner's PC"): each write to a
+   target runs in the release of that target's pin, the PC keeps one copy
+   of each release, a read uses the module that the owner started, and a
+   release that the PC cannot get stops only that target. So an update of a
+   target needs no step on the PC, and "Patch: no owner step follows" holds.
+   The pin keeps its form in each schema version, so a part can read it
+   from a file whose other fields it does not know. The check table says
+   for each row where it holds. Items: SF-PC-PINNED-RELEASE-1 is new;
+   SF-FACTORY-VERSION-CHECK-1 is now the check of a coordinator host only,
+   with a test that the PC path does not call it; SF-FACTORY-UPDATE-JOB-1
+   proves in the sandbox that the PC needs no step.
+2. *Section 9 said one field, a release tag.* Section 9 now names the pin
+   as `factoryVersion` and `factoryCommit` and points to section 15, and
+   section 15 says that it changes that one line. Section 12 has the five
+   rows of section 15, and the second table in section 15 is gone. The
+   status line names section 15. SF-DESIGN-SECTION-15-POINTERS-1 is closed
+   in this branch.
+3. *The reason of the question came from the release kind alone.* The
+   release record now holds the facts of a release as counts and yes or no
+   values, and a test holds them to the change log. The app takes the
+   recommendation and the reason from those facts, by a table with one row
+   for each fact, and each count in a sentence is the count of the records.
+   A fact that could not be read gives Not known and no recommendation.
+   SF-RELEASE-RECORD-1 and SF-FACTORY-VERSION-QUESTION-1 say the same.
+
+**Notes.**
+
+- *"A new release never approves itself" was false for the first update
+  job of a cloud target with no pin.* Section 15 names that one exception
+  in both places, lists the checks that still hold for that job, and says
+  that only the sandbox repositories are in this case. The bootstrap of a
+  later target writes the pin (SF-FACTORY-UPDATE-JOB-1).
+- *How the owner answers was not defined.* The answer is one comment on the
+  control issue, written by `Start-SfApp` as the owner, with the answer
+  document of SF-JUDGEMENT-QUESTIONS-1. "Whose answer counts" gives the
+  rule: an account in `owners`, and no `performed_via_github_app`. Not
+  verified, and said so: whether GitHub shows a comment that another
+  account changed.
+- *README: "It cannot stay on an older commit".* It now says "Today it does
+  not stay on an older commit."
+- *The test's list of items was kept by hand and had 7 of 16.* The list now
+  comes from the item files: each item that this item filed, and each item
+  with a note from it (17 items). Two new tests hold the finder.
+- *The ruleset sentence had no source.* It now names
+  `docs/owner-actions.md`, Done.
+
+**One more thing found.** A shell here-document turned the backslash
+escapes of a regular expression into a line break and a control character
+in the test file (CLAUDE.md hard rule 15). The line was written again with
+the file-edit tool before any commit, and the diff of this round holds no
+control character.
+
+**Item filed in this round:** SF-PC-PINNED-RELEASE-1.
