@@ -206,7 +206,7 @@ It makes no call to GitHub.
   - the pull request, the `CI result` runs and main merged in;
   - the pause, the count of failed reads and the guard decision.
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
-- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v2) between two HTML comment markers, under plain lines for the owner.
+- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v3) between two HTML comment markers, under plain lines for the owner.
 - **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (144) and [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
 
 ### 3.5 Routing
@@ -323,7 +323,7 @@ No live PowerShell object crosses a boundary.
 |---|---|---|---|
 | `target-settings` | 2 | the install; the owner | the coordinator, the merge proof, the app |
 | `work-types` | 2 | the install; the owner | the coordinator, routing, the app |
-| `job-status` | 2 | the coordinator; the merge command | the coordinator, the app |
+| `job-status` | 3 | the coordinator; the merge command | the coordinator, the app |
 | `merge-proof` | 2 | `New-SfMergeProof` | the guard |
 | `guard-decision` | 1 | the guard | the step table, the merge command |
 | `app-snapshot` | 1 | `Start-SfApp`, `tools/Export-SfAppSnapshot.ps1` | the page |
@@ -500,7 +500,7 @@ It recommends that the module stays the engine, and that a small signed Windows 
 - One job from intake to merged with every gate, in the sandbox: [SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md).
 - The outer loop, which reads feedback after a merge and sorts it: [SF-OUTER-LOOP-1](backlog/sf-outer-loop-1-the-factory-reads-feedback-after-a-merge.md).
 - The memory loop, which makes rules and checks from memory notes: [SF-MEMORY-LOOP-1](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
-- What "done" means for a job, on the job ticket: [SF-DONE-MEANS-1](backlog/sf-done-means-1-the-job-ticket-says-what-done-means.md).
+- What "done" means for a job: the step at intake that asks the decider, and the owner's choice when the decider is not sure: [SF-DONE-MEANS-INTAKE-1](backlog/sf-done-means-intake-1-intake-asks-the-decider-what-done-means.md), [SF-DONE-MEANS-OWNER-1](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
 - The checks that the seam with no person needs: [SF-FAIL-BEFORE-PASS-AFTER-1](backlog/sf-fail-before-pass-after-1-the-new-test-fails-on-the-base-commit.md), [SF-GAMING-REVIEW-1](backlog/sf-gaming-review-1-one-reviewer-checks-that-the-fix-does-not-game-the-checks.md), [SF-WEAK-TEST-CHECK-1](backlog/sf-weak-test-check-1-a-pull-request-that-weakens-a-test-is-refused-or-reviewed.md), [SF-CHECK-SAYS-WHERE-1](backlog/sf-check-says-where-1-a-refusal-names-the-proof-and-the-place.md).
 - Judgement questions with choices and a recommendation, and one job for one cause: [SF-JUDGEMENT-QUESTIONS-1](backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md), [SF-ONE-WORKER-PER-KIND-1](backlog/sf-one-worker-per-kind-1-one-cause-gets-one-job.md).
 

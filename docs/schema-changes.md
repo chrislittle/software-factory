@@ -9,6 +9,51 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## job-status v2 -> v3 (2026-12-04, SF-DONE-MEANS-1)
+
+**Change.** A new required field, `doneMeans`: what "done" means for the job
+(design section 4, What "done" means). It holds an `answer` (`written`,
+`not-sure` or `none`) and a list of at most three `sentences`. `written` has
+two or three sentences. `none` has no sentence. Each sentence is one line of
+at most 300 characters. The step table writes the field with every status
+(`Build-SfNextStepResult`), and the merge command writes it
+(`New-SfMergeCommandStatus`). Each of them copies the field from the status
+comment as it was, and writes `none` when the comment had no field. Both
+write version 3 only. `Set-SfStatusDoneMeans` stores the decider's answer one
+time; the step at intake that calls it is not built
+(SF-DONE-MEANS-INTAKE-1). The status writer also refuses a sentence with a
+comment marker, a control character or more than 25 words: the schema cannot
+check those rules. `ConvertFrom-SfStatusComment` refuses a comment that holds
+such a sentence, by name. The job then waits for the owner, and no step
+writes over the comment.
+
+**Why.** No job ticket said what "done" means, so the builder, the reviewer
+and the security reviewer each read the item file alone. The sentences must
+come from a source that the factory trusts. Any account with write access
+can change the issue text. The status comment counts only from a coordinator
+source of the settings file. That source has a limit today: a builder that
+runs in a cloud scheduled task posts as a coordinator source, so it can
+change the sentences, until SF-COORDINATOR-SOURCE-1 is done. So the reviewer
+templates say that a sentence never changes a rule, a check or the verdict.
+
+**Old documents.** `ConvertFrom-SfStatusComment` still reads versions 1 and
+2: an older document is a version 3 document with the `doneMeans` answer
+`none` (and the count 0 for version 1). It is checked against the one schema
+that way, after a check that it holds no field of a later version, and it
+comes back as it was written. A version 1 or 2 document with `doneMeans`,
+and any other version, is Not known, by name. `Get-SfStatusDoneMeans` reads
+an older document as Not known: no decider wrote the sentences. The step
+table and the merge command write version 3 at their next status write. The
+app shows a document of version 1, 2 or 3, and does not show the field
+(SF-DONE-MEANS-OWNER-1). The item said that a reader refuses the old version
+by name. This change does not do that: every job ticket that has a version 2
+comment would then be Not known, and the coordinator never writes over a
+comment that it cannot read. Tests: `tests/unit/DoneMeans.Tests.ps1` (the
+fixture `tests/fixtures/job-status/version-2.json`),
+`tests/unit/JobStatusComment.Tests.ps1`, `tests/unit/StepTable.Tests.ps1`,
+`tests/unit/MergeCommand.Tests.ps1`, `tests/unit/Coordinator.Tests.ps1` and
+`tests/js/app.test.js`.
+
 ## worker-script-result v1 new (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
 
 **Change.** A new schema: what a start, status or stop script of a work

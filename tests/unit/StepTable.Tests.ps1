@@ -961,12 +961,12 @@ Describe 'the step table: unknown is its own answer' {
     It 'a status comment of an unknown schema version: Not known, not written over' {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
         $body = Write-SfBody $doc
-        # Version 2 is the version this factory writes (SF-READ-WAIT-1), so the
-        # unknown version is 3.
-        $body2 = $body -replace '"schemaVersion": 2', '"schemaVersion": 3'
+        # Version 3 is the version this factory writes (SF-DONE-MEANS-1), so
+        # the unknown version is 4.
+        $body2 = $body -replace '"schemaVersion": 3', '"schemaVersion": 4'
         $body2 | Should -Not -Be $body
         $out = Get-SfStep (New-SfJob @{ statusComment = $body2 })
-        $out.Reason | Should -BeLike 'Not known:*schema version 3*'
+        $out.Reason | Should -BeLike 'Not known:*schema version 4*'
         (Get-SfDo $out 'write-status').Count | Should -Be 0
     }
 
@@ -1652,18 +1652,22 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         Get-SfDoOrder $out | Should -Be 'write-status'
         Get-SfCount $out | Should -Be 2
         $out.Status.state | Should -Be 'ready'
-        $out.Status.schemaVersion | Should -Be 2
+        # Version 3 since SF-DONE-MEANS-1.
+        $out.Status.schemaVersion | Should -Be 3
         { Write-SfBody $out.Status } | Should -Not -Throw
     }
 
-    It 'a version 1 status comment counts as 0: the first failed read writes version 2 with the count 1' {
+    It 'a version 1 status comment counts as 0: the first failed read writes the newest version with the count 1' {
         $v1 = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-1.json')) | ConvertFrom-Json -AsHashtable
         $v1.issue = 7; $v1.item = 'SF-DEMO-1'
         $body = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($v1 | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
         (Read-SfBody $body).Result | Should -Be 'ok'
         $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = $body })
         Get-SfCount $out | Should -Be 1
-        $out.Status.schemaVersion | Should -Be 2
+        # Version 3 since SF-DONE-MEANS-1, with the doneMeans answer none.
+        $out.Status.schemaVersion | Should -Be 3
+        $out.Status.doneMeans.answer | Should -BeExactly 'none'
+        { Write-SfBody $out.Status } | Should -Not -Throw
     }
 
     It 'labels that could not be read and no status comment: the count cannot be written, so nothing is written' {
