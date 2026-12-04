@@ -111,9 +111,14 @@ What happened to the 6:
   claim need sees no start label": each got a new test, and each was run
   again and caught.
 
-The result: 61 rules, 61 mutations applied, 61 caught. The kinds: the 16
+The full suite then found that the coordinator's allow-list gate refused
+the start label function, which read its kinds through `Get-Command`. The
+function now names its three kinds, a test holds them to the kinds of the
+start record writer, and one more mutation (no kind check) was caught.
+
+The result: 62 rules, 62 mutations applied, 62 caught. The kinds: the 16
 rules of the decision and the claim; 14 of the command; 2 of the runner; 8
-of the templates; 13 of the start label and its repair; 8 of the prompt.
+of the templates; 14 of the start label and its repair; 8 of the prompt.
 
 **The sandbox run that is left.** The setup:
 
