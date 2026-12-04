@@ -183,6 +183,11 @@ You can run it again. A second run adds only what is missing.
 
 ## Update the factory
 
+The factory has no releases yet. So an update takes the newest commit of the factory.
+[The design](docs/design.md#15-how-the-factory-changes) says how the factory changes: its versions, its releases, and how a target gets a newer one.
+
+### Today
+
 Update your clone of the factory first. Run these commands in the clone:
 
 ```powershell
@@ -193,12 +198,22 @@ Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1 -Force
 
 Then update the target:
 
-- The Claude Code cloud scheduled task reads the factory at each run. It needs no other step.
+- The Claude Code cloud scheduled task reads the newest commit of the factory at each run. It needs no other step. Today it does not stay on an older commit.
 - The GitHub Actions coordinator runs the module copy in the target. To update that copy, run the install again from the updated clone.
-- That run opens a pull request that updates the copy. Merge it.
+- That run opens a pull request that updates the copy. It also changes a settings file of version 1 to version 2.
+- The factory does not check this pull request. Read the list of files in its description. Then merge it.
 - If the report asks you to delete the branch `factory/bootstrap`, delete it. Then run the install again.
 
-[Coming](docs/backlog/sf-actions-workflow-update-1-a-newer-template-never-reaches-the-target.md): the install also updates the coordinator workflow file. Today it keeps the first one.
+### Coming
+
+- [Releases](docs/backlog/sf-factory-releases-1-the-factory-has-releases.md): each one has a version, a tag and a change log.
+- [A version for each target](docs/backlog/sf-factory-pin-1-the-coordinator-runs-a-named-factory-commit.md): the target names the release that it runs. The cloud scheduled task runs that release, not the newest commit.
+- [A question in the app](docs/backlog/sf-factory-version-question-1-the-app-asks-about-a-newer-release.md): when a newer release is ready, the app asks if you want the update.
+- [The update as a job](docs/backlog/sf-factory-update-job-1-an-agent-updates-a-target-in-one-pull-request.md): an AI agent changes the factory files of the target in one pull request. The guard checks it like any job.
+- [A refusal](docs/backlog/sf-factory-version-check-1-a-run-of-another-factory-version-refuses.md): a coordinator of another version than the target names does nothing, and says why.
+- [One PC for many targets](docs/backlog/sf-pc-pinned-release-1-the-pc-runs-each-write-in-the-release-of-the-targets-pin.md): your PC runs each merge with the release that the target names. An update of a target needs no step on the PC.
+- [The coordinator workflow](docs/backlog/sf-actions-workflow-update-1-a-newer-template-never-reaches-the-target.md): the update also changes the coordinator workflow file. Today the install keeps the first one.
+- [A prompt for an AI agent](docs/backlog/sf-agent-install-1-an-ai-agent-installs-and-updates-the-factory.md): you copy one prompt, and Claude Code or GitHub Copilot does the update.
 
 ---
 
@@ -268,6 +283,8 @@ Until then, open the job ticket yourself. [The design](docs/design.md#4-a-job-ti
 ## Version
 
 The module version is 0.1.0. The factory has no releases yet.
+A target cannot name a factory version yet: each target runs the commit that its coordinator has.
+[The design](docs/design.md#15-how-the-factory-changes) says how the factory takes a version, and which change gives which version.
 [Coming](docs/backlog/sf-factory-releases-1-the-factory-has-releases.md): releases, each with a tag and a change log.
 
 ---

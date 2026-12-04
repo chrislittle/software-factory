@@ -26,3 +26,16 @@ nothing records which template the workflow came from.
 - An unchanged older workflow is updated in the same bootstrap pull request
   as the module copy; a changed one is never written over. Each with a
   mutation check.
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", says where this item fits:
+the coordinator workflow is one part of the update job's one pull request
+(SF-FACTORY-UPDATE-JOB-1). The rule stays the one above: an unchanged copy
+of the older template gets the new template, and a workflow that the owner
+changed is never written over. The same rule holds for the agent
+definitions, the rule files and the scripts of the work types.
+
+One thing is still this item's to decide. A factory clone has the older
+template, by the commit that `factory-commit.txt` names. A module from the
+PowerShell Gallery does not have it.
