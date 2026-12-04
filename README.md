@@ -13,23 +13,16 @@ A tested guard checks every proof for the exact commit before the merge.
 The goal: you answer only judgement questions, and you never review code.
 You watch each job in one control panel.
 
-## How a job moves
+## How the factory works
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/job-flow-dark.svg">
-  <img alt="How a job moves, in five steps. 1, Intake: you write a backlog item file, and a job ticket, a GitHub issue, holds the job. Coming: the decider sorts each new item. 2, Build: a builder builds the item on the job's own branch and pushes it. 3, Review: a reviewer checks the branch, and a security reviewer checks a risky path. A fix verdict sends the job back to the builder, for at most 3 rounds. 4, CI: the coordinator opens the pull request, and your CI gives its CI result. If the CI result failed, the job goes back to the builder. 5, Merge: the guard checks every proof for the exact commit, and you run the merge command. Step 2, Build, is the inner loop. Steps 3, 4 and 5 are the seam. Not built yet: the outer loop. After the merge, feedback can open the job again, and the job goes back to the builder. The coordinator moves each job one step at a time. The label on the job ticket shows its step." src="docs/images/readme/job-flow-light.svg" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/factory-loops-dark.svg">
+  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop: the builder makes one job pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means and proves that the new test fails first: built and not proven yet. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: you run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then the job goes back to step 2, the job queue. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, or a job that opens again, shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="docs/images/readme/factory-loops-light.svg" width="880">
 </picture>
 
 - The repository that the factory works on is the target. In each command, `<owner>/<repo>` is the target.
 - The guard is tested code. No AI model can change its rules. The reviewer has no GitHub identity of its own yet. Until it has one, a worker can write the review that the guard reads.
 - The state of each job is on GitHub, in labels, issues and comments. The factory keeps no state on your PC.
-
-## The three loops
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/three-loops-dark.svg">
-  <img alt="The three loops of the Software Factory, drawn as loops. The owner is above the whole factory. The owner decides in plain words: what done means, rules, and judgement questions. The owner never reviews code. These decisions are not built yet. On the left are the sources: backlog items, and feedback, which is not built yet. Both go into the job queue, the job tickets. Intake, which makes a job ticket for each backlog item file, is not built yet. The inner loop is a circle of three steps: Build, Fix and Check. If the checks fail, the job goes around again to Build. A builder works on one job until its verifiers pass: built and not proven yet. Not built yet: the builder reads what done means on the job ticket. Not built yet: a proof that the new test fails before and passes after. In the centre of the circle are the rule files, with the rules that the workers read. From Check, the job goes to the seam, a diamond. The seam holds the reviewers, your CI result and the guard, built and not proven yet. It also holds the gaming check, built and not proven yet. It will hold the weak test check, not built yet. A fix verdict or a failed CI result sends the job back into the inner loop. A green arrow goes from the seam to Merged to main, in the target repository. The guard checks every proof for the exact commit, and today you run the merge command: built and not proven yet. The outer loop is a long line from Merged to main, around the bottom, back to the sources. It is not built yet. On it are the feedback sources: CI result on main, GitHub issues from any account, and release checks. Then the decider sorts each piece of feedback into one of four answers: the job ticket opens again, a new backlog item, already known, or not sure, which gives you a judgement question. One part is built: the guard refuses every merge while main is not green. The memory loop goes from the seam and from the outer loop to the rule files in the centre. It is not built yet: memory notes, then rules with your yes or no, then checks. A solid line is built and not proven yet. A dashed line or a dashed border is not built yet." src="docs/images/readme/three-loops-light.svg" width="880">
-</picture>
 
 The factory takes its structure and its terms from an engineering post by Anthropic.
 Anthropic published the post on 2026-11-25, on [anthropic.com/research](https://www.anthropic.com/research). It was read on 2026-12-03.
@@ -81,7 +74,7 @@ Each role is a choice in the work-type registry of the target.
 
 | You want to | Start at |
 |---|---|
-| Know what you decide, and what the factory decides | [The three loops](#the-three-loops) above |
+| Know what you decide, and what the factory decides | [How the factory works](#how-the-factory-works) above |
 | Know if the factory fits your repository | [Supported tools](#supported-tools-summary) above, then [Scope](#scope) |
 | Install it | [Install](#install) below |
 | Update it | [Update the factory](#update-the-factory) |

@@ -546,7 +546,7 @@ The coordinator keeps its runs: the Claude Code cloud scheduled task (formerly r
 ## 11. The three loops and your three decisions
 
 The factory works in three loops, with a seam between the first two.
-The [picture of the three loops](../README.md#the-three-loops) in the README shows them.
+The [picture of the whole factory](../README.md#how-the-factory-works) in the README shows them.
 The [design](design.md#3b-the-three-loops) holds each loop in full.
 
 | Part | What it is | Its state |

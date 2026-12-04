@@ -106,15 +106,18 @@ flowchart LR
   heartbeat -.->|a problem on the control issue when quiet| github
 ```
 
-**The three loops** (section 3b). This picture has its own legend, and it
-is the picture of the README. Each loop is drawn as a loop: the inner loop
-is a circle, the outer loop goes from the merge back to the sources, and the
-memory loop goes to the rule files in the centre. A solid line is built and
-not proven yet. A dashed line is not built yet.
+**The whole factory** (section 3b). This picture is the picture of the
+README, with its own legend. It replaces the README pictures "How a job
+moves" and "The three loops" (SF-README-ONE-PICTURE-1). Three rings of one
+size meet in the middle: the inner loop, the outer loop and the memory loop.
+Each ring lists its own steps, and the numbers 1 to 11 give the order of a
+job. The seam and the merge are where the inner and outer rings meet. The
+rule files are where all three rings meet. A solid ring is built and not
+proven yet. A dashed ring is not built yet.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/readme/three-loops-dark.svg">
-  <img alt="The three loops of the Software Factory, drawn as loops. The owner is above the whole factory. The owner decides in plain words: what done means, rules, and judgement questions. The owner never reviews code. These decisions are not built yet. On the left are the sources: backlog items, and feedback, which is not built yet. Both go into the job queue, the job tickets. Intake, which makes a job ticket for each backlog item file, is not built yet. The inner loop is a circle of three steps: Build, Fix and Check. If the checks fail, the job goes around again to Build. A builder works on one job until its verifiers pass: built and not proven yet. Not built yet: the builder reads what done means on the job ticket. Not built yet: a proof that the new test fails before and passes after. In the centre of the circle are the rule files, with the rules that the workers read. From Check, the job goes to the seam, a diamond. The seam holds the reviewers, your CI result and the guard, built and not proven yet. It also holds the gaming check, built and not proven yet. It will hold the weak test check, not built yet. A fix verdict or a failed CI result sends the job back into the inner loop. A green arrow goes from the seam to Merged to main, in the target repository. The guard checks every proof for the exact commit, and today you run the merge command: built and not proven yet. The outer loop is a long line from Merged to main, around the bottom, back to the sources. It is not built yet. On it are the feedback sources: CI result on main, GitHub issues from any account, and release checks. Then the decider sorts each piece of feedback into one of four answers: the job ticket opens again, a new backlog item, already known, or not sure, which gives you a judgement question. One part is built: the guard refuses every merge while main is not green. The memory loop goes from the seam and from the outer loop to the rule files in the centre. It is not built yet: memory notes, then rules with your yes or no, then checks. A solid line is built and not proven yet. A dashed line or a dashed border is not built yet." src="images/readme/three-loops-light.svg" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="images/readme/factory-loops-dark.svg">
+  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop: the builder makes one job pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means and proves that the new test fails first: built and not proven yet. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: you run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then the job goes back to step 2, the job queue. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, or a job that opens again, shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
 </picture>
 
 ## 1. What it is
@@ -4243,6 +4246,11 @@ the owner asked for loops that look like loops. The README shows the same
 files, and `tests/unit/ReadmeQuickStart.Tests.ps1` holds the alt text here
 and in the README to the text of the picture. The other pictures stay
 Mermaid diagrams.
+Changed 2026-12-04 from the owner's feedback (SF-README-ONE-PICTURE-1): one
+picture of the whole factory, `factory-loops`, replaces the README pictures
+"How a job moves" and "The three loops". The owner asked for one picture of
+the entire factory, with three rings that meet, and found the first draft
+confusing. Each ring lists its own steps, and no label touches a ring line.
 
 ### 14.10 The scope freeze
 
