@@ -4259,7 +4259,30 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
                 @(Get-SfStartLabelRepair -Workers @($unknownType) -Labels @('factory:building') -Registry $registry).Count | Should -Be 0
                 @(Get-SfStartLabelRepair -Workers @($cloud) -Labels @('factory:building') -Registry $null).Count | Should -Be 0
                 @(Get-SfStartLabelRepair -Workers @() -Labels @() -Registry $registry).Count | Should -Be 0
+                # A registry that did not come through its reader names no label.
+                $raw = $reg | ConvertFrom-Json -AsHashtable
+                @(Get-SfStartLabelRepair -Workers @($cloud) -Labels @('factory:building') -Registry $raw).Count | Should -Be 0
             }
+        }
+
+        It 'a job ticket that GitHub did not give names no start label: no labels were read, which is never "the label is not there"' {
+            $got = InModuleScope SoftwareFactory -Parameters @{ reg = $script:registryText } {
+                param($reg)
+                $registry = (ConvertFrom-SfWorkTypeRegistry -Json $reg).Registry
+                $src = @([ordered]@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
+                $start = @{ id = 5; body = (New-SfWorkerStartRecord -Issue 7 -Item 'SF-DEMO-1' -Kind builder -Round 1 -WorkType 'claude-cloud-builder' -StartScript '.factory/work-types/claude-cloud-builder/start.ps1')
+                    user = @{ login = 'contoso-owner' }; performed_via_github_app = @{ slug = 'claude' }; created_at = '2026-12-04T10:00:00Z'; updated_at = '2026-12-04T10:00:00Z' }
+                $rd = @{ number = 7; sources = $src; trustedSources = $src; owners = @('contoso-owner'); registry = $registry; mergeCall = 'not-allowed'
+                    issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = 'factory:building' }, @{ name = 'worker:claude-cloud-builder' }, @{ name = 'round:1' }) }
+                    comments = @($start); branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false }
+                $with = ConvertTo-SfCoordinatorJob -Read $rd
+                $rd.issue = $null
+                $without = ConvertTo-SfCoordinatorJob -Read $rd
+                @{ With = @($with.StartLabels); Without = @($without.StartLabels); Workers = @($without.Job.workers).Count }
+            }
+            $got.With | Should -Be @('start:builder')
+            $got.Workers | Should -Be 1
+            $got.Without.Count | Should -Be 0
         }
 
         It 'a run with a failed read repairs no start label' {

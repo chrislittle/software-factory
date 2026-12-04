@@ -162,8 +162,8 @@ function Get-SfCloudWorkerStartDecision {
 
     # ---- the job ticket, read fresh ----
     if ($Issue -isnot [System.Collections.IDictionary]) { return (& $answer 'not-known' 'Not known: the run could not read the job ticket.' $null $entry) }
-    $isPull = ($Issue.Contains('pull_request') -and $null -ne $Issue['pull_request'])
-    if ($isPull -or $Issue['state'] -cne 'open' -or -not (Test-SfAppJobIssue -Issue $Issue)) {
+    # Test-SfAppJobIssue says no for a pull request and for the status issue.
+    if ($Issue['state'] -cne 'open' -or -not (Test-SfAppJobIssue -Issue $Issue)) {
         return (& $answer 'nothing' 'The issue is not an open job ticket.' $null $entry)
     }
     $labels = [string[]](Get-SfAppLabelName -Issue $Issue)

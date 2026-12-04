@@ -517,7 +517,7 @@ function Invoke-SfCoordinatorJobRound {
         try {
             $pre = Read-SfCoordinatorJob -Context $Context -Job $Job
             $preNext = $null
-            if (-not $pre.PostedMissing -and $pre.CommentsRead -and -not ((@($pre.Repair).Count -or @(Get-SfReadStartLabel -Read $pre).Count) -and -not @($pre.Job['failedReads']).Count)) {
+            if (-not $pre.PostedMissing -and $pre.CommentsRead -and -not (@($pre.Repair).Count -and -not @($pre.Job['failedReads']).Count)) {
                 $preNext = Get-SfNextStep -Job $pre.Job
                 # The guard only reads, so the read before the claim asks it
                 # too (SF-COORDINATOR-GUARD-1): a job whose status comment

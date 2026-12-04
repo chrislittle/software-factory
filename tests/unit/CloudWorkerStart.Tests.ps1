@@ -576,6 +576,26 @@ Describe 'one run of the cloud worker command (Invoke-SfCloudWorkerStart)' {
         $script:h.scriptRuns.Count | Should -Be 0
     }
 
+    It 'a second start record that GitHub lists only after the wait: the claim was for the first, so the run starts nothing' {
+        # GitHub can list a comment late (design section 5, The lock). The
+        # second read then shows a start record with an id below the claim,
+        # which the first read did not show. The run has no claim for it.
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:h.nextId = 5010
+        $script:lateBody = New-SfTestStartBody
+        $script:h.onWait = {
+            $late = [ordered]@{
+                id = [long]5005; body = $script:lateBody; user = [ordered]@{ login = 'contoso-owner' }
+                performed_via_github_app = [ordered]@{ slug = 'claude' }; created_at = '2026-12-04T10:00:00Z'; updated_at = '2026-12-04T10:00:00Z'
+            }
+            $script:hub.comments.Add($late)
+        }
+        $run = Invoke-SfTestRun
+        $run.Start | Should -BeFalse
+        $run.Report[1] | Should -BeExactly 'Not known: the start record changed while the run waited. The run starts no worker.'
+        $script:h.scriptRuns.Count | Should -Be 0
+    }
+
     It 'a claim post that fails starts nothing' {
         $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
         $script:h.killAt = 1
