@@ -977,7 +977,9 @@ Describe 'the guard: the test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
         $proof.testRecord.commit | Should -BeExactly $script:head
         $proof.testRecord.baseCommit | Should -BeExactly $script:mainHead
         $proof.mergeBaseCommit | Should -BeExactly $script:mainHead
-        $proof.settings.Contains('testRecord') | Should -BeFalse
+        # The section is there, so the check is on; it has no list.
+        $proof.settings.Contains('testRecord') | Should -BeTrue
+        $proof.settings.testRecord.Count | Should -Be 0
         @($proof.settings.trustedSources | Where-Object { $_.kind -eq 'testRecord' }).Count | Should -Be 1
         (Invoke-SfTestGuard $proof).decision | Should -Be 'allow'
     }
@@ -1007,8 +1009,43 @@ Describe 'the guard: the test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
         $decision.decision | Should -Be 'allow'
     }
 
+    # The switch. Main's settings with no testRecord section: the check is
+    # off, and the guard asks for no test record, whatever the proof holds.
+    # SF-TEST-RECORD-WRITER-1 writes the section when a part writes records.
+    It 'with no testRecord section in the settings, the guard asks for no test record: <What>' -ForEach @(
+        @{ What = 'the job ticket has no record'; Record = @{ found = $false } }
+        @{ What = 'the record is not readable'; Record = $null }
+        @{ What = 'a record says PASSES ON BASE'
+           Record = @{ found = $true; verdict = 'PASSES ON BASE'; commit = '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'; baseCommit = 'c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7'; source = @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' } } }
+    ) {
+        $proof = New-SfTestProof
+        $proof.testRecord = $Record
+        (Invoke-SfTestGuard $proof).decision | Should -Be 'refuse' -Because 'with the section, this record refuses'
+        $proof.settings.Remove('testRecord')
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+
+    It 'with no testRecord section, changed files that are not readable give no test record reason' {
+        $proof = New-SfTestProof
+        $proof.changedFiles = $null
+        @((Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) | Where-Object { $_ -like 'testRecord:*' }).Count | Should -Be 1
+        $proof.settings.Remove('testRecord')
+        @((Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) | Where-Object { $_ -like 'testRecord:*' }).Count | Should -Be 0
+    }
+
+    It 'a version 2 settings file has no testRecord section: the check is off' {
+        $proof = New-SfTestProof
+        $proof.testRecord = @{ found = $false }
+        $proof.settings.Remove('testRecord')
+        $proof.settings.schemaVersion = 2
+        $proof.settings.trustedSources = @($proof.settings.trustedSources | Where-Object { $_.kind -ne 'testRecord' })
+        (Invoke-SfTestGuard $proof).decision | Should -Be 'allow'
+    }
+
     It 'needs a test record when <What>' -ForEach @(
-        @{ What = 'the settings give no list'
+        @{ What = 'the settings have the section and give no list'
            Patterns = $null; Files = @(@{ path = 'docs/guide.md' }) }
         @{ What = 'the list is empty'
            Patterns = @(); Files = @(@{ path = 'docs/guide.md' }) }

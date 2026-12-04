@@ -195,12 +195,15 @@ function Get-SfGuardDecision {
 
         # ---- 5b. the test record: a new test fails on the merge base and
         # ---- passes on the head (SF-FAIL-BEFORE-PASS-AFTER-1) ----
-        # Necessary unless every changed path is on the settings' list of
-        # paths that need none. Nothing else passes without a record. It
-        # needs the settings, as the three records above: without them the
-        # one settings reason says so. The record's base commit is held to
-        # the merge base of 5.
-        if ($null -ne $settings) {
+        # The check is on only when main's settings file has a testRecord
+        # section (Test-SfTestRecordOn): with no section the guard asks for
+        # no test record and gives no reason here. With the check on, a
+        # record is necessary unless every changed path is on the settings'
+        # list of paths that need none. Nothing else passes without a
+        # record. It needs the settings, as the three records above: without
+        # them the one settings reason says so. The record's base commit is
+        # held to the merge base of 5.
+        if ($null -ne $settings -and (Test-SfTestRecordOn -Settings $settings)) {
             if ($null -eq $paths) {
                 $reasons.Add((New-SfGuardReason -Check testRecord -Outcome notKnown -Text 'Test record: Not known. The guard could not read the changed files, or the list is empty.'))
             }

@@ -104,9 +104,10 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         $decision.decision | Should -Be 'refuse'
         $decision.headCommit | Should -BeExactly $script:head
         # PR 16 was merged: main is ahead of it. The review is not on record.
-        # CI result passes on both commits. The pull request changes code,
-        # and no test record is on record (SF-FAIL-BEFORE-PASS-AFTER-1).
-        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@('mainMergedIn:refused', 'review:refused', 'testRecord:refused') -join ', ')
+        # CI result passes on both commits. The recorded settings have no
+        # testRecord section, so the test record check is off and gives no
+        # reason (SF-FAIL-BEFORE-PASS-AFTER-1).
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@('mainMergedIn:refused', 'review:refused') -join ', ')
     }
 
     # SF-COORDINATOR-GUARD-1 review: the coordinator asks the guard for each
@@ -655,6 +656,23 @@ Describe 'the merge proof: the records on the job ticket' {
         $expected = $Want.Replace('<oldest7>', $script:oldest.Substring(0, 7)).Replace('<main7>', $script:mainHead.Substring(0, 7))
         (@($decision.reasons | ForEach-Object { $_.text }) -join ' | ') | Should -BeExactly $expected
         $decision.decision | Should -Be $(if ($Want) { 'refuse' } else { 'allow' })
+    }
+
+    It 'main''s settings with no testRecord section switch the check off, and a section on the branch does not switch it on' {
+        # No record on the job ticket. Main has no section: the guard allows.
+        # The branch adds the section: nothing changes, the settings come
+        # from main.
+        $answers = New-SfTestPassingAnswers
+        $pages = $answers[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000002 })
+        (Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)).decision | Should -Be 'refuse' -Because 'with the section on main, the job needs a record'
+        $onMain = Get-SfTestSettings $answers
+        $onBranch = Get-SfTestSettings $answers
+        $onMain.Remove('testRecord')
+        Set-SfTestSettings -Answers $answers -Settings $onMain
+        Set-SfTestSettings -Answers $answers -Settings $onBranch -Key $script:keys.settingsHead
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        (@($decision.reasons | ForEach-Object { $_.text }) -join ' | ') | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
     }
 
     It 'the list of the pull request''s own branch does not count: the settings come from main' {

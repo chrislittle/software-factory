@@ -149,10 +149,12 @@ function Set-SfTestTrusted {
         Main's settings trust the routine (contoso-owner through claude) as
         reviewer and security reviewer, the owner by hand for the layer-2
         scan record, and a GitHub App of its own for the test record
-        (SF-FAIL-BEFORE-PASS-AFTER-1).
+        (SF-FAIL-BEFORE-PASS-AFTER-1). They have a testRecord section with no
+        list, so the test record check is on and every job needs a record.
     #>
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers)
     $settings = Get-SfTestSettings $Answers
+    $settings.testRecord = @{}
     $settings.trustedSources = @(
         @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
         @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }

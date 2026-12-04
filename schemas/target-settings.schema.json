@@ -27,12 +27,12 @@
       }
     },
     "testRecord": {
-      "description": "The test record rule (design section 5, The test record).",
+      "description": "The test record rule (design section 5, The test record). When this object is there, also with nothing in it, the test record check is on: the guard asks for a test record. With no such object, the check is off.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "notNeededPaths": {
-          "description": "A job needs no test record when every path it changes, and the old path of every renamed file, matches a pattern here (for example docs/**). No list, or an empty list: every job needs a test record.",
+          "description": "A job needs no test record when every path it changes, and the old path of every renamed file, matches a pattern here (for example docs/**). The object with no list, or with an empty list: every job needs a test record.",
           "$ref": "#/$defs/globs"
         }
       }

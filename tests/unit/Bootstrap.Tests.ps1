@@ -254,7 +254,7 @@ Describe 'the bootstrap plan: a new repository' {
         $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
         $settings = Read-SfTargetSettings -Json $text
         ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 3
-        ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no list of paths that need no test record'
+        ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no testRecord section, so the test record check is off (SF-TEST-RECORD-WRITER-1 writes it)'
         @($settings.trustedSources | Where-Object { $_.kind -ceq 'testRecord' }).Count | Should -Be 0 -Because 'no part writes the test record yet (SF-TEST-RECORD-WRITER-1)'
         @($settings.owners) | Should -BeExactly @('contoso-owner')
         $settings.controlIssue | Should -BeNullOrEmpty

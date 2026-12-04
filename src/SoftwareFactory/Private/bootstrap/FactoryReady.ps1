@@ -57,7 +57,12 @@ function Get-SfFactoryReadiness {
             # and its result always says 3. The line names the version of the
             # file, which the reader accepted.
             $fileVersion = (ConvertFrom-Json -InputObject ([string]$Target['files'][$settingsPath]) -AsHashtable)['schemaVersion']
-            New-SfReadyLine -Check 'Settings file' -Result 'Passed' -Detail "$settingsPath has schema version $fileVersion, and the reader accepts it."
+            # The same line says if the test record check is on (design
+            # section 5, The test record, The switch): a check that is off
+            # is said, never quiet.
+            $testRecordWords = if (Test-SfTestRecordOn -Settings $settings) { 'The test record check is on: the guard refuses a merge whose new tests are not proven.' }
+            else { 'The test record check is off: the file has no testRecord section. The guard does not check that a new test fails on the merge base.' }
+            New-SfReadyLine -Check 'Settings file' -Result 'Passed' -Detail "$settingsPath has schema version $fileVersion, and the reader accepts it. $testRecordWords"
         }
         catch { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail $_.Exception.Message }
     }

@@ -466,15 +466,13 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         @($plan.YourActions | Where-Object { $_ -match 'Add trusted sources for the reviewer' }).Count | Should -Be 0
     }
 
-    It 'a fresh -Tools claude settings file and a routine SHIP: the guard asks only for the test record, allows when the owner writes the paths that need none, and refuses when the factory merges by itself' {
+    It 'a fresh -Tools claude settings file and a routine SHIP: the guard allows while the owner presses merge, asks for the test record only with a testRecord section, and refuses when the factory merges by itself' {
         # SF-VERDICT-SOURCE-1 review, must fix 1: the merge command on a new
         # target must work while the owner presses merge.
-        # SF-FAIL-BEFORE-PASS-AFTER-1 changed the rule: the bootstrap writes
-        # no trusted source for the test record, because no part writes the
-        # record yet (SF-TEST-RECORD-WRITER-1). So the guard refuses on a new
-        # target, with one reason, until the owner writes
-        # testRecord.notNeededPaths. The review and the security pass still
-        # count.
+        # SF-FAIL-BEFORE-PASS-AFTER-1: the bootstrap writes no testRecord
+        # section, because no part writes the record yet
+        # (SF-TEST-RECORD-WRITER-1). So the test record check is off on a
+        # new target, and the guard allows. With the section, it refuses.
         $settingsDoc = (Get-SfPlanFile (Get-SfPlan (New-SfTestTarget) -Choice 'claude') '.factory/settings.json').text | ConvertFrom-Json -AsHashtable
         $proof = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/merge-proof.json')) | ConvertFrom-Json -AsHashtable
         # The control issue and the version are filled by the bootstrap's pull request step and the item; they are not what this test reads.
@@ -483,13 +481,15 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $proof.settings = $settingsDoc
         $proof.review.source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
         $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
-        $fresh = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
-        $fresh.decision | Should -Be 'refuse'
-        @($fresh.reasons | ForEach-Object { $_.text }) -join ' | ' | Should -BeExactly 'Test record: the record is not from a trusted test record source.'
-        $proof.settings.testRecord = @{ notNeededPaths = @('**') }
+        $settingsDoc.Contains('testRecord') | Should -BeFalse
         $allow = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
         @($allow.reasons | ForEach-Object { $_.text }) -join ' | ' | Should -BeNullOrEmpty
         $allow.decision | Should -Be 'allow'
+        $proof.settings.testRecord = @{}
+        $withSection = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
+        $withSection.decision | Should -Be 'refuse'
+        @($withSection.reasons | ForEach-Object { $_.text }) -join ' | ' | Should -BeExactly 'Test record: the record is not from a trusted test record source.'
+        $proof.settings.Remove('testRecord')
         $proof.settings.factoryMergesByItself = $true
         $refuse = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
         $refuse.decision | Should -Be 'refuse'

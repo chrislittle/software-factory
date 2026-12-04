@@ -43,6 +43,7 @@
       "securityPassPaths": [ ".github/**", "src/**/external/**", "src/**/guard/**" ],
       "layer2ScanPaths": [ "infra/**" ]
     },
+    "testRecord": {},
     "paidTests": [],
     "ciRunners": [ "ubuntu-latest" ],
     "release": { "workflow": "release.yml" },

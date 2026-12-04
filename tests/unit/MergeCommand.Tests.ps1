@@ -306,6 +306,18 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
             ) -join ' | ')
     }
 
+    It 'main''s settings with no testRecord section: the run says that the test record check is off, names no test record, and merges' {
+        # SF-FAIL-BEFORE-PASS-AFTER-1, the switch: a check that is off is said.
+        $world = New-SfMcAnswers
+        $settings = Get-SfTestSettings $world
+        $settings.Remove('testRecord')
+        Set-SfTestSettings -Answers $world -Settings $settings
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'merged'
+        @($run.Lines | Where-Object { $_ -like 'Test record:*' }) | Should -BeExactly @('Test record: the check is off. The settings file on main has no testRecord section.')
+    }
+
     It 'with no status comment from the coordinator, merges and moves the labels, and writes no status comment' {
         Use-SfMcWorld -World (New-SfMcAnswers -NoStatus)
         $run = Invoke-SfMc

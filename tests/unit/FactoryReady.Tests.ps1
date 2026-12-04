@@ -66,6 +66,8 @@ BeforeAll {
         $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         $t
     }
+    # SF-FAIL-BEFORE-PASS-AFTER-1: what the Settings file line says when the file has no testRecord section.
+    $script:testRecordOff = 'The test record check is off: the file has no testRecord section. The guard does not check that a new test fails on the merge base.'
     $script:coordinatorSource = @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
     $script:appReviewer = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
     $script:appSecurity = @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
@@ -245,7 +247,21 @@ Describe 'Test-SfFactoryReady' {
         $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
         $line.Result | Should -Be 'Passed'
-        $line.Detail | Should -BeExactly ".factory/settings.json has schema version $Version, and the reader accepts it."
+        $line.Detail | Should -BeExactly ".factory/settings.json has schema version $Version, and the reader accepts it. $script:testRecordOff"
+    }
+
+    It 'says that the test record check is on when the settings file has a testRecord section, and off when it has none' {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion = 3
+        $doc.Remove('testRecord')
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        (Get-SfLine (Invoke-SfReady $t) 'Settings file').Detail | Should -BeExactly ".factory/settings.json has schema version 3, and the reader accepts it. $script:testRecordOff"
+        $doc.testRecord = @{}
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
+        $line.Result | Should -Be 'Passed'
+        $line.Detail | Should -BeExactly '.factory/settings.json has schema version 3, and the reader accepts it. The test record check is on: the guard refuses a merge whose new tests are not proven.'
     }
 
     It 'says the settings file is Missing, with the reason, when the reader refuses it' {

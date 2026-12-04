@@ -359,8 +359,8 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
         $s.schemaVersion | Should -Be 3
         @($s.trustedSources | ForEach-Object { $_.kind }) | Should -Be @('reviewer')
-        $s.testRecord.Contains('notNeededPaths') | Should -BeTrue
-        $s.testRecord.notNeededPaths | Should -BeNullOrEmpty
+        # No testRecord section: the reader gives none, and the check is off.
+        $s.PSObject.Properties['testRecord'] | Should -BeNullOrEmpty
     }
 
     It 'refuses a version 2 file with <What> of version 3, by name' -ForEach @(
@@ -1102,10 +1102,11 @@ Describe 'target settings: which jobs need a test record (SF-FAIL-BEFORE-PASS-AF
 
     BeforeAll {
         function Test-SfTestNeeded {
-            <# The classifier's answer for settings with this list (no list when $null) and these paths. #>
-            param([AllowNull()][string[]]$Patterns, [string[]]$Path)
+            <# The classifier's answer for settings with this list (a section with no list when $null; no section with -NoSection) and these paths. #>
+            param([AllowNull()][string[]]$Patterns, [string[]]$Path, [switch]$NoSection)
             $doc = Get-SfSample -Text $script:minimalText
-            if ($null -ne $Patterns) { $doc['testRecord'] = @{ notNeededPaths = @($Patterns) } }
+            $doc.Remove('testRecord')
+            if (-not $NoSection) { $doc['testRecord'] = if ($null -ne $Patterns) { @{ notNeededPaths = @($Patterns) } } else { @{} } }
             $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
             InModuleScope SoftwareFactory -Parameters @{ s = $s; paths = $Path } { param($s, $paths) Test-SfTestRecordNeeded -Settings $s -Path $paths }
         }
@@ -1134,8 +1135,35 @@ Describe 'target settings: which jobs need a test record (SF-FAIL-BEFORE-PASS-AF
         { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage $Want
     }
 
+    # The switch: the check is on only when the settings file has a
+    # testRecord section. SF-TEST-RECORD-WRITER-1 writes the section.
+    It 'the check is <State> for <What>' -ForEach @(
+        @{ State = 'off'; What = 'a file with no testRecord section'; Section = $null; Want = $false }
+        @{ State = 'on'; What = 'a section with nothing in it'; Section = @{}; Want = $true }
+        @{ State = 'on'; What = 'a section with an empty list'; Section = @{ notNeededPaths = @() }; Want = $true }
+        @{ State = 'on'; What = 'a section whose list is **'; Section = @{ notNeededPaths = @('**') }; Want = $true }
+    ) {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc.Remove('testRecord')
+        if ($null -ne $Section) { $doc['testRecord'] = $Section }
+        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        InModuleScope SoftwareFactory -Parameters @{ s = $s } { param($s) Test-SfTestRecordOn -Settings $s } | Should -Be $Want
+    }
+
+    It 'with no testRecord section, no change needs a test record' {
+        Test-SfTestNeeded -NoSection -Path 'docs/guide.md' | Should -BeFalse
+        Test-SfTestNeeded -NoSection -Path @('README.md', 'src/a.ps1') | Should -BeFalse
+        Test-SfTestNeeded -Patterns $null -Path @('README.md', 'src/a.ps1') | Should -BeTrue -Because 'the section alone switches the check on'
+    }
+
+    It 'a testRecord section that is null is refused: it does not switch the check off' {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['testRecord'] = $null
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage '*gives no value for the test record rule (testRecord).*'
+    }
+
     It 'with <What>, every change needs a test record' -ForEach @(
-        @{ What = 'no testRecord field'; Patterns = $null }
+        @{ What = 'a section with no list'; Patterns = $null }
         @{ What = 'an empty list'; Patterns = @() }
     ) {
         Test-SfTestNeeded -Patterns $Patterns -Path 'docs/guide.md' | Should -BeTrue

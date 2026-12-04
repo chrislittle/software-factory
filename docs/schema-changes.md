@@ -33,8 +33,9 @@ each one fresh from GitHub, so no old document needs a change.
 ## guard-decision v1 -> v2 (2026-12-04, SF-FAIL-BEFORE-PASS-AFTER-1)
 
 **Change.** One new value of `check` in a reason: `testRecord`. The guard
-(`Test-SfMergeAllowed`) writes it when the changed paths need a test record
-and the record does not pass, or is Not known. No field changed.
+(`Test-SfMergeAllowed`) writes it when main's settings file has a
+`testRecord` section, the changed paths need a test record, and the record
+does not pass or is Not known. No field changed.
 
 **Why.** A reader that holds the list of checks (the table of refusals that
 clear by themselves, `Get-SfGuardRefusalRows`) must know the new check. A
@@ -49,10 +50,12 @@ guard runs again at each merge call.
 
 **Change.** Two additions, both optional. A trusted source can have the
 kind `testRecord`: the account whose comment counts as the test record. A
-new object `testRecord` holds `notNeededPaths`, a list of path patterns: a
-job needs no test record when every path it changes is on the list. With no
-list, every job needs one. The bootstrap writes version 3 for a new
-settings file; the owner writes the two new parts.
+new object `testRecord` switches the test record check on: with no
+`testRecord` object, the guard asks for no test record. It holds
+`notNeededPaths`, a list of path patterns: a job needs no test record when
+every path it changes is on the list. With the object and no list, every
+job needs one. The bootstrap writes version 3 for a new settings file, with
+neither new part; SF-TEST-RECORD-WRITER-1 writes them.
 
 **Why.** The guard needs to know whose test record counts, and which jobs
 need none (a change to documents only). Both are special to one target
@@ -61,9 +64,9 @@ need none (a change to documents only). Both are special to one target
 **Old documents.** `Read-SfTargetSettings` still reads version 2: a version
 2 file is a version 3 file with neither new part. A version 2 file that
 holds one of them is refused by name, with "Set schemaVersion to 3."
-(`tests/unit/Settings.Tests.ps1`). With no `testRecord` source and no list,
-the guard refuses each merge that changes a file, and the job waits for the
-owner: no proof means no merge.
+(`tests/unit/Settings.Tests.ps1`). A version 2 file has no `testRecord`
+object, so the test record check is off for it, and the readiness check
+says so.
 
 ## worker-script-result v1 new (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
 

@@ -397,6 +397,10 @@ function Get-SfMergeCommandProofLines {
         the CI result, with the GitHub App of its check runs and the link of
         its run. A check run has no account: the GitHub App writes it.
 
+        The test record is the fourth record (SF-FAIL-BEFORE-PASS-AFTER-1).
+        When the test record check is off (Test-SfTestRecordOn), its line
+        says that, and names no record.
+
         When a record's account is one that a builder or the coordinator can
         also post as (Get-SfOtherRoleLogin, the compare without case, as the
         guard's), one more line says so, whatever factoryMergesByItself says:
@@ -417,6 +421,13 @@ function Get-SfMergeCommandProofLines {
     $names = [ordered]@{ reviewer = 'Review'; securityReviewer = 'Security pass'; layer2ScanRecord = 'Layer-2 scan record'; testRecord = 'Test record' }
     foreach ($kind in @($names.Keys)) {
         $name = $names[$kind]
+        # The test record check is off when main's settings file has no
+        # testRecord section (Test-SfTestRecordOn): the line says so, and
+        # names no record.
+        if ($kind -ceq 'testRecord' -and -not (Test-SfTestRecordOn -Settings $Settings)) {
+            "${name}: the check is off. The settings file on main has no testRecord section."
+            continue
+        }
         $record = Get-SfJobRecord -Comments $Answers['comments'] -TrustedSources $trusted -Kind $kind -HeadCommit $Head
         if ($null -eq $record) { "${name}: Not known. The merge command could not read the record."; continue }
         if (-not $record['found'] -or $record['commit'] -cne $Head) { "${name}: no record on commit $short."; continue }
