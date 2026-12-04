@@ -55,6 +55,12 @@ function Get-SfCoordinatorActionWords {
             if ($Failure.StartsWith($sentence)) { return "$sentence The step stopped." }
         }
     }
+    # The start record is written and the start label is not (design section
+    # 7; SF-WORKER-START-CLOUD-1): "could not start" would be false.
+    if ([string]$Action['do'] -ceq 'start-worker' -and $Failure) {
+        $labelWords = Get-SfStartLabelFailedWords -Kind ([string]$Action['kind'])
+        if ($Failure.StartsWith($labelWords)) { return "$labelWords The step stopped." }
+    }
     $what = switch ([string]$Action['do']) {
         'labels' { 'change the labels' }
         'repair' { 'change the labels' }
@@ -66,6 +72,15 @@ function Get-SfCoordinatorActionWords {
         default { 'do a step' }
     }
     "The coordinator could not $what. The step stopped."
+}
+
+function Get-SfStartLabelFailedWords {
+    <# The sentence for a start whose start record is written and whose start label is not. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Kind)
+    $who = @{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[$Kind]
+    "The coordinator wrote the start record of the $who. It could not write the start label."
 }
 
 function Read-SfCoordinatorLock {
@@ -311,6 +326,22 @@ function Invoke-SfCoordinatorAction {
                 -RulesCommit $rulesCommit
             $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $body
             Add-SfPostedComment -Context $Context -Job $Job -Comment $made
+            # A worker in Anthropic's cloud starts on a label event, and the
+            # start record is a comment (design section 7, How a worker
+            # starts; SF-WORKER-START-CLOUD-1). So the start label comes
+            # AFTER the start record: its event finds the record on the job
+            # ticket. A label left from an earlier start is removed first,
+            # so GitHub makes a new label event. A run that stops here leaves
+            # a running worker with no start label, and the next run writes
+            # the label (Get-SfStartLabelRepair).
+            $startLabel = Get-SfWorkerStartLabel -Entry $entry -Kind ([string]$Action['kind'])
+            if ($startLabel) {
+                try {
+                    Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Remove @($startLabel)
+                    Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($startLabel)
+                }
+                catch { throw "$(Get-SfStartLabelFailedWords -Kind ([string]$Action['kind'])) $($_.Exception.Message)" }
+            }
         }
         'open-pull-request' {
             # SF-COORDINATOR-2 (design section 5): one pull request from the
@@ -486,7 +517,7 @@ function Invoke-SfCoordinatorJobRound {
         try {
             $pre = Read-SfCoordinatorJob -Context $Context -Job $Job
             $preNext = $null
-            if (-not $pre.PostedMissing -and $pre.CommentsRead -and -not (@($pre.Repair).Count -and -not @($pre.Job['failedReads']).Count)) {
+            if (-not $pre.PostedMissing -and $pre.CommentsRead -and -not ((@($pre.Repair).Count -or @(Get-SfReadStartLabel -Read $pre).Count) -and -not @($pre.Job['failedReads']).Count)) {
                 $preNext = Get-SfNextStep -Job $pre.Job
                 # The guard only reads, so the read before the claim asks it
                 # too (SF-COORDINATOR-GUARD-1): a job whose status comment
@@ -570,9 +601,11 @@ function Invoke-SfCoordinatorJobRound {
         # count of failed reads (design section 14.1; review note b). The
         # step table reads the two state labels as Not known and writes the
         # count on the status comment as it was.
-        if (@($read.Repair).Count -and -not @($read.Job['failedReads']).Count) {
+        # A start label that a stopped run did not write is repaired the same
+        # way (Get-SfStartLabelRepair; SF-WORKER-START-CLOUD-1).
+        if ((@($read.Repair).Count -or @(Get-SfReadStartLabel -Read $read).Count) -and -not @($read.Job['failedReads']).Count) {
             if ($steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
-            try { Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Remove @($read.Repair) }
+            try { Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @(Get-SfReadStartLabel -Read $read) -Remove @($read.Repair) }
             catch { $outcome = @{ failed = (Get-SfCoordinatorActionWords -Action @{ do = 'repair' }) }; break }
             $steps++
             continue

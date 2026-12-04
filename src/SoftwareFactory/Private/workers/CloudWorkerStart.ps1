@@ -1,0 +1,241 @@
+# The rules of a worker start in Anthropic's cloud (design section 7, How a
+# worker starts, the place anthropic-cloud; SF-WORKER-START-CLOUD-1).
+#
+# The cloud scheduled task of a Claude cloud work type has a fixed prompt
+# (src/routines/cloud-worker.prompt.md). The prompt runs one command,
+# Invoke-SfCloudWorkerStart, and that command decides with the functions
+# here. The model decides nothing about a start.
+#
+# THE RULES
+# - Only a start record from a coordinator source of the settings file counts
+#   (Test-SfTrustedCommentAuthor): anybody can comment on a job ticket.
+# - A start record with its end record starts nothing, and a start record of
+#   another work type starts nothing. The state of each worker comes from the
+#   coordinator's own reader (Get-SfJobWorkers).
+# - Two events at once: each run posts one claim comment on the job ticket,
+#   waits, and reads the job ticket again. Only the lowest claim after the
+#   start record starts the worker. A claim counts only from an account that
+#   may end that kind of worker (Test-SfWorkerEndAuthor), so a stranger's
+#   claim blocks nothing.
+# - A claim is never taken over. A run that stops after its claim leaves a
+#   worker that never starts: the time limit of the work type ends that wait
+#   (design section 14.3). A takeover could start a second worker beside one
+#   that still runs.
+#
+# Not verified (design section 5, The lock): that GitHub gives comment ids in
+# creation order, and lists every comment 10 seconds after it was posted. A
+# run whose own claim is not in the list says Not known and starts nothing.
+#
+# Pure: no call leaves the process.
+
+function Get-SfWorkerStartLabel {
+    <#
+        The label that the coordinator writes after the start record of a
+        worker in Anthropic's cloud: start:<kind>. $null for every other
+        place, where no cloud scheduled task waits for a label event.
+
+        Why a label: a cloud scheduled task starts on an issue event, and a
+        comment is not one (design section 7). The start record is a
+        comment. So the label event after it is the event that finds the
+        start record on the job ticket. It is never proof: the run reads the
+        job ticket fresh.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][object]$Entry, [Parameter(Mandatory)][string]$Kind)
+    if ($Entry -isnot [System.Collections.IDictionary] -or $Entry['runsOn'] -cne 'anthropic-cloud') { return $null }
+    if (@(Get-SfWorkerScriptKind) -cnotcontains $Kind) { return $null }
+    "start:$Kind"
+}
+
+function Get-SfStartLabelRepair {
+    <#
+        The start labels that a job ticket lacks: one for each worker that
+        runs in Anthropic's cloud while the job ticket has no start:<kind>
+        label. The coordinator writes the label after the start record. A run
+        that stops between the two leaves a start record that no label event
+        follows, and this repair writes the label in the next run
+        (CLAUDE.md hard rule 3).
+
+        -Workers from Get-SfJobWorkers; -Labels of the job ticket; -Registry
+        from its reader. With no registry that the reader accepted, nothing
+        is repaired.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Workers, [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Labels, [Parameter()][AllowNull()][object]$Registry)
+    if ($null -eq $Registry -or -not (Test-SfWorkTypeRegistryMark -Registry $Registry)) { return }
+    $have = @($Labels | ForEach-Object { [string]$_ })
+    $missing = [System.Collections.Generic.List[string]]::new()
+    foreach ($w in @($Workers | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['state'] -ceq 'running' })) {
+        $entry = @($Registry['workTypes'] | Where-Object { $_['key'] -ceq [string]$w['workType'] })
+        if ($entry.Count -ne 1) { continue }
+        $label = Get-SfWorkerStartLabel -Entry $entry[0] -Kind ([string]$w['kind'])
+        if ($label -and $have -cnotcontains $label -and -not $missing.Contains($label)) { $missing.Add($label) }
+    }
+    # Written out one by one: the caller collects them with @().
+    $missing.ToArray()
+}
+
+function New-SfWorkerClaimLine {
+    <#
+        The first line of a claim comment: the run that posts it means to
+        start the worker of one start record. It names the kind, the round,
+        the start commit and the work type of that start record, and a
+        random token (New-SfLockToken).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Worker, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token)
+    $commitWord = if ($Worker['startCommit']) { [string]$Worker['startCommit'] } else { 'none' }
+    "claim worker $($Worker['kind']) round $($Worker['round']) commit $commitWord type $($Worker['workType']) token $Token"
+}
+
+function ConvertFrom-SfWorkerClaimLine {
+    <#
+        Reads the first line of a comment as a worker claim, or gives $null.
+        The whole first line must be the claim: Claude Code adds a footer to
+        each comment that a cloud scheduled task posts (measured,
+        SF-ROUTINE-PROBES-1), so the lines after it are not read.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$Body)
+    if (-not $Body) { return $null }
+    $first = (($Body -replace "`r`n", "`n").Split("`n")[0]).Trim()
+    if ($first -cnotmatch '^claim worker (builder|reviewer|security-reviewer) round ([1-3]) commit ([0-9a-f]{40}|none) type ([a-z0-9]+(?:-[a-z0-9]+)*) token ([A-Za-z0-9]{16,64})$') { return $null }
+    [ordered]@{
+        kind        = $Matches[1]
+        round       = [int]$Matches[2]
+        startCommit = $(if ($Matches[3] -ceq 'none') { $null } else { $Matches[3] })
+        workType    = $Matches[4]
+        token       = $Matches[5]
+    }
+}
+
+function Get-SfCloudWorkerStartDecision {
+    <#
+    .SYNOPSIS
+        Says whether a run in Anthropic's cloud starts a worker for one job
+        ticket and one work type.
+    .DESCRIPTION
+        -Issue: the job ticket as GitHub gives it, or $null when the read
+        failed. -Comments: every comment of it, or $null when the read
+        failed. -WorkType: the key of the work type of this cloud scheduled
+        task. -Registry: the registry from its reader. -CoordinatorSources,
+        -TrustedSources and -Owners: from the settings file. -ClaimId: the
+        comment id of the claim of this run, or 0 before the claim.
+
+        Returns Result, Reason (one plain sentence, or $null), Worker (the
+        start record: kind, round, startCommit, workType, rulesCommit and id)
+        and Entry (the registry entry):
+          claim      (only with -ClaimId 0) the start record is free: the run
+                     posts its claim, waits, and asks again with -ClaimId;
+          start      (only with a -ClaimId) the claim of this run is the
+                     lowest claim for the start record;
+          nothing    there is nothing to start, and Reason says why;
+          not-known  a read failed, or GitHub did not list the claim of this
+                     run. The run starts nothing (CLAUDE.md hard rule 13).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object]$Issue,
+        [Parameter()][AllowNull()][object[]]$Comments,
+        [Parameter(Mandatory)][string]$WorkType,
+        [Parameter()][AllowNull()][object]$Registry,
+        [Parameter()][AllowNull()][object[]]$CoordinatorSources,
+        [Parameter()][AllowNull()][object[]]$TrustedSources,
+        [Parameter()][AllowNull()][string[]]$Owners,
+        [Parameter()][long]$ClaimId = 0
+    )
+    $answer = { param($result, $why, $worker, $entry) [pscustomobject]@{ Result = $result; Reason = $why; Worker = $worker; Entry = $entry } }
+
+    # ---- the work type ----
+    if ($null -eq $Registry -or -not (Test-SfWorkTypeRegistryMark -Registry $Registry)) {
+        return (& $answer 'not-known' 'Not known: the work-type registry did not come through its reader.' $null $null)
+    }
+    $entries = @($Registry['workTypes'] | Where-Object { $_['key'] -ceq $WorkType })
+    if ($entries.Count -ne 1) { return (& $answer 'nothing' "The registry has no work type $WorkType." $null $null) }
+    $entry = $entries[0]
+    $name = [string]$entry['name']
+    if ($entry['runsOn'] -cne 'anthropic-cloud') { return (& $answer 'nothing' "The work type $name does not run in Anthropic's cloud." $null $entry) }
+
+    # ---- the job ticket, read fresh ----
+    if ($Issue -isnot [System.Collections.IDictionary]) { return (& $answer 'not-known' 'Not known: the run could not read the job ticket.' $null $entry) }
+    $isPull = ($Issue.Contains('pull_request') -and $null -ne $Issue['pull_request'])
+    if ($isPull -or $Issue['state'] -cne 'open' -or -not (Test-SfAppJobIssue -Issue $Issue)) {
+        return (& $answer 'nothing' 'The issue is not an open job ticket.' $null $entry)
+    }
+    $labels = [string[]](Get-SfAppLabelName -Issue $Issue)
+    if ($labels -ccontains 'factory:stopped') { return (& $answer 'nothing' 'The job is stopped.' $null $entry) }
+    if ($null -eq $Comments) { return (& $answer 'not-known' 'Not known: the run could not read the comments of the job ticket.' $null $entry) }
+
+    # ---- the start record, by its author, with no end record ----
+    $read = Get-SfJobWorkers -Comments @($Comments) -CoordinatorSources @($CoordinatorSources) -TrustedSources @($TrustedSources) -Owners $Owners
+    if (-not $read.Known) { return (& $answer 'not-known' 'Not known: the run could not read the state of the workers of the job ticket.' $null $entry) }
+    $mine = @($read.Workers | Where-Object { $_['workType'] -ceq $WorkType })
+    if (-not $mine.Count) { return (& $answer 'nothing' "The job ticket has no start record for the work type $name." $null $entry) }
+    $running = @($mine | Where-Object { $_['state'] -ceq 'running' } | Sort-Object { [long]$_['id'] })
+    if (-not $running.Count) { return (& $answer 'nothing' "Each start record for the work type $name has its end record." $null $entry) }
+    $worker = $running[-1]
+    $kind = [string]$worker['kind']
+    if (@($entry['roles']) -cnotcontains $kind) {
+        $who = @{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[$kind]
+        return (& $answer 'nothing' "The start record names the $who. The work type $name does not fill that role." $worker $entry)
+    }
+
+    # ---- the claims for this start record ----
+    $claims = [System.Collections.Generic.List[long]]::new()
+    foreach ($c in @($Comments | Where-Object { $_ -is [System.Collections.IDictionary] })) {
+        $line = ConvertFrom-SfWorkerClaimLine -Body ([string]$c['body'])
+        if ($null -eq $line) { continue }
+        $same = ($line['kind'] -ceq $kind) -and ($line['round'] -eq $worker['round']) -and ($line['workType'] -ceq $WorkType) -and
+            (Test-SfWorkerScriptSameCommit -Left $line['startCommit'] -Right $worker['startCommit'])
+        if (-not $same) { continue }
+        # A claim from before the start record is for an earlier worker.
+        if ([long]$c['id'] -le [long]$worker['id']) { continue }
+        if (-not (Test-SfWorkerEndAuthor -Comment $c -Kind $kind -TrustedSources $TrustedSources -Owners $Owners)) { continue }
+        $claims.Add([long]$c['id'])
+    }
+    if ($ClaimId -le 0) {
+        if ($claims.Count) { return (& $answer 'nothing' 'Another run claimed this worker.' $worker $entry) }
+        return (& $answer 'claim' $null $worker $entry)
+    }
+    if (-not $claims.Contains($ClaimId)) { return (& $answer 'not-known' 'Not known: GitHub did not list the claim of this run on the job ticket.' $worker $entry) }
+    $lowest = ($claims | Measure-Object -Minimum).Minimum
+    if ([long]$lowest -ne $ClaimId) { return (& $answer 'nothing' 'Another run claimed this worker first.' $worker $entry) }
+    & $answer 'start' $null $worker $entry
+}
+
+function Get-SfCloudWorkerReport {
+    <#
+        The lines that Invoke-SfCloudWorkerStart prints for the session of
+        the cloud scheduled task. The first line is "Start: yes" or
+        "Start: no". With no start, the second line says why. With a start,
+        the lines name what the worker needs: its kind, the job ticket, the
+        comment of its start record, its branch, its start commit, the agent
+        file of its work type, and the two end record lines.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param(
+        [Parameter()][AllowNull()][string]$Reason,
+        [Parameter()][AllowNull()][System.Collections.IDictionary]$Worker,
+        [Parameter()][AllowNull()][System.Collections.IDictionary]$Entry,
+        [Parameter()][long]$Job = 0
+    )
+    if ($Reason) { return [string[]]@('Start: no', "$Reason The run starts no worker.") }
+    $commitWord = if ($Worker['startCommit']) { [string]$Worker['startCommit'] } else { 'none' }
+    $agent = if ($Entry['agentFile'] -is [System.Collections.IDictionary] -and $Entry['agentFile']['path']) { [string]$Entry['agentFile']['path'] } else { 'none' }
+    $end = { param($result) New-SfWorkerEndLine -Kind ([string]$Worker['kind']) -Round ([int]$Worker['round']) -StartCommit ([string]$Worker['startCommit']) -Result $result }
+    [string[]]@(
+        'Start: yes'
+        "Kind: $($Worker['kind'])"
+        "Job ticket: issue $Job"
+        "Start record: comment $($Worker['id'])"
+        "Branch: $(Get-SfJobBranchName -Issue $Job)"
+        "Start commit: $commitWord"
+        "Agent file: $agent"
+        "End record, finished: $(& $end 'finished')"
+        "End record, failed: $(& $end 'failed')"
+    )
+}

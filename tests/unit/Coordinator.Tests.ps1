@@ -4111,3 +4111,191 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         }
     }
 }
+# SF-WORKER-START-CLOUD-1 (design section 7, How a worker starts, the place
+# anthropic-cloud). A cloud scheduled task starts on an issue event, and a
+# comment is not one. The start record is a comment, and the step writes its
+# state label before it. So for a work type in Anthropic's cloud the
+# coordinator writes one more label, start:<kind>, AFTER the start record:
+# that label event finds the start record on the job ticket.
+Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s cloud (SF-WORKER-START-CLOUD-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:cloudBuilder = 'claude-cloud-builder'
+        function New-SfCloudGitHub {
+            <# Job 7 at Ready for the Claude cloud builder, which the owner set on knowingly. #>
+            param([string[]]$Labels = @('factory:ready', "worker:$script:cloudBuilder"))
+            $g = New-SfFakeGitHub
+            $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+            foreach ($e in $doc.workTypes) { if ($e.key -ceq $script:cloudBuilder) { $e.ownerAcceptsUnproven = $true } }
+            $g.files['.factory/work-types.json'] = ($doc | ConvertTo-Json -Depth 20)
+            Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels $Labels
+            $g
+        }
+        function Get-SfJobWrites { param($Gh) @($Gh.calls | Where-Object { $_ -notlike 'GET *' -and $_ -like '*/issues/7/*' }) }
+        function Invoke-SfCloudLife {
+            <# One run stopped before its Nth write (0: no stop), then later runs until a run changes nothing. #>
+            param([int]$KillAt = 0)
+            $g = New-SfCloudGitHub
+            Use-SfFakeGitHub $g
+            $g.killAt = $KillAt
+            $null = Invoke-SfRun
+            $g.dead = $false
+            $g.killAt = 0
+            for ($i = 0; $i -lt 6; $i++) {
+                $g.clock = $g.clock.AddMinutes(31)
+                $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
+                $null = Invoke-SfRun
+                $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
+                if ($before -eq $after) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
+            }
+            throw "the job did not settle after the stop at write $KillAt"
+        }
+    }
+
+    It 'writes the start label after the start record: the label event comes when the start record is on the job ticket' {
+        $g = New-SfCloudGitHub
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        Get-SfJobWrites $g | Should -Be @(
+            'POST repos/contoso/target/issues/7/labels'
+            'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
+            'POST repos/contoso/target/issues/7/comments'
+            'DELETE repos/contoso/target/issues/7/labels/start%3Abuilder'
+            'POST repos/contoso/target/issues/7/labels'
+            'POST repos/contoso/target/issues/7/comments'
+        )
+        Get-SfLabelsSorted $g | Should -BeExactly "factory:building,round:1,start:builder,worker:$script:cloudBuilder"
+        @(Get-SfStarts $g).Count | Should -Be 1
+        @(Get-SfStarts $g)[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:cloudBuilder"
+        $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'the start label is not on the job ticket when the start record is posted' {
+        $g = New-SfCloudGitHub
+        Use-SfFakeGitHub $g
+        # Write 4 is the start record (claim, label add, label remove, start record).
+        $script:labelsAtRecord = $null
+        $g.afterWrite[4] = { $script:labelsAtRecord = Get-SfLabelsSorted $script:gh; $script:startsAtRecord = @(Get-SfStarts $script:gh).Count }
+        $null = Invoke-SfRun
+        $script:startsAtRecord | Should -Be 1
+        $script:labelsAtRecord | Should -BeExactly "factory:building,round:1,worker:$script:cloudBuilder"
+    }
+
+    It 'writes no start label for a work type on the PC' {
+        $g = New-SfFakeGitHub
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        @(Get-SfStarts $g).Count | Should -Be 1
+        @($g.issues['7'].labels | Where-Object { $_ -clike 'start:*' }).Count | Should -Be 0
+        @($g.calls | Where-Object { $_ -like '*start%3A*' }).Count | Should -Be 0
+    }
+
+    It 'a start label left from an earlier round is removed and written again, so GitHub makes a new label event' {
+        # A run stopped after the label write of Building: no builder started,
+        # and the label of an earlier start is still on the job ticket.
+        $g = New-SfCloudGitHub -Labels @('factory:building', 'round:1', "worker:$script:cloudBuilder", 'start:builder')
+        Use-SfFakeGitHub $g
+        $script:labelsAfterRemove = $null
+        # Writes: claim, start record, label remove, label add.
+        $g.afterWrite[3] = { $script:labelsAfterRemove = Get-SfLabelsSorted $script:gh }
+        $null = Invoke-SfRun
+        @(Get-SfJobWrites $g)[0..2] | Should -Be @(
+            'POST repos/contoso/target/issues/7/comments'
+            'DELETE repos/contoso/target/issues/7/labels/start%3Abuilder'
+            'POST repos/contoso/target/issues/7/labels'
+        )
+        $script:labelsAfterRemove | Should -BeExactly "factory:building,round:1,worker:$script:cloudBuilder"
+        Get-SfLabelsSorted $g | Should -BeExactly "factory:building,round:1,start:builder,worker:$script:cloudBuilder"
+    }
+
+    It 'a start label that GitHub refuses stops the step, and the reason says that the start record is written' {
+        $g = New-SfCloudGitHub
+        Use-SfFakeGitHub $g
+        $g.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/issues/7/labels' -and @($script:gh.issues['7'].comments | Where-Object { ([string]$_.body).StartsWith('start worker ') }).Count -gt 0 -and -not $script:gh.issues['7'].labels.Contains('factory:needs-owner') -and $script:failStartLabel }
+        $script:failStartLabel = $true
+        $r = Invoke-SfRun
+        $script:failStartLabel = $false
+        $r.Summary | Should -Match ([regex]::Escape('The coordinator wrote the start record of the builder. It could not write the start label. The step stopped.'))
+        @(Get-SfStarts $g).Count | Should -Be 1
+    }
+
+    Context 'the repair: a running cloud worker with no start label (hard rule 3)' {
+        It 'a run that stopped between the start record and the start label: the next run writes the label, and starts no second worker' {
+            $g = New-SfCloudGitHub
+            Use-SfFakeGitHub $g
+            # Write 5 is the remove of the start label, after the start record.
+            $g.killAt = 5
+            $null = Invoke-SfRun
+            @(Get-SfStarts $g).Count | Should -Be 1
+            $g.issues['7'].labels | Should -Not -Contain 'start:builder'
+            $g.dead = $false; $g.killAt = 0
+            $g.clock = $g.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            $g.issues['7'].labels | Should -Contain 'start:builder'
+            @(Get-SfStarts $g).Count | Should -Be 1 -Because 'no worker starts twice'
+            $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            # The run after it finds the label, and writes nothing to the job.
+            $writes = $g.writes
+            $g.clock = $g.clock.AddMinutes(31)
+            $r = Invoke-SfRun
+            $g.writes | Should -Be $writes
+            $r.Summary | Should -Match 'It posted no claim\.'
+        }
+
+        It 'the repair names the label only for a worker that runs in Anthropic''s cloud' {
+            InModuleScope SoftwareFactory -Parameters @{ reg = $script:registryText } {
+                param($reg)
+                $registry = (ConvertFrom-SfWorkTypeRegistry -Json $reg).Registry
+                $cloud = [ordered]@{ kind = 'builder'; round = 1; startCommit = $null; state = 'running'; workType = 'claude-cloud-builder' }
+                $pc = [ordered]@{ kind = 'builder'; round = 1; startCommit = $null; state = 'running'; workType = 'claude-code-pc-builder' }
+                $ended = [ordered]@{ kind = 'builder'; round = 1; startCommit = $null; state = 'finished'; workType = 'claude-cloud-builder' }
+                $unknownType = [ordered]@{ kind = 'builder'; round = 1; startCommit = $null; state = 'running'; workType = 'no-such-type' }
+                @(Get-SfStartLabelRepair -Workers @($cloud) -Labels @('factory:building') -Registry $registry) | Should -Be @('start:builder')
+                @(Get-SfStartLabelRepair -Workers @($cloud, $cloud) -Labels @('factory:building') -Registry $registry) | Should -Be @('start:builder')
+                @(Get-SfStartLabelRepair -Workers @($cloud) -Labels @('factory:building', 'start:builder') -Registry $registry).Count | Should -Be 0
+                @(Get-SfStartLabelRepair -Workers @($pc) -Labels @('factory:building') -Registry $registry).Count | Should -Be 0
+                @(Get-SfStartLabelRepair -Workers @($ended) -Labels @('factory:building') -Registry $registry).Count | Should -Be 0
+                @(Get-SfStartLabelRepair -Workers @($unknownType) -Labels @('factory:building') -Registry $registry).Count | Should -Be 0
+                @(Get-SfStartLabelRepair -Workers @($cloud) -Labels @('factory:building') -Registry $null).Count | Should -Be 0
+                @(Get-SfStartLabelRepair -Workers @() -Labels @() -Registry $registry).Count | Should -Be 0
+            }
+        }
+
+        It 'a run with a failed read repairs no start label' {
+            $g = New-SfCloudGitHub
+            Use-SfFakeGitHub $g
+            $g.killAt = 5
+            $null = Invoke-SfRun
+            $g.dead = $false; $g.killAt = 0
+            $g.clock = $g.clock.AddMinutes(31)
+            $g.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/git/matching-refs/*' }
+            $null = Invoke-SfRun
+            $g.issues['7'].labels | Should -Not -Contain 'start:builder'
+        }
+    }
+
+    Context 'kill and resume at every write (hard rule 3)' {
+        BeforeAll {
+            Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock { $script:gh.clock }
+            $script:cloudClean = Invoke-SfCloudLife
+        }
+
+        It 'the clean life has the 8 writes this test stops between' {
+            $g = New-SfCloudGitHub
+            Use-SfFakeGitHub $g
+            $null = Invoke-SfRun
+            # claim, label add, label remove, start record, start label
+            # remove, start label add, status, release.
+            $g.writes | Should -Be 8
+        }
+
+        It 'a run stopped before write <K> ends, after later runs, with one start record and the start label' -ForEach @(1..8 | ForEach-Object { @{ K = $_ } }) {
+            $w = Invoke-SfCloudLife -KillAt $K
+            Get-SfLabelsSorted $w | Should -BeExactly "factory:building,round:1,start:builder,worker:$script:cloudBuilder"
+            Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $script:cloudClean)
+            @(Get-SfStarts $w).Count | Should -Be 1 -Because 'no worker starts twice'
+            (Get-SfLockLines $w)[-1] | Should -BeExactly 'release job 7'
+        }
+    }
+}

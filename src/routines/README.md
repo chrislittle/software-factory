@@ -40,6 +40,43 @@ scheduled task (formerly a routine) sent a push notification to the owner's
 phone by itself. The owner wants a push notification only for a question to
 the owner. The prompt forbids it.
 
+## The cloud worker task
+
+One cloud scheduled task for each work type that runs in Anthropic's cloud,
+in each target repository (design section 7, How a worker starts).
+
+- Prompt: the text of `src/routines/cloud-worker.prompt.md`, with
+  `<owner>/<repo>` replaced by the target repository and `<work type>`
+  replaced by the key of the work type. Nothing else changes.
+- Repositories: the software-factory repository and the target repository.
+- Trigger: the target's issue events. Choose the action `labeled` only,
+  when the trigger offers it. No schedule.
+- Tools: Bash, Read, Glob, Grep, Edit and Write.
+- Environment: the "Default" cloud environment.
+
+Make the task with no connector, as the coordinator routine.
+
+Why the task starts on a label: the coordinator writes the label
+`start:<kind>` after the start record of a cloud worker. So the run of that
+label event finds the start record on the job ticket. A run of an earlier
+event can find no start record, and it starts nothing.
+
+Why the prompt holds no job detail: the command `Invoke-SfCloudWorkerStart`
+reads the job ticket and decides the start. The session works only when the
+first line that the command prints is `Start: yes`.
+
+Why two events start one worker: each run posts a claim comment on the job
+ticket, waits, and reads the job ticket again. Only the lowest claim starts
+the worker.
+
+The start, status and stop scripts of the work type must be on the default
+branch of the target, at the paths that the work-type registry names. The
+templates for the Claude cloud builder are in
+`src/SoftwareFactory/Templates/bootstrap/work-types/claude-cloud-builder/`.
+
+The step of the prompt that gets PowerShell is the same in both prompts.
+Change both together.
+
 ## The pinned PowerShell version
 
 This section says "cloud scheduled task", the new name of a Claude Code
@@ -68,6 +105,8 @@ read 2026-11-29). The two values agree. A download of the file on
 To change the version:
 
 1. Read the new release's `hashes.sha256` file. It is UTF-16 text.
-2. Change the `url=` line and the `sha256=` line together, in one branch.
-3. Run `tests/unit/CoordinatorRoutine.Tests.ps1`.
+2. Change the `url=` line and the `sha256=` line together, in one branch,
+   in both prompts.
+3. Run `tests/unit/CoordinatorRoutine.Tests.ps1` and
+   `tests/unit/CloudWorkerRoutine.Tests.ps1`.
 4. After the review, paste the new prompt into the cloud scheduled task.
