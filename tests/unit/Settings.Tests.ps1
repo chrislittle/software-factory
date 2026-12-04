@@ -868,6 +868,11 @@ Describe 'target settings: defaults only where the design names one' {
         # gives no gamingCheck (SF-GAMING-REVIEW-1).
         $s.gamingCheck | Should -BeFalse
         Get-SfGamingSwitch -Settings $s | Should -BeFalse
+        # A settings object with no gamingCheck property at all (a writer that
+        # is not the reader): the switch is off, never on.
+        $s.PSObject.Properties.Remove('gamingCheck')
+        $null -eq $s.PSObject.Properties['gamingCheck'] | Should -BeTrue
+        Get-SfGamingSwitch -Settings $s | Should -BeFalse
     }
 
     It 'fills the other limits of a version when the file gives only one' {

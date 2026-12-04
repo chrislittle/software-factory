@@ -809,6 +809,10 @@ Describe 'the merge proof: the gaming answer (SF-GAMING-REVIEW-1)' {
            Comments = { @(
                    New-SfTestReview -Id 9000000115 -Commit $script:oldest -Gaming 'Gaming: games the checks'
                    New-SfTestReview -Id 9000000116 -Commit $script:older -Gaming 'Gaming: solves the problem') } }
+        @{ What = 'null for the newest review when none is on the head and it has two Gaming lines'; Want = 'null'
+           Comments = { @(
+                   New-SfTestReview -Id 9000000125 -Commit $script:oldest -Gaming 'Gaming: solves the problem'
+                   New-SfTestReview -Id 9000000126 -Commit $script:older -Gaming "Gaming: solves the problem`nGaming: solves the problem") } }
         @{ What = 'the answer of the review on the head over a newer one on an older commit'; Want = '{"found":true,"answer":"games the checks","commit":"<head>",<source>}'
            Comments = { @(
                    New-SfTestReview -Id 9000000117 -Gaming 'Gaming: games the checks'
