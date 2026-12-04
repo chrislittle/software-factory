@@ -36,3 +36,15 @@ be an owner who asks Claude Code or GitHub Copilot to do it.
 - The owner's steps that only the owner can do (make a GitHub App, approve
   spend, make a Claude app task) are listed by the agent as plain
   questions, never done for him.
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", has a part for this item:
+"The hook for an agent that installs or updates". It fixes what the agent
+reads first, what it runs, what it does by itself, what it asks the owner
+and how it ends. The update itself is an update job
+(SF-FACTORY-UPDATE-JOB-1), and the question to the owner is
+SF-FACTORY-VERSION-QUESTION-1. This item writes the prompts and the one
+agent guide on those points. The README section "Update the factory" has a
+"Coming" line that links this item: put the update prompt above its
+"Today" part.

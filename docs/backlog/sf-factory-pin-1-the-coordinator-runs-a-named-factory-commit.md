@@ -33,3 +33,21 @@ compares it with the reviewed file. That check is part of this item.
 - A mutation check of that test.
 - One sandbox run: the cloud scheduled task runs the named commit while the
   factory's `main` is at a later commit.
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", now holds the design for the
+pin (The pin: how a target names its release). Read it first. It decides:
+
+- The pin is two fields of the settings file: `factoryVersion` (the owner
+  reads it) and `factoryCommit` (the hosts run it). One schema change adds
+  both. SF-FACTORY-RELEASES-1 needs the same change: the item that is built
+  first makes it for both.
+- The checkout is one fixed step of the prompt. It reads `factoryCommit`
+  from the settings file on the target's default branch, refuses a value
+  that is not 40 hexadecimal characters, and checks out that commit.
+- The prompt gives its own version to the command, and the module refuses
+  a prompt version that it does not know. That is the check of the pasted
+  prompt that this item asks for.
+- The module then compares the commit that runs with the pin
+  (SF-FACTORY-VERSION-CHECK-1).

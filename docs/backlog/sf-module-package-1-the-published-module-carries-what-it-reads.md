@@ -32,3 +32,10 @@ Publishing itself is SF-GALLERY-PUBLISH-1.
 - A test that the manifest's GUID is the one allowed id, with a planted
   second id in another file that still fails the identifier test.
 
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", names one more file that the
+package must hold: the release record (SF-RELEASE-RECORD-1). The readers
+take their schema versions from it, so a package with no record cannot read
+a settings file.

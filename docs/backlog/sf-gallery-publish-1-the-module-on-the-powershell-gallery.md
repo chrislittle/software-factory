@@ -43,3 +43,10 @@ read 2026-11-29).
   the key is never in the tool's output.
 - No file in the repository names a PowerShell Gallery key or a repository
   secret for it: a search of `.github/` finds none.
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", says what a release holds.
+The module on the PowerShell Gallery is one of the four places with the
+factory version. The tool of this item publishes only a version that has a
+tag and a change log entry.

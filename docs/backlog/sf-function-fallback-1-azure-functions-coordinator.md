@@ -26,3 +26,11 @@ only the boundary folder and the trigger change.
 - The same sandbox flows as SF-FLOWS-1 pass with the Function as coordinator.
 - The deploy scripts have an undo, and a removal that removes (read back).
 - The measured cost for one month, written here.
+
+## Added 2026-12-04 (SF-FACTORY-EVOLVE-1)
+
+Design section 15, "How the factory changes", says that each coordinator
+host runs the release that the target's settings file names. It does not
+design this for the Azure Functions app. When this item is built, it
+decides how one deployment runs one release, and it makes the check of
+SF-FACTORY-VERSION-CHECK-1.
