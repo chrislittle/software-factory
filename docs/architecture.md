@@ -124,7 +124,7 @@ The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd
 
 | Folder | What it holds |
 |---|---|
-| `Public/` | The 9 exported cmdlets: `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Get-SfCoordinatorSettingsProblem`, `Test-SfMergeAllowed`, `Invoke-SfJobMerge`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Start-SfApp` |
+| `Public/` | The 10 exported cmdlets: `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Invoke-SfCloudWorkerStart`, `Get-SfCoordinatorSettingsProblem`, `Test-SfMergeAllowed`, `Invoke-SfJobMerge`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Start-SfApp` |
 | `Private/external/` | Every call that leaves the process: `gh`, `git`, the local listener of the control panel (section 4) |
 | `Private/guard/` | The guard: pure rules on one merge proof |
 | `Private/mergeproof/` | `New-SfMergeProof`: turns the GitHub answers into the merge proof |

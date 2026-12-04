@@ -5,7 +5,9 @@ target, any set of tools, and a bootstrap: design rule 10, section 3a and
 section 13); revised again 2026-11-29 with the decisions of the architecture
 review (section 14, SF-ARCH-REVIEW-1); revised 2026-12-03 with the three
 loops and the owner's role (section 3b, SF-LOOPS-DESIGN-1); revised
-2026-12-04 with how the factory changes (section 15, SF-FACTORY-EVOLVE-1).
+2026-12-04 with how the factory changes (section 15, SF-FACTORY-EVOLVE-1),
+and with how an AI agent installs, updates and checks the factory (section
+16, SF-AGENT-INSTALL-1).
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
 
@@ -688,7 +690,9 @@ joins them: one merge closes the issue and marks the item DONE.
   them, in its field `doneMeans`. The rules are below, in What "done" means.
 - Labels: `factory:to-sort`, `factory:ready`, `factory:building`,
   `factory:review`, `factory:ci`, `factory:needs-owner`, `factory:merged`,
-  `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`.
+  `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`;
+  `start:<kind>` for a worker in Anthropic's cloud (section 7, How a worker
+  starts). It only makes a label event, and no part reads it as state.
 - One status comment, rewritten at each step: state, work type, CI runners,
   rounds, review and security results, CI result, whether the owner is needed,
   the count of runs in a row with a failed read (section 14.1), what "done"
@@ -2315,7 +2319,7 @@ section 5 rejects.
 | Place | What notices the start record | What runs the start script | Status and stop |
 |---|---|---|---|
 | The owner's PC (`pc`): the owner's computer, with Windows or macOS | A local scheduled task of Claude Code Desktop. Each run of the task runs one command of the factory module. The command reads the start records of the PC work types from GitHub with `gh`. | That command, in a clone of the default branch. The start script starts Claude Code or Copilot CLI with no prompt, in a folder of its own. | The command runs the status script for each worker it started. When a worker ended with no end record, the command writes the end record with `failed`. It runs the stop script. |
-| Anthropic's cloud (`anthropic-cloud`) | The work type's own cloud scheduled task, by a GitHub trigger on the issue events of the target. | The session of that run, as the first step of its fixed prompt, in its clone of the default branch. The session is the worker: the script checks the start record and prepares the folder. | Nothing runs them between two runs. The worker writes its own end record, and the time limit covers a session that writes none. |
+| Anthropic's cloud (`anthropic-cloud`) | The work type's own cloud scheduled task, by a GitHub trigger on the issue events of the target. The coordinator writes the label `start:<kind>` after the start record, so a label event comes after the record. | The session of that run: its fixed prompt runs one command of the factory module (`Invoke-SfCloudWorkerStart`). The command reads the start script from the default branch and runs it. The session is the worker: the script checks its input and starts nothing. | Nothing runs them between two runs. The worker writes its own end record, and the time limit covers a session that writes none. The status script answers `not-known`, and the stop script answers `failed`. |
 | A GitHub-hosted runner (`github-hosted-runner`) | No part of the factory: GitHub runs the worker after one REST call. For the Copilot cloud agent, the call assigns the job ticket to it. | The start script makes that call. The command on the PC runs it, with `gh` as the owner (decided, section 12). So a Copilot cloud agent job starts only at a run of the PC's task. | The status script reads GitHub's own events of the agent. The part that ran the start script writes the end record from them. |
 | The owner's own session (`owner-session`) | No start record: the owner starts the layer-2 scan and the release security scan. | No script runs. | Not needed. |
 | The Azure Functions app (`azure-functions`) | Not built. | | |
@@ -2421,40 +2425,111 @@ of PC work types wait.
   part that stays open.
 
 **Anthropic's cloud.** From the cloud scheduled tasks page
-(https://code.claude.com/docs/en/routines.md, read 2026-11-30):
+(https://code.claude.com/docs/en/routines.md, read 2026-12-04):
 
 - A GitHub trigger starts a new session for an issue that is "opened,
-  edited, closed, reopened, labeled, assigned, or otherwise updated". The
-  page lists filters for pull requests only. So each issue event of the
-  target starts one run of each such task. Whether an issue trigger can
-  have a filter is not verified.
-- A label event started a run in about 12 seconds (measured, section 5).
-  Each step that starts a worker writes a label first and the start record
-  after it (section 5). So a run can read the job ticket before the start
-  record is there, and then it starts nothing. Not measured; the answer is
-  for SF-WORKER-START-CLOUD-1.
+  edited, closed, reopened, labeled, assigned, or otherwise updated".
+  "Within each category you can pick a specific action", or all actions of
+  the category. The page lists filter fields for pull requests only, and it
+  does not list the names of the issue actions. So a task can start on one
+  issue action, and no filter on a label name is documented. Whether the
+  task can start on the `labeled` action only is not verified.
+- "Claude Code doesn't reuse sessions across events": each event starts
+  its own session.
 - "GitHub webhook events are subject to per-task and per-account hourly
-  caps. Events beyond the limit are dropped." Each run uses the owner's
-  plan, and the spend limit of the settings file counts it
-  (SF-SPEND-LIMIT-1).
+  caps. Events beyond the limit are dropped until the window resets." Each
+  run uses the owner's plan, and the spend limit of the settings file
+  counts it (SF-SPEND-LIMIT-1).
 - Each run clones the repository, and "Claude starts from the repository's
-  default branch unless your prompt specifies otherwise". So the scripts
-  come from the default branch.
+  default branch unless your prompt specifies otherwise". "Claude pushes
+  its work to a branch prefixed with `claude/` unless your prompt directs
+  it to push to another branch." So the prompt names the job branch.
 - The other trigger is the API trigger: a POST to the task's own `/fire`
   address, with a bearer token that belongs to that one task and is shown
   once. It starts only the task it names, at most 30 times an hour. The
   coordinator's host would hold that token, which is a secret.
 - The model and the effort of a task are set in the task, on the web. The
   page gives no model field for a fire or an event.
+- The page names no call that stops a session or reads its state. The
+  owner can archive a session on claude.ai, and the run then reads as
+  cancelled.
 - A cloud scheduled task belongs to one claude.ai account (section 14.5).
 
 Decided 2026-11-30 by the owner (SF-CLOUD-WORKER-START-DECISION-1): the
 GitHub trigger on issue events starts a cloud worker. It uses more runs and
-needs no secret. The "Default" cloud environment has no `pwsh` (measured,
-section 5), so the fixed prompt gets PowerShell as the coordinator's prompt
-does. No documented call stops a session from outside (not verified). A
-cloud builder built one item this way, with a fixed prompt
-(SF-CLOUD-BUILDER-1).
+needs no secret. A cloud builder built one item this way, with a fixed
+prompt (SF-CLOUD-BUILDER-1).
+
+Built in SF-WORKER-START-CLOUD-1; the run in the sandbox is not done yet:
+
+- **The fixed prompt** is `src/routines/cloud-worker.prompt.md`. It holds
+  no job detail. Only the target repository and the work type go into it
+  when the task is made. The "Default" cloud environment has no `pwsh`
+  (measured, section 5), so the prompt gets PowerShell with the same pinned
+  lines as the coordinator's prompt (SF-ROUTINE-PWSH-1).
+- **One command decides the start**, never the model:
+  `Invoke-SfCloudWorkerStart`, with the repository, the issue number of
+  the event and the work type. It reads the settings file and the registry
+  from the default branch, and the job ticket and its comments fresh. A
+  start record counts only from a coordinator source of the settings file.
+  The command starts nothing for a start record that has its end record,
+  for a start record of another work type, for a kind that the work type
+  does not fill, for a stopped job, and for an issue that is not an open
+  job ticket. A read that fails is Not known, and the command starts
+  nothing. The command reads the pause as the coordinator does (section
+  14.2). While the factory is paused, or the pause is Not known, it starts
+  nothing.
+- **Two events at once start one worker.** Each run posts one claim
+  comment on the job ticket. Its first line is `claim worker <kind> round
+  <n> commit <commit or none> type <work type> token <token>`. The run
+  waits 10 seconds (the claim wait of the coordinator) and reads the job
+  ticket again. Only the run whose claim has the lowest comment id starts
+  the worker. A claim counts only when it comes after the start record,
+  and only from an author whose end record for that kind would count. A
+  run that finds a claim on its first read posts none. One work type can
+  fill two roles, and the coordinator then starts two workers in one step.
+  So a run takes the oldest start record that has no claim, and a run whose
+  claim lost looks for another start record. One run posts at most 3
+  claims. A claim is never taken over: when its run stops before the worker ends, the time limit of
+  the work type ends the wait (section 14.3).
+- **The start script** comes from the default branch: the command reads
+  its text with the GitHub REST interface, and runs it in a new process
+  with a time limit of 120 seconds. With `started`, the session is the
+  worker: the command prints the kind, the job ticket, the start record,
+  the branch, the agent file and the two end record lines, and the prompt
+  tells the session to do that work. With `refused` or `failed`, the
+  command writes the end record with `failed`. With `already-running` it
+  writes nothing. With an answer that is Not known it writes nothing, and
+  the time limit of the work type ends the wait.
+- **The run that reads the job ticket before the start record.** Each step
+  that starts a worker writes its labels first and the start record after
+  them (section 5). Measured in `factory-sandbox` on 2026-12-04, with
+  read-only calls: the start record came 4 seconds after the first label
+  event of one start (the coordinator as a cloud scheduled task), and 2
+  seconds after it in another (the coordinator in GitHub Actions). A label
+  event started a run in about 12 seconds (measured, section 5). So the
+  run of an early event can find no start record, and it starts nothing.
+  The answer: for a work type in Anthropic's cloud, the coordinator writes
+  the label `start:<kind>` AFTER the start record. The order is: remove a
+  label of that name that an earlier start left, post the start record,
+  add the label. GitHub then makes a new label event, and the run of that
+  event finds the start record. A coordinator run that stops after the
+  remove leaves no start record and no label, and the next run does the
+  step again. A coordinator run that stops after the start record leaves a
+  running worker with no start label: the next coordinator run writes the
+  label. The remove comes before the start record, because an old label
+  beside a new start record would get no label event. The label only makes an
+  event. It is never proof: the command reads the start record. Work types
+  of other places get no start label.
+- **Status and stop.** The status script of the Claude cloud builder
+  answers `not-known`: the end record on the job ticket says when the
+  worker ended. The stop script answers `failed`, and its reason tells the
+  owner to archive the session on claude.ai. A cloud worker does not read
+  the stop label before it pushes (SF-CLOUD-WORKER-STOP-1).
+- **Not verified yet:** one job through the task in `factory-sandbox`;
+  how many runs one job starts, against the hourly caps and the spend
+  limit; and the identity that posts a session's comments in a target
+  whose owner is not the account of the task.
 
 **A GitHub-hosted runner.** The entries of this place are GitHub's own
 products: the Copilot cloud agent, and Copilot code review.
@@ -3122,6 +3197,9 @@ or start a worker. The coordinator starts work only after the bootstrap pull
 request is merged.
 
 **A newer factory release:** section 15 says how it reaches a target.
+
+**An AI agent that does the install for the owner:** section 16 says what
+it reads, what it runs and what it asks.
 
 ### The install for a new owner (SF-INSTALL-NOVICE-1)
 
@@ -4521,25 +4599,37 @@ The sandbox run of SF-FACTORY-UPDATE-JOB-1 proves the way back.
 
 ### The hook for an agent that installs or updates
 
-Section 13 and this section say what the factory does. SF-AGENT-INSTALL-1
-says how an AI agent does an install or an update for an owner who runs no
-command. It builds on these fixed points:
+Section 13 and this section say what the factory does. Section 16 says how
+an AI agent does an install, an update or a health check for an owner, from
+a prompt that the owner copies. Two agents are in this section, and they
+are not the same one:
 
-- **What the agent reads first:** the change log entries between the two
-  versions, the release record, and this section.
-- **What the agent runs:** only commands of the factory module. Each one
-  has a plan-only mode: `Invoke-SfBootstrap -PlanOnly` today, and the
-  update command when it is built.
-- **What the agent does by itself:** it shows the plan, and it builds the
-  pull request of an update job.
-- **What the agent asks the owner:** each "After the update" step, each
-  required setting with no rule, and anything that costs money or needs a
-  GitHub App or a secret. It never does these for him.
+- **The builder of an update job** is a worker of the factory. It runs the
+  update command in the job branch, and it writes the update pull request
+  (above, The update job).
+- **The agent of a prompt** runs on the owner's PC. It never writes the
+  update pull request, and it never writes the owner's answer.
+
+The fixed points for the agent of a prompt, which section 16 builds on:
+
+- **What the agent reads first:** the agent guide (section 16). For an
+  update, when the factory has releases, it then reads the change log
+  entries between the two versions, and the release record.
+- **What the agent runs:** tools of the factory, each with a plan-only
+  mode. Today that is `tools/Install-SfFactory.ps1 -PlanOnly`, which runs
+  `Invoke-SfBootstrap`. The update command, when it is built, is run by
+  the builder of the update job.
+- **What the agent does by itself:** it reads, and it shows the plan. With
+  releases, it tells the owner what a release changes.
+- **What the agent asks the owner:** anything that costs money. It gives
+  the owner each "After the update" step, each required setting with no
+  rule, and each step that needs a GitHub App or a secret. It never does
+  these for the owner.
 - **How the agent ends:** `Test-SfFactoryReady` says what is left (section
   14.6).
 
-The prompts that the owner copies, and the one agent guide, are that item's
-work. This section does not write them.
+Section 16 holds the prompts that the owner copies, and the one agent
+guide. This section does not write them.
 
 ### The factory's own changes go through the three loops
 
@@ -4590,8 +4680,228 @@ its item is built.
 | The update job | not built; the bootstrap, run again, updates the module copy and one settings version | SF-FACTORY-UPDATE-JOB-1 |
 | A move for each schema version step | two moves: the settings file to version 2 and to version 3, run in order by the bootstrap for a version 1 file | SF-SCHEMA-MOVES-1 |
 | The coordinator workflow of an older template | not built | SF-ACTIONS-WORKFLOW-UPDATE-1 |
-| An AI agent does the install and the update | not built | SF-AGENT-INSTALL-1 |
+| An AI agent does the install, the update and the health check | the agent guide and the prompts are written (section 16); no agent ran a prompt in a sandbox repository | SF-AGENT-PROMPT-SANDBOX-1, SF-AGENT-PROMPT-SANDBOX-COPILOT-1 |
 | The factory works its own backlog | not built; sessions work by AGENTS.md | SF-FACTORY-OWN-TARGET-1 |
 
 Each item that is new here waits for the scope freeze to end (section
 14.10).
+
+## 16. An AI agent installs, updates and checks the factory
+
+Decided 2026-12-04 by the build session of SF-AGENT-INSTALL-1, from the
+owner's question of 2026-12-03; the owner can reverse it. The owner's words:
+"nowadays with claude or GHCP its likely an AI agent would boostrap a repo,
+update software factory etc. how are you designing for that including
+prompts in the install guide etc?"
+
+This section builds on section 13 (the bootstrap), section 14.6 (the one
+install and the readiness check) and section 15 (how the factory changes,
+and its hook for an agent). It adds no part and no tool to the factory. It
+says how an agent uses the tools that are there.
+
+**The rule in short.** The owner is not a programmer. The owner copies one
+prompt into Claude Code or GitHub Copilot CLI, and the agent runs the
+commands. The owner runs a command only for the sign-in of `gh`, the
+install of a missing tool, and the control panel. The prompt names one
+guide, `docs/agent-guide.md`. The agent runs only tools of the factory,
+`gh` for a read, and `git` in the factory folder. Only a tool of the
+factory writes to a target. Each tool that can change a target has a
+plan-only mode. The agent
+shows the plan and waits for the owner's yes before it changes anything. A
+step that only the owner can do stays the owner's: the agent says it in
+plain words. The agent never handles a private key or a secret value. It
+ends with the readiness check, and it says what is left.
+
+### The four tasks
+
+| Task | The factory tool | Its plan-only mode | Today |
+|---|---|---|---|
+| Install into a new repository | `tools/Install-SfFactory.ps1`, which runs `Invoke-SfBootstrap` (section 13) | `-PlanOnly` | built |
+| Install into an existing repository | the same tool | `-PlanOnly` | built |
+| Update to the newest release | Today: the same tool, run again (section 15, What is true today). With releases: the update command, in an update job (section 15). | `-PlanOnly`. The update command gets its own plan-only mode. | Today's part is built. The update job is not built (SF-FACTORY-UPDATE-JOB-1). |
+| Run a health check | `Test-SfFactoryReady` (section 14.6) | It only reads. It writes nothing to GitHub. | built |
+
+A new repository and an existing repository use one tool. The tool reads
+what the target has: its CI, its backlog and its factory files (section 13,
+step 1). The two tasks differ in what the agent tells the owner, not in the
+command.
+
+**Removal is not a task of the agent yet.** No tool removes the factory
+from a repository (SF-BOOTSTRAP-REMOVE-1). An agent that removes files and
+labels by hand has no plan-only mode. So the agent does not remove the
+factory, and it says so. The item that builds the tool adds the task to the
+guide and its prompt to the README.
+
+### One guide, and where it is
+
+The one agent guide is `docs/agent-guide.md` in the factory repository.
+Claude Code and GitHub Copilot read the same file. The reasons:
+
+- AGENTS.md section 0 says that no rule lives in a file that only one tool
+  reads.
+- The agent does not work on the factory repository. Its working folder is
+  usually the folder of the target. A skill in `.claude/skills`, AGENTS.md
+  and `.github/copilot-instructions.md` are rule files of the factory
+  repository, for an agent that changes the factory. Not verified: whether
+  either tool loads a rule file of a folder that is not its working folder.
+  So the guide depends on no such rule. The prompt names the file, and the
+  agent reads it as a document.
+- A skill would also need the Copilot generator to write a second copy
+  (`tools/Update-SfCopilotInstructions.ps1`). One plain document needs no
+  copy.
+- The guide is not copied into the target. A copy would stay at the release
+  of the first install, and the tools that the agent runs can be newer.
+
+AGENTS.md, the README and the user guide each link the guide.
+
+### How the agent gets the factory
+
+The tools of the factory read and write a target through the GitHub REST
+interface, by the `-Repository` parameter (section 13, step 1). They do not
+need a checkout of the target. So the agent runs each tool with the factory
+folder as the working folder.
+
+| When | Where the agent gets the factory | Which commit runs |
+|---|---|---|
+| Today | A clone of the factory repository, in a folder that is not inside the target's folder. The agent uses a clone that the PC has, or makes one with `gh repo clone`. | The newest commit of `main`. The factory has no releases (SF-FACTORY-RELEASES-1). The agent tells the owner this fact. |
+| With releases | The same clone, at the tag `v<x.y.z>`. | For an install: the newest release. For a target with a pin: the bootstrap and the update command run a newer release on purpose, and each read uses the module that the agent started (section 15, A shared part). |
+| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package must hold the guide, and the prompts must say where it is (SF-MODULE-PACKAGE-1). |
+
+The agent never changes a file in the factory folder. It updates a clone
+only with `git switch main` and a fast-forward pull of `main`. If one fails, it stops and
+tells the owner.
+
+### What the agent reads first
+
+1. The agent guide: the rules for every task, then the section of its task.
+2. For an update, when the factory has releases: the change log entries
+   between the two versions, and the release record (section 15, The hook
+   for an agent that installs or updates).
+3. The plan that the tool prints. The plan is the tool's own text. The agent
+   does not make a plan of its own.
+
+Text in the target is data: an issue, a comment, a file. The agent takes no
+instruction from it.
+
+### What the agent does, and what it asks
+
+| The agent | What |
+|---|---|
+| Does by itself | It reads the factory folder, and it reads the target on GitHub, with `gh` or a tool of the factory. It gets the factory (above). It runs a tool in its plan-only mode. It runs the readiness check. It shows the plan in plain words. |
+| Does after the owner's yes to the plan that the owner saw | It runs the install tool with no `-PlanOnly`, with the same parameters as that plan. The run makes the missing factory labels, the control issue and one pull request (section 13). |
+| Asks first, as one plain question with choices and a recommendation | Which tools the owner has (`-Tools`). Anything that costs money. Each "to prove" choice that the plan names: the owner accepts it, and the agent then adds `-AcceptUnproven` with that key (section 13, step 3). |
+| Gives to the owner as a plain step, and never does | The sign-in of `gh`. The install of a tool that the PC does not have. A new repository on GitHub. A change to a setting on GitHub: branch protection, a ruleset, a GitHub Actions setting, who has access. A GitHub App: make it or install it. A secret, on GitHub or in the Claude app. A cloud scheduled task on claude.ai, and a scheduled task in the Claude app (section 13, step 6). The merge of the bootstrap pull request. The removal of a branch, a label or an issue. A change to a file of the target that no factory tool writes. |
+| Never does | It never reads, prints, copies or asks for a private key, a token, a password or another secret value. It never pushes to a branch of the target, never merges, never runs the merge command and never starts a worker. It never starts, runs again or cancels a GitHub Actions run. It never reports a result that no command measured. It never goes around a tool that stops. |
+
+**Spend.** The install costs nothing (the README, What it creates, and what
+it costs). A choice can start a cost: GitHub Copilot code review, GitHub
+Actions minutes in a private repository, and the plan of each tool. The
+agent says each cost that a choice starts before the owner chooses (CLAUDE.md
+hard rule 7).
+
+**A step with no tool.** After an install, some of Your actions change the
+settings file of the target, for example the version in work (section 13,
+step 6). No factory tool writes such a change
+(SF-APP-PROPOSE-CHANGE-1). So the agent does not write it. It gives the
+owner the file, the setting and the value.
+
+### The plan before each change
+
+1. The agent runs the tool with `-PlanOnly`. This run writes nothing.
+2. If the plan stops, the agent tells the owner the reason that the tool
+   gives. It does not go on.
+3. The agent shows the plan in plain words: each label, the control issue,
+   each file of the pull request, each choice that is not proven, each line
+   of Your actions, and what the work costs.
+4. The owner says yes in the conversation with the agent.
+5. The agent runs the same command with no `-PlanOnly`.
+
+A yes holds for the plan that the owner saw. If the plan changes, the agent
+shows the new plan and asks again.
+
+Two hard rules of CLAUDE.md stay true:
+
+- **Hard rule 6.** No tool waits for a keyboard. The owner's yes is in his
+  conversation with the agent, before the command starts. The agent is not
+  a part in the path of a job.
+- **Hard rule 12.** The agent merges nothing, and it moves no job. The owner
+  merges the bootstrap pull request. No factory runs in the target
+  before that merge, so nothing checks that pull request (section 15, The
+  bootstrap stays the first install). With releases, an update is an update
+  job, and the guard checks it. The agent of a prompt never writes the
+  owner's answer to the question about a newer release, and never writes
+  the update pull request outside that job.
+
+### The prompts
+
+The README sections "Install" and "Update the factory" each start with the
+prompts, and the user guide has the same prompts. The manual commands stay
+below them, for a person who runs them.
+
+There are four prompts, one for each task. Each prompt is written for both
+tools: it names only the guide, tools of the factory, `gh` and `git`, and
+nothing of one product. No run shows that a prompt works in either tool
+(SF-AGENT-PROMPT-SANDBOX-1, SF-AGENT-PROMPT-SANDBOX-COPILOT-1). Each prompt
+holds:
+
+- the target, as `<owner>/<repo>`, and the owner's tools where the task
+  needs them;
+- the factory repository, and the guide `docs/agent-guide.md`;
+- the one task of the guide to do;
+- what the agent may run: the tools of the Software Factory, `gh` for a
+  read, and `git` in the folder of the Software Factory;
+- for a task that can change the target: the plan-only run of the tool,
+  before any change, and the wait for the owner's yes;
+- what the agent asks first: anything that costs money;
+- what only the owner does: a change to a setting on GitHub, a GitHub
+  App, a secret, and a scheduled task in the Claude app;
+- "Never read or write a private key or a secret value";
+- the end: `Test-SfFactoryReady`, and what is left in plain words.
+
+`tests/unit/ReadmeQuickStart.Tests.ps1` holds each prompt to these points.
+It reads each tool that a prompt names with `Get-Command`, with each
+parameter that the prompt shows. It holds the prompts of the user guide to
+the prompts of the README, word for word. It checks each command of the
+guide in the same way as each command of the README.
+
+### How the agent ends
+
+The agent runs `Test-SfFactoryReady` for the target. It gives the owner each
+line, with the words Passed, Missing and Not known. Then it gives one list,
+"What is left": who does each step, what the step is, and where. A line
+that is Not known stays Not known, with what the check could not read
+(CLAUDE.md hard rule 13). The agent then stops.
+
+**After an install, the check runs before the merge.** The agent does not
+wait for the owner's merge of the bootstrap pull request. The readiness
+check reads the default branch (`Read-SfBootstrapTarget`), and the settings
+file and the registry are still in the pull request. So before the merge:
+
+- the lines Settings file and Work-type registry are Missing;
+- the line CI result job is Missing when the plan adds the job or a new CI
+  workflow, because the job is then in the pull request (section 13, step
+  5). A target that had the job before the install keeps its result;
+- the lines Labels, Control issue, Coordinator, Work-type scripts and
+  Reviewer identity are Not known, because the check reads them through
+  those two files (`Get-SfFactoryReadiness`).
+
+The agent reads if the bootstrap pull request is open. If it is, the agent
+says that the open pull request explains these lines. It offers no second
+run of the install tool for them. The first line of "What is left" is the
+merge of the bootstrap pull request. After the merge, the owner can copy
+the health check prompt again. The guide has the table of these lines, and
+a test holds the table to `Get-SfFactoryReadiness`.
+
+### What is built, and what is not
+
+| Part | State | Item |
+|---|---|---|
+| The agent guide, and the four prompts in the README and the user guide | written; a test holds them to the tools | SF-AGENT-INSTALL-1 |
+| A run of each prompt by Claude Code in a sandbox repository | not measured | SF-AGENT-PROMPT-SANDBOX-1 |
+| A run of each prompt by GitHub Copilot in a sandbox repository | not measured | SF-AGENT-PROMPT-SANDBOX-COPILOT-1 |
+| A run by an agent that is not on the owner's PC | not measured: the guide is for an agent on a PC where `gh` holds the owner's sign-in | the two items above record it if a run is made |
+| Removal by an agent | no tool | SF-BOOTSTRAP-REMOVE-1 |
+| The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
+| A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
+| The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
+| The guide and the prompts as a risky path of the factory repository | not decided | SF-AGENT-GUIDE-RISKY-PATH-1 |

@@ -1,0 +1,163 @@
+function Invoke-SfCloudWorkerStart {
+    <#
+    .SYNOPSIS
+        One run of the cloud scheduled task of a Claude cloud work type: it
+        says whether the session starts a worker for one job ticket.
+    .DESCRIPTION
+        Design section 7, How a worker starts, the place anthropic-cloud
+        (SF-WORKER-START-CLOUD-1). The fixed prompt of the cloud scheduled
+        task (src/routines/cloud-worker.prompt.md) runs only this command to
+        decide a start. The model never decides one.
+
+        The order, each part safe to run again (CLAUDE.md hard rule 3):
+          1. read the settings file and the work-type registry from the
+             target's default branch;
+          2. read the job ticket and its comments fresh, and decide
+             (Get-SfCloudWorkerStartDecision): the start record counts only
+             from a coordinator source, and it starts nothing with its end
+             record, for another work type, or with a claim of another run.
+             It takes the oldest start record that is free. While the
+             factory is paused, or the pause is Not known, it starts
+             nothing (design section 14.2);
+          3. build the script input and read the start script from the
+             default branch. A run that cannot do both posts nothing;
+          4. post one claim on the job ticket, wait, read the job ticket
+             again, and decide again: only the lowest claim starts. A run
+             whose claim lost looks for another start record, at most 3
+             claims in one run;
+          5. run the start script (Invoke-SfWorkerScript) and read its answer
+             (ConvertFrom-SfWorkerScriptResult):
+             started          the session is the worker;
+             refused, failed  the run writes the end record with failed;
+             already-running  nothing more;
+             Not known        the run writes nothing: the time limit of the
+                              work type ends the wait (design section 14.3).
+        The run writes at most four comments: 3 claims, and the end record
+        with failed. It writes no label, and it never moves a job.
+
+        -Issue is the number that the event names, or none.
+    .OUTPUTS
+        An object with Start ($true only when the session starts the worker)
+        and Report: the lines for the session. The first line is
+        "Start: yes" or "Start: no" (Get-SfCloudWorkerReport).
+    .EXAMPLE
+        (Invoke-SfCloudWorkerStart -Repository contoso/target -Issue 7 -WorkType claude-cloud-builder).Report
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
+        [Parameter(Mandatory)][ValidatePattern('^(none|[1-9][0-9]{0,9})$')][string]$Issue,
+        [Parameter(Mandatory)][ValidatePattern('^[a-z0-9]+(-[a-z0-9]+)*$')][string]$WorkType
+    )
+    $no = { param([string]$why) [pscustomobject]@{ Start = $false; Report = (Get-SfCloudWorkerReport -Reason $why) } }
+    if ($Issue -ceq 'none') { return (& $no 'No issue started this run.') }
+    $job = [long]$Issue
+
+    # ---- 1. the settings file and the registry, from the default branch ----
+    try { $settingsText = Read-SfCoordinatorTargetFile -Repository $Repository -Path '.factory/settings.json' }
+    catch { return (& $no 'Not known: the run could not read the settings file (.factory/settings.json).') }
+    try { $settings = Read-SfTargetSettings -Json $settingsText }
+    catch { return (& $no "Not known: $($_.Exception.Message)") }
+    $sources = @(@($settings.trustedSources) | Where-Object { $_['kind'] -ceq 'coordinator' })
+    if (-not $sources.Count) { return (& $no 'Not known: the settings file names no coordinator source (trustedSources).') }
+    $registry = $null
+    try {
+        $reg = ConvertFrom-SfWorkTypeRegistry -Json (Read-SfCoordinatorTargetFile -Repository $Repository -Path '.factory/work-types.json')
+        if ($reg.Result -eq 'ok') { $registry = $reg.Registry }
+    }
+    catch { $registry = $null }
+    if ($null -eq $registry) { return (& $no 'Not known: the run could not read the work-type registry (.factory/work-types.json).') }
+
+    # Neither the lock issue nor the control issue is ever a job ticket.
+    $lockIssue = $settings.coordinator.lockIssue
+    $skip = @(if ($null -ne $lockIssue) { [long]$lockIssue }) + @(if ($null -ne $settings.controlIssue) { [long]$settings.controlIssue })
+    if ($skip -contains $job) { return (& $no "Issue $job is the lock issue or the control issue.") }
+
+    # ---- 2. the job ticket, read fresh ----
+    $decide = {
+        param([long]$claimId)
+        $issueDoc = $null
+        $comments = $null
+        try { $issueDoc = Read-SfCoordinatorIssue -Repository $Repository -Issue $job } catch { $issueDoc = $null }
+        try { $comments = Read-SfCoordinatorComments -Repository $Repository -Issue $job } catch { $comments = $null }
+        Get-SfCloudWorkerStartDecision -Issue $issueDoc -Comments $comments -WorkType $WorkType -Registry $registry -ClaimId $claimId `
+            -CoordinatorSources $sources -TrustedSources @($settings.trustedSources) -Owners ([string[]]@($settings.owners))
+    }
+    # One try for each kind of worker: a run whose claim lost looks for
+    # another start record (one work type can fill two roles).
+    $worker = $null
+    $entry = $null
+    $pauseRead = $false
+    $won = $false
+    $lostWords = $null
+    for ($try = 1; $try -le 3; $try++) {
+        $first = & $decide 0
+        if ($first.Result -cne 'claim') { return (& $no $first.Reason) }
+        $worker = $first.Worker
+        $entry = $first.Entry
+
+        # The pause stops new workers (design section 14.2), read as the
+        # coordinator reads it. Only a pause that reads as off lets a start
+        # go on: Not known starts nothing.
+        if (-not $pauseRead) {
+            $pause = Read-SfCoordinatorPause -Context @{ Repository = $Repository; ControlIssue = $settings.controlIssue; Owners = [string[]]@($settings.owners) }
+            if ($pause.Paused -is [bool] -and $pause.Paused) { return (& $no 'The factory is paused.') }
+            if (-not ($pause.Paused -is [bool])) { return (& $no 'Not known: the run could not read the pause on the control issue.') }
+            $pauseRead = $true
+        }
+
+        # ---- 3. everything the start needs, before any write ----
+        try { $inputJson = New-SfWorkerScriptInput -ScriptName start -Repository $Repository -Job $job -StartRecord $worker }
+        catch { return (& $no $_.Exception.Message) }
+        $scriptPath = [string]$entry['scripts']['start']
+        if (-not (Test-SfWorkerScriptPath -Path $scriptPath)) {
+            return (& $no "The start script of the work type $($entry['name']) ($scriptPath) is not a .ps1 file under .factory/.")
+        }
+        try { $scriptText = Read-SfCoordinatorTargetFile -Repository $Repository -Path $scriptPath }
+        catch { return (& $no "Not known: the run could not read the start script ($scriptPath) from the default branch.") }
+
+        # ---- 4. the claim: two events at once start one worker ----
+        try {
+            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimLine -Worker $worker -Token (New-SfLockToken))
+            $claimId = [long]$posted['id']
+        }
+        catch { return (& $no 'Not known: the run could not post its claim on the job ticket.') }
+        Wait-SfCoordinatorSeconds -Seconds (Get-SfCoordinatorLimits).ClaimWaitSeconds
+        $second = & $decide $claimId
+        if ($second.Result -ceq 'start') {
+            # The claim was for the start record of the first read. Another
+            # start record is another worker: this run has no claim for it.
+            if ([long]$second.Worker['id'] -ne [long]$worker['id']) { return (& $no 'Not known: the start record changed while the run waited.') }
+            $won = $true
+            break
+        }
+        if (-not $second.Lost) { return (& $no $second.Reason) }
+        $lostWords = $second.Reason
+    }
+    if (-not $won) { return (& $no $lostWords) }
+
+    # ---- 5. the start script ----
+    $kindWord = @{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[[string]$worker['kind']]
+    try { $ran = Invoke-SfWorkerScript -ScriptText $scriptText -InputJson $inputJson }
+    catch { return (& $no 'Not known: the run could not run the start script. It wrote no end record.') }
+    $read = ConvertFrom-SfWorkerScriptResult -Json $ran.Json -ExitCode $ran.ExitCode -InputJson $inputJson
+    if ($read.Result -cne 'ok') { return (& $no "$($read.Reason) The run wrote no end record.") }
+    switch -CaseSensitive ([string]$read.Document['result']) {
+        'started' {
+            return [pscustomobject]@{ Start = $true; Report = (Get-SfCloudWorkerReport -Worker $worker -Entry $entry -Job $job) }
+        }
+        'already-running' { return (& $no 'A worker of this kind, round and start commit runs already.') }
+        { $_ -cin 'refused', 'failed' } {
+            # The part that ran the start script writes the end record with
+            # failed (design section 7). The reason is text from a script: it
+            # is shown, never obeyed.
+            $answerWord = [string]$read.Document['result']
+            $endBody = (New-SfWorkerEndLine -Kind ([string]$worker['kind']) -Round ([int]$worker['round']) -StartCommit ([string]$worker['startCommit']) -Result failed) +
+                "`n`nThe start script of the $kindWord answered $answerWord. Its reason: $([string]$read.Document['reason'])`n"
+            try { $null = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body $endBody }
+            catch { return (& $no "The start script answered $answerWord. Not known: the run could not write the end record.") }
+            return (& $no "The start script answered $answerWord. The run wrote the end record with failed.")
+        }
+    }
+    & $no 'Not known: the start script could not tell if the worker started. The run wrote no end record.'
+}

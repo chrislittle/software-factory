@@ -17,6 +17,7 @@
     FunctionsToExport = @(
         'Get-SfCoordinatorSettingsProblem'
         'Invoke-SfBootstrap'
+        'Invoke-SfCloudWorkerStart'
         'Invoke-SfCoordinatorRun'
         'Invoke-SfJobMerge'
         'Read-SfTargetSettings'
