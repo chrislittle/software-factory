@@ -69,8 +69,8 @@ Describe 'the CI result job' {
     }
 }
 
-# SF-CI-TEST-TIMEOUT-1: the tests job had a limit of 10 minutes. The suite took
-# 6 to 8.5 minutes on 2026-12-04, and the runs on main after two merges hit the
+# SF-CI-TEST-TIMEOUT-1: the tests job had a limit of 10 minutes. The tests job took
+# 5m42s to 8m38s on 2026-12-04, and the runs on main after two merges hit the
 # limit, were cancelled and made CI result fail on main. The limit is 30 minutes:
 # about three times the slowest measured run, so a slow runner does not turn
 # main red, and a run that hangs still stops.
