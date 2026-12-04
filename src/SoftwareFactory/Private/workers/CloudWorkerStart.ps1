@@ -45,7 +45,10 @@ function Get-SfWorkerStartLabel {
     [OutputType([string])]
     param([Parameter()][AllowNull()][object]$Entry, [Parameter(Mandatory)][string]$Kind)
     if ($Entry -isnot [System.Collections.IDictionary] -or $Entry['runsOn'] -cne 'anthropic-cloud') { return $null }
-    if (@(Get-SfWorkerScriptKind) -cnotcontains $Kind) { return $null }
+    # The kinds of Get-SfWorkerScriptKind, written out: the coordinator calls
+    # this function, and its allow-list gate lets no Get-Command through. A
+    # test holds the two lists together.
+    if ($Kind -cnotin 'builder', 'reviewer', 'security-reviewer') { return $null }
     "start:$Kind"
 }
 

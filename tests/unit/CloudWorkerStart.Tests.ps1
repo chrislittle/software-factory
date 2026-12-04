@@ -213,6 +213,10 @@ Describe 'the start label of a cloud work type' {
             Get-SfWorkerStartLabel -Entry @{ runsOn = 'github-hosted-runner' } -Kind builder | Should -BeNullOrEmpty
             Get-SfWorkerStartLabel -Entry $null -Kind builder | Should -BeNullOrEmpty
             Get-SfWorkerStartLabel -Entry @{ runsOn = 'anthropic-cloud' } -Kind coordinator | Should -BeNullOrEmpty
+            # Every kind that the start record writer knows gets a label.
+            $kinds = @(Get-SfWorkerScriptKind)
+            $kinds.Count | Should -Be 3
+            foreach ($k in $kinds) { Get-SfWorkerStartLabel -Entry @{ runsOn = 'anthropic-cloud' } -Kind $k | Should -BeExactly "start:$k" }
         }
     }
 }
