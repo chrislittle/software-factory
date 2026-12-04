@@ -201,7 +201,7 @@ If your working folder is a clone of the target, change nothing in it. Make no c
 4. Tell the owner what the plan changes:
    - A target with the Claude Code cloud scheduled task reads the newest commit of the factory at each run. The plan can change nothing for it.
    - A target with the GitHub Actions coordinator has a copy of the module. The plan names each file of the copy that changes.
-   - The plan changes a settings file of version 1 to version 2.
+   - The plan changes a settings file of version 1 to version 3.
 5. If the plan changes nothing, do not run the tool again. Go to step 8.
 6. Wait for the owner's yes. Then run the same command with no `-PlanOnly`.
 7. Give the owner the address of the pull request, and the list of files in its description. The factory does not check this pull request. The owner merges it.

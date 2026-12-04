@@ -308,7 +308,7 @@ Then update the target:
 
 - The Claude Code cloud scheduled task reads the newest commit of the factory at each run. It needs no other step. Today it does not stay on an older commit.
 - The GitHub Actions coordinator runs the module copy in the target. To update that copy, run the install again from the updated clone.
-- That run opens a pull request that updates the copy. It also changes a settings file of version 1 to version 2.
+- That run opens a pull request that updates the copy. It also changes a settings file of version 1 to version 3.
 - The factory does not check this pull request. Read the list of files in its description. Then merge it.
 - If the report asks you to delete the branch `factory/bootstrap`, delete it. Then run the install again.
 
