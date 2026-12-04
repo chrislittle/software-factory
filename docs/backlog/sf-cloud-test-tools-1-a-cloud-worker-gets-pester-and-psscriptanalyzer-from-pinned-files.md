@@ -96,3 +96,68 @@ and `tools/Invoke-SfTests.ps1`).
   in a probe task is enough.
 - If the live run works, owner action 3 is not needed, and the owner can
   remove it.
+
+## Built so far (2026-12-04)
+
+Branch: `feat/sf-cloud-test-tools-1`. The item stays OPEN: the live cloud
+run of "What it must prove" is not done. A builder session changes no
+cloud scheduled task. The owner pastes the new prompt into the task after
+the review.
+
+**What is built** (design section 7, How a worker starts, changed first):
+
+- Step 9 of `src/routines/cloud-worker.prompt.md`: one Bash command with
+  the two pinned addresses and the two SHA256 values. Every line is joined
+  with `&&`, so a failed download or hash check stops every later line.
+  The version folders are made with `mkdir` with no `-p`, so each one is
+  new. One `pwsh` line extracts both files, moves the `tools` folder of
+  the Pester file into `Pester/5.9.1`, and imports both modules at the
+  pinned versions. Each command of that line has `-ErrorAction Stop`.
+- The failure rule: the worker reports the error, runs no test that needs
+  the two modules, and does not run the step again. Step 11 puts
+  `Tests: not run.` and the error message on the second line of the end
+  record. The coordinator reads only the first line of an end record
+  (`ConvertFrom-SfWorkerEndRecord`), so the second line changes no state.
+- The rule "Never get Pester or PSScriptAnalyzer from another address or in
+  another version."
+- `src/routines/README.md`: the section "The pinned test tools", with the
+  source of each hash and how to change a version.
+- `docs/owner-actions.md`: owner action 3 is on hold while this route is
+  tried.
+- The steps after step 8 moved one number down: the task is step 10, the
+  end record step 11. The step that gets PowerShell is not changed, so it
+  is still the same as in the coordinator prompt.
+
+**A dry run on the PC (2026-12-04).** The Bash lines of step 9, with the
+module folder and the download folder moved to a scratch folder, ran in
+Git Bash: both hash checks said OK, and the line printed
+`Test tools: ready`. A new `pwsh` with that folder first on `PSModulePath`
+loaded Pester 5.9.1 and PSScriptAnalyzer 1.25.0 from it. A second run
+stopped at `mkdir` (the folders were there). A run with one changed hash
+stopped at the check, and made no module folder.
+
+**Tests.** `tests/unit/CloudWorkerRoutine.Tests.ps1`, 34 tests (11 new,
+1 changed): the exact address and hash line of each tool, the versions
+against CI and `tools/Invoke-SfTests.ps1`, `&&` on every line, the new
+folders in the user module folder, the `tools` folder, `-ErrorAction Stop`
+on each command, exactly two addresses, two hashes and two versions in the
+step, the failure rule, the end record line, the order of the steps, and
+the README sources. The test of the PowerShell step now expects exactly
+three addresses in the prompt: the PowerShell file and the two tools.
+Before the prompt changed, 11 of them failed for the right reason.
+
+**Mutation checks.** 21 applied, 21 caught: each address to another
+version (2); each hash changed (2); each hash check removed (2); `;` in
+place of `&&` after the Pester hash check and after the `pwsh` line (2);
+`mkdir -p` for the version folders; another module folder; Pester from the
+top of its package; no `-ErrorAction Stop` on the Pester import; another
+Pester version in the import; a third address in the step; the "never
+another address" rule removed; a failed step that runs the tests; a failed
+step that runs again; `Tests: passed.` in the end record; the "never write
+that the tests passed" rule removed; the step after the task; the README
+source of the Pester hash.
+
+**Left for the live run** (What it must prove, above): the two files
+through the cloud proxy, the 1.25.0 file in particular; that the
+`.local/share/powershell/Modules` folder works in the cloud session; the
+failure path in a real run.
