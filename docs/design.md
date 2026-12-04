@@ -2328,6 +2328,42 @@ A coordinator and a decider get no start record either. The registry still
 names three script paths for each entry, and nothing runs them for these
 roles (SF-WORKTYPE-SCRIPTS-ROLES-1).
 
+**The test tools of a cloud worker (SF-CLOUD-TEST-TOOLS-1).** The proxy of
+the "Default" cloud environment refuses `www.powershellgallery.com` and
+`www.nuget.org/api/v2` (measured 2026-12-04). So a cloud worker cannot
+install Pester or PSScriptAnalyzer with `Install-Module`. One cloud probe
+run on 2026-12-04 measured two addresses that answer: the Pester file of
+api.nuget.org, and a release file of PSScriptAnalyzer on github.com. The
+owner chose this route because it changes no network setting.
+
+- A cloud worker whose task runs Pester or PSScriptAnalyzer gets them in
+  one step of its fixed prompt (`src/routines/cloud-worker.prompt.md`),
+  before it does the task.
+- The step downloads two pinned files, at the versions that CI pins:
+  Pester 5.9.1 from
+  `https://api.nuget.org/v3-flatcontainer/pester/5.9.1/pester.5.9.1.nupkg`,
+  and PSScriptAnalyzer 1.25.0 from
+  `https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg`.
+  It never uses another address or another version.
+- It checks the SHA256 hash of each file before it extracts the file. The
+  prompt holds the two hash values. `src/routines/README.md` says the
+  source of each value.
+- Each file is a zip file. The step extracts each one into a new empty
+  folder in the module folder of the current user,
+  `$HOME/.local/share/powershell/Modules`, which is on `PSModulePath` by
+  default on Linux (about_PSModulePath, read 2026-12-04). The Pester file
+  holds the module in its `tools` folder, so the step moves that folder's
+  files into `Pester/5.9.1` (measured on the PC, 2026-12-04).
+- The step then imports both modules at the pinned versions. That import
+  is the check that the step worked.
+- If a command of the step fails, the worker runs no test that needs the
+  two modules. The second line of its end record says that the tests did
+  not run. It never says that they passed: unknown stays unknown (hard
+  rule 13). CI still runs the tests after the push.
+- That this works in a live cloud run is to prove (SF-CLOUD-TEST-TOOLS-1).
+  The probe read PSScriptAnalyzer 1.23.0 from the same address pattern;
+  the 1.25.0 file in the cloud is not measured.
+
 **The owner's PC.** The PC is the owner's computer, with Windows or macOS
 (decided 2026-11-30, above). The part that starts the PC workers uses
 nothing that only one of them has: no Windows Task Scheduler, no launchd,

@@ -1,0 +1,98 @@
+# SF-CLOUD-TEST-TOOLS-1: a cloud worker gets Pester and PSScriptAnalyzer from two pinned files, and runs the tests before it pushes
+
+**OPEN.** Filed 2026-12-04 by SF-WORKER-START-CLOUD-1. Kind: code and sandbox run.
+
+> **Open board** | Open work | 116 | **SF-CLOUD-TEST-TOOLS-1** | **A Claude cloud builder pushes code that it did not test, because it cannot install Pester or PSScriptAnalyzer** |
+
+## What it is
+
+The sandbox run of SF-WORKER-START-CLOUD-1 (2026-12-04) measured this: a
+Claude cloud builder could not install Pester or PSScriptAnalyzer. The
+proxy of the "Default" cloud environment refuses
+`www.powershellgallery.com` (HTTP 403) and `www.nuget.org/api/v2`. So the
+cloud builder pushed code that it had not tested. CI ran the tests after
+the push.
+
+Owner action 3 (`docs/owner-actions.md`) asks the owner to allow the
+PowerShell Gallery in the network settings of the cloud environment. The
+owner chose to try first a route that changes no network setting.
+
+Design section 7 (How a worker starts), the place `anthropic-cloud`, and
+`src/routines/README.md`. This item changes both, and the fixed prompt
+`src/routines/cloud-worker.prompt.md`.
+
+## The measurement (one cloud probe run, 2026-12-04)
+
+One run of the cloud scheduled task `factory-sandbox-probe-test-tools` in
+`factory-sandbox`, in the "Default" cloud environment:
+
+| Address | Answer |
+|---|---|
+| `https://api.nuget.org/v3-flatcontainer/pester/5.9.1/pester.5.9.1.nupkg` | HTTP 200, 356144 bytes |
+| `https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.23.0/PSScriptAnalyzer.1.23.0.nupkg` | HTTP 200, 15766431 bytes |
+| `www.powershellgallery.com` | refused |
+| `www.nuget.org/api/v2` | refused |
+| The archive and codeload addresses of the Pester repository on github.com | HTTP 403 |
+| api.nuget.org, for PSScriptAnalyzer 1.23.0 | HTTP 404 |
+
+CI pins Pester 5.9.1 and PSScriptAnalyzer 1.25.0 (`.github/workflows/ci.yml`,
+and `tools/Invoke-SfTests.ps1`).
+
+## Measured from the PC (2026-12-04)
+
+- The release file of PSScriptAnalyzer 1.25.0 is at the same address
+  pattern:
+  `https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg`.
+  It answered HTTP 200, 14658674 bytes, after a redirect to
+  `release-assets.githubusercontent.com`. The cloud probe read 1.23.0, not
+  1.25.0, so the cloud answer for 1.25.0 is not measured.
+- api.nuget.org has no PSScriptAnalyzer 1.25.0 (HTTP 404).
+- The Pester file of api.nuget.org is the Chocolatey form of the package:
+  the module is in its `tools` folder, not at the top. An extract of the
+  whole file into the module folder gives no module that
+  `Import-Module` finds. The `tools` folder, moved into the folder
+  `Pester/5.9.1`, loads, and it ran one Pester test.
+- The PSScriptAnalyzer file has the module at the top. Extracted into the
+  folder `PSScriptAnalyzer/1.25.0`, it loads, and it lists 75 rules.
+- `Expand-Archive` read both files with the file name extension `.zip`.
+
+## The hash values and their sources
+
+| File | SHA256 | Source |
+|---|---|---|
+| `pester.5.9.1.nupkg` | `1b18c45f1187f8a7b7a4de66b3fe7333a97d78efd1519c26029558fff432273a` | Measured only. Nobody publishes a SHA256 for this file: the Pester 5.9.1 release on GitHub has no files. The same download has the SHA512 that nuget.org publishes in its catalog entry for Pester 5.9.1 (`packageHash`, algorithm SHA512, 356144 bytes; read 2026-12-04). So the measured file is the file that nuget.org published. |
+| `PSScriptAnalyzer.1.25.0.nupkg` | `14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60` | Published and measured. GitHub gives the value in the `digest` field of the release file (`sha256:...`, REST interface for the release `1.25.0`, read 2026-12-04 with no token). The download from the PC gave the same value. |
+
+## What changes
+
+- A cloud worker whose task runs Pester or PSScriptAnalyzer gets them from
+  the two pinned addresses above, and from no other address or version.
+- It checks the SHA256 hash of each file before it uses the file.
+- It extracts each file into a new empty folder in the module folder of
+  the current user, `$HOME/.local/share/powershell/Modules`. That folder
+  is on `PSModulePath` by default on a system that is not Windows
+  (https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_psmodulepath,
+  read 2026-12-04).
+- Then it imports both modules at the pinned versions, as the check that
+  the step worked.
+- If a command of the step fails, the worker runs no test that needs the
+  two modules. Its end record says on its second line that the tests did
+  not run. It never says that they passed.
+- No cloud environment and no cloud scheduled task changes in this item.
+  The owner pastes the new prompt into the task after the review.
+
+## What it must prove
+
+- Tests of the prompt: the two exact addresses, the two hash lines, the
+  rule "never another address or version", and the failure rule. A
+  mutation check for each.
+- One live run in `factory-sandbox`: the cloud worker task, with the new
+  prompt, gets both modules in the "Default" cloud environment, and the
+  builder runs the tests of the sandbox before it pushes. The end record
+  or the session log shows the test result. This run also measures that
+  the proxy lets the 1.25.0 file through: the probe measured only 1.23.0.
+- A live run in which a download or a hash check fails: the end record
+  says that the tests did not run. A changed hash in a copy of the prompt
+  in a probe task is enough.
+- If the live run works, owner action 3 is not needed, and the owner can
+  remove it.

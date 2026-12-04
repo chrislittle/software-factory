@@ -47,6 +47,10 @@ and what waits for it.
      security setting, so it is your decision.
    - What waits: nothing; CI runs the analyzer meanwhile. With it, a cloud
      builder runs the full suite before it pushes, as a PC builder does.
+   - On hold (2026-12-04): you chose to try first a route that changes no
+     network setting (SF-CLOUD-TEST-TOOLS-1). The cloud worker prompt gets
+     Pester and PSScriptAnalyzer from two pinned files. If a live cloud run
+     proves it, this action is not needed.
 
 4. **Make a Claude API key for the decider's fallback, if you want that path**
    (SF-DECIDER-1).

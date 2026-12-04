@@ -53,7 +53,9 @@ in each target repository (design section 7, How a worker starts).
   filter "issue labels include `start:<kind>`" (measured in factory-sandbox
   on 2026-12-04, SF-WORKER-START-CLOUD-1). No schedule.
 - Tools: Bash, Read, Glob, Grep, Edit and Write.
-- Environment: the "Default" cloud environment.
+- Environment: the "Default" cloud environment. The worker gets Pester and
+  PSScriptAnalyzer from two pinned files (The pinned test tools, below). It
+  installs nothing from the PowerShell Gallery.
 
 Make the task with no connector, as the coordinator routine.
 
@@ -112,3 +114,57 @@ To change the version:
 3. Run `tests/unit/CoordinatorRoutine.Tests.ps1` and
    `tests/unit/CloudWorkerRoutine.Tests.ps1`.
 4. After the review, paste the new prompt into the cloud scheduled task.
+
+## The pinned test tools
+
+The cloud worker prompt only. The coordinator runs no tests.
+
+The proxy of the "Default" cloud environment refuses
+`www.powershellgallery.com` (HTTP 403) and `www.nuget.org/api/v2`. The
+sandbox run of SF-WORKER-START-CLOUD-1 measured this on 2026-12-04: the
+cloud builder could not install Pester, and it pushed code that it had not
+tested. One cloud probe run on the same day measured two addresses that
+answer HTTP 200:
+
+- `https://api.nuget.org/v3-flatcontainer/pester/5.9.1/pester.5.9.1.nupkg`
+- the release file of PSScriptAnalyzer 1.23.0 on github.com, at the same
+  address pattern as the 1.25.0 file below
+
+So step 9 of the prompt downloads two pinned files, at the versions that
+CI pins (`.github/workflows/ci.yml`, `tools/Invoke-SfTests.ps1`):
+
+- Pester 5.9.1:
+  `https://api.nuget.org/v3-flatcontainer/pester/5.9.1/pester.5.9.1.nupkg`
+- PSScriptAnalyzer 1.25.0:
+  `https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg`
+
+The step checks the SHA256 hash of each file before it extracts the file.
+It extracts each file into a new empty folder in
+`$HOME/.local/share/powershell/Modules`. That folder is on `PSModulePath`
+by default on Linux (https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_psmodulepath,
+read 2026-12-04). Then it imports both modules at the pinned versions. If
+a command fails, the worker runs no test that needs the two modules, and
+the second line of its end record is `Tests: not run.`.
+
+Only the prompt holds the versions and the hashes. The source of each hash:
+
+- Pester: measured only. Nobody publishes a SHA256 value for this file.
+  The download on the PC on 2026-12-04 had the SHA512 value that nuget.org
+  publishes in its catalog entry for Pester 5.9.1 (`packageHash`), so the
+  file is the file that nuget.org published.
+- PSScriptAnalyzer: published and measured. GitHub gives the value in the
+  `digest` field of the release file, in the REST answer for the release
+  `1.25.0` (read 2026-12-04). The download on the PC gave the same value.
+
+The Pester file of nuget.org holds the module in its `tools` folder. So the
+step moves the files of that folder into `Pester/5.9.1` (measured on the PC
+on 2026-12-04).
+
+To change a version:
+
+1. Change it in CI and in `tools/Invoke-SfTests.ps1` first.
+2. Download the new file from the same address pattern, and compute its
+   SHA256 hash. Compare it with the published value, where there is one.
+3. Change the address line and the hash line together, in one branch.
+4. Run `tests/unit/CloudWorkerRoutine.Tests.ps1`.
+5. After the review, paste the new prompt into each cloud worker task.

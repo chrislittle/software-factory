@@ -12,6 +12,16 @@ BeforeAll {
     $script:coordinatorPrompt = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/routines/coordinator.prompt.md'))
     $script:readme = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/routines/README.md'))
 
+    # SF-CLOUD-TEST-TOOLS-1: the pinned addresses and hashes. The hashes were
+    # measured on the PC on 2026-12-04. The PSScriptAnalyzer value is also the
+    # digest that GitHub gives for the release file; the Pester file has the
+    # SHA512 that nuget.org publishes (the item file says more).
+    $script:pwshUrl = 'https://github.com/PowerShell/PowerShell/releases/download/v7.5.4/powershell-7.5.4-linux-x64.tar.gz'
+    $script:pesterUrl = 'https://api.nuget.org/v3-flatcontainer/pester/5.9.1/pester.5.9.1.nupkg'
+    $script:pesterSha256 = '1b18c45f1187f8a7b7a4de66b3fe7333a97d78efd1519c26029558fff432273a'
+    $script:analyzerUrl = 'https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg'
+    $script:analyzerSha256 = '14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60'
+
     function Test-SfJobDetail {
         <# The job details a prompt must not hold. Returns each one found. #>
         param([string]$Text)
@@ -34,6 +44,20 @@ BeforeAll {
         for ($i = 0; $i -lt $lines.Count; $i++) {
             if ($from -lt 0 -and $lines[$i] -cmatch '^3\. Make sure that `pwsh`') { $from = $i }
             elseif ($from -ge 0 -and $lines[$i] -cmatch '^4\. ') { $to = $i; break }
+        }
+        if ($from -lt 0 -or $to -lt 0) { return @() }
+        $lines[$from..($to - 1)]
+    }
+
+    function Get-SfTestToolsStep {
+        <# The lines of the step that gets the test tools: from "9. Get the test tools" to the line before step 10. #>
+        param([string]$Text)
+        $lines = @($Text -split "`r?`n")
+        $from = -1
+        $to = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($from -lt 0 -and $lines[$i] -cmatch '^9\. Get the test tools') { $from = $i }
+            elseif ($from -ge 0 -and $lines[$i] -cmatch '^10\. ') { $to = $i; break }
         }
         if ($from -lt 0 -or $to -lt 0) { return @() }
         $lines[$from..($to - 1)]
@@ -66,10 +90,118 @@ Describe 'the cloud worker prompt' {
         $theirs.Count | Should -BeGreaterThan 15
         $own.Count | Should -Be $theirs.Count
         for ($i = 0; $i -lt $theirs.Count; $i++) { $own[$i] | Should -BeExactly $theirs[$i] }
-        # One download address and one hash, as in the coordinator prompt.
-        @([regex]::Matches($script:prompt, 'https?://[^\s"''`)]+')).Count | Should -Be 1
-        @([regex]::Matches($script:prompt, '\b[0-9a-f]{64}\b')).Count | Should -Be 1
-        @([regex]::Matches($script:prompt, '\bcurl\b')).Count | Should -Be 1
+        # SF-CLOUD-TEST-TOOLS-1 added two pinned files for the test tools. So
+        # the prompt holds three download addresses and three hashes: the
+        # PowerShell file of the coordinator prompt, and the two test tools.
+        $urls = @([regex]::Matches($script:prompt, 'https?://[^\s"''`)]+') | ForEach-Object { $_.Value })
+        $urls | Should -Be @($script:pwshUrl, $script:pesterUrl, $script:analyzerUrl)
+        @([regex]::Matches($script:prompt, '\b[0-9a-f]{64}\b')).Count | Should -Be 3
+        @([regex]::Matches($script:prompt, '\bcurl\b')).Count | Should -Be 3
+    }
+}
+
+Describe 'the cloud worker prompt: the test tools (SF-CLOUD-TEST-TOOLS-1)' {
+    # The proxy of the "Default" cloud environment refuses the PowerShell
+    # Gallery and www.nuget.org/api/v2 (measured 2026-12-04). One cloud probe
+    # measured that the two addresses below answer. The step gets the two test
+    # tools from them only, checks each hash, and a failure leaves the tests
+    # Not known, never passed.
+
+    BeforeAll {
+        $script:toolStep = @(Get-SfTestToolsStep $script:prompt)
+        $script:toolText = $script:toolStep -join "`n"
+        # The Bash lines of the step: from the line "mods=" to the echo at the end.
+        $first = -1
+        $last = -1
+        for ($i = 0; $i -lt $script:toolStep.Count; $i++) {
+            if ($first -lt 0 -and $script:toolStep[$i] -cmatch '^   mods=') { $first = $i }
+            if ($first -ge 0 -and $script:toolStep[$i] -cmatch '^   echo "Test tools: ready"$') { $last = $i; break }
+        }
+        $script:toolBash = if ($first -ge 0 -and $last -gt $first) { @($script:toolStep[$first..$last]) } else { @() }
+    }
+
+    It 'the step is found, and its Bash lines are found' {
+        $script:toolStep.Count | Should -BeGreaterThan 15
+        $script:toolBash.Count | Should -Be 10
+    }
+
+    It 'pins the versions that CI and the test runner pin' {
+        $ci = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot '.github/workflows/ci.yml'))
+        $runner = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tools/Invoke-SfTests.ps1'))
+        $ci | Should -Match ([regex]::Escape("Name = 'Pester'; Version = '5.9.1'"))
+        $ci | Should -Match ([regex]::Escape("Name = 'PSScriptAnalyzer'; Version = '1.25.0'"))
+        $runner | Should -Match ([regex]::Escape("`$PesterVersion = '5.9.1'"))
+        $runner | Should -Match ([regex]::Escape("`$AnalyzerVersion = '1.25.0'"))
+        $script:pesterUrl | Should -Match '/5\.9\.1/pester\.5\.9\.1\.nupkg$'
+        $script:analyzerUrl | Should -Match '/1\.25\.0/PSScriptAnalyzer\.1\.25\.0\.nupkg$'
+    }
+
+    It 'downloads Pester from its exact address, and checks its exact hash on the next line' {
+        $script:toolBash[2] | Should -BeExactly ('   curl -fsSL -o "$dir/pester.zip" ' + $script:pesterUrl + ' &&')
+        $script:toolBash[3] | Should -BeExactly ('   echo "' + $script:pesterSha256 + '  $dir/pester.zip" | sha256sum -c - &&')
+    }
+
+    It 'downloads PSScriptAnalyzer from its exact address, and checks its exact hash on the next line' {
+        $script:toolBash[4] | Should -BeExactly ('   curl -fsSL -o "$dir/analyzer.zip" ' + $script:analyzerUrl + ' &&')
+        $script:toolBash[5] | Should -BeExactly ('   echo "' + $script:analyzerSha256 + '  $dir/analyzer.zip" | sha256sum -c - &&')
+    }
+
+    It 'chains every line with &&, so a failed download or hash stops every later line' {
+        for ($i = 0; $i -lt $script:toolBash.Count - 1; $i++) {
+            $script:toolBash[$i] | Should -Match ' &&$'
+        }
+        $script:toolBash[-1] | Should -BeExactly '   echo "Test tools: ready"'
+    }
+
+    It 'extracts into new empty folders in the module folder of the current user' {
+        $script:toolBash[0] | Should -BeExactly '   mods="$HOME/.local/share/powershell/Modules" &&'
+        $script:toolBash[1] | Should -BeExactly '   dir="$(mktemp -d)" &&'
+        $script:toolBash[6] | Should -BeExactly '   mkdir -p "$mods/Pester" "$mods/PSScriptAnalyzer" &&'
+        # mkdir with no -p fails when the folder is there, so each version folder is new.
+        $script:toolBash[7] | Should -BeExactly '   mkdir "$mods/Pester/5.9.1" "$mods/PSScriptAnalyzer/1.25.0" &&'
+    }
+
+    It 'takes the Pester module from the tools folder of its package, and imports both modules at the pinned versions' {
+        $line = $script:toolBash[8]
+        $line | Should -Match ([regex]::Escape("Expand-Archive -LiteralPath '`$dir/pester.zip' -DestinationPath '`$dir/pester' -ErrorAction Stop"))
+        $line | Should -Match ([regex]::Escape("Move-Item -Path '`$dir/pester/tools/*' -Destination '`$mods/Pester/5.9.1' -ErrorAction Stop"))
+        $line | Should -Match ([regex]::Escape("Expand-Archive -LiteralPath '`$dir/analyzer.zip' -DestinationPath '`$mods/PSScriptAnalyzer/1.25.0' -ErrorAction Stop"))
+        $line | Should -Match ([regex]::Escape('Import-Module Pester -RequiredVersion 5.9.1 -ErrorAction Stop'))
+        $line | Should -Match ([regex]::Escape('Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop'))
+        # Each PowerShell command of the line stops on its first error.
+        $cmds = @(($line -replace '^\s*pwsh -NoProfile -Command "', '' -replace '" &&$', '') -split '; ')
+        $cmds.Count | Should -Be 5
+        foreach ($c in $cmds) { $c | Should -Match ' -ErrorAction Stop$' }
+    }
+
+    It 'never gets the test tools from another address or in another version' {
+        $script:toolText | Should -Match '(?m)^   Never get Pester or PSScriptAnalyzer from another address or in another version\.$'
+        @([regex]::Matches($script:toolText, 'https?://[^\s"''`)]+') | ForEach-Object { $_.Value }) | Should -Be @($script:pesterUrl, $script:analyzerUrl)
+        @([regex]::Matches($script:toolText, '\bcurl\b')).Count | Should -Be 2
+        @([regex]::Matches($script:toolText, '\b[0-9a-f]{64}\b') | ForEach-Object { $_.Value }) | Should -Be @($script:pesterSha256, $script:analyzerSha256)
+        # Every version that the step names is a pinned version.
+        @([regex]::Matches($script:toolText, '\b[0-9]+\.[0-9]+\.[0-9]+\b') | ForEach-Object { $_.Value } | Sort-Object -Unique) | Should -Be @('1.25.0', '5.9.1')
+    }
+
+    It 'a failed step runs no test tool, and the end record says the tests did not run' {
+        $script:toolText | Should -Match 'If a command in this step fails, report its error message\. Then do not\s+run Pester or PSScriptAnalyzer, and do not run this step again\.'
+        $script:prompt | Should -Match 'If a command of step 9 failed, the second line of the\s+comment is `Tests: not run\.` and the error message of step 9\.'
+        $script:prompt | Should -Match 'Never\s+write that the tests passed when they did not run\.'
+    }
+
+    It 'the step comes after the start record and before the task' {
+        $step = $script:prompt.IndexOf('9. Get the test tools')
+        $step | Should -BeGreaterThan $script:prompt.IndexOf('The body of that comment is your task.')
+        $step | Should -BeLessThan $script:prompt.IndexOf('10. Do the task as the agent file says.')
+        $script:prompt.IndexOf('10. Do the task as the agent file says.') | Should -BeLessThan $script:prompt.IndexOf('11. Post the end record')
+    }
+
+    It 'the README says where each test tool comes from, and the source of each hash' {
+        $script:readme | Should -Match '(?m)^## The pinned test tools$'
+        $script:readme | Should -Match ([regex]::Escape($script:pesterUrl))
+        $script:readme | Should -Match ([regex]::Escape($script:analyzerUrl))
+        $script:readme | Should -Match 'measured only'
+        $script:readme | Should -Match ([regex]::Escape('`digest`'))
     }
 }
 

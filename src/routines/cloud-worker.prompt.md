@@ -46,13 +46,38 @@ Do these steps in this order.
    gh api repos/<owner>/<repo>/issues/comments/ID
 
    The body of that comment is your task.
-9. Do the task as the agent file says. Push your work only to the branch
-   that the line `Branch:` names.
-10. Post the end record as one comment on the job ticket, as your last
+9. Get the test tools, if your task needs them. If the agent file or the
+   tests of the repository <owner>/<repo> use Pester or PSScriptAnalyzer,
+   run these lines as one Bash command, one time, before you do the task.
+   They download two pinned files, check the SHA256 hash of each file, and
+   extract each file into a new empty folder in the module folder of the
+   current user. Then they import both modules. If step 3 printed a full
+   path of `pwsh`, use that path in place of `pwsh` in these lines:
+
+   mods="$HOME/.local/share/powershell/Modules" &&
+   dir="$(mktemp -d)" &&
+   curl -fsSL -o "$dir/pester.zip" https://api.nuget.org/v3-flatcontainer/pester/5.9.1/pester.5.9.1.nupkg &&
+   echo "1b18c45f1187f8a7b7a4de66b3fe7333a97d78efd1519c26029558fff432273a  $dir/pester.zip" | sha256sum -c - &&
+   curl -fsSL -o "$dir/analyzer.zip" https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg &&
+   echo "14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60  $dir/analyzer.zip" | sha256sum -c - &&
+   mkdir -p "$mods/Pester" "$mods/PSScriptAnalyzer" &&
+   mkdir "$mods/Pester/5.9.1" "$mods/PSScriptAnalyzer/1.25.0" &&
+   pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$dir/pester.zip' -DestinationPath '$dir/pester' -ErrorAction Stop; Move-Item -Path '$dir/pester/tools/*' -Destination '$mods/Pester/5.9.1' -ErrorAction Stop; Expand-Archive -LiteralPath '$dir/analyzer.zip' -DestinationPath '$mods/PSScriptAnalyzer/1.25.0' -ErrorAction Stop; Import-Module Pester -RequiredVersion 5.9.1 -ErrorAction Stop; Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop" &&
+   echo "Test tools: ready"
+
+   If a command in this step fails, report its error message. Then do not
+   run Pester or PSScriptAnalyzer, and do not run this step again. Do the
+   rest of the task. Step 11 says what the end record then says.
+   Never get Pester or PSScriptAnalyzer from another address or in another version.
+10. Do the task as the agent file says. Push your work only to the branch
+    that the line `Branch:` names.
+11. Post the end record as one comment on the job ticket, as your last
     step. The first line of the comment is the text after
     `End record, finished:` when you finished the task. It is the text
     after `End record, failed:` when you could not finish it. Copy that
-    line exactly.
+    line exactly. If a command of step 9 failed, the second line of the
+    comment is `Tests: not run.` and the error message of step 9. Never
+    write that the tests passed when they did not run.
 
 Rules:
 
