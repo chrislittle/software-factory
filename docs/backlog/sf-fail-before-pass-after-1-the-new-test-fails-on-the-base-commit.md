@@ -168,3 +168,52 @@ file.
   runs, and the run in `factory-sandbox` with two branches.
 - SF-TEST-RECORD-SHOWN-1: the status comment and the app do not show the
   test record, or that the check is off.
+
+### Review round 1 (2026-12-04)
+
+The independent review said FIX FIRST: one must-fix and four notes. Each is
+fixed, with a test and a mutation.
+
+1. **Must fix: the settings file went to version 3 with no move** (design
+   section 15). `ConvertTo-SfSettingsVersion3` moves a version 2 file to
+   version 3. It changes the version number only: a version 2 file has no
+   `testRecord` section and no `testRecord` source, and no rule gives a
+   value for them. `ConvertTo-SfSettingsNewestVersion` runs the moves in
+   order, and the bootstrap runs it for a version 1 file: version 1 to 2 to
+   3. A text of a version with no move is refused. A version 2 file of the
+   owner stays as it is: the reader reads version 2, and the update job
+   runs the move (SF-FACTORY-UPDATE-JOB-1). A test holds the newest version
+   the moves reach to the `const` of the schema. The first run of the new
+   tests found a defect in the move: an `if` expression made an empty list
+   null. It is fixed.
+2. **The merge command** said "no record on commit" for a job that needs no
+   test record. It now says that no record is needed, from the guard's own
+   classifier, and it names the base commit of a test record.
+3. **The design** said that each reason names the commit. It now says which
+   reasons name a commit, and why three name none.
+4. **The identity rule.** With the test record check on, the readiness
+   check (Reviewer identity) and Your actions of the bootstrap hold the
+   test record source to the same rule as the reviewer. The readiness check
+   also says when the check is on and no test record source exists.
+5. **The schema accepts version 3 only, and the reader reads version 2.**
+   The entry in `docs/schema-changes.md` says that the move is the answer
+   for a version 2 file. The README and the agent guide name version 3 for
+   a moved version 1 file.
+
+**Mutation checks of round 1: 16 applied, 16 caught.** The moves (V01 to
+V07): version 2 written; a text of any version taken; the moves stop at
+version 2; a version after 3 taken; a version before 1 taken; the bootstrap
+runs the move to version 2 only; the values of the fields dropped. The
+identity rule (I01 to I06): the readiness check with the check off; no
+shared source found; no missing source said; Your actions with the check
+off; the words for a factory that merges by itself; each source named. The
+merge command (P01 to P03): never "no record is needed"; always; no base
+commit. All mutations of the item ran again on this head, in scratch copies
+of the worktree: 73 applied, 73 caught.
+
+**Full suite of round 1.** `./tools/Invoke-SfTests.ps1` on the head with
+`main` merged in (SF-WORKER-START-CLOUD-1 and SF-AGENT-INSTALL-1 included):
+3728 tests passed, 0 failed, and the 8 node test files passed.
+
+SF-SCHEMA-MOVES-1 stays open for the rest of the moves: the registry, and
+the gate over each schema of a file that a target keeps.
