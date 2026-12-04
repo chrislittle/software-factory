@@ -382,3 +382,81 @@ function Get-SfTestRecordFinding {
     }
     $null
 }
+
+function Get-SfGamingAnswerText {
+    <#
+        The two fixed answers of the gaming line (SF-GAMING-REVIEW-1; design
+        section 5, The gaming answer), as the reviewer writes them after
+        "Gaming: ". Solves is the one answer the guard allows. The reader of
+        the review record, the guard, the merge command and the bootstrap's
+        reviewer agent all take the words from here.
+    #>
+    [CmdletBinding()]
+    param()
+    [pscustomobject]@{ Solves = 'solves the problem'; Games = 'games the checks' }
+}
+
+function Get-SfGamingFinding {
+    <#
+        Checks the gaming answer (SF-GAMING-REVIEW-1; design section 5, The
+        gaming answer). Gives $null when the answer is found, comes from a
+        trusted source of the kind reviewer, says exactly "solves the
+        problem", and is for the head commit; otherwise one reason.
+
+        The trust, the shared identity and the head commit are checked by
+        Get-SfRecordFinding, as for every record: the answer is a line of
+        the review record, so it counts only from that record's source.
+        Three things are the gaming answer's own:
+        - no Gaming line (answer null) is "no answer", and refuses;
+        - "games the checks" refuses, and names the commit of the review;
+        - any other words are Not known: an answer outside the fixed set is
+          never read as one of the set. The words never go into a sentence.
+        The answer is checked before the commit, as a verdict is.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param(
+        [Parameter()][AllowNull()][object]$Record,
+        [Parameter()][AllowNull()][object]$TrustedSources,
+        [Parameter(Mandatory)][string]$HeadCommit,
+        [AllowEmptyCollection()][string[]]$OtherRoleLogins = @(),
+        [Parameter(Mandatory)][string]$SharedText
+    )
+    $words = Get-SfGamingAnswerText
+    $notKnownText = 'Gaming answer: Not known. The guard could not read the gaming answer.'
+    $outsideText = 'Gaming answer: Not known. The review gives words outside the two fixed answers.'
+    $notPassText = $outsideText
+    $asRecord = $Record
+    # found must be the boolean true: a text "true" is equal to $true for -eq,
+    # and Get-SfRecordFinding reads the raw record as Not known.
+    if ($Record -is [System.Collections.IDictionary] -and $Record['found'] -is [bool] -and $Record['found']) {
+        # A found answer must say its answer: null (no line) or a text.
+        if (-not $Record.Contains('answer')) { return New-SfGuardReason -Check gaming -Outcome notKnown -Text $notKnownText }
+        $answer = $Record['answer']
+        if ($null -ne $answer -and $answer -isnot [string]) { return New-SfGuardReason -Check gaming -Outcome notKnown -Text $notKnownText }
+        $onCommit = if (Test-SfCommitId $Record['commit']) { Get-SfShortCommit $Record['commit'] } else { $null }
+        if ($null -eq $answer) { $notPassText = "Gaming answer: the review on commit $onCommit has no Gaming line." }
+        elseif ($answer -ceq $words.Games) { $notPassText = "Gaming answer: the review on commit $onCommit says that the fix games the checks." }
+        # Get-SfRecordFinding reads a verdict as a text: no line is the
+        # empty text, which is never the passing answer.
+        $asRecord = [ordered]@{
+            found   = $true
+            verdict = $(if ($null -eq $answer) { '' } else { $answer })
+            commit  = $Record['commit']
+            source  = $Record['source']
+        }
+    }
+    $finding = Get-SfRecordFinding -Record $asRecord -TrustedSources $TrustedSources -HeadCommit $HeadCommit -Check gaming -Label 'Gaming answer' -SourceKind reviewer `
+        -PassVerdict $words.Solves -PassName ('answer "{0}"' -f $words.Solves) `
+        -NotKnownText $notKnownText `
+        -NoneText 'Gaming answer: the job ticket has no review with a gaming answer.' `
+        -NotPassText $notPassText `
+        -NotTrustedText 'Gaming answer: the answer is not from a trusted reviewer.' `
+        -OtherRoleLogins $OtherRoleLogins -SharedText $SharedText
+    # Words outside the fixed set, from a trusted source: Not known, never a
+    # refusal that reads as an answer.
+    if ($finding -and $finding['text'] -ceq $outsideText) {
+        return New-SfGuardReason -Check gaming -Outcome notKnown -Text $outsideText
+    }
+    $finding
+}

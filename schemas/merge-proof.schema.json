@@ -14,6 +14,7 @@
     "layer2ScanNeeded",
     "layer2Scan",
     "testRecord",
+    "gaming",
     "mainHeadCommit",
     "mergeBaseCommit",
     "mainCiResult",
@@ -27,7 +28,7 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). The guard reads only version 3.", "const": 3 },
+    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). The guard reads only version 4.", "const": 4 },
     "pullRequest": {
       "description": "The pull request number the merge call is for, or null when it could not be read. A null or a value that is not a whole number above 0 is Not known, and the guard refuses.",
       "type": ["integer", "null"],
@@ -73,6 +74,10 @@
     "testRecord": {
       "description": "The test record (design section 5, The test record): what the new or changed tests of the pull request did on the merge base and on the head commit. It is necessary unless every changed path, and the old path of every renamed file, is on a testRecord.notNeededPaths pattern of the settings. The guard allows only the verdict PROVEN, for headCommit and for mergeBaseCommit, from a trusted source of the kind testRecord. Null when it could not be read.",
       "oneOf": [ { "$ref": "#/$defs/testRecord" }, { "type": "null" } ]
+    },
+    "gaming": {
+      "description": "The gaming answer (design section 5, The gaming answer): the Gaming: line of the review record, from the same comment as the review verdict. The guard asks for it only when main's settings file has gamingCheck true, and allows only the answer solves the problem, for headCommit, from a trusted source of the kind reviewer. Null when it could not be read: the review records on the head commit do not give one answer, or one of them has two Gaming: lines.",
+      "oneOf": [ { "$ref": "#/$defs/gamingAnswer" }, { "type": "null" } ]
     },
     "mainHeadCommit": {
       "description": "The head commit of main.",
@@ -224,6 +229,28 @@
             "verdict": { "type": "string", "minLength": 1 },
             "commit": { "$ref": "#/$defs/commit" },
             "baseCommit": { "$ref": "#/$defs/commit" },
+            "source": { "$ref": "#/$defs/source" }
+          }
+        }
+      ]
+    },
+    "gamingAnswer": {
+      "description": "A gaming answer. found false means the writer read GitHub and found no review record. answer is the text after Gaming: on the one Gaming: line of the review record, as the reviewer wrote it, with the spaces at its ends removed; null when the record has no such line. commit and source are those of the review record.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["found"],
+          "additionalProperties": false,
+          "properties": { "found": { "const": false } }
+        },
+        {
+          "type": "object",
+          "required": ["found", "answer", "commit", "source"],
+          "additionalProperties": false,
+          "properties": {
+            "found": { "const": true },
+            "answer": { "type": ["string", "null"] },
+            "commit": { "$ref": "#/$defs/commit" },
             "source": { "$ref": "#/$defs/source" }
           }
         }

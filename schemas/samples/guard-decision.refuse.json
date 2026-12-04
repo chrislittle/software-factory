@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "decision": "refuse",
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "pullRequest": 43,
@@ -20,6 +20,11 @@
       "text": "Review: the SHIP verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9."
     },
     {
+      "check": "gaming",
+      "outcome": "refused",
+      "text": "Gaming answer: the review on commit 9a1e5c7 says that the fix games the checks."
+    },
+    {
       "check": "securityPass",
       "outcome": "notKnown",
       "text": "Security pass: Not known. The guard could not read the changed files, or the list is empty."
@@ -29,7 +34,6 @@
       "outcome": "notKnown",
       "text": "Layer-2 scan: Not known. The guard could not read the changed files, or the list is empty."
     },
-
     {
       "check": "mainMergedIn",
       "outcome": "refused",

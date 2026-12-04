@@ -203,7 +203,7 @@ function Get-SfMergeCommandPlan {
     .DESCRIPTION
         -Answers is what Read-SfMergeProofAnswer read, -Proof the merge proof
         New-SfMergeProof built from them, and -Decision the guard's answer
-        for that proof (schema guard-decision v2), each as a hashtable.
+        for that proof (schema guard-decision v3), each as a hashtable.
 
         Returns Outcome, Commit, Lines (plain sentences for the owner),
         AddLabels, RemoveLabels, StatusBody and StatusCommentId:
@@ -405,6 +405,10 @@ function Get-SfMergeCommandProofLines {
         record (Test-SfTestRecordNeeded), its line says that. A record's
         line names its base commit.
 
+        The gaming answer comes next (SF-GAMING-REVIEW-1): the check is
+        off (Test-SfGamingCheckOn), or the answer of the merge proof and the
+        commit of the review it is in.
+
         When a record's account is one that a builder or the coordinator can
         also post as (Get-SfOtherRoleLogin, the compare without case, as the
         guard's), one more line says so, whatever factoryMergesByItself says:
@@ -453,6 +457,23 @@ function Get-SfMergeCommandProofLines {
         $baseWords = if ($kind -ceq 'testRecord' -and $record['base']) { " Base commit $(Get-SfShortCommit $record['base'])." } else { '' }
         "${name}: $($record['verdict']).$baseWords Account $login, $app. $link"
         if ($otherRoles -contains $login) { "${name}: a builder or the coordinator can also post as $login. This record can come from a builder." }
+    }
+
+    # The gaming answer (SF-GAMING-REVIEW-1; design section 5, The gaming
+    # answer, The switch): a check that is off is said. With the check on,
+    # the guard allowed only solves the problem on the head, so the other
+    # lines are for a proof the guard did not read the same way. The
+    # reviewer's own words never go into a line: only the fixed answer.
+    $words = Get-SfGamingAnswerText
+    if (-not (Test-SfGamingCheckOn -Settings $Settings)) {
+        'Gaming answer: the check is off. The settings file on main does not set gamingCheck to true.'
+    }
+    else {
+        $gaming = $Proof['gaming']
+        if ($gaming -isnot [System.Collections.IDictionary]) { 'Gaming answer: Not known. The merge command could not read the gaming answer.' }
+        elseif ($gaming['found'] -ne $true -or $gaming['commit'] -cne $Head) { "Gaming answer: no answer on commit $short." }
+        elseif ($gaming['answer'] -ceq $words.Solves) { "Gaming answer: $($words.Solves), in the review on commit $short." }
+        else { "Gaming answer: the review on commit $short does not say ""$($words.Solves)""." }
     }
 
     $ciPath = $Proof['ciWorkflowPath']

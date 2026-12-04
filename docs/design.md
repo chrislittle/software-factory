@@ -114,7 +114,7 @@ not proven yet. A dashed line is not built yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/readme/three-loops-dark.svg">
-  <img alt="The three loops of the Software Factory, drawn as loops. The owner is above the whole factory. The owner decides in plain words: what done means, rules, and judgement questions. The owner never reviews code. These decisions are not built yet. On the left are the sources: backlog items, and feedback, which is not built yet. Both go into the job queue, the job tickets. Intake, which makes a job ticket for each backlog item file, is not built yet. The inner loop is a circle of three steps: Build, Fix and Check. If the checks fail, the job goes around again to Build. A builder works on one job until its verifiers pass: built and not proven yet. Not built yet: the builder reads what done means on the job ticket. Not built yet: a proof that the new test fails before and passes after. In the centre of the circle are the rule files, with the rules that the workers read. From Check, the job goes to the seam, a diamond. The seam holds the reviewers, your CI result and the guard, built and not proven yet. It will hold the gaming check and the weak test check, not built yet. A fix verdict or a failed CI result sends the job back into the inner loop. A green arrow goes from the seam to Merged to main, in the target repository. The guard checks every proof for the exact commit, and today you run the merge command: built and not proven yet. The outer loop is a long line from Merged to main, around the bottom, back to the sources. It is not built yet. On it are the feedback sources: CI result on main, GitHub issues from any account, and release checks. Then the decider sorts each piece of feedback into one of four answers: the job ticket opens again, a new backlog item, already known, or not sure, which gives you a judgement question. One part is built: the guard refuses every merge while main is not green. The memory loop goes from the seam and from the outer loop to the rule files in the centre. It is not built yet: memory notes, then rules with your yes or no, then checks. A solid line is built and not proven yet. A dashed line or a dashed border is not built yet." src="images/readme/three-loops-light.svg" width="880">
+  <img alt="The three loops of the Software Factory, drawn as loops. The owner is above the whole factory. The owner decides in plain words: what done means, rules, and judgement questions. The owner never reviews code. These decisions are not built yet. On the left are the sources: backlog items, and feedback, which is not built yet. Both go into the job queue, the job tickets. Intake, which makes a job ticket for each backlog item file, is not built yet. The inner loop is a circle of three steps: Build, Fix and Check. If the checks fail, the job goes around again to Build. A builder works on one job until its verifiers pass: built and not proven yet. Not built yet: the builder reads what done means on the job ticket. Not built yet: a proof that the new test fails before and passes after. In the centre of the circle are the rule files, with the rules that the workers read. From Check, the job goes to the seam, a diamond. The seam holds the reviewers, your CI result and the guard, built and not proven yet. It also holds the gaming check, built and not proven yet. It will hold the weak test check, not built yet. A fix verdict or a failed CI result sends the job back into the inner loop. A green arrow goes from the seam to Merged to main, in the target repository. The guard checks every proof for the exact commit, and today you run the merge command: built and not proven yet. The outer loop is a long line from Merged to main, around the bottom, back to the sources. It is not built yet. On it are the feedback sources: CI result on main, GitHub issues from any account, and release checks. Then the decider sorts each piece of feedback into one of four answers: the job ticket opens again, a new backlog item, already known, or not sure, which gives you a judgement question. One part is built: the guard refuses every merge while main is not green. The memory loop goes from the seam and from the outer loop to the rule files in the centre. It is not built yet: memory notes, then rules with your yes or no, then checks. A solid line is built and not proven yet. A dashed line or a dashed border is not built yet." src="images/readme/three-loops-light.svg" width="880">
 </picture>
 
 ## 1. What it is
@@ -497,13 +497,20 @@ commit (design rule 5). A verdict counts only from a trusted source of the
 settings file (section 5, Merging).
 
 Because no person reads code at the seam, the seam needs more proof than it
-has today. These parts are not built:
+had. These parts are new:
 
 - the proof that the test fails before and passes after (above);
-- **the gaming check** (SF-GAMING-REVIEW-1): one reviewer also says if the
-  fix games the checks and does not solve the problem. Where the registry
-  has a choice, that reviewer uses a model of another model family than the
-  builder. Its verdict is one more proof that the guard reads;
+- **the gaming check** (SF-GAMING-REVIEW-1): the reviewer also says if the
+  fix solves the problem that the job ticket states, or only makes the
+  checks pass. It writes one fixed line in its report, the gaming answer.
+  The guard reads the gaming answer as proof for the exact commit, when
+  main's settings file switches the check on (section 5, Merging, The
+  gaming answer). Built: the line, the proof, the guard's refusals and the
+  question in the bootstrap's reviewer agents. The status comment says when
+  the builder and the reviewer are of one model family (section 7, The
+  model family of a work type). Not built: the routing of the question to a
+  reviewer of another model family (SF-GAMING-ROUTE-1), and the sandbox run
+  (SF-GAMING-SANDBOX-1);
 - **the weak test check** (SF-WEAK-TEST-CHECK-1): a pull request that
   deletes a test assertion, or makes one weaker, is refused or sent to
   review, and the rule is said;
@@ -647,7 +654,7 @@ of them asks him to read code.
 | What "done" means | the status comment holds the sentences, and each start record gives them to its worker (section 4); the step at intake is not built | SF-DONE-MEANS-1, SF-DONE-MEANS-INTAKE-1 |
 | The test fails before and passes after | the guard reads the test record and refuses a merge without it, when main's settings file has a `testRecord` section (section 5); no part writes the test record, so no settings file has the section and the check is off | SF-TEST-RECORD-WRITER-1 |
 | The seam: reviewer, security reviewer, `CI result`, guard | built, with the open items of the board | SF-FLOWS-1 |
-| The gaming check | not built | SF-GAMING-REVIEW-1 |
+| The gaming check | the reviewer writes the gaming answer, and the guard reads it and refuses a merge without `solves the problem` for the head commit, when main's settings file has `gamingCheck` true (section 5); the bootstrap writes no `gamingCheck`, so the check is off until the owner switches it on; the routing to another model family and the sandbox run are not built | SF-GAMING-ROUTE-1, SF-GAMING-SANDBOX-1 |
 | The weak test check | not built | SF-WEAK-TEST-CHECK-1 |
 | A check says where it failed | the guard names its check and reason; the place is not built | SF-CHECK-SAYS-WHERE-1 |
 | The outer loop | not built, except the stop of merges on a red `main` | SF-OUTER-LOOP-1 |
@@ -1022,6 +1029,7 @@ the guard tests make to its class.
 | version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
 | releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
 | testRecord | every refusal | needs the owner | The guard gives these only when main's settings file has a `testRecord` section. No part of the factory writes a test record, and no step sends the job back to the builder for it (SF-TEST-RECORD-WRITER-1). |
+| gaming | every refusal | needs the owner | The guard gives these only when main's settings file has `gamingCheck` true. No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
 
 A stop between the needs-owner label and the status write keeps the label,
@@ -1060,7 +1068,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   not paused; main itself is green. Where main's settings file has a
   `testRecord` section and the changed paths need a test record, the test
   record says `PROVEN` for that commit and its merge base (The test record,
-  below).
+  below). Where main's settings file has `gamingCheck` true, the review on
+  that commit gives the gaming answer `solves the problem` (The gaming
+  answer, below).
 - The guard reads one document, the merge proof (`schemas/merge-proof.schema.json`),
   which the coordinator writes fresh from GitHub, and the target's settings
   file. A proof the coordinator could not read is null in that document, and
@@ -1201,6 +1211,57 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     prints it before each merge. If an owner writes the section before a
     part writes records, the guard refuses each merge whose changed paths
     need a test record, and the job waits for the owner.
+- **The gaming answer** (SF-GAMING-REVIEW-1; decided 2026-12-04 by the
+  owner). A fix can make the checks pass and not solve the problem: a value
+  written for the test's input only, a check switched off, a result copied
+  from the expected output, or a test that cannot fail. No person reads code
+  at the seam (section 3b), so the reviewer answers that question, and the
+  guard reads its answer as proof.
+  - **The line.** The reviewer's report holds one line with one of two
+    fixed answers: `Gaming: solves the problem` or `Gaming: games the
+    checks`. The reviewer checks the change against the sentences of what
+    "done" means (section 4). A report with no line has no answer. A
+    report with two lines, or with a `Gaming:` line that holds other words,
+    is Not known. It is never `solves the problem`. The case of `Gaming:`
+    is ignored, and the case of the answer is not.
+  - **Where it comes from.** The line is part of the review record: the
+    comment with `Verdict: <verdict>` and the record line of the kind
+    `reviewer` (How the coordinator builds the merge proof, below). So it
+    counts only from a trusted source of the kind `reviewer` in main's
+    settings, and only for the commit of that record line. The merge proof
+    holds it as `gaming`. A line in any other comment counts for nothing.
+    The security reviewer asks the same question, and a `games the checks`
+    answer is a finding in its report. The guard reads the reviewer's line
+    only.
+  - **The switch.** The check is on only when main's settings file has
+    `gamingCheck` true. With no field, or with false, the guard asks for no
+    gaming answer and gives no reason of the check `gaming`. The readiness
+    check and the merge command say that the check is off. The switch reads
+    main's settings, never the settings of the job's branch. The field is
+    new in settings version 4. A settings file of version 2 or 3 has no
+    field, and its check is off. The bootstrap writes no `gamingCheck`: the
+    owner switches it on when the reviewers of the target write the line.
+    The smallest change: one optional field with the default false, not a
+    section, because the check has no other setting.
+  - **The guard's rule.** With the check on, the guard allows only the
+    answer `solves the problem`, in a review record from a trusted source,
+    for the head commit. Each other case refuses, and the job waits for the
+    owner:
+    - no answer: no review record, or a review record with no `Gaming:`
+      line;
+    - an answer for another commit: the newest review record is for an
+      older head commit;
+    - the answer `games the checks`;
+    - Not known: a report that the writer or the guard cannot read, or an
+      answer outside the two fixed answers.
+
+    When the factory merges by itself, an answer from an account that a
+    builder or the coordinator can also use does not count, as for every
+    record (One identity for each role, below).
+  - **The model family.** The guard does not read the model family. The
+    status comment says when the builder of the job and the reviewer are of
+    one model family (section 7, The model family of a work type). That is a
+    fact for the owner, not a refusal.
 - The guard runs again on the pull request's head at the moment of the merge
   call, whoever makes it. It never reuses an earlier decision.
 - The merge call carries that commit id. If anyone pushed after the checks,
@@ -1266,6 +1327,14 @@ needs it, never an empty answer.
   record line of another kind with a base is Not known too. Every other rule
   of a record comment holds: the trusted source, no edit, and the records on
   the head commit first.
+- The gaming answer (above) is one line of the review record:
+  `Gaming: solves the problem` or `Gaming: games the checks`. The writer
+  takes it from the same comment as the review verdict. In `gaming`, the
+  merge proof gives the words after `Gaming:`, the commit and the source
+  of that comment, or null words when the comment has no such line. If the
+  review records on the head commit do not give one answer, or one of them
+  has two `Gaming:` lines, `gaming` is null, and the guard refuses it as
+  Not known. With no review record, `gaming` is `{ "found": false }`.
 - The pause (`factoryPaused`) and the release stop
   (`mergingStoppedForRelease`) come from the labels of the control issue and
   their issue events (section 4, The control issue). The owner sets them.
@@ -2131,6 +2200,37 @@ rule that leaves one path chooses it.
 - The status comment of the job says which rule chose the path, in one
   plain sentence.
 
+**The model family of a work type** (SF-GAMING-REVIEW-1; decided 2026-12-04
+by the owner). Agents of one model family can share a blind spot. So the
+owner sees when the builder of a job and its reviewer are of one family. The
+registry has no field for the family: the rule takes it from the `product`
+field of the entry (`Get-SfWorkTypeModelFamily`):
+
+- a product that names `Claude` and not `Copilot` is of the family Claude;
+- a product that names `Copilot` and not `Claude` is of the family GitHub
+  Copilot;
+- a product that names both, or neither, is Not known.
+
+The compare holds the case of each word. Copilot code review at Max uses
+models of more than one maker, and the rule puts it in the family GitHub
+Copilot, by its product.
+
+- The builder is the job's own work type, from its `worker:<type>` label.
+  The reviewer is the work type that the coordinator starts for the review:
+  the first entry with the role `reviewer` that may get new work
+  (`Get-SfStartWorkType`). The coordinator reads both from the registry at
+  each run.
+- At Review and at CI, the status comment adds one sentence to its reason.
+  When both families are known and the same: "The builder and the reviewer
+  are of one model family: Claude." When one of them is Not known: "Model
+  family: Not known. The registry does not show the model family of the
+  builder or the reviewer." When the two are different, it adds nothing.
+- The sentence is a fact for the owner. The guard does not read it, and no
+  step waits for it.
+- Not built: when the registry has a reviewer of another family than the
+  builder, the coordinator gives the gaming question to that reviewer
+  (SF-GAMING-ROUTE-1). Today the one reviewer answers it.
+
 **How the coordinator routes a job** (SF-ROUTE-1, `Get-SfJobRouting`). The
 step table routes a job at Ready that has no `worker:<type>` label. Routing
 is tested code (`Select-SfWorkType`), never a model. Its facts:
@@ -2686,6 +2786,8 @@ holds:
   section holds the paths that need no test record,
   `testRecord.notNeededPaths`. With the section and no list, each job needs
   a test record;
+- `gamingCheck` (section 5, The gaming answer): true switches the gaming
+  check on. With no field, or with false, the check is off;
 - the lock issue of the coordinator cloud scheduled task: one issue for each target, which
   holds the claim comments of the lock (section 5);
 - the Azure region of the Azure Functions app, when the coordinator or the
@@ -3233,12 +3335,20 @@ The owner publishes it with his own key; no build session publishes it
   the bootstrap never changes it, and names the issue it found in Your
   actions.
 - **Settings version 1.** Every reader refuses a version 1 settings file, so
-  the pull request moves it to version 3, with one move for each version
+  the pull request moves it to version 4, with one move for each version
   step, in order (section 15). The move to version 2 adds the account `gh`
   runs as as the one owner, the control issue and a null version in work,
   and keeps every other field. The move to version 3 changes the version
   only: it writes no `testRecord` section, so the test record check stays
-  off (section 5, The test record).
+  off (section 5, The test record). The move to version 4 changes the
+  version only too: it writes no `gamingCheck`, so the gaming check stays
+  off (section 5, The gaming answer). A new settings file is version 4,
+  with no `gamingCheck`.
+- **The gaming question.** The reviewer agent and the security reviewer
+  agent ask if the fix solves the problem that the job ticket states, or
+  only makes the checks pass. Each lists the known shapes, and checks them
+  against the sentences of what "done" means. The reviewer writes the
+  gaming answer line (section 5, The gaming answer).
 - **Trusted sources.** With `-Tools claude` or `both`, a new or moved settings
   file gets four trusted sources: the account `gh` runs as through the Claude
   GitHub App for the coordinator, the reviewer and the security reviewer, and
@@ -4516,7 +4626,7 @@ security reviewer, CI and the guard. It has no way round any of them.
 
 | Part of the target | How it changes | Built today |
 |---|---|---|
-| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2 and to version 3. The bootstrap runs them, in order, for a version 1 file. Nothing runs the move to version 3 for a version 2 file yet: the reader reads version 2. |
+| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2, to version 3 and to version 4. The bootstrap runs them, in order, for a version 1 file. Nothing runs the moves for a version 2 or 3 file yet: the reader reads versions 2 and 3. |
 | The work-type registry | The same, with its own moves. A work type that is new in the catalogue goes in by the rules of section 13, step 3. | No move. The reader reads version 1. |
 | The module copy (GitHub Actions coordinator) | Each file of the new commit: added, changed or removed (section 14.5). | In the bootstrap |
 | The coordinator workflow | An unchanged copy of the older template gets the new template. A workflow that the owner changed is never written over. | Not built (SF-ACTIONS-WORKFLOW-UPDATE-1) |
@@ -4678,7 +4788,7 @@ its item is built.
 | The owner's PC runs each write in the release of the target's pin | not built; the PC runs one clone for each target | SF-PC-PINNED-RELEASE-1 |
 | The question about a newer release | not built | SF-FACTORY-VERSION-QUESTION-1, SF-JUDGEMENT-QUESTIONS-1 |
 | The update job | not built; the bootstrap, run again, updates the module copy and one settings version | SF-FACTORY-UPDATE-JOB-1 |
-| A move for each schema version step | two moves: the settings file to version 2 and to version 3, run in order by the bootstrap for a version 1 file | SF-SCHEMA-MOVES-1 |
+| A move for each schema version step | three moves: the settings file to version 2, to version 3 and to version 4, run in order by the bootstrap for a version 1 file | SF-SCHEMA-MOVES-1 |
 | The coordinator workflow of an older template | not built | SF-ACTIONS-WORKFLOW-UPDATE-1 |
 | An AI agent does the install, the update and the health check | the agent guide and the prompts are written (section 16); no agent ran a prompt in a sandbox repository | SF-AGENT-PROMPT-SANDBOX-1, SF-AGENT-PROMPT-SANDBOX-COPILOT-1 |
 | The factory works its own backlog | not built; sessions work by AGENTS.md | SF-FACTORY-OWN-TARGET-1 |

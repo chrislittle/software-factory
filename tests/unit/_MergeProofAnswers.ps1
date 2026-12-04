@@ -189,10 +189,14 @@ function New-SfTestRecordBody {
         A record comment in the form design section 5 gives, with a footer
         after it as Claude Code adds one. -Base: the base commit that the
         record line of a test record names (SF-FAIL-BEFORE-PASS-AFTER-1).
+        -Gaming: the whole gaming line, as the reviewer writes it
+        (SF-GAMING-REVIEW-1), for example 'Gaming: solves the problem'. It
+        goes on the third line, as the reviewer templates say.
     #>
-    param([Parameter(Mandatory)][string]$Verdict, [Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][string]$Commit, [string]$Base)
+    param([Parameter(Mandatory)][string]$Verdict, [Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][string]$Commit, [string]$Base, [string]$Gaming)
     $baseWords = if ($Base) { " base=$Base" } else { '' }
-    "Verdict: $Verdict`n`nOne line for each finding.`n<!-- software-factory:record kind=$Kind commit=$Commit$baseWords -->`n`n---`nA footer that Claude Code adds."
+    $gamingWords = if ($Gaming) { "$Gaming`n" } else { '' }
+    "Verdict: $Verdict`n`n${gamingWords}One line for each finding.`n<!-- software-factory:record kind=$Kind commit=$Commit$baseWords -->`n`n---`nA footer that Claude Code adds."
 }
 
 function New-SfTestRunnerComment {

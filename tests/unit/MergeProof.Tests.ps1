@@ -36,7 +36,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives the head commit, the pull request, the head of main and the merge base GitHub gave' {
-        $script:baseline.schemaVersion | Should -Be 3
+        $script:baseline.schemaVersion | Should -Be 4
         $script:baseline.pullRequest | Should -Be 16
         $script:baseline.headCommit | Should -BeExactly $script:head
         $script:baseline.mainHeadCommit | Should -BeExactly $script:mainHead
@@ -73,7 +73,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives found false for each record, because main trusts no source and no comment is a record' {
-        foreach ($field in 'review', 'securityPass', 'layer2Scan', 'testRecord') {
+        foreach ($field in 'review', 'securityPass', 'layer2Scan', 'testRecord', 'gaming') {
             (ConvertTo-Json $script:baseline[$field] -Compress) | Should -BeExactly '{"found":false}' -Because $field
         }
     }
@@ -134,17 +134,17 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
 Describe 'the merge proof: a read that fails is null, never a guess' {
 
     It 'when the <What> read fails, exactly <Want> are null' -ForEach @(
-        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, testRecord, version' }
+        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, testRecord, version' }
         @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
-        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
+        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
         @{ What = 'check runs on the head'; Key = 'headChecks'; Want = 'ciResult' }
         @{ What = 'workflow runs on the head'; Key = 'headRuns'; Want = 'ciResult' }
         @{ What = 'check runs on main'; Key = 'mainChecks'; Want = 'mainCiResult' }
         @{ What = 'workflow runs on main'; Key = 'mainRuns'; Want = 'mainCiResult' }
-        @{ What = 'job ticket comments'; Key = 'comments'; Want = 'layer2Scan, review, securityPass, testRecord' }
+        @{ What = 'job ticket comments'; Key = 'comments'; Want = 'gaming, layer2Scan, review, securityPass, testRecord' }
         @{ What = 'job ticket labels'; Key = 'labels'; Want = 'labels' }
-        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
+        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
         @{ What = 'job ticket'; Key = 'jobIssue'; Want = 'version' }
         @{ What = 'control issue labels'; Key = 'controlLabels'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'control issue events'; Key = 'controlEvents'; Want = 'factoryPaused, mergingStoppedForRelease' }
@@ -750,6 +750,174 @@ Describe 'the merge proof: the records on the job ticket' {
         $proof = Invoke-SfTestProof $answers -JobIssue 41
         @($proof.labels) -join ', ' | Should -BeExactly 'factory:ci'
         @($script:calls | Where-Object Key -EQ $script:keys.comments).Count | Should -Be 0
+    }
+}
+
+# SF-GAMING-REVIEW-1 (design section 5, The gaming answer; How the
+# coordinator builds the merge proof): the gaming answer is one line of the
+# review record, read by the one reader of record comments.
+Describe 'the merge proof: the gaming answer (SF-GAMING-REVIEW-1)' {
+
+    BeforeAll {
+        $script:reviewSource = '"source":{"kind":"reviewer","login":"contoso-owner","performedViaGitHubApp":"claude"}'
+        function New-SfTestReview {
+            param([long]$Id, [string]$Verdict = 'SHIP', [string]$Commit = $script:head, [string]$Gaming, [string]$Login = 'contoso-owner', [string]$Kind = 'reviewer')
+            New-SfTestComment -Id $Id -Login $Login -Body (New-SfTestRecordBody -Verdict $Verdict -Kind $Kind -Commit $Commit -Gaming $Gaming)
+        }
+        # Main's settings of version 4, with the gaming check on.
+        function Set-SfTestGamingOn {
+            param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers, [string]$Key = $script:keys.settings)
+            $settings = Get-SfTestSettings $Answers
+            $settings.schemaVersion = 4
+            $settings.gamingCheck = $true
+            Set-SfTestSettings -Answers $Answers -Settings $settings -Key $Key
+        }
+    }
+
+    It 'reads <What>' -ForEach @(
+        @{ What = 'solves the problem, on the head commit'; Want = '{"found":true,"answer":"solves the problem","commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000100 -Gaming 'Gaming: solves the problem') } }
+        @{ What = 'games the checks, with a SHIP verdict'; Want = '{"found":true,"answer":"games the checks","commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000101 -Gaming 'Gaming: games the checks') } }
+        @{ What = 'a null answer for a review with no Gaming line'; Want = '{"found":true,"answer":null,"commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000102) } }
+        @{ What = 'the word Gaming in another case'; Want = '{"found":true,"answer":"solves the problem","commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000103 -Gaming 'GAMING: solves the problem') } }
+        @{ What = 'the answer with its own case, which the guard does not read as solves the problem'; Want = '{"found":true,"answer":"Solves The Problem","commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000104 -Gaming 'Gaming: Solves The Problem') } }
+        @{ What = 'other words, as the reviewer wrote them'; Want = '{"found":true,"answer":"not sure","commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000105 -Gaming 'Gaming: not sure') } }
+        @{ What = 'the answer with the spaces at its ends removed'; Want = '{"found":true,"answer":"solves the problem","commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000106 -Gaming '   Gaming:    solves the problem   ') } }
+        @{ What = 'an empty answer for a Gaming line with no words'; Want = '{"found":true,"answer":"","commit":"<head>",<source>}'
+           Comments = { @(New-SfTestReview -Id 9000000107 -Gaming 'Gaming:') } }
+        @{ What = 'null for a review with two Gaming lines, even when they agree'; Want = 'null'
+           Comments = { @(New-SfTestReview -Id 9000000108 -Gaming "Gaming: solves the problem`nGaming: solves the problem") } }
+        @{ What = 'null for two reviews on the head with one verdict and two answers'; Want = 'null'
+           Comments = { @(
+                   New-SfTestReview -Id 9000000109 -Gaming 'Gaming: solves the problem'
+                   New-SfTestReview -Id 9000000110 -Gaming 'Gaming: games the checks') } }
+        @{ What = 'null for two reviews on the head where one has no Gaming line'; Want = 'null'
+           Comments = { @(
+                   New-SfTestReview -Id 9000000111 -Gaming 'Gaming: solves the problem'
+                   New-SfTestReview -Id 9000000112) } }
+        @{ What = 'the answer of two reviews on the head that agree'; Want = '{"found":true,"answer":"solves the problem","commit":"<head>",<source>}'
+           Comments = { @(
+                   New-SfTestReview -Id 9000000113 -Gaming 'Gaming: solves the problem'
+                   New-SfTestReview -Id 9000000114 -Gaming 'Gaming: solves the problem') } }
+        @{ What = 'the answer of the newest review when none is on the head, for its own commit'; Want = '{"found":true,"answer":"solves the problem","commit":"<older>",<source>}'
+           Comments = { @(
+                   New-SfTestReview -Id 9000000115 -Commit $script:oldest -Gaming 'Gaming: games the checks'
+                   New-SfTestReview -Id 9000000116 -Commit $script:older -Gaming 'Gaming: solves the problem') } }
+        @{ What = 'the answer of the review on the head over a newer one on an older commit'; Want = '{"found":true,"answer":"games the checks","commit":"<head>",<source>}'
+           Comments = { @(
+                   New-SfTestReview -Id 9000000117 -Gaming 'Gaming: games the checks'
+                   New-SfTestReview -Id 9000000118 -Commit $script:older -Gaming 'Gaming: solves the problem') } }
+        @{ What = 'found false for a Gaming line from a login that main does not trust'; Want = '{"found":false}'
+           Comments = { @(New-SfTestReview -Id 9000000119 -Login 'contoso-stranger' -Gaming 'Gaming: solves the problem') } }
+        @{ What = 'found false for a Gaming line in a comment with no record line'; Want = '{"found":false}'
+           Comments = { @(New-SfTestComment -Id 9000000120 -Body "Verdict: SHIP`n`nGaming: solves the problem") } }
+        @{ What = 'found false for a Gaming line in a security reviewer record: the guard reads the reviewer''s line only'; Want = '{"found":false}'
+           Comments = { @(New-SfTestReview -Id 9000000121 -Kind securityReviewer -Gaming 'Gaming: solves the problem') } }
+        @{ What = 'found false for a Gaming line in a test record'; Want = '{"found":false}'
+           Comments = { @(New-SfTestComment -Id 9000000122 -Login 'contoso-test-runner[bot]' -App 'contoso-test-runner' -Body (New-SfTestRecordBody -Verdict PROVEN -Kind testRecord -Commit $script:head -Base $script:mainHead -Gaming 'Gaming: solves the problem')) } }
+        @{ What = 'the review''s answer, not a Gaming line in another comment of the same login'; Want = '{"found":true,"answer":null,"commit":"<head>",<source>}'
+           Comments = { @(
+                   New-SfTestReview -Id 9000000123
+                   New-SfTestComment -Id 9000000124 -Body "A note.`nGaming: solves the problem") } }
+    ) {
+        $answers = New-SfTestAnswers
+        Set-SfTestTrusted $answers
+        Add-SfTestComment $answers (& $Comments)
+        $proof = Invoke-SfTestProof $answers
+        $expected = $Want.Replace('<head>', $script:head).Replace('<older>', $script:older).Replace('<source>', $script:reviewSource)
+        (ConvertTo-Json -InputObject $proof.gaming -Depth 10 -Compress) | Should -BeExactly $expected
+    }
+
+    It 'gives a null gaming answer when the review record is null: an edited review' {
+        $answers = New-SfTestAnswers
+        Set-SfTestTrusted $answers
+        $edited = New-SfTestReview -Id 9000000130 -Gaming 'Gaming: solves the problem'
+        $edited.updated_at = $edited.created_at.AddMinutes(5)
+        Add-SfTestComment $answers @($edited)
+        $proof = Invoke-SfTestProof $answers
+        $proof.review | Should -BeNullOrEmpty
+        $proof.Contains('gaming') | Should -BeTrue
+        $proof.gaming | Should -BeNullOrEmpty
+    }
+
+    It 'two answers on the head make only the gaming answer null: the review verdict still reads' {
+        $answers = New-SfTestAnswers
+        Set-SfTestTrusted $answers
+        Add-SfTestComment $answers @(
+            New-SfTestReview -Id 9000000131 -Gaming 'Gaming: solves the problem'
+            New-SfTestReview -Id 9000000132 -Gaming 'Gaming: games the checks')
+        $proof = Invoke-SfTestProof $answers
+        $proof.review.verdict | Should -BeExactly 'SHIP'
+        $proof.gaming | Should -BeNullOrEmpty
+    }
+
+    It 'the gaming field comes after testRecord, in the order of the schema' {
+        $proof = Invoke-SfTestProof (New-SfTestPassingAnswers)
+        $names = @($proof.Keys)
+        $names.IndexOf('gaming') | Should -Be ($names.IndexOf('testRecord') + 1)
+    }
+
+    It 'from the recorded answers to the guard, with the check on: <What>' -ForEach @(
+        @{ What = 'solves the problem on the head allows'; Want = ''
+           Gaming = 'Gaming: solves the problem' }
+        @{ What = 'games the checks refuses'; Want = 'Gaming answer: the review on commit <head7> says that the fix games the checks.'
+           Gaming = 'Gaming: games the checks' }
+        @{ What = 'no Gaming line refuses'; Want = 'Gaming answer: the review on commit <head7> has no Gaming line.'
+           Gaming = '' }
+        @{ What = 'other words are Not known'; Want = 'Gaming answer: Not known. The review gives words outside the two fixed answers.'
+           Gaming = 'Gaming: it is fine' }
+        @{ What = 'two Gaming lines are Not known'; Want = 'Gaming answer: Not known. The guard could not read the gaming answer.'
+           Gaming = "Gaming: solves the problem`nGaming: solves the problem" }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        Set-SfTestGamingOn $answers
+        # The passing review, again with the gaming line of this case.
+        $pages = $answers[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000001 })
+        Add-SfTestComment $answers @(New-SfTestReview -Id 9000000140 -Gaming $Gaming)
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        (@($decision.reasons | ForEach-Object { $_.text }) -join ' | ') | Should -BeExactly $Want.Replace('<head7>', $script:head.Substring(0, 7))
+        $decision.decision | Should -Be $(if ($Want) { 'refuse' } else { 'allow' })
+    }
+
+    It 'an answer for an older commit refuses, and names both commits' {
+        $answers = New-SfTestPassingAnswers
+        Set-SfTestGamingOn $answers
+        # A SHIP with no Gaming line on the head, and an older review that
+        # had one: the reviews on the head decide, so there is no answer.
+        $pages = $answers[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000001 })
+        Add-SfTestComment $answers @(New-SfTestReview -Id 9000000141 -Commit $script:older -Gaming 'Gaming: solves the problem')
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        $texts = @($decision.reasons | Where-Object { $_.check -eq 'gaming' } | ForEach-Object { $_.text })
+        $texts | Should -BeExactly @('Gaming answer: the answer "solves the problem" is for commit {0}, not for the head commit {1}.' -f $script:older.Substring(0, 7), $script:head.Substring(0, 7))
+        $decision.decision | Should -Be 'refuse'
+    }
+
+    It 'with the check off on main, a review with no Gaming line allows, and gamingCheck on the branch does not switch it on' {
+        $answers = New-SfTestPassingAnswers
+        Set-SfTestGamingOn $answers -Key $script:keys.settingsHead
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        (@($decision.reasons | ForEach-Object { $_.text }) -join ' | ') | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+        @($script:calls | Where-Object Key -EQ $script:keys.settingsHead).Count | Should -Be 0
+        # The same answers with the check on main refuse for the gaming answer alone.
+        Set-SfTestGamingOn $answers
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'gaming:refused'
+    }
+
+    It 'with the check on and no review at all, the guard refuses for the gaming answer too' {
+        $answers = New-SfTestPassingAnswers
+        Set-SfTestGamingOn $answers
+        $pages = $answers[$script:keys.comments]; $pages[$pages.Count - 1] = @($pages[$pages.Count - 1] | Where-Object { $_.id -ne 9000000001 })
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        @($decision.reasons | Where-Object { $_.check -eq 'gaming' } | ForEach-Object { $_.text }) | Should -BeExactly @('Gaming answer: the job ticket has no review with a gaming answer.')
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'gaming:refused, review:refused'
     }
 }
 

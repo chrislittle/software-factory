@@ -35,3 +35,10 @@ record form; this item makes the writers match whatever form they leave.
   first line, and a test holds them together.
 
 Found again by SF-SECURITY-REVIEW-1 (SR-06), 2026-11-29: the security reviewer template writes `Verdict: SHIP` and no template writes the record line. The review asks for one contract test that builds a reviewer comment from the template's own words and gives it to `Get-SfJobRecord` and the guard, so a template and its reader cannot drift (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
+
+Added by SF-GAMING-REVIEW-1, 2026-12-04: the review record also carries one
+line `Gaming: solves the problem` or `Gaming: games the checks` (design
+section 5, The gaming answer). The bootstrap's reviewer template writes it
+as the third line of the report. The part that posts the review record must
+keep that line, and only one such line, in the same comment as the verdict
+and the record line.

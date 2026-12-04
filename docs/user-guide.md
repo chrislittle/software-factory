@@ -447,6 +447,8 @@ The guard can refuse for these reasons:
 | `CI result:` | Read the line. If CI did not finish, wait for it. If CI failed, the coordinator sends the job back to the builder. |
 | `Review:` | The review is not SHIP on the head commit. Wait for the reviewer. A commit after the review makes the review old. |
 | `Security pass:` | The job changes a risky path. Wait for the security reviewer. |
+| `Test record:` | The test record check is on. No test record proves the new tests on the head commit. Read the line. |
+| `Gaming answer:` | The gaming check is on. The review does not say `solves the problem` for the head commit. Read the findings of the review. |
 | `Main merged in:` | The branch does not hold the newest commit of `main`. Merge `main` into the branch. Then CI runs again. |
 | `CI result on main:` | `main` itself is not green. Fix `main` first. |
 | `The job waits for the owner.` | Do the task in Your actions first. |

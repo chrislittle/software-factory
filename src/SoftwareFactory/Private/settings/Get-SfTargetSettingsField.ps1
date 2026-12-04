@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v3, as
+        The fields of the target settings file, schema target-settings v4, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,
@@ -57,6 +57,10 @@ function Get-SfTargetSettingsField {
                 @{ Name = 'notNeededPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $false; Words = 'the paths that need no test record' }
             )
         }
+        # SF-GAMING-REVIEW-1 (design section 5, The gaming answer, The
+        # switch): true turns the gaming check on. Test-SfGamingCheckOn is the
+        # one reader. Off by default, so a target opts in.
+        @{ Name = 'gamingCheck'; Kind = 'boolean'; Required = $false; Default = $false; Words = 'the switch of the gaming check' }
         @{ Name = 'versionLimits'; Kind = 'object'; Required = $false; Words = 'the version limits'; Fields = @(
                 @{ Name = 'patch'; Kind = 'object'; Required = $false; Words = 'the limits of a patch version'; Fields = (& $limits 'patch' 15) }
                 @{ Name = 'minor'; Kind = 'object'; Required = $false; Words = 'the limits of a minor version'; Fields = (& $limits 'minor' 30) }

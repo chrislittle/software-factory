@@ -106,8 +106,9 @@ function Get-SfFindingsOnCommit {
 function Test-SfGuardDecisionShape {
     <#
         True when a guard answer has the fields the step table reads, in the
-        shape of the schema guard-decision v2 (SF-GUARD-1; version 2 added
-        the check testRecord, SF-FAIL-BEFORE-PASS-AFTER-1): schemaVersion 2,
+        shape of the schema guard-decision v3 (SF-GUARD-1; version 2 added
+        the check testRecord, SF-FAIL-BEFORE-PASS-AFTER-1, and version 3 the
+        check gaming, SF-GAMING-REVIEW-1): schemaVersion 3,
         headCommit (a commit id, or null when the guard could not read it),
         and reasons as objects, each with an outcome (refused or notKnown) and
         a text. The decision word is checked by the step table itself.
@@ -117,7 +118,7 @@ function Test-SfGuardDecisionShape {
     param([Parameter(Mandatory)][AllowNull()][object]$Decision)
     if ($Decision -isnot [System.Collections.IDictionary]) { return $false }
     $version = $Decision['schemaVersion']
-    if (($version -isnot [int] -and $version -isnot [long]) -or $version -ne 2) { return $false }
+    if (($version -isnot [int] -and $version -isnot [long]) -or $version -ne 3) { return $false }
     if (-not $Decision.Contains('headCommit')) { return $false }
     $head = $Decision['headCommit']
     if ($null -ne $head -and ($head -isnot [string] -or $head -cnotmatch '^[0-9a-f]{40}$')) { return $false }
@@ -256,6 +257,17 @@ function Build-SfNextStepResult {
             doneMeans     = $(if ($Context['doneMeans'] -is [System.Collections.IDictionary]) { $Context['doneMeans'] } else { Get-SfDoneMeansNone })
             merge         = $Merge
         }
+        # The model family (SF-GAMING-REVIEW-1; design section 7, The model
+        # family of a work type): at Review and at CI the status reason says
+        # when the builder and the reviewer are of one family, or that it is
+        # Not known. Only when the coordinator gave the families. The reason
+        # field holds 1000 characters: the step's own reason comes first,
+        # and the fact is left out when it does not fit. The returned Reason
+        # does not change: the fact moves nothing.
+        if ($Context.ContainsKey('modelFamilies') -and $State -in 'review', 'ci') {
+            $fact = Get-SfModelFamilySentence -Families $Context['modelFamilies']
+            if ($fact -and ($Reason.Length + 1 + $fact.Length) -le 1000) { $doc['reason'] = "$Reason $fact" }
+        }
     }
     if ($null -ne $doc) {
         try { $body = ConvertTo-SfStatusComment -Status $doc }
@@ -355,7 +367,7 @@ function Get-SfNextStep {
           lock           held, not-held or not-known (the lock between two
                          coordinator runs, SF-ROUTINE-PROBES-1)
           guardDecision  $null, or the guard's answer for one commit, in the
-                         schema guard-decision v2 (SF-GUARD-1): decision =
+                         schema guard-decision v3 (SF-GUARD-1): decision =
                          allow|refuse; headCommit; reasons = objects with
                          check, outcome = refused|notKnown, and text
           readErrors     plain names of the parts the coordinator cannot read:
@@ -385,6 +397,10 @@ function Get-SfNextStep {
         be added: repository (<owner>/<name>), for the merge command that
         the reason names with mergeCall owner-command; without it, that
         answer is Not known (SF-COORDINATOR-GUARD-1).
+        One more optional key: modelFamilies, @{ builder; reviewer }, each
+        Claude, GitHub Copilot or $null (Get-SfJobModelFamily;
+        SF-GAMING-REVIEW-1). At Review and at CI the status reason then says
+        when the two are of one family, or that it is Not known.
         One more key is read only at Ready with no work type label: routing,
         the answer of Get-SfJobRouting (result = chosen|waits|not-known;
         workType; needsOwner; reason; SF-ROUTE-1). Missing there, it is Not
@@ -460,6 +476,10 @@ function Get-SfNextStep {
         # so the sentences are never lost to a failed read.
         doneMeans      = $(if ($read.Result -eq 'ok') { Get-SfStatusDoneMeansField -Status $read.Status } else { Get-SfDoneMeansNone })
     }
+    # The model families of the builder and the reviewer, when the
+    # coordinator read the registry (SF-GAMING-REVIEW-1). An optional key:
+    # with none, the status says nothing about the family.
+    if ($Job.Contains('modelFamilies')) { $ctx['modelFamilies'] = $Job['modelFamilies'] }
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why }
 
     # The coordinator stopped the run (a step failed, or the step limit came
@@ -742,7 +762,7 @@ function Get-SfNextStep {
             # rule 12). The step table never decides a merge: no decision, or a
             # decision for another commit, sends the coordinator to the guard.
             #
-            # The guard's answer has the schema guard-decision v2 (SF-GUARD-1):
+            # The guard's answer has the schema guard-decision v3 (SF-GUARD-1):
             # the commit is headCommit, and each reason is an object whose text
             # the owner reads. A document of another shape is Not known: read
             # by the wrong field, a real decision would never match the head

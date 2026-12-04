@@ -2,7 +2,7 @@ function Read-SfTargetSettings {
     <#
     .SYNOPSIS
         Reads the JSON text of a target's settings file (schema
-        target-settings v3, and v2), or refuses it with every reason, in
+        target-settings v4, and v2 and v3), or refuses it with every reason, in
         plain sentences.
     .DESCRIPTION
         Design section 9 and design rule 10: the settings file holds what is
@@ -15,14 +15,17 @@ function Read-SfTargetSettings {
         It refuses, by throwing one error that starts with "The settings file
         is refused.":
         - an empty text, text that is not JSON, or JSON that is not an object;
-        - no schemaVersion, or a schemaVersion other than 2 or 3. Then it
+        - no schemaVersion, or a schemaVersion other than 2, 3 or 4. Then it
           names nothing else: the fields of a version it does not know are
           not read. A version 1 file gets one more sentence: the three fields
           to add (owners, controlIssue, versionInWork; SF-MERGE-PROOF-2);
         - a version 2 file that holds a part of version 3: the testRecord
           field, or a trusted source of the kind testRecord
           (SF-FAIL-BEFORE-PASS-AFTER-1). A version 2 file with neither is
-          read as version 3;
+          read as version 4;
+        - a version 2 or 3 file that holds the gamingCheck field of version 4
+          (SF-GAMING-REVIEW-1). A version 3 file with no gamingCheck is read
+          as version 4, with the gaming check off;
         - each required field that is missing or null, each field it does not
           know (names are compared with their case), and each value of the
           wrong kind;
@@ -66,8 +69,8 @@ function Read-SfTargetSettings {
     if ($docKeys -cnotcontains 'schemaVersion') { & $refuse 'The settings file does not give its schema version (schemaVersion).' }
     $version = $doc['schemaVersion']
     $whole = if ($version -is [bool]) { $null } else { ConvertTo-SfSettingsWhole $version }
-    if ($whole -ne 2 -and $whole -ne 3) {
-        $said = "The settings file has schema version $(ConvertTo-Json -InputObject $version -Compress). The factory reads only versions 2 and 3."
+    if ($whole -ne 2 -and $whole -ne 3 -and $whole -ne 4) {
+        $said = "The settings file has schema version $(ConvertTo-Json -InputObject $version -Compress). The factory reads only versions 2, 3 and 4."
         # Version 1 is the form the factory wrote before SF-MERGE-PROOF-2:
         # the owner adds the three new fields, and nothing is guessed.
         if ($whole -eq 1) { & $refuse @($said, 'Add owners, controlIssue and versionInWork, and set schemaVersion to 2.') }
@@ -76,15 +79,24 @@ function Read-SfTargetSettings {
     # Version 3 (SF-FAIL-BEFORE-PASS-AFTER-1) added the testRecord field and
     # the trusted source kind testRecord. A version 2 file is still read: it
     # is a version 3 file with neither, after a check that it holds neither.
+    # Version 4 (SF-GAMING-REVIEW-1) added the gamingCheck field: a version 2
+    # or 3 file is a version 4 file with no gamingCheck, after a check that
+    # it has none. The refusal asks for the lowest version that has every
+    # part the file holds.
+    $later = [System.Collections.Generic.List[string]]::new()
     if ($whole -eq 2) {
-        $ofThree = [System.Collections.Generic.List[string]]::new()
-        if ($docKeys -ccontains 'testRecord') { $ofThree.Add('The settings file has schema version 2, and it has the field testRecord of version 3.') }
+        if ($docKeys -ccontains 'testRecord') { $later.Add('The settings file has schema version 2, and it has the field testRecord of version 3.') }
         $sources = $doc['trustedSources']
         if ((Test-SfSettingsList $sources) -and @($sources | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'testRecord' }).Count) {
-            $ofThree.Add('The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3.')
+            $later.Add('The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3.')
         }
-        if ($ofThree.Count) { & $refuse @($ofThree.ToArray() + 'Set schemaVersion to 3.') }
     }
+    $needs = 3
+    if ($whole -lt 4 -and $docKeys -ccontains 'gamingCheck') {
+        $later.Add("The settings file has schema version $whole, and it has the field gamingCheck of version 4.")
+        $needs = 4
+    }
+    if ($later.Count) { & $refuse @($later.ToArray() + "Set schemaVersion to $needs.") }
 
     $body = [ordered]@{}
     foreach ($key in $docKeys) { if ($key -cne 'schemaVersion') { $body[$key] = $doc[$key] } }
@@ -118,7 +130,9 @@ function Read-SfTargetSettings {
     # switch). A file with no section gives a result with no testRecord
     # field: Test-SfTestRecordOn reads that as off. A section that is null
     # was refused above, so it never reads as off.
-    $result = [ordered]@{ schemaVersion = 3 }
+    # The gamingCheck field is always given back: false when the file has
+    # none (its default), so Test-SfGamingCheckOn reads it as off.
+    $result = [ordered]@{ schemaVersion = 4 }
     foreach ($key in $values.Keys) {
         if ($key -ceq 'testRecord' -and $docKeys -cnotcontains 'testRecord') { continue }
         $result[$key] = $values[$key]

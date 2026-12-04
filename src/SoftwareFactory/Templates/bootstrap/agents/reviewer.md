@@ -53,6 +53,23 @@ the job ticket.
   Check the change against the item file. Never report that the change does
   what the sentences say.
 
+## The gaming question
+
+A change can make the checks pass and not solve the problem. Ask if this
+change does that. These are the known shapes:
+
+- a value written for the test's input only;
+- a check switched off;
+- a result copied from the expected output;
+- a test that cannot fail.
+
+Check the change against each sentence of what "done" means. A change that
+passes the tests but does not do what a sentence says games the checks.
+
+- If the change solves the problem, write `Gaming: solves the problem`.
+- If the change games the checks, write `Gaming: games the checks`. Write a
+  finding. Then the first line is `Verdict: FIX FIRST`.
+
 ## Read first
 
 - The repository's own rules, at the rules commit: `CLAUDE.md`, `AGENTS.md`,
@@ -63,20 +80,25 @@ the job ticket.
 ## Check
 
 1. Each sentence of what "done" means, against the change.
-2. Every claim in the Done section, against the code.
-3. Each new test: could it pass with the old code? Break one new rule, run its
+2. The gaming question, against the change.
+3. Every claim in the Done section, against the code.
+4. Each new test: could it pass with the old code? Break one new rule, run its
    test, and put the code back.
-4. Every failure branch, as well as the success path.
-5. Every gap that is not fixed has its own item file.
+5. Every failure branch, as well as the success path.
+6. Every gap that is not fixed has its own item file.
 
 ## Report
 
 The first line is exactly `Verdict: SHIP` or `Verdict: FIX FIRST`. The
-factory reads only that line.
+factory reads that line as your verdict.
 
 The second line says what "done" means for your review. Write
 `What "done" means: checked, <n> sentences` when the start record has the
 sentences. Write `What "done" means: Not known` when it does not.
+
+The third line is exactly `Gaming: solves the problem` or
+`Gaming: games the checks`. The guard reads this line when the gaming check
+is on. No other line starts with `Gaming:`.
 
 Then one line for each finding: file:line, what happens, when, the proof, and
 the impact (High, Medium or Low). A finding about a sentence starts with
