@@ -213,3 +213,20 @@ The review said FIX FIRST: 3 to fix and 5 notes. Each one is fixed.
 - The checkers, each rule set to "no problem": the allowed set of commands,
   the rule of the prompt about what the agent may run, the reader of the
   table, and the five rules of the claim check.
+
+### Fix round 2 (2026-12-04): the re-review
+
+1. **The CI result job before the merge.** The guide and design section 16
+   said that the line of the CI result job does not depend on the merge. It
+   does: the bootstrap adds the job, or a new CI workflow, in the pull
+   request. The table of the guide now has the row "CI result job: Missing",
+   for a plan that adds the job. The test no longer leaves that line out:
+   it holds the row to `Get-SfFactoryReadiness`. Only branch protection is
+   left out.
+2. **`git switch main`.** The guide said that the one change in the factory
+   folder is a fast-forward pull, and it also runs `git switch main`. "What
+   you run" and the never-rule now name both commands. A test reads the
+   git commands of the blocks and holds both places to them.
+
+Mutation checks of this round: 2 applied, 2 caught. The guide with no row
+for the CI result job; "What you run" with no `git switch main`.

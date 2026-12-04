@@ -1473,7 +1473,10 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # request. The table of the guide is held to the check itself: a
         # target with one commit, each label made, and no factory file.
         $rows = @(Get-SfBeforeMergeRow -Text $script:agentGuide)
-        $rows.Count | Should -Be 7
+        # Re-review of SF-AGENT-INSTALL-1: the CI result job is in the table
+        # too. The bootstrap adds that job in the pull request, so the line
+        # is Missing before the merge. Only branch protection is left out.
+        $rows.Count | Should -Be 8
         $lines = InModuleScope SoftwareFactory {
             $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
             $plan = New-SfBootstrapPlan -Target $target -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
@@ -1487,7 +1490,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
             $line[0].Result | Should -BeExactly $row.Result -Because "the guide says $($row.Result) for $($row.Line)"
         }
         # Each line of the check that the open pull request explains is in the table.
-        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cnotin 'CI result job', 'Branch protection' } | ForEach-Object Check | Sort-Object)
+        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cne 'Branch protection' } | ForEach-Object Check | Sort-Object)
         @($rows | ForEach-Object Line | Sort-Object) | Should -Be $explained
     }
 
@@ -1538,6 +1541,20 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
     It 'the agent guide names the owner, with no pronoun, and gives the owner only the commands that it says' {
         $script:agentGuide | Should -Not -Match '(?i)\b(?:he|him|his|himself)\b'
         $script:agentGuide | Should -Not -Match 'runs no command'
+    }
+
+    It 'the agent guide names each git command that changes the factory folder, where it says what the agent runs' {
+        # Re-review of SF-AGENT-INSTALL-1: the guide said that the one change
+        # is a fast-forward pull, and it also runs git switch main.
+        $changes = @(Get-SfFencedCodeLine -Text $script:agentGuide | ForEach-Object { $_.Trim() } | Where-Object { $_ -cmatch '^git (?!rev-parse|diff)' } | Sort-Object -Unique)
+        $changes | Should -Be @('git pull --ff-only', 'git switch main')
+        $runs = Get-SfMarkdownSection -Text $script:agentGuide -Heading '### What you run'
+        $never = Get-SfMarkdownSection -Text $script:agentGuide -Heading '### What you never do'
+        foreach ($one in $changes) {
+            $runs.Contains('`' + $one + '`') | Should -BeTrue -Because "What you run names $one"
+            $never.Contains('`' + $one + '`') | Should -BeTrue -Because "the never-rule names $one as an exception"
+        }
+        $script:agentGuide | Should -Not -Match 'The one change that you make there'
         'The owner asks him. He runs no command.' | Should -Match '(?i)\b(?:he|him|his|himself)\b'
     }
 

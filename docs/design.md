@@ -4541,7 +4541,7 @@ folder as the working folder.
 | With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package must hold the guide, and the prompts must say where it is (SF-MODULE-PACKAGE-1). |
 
 The agent never changes a file in the factory folder. It updates a clone
-only with a fast-forward pull of `main`. If the pull fails, it stops and
+only with `git switch main` and a fast-forward pull of `main`. If one fails, it stops and
 tells the owner.
 
 ### What the agent reads first
@@ -4651,6 +4651,9 @@ check reads the default branch (`Read-SfBootstrapTarget`), and the settings
 file and the registry are still in the pull request. So before the merge:
 
 - the lines Settings file and Work-type registry are Missing;
+- the line CI result job is Missing when the plan adds the job or a new CI
+  workflow, because the job is then in the pull request (section 13, step
+  5). A target that had the job before the install keeps its result;
 - the lines Labels, Control issue, Coordinator, Work-type scripts and
   Reviewer identity are Not known, because the check reads them through
   those two files (`Get-SfFactoryReadiness`).
