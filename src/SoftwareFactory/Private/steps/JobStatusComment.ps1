@@ -168,6 +168,15 @@ function ConvertFrom-SfStatusComment {
     if (@(Test-SfJobStatusDocument -Json $schemaJson).Count) {
         return (& $notKnown 'the status block does not match the job-status schema.')
     }
+    # The rules of a sentence that the schema cannot check (25 words, a control
+    # character, a comment marker). The writer refuses such a sentence, so a
+    # comment that holds one did not come from the writer. Without this check
+    # each step copied the field and the writer threw on every run.
+    if ($version -eq 3) {
+        foreach ($sentence in @($doc['doneMeans']['sentences'])) {
+            if (Test-SfDoneMeansSentence -Sentence $sentence) { return (& $notKnown 'the status block holds a sentence of what "done" means that breaks a rule.') }
+        }
+    }
     [pscustomobject]@{ Result = 'ok'; Status = $doc; Reason = $null }
 }
 

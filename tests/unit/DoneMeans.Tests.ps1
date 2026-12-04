@@ -349,6 +349,12 @@ Describe 'what "done" means: the reader (CLAUDE.md hard rule 13)' {
 
     It 'gives Not known, never written, for a field in a form it does not read: <What>' -ForEach @(
         @{ What = 'the field is text';          Field = { 'written' } }
+        @{ What = 'the field is not a map';     Field = {
+                # A row answers to the names answer and sentences, and it is not a map.
+                $table = [System.Data.DataTable]::new()
+                $null = $table.Columns.Add('answer', [string]); $null = $table.Columns.Add('sentences', [object])
+                $row = $table.NewRow(); $row['answer'] = 'written'; $row['sentences'] = [object[]]$script:first
+                , $row } }
         @{ What = 'an answer outside the set';  Field = { [ordered]@{ answer = 'maybe'; sentences = $script:first } } }
         @{ What = 'written with one sentence';  Field = { [ordered]@{ answer = 'written'; sentences = @($script:first[0]) } } }
         @{ What = 'written with four';          Field = { [ordered]@{ answer = 'written'; sentences = @($script:second) + @('One more sentence.') } } }
@@ -454,8 +460,42 @@ Describe 'what "done" means: the status comment (schema job-status version 3)' {
         $r.Reason | Should -BeExactly 'Not known: the status block has schema version 4. This factory reads versions 1, 2 and 3.'
     }
 
-    It 'the writer writes version 3 only: a version 2 document is refused' {
+    It 'the reader refuses by name a version 3 comment with a sentence that breaks a rule the schema cannot check: <What>' -ForEach @(
+        @{ What = '26 words';             Bad = { New-SfWords 26 } }
+        @{ What = 'a tab';                Bad = { "One`tsentence." } }
+        @{ What = 'only spaces';          Bad = { '   ' } }
+        @{ What = 'a comment end marker'; Bad = { 'A --> marker.' } }
+    ) {
+        foreach ($answer in 'written', 'not-sure') {
+            $doc = New-SfJobStatus -DoneMeans ([ordered]@{ answer = $answer; sentences = @($script:first[0], (& $Bad)) })
+            $r = Read-SfStatus (New-SfBody ($doc | ConvertTo-Json -Depth 10))
+            $r.Result | Should -Be 'not-known' -Because $answer
+            $r.Status | Should -BeNullOrEmpty
+            $r.Reason | Should -BeExactly 'Not known: the status block holds a sentence of what "done" means that breaks a rule.'
+        }
+    }
+
+    It 'a job with such a comment waits for the owner: no worker starts and nothing writes over the comment' {
+        # Before this rule the reader took the comment, the step copied the
+        # field, and the writer threw on each run: the job did not move and
+        # nothing told the owner.
+        $doc = New-SfJobStatus -DoneMeans ([ordered]@{ answer = 'written'; sentences = @($script:first[0], (New-SfWords 26)) })
+        $out = Get-SfStep (New-SfJob @{ statusComment = (New-SfBody ($doc | ConvertTo-Json -Depth 10)) })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly 'Not known: the status block holds a sentence of what "done" means that breaks a rule.'
+        @($out.Actions | Where-Object { $_.do -in 'write-status', 'start-worker' }).Count | Should -Be 0
+        # The same job with a good sentence starts the builder: only the sentence differs.
+        $good = New-SfJobStatus -DoneMeans ([ordered]@{ answer = 'written'; sentences = @($script:first[0], (New-SfWords 25)) })
+        (Get-SfStep (New-SfJob @{ statusComment = (New-SfBody ($good | ConvertTo-Json -Depth 10)) })).Step | Should -Be 'start-builder'
+    }
+
+    It 'the writer writes version 3 only: a version 2 document is refused, with the field of version 3 also' {
         { Write-SfStatus ($script:v2Text | ConvertFrom-Json -AsHashtable) } | Should -Throw '*job-status schema*'
+        $doc = New-SfJobStatus
+        { Write-SfStatus $doc } | Should -Not -Throw
+        $doc.schemaVersion = 2
+        { Write-SfStatus $doc } | Should -Throw '*job-status schema*'
     }
 
     It 'the schema refuses <What>, for the writer and for the reader' -ForEach @(

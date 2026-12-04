@@ -64,7 +64,7 @@
         "sentences": {
           "type": "array",
           "maxItems": 3,
-          "items": { "description": "One sentence on one line: no line break. The writer also refuses a control character, a comment marker and more than 25 words.", "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[^\\r\\n]+$" }
+          "items": { "description": "One sentence on one line: no line break. The writer also refuses a control character, a comment marker and more than 25 words.", "type": "string", "maxLength": 300, "pattern": "^[^\\r\\n]+$" }
         }
       },
       "allOf": [

@@ -23,7 +23,9 @@ write version 3 only. `Set-SfStatusDoneMeans` stores the decider's answer one
 time; the step at intake that calls it is not built
 (SF-DONE-MEANS-INTAKE-1). The status writer also refuses a sentence with a
 comment marker, a control character or more than 25 words: the schema cannot
-check those rules.
+check those rules. `ConvertFrom-SfStatusComment` refuses a comment that holds
+such a sentence, by name. The job then waits for the owner, and no step
+writes over the comment.
 
 **Why.** No job ticket said what "done" means, so the builder, the reviewer
 and the security reviewer each read the item file alone. The sentences must
