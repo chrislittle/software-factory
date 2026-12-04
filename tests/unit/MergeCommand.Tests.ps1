@@ -29,6 +29,8 @@ BeforeAll {
     $script:statusId = 9000000100
     $script:mergeCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     $script:reviewLink = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000001'
+    # SF-FAIL-BEFORE-PASS-AFTER-1: the test record comment of the passing answers.
+    $script:testRecordLink = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000002'
     $script:prRunLink = 'https://github.com/contoso/factory-sandbox/actions/runs/7001'
     $script:jobKeys = @{
         comments = "$script:repo/issues/7/comments?per_page=100"
@@ -108,6 +110,7 @@ BeforeAll {
         $answers["$script:repo/commits/$script:mergeCommit"] = @{ sha = $script:mergeCommit; parents = @(@{ sha = $script:mainHead }, @{ sha = $script:head }) }
         foreach ($c in $answers[$script:jobKeys.comments][0]) {
             if ($c.id -eq 9000000001) { $c.html_url = $script:reviewLink }
+            if ($c.id -eq 9000000002) { $c.html_url = $script:testRecordLink }
         }
         foreach ($page in $answers[$script:keys.headRuns]) {
             foreach ($run in $page.workflow_runs) { $run.html_url = $(if ($run.event -eq 'pull_request') { $script:prRunLink } else { 'https://github.com/contoso/factory-sandbox/actions/runs/7002' }) }
@@ -293,6 +296,8 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
                 'Review: a builder or the coordinator can also post as contoso-owner. This record can come from a builder.'
                 'Security pass: no record on commit c2f35db.'
                 'Layer-2 scan record: no record on commit c2f35db.'
+                # SF-FAIL-BEFORE-PASS-AFTER-1: the test record is a proof too.
+                "Test record: PROVEN. Account contoso-test-runner[bot], GitHub App contoso-test-runner. Link: $script:testRecordLink"
                 "CI result: passed. GitHub App github-actions. A check run has no account. Link: $script:prRunLink"
                 'GitHub merged pull request #16 at commit c2f35db.'
                 "The merge commit aaaaaaa is on commit $mainShort of main. The guard checked main at that commit."
@@ -497,7 +502,7 @@ Describe 'the merge command''s plan: the guard''s answer must be for this exact 
         $read = InModuleScope SoftwareFactory { Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7 }
         $proof = InModuleScope SoftwareFactory -Parameters @{ a = $read } { param($a) New-SfMergeProof -Answers $a }
         $commit = if ($Commit) { $Commit } else { $script:head }
-        $decision = @{ schemaVersion = 1; decision = 'allow'; headCommit = $commit; pullRequest = $Pr; reasons = @() }
+        $decision = @{ schemaVersion = 2; decision = 'allow'; headCommit = $commit; pullRequest = $Pr; reasons = @() }
         $plan = InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $decision } {
             param($a, $p, $d)
             Get-SfMergeCommandPlan -Repository 'contoso/factory-sandbox' -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16
@@ -505,7 +510,7 @@ Describe 'the merge command''s plan: the guard''s answer must be for this exact 
         $plan.Outcome | Should -BeExactly 'not-known'
         $plan.Lines[0] | Should -BeExactly 'Not known: the guard decision is not for the head commit of this pull request.'
         # The same plan with the real head and pull request merges: the case differs only in the field it changes.
-        $good = @{ schemaVersion = 1; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() }
+        $good = @{ schemaVersion = 2; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() }
         (InModuleScope SoftwareFactory -Parameters @{ a = $read; p = $proof; d = $good } { param($a, $p, $d) Get-SfMergeCommandPlan -Repository 'contoso/factory-sandbox' -Answers $a -Proof $p -Decision $d -Job 7 -PullRequest 16 }).Outcome | Should -BeExactly 'merge'
     }
 }
@@ -536,13 +541,13 @@ Describe 'the merge command''s plan: an answer outside its fixed set is Not know
     }
 
     It 'a guard decision that is not allow or refuse merges nothing' {
-        $plan = Get-SfMcPlan -Decision @{ schemaVersion = 1; decision = 'maybe'; headCommit = $script:head; pullRequest = 16; reasons = @() }
+        $plan = Get-SfMcPlan -Decision @{ schemaVersion = 2; decision = 'maybe'; headCommit = $script:head; pullRequest = 16; reasons = @() }
         $plan.Outcome | Should -BeExactly 'not-known'
         $plan.Lines[0] | Should -BeExactly 'Not known: the guard decision is not allow or refuse.'
     }
 
     It 'a mergeCall the plan does not know merges nothing' {
-        $plan = Get-SfMcPlan -Decision @{ schemaVersion = 1; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() } -MergeCall 'model'
+        $plan = Get-SfMcPlan -Decision @{ schemaVersion = 2; decision = 'allow'; headCommit = $script:head; pullRequest = 16; reasons = @() } -MergeCall 'model'
         $plan.Outcome | Should -BeExactly 'not-known'
         $plan.Lines[0] | Should -BeExactly 'Not known: the settings file on main does not say who makes the merge call.'
     }
@@ -559,7 +564,7 @@ Describe 'the merge command: GitHub refuses a head that moved after the check' {
         # SF-READY-PROOF-1: the proof lines come between the guard's line and GitHub's answer.
         $run.Lines[0] | Should -BeExactly 'The guard allowed the merge at commit c2f35db.'
         @($run.Lines | Select-Object -Last 3) -join ' | ' | Should -BeExactly 'GitHub refused the merge (HTTP 409): the head of pull request #16 is no longer commit c2f35db. | A commit came after the guard checked. Nothing merged. | Run the merge command again after CI result passes on the new head.'
-        $run.Lines.Count | Should -Be 9
+        $run.Lines.Count | Should -Be 10
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:ci,round:1,worker:pc-claude'
     }
 

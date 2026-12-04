@@ -53,7 +53,11 @@ function Get-SfFactoryReadiness {
     else {
         try {
             $settings = Read-SfTargetSettings -Json ([string]$Target['files'][$settingsPath])
-            New-SfReadyLine -Check 'Settings file' -Result 'Passed' -Detail "$settingsPath has schema version 2, and the reader accepts it."
+            # The reader reads versions 2 and 3 (SF-FAIL-BEFORE-PASS-AFTER-1),
+            # and its result always says 3. The line names the version of the
+            # file, which the reader accepted.
+            $fileVersion = (ConvertFrom-Json -InputObject ([string]$Target['files'][$settingsPath]) -AsHashtable)['schemaVersion']
+            New-SfReadyLine -Check 'Settings file' -Result 'Passed' -Detail "$settingsPath has schema version $fileVersion, and the reader accepts it."
         }
         catch { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail $_.Exception.Message }
     }

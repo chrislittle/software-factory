@@ -466,9 +466,15 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         @($plan.YourActions | Where-Object { $_ -match 'Add trusted sources for the reviewer' }).Count | Should -Be 0
     }
 
-    It 'a fresh -Tools claude settings file and a routine SHIP: the guard allows while the owner presses merge, and refuses when the factory merges by itself' {
+    It 'a fresh -Tools claude settings file and a routine SHIP: the guard asks only for the test record, allows when the owner writes the paths that need none, and refuses when the factory merges by itself' {
         # SF-VERDICT-SOURCE-1 review, must fix 1: the merge command on a new
         # target must work while the owner presses merge.
+        # SF-FAIL-BEFORE-PASS-AFTER-1 changed the rule: the bootstrap writes
+        # no trusted source for the test record, because no part writes the
+        # record yet (SF-TEST-RECORD-WRITER-1). So the guard refuses on a new
+        # target, with one reason, until the owner writes
+        # testRecord.notNeededPaths. The review and the security pass still
+        # count.
         $settingsDoc = (Get-SfPlanFile (Get-SfPlan (New-SfTestTarget) -Choice 'claude') '.factory/settings.json').text | ConvertFrom-Json -AsHashtable
         $proof = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/merge-proof.json')) | ConvertFrom-Json -AsHashtable
         # The control issue and the version are filled by the bootstrap's pull request step and the item; they are not what this test reads.
@@ -477,6 +483,10 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $proof.settings = $settingsDoc
         $proof.review.source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
         $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+        $fresh = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
+        $fresh.decision | Should -Be 'refuse'
+        @($fresh.reasons | ForEach-Object { $_.text }) -join ' | ' | Should -BeExactly 'Test record: the record is not from a trusted test record source.'
+        $proof.settings.testRecord = @{ notNeededPaths = @('**') }
         $allow = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
         @($allow.reasons | ForEach-Object { $_.text }) -join ' | ' | Should -BeNullOrEmpty
         $allow.decision | Should -Be 'allow'
@@ -502,7 +512,9 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $f = Get-SfPlanFile $plan '.factory/settings.json'
         $f.change | Should -Be 'change'
         $s = Read-SfTargetSettings -Json $f.text
-        $s.schemaVersion | Should -Be 2
+        # SF-FAIL-BEFORE-PASS-AFTER-1: the reader's result always says 3, so
+        # the version the bootstrap wrote is read from the text.
+        ($f.text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 2
         @($s.owners) | Should -BeExactly @('contoso-owner')
         $s.versionInWork | Should -BeNullOrEmpty
         $s.spendLimits.routineRunsPerHour | Should -Be 7

@@ -49,7 +49,11 @@ the check off for one target.
   finding. The rows of the check `testRecord` in the table of refusals that
   clear by themselves change with it (`Get-SfGuardRefusalRows`).
 - The bootstrap proposes the `testRecord` source, and the readiness check
-  says when a target has none.
+  says when a target has none. Until then, the merge command refuses on a
+  new target, and nothing in Your actions tells the owner why.
+- The bootstrap moves a version 1 settings file to version 2, and it leaves
+  a version 2 file as it is. It moves each to version 3 when it writes the
+  `testRecord` source.
 
 ## What it must prove
 

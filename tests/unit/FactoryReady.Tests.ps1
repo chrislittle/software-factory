@@ -237,6 +237,17 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -Match 'Not built: Azure Functions app coordinator'
     }
 
+    It 'names the schema version of the settings file it read: <Version>' -ForEach @(@{ Version = 2 }, @{ Version = 3 }) {
+        # SF-FAIL-BEFORE-PASS-AFTER-1: the reader reads versions 2 and 3.
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion = $Version
+        $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+        $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
+        $line.Result | Should -Be 'Passed'
+        $line.Detail | Should -BeExactly ".factory/settings.json has schema version $Version, and the reader accepts it."
+    }
+
     It 'says the settings file is Missing, with the reason, when the reader refuses it' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $t.files['.factory/settings.json'] = '{"schemaVersion": 1}'

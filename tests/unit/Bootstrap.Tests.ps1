@@ -248,10 +248,14 @@ Describe 'the bootstrap plan: a new repository' {
         $settings.mergeCall | Should -Be 'not-decided'
     }
 
-    It 'writes settings version 2: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
+    # SF-FAIL-BEFORE-PASS-AFTER-1: a new settings file is version 3. The
+    # version is read from the text, because the reader's result always says 3.
+    It 'writes settings version 3: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
         $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
         $settings = Read-SfTargetSettings -Json $text
-        $settings.schemaVersion | Should -Be 2
+        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 3
+        ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no list of paths that need no test record'
+        @($settings.trustedSources | Where-Object { $_.kind -ceq 'testRecord' }).Count | Should -Be 0 -Because 'no part writes the test record yet (SF-TEST-RECORD-WRITER-1)'
         @($settings.owners) | Should -BeExactly @('contoso-owner')
         $settings.controlIssue | Should -BeNullOrEmpty
         $settings.versionInWork | Should -BeNullOrEmpty
