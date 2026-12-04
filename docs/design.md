@@ -241,6 +241,164 @@ An owner with only GitHub Copilot has these limits in version 1:
   For the other owner actions, this owner works from GitHub until
   SF-APP-ANY-1 is done.
 
+### New Claude features and the roles (SF-CLAUDE-NEW-FEATURES-1)
+
+The owner asked on 2026-12-03 whether `/ship`, `/code-review` and Claude
+Approvals can fill parts of the Claude path. This section gives a decision
+for each one.
+
+Every fact here comes from Claude's documentation, read 2026-12-04. The
+pages are under https://code.claude.com/docs/en/, and each page name is in
+brackets. No sandbox run measured any of these features. PR Steward and
+Claude Approvals are in public beta, and ultrareview is a research preview
+(`claude-ship`, `ultrareview`). So each fact is true only as of that date.
+
+Claude has two groups of features with names that are almost the same:
+
+- **Commands in a Claude Code session:** `/ship`, `/steward`, `/code-review`
+  and `/security-review`. They run as the person who types them.
+- **Claude Ship:** three agents that an organization turns on for a
+  repository. They are Code Review, PR Steward and Claude Approvals. They
+  need a Team or Enterprise plan, and they act through the Claude GitHub
+  App (`claude-ship`).
+
+| Feature (pages) | What it does | How it starts | Plan and cost | Where it runs | What it writes on GitHub |
+|---|---|---|---|---|---|
+| `/ship` and `/steward` (`ship-command`, `ship-command-troubleshooting`) | `/ship` commits, pushes and opens a pull request. It reviews the change with `/code-review`. Then it watches the pull request for up to seven days, and pushes fixes for failed checks, merge conflicts and review comments. `/steward` starts only the watch. | Only a line that a person types in a terminal session. "It doesn't start from `claude -p` or from a program." No watch starts on native Windows, in a background session or in `bypassPermissions` mode. | The plan is not stated. The work counts against the usage of the person's session. | The person's own Claude Code session, in a local clone. A watch ends when the session ends. | Commits, the pull request, one summary comment and replies to review comments, all with the person's own `gh` and `git` sign-ins. Claude Code blocks merge, approve, auto-merge and force-push commands while Claude acts without a message. |
+| `/code-review` (`code-review-local`, `commands`) | It reviews a diff, a branch, a pull request, a path or a commit range for bugs. Its effort levels are `low`, `medium`, `high`, `xhigh` and `max`. | A typed line. Claude can also start it. A non-interactive `claude -p` run waits for the review and gives the findings in its answer. | Any plan. It counts toward the plan's usage or API billing. | The Claude Code session that starts it. | Nothing, unless a flag asks. `--comment` posts the findings as inline comments on the pull request. The account that posts is not stated. `--fix` changes files in the working tree. |
+| `/code-review ultra`, also named ultrareview (`ultrareview`) | "A fleet of reviewer agents in a cloud sandbox" reviews a branch or a pull request. Each finding is reproduced before it is reported. A review takes 5 to 15 minutes. | A typed line: "Claude doesn't start an ultrareview on its own". The `claude ultrareview` subcommand starts one from a script or a CI job, waits, and prints the findings. `--json` prints them as data. | A claude.ai sign-in; an API key alone is not enough. Pro, Max and Ultra get three free runs, one time for each account. After that, usage credits pay: "typically $5 to $25" for each review. The page does not name Team or Enterprise. | A cloud session on Anthropic's infrastructure. | Nothing, unless `--post` asks. Then one plain comment from the person's own GitHub account, which "isn't a review or an approval". |
+| Code Review of Claude Ship (`code-review`, `code-review-pull-requests`, `code-review-costs`) | Several agents review each pull request, and a second step checks each finding. The review levels are Quick, Standard and Deep. It reads `REVIEW.md` "from the base or default branch". | By the repository's setting: one time when a pull request opens, after every push, or manual. A person with write access can comment `@claude review`, and "comments from bots don't start reviews". An automatic review skips a draft and a fork. | A Team or Enterprise plan. Usage credits pay by tokens, and the organization pays. There is no fixed price. An Owner sets a spend limit for each month. | Anthropic's infrastructure. It does not build or run the code. | Inline comments, a summary, and a check run named `Claude Code Review` that ends neutral. The last line of the check run's text holds the count of findings for each severity, as data. "By itself, a review doesn't approve or block the pull request." |
+| PR Steward of Claude Ship (`pr-steward`, `pr-steward-setup`, `pr-steward-security`) | It pushes commits to a pull request to fix failed checks, merge conflicts and review feedback. | By the repository's setting: when a pull request opens, or when a person with write access comments `@claude steward` or adds the label `claude-pr-steward-watching`. It skips a pull request that a bot opened. | A Team or Enterprise plan. Usage credits pay by tokens. It has no spend limit until an Owner sets one. | A Claude Code cloud session. | Commits, replies and its label, as the Claude GitHub App. Anthropic's service refuses its approvals. A merge, auto-merge and a force-push are "left to GitHub's branch rules". |
+| Claude Approvals of Claude Ship (`approvals`, `approvals-setup`, `approvals-policy`, `approvals-classifiers`, `approvals-github-rules`) | A check reports who must still approve a pull request. It follows a policy file, `.claude/approvals.yml`, on the default branch. A rule can read facts of the pull request and the answer of a classifier. A classifier is a model that answers one question. Claude gives `claude/code_review` and `claude/diff`. A custom classifier is a folder `.claude/classifiers/<name>/` with a `def.yml` file. | By itself, after the policy file is on the default branch: when a pull request opens, at a push, or at the comment `@claude approvals rerun`. | A Team or Enterprise plan, on github.com. Usage credits pay by tokens for each classifier run and each Code Review that a policy starts. Observe mode is billed too. | Anthropic's infrastructure. A custom classifier runs as a Claude Code cloud session. | A check named `Claude Approvals` and a comment. Where a rule says `claude: approves`, also an approving review from `claude[bot]`. It makes no merge: "your branch rules decide what merges". |
+
+**The decisions** (2026-12-04; each "to prove" stays off until its sandbox
+probe passes):
+
+- **`/ship` and `/steward` do not fit a role.** There are three reasons.
+  1. Only a typed line starts them. The owner decided that the owner presses
+     nothing to start a worker (section 12, 2026-11-30).
+  2. The watch lives in one session and ends with it. The factory keeps its
+     state on GitHub, never in a session (CLAUDE.md hard rule 3).
+  3. They act with the owner's sign-in, which is the builder's identity
+     (section 5, One identity for each role). So their review is not a
+     verdict that the guard can trust.
+- **`/code-review` fits the reviewer role, on the PC. To prove.** A start
+  script can run it with `claude -p`, so nobody presses anything. It gives
+  findings, not the record line that the guard reads. So the work type's
+  script must write the record for the exact commit, by a fixed rule. Its
+  instructions are built into Claude Code and follow `CLAUDE.md` only. The
+  review bake-off (section 10) measures it against the Claude reviewer
+  (SF-REVIEW-COMMANDS-ENTRY-1, SF-REVIEW-COMMANDS-PROBE-1).
+- **Ultrareview fits the reviewer role, in Anthropic's cloud, as a paid
+  choice. To prove, and off.** The `claude ultrareview` subcommand lets a
+  script start it and read the findings as data. It needs a machine with a
+  claude.ai sign-in to start it, so the PC starts it. Each review costs
+  usage credits after three free runs, so the owner sets its limit first
+  (CLAUDE.md hard rule 7). Its `--post` comment comes from the owner's
+  account, so that comment is not a verdict. The shape of the `--json`
+  output is not documented (SF-ULTRAREVIEW-ENTRY-1, SF-ULTRAREVIEW-PROBE-1).
+- **Code Review of Claude Ship fits the reviewer role, in Anthropic's cloud.
+  It can feed the review proof. To prove.** It starts with nothing pressed
+  and with no PC. It is a reviewer that reads only a pull request
+  (section 5). Its check run is on the head
+  commit, and Claude's page gives a fixed rule to read it from a script. The
+  guard does not read this check run today. Four things are not verified,
+  and the probe measures each:
+  1. whether a review starts for a pull request that the factory opens,
+     because an automatic review skips a draft and no bot comment starts
+     one;
+  2. whether a builder can write a check run with the same name through the
+     same Claude GitHub App. The Claude Code GitHub Action uses that App
+     when a workflow gives it no other token (`github-actions`);
+  3. what the check run says when the spend limit stops a review;
+  4. what one review costs.
+
+  It needs a Team or Enterprise plan, so it is not a choice for every owner
+  (SF-CLAUDE-CODE-REVIEW-ENTRY-1, SF-CLAUDE-CODE-REVIEW-PROBE-1). Whether it
+  can also be the security reviewer is not verified; the same probe compares
+  it with the Claude security reviewer.
+- **PR Steward does not fit a role.** It is a worker that the coordinator
+  does not start and cannot see. The coordinator never starts a worker that
+  already runs for the job (CLAUDE.md hard rule 3), and PR Steward would be
+  a second one on the same branch. Claude's page says of its merge commands:
+  "a command that's written another way can pass both" checks
+  (`pr-steward-security`). So only GitHub's branch rules stop a merge by PR
+  Steward. A target that the factory works keeps PR Steward off.
+- **Claude Approvals fills no role and feeds no proof.** The guard decides
+  every merge by tested rules on proof for the exact commit (CLAUDE.md hard
+  rule 12). The `Claude Approvals` check is not one of those proofs, and it
+  never becomes one. A classifier is a model, and "a pull request's text can
+  steer" its answer (`approvals-github-rules`). A builder writes that text.
+  "A condition can't read CI results" (`approvals`).
+
+**Claude Approvals and the guard.** The factory's merge call goes through
+the guard, and the guard reads its own proofs. No policy file changes what
+the guard reads.
+
+- **It can stand beside the guard only as one more refusal.** When GitHub's
+  branch rules require the `Claude Approvals` check, GitHub can refuse a
+  merge call that the guard allowed. GitHub cannot allow a merge call that
+  the guard refused, because the factory does not make that call.
+- **It can weaken the factory in three ways, and the factory refuses each.**
+  1. A rule with `claude: approves`. Claude's approving review "can meet a
+     GitHub branch rule that requires one approval". With GitHub auto-merge
+     or a merge queue, "a change can merge without anyone acting"
+     (`approvals-github-rules`). That is a merge that the guard did not
+     decide.
+  2. A reader that takes the check, or Claude's approving review, as a
+     proof in place of a review verdict or `CI result`.
+  3. A policy file that stops the reviewer. After the file is on the
+     default branch, automatic Code Reviews "normally stop" unless a rule
+     names `claude/code_review` (`claude-ship`). Then a job has no review
+     verdict, and it waits for the owner.
+- **The rule for a target that the factory works:**
+  - The factory writes no policy file and no classifier.
+  - If the owner adds a policy file, every rule says `claude: comments`.
+  - GitHub auto-merge and the merge queue stay off for the default branch.
+  - If Code Review of Claude Ship is the reviewer, one rule that matches
+    every path names `claude/code_review` under `advisory`.
+  - `.claude/**` is already in the floor of risky paths (section 5,
+    Merging). So a job that changes a policy file or a classifier gets the
+    security pass.
+- A policy can ask for a person who is not an author. Then every job waits
+  for that person. The owner decided that no person reads code at the seam
+  (section 12, 2026-12-03), so such a policy is the owner's decision.
+- Nothing checks these rules today. The readiness check does not read a
+  policy file, auto-merge or the PR Steward label
+  (SF-OUTSIDE-MERGE-CHECK-1).
+
+**Other Claude features that were read** (same date):
+
+- **Auto-fix for pull requests** (`claude-code-on-the-web`, `commands`). A
+  cloud session watches one pull request and pushes fixes. A person turns
+  it on for each pull request, and its replies come from that person's
+  GitHub account. It does not fit, for the reasons of `/ship` and PR
+  Steward.
+- **`/security-review`** (`commands`). It reads the diff of the current
+  branch for security defects. Whether a `claude -p` run starts it is not
+  stated. It can fit the security reviewer role on the PC. To prove, with
+  `/code-review` (SF-REVIEW-COMMANDS-PROBE-1).
+- **The Claude Code GitHub Action** (`github-actions`). It runs Claude Code
+  in a workflow on a GitHub-hosted runner. With a `prompt` input it runs on
+  any GitHub event, with no person. It takes a Claude API key, or a token
+  of a Pro, Max, Ultra, Team or Enterprise plan. It can fit the reviewer
+  and the security reviewer in a third place, a GitHub-hosted runner. To
+  prove. A builder can push a workflow that runs the same Action, so the
+  identity rule of section 5 applies (SF-CLAUDE-ACTION-REVIEWER-1).
+
+**The GitHub Copilot match of each feature.** GitHub's pages were read
+2026-12-04.
+
+| Claude feature | Decision | GitHub Copilot match |
+|---|---|---|
+| `/code-review` in a `claude -p` run | reviewer on the PC, to prove | the Copilot CLI reviewer (section 7) |
+| Ultrareview | reviewer in the cloud, paid, to prove | Copilot code review at the Max effort level, about $10 for each review (GitHub Copilot code review) |
+| Code Review of Claude Ship | reviewer in the cloud, to prove | Copilot code review, which starts by itself when a setting or a ruleset turns that on (GitHub Copilot code review) |
+| `/security-review` in a `claude -p` run | security reviewer on the PC, to prove | the Copilot CLI security reviewer (section 7) |
+| The Claude Code GitHub Action | reviewer on a GitHub-hosted runner, to prove | Copilot code review, which runs as a GitHub Actions job (section 7) |
+| `/ship`, `/steward`, PR Steward, auto-fix | no role | Agent Merge with "Watch and fix": Copilot fixes failed GitHub Actions workflows and merge conflicts, and makes no merge (Getting pull requests ready to merge with Agent Merge). It fits no role, for the same reasons. |
+| Claude Approvals | no role, no proof | none found. GitHub's own branch rules and `CODEOWNERS` are not GitHub Copilot features. |
+
 ## 3b. The three loops
 
 Decided 2026-12-03 by the owner (section 12; SF-LOOPS-DESIGN-1). The factory
@@ -2534,6 +2692,10 @@ Content-Security-Policy. These things are different:
 | Where the owner stands in the loops (section 3b, The owner's role) | Decided 2026-12-03 by the owner: the factory starts at the end state of the source. No person reads code at the seam. The owner says what "done" means when the decider is not sure, says yes or no to proposed rules, and answers judgement questions. The owner's words: "i want to start at the end state... I'm not a dev and cannot read code anyway so me looking at something means nothing. I want to be the judgement/decision in plain terms not review code." |
 | What the outer loop reads (section 3b, The outer loop) | Decided 2026-12-03 by the owner: the feedback sources are a list in the settings file of each target, and an issue from any account is one of them. The owner's words: "make sure that outer loop is flexible... an outer feedback ... would also include issues that someone in the community files in github issues". |
 | Who says yes to a backlog item that feedback made (section 3b; SF-OUTER-LOOP-1) | not decided; scope is the owner's, so the recommendation is that such an item waits for the owner's yes |
+| Whether a target uses Code Review of Claude Ship as its cloud reviewer (section 3a, New Claude features and the roles; SF-CLAUDE-CODE-REVIEW-PROBE-1) | not decided; it needs a Team or Enterprise plan and usage credits. The recommendation: keep it off, and run the sandbox probe first, with a spend limit for the month that the owner sets |
+| Whether the factory pays for ultrareview as a reviewer (section 3a; SF-ULTRAREVIEW-PROBE-1) | not decided; each review costs usage credits after three free runs. The recommendation: keep it off, and run one sandbox probe with the free runs |
+| Whether a target that the factory works has a Claude Approvals policy file (section 3a, Claude Approvals and the guard) | not decided. The recommendation: no policy file in version 1. If the owner wants one, every rule says `claude: comments`, and GitHub auto-merge and the merge queue stay off |
+| Whether PR Steward is on in a target that the factory works (section 3a) | not decided. The recommendation: off, because it is a worker that the coordinator does not start |
 | Any decision of section 14 | each one stands until the owner reverses it |
 
 ## 13. The bootstrap: putting the factory into a repository
