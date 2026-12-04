@@ -88,6 +88,8 @@ function Invoke-SfCloudWorkerStart {
     $worker = $null
     $entry = $null
     $pauseRead = $false
+    $won = $false
+    $lostWords = $null
     for ($try = 1; $try -le 3; $try++) {
         $first = & $decide 0
         if ($first.Result -cne 'claim') { return (& $no $first.Reason) }
@@ -126,10 +128,13 @@ function Invoke-SfCloudWorkerStart {
             # The claim was for the start record of the first read. Another
             # start record is another worker: this run has no claim for it.
             if ([long]$second.Worker['id'] -ne [long]$worker['id']) { return (& $no 'Not known: the start record changed while the run waited.') }
+            $won = $true
             break
         }
-        if (-not $second.Lost -or $try -ge 3) { return (& $no $second.Reason) }
+        if (-not $second.Lost) { return (& $no $second.Reason) }
+        $lostWords = $second.Reason
     }
+    if (-not $won) { return (& $no $lostWords) }
 
     # ---- 5. the start script ----
     $kindWord = @{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[[string]$worker['kind']]
