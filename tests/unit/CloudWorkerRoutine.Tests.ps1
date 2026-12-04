@@ -197,11 +197,17 @@ Describe 'the cloud worker prompt: the test tools (SF-CLOUD-TEST-TOOLS-1)' {
     }
 
     It 'the README says where each test tool comes from, and the source of each hash' {
+        # As for the pinned PowerShell file (SF-ROUTINE-PWSH-1), only the prompt
+        # holds the addresses, the versions and the hashes. The README says the
+        # source of each hash; CoordinatorRoutine.Tests.ps1 holds the README to
+        # no version and no hash of its own.
         $script:readme | Should -Match '(?m)^## The pinned test tools$'
-        $script:readme | Should -Match ([regex]::Escape($script:pesterUrl))
-        $script:readme | Should -Match ([regex]::Escape($script:analyzerUrl))
-        $script:readme | Should -Match 'measured only'
-        $script:readme | Should -Match ([regex]::Escape('`digest`'))
+        $script:readme | Should -Match 'Only the prompt holds the addresses, the versions and the hashes: the\s+`curl` lines and the `sha256sum` lines of step 9\.'
+        $script:readme | Should -Match '- Pester: measured only\.'
+        $script:readme | Should -Match ([regex]::Escape('(`packageHash`)'))
+        $script:readme | Should -Match '- PSScriptAnalyzer: published and measured\. GitHub gives the value in the\s+`digest` field'
+        $script:readme | Should -Not -Match ([regex]::Escape($script:pesterSha256))
+        $script:readme | Should -Not -Match ([regex]::Escape($script:analyzerSha256))
     }
 }
 

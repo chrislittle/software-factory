@@ -2340,20 +2340,19 @@ owner chose this route because it changes no network setting.
   one step of its fixed prompt (`src/routines/cloud-worker.prompt.md`),
   before it does the task.
 - The step downloads two pinned files, at the versions that CI pins:
-  Pester 5.9.1 from
-  `https://api.nuget.org/v3-flatcontainer/pester/5.9.1/pester.5.9.1.nupkg`,
-  and PSScriptAnalyzer 1.25.0 from
-  `https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg`.
-  It never uses another address or another version.
-- It checks the SHA256 hash of each file before it extracts the file. The
-  prompt holds the two hash values. `src/routines/README.md` says the
-  source of each value.
+  Pester from the flat container of api.nuget.org, and PSScriptAnalyzer
+  from its release on github.com. It never uses another address or
+  another version.
+- It checks the SHA256 hash of each file before it extracts the file. Only
+  the prompt holds the two addresses, the versions and the two hash
+  values. `src/routines/README.md` says the source of each value.
 - Each file is a zip file. The step extracts each one into a new empty
   folder in the module folder of the current user,
   `$HOME/.local/share/powershell/Modules`, which is on `PSModulePath` by
   default on Linux (about_PSModulePath, read 2026-12-04). The Pester file
   holds the module in its `tools` folder, so the step moves that folder's
-  files into `Pester/5.9.1` (measured on the PC, 2026-12-04).
+  files into the version folder of Pester (measured on the PC,
+  2026-12-04).
 - The step then imports both modules at the pinned versions. That import
   is the check that the step worked.
 - If a command of the step fails, the worker runs no test that needs the
@@ -2361,8 +2360,8 @@ owner chose this route because it changes no network setting.
   not run. It never says that they passed: unknown stays unknown (hard
   rule 13). CI still runs the tests after the push.
 - That this works in a live cloud run is to prove (SF-CLOUD-TEST-TOOLS-1).
-  The probe read PSScriptAnalyzer 1.23.0 from the same address pattern;
-  the 1.25.0 file in the cloud is not measured.
+  The probe read an older PSScriptAnalyzer file from the same address
+  pattern; the file of the pinned version is not measured in the cloud.
 
 **The owner's PC.** The PC is the owner's computer, with Windows or macOS
 (decided 2026-11-30, above). The part that starts the PC workers uses
