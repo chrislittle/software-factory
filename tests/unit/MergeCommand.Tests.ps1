@@ -367,6 +367,8 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
                 # SF-FAIL-BEFORE-PASS-AFTER-1: the test record is a proof too.
                 # Review round 1: the line names the base commit of the record.
                 "Test record: PROVEN. Base commit $mainShort. Account contoso-test-runner[bot], GitHub App contoso-test-runner. Link: $script:testRecordLink"
+                # SF-GAMING-REVIEW-1: a check that is off is said.
+                'Gaming answer: the check is off. The settings file on main does not set gamingCheck to true.'
                 "CI result: passed. GitHub App github-actions. A check run has no account. Link: $script:prRunLink"
                 'GitHub merged pull request #16 at commit c2f35db.'
                 "The merge commit aaaaaaa is on commit $mainShort of main. The guard checked main at that commit."
@@ -385,6 +387,38 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'merged'
         @($run.Lines | Where-Object { $_ -like 'Test record:*' }) | Should -BeExactly @('Test record: the check is off. The settings file on main has no testRecord section.')
+    }
+
+    # SF-GAMING-REVIEW-1 (design section 5, The gaming answer): with the
+    # check on, the run says the answer and the review it is in; the guard
+    # refuses every other answer, so the run merges only with this one.
+    It 'main''s settings turn the gaming check on, and the review says <What>: the run <Outcome>' -ForEach @(
+        @{ What = 'solves the problem'; Gaming = 'Gaming: solves the problem'; Outcome = 'merged'
+           Says = 'Gaming answer: solves the problem, in the review on commit c2f35db.' }
+        @{ What = 'games the checks'; Gaming = 'Gaming: games the checks'; Outcome = 'refused'
+           Says = 'Gaming answer: the review on commit c2f35db says that the fix games the checks.' }
+        @{ What = 'nothing about gaming'; Gaming = ''; Outcome = 'refused'
+           Says = 'Gaming answer: the review on commit c2f35db has no Gaming line.' }
+    ) {
+        $world = New-SfMcAnswers
+        $settings = Get-SfTestSettings $world
+        $settings.schemaVersion = 4
+        $settings.gamingCheck = $true
+        Set-SfTestSettings -Answers $world -Settings $settings
+        foreach ($c in $world[$script:jobKeys.comments][0]) {
+            if ($c.id -eq 9000000001) { $c.body = New-SfTestRecordBody -Verdict SHIP -Kind reviewer -Commit $script:head -Gaming $Gaming }
+        }
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly $Outcome
+        @($run.Lines | Where-Object { $_ -like 'Gaming answer:*' }) | Should -BeExactly @($Says)
+        if ($Outcome -eq 'merged') {
+            # The line comes after the test record and before the CI result.
+            $at = [array]::IndexOf(@($run.Lines), $Says)
+            $run.Lines[$at - 1] | Should -BeLike 'Test record:*'
+            $run.Lines[$at + 1] | Should -BeLike 'CI result:*'
+        }
+        else { @($script:writes).Count | Should -Be 0 -Because 'a refused merge writes nothing' }
     }
 
     It 'the check is on, the job ticket has no test record, and <What>: the run says <Says>' -ForEach @(
@@ -666,7 +700,8 @@ Describe 'the merge command: GitHub refuses a head that moved after the check' {
         # SF-READY-PROOF-1: the proof lines come between the guard's line and GitHub's answer.
         $run.Lines[0] | Should -BeExactly 'The guard allowed the merge at commit c2f35db.'
         @($run.Lines | Select-Object -Last 3) -join ' | ' | Should -BeExactly 'GitHub refused the merge (HTTP 409): the head of pull request #16 is no longer commit c2f35db. | A commit came after the guard checked. Nothing merged. | Run the merge command again after CI result passes on the new head.'
-        $run.Lines.Count | Should -Be 10
+        # SF-GAMING-REVIEW-1: one line more, the gaming answer.
+        $run.Lines.Count | Should -Be 11
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:ci,round:1,worker:pc-claude'
     }
 

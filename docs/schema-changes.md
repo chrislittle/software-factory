@@ -9,6 +9,59 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## merge-proof v3 -> v4 (2026-12-04, SF-GAMING-REVIEW-1)
+
+**Change.** One new required field, `gaming`: the gaming answer of design
+section 5 (The gaming answer). It is null when the writer could not read
+it, `{ "found": false }` when the job ticket has no review record, or the
+answer with its `commit` and its `source`. `answer` is the text after
+`Gaming:` on the one `Gaming:` line of the review record, or null when the
+record has no such line. `New-SfMergeProof` writes it from the same review
+record as `review`, through `Get-SfJobRecord`.
+
+**Why.** No person reads code at the seam (design section 3b). A fix can
+make the checks pass and not solve the problem. The reviewer now answers
+that question, and the guard needs the answer as proof for the exact
+commit.
+
+**Old documents.** The guard knows only version 4. It refuses a version 3
+proof as Not known, by name, and checks nothing else
+(`tests/unit/Guard.Tests.ps1`). No proof is stored: the coordinator writes
+each one fresh from GitHub, so no old document needs a change.
+
+## guard-decision v2 -> v3 (2026-12-04, SF-GAMING-REVIEW-1)
+
+**Change.** One new value of `check` in a reason: `gaming`. The guard
+writes it when main's settings file has `gamingCheck` true and the gaming
+answer does not pass or is Not known. No field changed.
+
+**Why.** A reader that holds the list of checks (the table of refusals that
+clear by themselves, `Get-SfGuardRefusalRows`) must know the new check.
+
+**Old documents.** The step table reads only version 3
+(`Test-SfGuardDecisionShape`): a version 2 answer is Not known, and no merge
+call is made (`tests/unit/StepTable.Tests.ps1`). No decision is stored: the
+guard runs again at each merge call.
+
+## target-settings v3 -> v4 (2026-12-04, SF-GAMING-REVIEW-1)
+
+**Change.** One new optional field, `gamingCheck`, a boolean with the
+default false. True switches the gaming check on: the guard asks for the
+gaming answer of the review. The bootstrap writes version 4 for a new
+settings file, with no `gamingCheck`. The move from version 3 to version 4
+(`ConvertTo-SfSettingsVersion4`) changes the version number only, and the
+bootstrap runs the moves in order for a version 1 file.
+
+**Why.** No merge may stop on a target whose reviewers do not write the
+gaming answer yet. So the check is off until the owner switches it on, as
+the test record check is.
+
+**Old documents.** The reader still reads versions 2 and 3: such a file is
+a version 4 file with `gamingCheck` false. A version 2 or 3 file that has
+`gamingCheck` is refused by name, with the words "Set schemaVersion to 4"
+(`tests/unit/Settings.Tests.ps1`). The moves are tested in
+`tests/unit/InstallNovice.Tests.ps1`.
+
 ## merge-proof v2 -> v3 (2026-12-04, SF-FAIL-BEFORE-PASS-AFTER-1)
 
 **Change.** One new required field, `testRecord`: the test record of design

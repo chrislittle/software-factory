@@ -232,7 +232,9 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.review.source.kind = 'securityReviewer' } }
         @{ What = 'the review login differs in case only'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
            Change = { param($pr) $pr.review.source.login = 'Contoso-Owner' } }
-        @{ What = 'the settings trust no reviewer'; Want = 'review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
+        # The gaming answer is a line of the review record, so it is refused
+        # by the same rule (SF-GAMING-REVIEW-1). The review reason comes first.
+        @{ What = 'the settings trust no reviewer'; Want = 'gaming:refused, review:refused'; Text = 'Review: the verdict is not from a trusted reviewer.'; Owner = $true
            Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources | Where-Object { $_.kind -ne 'reviewer' }) } }
         @{ What = 'the review record has no source'; Want = 'review:notKnown'; Text = 'Review: Not known. The guard could not read the review verdict.'; Owner = $true
            Change = { param($pr) $pr.review.Remove('source') } }
@@ -300,8 +302,11 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.settings = $null } }
         @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.Remove('settings') } }
-        @{ What = 'the settings reader refuses settings version 4'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
-           Change = { param($pr) $pr.settings.schemaVersion = 4 } }
+        @{ What = 'the settings reader refuses settings version 5'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
+           Change = { param($pr) $pr.settings.schemaVersion = 5 } }
+        # SF-GAMING-REVIEW-1: a version 3 file cannot switch the gaming check on.
+        @{ What = 'the settings reader refuses settings version 3 with gamingCheck of version 4'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
+           Change = { param($pr) $pr.settings.schemaVersion = 3 } }
         # SF-FAIL-BEFORE-PASS-AFTER-1: a version 2 file cannot name a test record source.
         @{ What = 'the settings reader refuses settings version 2 with a test record source of version 3'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings.schemaVersion = 2 } }
@@ -432,6 +437,56 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'the test record is a list'; Want = 'testRecord:notKnown'; Text = 'Test record: Not known. The guard could not read the test record.'; Owner = $true
            Change = { param($pr) $pr.testRecord = @('PROVEN') } }
 
+        # ---- the gaming answer (SF-GAMING-REVIEW-1) ----
+        # The passing sample's settings have gamingCheck true, and its review
+        # record on the head commit says "Gaming: solves the problem".
+        @{ What = 'the job ticket has no review record, so no gaming answer'; Want = 'gaming:refused'; Text = 'Gaming answer: the job ticket has no review with a gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming = @{ found = $false } } }
+        @{ What = 'the review record on the head commit has no Gaming line'; Want = 'gaming:refused'; Text = 'Gaming answer: the review on commit 3f6c1a9 has no Gaming line.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = $null } }
+        @{ What = 'the answer solves the problem is for an older head commit'; Want = 'gaming:refused'; Text = 'Gaming answer: the answer "solves the problem" is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Owner = $true
+           Change = { param($pr) $pr.gaming.commit = $script:older } }
+        @{ What = 'the review says that the fix games the checks'; Want = 'gaming:refused'; Text = 'Gaming answer: the review on commit 3f6c1a9 says that the fix games the checks.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = 'games the checks' } }
+        @{ What = 'an older review says that the fix games the checks: the answer comes before the commit'; Want = 'gaming:refused'; Text = 'Gaming answer: the review on commit 9a1e5c7 says that the fix games the checks.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = 'games the checks'; $pr.gaming.commit = $script:older } }
+        @{ What = 'the answer is solves the problem with a full stop'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The review gives words outside the two fixed answers.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = 'solves the problem.' } }
+        @{ What = 'the answer is solves the problem in another case'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The review gives words outside the two fixed answers.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = 'Solves the problem' } }
+        @{ What = 'the answer is a word outside the fixed set'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The review gives words outside the two fixed answers.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = 'yes' } }
+        @{ What = 'the answer is empty'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The review gives words outside the two fixed answers.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = '' } }
+        @{ What = 'the answer is the review verdict SHIP'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The review gives words outside the two fixed answers.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = 'SHIP' } }
+        @{ What = 'the answer comes from a login that is not trusted'; Want = 'gaming:refused'; Text = 'Gaming answer: the answer is not from a trusted reviewer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.source.login = 'contoso-builder' } }
+        @{ What = 'the answer comes from the trusted login with no GitHub App'; Want = 'gaming:refused'; Text = 'Gaming answer: the answer is not from a trusted reviewer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.source.performedViaGitHubApp = $null } }
+        @{ What = 'the answer comes from the trusted security reviewer, who is not the reviewer'; Want = 'gaming:refused'; Text = 'Gaming answer: the answer is not from a trusted reviewer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.source.kind = 'securityReviewer' } }
+        @{ What = 'words outside the fixed set from a login that is not trusted'; Want = 'gaming:refused'; Text = 'Gaming answer: the answer is not from a trusted reviewer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = 'yes'; $pr.gaming.source.login = 'contoso-builder' } }
+        @{ What = 'the gaming answer is not readable'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming = $null } }
+        @{ What = 'the gaming field is missing'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.Remove('gaming') } }
+        @{ What = 'the found field of the gaming answer is text'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.found = 'true' } }
+        @{ What = 'a found gaming answer has no answer field'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.Remove('answer') } }
+        @{ What = 'the answer is a number'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = 1 } }
+        @{ What = 'the answer is a list'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.answer = @('solves the problem') } }
+        @{ What = 'the commit of the gaming answer is a short commit'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.commit = '3f6c1a9' } }
+        @{ What = 'the source of the gaming answer does not say its GitHub App'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming.source.Remove('performedViaGitHubApp') } }
+        @{ What = 'the gaming answer is a text'; Want = 'gaming:notKnown'; Text = 'Gaming answer: Not known. The guard could not read the gaming answer.'; Owner = $true
+           Change = { param($pr) $pr.gaming = 'solves the problem' } }
+
         # ---- merging stopped for a release ----
         @{ What = 'merging stopped for a release'; Want = 'releaseStop:refused'; Text = 'Merging stopped for a release. It starts again after the Release press.'; Owner = $false
            Change = { param($pr) $pr.mergingStoppedForRelease = $true } }
@@ -558,13 +613,13 @@ Describe 'the guard: unknown is its own answer' {
 
     It 'says Not known, and never failed, for every proof it cannot read' {
         $proof = New-SfTestProof
-        foreach ($key in @('ciResult', 'ciResultJob', 'review', 'securityPass', 'layer2ScanNeeded', 'testRecord', 'mergeBaseCommit', 'mainCiResult', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease')) {
+        foreach ($key in @('ciResult', 'ciResultJob', 'review', 'gaming', 'securityPass', 'layer2ScanNeeded', 'testRecord', 'mergeBaseCommit', 'mainCiResult', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease')) {
             $proof[$key] = $null
         }
         $decision = Invoke-SfTestGuard $proof
         $decision.decision | Should -Be 'refuse'
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@(
-                'ciResult:notKnown', 'ciResult:notKnown', 'factoryPaused:notKnown', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:notKnown',
+                'ciResult:notKnown', 'ciResult:notKnown', 'factoryPaused:notKnown', 'gaming:notKnown', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:notKnown',
                 'releaseStop:notKnown', 'review:notKnown', 'securityPass:notKnown', 'testRecord:notKnown', 'version:notKnown', 'waitsForOwner:notKnown') -join ', ')
         foreach ($reason in $decision.reasons) {
             $reason.text | Should -BeLike '*Not known.*'
@@ -607,16 +662,18 @@ Describe 'the guard: unknown is its own answer' {
            Change = { param($pr) $pr.headCommit = $script:head.ToUpperInvariant() } }
         @{ What = 'with a short head commit'; Text = 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'
            Change = { param($pr) $pr.headCommit = '3f6c1a9' } }
-        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
+        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
            Change = { param($pr) $pr.schemaVersion = 1 } }
-        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
-           Change = { param($pr) $pr.schemaVersion = 2; $pr.Remove('testRecord') } }
-        @{ What = 'with merge proof version 4'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
-           Change = { param($pr) $pr.schemaVersion = 4 } }
-        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
+        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
+           Change = { param($pr) $pr.schemaVersion = 2; $pr.Remove('testRecord'); $pr.Remove('gaming') } }
+        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
+           Change = { param($pr) $pr.schemaVersion = 3; $pr.Remove('gaming') } }
+        @{ What = 'with merge proof version 5'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
+           Change = { param($pr) $pr.schemaVersion = 5 } }
+        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
            Change = { param($pr) $pr.Remove('schemaVersion') } }
-        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 3.'
-           Change = { param($pr) $pr.schemaVersion = '3' } }
+        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
+           Change = { param($pr) $pr.schemaVersion = '4' } }
     ) {
         $proof = New-SfTestProof
         $proof.factoryPaused = $true   # a refusal that must NOT be reported: nothing else is checked
@@ -676,7 +733,7 @@ Describe 'the guard: every reason, not only the first' {
         $decision.headCommit | Should -BeExactly $script:head
         $decision.pullRequest | Should -Be 43
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@(
-                'ciResult:refused', 'ciResult:refused', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:refused', 'review:refused',
+                'ciResult:refused', 'ciResult:refused', 'gaming:refused', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:refused', 'review:refused',
                 'securityPass:notKnown', 'testRecord:notKnown', 'waitsForOwner:refused') -join ', ')
     }
 
@@ -785,10 +842,10 @@ Describe 'the guard: the contract' {
     }
 
     It 'the guard decision schema refuses <What>' -ForEach @(
-        @{ What = 'an allow with a reason'; Json = '{"schemaVersion":2,"decision":"allow","headCommit":"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c","pullRequest":1,"reasons":[{"check":"review","outcome":"refused","text":"x"}]}' }
-        @{ What = 'an allow with no commit'; Json = '{"schemaVersion":2,"decision":"allow","headCommit":null,"pullRequest":1,"reasons":[]}' }
-        @{ What = 'a refuse with no reason'; Json = '{"schemaVersion":2,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[]}' }
-        @{ What = 'an outcome of failed'; Json = '{"schemaVersion":2,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[{"check":"review","outcome":"failed","text":"x"}]}' }
+        @{ What = 'an allow with a reason'; Json = '{"schemaVersion":3,"decision":"allow","headCommit":"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c","pullRequest":1,"reasons":[{"check":"review","outcome":"refused","text":"x"}]}' }
+        @{ What = 'an allow with no commit'; Json = '{"schemaVersion":3,"decision":"allow","headCommit":null,"pullRequest":1,"reasons":[]}' }
+        @{ What = 'a refuse with no reason'; Json = '{"schemaVersion":3,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[]}' }
+        @{ What = 'an outcome of failed'; Json = '{"schemaVersion":3,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[{"check":"review","outcome":"failed","text":"x"}]}' }
     ) {
         Test-Json -Json $Json -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeFalse
     }
@@ -838,6 +895,8 @@ Describe 'the guard: a verdict from another role''s identity (SF-VERDICT-SOURCE-
                 @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
             )
             $pr.review.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+            # The gaming answer is a line of the same review record.
+            $pr.gaming.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
             $pr.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
             $pr
         }
@@ -882,8 +941,9 @@ Describe 'the guard: a verdict from another role''s identity (SF-VERDICT-SOURCE-
         $proof = New-SfTestProof
         $proof.settings.factoryMergesByItself = $true
         $decision = Invoke-SfTestGuard $proof
-        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'review:refused, securityPass:refused'
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'gaming:refused, review:refused, securityPass:refused'
         @($decision.reasons | ForEach-Object { $_.text } | Sort-Object) | Should -BeExactly @(
+            'Gaming answer: the answer comes from an account that a builder or the coordinator can also use.'
             'Review: the verdict comes from an account that a builder or the coordinator can also use.'
             'Security pass: the result comes from an account that a builder or the coordinator can also use.')
     }
@@ -1041,6 +1101,8 @@ Describe 'the guard: the test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
         $proof.settings.Remove('testRecord')
         $proof.settings.schemaVersion = 2
         $proof.settings.trustedSources = @($proof.settings.trustedSources | Where-Object { $_.kind -ne 'testRecord' })
+        # A version 2 file cannot hold gamingCheck of version 4 (SF-GAMING-REVIEW-1).
+        $proof.settings.Remove('gamingCheck')
         (Invoke-SfTestGuard $proof).decision | Should -Be 'allow'
     }
 
@@ -1129,6 +1191,7 @@ Describe 'the guard: the test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
         foreach ($run in @($jobB.mainCiResult.runs) + @($jobB.mainCiResult.workflowRuns)) { $run.commit = $mainB }
         $jobB.review.commit = $headB
         $jobB.securityPass.commit = $headB
+        $jobB.gaming.commit = $headB
         $jobC = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $jobB -Depth 20) -AsHashtable
         $jobB.testRecord.verdict = 'PASSES ON BASE'
         $jobB.testRecord.commit = $headB
@@ -1165,6 +1228,7 @@ Describe 'the guard: the test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
             @{ kind = 'testRecord'; login = $Login; performedViaGitHubApp = $App }
         )
         $proof.review.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+        $proof.gaming.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
         $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
         $proof.testRecord.source = @{ kind = 'testRecord'; login = $Login; performedViaGitHubApp = $App }
         $decision = Invoke-SfTestGuard $proof
@@ -1188,9 +1252,153 @@ Describe 'the guard: the test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
         Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
     }
 
-    It 'the guard decision schema knows the check testRecord, and refuses version 1' {
-        $doc = '{"schemaVersion":2,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[{"check":"testRecord","outcome":"refused","text":"x"}]}'
+    It 'the guard decision schema knows the check testRecord, and refuses version 2' {
+        $doc = '{"schemaVersion":3,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[{"check":"testRecord","outcome":"refused","text":"x"}]}'
         Test-Json -Json $doc -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeTrue
-        Test-Json -Json ($doc -replace '"schemaVersion":2', '"schemaVersion":1') -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeFalse
+        Test-Json -Json ($doc -replace '"schemaVersion":3', '"schemaVersion":2') -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeFalse
+    }
+}
+
+# SF-GAMING-REVIEW-1 (design section 5, The gaming answer): the reviewer says
+# if the fix solves the problem or only makes the checks pass. With
+# gamingCheck true in main's settings, the guard allows only the answer
+# "solves the problem", from a trusted reviewer, for the head commit. Each
+# refusal alone is in 'each refusal alone' above; here are the allow, the
+# switch, the identity rule, and two jobs whose answers differ.
+Describe 'the guard: the gaming answer (SF-GAMING-REVIEW-1)' {
+
+    It 'the passing sample holds the answer solves the problem from the trusted reviewer, for its head commit, and switches the check on' {
+        # What the allow of the sample stands on: without this, the allow
+        # could come from a sample whose check is off.
+        $proof = New-SfTestProof
+        $proof.gaming.found | Should -BeTrue
+        $proof.gaming.answer | Should -BeExactly 'solves the problem'
+        $proof.gaming.commit | Should -BeExactly $script:head
+        $proof.gaming.source.kind | Should -BeExactly 'reviewer'
+        $proof.settings.gamingCheck | Should -BeTrue
+        (Invoke-SfTestGuard $proof).decision | Should -Be 'allow'
+    }
+
+    # The switch: main's settings with gamingCheck false, or with no field,
+    # ask for no gaming answer, whatever the proof holds.
+    It 'with gamingCheck <Setting>, the guard asks for no gaming answer: <What>' -ForEach @(
+        @{ Setting = 'false'; What = 'the job ticket has no review record'; Answer = @{ found = $false } }
+        @{ Setting = 'false'; What = 'the review says that the fix games the checks'; Answer = @{ found = $true; answer = 'games the checks'; commit = '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'; source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } }
+        @{ Setting = 'false'; What = 'the gaming answer is not readable'; Answer = $null }
+        @{ Setting = 'missing'; What = 'the review has no Gaming line'; Answer = @{ found = $true; answer = $null; commit = '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'; source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } }
+        @{ Setting = 'missing'; What = 'the review says that the fix games the checks'; Answer = @{ found = $true; answer = 'games the checks'; commit = '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'; source = @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' } } }
+    ) {
+        $proof = New-SfTestProof
+        $proof.gaming = $Answer
+        (Invoke-SfTestGuard $proof).decision | Should -Be 'refuse' -Because 'with the check on, this answer refuses'
+        if ($Setting -eq 'false') { $proof.settings.gamingCheck = $false } else { $proof.settings.Remove('gamingCheck') }
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeNullOrEmpty
+        $decision.decision | Should -Be 'allow'
+    }
+
+    It 'a version 3 settings file has no gamingCheck: the check is off' {
+        $proof = New-SfTestProof
+        $proof.gaming = @{ found = $false }
+        $proof.settings.Remove('gamingCheck')
+        $proof.settings.schemaVersion = 3
+        (Invoke-SfTestGuard $proof).decision | Should -Be 'allow'
+    }
+
+    It 'a gamingCheck that is a text makes the settings Not known: it never reads as off' {
+        $proof = New-SfTestProof
+        $proof.gaming = @{ found = $false }
+        $proof.settings.gamingCheck = 'false'
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeExactly 'settings:notKnown'
+    }
+
+    It 'the review verdict does not decide the gaming answer: a SHIP review with games the checks refuses for the gaming answer only' {
+        $proof = New-SfTestProof
+        $proof.review.verdict | Should -BeExactly 'SHIP'
+        $proof.gaming.answer = 'games the checks'
+        $decision = Invoke-SfTestGuard $proof
+        (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'gaming:refused'
+    }
+
+    It 'a gaming field in the settings, or a solves-the-problem answer in another field, does not open the guard' {
+        $proof = New-SfTestProof
+        $proof.gaming.answer = 'games the checks'
+        $proof['gamingAnswer'] = 'solves the problem'
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeExactly 'gaming:refused, proof:notKnown'
+    }
+
+    It 'two jobs with their own commits and answers: each decision reads its own answer' {
+        # Job A is the sample. Job B has another head, and its review says
+        # that the fix games the checks. Job C is job B with the answer of
+        # job A: solves the problem, for the head commit of another job.
+        $jobA = New-SfTestProof
+        $jobB = New-SfTestProof
+        $headB = 'b1e4d7a0c3f6b9e2d5a8c1f4b7e0d3a6c9f2b5e8'
+        $jobB.pullRequest = 44
+        $jobB.headCommit = $headB
+        foreach ($run in @($jobB.ciResult.runs) + @($jobB.ciResult.workflowRuns)) { $run.commit = $headB }
+        $jobB.review.commit = $headB
+        $jobB.securityPass.commit = $headB
+        $jobB.testRecord.commit = $headB
+        $jobC = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $jobB -Depth 20) -AsHashtable
+        $jobB.gaming.answer = 'games the checks'
+        $jobB.gaming.commit = $headB
+
+        $a = Invoke-SfTestGuard $jobA
+        $a.decision | Should -Be 'allow'
+        $a.headCommit | Should -BeExactly $script:head
+
+        $b = Invoke-SfTestGuard $jobB
+        $b.headCommit | Should -BeExactly $headB
+        @($b.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Gaming answer: the review on commit b1e4d7a says that the fix games the checks.')
+
+        $c = Invoke-SfTestGuard $jobC
+        $c.headCommit | Should -BeExactly $headB
+        @($c.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Gaming answer: the answer "solves the problem" is for commit 3f6c1a9, not for the head commit b1e4d7a.')
+    }
+
+    It 'when the factory merges by itself, an answer from <What> does not count' -ForEach @(
+        @{ What = 'an owner''s login'; Login = 'contoso-owner'; App = 'claude' }
+        @{ What = 'github-actions[bot]: a builder can push a workflow that posts as it'; Login = 'github-actions[bot]'; App = 'github-actions' }
+    ) {
+        $proof = New-SfTestProof
+        $proof.settings.factoryMergesByItself = $true
+        $proof.settings.trustedSources = @(
+            @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+            @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+            @{ kind = 'reviewer'; login = $Login; performedViaGitHubApp = $App }
+            @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
+            @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
+        )
+        $proof.review.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+        $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
+        $proof.gaming.source = @{ kind = 'reviewer'; login = $Login; performedViaGitHubApp = $App }
+        $decision = Invoke-SfTestGuard $proof
+        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Gaming answer: the answer comes from an account that a builder or the coordinator can also use.')
+
+        # The same proof while the owner presses merge: the owner is the check.
+        $proof.settings.factoryMergesByItself = $false
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeNullOrEmpty
+    }
+
+    It 'the merge proof schema accepts an answer of null, and refuses a proof with no gaming field, a found answer with no answer field and version 3' {
+        $proof = New-SfTestProof
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeTrue
+        $proof.gaming.answer = $null
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeTrue
+        $proof.gaming.Remove('answer')
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
+        $proof = New-SfTestProof
+        $proof.Remove('gaming')
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
+        $proof = New-SfTestProof
+        $proof.schemaVersion = 3
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
+    }
+
+    It 'the guard decision schema knows the check gaming, and refuses version 2' {
+        $doc = '{"schemaVersion":3,"decision":"refuse","headCommit":null,"pullRequest":null,"reasons":[{"check":"gaming","outcome":"refused","text":"x"}]}'
+        Test-Json -Json $doc -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeTrue
+        Test-Json -Json ($doc -replace '"schemaVersion":3', '"schemaVersion":2') -Schema $script:decisionSchema -ErrorAction SilentlyContinue | Should -BeFalse
     }
 }

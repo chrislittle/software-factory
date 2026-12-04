@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "pullRequest": 42,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
@@ -21,6 +21,7 @@
   "layer2ScanNeeded": false,
   "layer2Scan": { "found": false },
   "testRecord": { "found": true, "verdict": "PROVEN", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "baseCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7", "source": { "kind": "testRecord", "login": "contoso-test-runner[bot]", "performedViaGitHubApp": "contoso-test-runner" } },
+  "gaming": { "found": true, "answer": "solves the problem", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "source": { "kind": "reviewer", "login": "contoso-owner", "performedViaGitHubApp": "claude" } },
   "mainHeadCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
   "mergeBaseCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
   "mainCiResult": {
@@ -38,12 +39,13 @@
   "version": { "hasVersion": true, "itemVersion": "1.1.2", "versionInWork": "1.1.2" },
   "mergingStoppedForRelease": false,
   "settings": {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "risk": {
       "securityPassPaths": [ ".github/**", "src/**/external/**", "src/**/guard/**" ],
       "layer2ScanPaths": [ "infra/**" ]
     },
     "testRecord": {},
+    "gamingCheck": true,
     "paidTests": [],
     "ciRunners": [ "ubuntu-latest" ],
     "release": { "workflow": "release.yml" },

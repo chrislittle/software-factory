@@ -68,6 +68,9 @@ BeforeAll {
     }
     # SF-FAIL-BEFORE-PASS-AFTER-1: what the Settings file line says when the file has no testRecord section.
     $script:testRecordOff = 'The test record check is off: the file has no testRecord section. The guard does not check that a new test fails on the merge base.'
+    # SF-GAMING-REVIEW-1: what the line says when gamingCheck is not true.
+    $script:gamingOff = 'The gaming check is off: the file does not set gamingCheck to true. The guard does not ask for the gaming answer of the review.'
+    $script:gamingOn = 'The gaming check is on: the guard refuses a merge whose review does not say "solves the problem" for the head commit.'
     $script:coordinatorSource = @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
     $script:appReviewer = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
     $script:appSecurity = @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
@@ -277,15 +280,30 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -Match 'Not built: Azure Functions app coordinator'
     }
 
-    It 'names the schema version of the settings file it read: <Version>' -ForEach @(@{ Version = 2 }, @{ Version = 3 }) {
+    It 'names the schema version of the settings file it read: <Version>' -ForEach @(@{ Version = 2 }, @{ Version = 3 }, @{ Version = 4 }) {
         # SF-FAIL-BEFORE-PASS-AFTER-1: the reader reads versions 2 and 3.
+        # SF-GAMING-REVIEW-1: and 4.
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
         $doc.schemaVersion = $Version
         $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
         $line.Result | Should -Be 'Passed'
-        $line.Detail | Should -BeExactly ".factory/settings.json has schema version $Version, and the reader accepts it. $script:testRecordOff"
+        $line.Detail | Should -BeExactly ".factory/settings.json has schema version $Version, and the reader accepts it. $script:testRecordOff $script:gamingOff"
+    }
+
+    It 'says that the gaming check is on when the settings file sets gamingCheck to true, and off when it is false or missing (SF-GAMING-REVIEW-1)' {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+        $doc.Contains('gamingCheck') | Should -BeFalse -Because 'the bootstrap writes no gamingCheck'
+        $doc.schemaVersion | Should -Be 4
+        foreach ($case in @(@{ Value = $true; Words = $script:gamingOn }, @{ Value = $false; Words = $script:gamingOff })) {
+            $doc.gamingCheck = $case.Value
+            $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
+            $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
+            $line.Result | Should -Be 'Passed'
+            $line.Detail | Should -BeExactly ".factory/settings.json has schema version 4, and the reader accepts it. $script:testRecordOff $($case.Words)"
+        }
     }
 
     It 'says that the test record check is on when the settings file has a testRecord section, and off when it has none' {
@@ -294,12 +312,12 @@ Describe 'Test-SfFactoryReady' {
         $doc.schemaVersion = 3
         $doc.Remove('testRecord')
         $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
-        (Get-SfLine (Invoke-SfReady $t) 'Settings file').Detail | Should -BeExactly ".factory/settings.json has schema version 3, and the reader accepts it. $script:testRecordOff"
+        (Get-SfLine (Invoke-SfReady $t) 'Settings file').Detail | Should -BeExactly ".factory/settings.json has schema version 3, and the reader accepts it. $script:testRecordOff $script:gamingOff"
         $doc.testRecord = @{}
         $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
         $line.Result | Should -Be 'Passed'
-        $line.Detail | Should -BeExactly '.factory/settings.json has schema version 3, and the reader accepts it. The test record check is on: the guard refuses a merge whose new tests are not proven.'
+        $line.Detail | Should -BeExactly ".factory/settings.json has schema version 3, and the reader accepts it. The test record check is on: the guard refuses a merge whose new tests are not proven. $script:gamingOff"
     }
 
     It 'says the settings file is Missing, with the reason, when the reader refuses it' {

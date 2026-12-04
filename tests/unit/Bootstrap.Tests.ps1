@@ -296,6 +296,46 @@ Describe 'the bootstrap plan: a new repository' {
         $at | Should -BeLessThan $next
     }
 
+    # SF-GAMING-REVIEW-1 (design section 5, The gaming answer; section 13,
+    # The gaming question). The two answers come from the guard's own words
+    # (Get-SfGamingAnswerText), not from a copy, so the template and the
+    # guard cannot drift apart.
+    It 'tells each reviewer agent to ask the gaming question, with the known shapes and the two fixed answers: <_>' -ForEach @('.claude/agents/factory-reviewer.md', '.claude/agents/factory-security-reviewer.md') {
+        $text = (Get-SfPlanFile $script:plan $_).text -replace '\s+', ' '
+        $words = InModuleScope SoftwareFactory { Get-SfGamingAnswerText }
+        $solves = '`Gaming: ' + $words.Solves + '`'
+        $games = '`Gaming: ' + $words.Games + '`'
+        $part = $text.IndexOf('## The gaming question', [StringComparison]::Ordinal)
+        $part | Should -BeGreaterThan 0
+        $next = $text.IndexOf(' ## ', $part + 5, [StringComparison]::Ordinal)
+        $section = $text.Substring($part, $next - $part)
+        foreach ($sentence in @(
+                'a value written for the test''s input only'
+                'a check switched off'
+                'a result copied from the expected output'
+                'a test that cannot fail'
+                'Check the change against each sentence of what "done" means'
+            )) {
+            $section | Should -Match ([regex]::Escape($sentence)) -Because $sentence
+        }
+        # The line of the report: a line of its own that starts with Gaming:,
+        # one of the two answers. Review round 1: the reader takes the line
+        # anywhere in the report, so the template names no line number.
+        $report = $text.Substring($text.IndexOf('## Report', [StringComparison]::Ordinal))
+        $report | Should -Match ([regex]::Escape('Write one line of its own that starts with `Gaming:`. It is exactly ' + "$solves or $games."))
+        $report | Should -Not -Match 'third line'
+        $report | Should -Match ([regex]::Escape('No other line starts with `Gaming:`.'))
+        # games the checks is a finding, and FIX FIRST.
+        $section | Should -Match ([regex]::Escape("If the change games the checks, write $games. Write a finding. Then the first line is " + '`Verdict: FIX FIRST`.'))
+    }
+
+    It 'tells the reviewer agent that the factory reads its gaming line, and the security reviewer that its line is a finding only' {
+        $reviewer = (Get-SfPlanFile $script:plan '.claude/agents/factory-reviewer.md').text -replace '\s+', ' '
+        $security = (Get-SfPlanFile $script:plan '.claude/agents/factory-security-reviewer.md').text -replace '\s+', ' '
+        $reviewer | Should -Match ([regex]::Escape('The guard reads this line when the gaming check is on.'))
+        $security | Should -Match ([regex]::Escape('The guard does not read this line. It reads the line of the reviewer.'))
+    }
+
     It 'tells the reviewer agent that a change which does not do what a sentence says is FIX FIRST' {
         $text = (Get-SfPlanFile $script:plan '.claude/agents/factory-reviewer.md').text
         $text | Should -Match ([regex]::Escape('If the change does not do what a sentence says, write a finding. The'))
@@ -316,12 +356,15 @@ Describe 'the bootstrap plan: a new repository' {
         $settings.mergeCall | Should -Be 'not-decided'
     }
 
-    # SF-FAIL-BEFORE-PASS-AFTER-1: a new settings file is version 3. The
-    # version is read from the text, because the reader's result always says 3.
-    It 'writes settings version 3: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
+    # SF-FAIL-BEFORE-PASS-AFTER-1: a new settings file is version 3.
+    # SF-GAMING-REVIEW-1: version 4 now. The version is read from the text,
+    # because the reader's result always says 4.
+    It 'writes settings version 4: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
         $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
         $settings = Read-SfTargetSettings -Json $text
-        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 3
+        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 4
+        ($text | ConvertFrom-Json -AsHashtable).Contains('gamingCheck') | Should -BeFalse -Because 'the bootstrap writes no gamingCheck: the owner switches the gaming check on when the reviewers write the line'
+        $settings.gamingCheck | Should -BeFalse
         ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no testRecord section, so the test record check is off (SF-TEST-RECORD-WRITER-1 writes it)'
         @($settings.trustedSources | Where-Object { $_.kind -ceq 'testRecord' }).Count | Should -Be 0 -Because 'no part writes the test record yet (SF-TEST-RECORD-WRITER-1)'
         @($settings.owners) | Should -BeExactly @('contoso-owner')
@@ -945,7 +988,7 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
         $plan.Stop | Should -BeTrue
         ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
-        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 3, but the reader refuses the result'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 4, but the reader refuses the result'
     }
 }
 

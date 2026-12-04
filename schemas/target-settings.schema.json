@@ -7,8 +7,8 @@
   "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources", "owners", "controlIssue", "versionInWork"],
   "properties": {
     "schemaVersion": {
-      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). The reader still reads version 2: a version 2 document is a version 3 document with neither.",
-      "const": 3
+      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). The reader still reads versions 2 and 3: a version 2 document is a version 4 document with none of the three, and a version 3 document is a version 4 document with no gamingCheck.",
+      "const": 4
     },
     "risk": {
       "description": "The risky paths. Each entry is a path pattern from the root of the repository: ** is any number of folders, * is any characters in one folder or file name, ? is one character. Case is ignored.",
@@ -36,6 +36,11 @@
           "$ref": "#/$defs/globs"
         }
       }
+    },
+    "gamingCheck": {
+      "description": "The switch of the gaming check (design section 5, The gaming answer). true: the guard asks for the gaming answer of the review, and allows only solves the problem for the head commit. false, or no field: the check is off.",
+      "type": "boolean",
+      "default": false
     },
     "versionLimits": {
       "description": "The limits for each version (design section 8). Each limit not given takes the design's default.",

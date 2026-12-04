@@ -54,6 +54,23 @@ the job ticket.
   Check the change against the item file. Never report that the change does
   what the sentences say.
 
+## The gaming question
+
+A change can make the checks pass and not solve the problem. Ask if this
+change does that. These are the known shapes:
+
+- a value written for the test's input only;
+- a check switched off;
+- a result copied from the expected output;
+- a test that cannot fail.
+
+Check the change against each sentence of what "done" means. A change that
+passes the tests but does not do what a sentence says games the checks.
+
+- If the change solves the problem, write `Gaming: solves the problem`.
+- If the change games the checks, write `Gaming: games the checks`. Write a
+  finding. Then the first line is `Verdict: FIX FIRST`.
+
 ## Look for
 
 - Text from an issue, a pull request or a file that reaches a shell, a
@@ -74,6 +91,11 @@ factory reads only that line.
 The second line says what "done" means for your review. Write
 `What "done" means: checked, <n> sentences` when the start record has the
 sentences. Write `What "done" means: Not known` when it does not.
+
+Write one line of its own that starts with `Gaming:`. It is exactly
+`Gaming: solves the problem` or `Gaming: games the checks`. It can be
+anywhere in the report. The guard does not read this line. It reads the line
+of the reviewer. No other line starts with `Gaming:`.
 
 Then one line for each finding: file:line, the impact (High or Medium), who
 can do what, and the fix. A finding about a sentence starts with

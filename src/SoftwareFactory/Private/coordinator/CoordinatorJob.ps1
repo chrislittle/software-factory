@@ -1001,6 +1001,15 @@ function ConvertTo-SfCoordinatorJob {
     # at CI (SF-COORDINATOR-GUARD-1). The step table makes that answer Not
     # known without it.
     if ($Read.Contains('repository')) { $job['repository'] = [string]$Read['repository'] }
+    # The model families of the job's builder and of the reviewer the
+    # coordinator starts, from the registry it read this run
+    # (SF-GAMING-REVIEW-1; design section 7, The model family of a work
+    # type). A registry the reader refused gives both Not known. With no
+    # registry in -Read, the key is left out and the status says nothing.
+    if ($Read.Contains('registry')) {
+        $jobWorkType = if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null }
+        $job['modelFamilies'] = Get-SfJobModelFamily -Registry $Read['registry'] -JobWorkType $jobWorkType
+    }
     $repair = if ($statusKnown) { @(Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) } else { @() }
     # Title: the job ticket's title, for the pull request the coordinator
     # opens (New-SfJobPullRequestText; SF-COORDINATOR-2).

@@ -35,6 +35,8 @@ BeforeDiscovery {
         # what the reader gives back can be compared as text.
         @{ FieldPath = 'release.laterSteps';                     Value = @([ordered]@{ what = 'A workflow publishes the release notes.'; workflow = 'notes.yml'; repository = 'target'; startedBy = 'factory' }) }
         @{ FieldPath = 'mergeCall';                              Value = 'owner-command' }
+        # SF-GAMING-REVIEW-1: the switch of the gaming check, off by default.
+        @{ FieldPath = 'gamingCheck';                            Value = $true }
     )
 
     $discRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -66,6 +68,13 @@ BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
+
+    # The switch of the gaming check is private to the module
+    # (SF-GAMING-REVIEW-1): this runs it there.
+    function Get-SfGamingSwitch {
+        param($Settings)
+        InModuleScope SoftwareFactory -Parameters @{ s = $Settings } { param($s) Test-SfGamingCheckOn -Settings $s }
+    }
 
     $script:schemaFile = Join-Path $script:repoRoot 'schemas/target-settings.schema.json'
     $script:schemaText = [System.IO.File]::ReadAllText($script:schemaFile)
@@ -141,7 +150,10 @@ Describe 'target settings: the sample reads' {
 
     It 'reads the sample for the sandbox and gives back its values' {
         $s = Read-SfTargetSettings -Json $script:sampleText
-        $s.schemaVersion | Should -Be 3
+        $s.schemaVersion | Should -Be 4
+        # SF-GAMING-REVIEW-1: the sample turns the gaming check on.
+        $s.gamingCheck | Should -BeTrue
+        Get-SfGamingSwitch -Settings $s | Should -BeTrue
         @($s.owners) | Should -Be @('contoso-owner')
         $s.controlIssue | Should -Be 1
         $s.versionInWork | Should -BeExactly '1.1.2'
@@ -283,9 +295,9 @@ Describe 'target settings: the reader and the schema say the same thing' {
         ($found -join '; ') | Should -BeLike '*.extra: in the reader, not in the schema*'
     }
 
-    It 'the schema version is const 3, and the reader names the same version' {
-        $script:schema['properties']['schemaVersion']['const'] | Should -Be 3
-        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 3
+    It 'the schema version is const 4, and the reader names the same version' {
+        $script:schema['properties']['schemaVersion']['const'] | Should -Be 4
+        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 4
     }
 
     It 'the schema refuses a field it does not know, at the top and inside' {
@@ -327,12 +339,13 @@ Describe 'target settings: the reader refuses what it cannot read' {
     }
 
     It 'refuses a file with schema version <Version>' -ForEach @(
-        @{ Version = 4;     Want = '*schema version 4. The factory reads only versions 2 and 3.' }
-        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2 and 3.' }
-        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2 and 3.' }
-        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2 and 3.' }
-        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2 and 3.' }
-        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2 and 3.' }
+        @{ Version = 5;     Want = '*schema version 5. The factory reads only versions 2, 3 and 4.' }
+        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2, 3 and 4.' }
+        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2, 3 and 4.' }
+        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2, 3 and 4.' }
+        @{ Version = '4';   Want = '*schema version "4". The factory reads only versions 2, 3 and 4.' }
+        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2, 3 and 4.' }
+        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2, 3 and 4.' }
     ) {
         # A text "1" is not the number 1: the schema refuses it too.
         $doc = Set-SfField -Doc (Get-SfSample) -FieldPath 'schemaVersion' -Value $Version
@@ -341,23 +354,24 @@ Describe 'target settings: the reader refuses what it cannot read' {
 
     It 'names nothing but the version when the version is unknown: it never guesses at the other fields' {
         $doc = Get-SfSample
-        $doc['schemaVersion'] = 4
+        $doc['schemaVersion'] = 5
         $doc.Remove('ciRunners')
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeLike '*schema version 4*'
+        $err | Should -BeLike '*schema version 5*'
         $err | Should -Not -BeLike '*ciRunners*'
     }
 
     # SF-FAIL-BEFORE-PASS-AFTER-1: version 3 added the testRecord field and
     # the trusted source kind testRecord. A version 2 file with neither is
     # still read; a version 2 file with one of them is refused by name.
-    It 'reads a version 2 file with no part of version 3, as version 3 with no test record source and no list' {
+    It 'reads a version 2 file with no part of version 3, as version 4 with no test record source and no list' {
         $doc = Get-SfSample -Text $script:minimalText
         $doc['schemaVersion'] = 2
         $doc['trustedSources'] = @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 3
+        $s.schemaVersion | Should -Be 4
+        Get-SfGamingSwitch -Settings $s | Should -BeFalse
         @($s.trustedSources | ForEach-Object { $_.kind }) | Should -Be @('reviewer')
         # No testRecord section: the reader gives none, and the check is off.
         $s.PSObject.Properties['testRecord'] | Should -BeNullOrEmpty
@@ -385,6 +399,59 @@ Describe 'target settings: the reader refuses what it cannot read' {
         { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Not -Throw
     }
 
+    # SF-GAMING-REVIEW-1: version 4 added the gamingCheck field. A version 2
+    # or 3 file with no gamingCheck is still read, with the check off; a
+    # version 2 or 3 file with the field is refused by name.
+    It 'reads a version 3 file with no gamingCheck, as version 4 with the gaming check off' {
+        $doc = Get-SfSample
+        $doc['schemaVersion'] = 3
+        $doc.Remove('gamingCheck')
+        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        $s.schemaVersion | Should -Be 4
+        $s.gamingCheck | Should -BeFalse
+        Get-SfGamingSwitch -Settings $s | Should -BeFalse
+    }
+
+    It 'refuses a version <Version> file with the gamingCheck field of version 4, by name, whatever its value (<Value>)' -ForEach @(
+        @{ Version = 3; Value = $true }
+        @{ Version = 3; Value = $false }
+        @{ Version = 2; Value = $true }
+    ) {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['schemaVersion'] = $Version
+        $doc['gamingCheck'] = $Value
+        $err = $null
+        try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
+        $err | Should -BeExactly "The settings file is refused. The settings file has schema version $Version, and it has the field gamingCheck of version 4. Set schemaVersion to 4."
+        # The same file with version 4 reads, with the switch as the file says.
+        $doc['schemaVersion'] = 4
+        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        Get-SfGamingSwitch -Settings $s | Should -Be $Value
+    }
+
+    It 'a version 2 file with parts of version 3 and 4 names each part, and asks for version 4' {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['schemaVersion'] = 2
+        $doc['testRecord'] = @{}
+        $doc['gamingCheck'] = $true
+        $err = $null
+        try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
+        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 2, and it has the field testRecord of version 3. The settings file has schema version 2, and it has the field gamingCheck of version 4. Set schemaVersion to 4.'
+    }
+
+    It 'refuses a gamingCheck that is not true or false: <What>' -ForEach @(
+        @{ What = 'a text';  Value = 'true' }
+        @{ What = 'null';    Value = $null }
+        @{ What = 'a number'; Value = 1 }
+    ) {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['gamingCheck'] = $Value
+        $err = $null
+        try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
+        $err | Should -BeLike 'The settings file is refused.*(gamingCheck)*'
+        Test-SfSchemaAccepts (ConvertTo-SfJsonText $doc) | Should -BeFalse
+    }
+
     It 'refuses a version 1 file by name, and says in one sentence what to add (SF-MERGE-PROOF-2)' {
         # A version 1 file is the old form of a file the factory wrote: the
         # owner adds three fields and the new version. Nothing is guessed.
@@ -393,7 +460,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         foreach ($name in 'owners', 'controlIssue', 'versionInWork') { $doc.Remove($name) }
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2 and 3. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
+        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2, 3 and 4. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
     }
 
     It 'refuses a file with no schema version' {
@@ -773,7 +840,7 @@ Describe 'target settings: defaults only where the design names one' {
 
     It 'the table of changes covers every default of the schema, and nothing else' -ForEach @(@{ Changes = $script:defaultCases }) {
         $schemaPaths = @(Get-SfSchemaDefaultPath -Node $script:schema -Prefix '' | Sort-Object)
-        $schemaPaths.Count | Should -Be 12
+        $schemaPaths.Count | Should -Be 13
         (@($Changes | ForEach-Object { $_.FieldPath } | Sort-Object) -join ',') | Should -Be ($schemaPaths -join ',')
     }
 
@@ -797,6 +864,15 @@ Describe 'target settings: defaults only where the design names one' {
         # Design section 3a: the choice version 1 proves first, for each role.
         # Design section 5, "Who makes the merge call": not decided yet.
         $s.mergeCall | Should -Be 'not-decided'
+        # Design section 5, The gaming answer, The switch: off when the file
+        # gives no gamingCheck (SF-GAMING-REVIEW-1).
+        $s.gamingCheck | Should -BeFalse
+        Get-SfGamingSwitch -Settings $s | Should -BeFalse
+        # A settings object with no gamingCheck property at all (a writer that
+        # is not the reader): the switch is off, never on.
+        $s.PSObject.Properties.Remove('gamingCheck')
+        $null -eq $s.PSObject.Properties['gamingCheck'] | Should -BeTrue
+        Get-SfGamingSwitch -Settings $s | Should -BeFalse
     }
 
     It 'fills the other limits of a version when the file gives only one' {

@@ -211,6 +211,37 @@ function Get-SfMergeProofRecord {
     $record
 }
 
+function Get-SfMergeProofGaming {
+    <#
+        The gaming answer of the merge proof (SF-GAMING-REVIEW-1; design
+        section 5, The gaming answer), in the schema's shape: found false,
+        or found, answer, commit and source. It is one line of the review
+        record, so it comes from Get-SfJobRecord of the kind reviewer: the
+        same trusted comment, the same commit, the same rules.
+        - $null when the review record is $null, or when the gaming answer
+          of the chosen review is not readable (two Gaming lines, or reviews
+          on the head that do not give one answer);
+        - found false when there is no review record;
+        - answer $null when the review has no Gaming line.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object]$Comments,
+        [Parameter()][AllowNull()][object]$TrustedSources,
+        [Parameter(Mandatory)][string]$HeadCommit
+    )
+    $chosen = Get-SfJobRecord -Comments $Comments -TrustedSources $TrustedSources -Kind reviewer -HeadCommit $HeadCommit
+    if ($null -eq $chosen) { return $null }
+    if (-not $chosen['found']) { return [ordered]@{ found = $false } }
+    if ($chosen['gamingKnown'] -ne $true) { return $null }
+    [ordered]@{
+        found  = $true
+        answer = $chosen['gaming']
+        commit = $chosen['commit']
+        source = [ordered]@{ kind = 'reviewer'; login = $chosen['login']; performedViaGitHubApp = $(if ($chosen['app']) { $chosen['app'] } else { $null }) }
+    }
+}
+
 function Get-SfJobRecord {
     <#
         One record (a review, a security pass, a layer-2 scan record or a
@@ -241,6 +272,15 @@ function Get-SfJobRecord {
         A found record gives found, verdict, commit, base (the base commit
         of a test record, or $null), login, app (the GitHub App or $null),
         id and link (the comment's html_url, or $null).
+
+        A review record (kind reviewer) gives its gaming answer too
+        (SF-GAMING-REVIEW-1; design section 5, The gaming answer): gaming is
+        the text after "Gaming:" on the one line that starts with it (the
+        case of the word ignored, the spaces at the ends removed), or $null
+        when no line does. gamingKnown is false when the chosen review has
+        two such lines, or when the reviews on the head do not give one
+        answer. Other kinds give gaming $null and gamingKnown $false: the
+        guard reads the reviewer's line only.
     #>
     [CmdletBinding()]
     param(
@@ -281,8 +321,18 @@ function Get-SfJobRecord {
         $verdict = $Matches['verdict']
         $id = $comment['id']
         if ($id -isnot [int] -and $id -isnot [long]) { return $null }
+        # The gaming answer: a line of the review record only. -match ignores
+        # the case of the word; the answer keeps its case.
+        $gaming = $null
+        $gamingKnown = $false
+        if ($Kind -ceq 'reviewer') {
+            $gamingLines = @($lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^gaming:' })
+            $gamingKnown = $gamingLines.Count -le 1
+            if ($gamingLines.Count -eq 1) { $gaming = $gamingLines[0].Substring('Gaming:'.Length).Trim() }
+        }
         $records.Add([pscustomobject]@{
                 Id = [long]$id; Verdict = $verdict; Commit = $commit; Base = $markers[0].Base
+                Gaming = $gaming; GamingKnown = $gamingKnown
                 Login = $comment['user']['login']
                 App = $(if ($comment['performed_via_github_app'] -is [System.Collections.IDictionary]) { $comment['performed_via_github_app']['slug'] } else { $null })
                 Link = $(if ($comment['html_url'] -is [string] -and $comment['html_url']) { $comment['html_url'] } else { $null })
@@ -290,12 +340,18 @@ function Get-SfJobRecord {
     }
     if ($records.Count -eq 0) { return [ordered]@{ found = $false } }
     $onHead = @($records | Where-Object { $_.Commit -ceq $HeadCommit })
+    $gamingKnown = $false
     if ($onHead.Count) {
         if (@($onHead | ForEach-Object Verdict | Sort-Object -Unique -CaseSensitive).Count -ne 1) { return $null }
         $chosen = $onHead | Sort-Object Id | Select-Object -Last 1
+        # The reviews on the head give one gaming answer, or none is known.
+        # No line counts as an answer of its own: JSON keeps null apart.
+        $answers = @($onHead | ForEach-Object { ConvertTo-Json -InputObject $_.Gaming -Compress } | Sort-Object -Unique -CaseSensitive)
+        $gamingKnown = (@($onHead | Where-Object { -not $_.GamingKnown }).Count -eq 0) -and $answers.Count -eq 1
     }
     else {
         $chosen = $records | Sort-Object Id | Select-Object -Last 1
+        $gamingKnown = $chosen.GamingKnown
     }
     [ordered]@{
         found   = $true
@@ -306,13 +362,15 @@ function Get-SfJobRecord {
         app     = $(if ($chosen.App) { $chosen.App } else { $null })
         id      = $chosen.Id
         link    = $chosen.Link
+        gaming      = $(if ($gamingKnown) { $chosen.Gaming } else { $null })
+        gamingKnown = [bool]$gamingKnown
     }
 }
 
 function New-SfMergeProof {
     <#
     .SYNOPSIS
-        The merge proof (schemas/merge-proof.schema.json, version 3) from the
+        The merge proof (schemas/merge-proof.schema.json, version 4) from the
         answers Read-SfMergeProofAnswer read, as an ordered hashtable.
     .DESCRIPTION
         Each field is a fact GitHub gave, or null when the read it needs
@@ -394,6 +452,12 @@ function New-SfMergeProof {
             $records[$kind] = Get-SfMergeProofRecord -Comments $Answers['comments'] -TrustedSources $trustedSources -Kind $kind -HeadCommit $head
         }
     }
+    # The gaming answer is a line of the review record (SF-GAMING-REVIEW-1).
+    # It is written whatever the switch says: the guard reads the switch.
+    $gaming = $null
+    if ($head -and $null -ne $trustedSources) {
+        $gaming = Get-SfMergeProofGaming -Comments $Answers['comments'] -TrustedSources $trustedSources -HeadCommit $head
+    }
 
     # ---- the labels of the job ticket ----
     $labels = $null
@@ -415,7 +479,7 @@ function New-SfMergeProof {
     if ($null -ne $changedFiles) { $pullFiles = $Answers['files'] }
 
     [ordered]@{
-        schemaVersion            = 3
+        schemaVersion            = 4
         pullRequest              = $pullRequest
         headCommit               = $head
         ciResult                 = $(if ($head) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['headCheckRuns'] -WorkflowRuns $Answers['headWorkflowRuns'] } else { $null })
@@ -425,6 +489,7 @@ function New-SfMergeProof {
         layer2ScanNeeded         = Get-SfMergeProofLayer2Need -Settings $settingsRead -ChangedFiles $changedFiles
         layer2Scan               = $records['layer2ScanRecord']
         testRecord               = $records['testRecord']
+        gaming                   = $gaming
         mainHeadCommit           = $mainHead
         mergeBaseCommit          = $mergeBase
         mainCiResult             = $(if ($mainHead) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['mainCheckRuns'] -WorkflowRuns $Answers['mainWorkflowRuns'] } else { $null })

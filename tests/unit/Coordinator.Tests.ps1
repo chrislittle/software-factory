@@ -24,6 +24,10 @@ BeforeAll {
     $script:settingsText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
     $script:registryText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json'))
     $script:pcBuilder = 'claude-code-pc-builder'
+    # SF-GAMING-REVIEW-1 (design section 7, The model family of a work type):
+    # the registry sample has a Claude builder and a Claude reviewer, so every
+    # status reason at Review and at CI ends with this fact. Changed on purpose.
+    $script:familyFact = ' The builder and the reviewer are of one model family: Claude.'
 
     function New-SfFakeGitHub {
         <# A model of one target repository on GitHub. Issue 1 is the lock issue (settings sample). #>
@@ -925,7 +929,7 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         foreach ($l in 'factory:review', 'round:1', "worker:$script:pcBuilder") { $gh.issues['7'].labels.Add($l) }
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the branch has no commit.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly ('Not known: the branch has no commit.' + $script:familyFact)
         @(Get-SfStarts $gh).Count | Should -Be 0
         @($gh.calls | Where-Object { $_ -eq 'GET repos/contoso/target/pulls (every page)' }).Count | Should -BeGreaterThan 0
     }
@@ -1464,7 +1468,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         Use-SfFakeGitHub $gh
         Use-SfCiJobRead
         Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson }
-        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { $script:guardInput = $ProofJson; '{"schemaVersion":2,"decision":"refuse","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[{"check":"mainGreen","outcome":"refused","text":"CI result on main: failed."}]}' }
+        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { $script:guardInput = $ProofJson; '{"schemaVersion":3,"decision":"refuse","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[{"check":"mainGreen","outcome":"refused","text":"CI result on main: failed."}]}' }
         $null = Invoke-SfRun
         # Two questions: one before the claim, one on the fresh read after it
         # (the refusal is new, so the run claims to write the status).
@@ -1714,7 +1718,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob { @{ Job = (New-SfCiJob -MergeCall 'not-allowed'); Repair = @(); StatusCommentId = $null; CommentsRead = $true; StatusKnown = $true } }
-        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { '{"schemaVersion":2,"decision":"allow","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[]}' }
+        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { '{"schemaVersion":3,"decision":"allow","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[]}' }
         $null = Invoke-SfRun
         $doc = Get-SfStatusDoc $gh
         $doc.reason | Should -BeLike 'The guard allowed the merge at commit ddddddd. The job waits for the merge call.'
@@ -1726,7 +1730,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob { @{ Job = (New-SfCiJob -MergeCall 'allowed'); Repair = @(); StatusCommentId = $null; CommentsRead = $true; StatusKnown = $true } }
-        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { '{"schemaVersion":2,"decision":"allow","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[]}' }
+        Mock -ModuleName SoftwareFactory Test-SfMergeAllowed { '{"schemaVersion":3,"decision":"allow","pullRequest":11,"headCommit":"' + ('d' * 40) + '","reasons":[]}' }
         $null = Invoke-SfRun
         (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not make the merge call. The step stopped.'
         @($gh.calls | Where-Object { $_ -like '*merge*' -or $_ -like 'PUT *' }).Count | Should -Be 0
@@ -2955,7 +2959,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $starts[0].body | Should -Match ([regex]::Escape(($script:reviewerEnd -f $script:head1)))
         $doc = Get-SfStatusDoc $gh
         $doc.state | Should -BeExactly 'review'
-        $doc.reason | Should -BeExactly 'The coordinator started the reviewer.'
+        $doc.reason | Should -BeExactly ('The coordinator started the reviewer.' + $script:familyFact)
         $doc.needsOwner | Should -BeFalse
     }
 
@@ -3163,7 +3167,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $null = Invoke-SfRun
         @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker reviewer ') }).Count | Should -Be 0
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not start the reviewer. The step stopped.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The coordinator could not start the reviewer. The step stopped.' + $script:familyFact)
     }
 
     It 'Building: a read of the default branch''s name that fails posts no reviewer start record, and never guesses main' {
@@ -3177,7 +3181,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $null = Invoke-SfRun
         @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker reviewer ') }).Count | Should -Be 0
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not start the reviewer. The step stopped.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The coordinator could not start the reviewer. The step stopped.' + $script:familyFact)
     }
 
     It 'Building: an end record by an account that is not an owner counts for nothing, and the builder still runs' {
@@ -3225,7 +3229,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $null = Invoke-SfRun
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
         $doc = Get-SfStatusDoc $gh
-        $doc.reason | Should -BeExactly 'CI result: no result yet on the head commit.' -Because 'the run steps on to CI and waits there for the CI result'
+        $doc.reason | Should -BeExactly ('CI result: no result yet on the head commit.' + $script:familyFact) -Because 'the run steps on to CI and waits there for the CI result'
         $doc.review.verdict | Should -BeExactly 'ship'
         $doc.review.commit | Should -BeExactly $script:head1
         $doc.review.link | Should -BeExactly $v.html_url
@@ -3242,7 +3246,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:review,round:1,worker:$script:pcBuilder"
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The reviewer runs on the head commit.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The reviewer runs on the head commit.' + $script:familyFact)
     }
 
     It 'Review: a SHIP on an older commit does not count on the head' {
@@ -3308,7 +3312,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $doc = Get-SfStatusDoc $gh
             $doc.state | Should -BeExactly 'ci'
             $doc.needsOwner | Should -BeFalse
-            $doc.reason | Should -BeExactly 'CI result: no result yet on the head commit.'
+            $doc.reason | Should -BeExactly ('CI result: no result yet on the head commit.' + $script:familyFact)
         }
 
         It 'the default branch is read fresh from GitHub, and the base is that branch' {
@@ -3326,7 +3330,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { throw 'GitHub answered HTTP 500 for GET repos/contoso/target.' }
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 0
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The coordinator could not open the pull request. The step stopped.' + $script:familyFact)
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         }
 
@@ -3353,7 +3357,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             (Get-SfPullPosts $gh).Count | Should -Be 1
             $gh.pulls.Count | Should -Be 1
             Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'CI result: no result yet on the head commit.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('CI result: no result yet on the head commit.' + $script:familyFact)
         }
 
         It 'Review: a merged pull request of the branch is not opened again: the job waits for the owner at Review' {
@@ -3362,7 +3366,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 0
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The review said SHIP. The pull request of the branch is merged, and the job is at Review.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The review said SHIP. The pull request of the branch is merged, and the job is at Review.' + $script:familyFact)
             Get-SfLabelsSorted $gh | Should -BeExactly "factory:needs-owner,factory:review,round:1,worker:$script:pcBuilder"
         }
 
@@ -3373,7 +3377,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 0
             @($gh.calls | Where-Object { $_ -like 'PATCH */pulls/*' }).Count | Should -Be 0
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The review said SHIP. The pull request of the branch is closed and not merged.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The review said SHIP. The pull request of the branch is closed and not merged.' + $script:familyFact)
         }
 
         It 'CI: a closed pull request of the branch is not reopened: the job waits for the owner' {
@@ -3385,7 +3389,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 0
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The pull request is closed and not merged.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The pull request is closed and not merged.' + $script:familyFact)
         }
 
         It 'a POST that GitHub refuses (HTTP 422) is made once: the coordinator reads the list again, finds no pull request, and the job waits for the owner at CI' {
@@ -3397,7 +3401,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             (Get-SfPullPosts $gh).Count | Should -Be 1 -Because 'the POST of a new pull request is never retried'
             $post = [array]::IndexOf($gh.calls.ToArray(), 'POST repos/contoso/target/pulls')
             @($gh.calls | Select-Object -Skip ($post + 1) -First 1) | Should -Be @('GET repos/contoso/target/pulls (every page)') -Because 'the next call reads the list again'
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The coordinator could not open the pull request. The step stopped.' + $script:familyFact)
             Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,factory:needs-owner,round:1,worker:$script:pcBuilder"
             # The owner clears the wait: the next run reads no pull request and opens one.
             $gh.failOn = $null
@@ -3443,7 +3447,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 1
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. The step stopped.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. The step stopped.' + $script:familyFact)
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         }
 
@@ -3456,7 +3460,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 1
             $gh.pulls.Count | Should -Be 1
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. The step stopped.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. The step stopped.' + $script:familyFact)
         }
 
         It 'Review: an open pull request from the job branch to a branch that is not the default is Not known: no second pull request opens beside it, and the job waits for the owner' {
@@ -3465,7 +3469,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 0
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the pull request.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('Not known: the coordinator could not read the pull request.' + $script:familyFact)
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         }
 
@@ -3498,7 +3502,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 1
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not open the pull request. The step stopped.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The coordinator could not open the pull request. The step stopped.' + $script:familyFact)
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         }
 
@@ -3508,7 +3512,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 1
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read whether GitHub opened the pull request. The step stopped.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('Not known: the coordinator could not read whether GitHub opened the pull request. The step stopped.' + $script:familyFact)
         }
 
         It 'a POST with a lost answer and a list read that fails is Not known: no second POST, and the job waits for the owner with that reason' {
@@ -3520,7 +3524,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/pulls') { $script:sawPost = $true; return $false }; $script:sawPost -and $m -eq 'GET' -and $p -like '*/pulls' }
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 1
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read whether GitHub opened the pull request. The step stopped.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly ('Not known: the coordinator could not read whether GitHub opened the pull request. The step stopped.' + $script:familyFact)
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         }
 
@@ -3634,7 +3638,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $null = Add-SfFakePull -Gh $gh -Number 12
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the pull request.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly ('Not known: the coordinator could not read the pull request.' + $script:familyFact)
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:needs-owner,factory:review,round:1,worker:$script:pcBuilder"
     }
 
@@ -3664,7 +3668,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $gh.mainMerged = $false
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Main is not merged into the branch.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly ('Main is not merged into the branch.' + $script:familyFact)
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
     }
 
@@ -3693,7 +3697,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'CI result: no result yet on the head commit.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly ('CI result: no result yet on the head commit.' + $script:familyFact)
     }
 
     It 'a merged job whose branch was deleted takes the head from the pull request, and the merge is recorded' {
@@ -3773,7 +3777,10 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         @(Get-SfStarts $gh).Count | Should -Be 1
         $doc = Get-SfStatusDoc $gh
         $doc.failedReadRuns | Should -Be 1
-        $doc.reason | Should -BeExactly "Not known: the coordinator could not read $Want. This is run 1 of 3 in a row with a failed read. The job waits for the next run."
+        # At Review and at CI the fact of SF-GAMING-REVIEW-1 ends the reason;
+        # at Building it does not.
+        $fact = if ($State -in 'review', 'ci') { $script:familyFact } else { '' }
+        $doc.reason | Should -BeExactly "Not known: the coordinator could not read $Want. This is run 1 of 3 in a row with a failed read. The job waits for the next run.$fact"
     }
 
     It 'a CI result list that GitHub gives cut short (fewer runs than its total) is a failed read, never a complete list' {
@@ -3796,7 +3803,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker reviewer ') }).Count | Should -Be 1
         $null = Invoke-SfRun
         @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker reviewer ') }).Count | Should -Be 1 -Because 'the next run reads the reviewer as running'
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The reviewer runs on the head commit.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly ('The reviewer runs on the head commit.' + $script:familyFact)
     }
 
     Context 'kill and resume from Building to CI (hard rule 3)' {
@@ -3907,7 +3914,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $doc.needsOwner | Should -BeFalse
             $pull = [long]$script:flowAllow.pulls[0].number
             $doc.reason | Should -BeExactly ("The guard allowed the merge at commit $script:head1. The owner makes the merge call with the merge command. " +
-                "Run: tools/Merge-SfJob.ps1 -Repository contoso/target -Job 7 -PullRequest $pull")
+                "Run: tools/Merge-SfJob.ps1 -Repository contoso/target -Job 7 -PullRequest $pull" + $script:familyFact)
             @($script:flowAllow.calls | Where-Object { $_ -like 'PUT *' -or $_ -like '*/merge*' }).Count | Should -Be 0
             $end.Lock | Should -BeExactly 'release job 7'
             # The last write of the life is the release; the one before it is
@@ -4009,7 +4016,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 # without the guard, so the owner reads "The job waits for the
                 # owner." in place of the guard's reason. Every other field
                 # is the clean one.
-                $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', '"reason":"The job waits for the owner."'
+                $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', ('"reason":"The job waits for the owner.' + $script:familyFact + '"')
             }
             $got.Status | Should -BeExactly $wantStatus
             if ($K -eq 20) {
@@ -4032,7 +4039,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $wantStatus = $want.Status
             # SF-OWNER-WAIT-REASON-1, as above: write 14 is the status write
             # after the needs-owner label at the guard step.
-            if ($K -eq 14) { $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', '"reason":"The job waits for the owner."' }
+            if ($K -eq 14) { $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', ('"reason":"The job waits for the owner.' + $script:familyFact + '"') }
             $got.Status | Should -BeExactly $wantStatus
             $w.issues['1'].comments.Count | Should -Be 0
         }

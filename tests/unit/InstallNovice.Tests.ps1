@@ -508,25 +508,29 @@ Describe 'the control issue and the settings the bootstrap proposes' {
 
     # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: the bootstrap runs the
     # moves in order, version 1 to 2 to 3 (design section 15).
-    It 'moves a version 1 settings file to version 3, through version 2, and keeps every field the owner wrote' {
+    # SF-GAMING-REVIEW-1: and on to version 4.
+    It 'moves a version 1 settings file to version 4, through versions 2 and 3, and keeps every field the owner wrote' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = $script:v1Settings }) -Choice 'claude'
         $plan.Stop | Should -BeFalse
         $f = Get-SfPlanFile $plan '.factory/settings.json'
         $f.change | Should -Be 'change'
         $s = Read-SfTargetSettings -Json $f.text
-        # The reader's result always says 3, so the version the bootstrap
+        # The reader's result always says 4, so the version the bootstrap
         # wrote is read from the text. The move to 3 adds no testRecord
-        # section and no testRecord source: the check stays off.
+        # section and no testRecord source: the check stays off. The move to
+        # 4 adds no gamingCheck: the gaming check stays off.
         $moved = $f.text | ConvertFrom-Json -AsHashtable
-        $moved['schemaVersion'] | Should -Be 3
+        $moved['schemaVersion'] | Should -Be 4
         $moved.Contains('testRecord') | Should -BeFalse
+        $moved.Contains('gamingCheck') | Should -BeFalse
+        $s.gamingCheck | Should -BeFalse
         @($moved.trustedSources | Where-Object { $_.kind -ceq 'testRecord' }).Count | Should -Be 0
         @($s.owners) | Should -BeExactly @('contoso-owner')
         $s.versionInWork | Should -BeNullOrEmpty
         $s.spendLimits.routineRunsPerHour | Should -Be 7
         @($s.trustedSources).Count | Should -Be 4
         $plan.ControlIssue.Make | Should -BeTrue
-        ($plan.Notes -join "`n") | Should -Match 'has schema version 1\. The pull request moves it to version 3\.'
+        ($plan.Notes -join "`n") | Should -Match 'has schema version 1\. The pull request moves it to version 4\.'
     }
 
     It 'while a bootstrap branch is in the way, says the next pull request moves the file and makes the issue, and claims no write' {
@@ -539,7 +543,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $all = $plan.YourActions -join "`n"
         $all | Should -Not -Match 'Make one issue'
         $all | Should -Not -Match 'The bootstrap wrote'
-        ($plan.Notes -join "`n") | Should -Match 'The next bootstrap pull request moves it to version 3'
+        ($plan.Notes -join "`n") | Should -Match 'The next bootstrap pull request moves it to version 4'
         $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
         ($lines -join "`n") | Should -Match "Control issue: none yet\. The bootstrap makes the issue 'Factory control' with its next pull request\."
     }
@@ -547,7 +551,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     It 'stops when a version 1 settings file stays refused after the move, and says so' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' }) -Choice 'claude'
         $plan.Stop | Should -BeTrue
-        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 3, but the reader refuses the result'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 4, but the reader refuses the result'
     }
 
     It 'never changes a version 2 settings file that names no control issue; it names the issue it found' {
@@ -749,24 +753,54 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
         { InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) ConvertTo-SfSettingsVersion3 -Text $t } } | Should -Throw -ExpectedMessage '*is not of schema version 2*'
     }
 
-    It 'the moves run in order from the version of the file: <From> to 3' -ForEach @(
+    # SF-GAMING-REVIEW-1 (design section 15): version 4 added gamingCheck,
+    # optional and off by default, so the move changes the version only.
+    It 'the move of version 3 to version 4 changes the version only, keeps each field in its order, and the reader accepts the result' {
+        $text = '{"trustedSources":[{"kind":"reviewer","login":"contoso-review[bot]","performedViaGitHubApp":"contoso-review"}],"schemaVersion":3,"owners":["contoso-owner"],"controlIssue":4,"versionInWork":"1.2.0","spendLimits":{"azureUsdPerMonth":0,"claudeApiUsdPerMonth":0,"paidReviewsPerMonth":0,"routineRunsPerHour":7,"paidTestUsdPerMonth":0},"risk":{"securityPassPaths":["src/**"],"layer2ScanPaths":[]},"testRecord":{"notNeededPaths":["docs/**"]},"paidTests":[],"ciRunners":["ubuntu-latest"],"release":{"workflow":"release.yml"},"factoryMergesByItself":false}'
+        $out = InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) ConvertTo-SfSettingsVersion4 -Text $t }
+        $again = InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) ConvertTo-SfSettingsVersion4 -Text $t }
+        $out | Should -BeExactly $again
+        $keys = @([regex]::Matches($out, '(?m)^  "([A-Za-z]+)":') | ForEach-Object { $_.Groups[1].Value })
+        $keys | Should -Be @('trustedSources', 'schemaVersion', 'owners', 'controlIssue', 'versionInWork', 'spendLimits', 'risk', 'testRecord', 'paidTests', 'ciRunners', 'release', 'factoryMergesByItself')
+        $before = $text | ConvertFrom-Json -AsHashtable
+        $after = $out | ConvertFrom-Json -AsHashtable
+        $after['schemaVersion'] | Should -Be 4
+        $before['schemaVersion'] = 4
+        ($after | ConvertTo-Json -Depth 10 -Compress) | Should -BeExactly ($before | ConvertTo-Json -Depth 10 -Compress)
+        $s = Read-SfTargetSettings -Json $out
+        @($s.testRecord.notNeededPaths) | Should -Be @('docs/**')
+        $s.gamingCheck | Should -BeFalse -Because 'the move writes no gamingCheck: the gaming check stays off'
+    }
+
+    It 'the move of version 3 to version 4 refuses a text of <What>' -ForEach @(
+        @{ What = 'version 2'; Text = '{"schemaVersion":2}' }
+        @{ What = 'version 4'; Text = '{"schemaVersion":4}' }
+        @{ What = 'no version'; Text = '{"owners":[]}' }
+        @{ What = 'a version as text'; Text = '{"schemaVersion":"3"}' }
+    ) {
+        { InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) ConvertTo-SfSettingsVersion4 -Text $t } } | Should -Throw -ExpectedMessage '*is not of schema version 3*'
+    }
+
+    It 'the moves run in order from the version of the file: <From> to 4' -ForEach @(
         @{ From = 1 }
         @{ From = 2 }
         @{ From = 3 }
+        @{ From = 4 }
     ) {
         $one = $script:v1Settings
         $two = InModuleScope SoftwareFactory -Parameters @{ t = $one } { param($t) ConvertTo-SfSettingsVersion2 -Text $t -Owner 'contoso-owner' -ControlIssue 4 }
         $three = InModuleScope SoftwareFactory -Parameters @{ t = $two } { param($t) ConvertTo-SfSettingsVersion3 -Text $t }
-        $start = @{ 1 = $one; 2 = $two; 3 = $three }[$From]
+        $four = InModuleScope SoftwareFactory -Parameters @{ t = $three } { param($t) ConvertTo-SfSettingsVersion4 -Text $t }
+        $start = @{ 1 = $one; 2 = $two; 3 = $three; 4 = $four }[$From]
         $out = InModuleScope SoftwareFactory -Parameters @{ t = $start } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' -ControlIssue 4 }
-        $out | Should -BeExactly $three
-        ($out | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 3
+        $out | Should -BeExactly $four
+        ($out | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 4
         ($out | ConvertFrom-Json -AsHashtable)['controlIssue'] | Should -Be 4
         { Read-SfTargetSettings -Json $out } | Should -Not -Throw
     }
 
     It 'the moves stop at a version that has no move: <What>' -ForEach @(
-        @{ What = 'version 4'; Text = '{"schemaVersion":4}' }
+        @{ What = 'version 5'; Text = '{"schemaVersion":5}' }
         @{ What = 'version 0'; Text = '{"schemaVersion":0}' }
         @{ What = 'no version'; Text = '{"owners":[]}' }
     ) {
@@ -775,8 +809,8 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
 
     It 'the newest version the moves reach is the version of the target-settings schema' {
         $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json')) | ConvertFrom-Json -AsHashtable
-        $three = InModuleScope SoftwareFactory -Parameters @{ t = $script:v1Settings } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' }
-        ($three | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be $schema.properties.schemaVersion.const -Because 'a schema version step with no move fails here (design section 15)'
+        $newest = InModuleScope SoftwareFactory -Parameters @{ t = $script:v1Settings } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' }
+        ($newest | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be $schema.properties.schemaVersion.const -Because 'a schema version step with no move fails here (design section 15)'
     }
 
     It 'the test record source on a login that builders use: Your actions says so when the check is on, and <Now>' -ForEach @(

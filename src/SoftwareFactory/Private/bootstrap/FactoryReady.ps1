@@ -53,16 +53,20 @@ function Get-SfFactoryReadiness {
     else {
         try {
             $settings = Read-SfTargetSettings -Json ([string]$Target['files'][$settingsPath])
-            # The reader reads versions 2 and 3 (SF-FAIL-BEFORE-PASS-AFTER-1),
-            # and its result always says 3. The line names the version of the
-            # file, which the reader accepted.
+            # The reader reads versions 2, 3 and 4 (SF-FAIL-BEFORE-PASS-AFTER-1,
+            # SF-GAMING-REVIEW-1), and its result always says 4. The line
+            # names the version of the file, which the reader accepted.
             $fileVersion = (ConvertFrom-Json -InputObject ([string]$Target['files'][$settingsPath]) -AsHashtable)['schemaVersion']
             # The same line says if the test record check is on (design
             # section 5, The test record, The switch): a check that is off
             # is said, never quiet.
             $testRecordWords = if (Test-SfTestRecordOn -Settings $settings) { 'The test record check is on: the guard refuses a merge whose new tests are not proven.' }
             else { 'The test record check is off: the file has no testRecord section. The guard does not check that a new test fails on the merge base.' }
-            New-SfReadyLine -Check 'Settings file' -Result 'Passed' -Detail "$settingsPath has schema version $fileVersion, and the reader accepts it. $testRecordWords"
+            # The gaming check too (design section 5, The gaming answer, The
+            # switch; SF-GAMING-REVIEW-1): off is said, never quiet.
+            $gamingWords = if (Test-SfGamingCheckOn -Settings $settings) { 'The gaming check is on: the guard refuses a merge whose review does not say "solves the problem" for the head commit.' }
+            else { 'The gaming check is off: the file does not set gamingCheck to true. The guard does not ask for the gaming answer of the review.' }
+            New-SfReadyLine -Check 'Settings file' -Result 'Passed' -Detail "$settingsPath has schema version $fileVersion, and the reader accepts it. $testRecordWords $gamingWords"
         }
         catch { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail $_.Exception.Message }
     }

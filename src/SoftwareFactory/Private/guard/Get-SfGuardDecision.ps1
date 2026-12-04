@@ -54,9 +54,10 @@ function Get-SfGuardDecision {
         # Version 1 had no GitHub App and no workflow file on a CI result
         # run, so the guard could not tell a run that counts from one that
         # does not (SF-MERGE-PROOF-1). Version 2 had no test record
-        # (SF-FAIL-BEFORE-PASS-AFTER-1).
-        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 3)) {
-            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 3.'))
+        # (SF-FAIL-BEFORE-PASS-AFTER-1). Version 3 had no gaming answer
+        # (SF-GAMING-REVIEW-1).
+        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 4)) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 4.'))
             return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
         }
 
@@ -74,7 +75,7 @@ function Get-SfGuardDecision {
         # Names are compared with their case: ConvertFrom-Json keeps
         # "HeadCommit" beside "headCommit" (measured, PowerShell 7.6.10).
         $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'changedFiles',
-            'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'testRecord', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
+            'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'testRecord', 'gaming', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
             'ciWorkflowPath', 'ciResultJob', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
         $unknownFields = @($Proof.Keys | Where-Object { $known -cnotcontains $_ })
         if ($unknownFields.Count) {
@@ -139,6 +140,19 @@ function Get-SfGuardDecision {
                 -NotTrustedText 'Review: the verdict is not from a trusted reviewer.' `
                 -OtherRoleLogins $otherRoles -SharedText "Review: the verdict $sharedTail"
             if ($finding) { $reasons.Add($finding) }
+
+            # ---- 2b. the gaming answer of the review (SF-GAMING-REVIEW-1) ----
+            # The check is on only when main's settings file has gamingCheck
+            # true (Test-SfGamingCheckOn): with it off the guard asks for no
+            # gaming answer and gives no reason here. With it on, only the
+            # answer "solves the problem", in a review record from a trusted
+            # reviewer, for the head commit, passes. The review verdict above
+            # does not decide it: each is its own proof.
+            if (Test-SfGamingCheckOn -Settings $settings) {
+                $finding = Get-SfGamingFinding -Record $Proof['gaming'] -TrustedSources $trustedSources -HeadCommit $head `
+                    -OtherRoleLogins $otherRoles -SharedText "Gaming answer: the answer $sharedTail"
+                if ($finding) { $reasons.Add($finding) }
+            }
 
             # Each changed path, and the old path of each renamed file.
             $paths = Get-SfChangedPath -ChangedFiles $Proof['changedFiles']
@@ -312,7 +326,7 @@ function New-SfGuardDecisionDocument {
         $Reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'))
     }
     [ordered]@{
-        schemaVersion = 2
+        schemaVersion = 3
         decision      = if ($allow) { 'allow' } else { 'refuse' }
         headCommit    = $HeadCommit
         pullRequest   = $PullRequest

@@ -462,8 +462,10 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
 
     It 'a guard decision that does not match the guard-decision schema (<What>): Not known, no merge call' -ForEach @(
         # SF-FAIL-BEFORE-PASS-AFTER-1: the guard decision is version 2 now.
+        # SF-GAMING-REVIEW-1: version 3 now.
         @{ What = 'schema version 1'; Change = { param($g) $g.schemaVersion = 1 } }
-        @{ What = 'schema version 3'; Change = { param($g) $g.schemaVersion = 3 } }
+        @{ What = 'schema version 2'; Change = { param($g) $g.schemaVersion = 2 } }
+        @{ What = 'schema version 4'; Change = { param($g) $g.schemaVersion = 4 } }
         @{ What = 'a reason as plain text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @('Main is not green.') } }
         @{ What = 'a reason with no text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'refused' }) } }
         @{ What = 'a reason outcome outside the set'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'maybe'; text = 'x' }) } }
@@ -1392,6 +1394,49 @@ Describe 'the step table: kill and resume (hard rule 3)' {
         $world.starts.Count | Should -Be 1
         @($b.Actions).Count | Should -Be 0
     }
+
+    It 'a life with the fact, stopped before any one action, ends as the life with no stop, with no extra status write' {
+        # The kill-resume model of hard rule 3, with the model families of a
+        # Claude builder and a Claude reviewer in every run.
+        function Invoke-SfFamilyLife {
+            param([int]$KillAt = 0, $Families)
+            $world = New-SfWorld -Risky
+            $killed = $false
+            $reasons = [System.Collections.Generic.List[string]]::new()
+            for ($i = 0; $i -lt 300; $i++) {
+                $job = Get-SfWorldJob $world
+                if ($null -ne $Families) { $job['modelFamilies'] = $Families }
+                $out = Get-SfStep $job
+                if (@($out.Actions).Count) {
+                    foreach ($a in $out.Actions) {
+                        $world.actionCount++
+                        if (-not $killed -and $world.actionCount -eq $KillAt) { $killed = $true; break }
+                        if ($a.do -eq 'write-status') { $reasons.Add([string]$a.status.state + ': ' + [string]$a.status.reason) }
+                        Invoke-SfWorldAction $world $a
+                    }
+                    continue
+                }
+                if (-not (Step-SfWorldEvent $world)) { $world['reasons'] = $reasons; return $world }
+            }
+            throw 'the job did not end in 300 runs'
+        }
+        $families = [ordered]@{ builder = 'Claude'; reviewer = 'Claude' }
+        $plain = Invoke-SfFamilyLife
+        $clean = Invoke-SfFamilyLife -Families $families
+        $clean.labels | Should -Contain 'factory:merged'
+        $clean.writes | Should -Be $plain.writes -Because 'the fact adds no status write'
+        @($clean.reasons | Where-Object { $_ -like 'review:*' -or $_ -like 'ci:*' } | Where-Object { $_ -notlike '*The builder and the reviewer are of one model family: Claude.' }).Count | Should -Be 0
+        @($clean.reasons | Where-Object { $_ -like 'building:*' -or $_ -like 'merged:*' } | Where-Object { $_ -like '*model family*' }).Count | Should -Be 0
+        $problems = [System.Collections.Generic.List[string]]::new()
+        for ($k = 1; $k -le $clean.actionCount; $k++) {
+            $w = Invoke-SfFamilyLife -KillAt $k -Families $families
+            if ((@($w.labels | Sort-Object) -join ',') -ne (@($clean.labels | Sort-Object) -join ',')) { $problems.Add("stop $k : labels") }
+            if ((@($w.starts) -join ' ') -ne (@($clean.starts) -join ' ')) { $problems.Add("stop $k : starts") }
+            if ($w.statusComment -cne $clean.statusComment) { $problems.Add("stop $k : status") }
+            if ($w.merges -ne 1) { $problems.Add("stop $k : $($w.merges) merges") }
+        }
+        $problems -join '; ' | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'step table: the labels, one rule with the app (SF-APP-1 review)' {
@@ -2056,5 +2101,113 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
             ($st | ConvertTo-Json -Depth 5 -Compress) | Should -BeExactly ($clean | ConvertTo-Json -Depth 5 -Compress)
             $w.last.Step | Should -BeExactly 'wait'
         }
+    }
+}
+
+# SF-GAMING-REVIEW-1 (design section 7, The model family of a work type):
+# at Review and at CI, the status comment says when the builder and the
+# reviewer are of one model family, or that the family is Not known. A fact
+# for the owner: the step, the labels and the returned reason do not change.
+Describe 'the step table: the model family of the builder and the reviewer (SF-GAMING-REVIEW-1)' {
+
+    BeforeAll {
+        $script:sameFamily = 'The builder and the reviewer are of one model family: Claude.'
+        $script:familyNotKnown = 'Not known: whether the builder and the reviewer are of one model family.'
+        function New-SfReviewJob {
+            param($Families, [switch]$NoKey)
+            $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B -State 'running')) }
+            if (-not $NoKey) { $job['modelFamilies'] = $Families }
+            $job
+        }
+        function Get-SfWrittenReason {
+            param($Out)
+            $writes = Get-SfDo $Out 'write-status'
+            if ($writes.Count -ne 1) { throw "expected one status write, got $($writes.Count)" }
+            $writes[0].status.reason
+        }
+    }
+
+    It 'at Review, <What>: the status reason <Says>' -ForEach @(
+        @{ What = 'both are Claude'; Families = [ordered]@{ builder = 'Claude'; reviewer = 'Claude' }; Says = 'adds the fact'; Want = "The reviewer runs on the head commit. The builder and the reviewer are of one model family: Claude." }
+        # Review round 1: GitHub Copilot is a product, never a model family. Two GPT
+        # families give the fact; two GitHub Copilot words give Not known.
+        @{ What = 'both are GPT'; Families = [ordered]@{ builder = 'GPT'; reviewer = 'GPT' }; Says = 'names GPT'; Want = "The reviewer runs on the head commit. The builder and the reviewer are of one model family: GPT." }
+        @{ What = 'both are the product GitHub Copilot'; Families = [ordered]@{ builder = 'GitHub Copilot'; reviewer = 'GitHub Copilot' }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+        @{ What = 'the families differ'; Families = [ordered]@{ builder = 'GPT'; reviewer = 'Claude' }; Says = 'adds nothing'; Want = 'The reviewer runs on the head commit.' }
+        @{ What = 'the builder family is Not known'; Families = [ordered]@{ builder = $null; reviewer = 'Claude' }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+        @{ What = 'the reviewer family is Not known'; Families = [ordered]@{ builder = 'Claude'; reviewer = $null }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+        @{ What = 'the families are not a document'; Families = 'Claude'; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+        @{ What = 'a family is a word outside the two'; Families = [ordered]@{ builder = 'Contoso'; reviewer = 'Contoso' }; Says = 'says Not known'; Want = "The reviewer runs on the head commit. Not known: whether the builder and the reviewer are of one model family." }
+    ) {
+        $out = Get-SfStep (New-SfReviewJob -Families $Families)
+        $out.Step | Should -Be 'wait'
+        # The returned reason, the labels and the step stay as they were.
+        $out.Reason | Should -BeExactly 'The reviewer runs on the head commit.'
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        Get-SfWrittenReason $out | Should -BeExactly $Want
+    }
+
+    It 'with no modelFamilies key, the status reason has no sentence about the family' {
+        Get-SfWrittenReason (Get-SfStep (New-SfReviewJob -NoKey)) | Should -BeExactly 'The reviewer runs on the head commit.'
+    }
+
+    It 'at Building, the status reason has no sentence about the family' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workers = @((New-SfWorker -State 'running')); modelFamilies = [ordered]@{ builder = 'Claude'; reviewer = 'Claude' } }
+        $reason = Get-SfWrittenReason (Get-SfStep $job)
+        $reason | Should -Not -Match 'model family'
+    }
+
+    It 'at the start of the review, the status of state Review has the sentence' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -StartCommit $script:A -State 'finished')); modelFamilies = [ordered]@{ builder = 'Claude'; reviewer = 'Claude' } }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'start-reviewers'
+        $out.Status.state | Should -Be 'review'
+        $out.Status.reason | Should -BeExactly "$($out.Reason) $script:sameFamily"
+    }
+
+    It 'at CI, the status reason has the sentence' {
+        $out = Get-SfStep (New-SfCiJob @{ modelFamilies = [ordered]@{ builder = 'Claude'; reviewer = 'Claude' } })
+        $out.Step | Should -Be 'ask-guard'
+        $out.Status.reason | Should -BeExactly "$($out.Reason) $script:sameFamily"
+    }
+
+    It 'two jobs with builders of two families and one reviewer: each status says its own fact' {
+        $claude = Get-SfStep (New-SfReviewJob -Families ([ordered]@{ builder = 'Claude'; reviewer = 'Claude' }))
+        $copilot = New-SfReviewJob -Families ([ordered]@{ builder = 'GPT'; reviewer = 'Claude' })
+        $copilot.issue = 8
+        $copilot.labels = @('factory:review', 'worker:pc-copilot', 'round:1')
+        $other = Get-SfStep $copilot
+        Get-SfWrittenReason $claude | Should -BeExactly "The reviewer runs on the head commit. $script:sameFamily"
+        Get-SfWrittenReason $other | Should -BeExactly 'The reviewer runs on the head commit.'
+        (Get-SfDo $other 'write-status')[0].status.issue | Should -Be 8
+    }
+
+    It 'a guard reason near the limit keeps the guard''s words, and the status stays writable' {
+        # The reason field holds at most 1000 characters: the guard's reasons
+        # come first, and the fact is left out when it does not fit.
+        # Four reasons of 241 characters: with the first sentence, 996.
+        $one = 'CI result on main: Not known.' + (' The guard could not read the CI result runs on main.' * 4)
+        $long = @(1..4 | ForEach-Object { $one })
+        $job = New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons $long -Outcome 'notKnown'); modelFamilies = [ordered]@{ builder = 'Claude'; reviewer = 'Claude' } }
+        $out = Get-SfStep $job
+        $out.Reason.Length | Should -Be 996 -Because 'the case needs a reason that leaves no room for the fact'
+        $out.Reason | Should -Not -Match 'more reason'
+        $out.Status | Should -Not -BeNullOrEmpty
+        $out.Status.reason | Should -BeExactly $out.Reason
+        { Write-SfBody $out.Status } | Should -Not -Throw
+        # One reason less leaves room: the fact is added.
+        $job.guardDecision = New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @($long | Select-Object -First 3) -Outcome 'notKnown'
+        $out = Get-SfStep $job
+        $out.Status.reason | Should -BeExactly "$($out.Reason) $script:sameFamily"
+    }
+
+    It 'the same families give the same status, so a second run writes nothing (hard rule 3)' {
+        $job = New-SfReviewJob -Families ([ordered]@{ builder = 'Claude'; reviewer = 'Claude' })
+        $first = Get-SfStep $job
+        $job.statusComment = Write-SfBody (Get-SfDo $first 'write-status')[0].status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+        # A change of the registry that changes the fact writes once.
+        $job.modelFamilies = [ordered]@{ builder = 'GPT'; reviewer = 'Claude' }
+        (Get-SfDo (Get-SfStep $job) 'write-status').Count | Should -Be 1
     }
 }
