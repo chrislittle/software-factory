@@ -41,9 +41,10 @@ function Test-SfDoneMeansSentence {
     $text = $Sentence.Trim()
     if (-not $text) { return 'is empty.' }
     # A line break, a tab or any other control character, and the two Unicode
-    # line breaks: a sentence is one line in the status comment and in the
+    # line breaks (U+2028 and U+2029, as escapes of the .NET regular
+    # expression, so that the source holds only visible text): a sentence is one line in the status comment and in the
     # start record, so it can never start a line of its own there.
-    if ([regex]::IsMatch($text, '[\p{Cc}  ]')) { return 'has a line break or a control character.' }
+    if ([regex]::IsMatch($text, '[\p{Cc}\u2028\u2029]')) { return 'has a line break or a control character.' }
     # A comment marker in the plain lines would give the status comment a
     # second block, and the reader would give Not known for the whole comment.
     if ($text.Contains('<!--') -or $text.Contains('-->')) { return 'holds a comment marker.' }

@@ -620,7 +620,7 @@ owner is not a programmer, so his look at code proves nothing. He does three
 things, each in plain words, each in Your actions:
 
 1. **He says what "done" means for a job,** when the decider is not sure
-   (SF-DONE-MEANS-1).
+   (SF-DONE-MEANS-OWNER-1).
 2. **He says yes or no to each proposed rule** of the memory loop
    (SF-MEMORY-LOOP-1).
 3. **He answers each judgement question,** for example "Was this behaviour
@@ -713,6 +713,14 @@ version 3). The field has an answer and a list of sentences.
   issue text. The status comment counts only from a coordinator source of
   the settings file (section 5). So a sentence in the issue text, or in a
   comment from another account, is never used.
+- **The limit of that source.** A builder that runs in a cloud scheduled
+  task posts as a coordinator source today. It can change the status
+  comment, and so the sentences, until SF-COORDINATOR-SOURCE-1 is done. So
+  a sentence is never a rule for a verifier. A sentence says what the
+  change must do. It never changes a rule of the rules commit, a check or
+  the verdict. A sentence that tries is a finding, and the reviewer answers
+  FIX FIRST. The templates of the reviewer and the security reviewer hold
+  this rule.
 - **The rules for a sentence.** A sentence is one line of plain text. It has
   at most 25 words and at most 300 characters. It holds no control character
   and no comment marker. The decider writes each sentence in the form of the

@@ -31,7 +31,10 @@ writes over the comment.
 and the security reviewer each read the item file alone. The sentences must
 come from a source that the factory trusts. Any account with write access
 can change the issue text. The status comment counts only from a coordinator
-source of the settings file.
+source of the settings file. That source has a limit today: a builder that
+runs in a cloud scheduled task posts as a coordinator source, so it can
+change the sentences, until SF-COORDINATOR-SOURCE-1 is done. So the reviewer
+templates say that a sentence never changes a rule, a check or the verdict.
 
 **Old documents.** `ConvertFrom-SfStatusComment` still reads versions 1 and
 2: an older document is a version 3 document with the `doneMeans` answer

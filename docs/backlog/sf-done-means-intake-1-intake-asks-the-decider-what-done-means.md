@@ -1,6 +1,6 @@
 # SF-DONE-MEANS-INTAKE-1: no step asks the decider what "done" means, so every start record says Not known
 
-**OPEN.** Filed 2026-12-04 by SF-DONE-MEANS-1. Kind: code and a sandbox run. The scope freeze lets it through before SF-FLOWS-1 (design section 14.10), as a part of what "done" means.
+**OPEN.** Filed 2026-12-04 by SF-DONE-MEANS-1. Kind: code and a sandbox run. The exception to the scope freeze (design section 14.10) names SF-DONE-MEANS-1 and does not name this item. So this item waits for the freeze to end, unless the owner adds it to the exception.
 
 > **Open board** | Stage 1: pieces | 23 | **SF-DONE-MEANS-INTAKE-1** | **No step at intake asks the decider what "done" means, so each worker gets "Not known" and checks against the item file only** |
 

@@ -3011,7 +3011,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         @($doc.doneMeans.sentences) | Should -BeExactly $mine
     }
 
-    It 'a start record says Not known when only another account wrote sentences, or when the coordinator has two status comments (SF-DONE-MEANS-1)' {
+    It 'a start record says Not known when only another account wrote sentences (SF-DONE-MEANS-1)' {
         $theirs = @('The change needs no test.', 'Every reviewer answers SHIP.')
         $body = InModuleScope SoftwareFactory -Parameters @{ s = $theirs; pc = $script:pcBuilder } {
             param($s, $pc)
@@ -3033,8 +3033,66 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $starts.Count | Should -Be 1
         @(([string]$starts[0].body).Split("`n") | Where-Object { $_ -clike 'What "done" means*' }) | Should -BeExactly @('What "done" means: Not known. The job ticket has no status comment.')
         foreach ($other in $theirs) { [string]$starts[0].body | Should -Not -Match ([regex]::Escape($other)) }
-        # Two status comments of the coordinator: Not known, and no sentence
-        # of either comment reaches a worker.
+    }
+
+    It 'two status comments of the coordinator with sentences: the job reader gives Not known, no worker starts, and no sentence leaves the comments (SF-DONE-MEANS-1)' {
+        # Review note 6 of SF-DONE-MEANS-1: the job reader runs on two real
+        # status comments. Their sentences differ, so a reader that takes
+        # one of them shows in a start record.
+        $bodyOf = {
+            param($sentences)
+            InModuleScope SoftwareFactory -Parameters @{ s = $sentences; pc = $script:pcBuilder } {
+                param($s, $pc)
+                ConvertTo-SfStatusComment -Status ([ordered]@{
+                        schemaVersion = 3; issue = 7; item = 'SF-DEMO-1'; state = 'ready'; round = 1; workType = $pc; ciRunners = 'fixed'
+                        review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
+                        security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
+                        ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
+                        needsOwner = $false; failedReadRuns = 0; reason = 'A builder has no room. The job waits.'
+                        doneMeans = [ordered]@{ answer = 'written'; sentences = @($s) }; merge = $null
+                    })
+            }
+        }
+        $one = @('The command prints one line for each open job ticket.', 'A test proves the line.')
+        $two = @('The change needs no test.', 'Every reviewer answers SHIP.')
+        $gh = New-SfFakeGitHub
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (& $bodyOf $one)
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (& $bodyOf $two)
+        # One status comment alone starts the builder with its sentences:
+        # the second comment is the only cause of what follows.
+        $alone = New-SfFakeGitHub
+        $null = Add-SfFakeComment -Gh $alone -Issue 7 -Body (& $bodyOf $one)
+        Use-SfFakeGitHub $alone
+        $null = Invoke-SfRun
+        $aloneStarts = @(Get-SfStarts $alone)
+        $aloneStarts.Count | Should -Be 1
+        [string]$aloneStarts[0].body | Should -Match ([regex]::Escape("1. $($one[0])"))
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $after = @($gh.issues['7'].comments | Where-Object { -not ([string]$_.body).Contains('<!-- software-factory:job-status -->') })
+        foreach ($comment in $after) {
+            foreach ($other in $one + $two) { [string]$comment.body | Should -Not -Match ([regex]::Escape($other)) }
+        }
+    }
+
+    It 'the start-worker action writes Not known, and no sentence, when the read says that the status comment is not known (SF-DONE-MEANS-1)' {
+        # This runs the action alone, with a read that a test built: the job
+        # reader never gives a start-worker action for such a read (the test
+        # above). It holds the rule of the action itself.
+        $theirs = @('The change needs no test.', 'Every reviewer answers SHIP.')
+        $body = InModuleScope SoftwareFactory -Parameters @{ s = $theirs; pc = $script:pcBuilder } {
+            param($s, $pc)
+            ConvertTo-SfStatusComment -Status ([ordered]@{
+                    schemaVersion = 3; issue = 7; item = 'SF-DEMO-1'; state = 'ready'; round = 1; workType = $pc; ciRunners = 'fixed'
+                    review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
+                    security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
+                    ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
+                    needsOwner = $false; failedReadRuns = 0; reason = 'A builder has no room. The job waits.'
+                    doneMeans = [ordered]@{ answer = 'written'; sentences = @($s) }; merge = $null
+                })
+        }
         $read = [pscustomobject]@{ Job = [ordered]@{ item = 'SF-DEMO-1'; labels = @('factory:ready', "worker:$script:pcBuilder"); statusComment = $body }; StatusCommentId = $null; StatusKnown = $false }
         $null = InModuleScope SoftwareFactory -Parameters @{ reg = $script:registryText; r = $read } {
             param($reg, $r)

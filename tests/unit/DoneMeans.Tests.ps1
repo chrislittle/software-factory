@@ -132,6 +132,7 @@ Describe 'what "done" means: the answer of the decider' {
         @{ What = 'a carriage return';      Bad = { "One line.`rAnd one more line." };      Want = 'Sentence 2 of what "done" means has a line break or a control character.' }
         @{ What = 'a tab';                  Bad = { "One$([char]9)tab." };                  Want = 'Sentence 2 of what "done" means has a line break or a control character.' }
         @{ What = 'a line separator';       Bad = { "One$([char]0x2028)line." };            Want = 'Sentence 2 of what "done" means has a line break or a control character.' }
+        @{ What = 'a paragraph separator';  Bad = { "One$([char]0x2029)line." };            Want = 'Sentence 2 of what "done" means has a line break or a control character.' }
         @{ What = 'a comment start marker'; Bad = { 'A marker <!-- starts here.' };         Want = 'Sentence 2 of what "done" means holds a comment marker.' }
         @{ What = 'a comment end marker';   Bad = { 'A marker --> ends here.' };            Want = 'Sentence 2 of what "done" means holds a comment marker.' }
         @{ What = '301 characters';         Bad = { ('a' * 150) + ' ' + ('b' * 150) };      Want = 'Sentence 2 of what "done" means has more than 300 characters.' }
