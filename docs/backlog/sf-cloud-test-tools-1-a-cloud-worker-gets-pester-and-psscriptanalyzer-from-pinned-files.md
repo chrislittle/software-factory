@@ -146,7 +146,16 @@ the README sources. The test of the PowerShell step now expects exactly
 three addresses in the prompt: the PowerShell file and the two tools.
 Before the prompt changed, 11 of them failed for the right reason.
 
-**Mutation checks.** 21 applied, 21 caught: each address to another
+**Found by the full suite.** `CoordinatorRoutine.Tests.ps1` holds
+`src/routines/README.md` to no version and no hash: only a prompt holds
+them (SF-ROUTINE-PWSH-1). The first README text named both addresses.
+Fixed: the README and the design name only the hosts and the source of
+each hash. The README test now asserts the sentence "Only the prompt holds
+the addresses, the versions and the hashes", and no hash in the README.
+
+**Mutation checks.** 23 applied, 23 caught. The README rewrite got 2 more:
+a hash in the README, and a README that says it holds the values. The
+first 21: each address to another
 version (2); each hash changed (2); each hash check removed (2); `;` in
 place of `&&` after the Pester hash check and after the `pwsh` line (2);
 `mkdir -p` for the version folders; another module folder; Pester from the
