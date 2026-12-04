@@ -49,8 +49,9 @@ in each target repository (design section 7, How a worker starts).
   `<owner>/<repo>` replaced by the target repository and `<work type>`
   replaced by the key of the work type. Nothing else changes.
 - Repositories: the software-factory repository and the target repository.
-- Trigger: the target's issue events. Choose the action `labeled` only,
-  when the trigger offers it. No schedule.
+- Trigger: the target's issue events, the action `labeled` only, with the
+  filter "issue labels include `start:<kind>`" (measured in factory-sandbox
+  on 2026-12-04, SF-WORKER-START-CLOUD-1). No schedule.
 - Tools: Bash, Read, Glob, Grep, Edit and Write.
 - Environment: the "Default" cloud environment.
 
