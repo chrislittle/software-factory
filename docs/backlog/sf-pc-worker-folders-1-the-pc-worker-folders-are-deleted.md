@@ -10,7 +10,7 @@ For each PC worker, the PC command makes a folder with a new clone of the
 default branch, the worker's log and its exit code (design section 7, How
 the PC command works). The command deletes a folder only before a new
 start into the same folder. Nothing deletes the folder of a job that
-ended. Over many jobs, the clones use disk space on the owner's PC.
+ended. Over many jobs, the clones fill the storage of the owner's PC.
 
 ## What it must prove
 

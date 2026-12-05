@@ -151,3 +151,7 @@ Not done here, each its own item:
 - The Copilot cloud agent start call: left to SF-WORKER-START-GITHUB-1
   (note there).
 - macOS: SF-WORKER-START-PC-MAC-1.
+
+Full suite: 3988 passed and 1 failed. The failure was the word gate on one
+word in SF-PC-WORKER-FOLDERS-1. After the fix, that gate, the ledger, the
+identifier and hygiene gates, and the node tests passed.
