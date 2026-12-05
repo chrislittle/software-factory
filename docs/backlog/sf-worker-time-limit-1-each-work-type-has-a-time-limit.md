@@ -27,3 +27,11 @@ the limit reads as failed, and the step table handles it as a failed worker.
   against one clock.
 - A mutation of the compare (past to not past) fails a test.
 - The schema sample and the contract test read the new field.
+
+## Note from SF-WORKER-START-PC-1 (2026-12-05)
+
+The PC command (`Invoke-SfPcWorkerRun`) does not stop a PC worker at a time
+limit. It stops a worker only on `factory:stopped`. When this item gives a
+work type its time limit, the PC command must also run the stop script of
+a PC worker past that limit, and then write the end record `failed`. A
+test and a mutation check for it.
