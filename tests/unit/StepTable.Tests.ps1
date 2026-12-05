@@ -2200,9 +2200,9 @@ Describe 'the step table: the test record step (SF-TEST-RECORD-WRITER-1)' {
         $out.Step | Should -BeExactly 'back-to-builder'
         $out.NeedsOwner | Should -BeFalse
         Get-SfDoOrder $out | Should -BeExactly 'labels,start-worker,write-status' -Because 'the labels first, then the worker, then the status (hard rule 3)'
-        $lab = (Get-SfDo $out 'labels')[0]
-        @($lab.add) | Should -Be @('factory:building', 'round:3')
-        @($lab.remove) | Should -Be @('factory:ci', 'round:2')
+        $labelsDo = (Get-SfDo $out 'labels')[0]
+        @($labelsDo.add) | Should -Be @('factory:building', 'round:3')
+        @($labelsDo.remove) | Should -Be @('factory:ci', 'round:2')
         $start = (Get-SfDo $out 'start-worker')[0]
         $start.kind | Should -BeExactly 'builder'
         $start.round | Should -Be 3
