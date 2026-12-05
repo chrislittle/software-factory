@@ -298,7 +298,7 @@ The install puts the factory into a repository with one pull request ([design se
   - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy.
 - **Never.** It never pushes to the default branch, stores a secret or starts a worker.
 - **The readiness check.** `Test-SfFactoryReady` reads the target and writes nothing. It says Passed, Missing or Not known for each part.
-- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (86), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (73), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
+- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (88), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (73), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
 
 ### 3.9 The merge command
 

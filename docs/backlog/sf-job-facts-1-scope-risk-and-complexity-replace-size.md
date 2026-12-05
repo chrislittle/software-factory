@@ -213,7 +213,7 @@ The re-review said FIX FIRST: two findings to fix and two notes.
 - **Note: test counts.** `docs/architecture.md` now gives 246 tests for
   `Coordinator.Tests.ps1` and 73 for `InstallNovice.Tests.ps1`. Every
   other test file that this branch changed was counted again: Bootstrap
-  86, FactoryReady 28, Guard 61, Registry 57, Route 58, Settings 88 and
+  88 (main added 2 tests; the merge of main brought them), FactoryReady 28, Guard 61, Registry 57, Route 58, Settings 88 and
   StepTable 167 match the page.
 - **Note: the security pass in SF-RISKY-PC-ONLY-1.** The item said the
   guard still asks for the security pass. The guard asks for it only when
@@ -222,4 +222,9 @@ The re-review said FIX FIRST: two findings to fix and two notes.
 
 **Full suite of round 2.** The analyzer was clean, 4000 Pester tests
 passed, 0 failed, and 9 node test files passed (10 tests in
-`app-job-facts.test.js`). Main had not moved since round 1.
+`app-job-facts.test.js`). Main moved by 12 commits during that run (SF-WORKER-START-PC-1); the branch merged main, and the full suite ran again on the merge.
+
+**Full suite after the merge of main (bd57f77).** The analyzer was clean,
+4102 Pester tests passed, 0 failed, and 9 node test files passed. Main's
+changes to design sections 5, 7 and 13 and to the bootstrap plan use no
+job fact, so the merge kept both sides as they were.
