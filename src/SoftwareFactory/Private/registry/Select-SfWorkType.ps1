@@ -52,7 +52,7 @@ function Get-SfWorkTypeInUse {
     $null
 }
 
-function Get-SfPlaceWords {
+function Get-SfPlaceText {
     <#
         The places of a list of runsOn values, as the owner reads them: "on
         the owner's PC", "on a GitHub-hosted runner or in Anthropic's cloud".
@@ -187,7 +187,7 @@ function Select-SfWorkType {
     # PC: canDo already left out each builder that cannot take a risky job.
     $capable = @($capable | Where-Object { $places -ccontains [string]$_['runsOn'] })
     if (-not $capable.Count) {
-        return (& $answer 'waits' $null $true ("The job waits for the owner. The settings file lets a $complexity job run only $(Get-SfPlaceWords -Places $places). No work type there can take it."))
+        return (& $answer 'waits' $null $true ("The job waits for the owner. The settings file lets a $complexity job run only $(Get-SfPlaceText -Places $places). No work type there can take it."))
     }
 
     $usable = @($capable | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
