@@ -1,8 +1,8 @@
 # SF-WORKER-START-PC-1: a command on the PC reads the start records and runs the scripts of the PC work types
 
-**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code and sandbox run. SF-FLOWS-1 needs it.
+**DONE 2026-12-05.** PR: feat/sf-worker-start-pc-1. Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code and sandbox run. SF-FLOWS-1 needs it.
 
-> **Open board** | Stage 1: pieces | 49 | **SF-WORKER-START-PC-1** | **A start record for a PC builder or a PC reviewer starts nothing, because nothing on the PC reads it** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-WORKER-START-PC-1** | 2026-12-05. **A command of the module now reads the start records of the PC work types and runs their start, status and stop scripts on the PC** |
 
 ## What it is
 
@@ -86,3 +86,68 @@ one system. SF-WORKER-START-PC-MAC-1 runs the part once on macOS.
   path and no call that only one operating system has.
 - The Your actions line of the bootstrap, with the exact prompt, in plain
   words, and its test.
+
+## Done (2026-12-05)
+
+What was built (design section 7, How the PC command works; section 13):
+
+- `Invoke-SfPcWorkerRun`: one pass with a time limit. It reads the start
+  records of the PC work types, chooses them by their author, claims each
+  start, waits 10 seconds and reads again, and only the lowest claim
+  starts. It makes a new clone of the default branch for each worker, and
+  runs the start script from the default branch. A `refused` or `failed`
+  answer writes the end record `failed`. A Not known answer writes
+  nothing. A worker that ended with no end record gets the end record
+  `failed`, after a fresh read. `factory:stopped` runs the stop script.
+  The shared PC limit of 4 holds, the pause stops new starts, and a run
+  posts at most 8 claims.
+- `Invoke-SfPcWorkerScript` and the boundary files `PcWorkerProcess.ps1`
+  (start, read and stop a worker process by its id and start time, with a
+  hidden window) and `PcWorkerGitHub.ps1` (the login of `gh`, and a clone
+  with a time limit). `Invoke-SfWorkerScript` lost its second wait with no
+  limit (measured hang, 2026-12-05).
+- The claim reader `Get-SfWorkerClaims`, shared with the cloud part.
+- The fixed prompt `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`,
+  and the Your actions line of the bootstrap with the steps of the Desktop
+  scheduled tasks page (read 2026-12-05) and the exact prompt.
+- The start, status and stop templates of `claude-code-pc-builder` and
+  `copilot-cli-pc-builder`.
+
+Tests: `tests/unit/PcWorkerStart.Tests.ps1` (58, with kill-resume at each
+of 6 steps), `tests/unit/PcWorkerScript.Tests.ps1` (34, with real local
+processes and a scan for calls that only one operating system has), and 2
+new tests in `tests/unit/Bootstrap.Tests.ps1`. One Bootstrap test was
+narrowed on purpose: its `import` matched `Import-Module` in the prompt.
+
+Mutation checks: 38 applied, 38 caught. The first run had 5 survivors (the
+role of the entry, the stop after the claim, the claim cap, the time before
+a script, the wait with no limit). Each got a test, and the five reruns
+were caught. The removal of `-NoNewWindow` in the process test was not run
+as a mutation: it opens a window on the owner's screen.
+
+Found on the way:
+
+- The process test opened a console window on the owner's screen: its fake
+  tool started a child with no `-NoNewWindow`. Fixed. Measured on Windows
+  11 on 2026-12-05: a worker from `Start-SfPcWorkerProcess` (the wrapper,
+  a pwsh tool, its child and their console host) has no visible window.
+  The test now checks that on Windows. The processes that Claude Code or
+  Copilot CLI start are not measured (SF-PC-WORKER-SANDBOX-1).
+- The claim cap said "time limit" in the report. It has its own sentence.
+
+Not done here, each its own item:
+
+- The Desktop task with nothing pressed, its permission prompts, the run
+  length, worker survival after the session, the app at sign-in, and a day
+  with the PC off: SF-PC-DESKTOP-TASK-RUN-1. No Desktop task was made.
+- A live run by hand in `factory-sandbox`: SF-PC-WORKER-SANDBOX-1. The
+  scripts must be on the sandbox's default branch first.
+- Two PCs for one target: SF-PC-WORKER-TWO-PCS-1.
+- The worker folders stay on the PC: SF-PC-WORKER-FOLDERS-1.
+- Whose account writes a PC reviewer's record: the command starts no PC
+  reviewer that would not count (note in SF-REVIEWER-SOURCE-MATCH-1). The
+  reviewer scripts are SF-REVIEWER-RULES-CHECKOUT-1.
+- The stop at a time limit: note in SF-WORKER-TIME-LIMIT-1.
+- The Copilot cloud agent start call: left to SF-WORKER-START-GITHUB-1
+  (note there).
+- macOS: SF-WORKER-START-PC-MAC-1.
