@@ -86,7 +86,10 @@ function Get-SfTestRecordRunFinishedWords {
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit.'
+    # The second and third sentences tell the owner what to do (review
+    # finding of SF-TEST-RECORD-WRITER-1): the job waits for the owner on
+    # each later run until a record comes, or a new head commit does.
+    'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit. Read the log of the run on GitHub. Then run the workflow again, or push a new commit to the pull request.'
 }
 
 function Get-SfStartLabelFailedWords {

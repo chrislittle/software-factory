@@ -1151,6 +1151,12 @@ step", the step table acts on the test record:
   start. While the run is queued or in progress, each coordinator run
   claims the lock for the job and reads the list again. It writes nothing
   more until the record comes.
+- **Limits not built yet.** The wait for a queued or running run has no
+  time limit (SF-TEST-RECORD-RUN-LIMIT-1). The run list, filtered by event
+  and branch, gives "up to 1,000 results"
+  (https://docs.github.com/en/rest/actions/workflow-runs, read
+  2026-12-05). The list reader throws when it reads fewer items than the
+  total, so past 1,000 runs each ask stops (SF-TEST-RECORD-RUN-LIST-1).
 - A coordinator run that stops after the dispatch finds the run in the
   list in its next run. If GitHub lists a run late, a second run can start.
   Two records for one head commit that do not give one verdict are Not
@@ -1382,6 +1388,27 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
       the key from those runs is not measured. The App is not the reviewer
       GitHub App, and no builder and no coordinator holds its key. The
       settings file names it as a trusted source of the kind `testRecord`.
+    - **An administrator can bypass the environment.** The same page
+      says: "By default, administrators can bypass the protection rules
+      and force deployments to specific environments" (read 2026-12-05).
+      The setting that stops the bypass is limited by plan. A PC worker
+      runs `gh` with the rights of the owner, who is an administrator. So
+      a PC worker can bypass or change the environment, and post a
+      `PROVEN` record that counts. The test record check is not safe until
+      no worker holds administrator rights (SF-WORKER-ADMIN-TOKEN-1) and a
+      measurement shows the bypass is off (SF-TEST-RECORD-APP-1).
+    - **The script of the test command.** The command comes from main's
+      settings file, but a file that it runs (for example
+      `tools/Invoke-Tests.ps1` in the sample) comes from the checkout of
+      the commit under test. So the job branch can change that script. The
+      record then proves what the job branch's script answered, the same
+      as for the code under test above.
+    - **A re-run of an old run.** A run that somebody re-runs keeps the
+      commit of `main` of its first run: a re-run uses "the same
+      `GITHUB_SHA` (commit SHA) and `GITHUB_REF` (git ref)"
+      (https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs,
+      read 2026-12-05). It then uses the settings file and the module copy
+      of that older commit.
     - **Not in the install today.** No install makes the test record
       GitHub App or its environment. On GitHub Free, environment secrets
       work only in a public repository (the same page), and every sandbox

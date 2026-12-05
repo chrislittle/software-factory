@@ -4644,7 +4644,7 @@ Describe 'the coordinator: the test record run (SF-TEST-RECORD-WRITER-1)' {
 
     It 'a finished run and no test record for the head commit on a fresh read: the step stops, and no dispatch goes' {
         $out = Invoke-SfAskTestRun -Runs @((New-SfTrRun -Status 'completed')) -Comments @((New-SfTrComment -Commit ('e' * 40)))
-        $out.Threw | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit.'
+        $out.Threw | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit. Read the log of the run on GitHub. Then run the workflow again, or push a new commit to the pull request.'
         @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
         @($out.Calls) | Should -Contain 'comments'
     }
@@ -4657,7 +4657,7 @@ Describe 'the coordinator: the test record run (SF-TEST-RECORD-WRITER-1)' {
 
     It 'a finished run and a record on the head that is not readable on the fresh read: the step stops' {
         $out = Invoke-SfAskTestRun -Runs @((New-SfTrRun -Status 'completed')) -Comments @((New-SfTrComment -Updated '2026-12-05T11:00:00Z'))
-        $out.Threw | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit.'
+        $out.Threw | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit. Read the log of the run on GitHub. Then run the workflow again, or push a new commit to the pull request.'
     }
 
     It 'a read that fails (<What>): the step stops, and no dispatch goes' -ForEach @(@{ What = 'the default branch'; Branch = $true; List = $false }, @{ What = 'the run list'; Branch = $false; List = $true }) {
@@ -4675,11 +4675,11 @@ Describe 'the coordinator: the test record run (SF-TEST-RECORD-WRITER-1)' {
     It 'the words of a failed ask: the Not known sentence stays, and any other failure names the ask' {
         $words = InModuleScope SoftwareFactory {
             @(
-                (Get-SfCoordinatorActionWords -Action @{ do = 'ask-test-run' } -Failure 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit.')
+                (Get-SfCoordinatorActionWords -Action @{ do = 'ask-test-run' } -Failure 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit. Read the log of the run on GitHub. Then run the workflow again, or push a new commit to the pull request.')
                 (Get-SfCoordinatorActionWords -Action @{ do = 'ask-test-run' } -Failure 'GitHub answered HTTP 500.')
             )
         }
-        $words[0] | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit. The step stopped.'
+        $words[0] | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit. Read the log of the run on GitHub. Then run the workflow again, or push a new commit to the pull request. The step stopped.'
         $words[1] | Should -BeExactly 'The coordinator could not ask for the test record run. The step stopped.'
     }
 

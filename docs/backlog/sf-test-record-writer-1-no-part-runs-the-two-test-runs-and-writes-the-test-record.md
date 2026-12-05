@@ -94,9 +94,11 @@ the change is settings version 6, with a move from version 5
 
 **The decision** (design section 5, The test record, What writes it). The
 part is a workflow of the target, `.github/workflows/factory-test-record.yml`,
-with the trigger `workflow_dispatch` on the default branch. GitHub starts
-that event only from the workflow file on the default branch (GitHub's
-events page, read 2026-12-05). `pull_request_target` and `workflow_run` were
+with the trigger `workflow_dispatch`, which the coordinator sends to the
+default branch. The workflow file must be on the default branch for the
+event to start it, but a dispatch can name any branch or tag (GitHub's
+events page, read 2026-12-05; the first text here said that the event
+starts only from the default branch, which was wrong). `pull_request_target` and `workflow_run` were
 refused: GitHub says that their workflows must not check out untrusted
 code (GitHub's secure-use page, read 2026-12-05). The workflow has two jobs:
 a run job with no secret and `contents: read`, and a post job that runs no
@@ -118,7 +120,11 @@ not weakened.
 - Settings version 6: `testRecord.testCommand` (a list that holds
   `{testFile}` once, not first) and `testRecord.testPaths`. The reader
   refuses a version 2 to 5 file with either field, by name. The bootstrap
-  writes version 6 and moves a version 5 file to it.
+  writes version 6. `ConvertTo-SfSettingsNewestVersion` moves a version 5
+  text to version 6, but the bootstrap calls it only for a version 1 file
+  (`BootstrapPlan.ps1`). A version 2 to 5 file stays as it is, and the
+  reader still reads it. (The first text here said that the bootstrap moves
+  a version 5 file, which was wrong.)
 - `Invoke-SfTestRecordRun` (the run job): the settings of main only, the
   changed files from `git diff --name-status -z --no-renames`, each new or
   changed test file copied into the merge base, each file run alone with no
@@ -195,3 +201,39 @@ a dispatch is not verified.
   repository on GitHub Free cannot hold.
 - SF-TEST-RECORD-WAIT-CLAIM-1: each coordinator run claims the lock while
   a test record run runs.
+- SF-TEST-RECORD-RUN-LIST-1: past 1,000 runs, each ask for the test record
+  run stops (review finding 2).
+- SF-TEST-RECORD-RUN-LIMIT-1: a run that never finishes holds the job with
+  no time limit (review finding 3).
+
+**The independent review** (sf-reviewer, verdict FIX FIRST) and what
+happened to each finding:
+
+1. An administrator can bypass the environment, and a PC worker runs `gh`
+   with the owner's administrator rights. Fixed in the design (The
+   identity, with GitHub's deployments and environments page, read
+   2026-12-05). SF-TEST-RECORD-APP-1 now depends on
+   SF-WORKER-ADMIN-TOKEN-1, and must measure the setting that stops the
+   bypass.
+2. The run list gives at most 1,000 results, and the list reader then
+   throws. Filed as SF-TEST-RECORD-RUN-LIST-1, and said in the design.
+3. The wait for a queued or running run has no limit. Filed as
+   SF-TEST-RECORD-RUN-LIMIT-1, and said in the design.
+4. Two false claims in this Done section: the dispatch rule and the move of
+   a version 5 file. Both corrected above.
+
+Notes:
+
+- The script that the sample test command runs comes from the job
+  branch's checkout. Said in the design (The script of the test command).
+- A finished run with no record gave the owner no step. The sentence now
+  says: "Read the log of the run on GitHub. Then run the workflow again, or
+  push a new commit to the pull request." The tests in
+  `Coordinator.Tests.ps1` hold the new words; with the old words, 3 of them
+  fail (seen before the code change).
+- A re-run keeps the commit of main of its first run. Said in the design,
+  with GitHub's re-run page (read 2026-12-05).
+- The fake in the kill-resume test of `StepTable.Tests.ps1` counts the
+  dispatch itself. The one-dispatch rule is held by the coordinator tests
+  (mutation M21 and M24 caught), not by that fake.
+- The comment in `FactoryReady.ps1` now says versions 2 to 6.

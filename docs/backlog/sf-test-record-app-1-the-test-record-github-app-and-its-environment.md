@@ -16,6 +16,17 @@ public repository (docs.github.com, deployments and environments, read
 writes no `testRecord` section and no `testRecord` source, and the check
 stays off.
 
+An administrator can bypass the protection rules of an environment by
+default: "By default, administrators can bypass the protection rules and
+force deployments to specific environments" (the same page, read
+2026-12-05). The setting that stops the bypass is limited by plan. A PC
+worker runs `gh` with the owner's rights, and the owner is an
+administrator. So a PC worker can bypass or change the environment, and
+post a `PROVEN` record that counts.
+
+**Depends on:** SF-WORKER-ADMIN-TOKEN-1 (no worker holds administrator
+rights). This item cannot close before it.
+
 ## What to build
 
 - The owner's decision on the App and the plan (design section 12): a
@@ -37,4 +48,7 @@ stays off.
   source with no section.
 - A measurement in the sandbox that a run of the workflow on a branch that
   is not the default branch cannot read the environment's secret.
+- A measurement in the sandbox of the setting that stops the administrator
+  bypass of the environment: the setting is on, and an administrator's run
+  on a branch that is not the default branch cannot use the environment.
 - One mutation for each rule, each caught.
