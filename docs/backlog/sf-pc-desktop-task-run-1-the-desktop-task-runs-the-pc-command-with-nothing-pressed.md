@@ -42,3 +42,22 @@ the Your actions line once. After that, the owner presses nothing.
   nothing that only one operating system has.
 - What a job does after a day with the PC off (design section 14.3), with
   SF-FLOWS-1.
+
+## Measured before the Desktop task (2026-12-05, SF-PC-WORKER-SANDBOX-1)
+
+No Desktop task was made. These facts come from the runs by hand in
+SF-PC-WORKER-SANDBOX-1:
+
+- The command of the fixed prompt fails as written on the owner's PC:
+  `Import-Module SoftwareFactory` finds no module, because the module is in
+  no folder of `PSModulePath`. The Your actions line asks for the module
+  there, but no install puts it there yet: the module is not on the
+  PowerShell Gallery (SF-GALLERY-PUBLISH-1), and a copy of the module
+  folder alone cannot read the registry (SF-MODULE-PACKAGE-1).
+- The same command with the module imported by its full path from a copy
+  of `src/` and `schemas/` ran, and printed its report lines.
+- The `claude` command must be signed in before the first run. Signed out,
+  the worker ends in seconds, and the job loses a round
+  (SF-PC-TOOL-SIGNIN-1).
+- One run that started a worker took 29 seconds. A run that only read took
+  under 20 seconds.
