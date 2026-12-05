@@ -585,9 +585,25 @@ before any code:
 - How the step table moves a job ticket that opens again. Today a merged
   job ends, and the coordinator does not read a closed issue (section 11).
 - Who says yes to a backlog item that feedback made. Scope is the owner's
-  (section 1), and today the owner writes each item file.
+  (section 1), and today the owner writes each item file. One case is
+  decided (below).
 - How an issue that is feedback stays apart from a job ticket
   (SF-CONTROL-ISSUE-JOBS-1 has the same question for the control issue).
+
+**A report of outside changes.** A target can keep one issue that a
+scheduled workflow writes. It lists changes outside the target: a newer
+version of a part that the target pins, or a changed page that the target
+cites. One issue can list many changes. The decider sorts each change on
+its own, never the issue as one piece. A change with no effect on the
+target needs only a new pin. A change with an effect (a changed fact, a
+security fix, a major version or a code change) becomes a backlog item
+with the reason. The issue closes when each change in it is handled.
+
+The owner's decision (section 12, 2026-12-05): a change that the decider
+sorts as "no effect" becomes a job that changes only the pin, with no yes
+from the owner. The guard checks that job as it checks every job. The
+decider never merges, and "not sure" waits for the owner. SF-OUTER-LOOP-1
+designs how this answer fits the four answers above.
 
 ### The memory loop: notes, rules and checks
 
@@ -3401,6 +3417,7 @@ Content-Security-Policy. These things are different:
 | What the outer loop reads (section 3b, The outer loop) | Decided 2026-12-03 by the owner: the feedback sources are a list in the settings file of each target, and an issue from any account is one of them. The owner's words: "make sure that outer loop is flexible... an outer feedback ... would also include issues that someone in the community files in github issues". |
 | Who orders and routes the job queue (sections 4b, 6 and 7; SF-QUEUE-AGENT-1) | The owner's direction of 2026-12-03: an agent manages the job queue. The decider proposes each job's priority, answers how difficult each job is, and answers a tie between the Claude path and the GitHub Copilot path. The owner's words: "the way you drew the decider is ONLY for feedback. isn't the job queue also managed by an agent as to what items in the queue are priority, easy vs hard (and eventually split that work into different paths via claude or GHCP (if you do both tools)?" The rules of the path choice and the rule that no priority is a default are recommendations until the owner confirms them. |
 | Who says yes to a backlog item that feedback made (section 3b; SF-OUTER-LOOP-1) | not decided; scope is the owner's, so the recommendation is that such an item waits for the owner's yes |
+| Whether a "no effect" change in a report of outside changes needs the owner's yes (section 3b, A report of outside changes; SF-OUTER-LOOP-1) | Decided 2026-12-05 by the owner: no. The change becomes a job that changes only the pin, and the guard checks it as every job. The owner answered "Yes, no ask needed" to the question whether such an update can merge without a yes while the guard still checks it. |
 | Whether a target uses Code Review of Claude Ship as its cloud reviewer (section 3a, New Claude features and the roles; SF-CLAUDE-CODE-REVIEW-PROBE-1) | not decided; it needs a Team or Enterprise plan and usage credits. The recommendation: keep it off, and run the sandbox probe first, with a spend limit for the month that the owner sets |
 | Whether the factory pays for ultrareview as a reviewer (section 3a; SF-ULTRAREVIEW-PROBE-1) | not decided; each review costs usage credits after three free runs. The recommendation: keep it off, and run one sandbox probe with the free runs |
 | Whether a target that the factory works has a Claude Approvals policy file (section 3a, Claude Approvals and the guard) | not decided. The recommendation: no policy file in version 1. If the owner wants one, every rule says `claude: comments`, and GitHub auto-merge and the merge queue stay off |
