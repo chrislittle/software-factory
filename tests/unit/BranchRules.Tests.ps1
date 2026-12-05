@@ -830,6 +830,14 @@ Describe 'the merge identity: who can change main (SF-MERGE-IDENTITY-BYPASS-1)' 
         (Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp)), $noEnforcement)).State | Should -BeExactly 'not-known'
     }
 
+    It 'no bypass actor at all and a ruleset that cannot be read is Not known, never nobody: <Case>' -ForEach @(
+        @{ Case = 'a ruleset that is not an object'; Set = 'x' }
+        @{ Case = 'an active ruleset with no bypass list'; Set = @{ id = 103; name = 'main rules'; target = 'branch'; enforcement = 'active' } }
+    ) {
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset), $Set)
+        $r.State | Should -BeExactly 'not-known'
+    }
+
     It 'a bypass that names another actor is Missing, also when another ruleset cannot be read' {
         $user = New-SfMergeRuleset -Name 'release rules' -Actors @(@{ actor_id = 8; actor_type = 'User'; bypass_mode = 'always' })
         (Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @($user, 'x')).State | Should -BeExactly 'others'
@@ -888,6 +896,30 @@ Describe 'the merge identity and the three needs (SF-MERGE-IDENTITY-BYPASS-1)' {
             $r.MergeIdentity.State | Should -BeExactly 'merge-app'
             $r.MergeIdentity.AppId | Should -Be 23456
             @($script:calls | Where-Object { $_ -match 'repos/contoso/app/rulesets' }).Count | Should -Be 1
+        }
+    }
+
+    It 'the boundary counts the App''s bypass when the merge identity is not the one App' {
+        # A user beside the merge App: the merge identity is others, so the
+        # App's bypass is named too, and the protection is incomplete.
+        $sets = (Get-SfRuleFixture 'rulesets-merge-identity').Data
+        $sets[1]['bypass_actors'] = @($sets[1]['bypass_actors']) + @(@{ actor_id = 8; actor_type = 'User'; bypass_mode = 'always' })
+        InModuleScope SoftwareFactory -Parameters @{ rules = (Get-SfRuleFixture 'rules-full-restrict-updates').Json; sets = (ConvertTo-Json -InputObject $sets -Depth 20 -Compress) } {
+            param($rules, $sets)
+            $script:rulesJson = $rules; $script:setsJson = $sets
+            Mock gh {
+                $global:LASTEXITCODE = 0
+                if ($args -contains 'repos/contoso/app/rules/branches/main') { return $script:rulesJson }
+                if ($args -contains 'repos/contoso/app/rulesets') { return $script:setsJson }
+                $global:LASTEXITCODE = 1
+                Write-Error 'gh: Branch not protected (HTTP 404)' -ErrorAction Continue
+                '{"message":"Branch not protected","status":"404"}'
+            }
+            $r = Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main'
+            $r.MergeIdentity.State | Should -BeExactly 'others'
+            $r.State | Should -BeExactly 'incomplete'
+            @($r.Bypass) | Should -Contain 'The ruleset "merge identity" lets the GitHub App with id 23456 bypass it.'
+            @($r.Bypass) | Should -Contain 'The ruleset "merge identity" lets the user with id 8 bypass it.'
         }
     }
 

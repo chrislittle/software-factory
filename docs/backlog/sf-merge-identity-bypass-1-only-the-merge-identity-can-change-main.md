@@ -43,3 +43,77 @@ identity and the ruleset.
   date.
 - The plain sentence in the README and `docs/design.md` until the ruleset
   is in place.
+
+## Done so far (2026-12-05)
+
+The item stays OPEN: the sandbox probe waits for the owner's GitHub App,
+environment and rulesets (docs/owner-actions.md, action 14).
+
+**The design** (`docs/design.md` section 5, The merge identity). The merge
+identity is one GitHub App of the owner, the merge GitHub App. It is the one
+bypass actor, for pull requests only, of a ruleset on the default branch
+with the rule "Restrict updates". The rules that the factory needs stay in a
+second ruleset with no bypass list. The key is the environment secret
+`FACTORY_MERGE_KEY` of the environment `factory-merge`, limited to the
+default branch. Only the merge job of the merge workflow makes a token, and
+it runs the guard first. Every host asks that job with `workflow_dispatch`;
+no worker and no model session holds the key or a token. Each GitHub fact
+has its page and the date read (2026-12-05) in the design. What is not
+verified is said there: that "Restrict updates" also stops a merge of a
+pull request, whether a bypass in one ruleset reaches the rules of another,
+whether a merge that changes a workflow file needs the Workflows
+permission, and whether the environment's branch rule keeps the key from a
+run of a job branch.
+
+**The sentence until the ruleset is in place.** README.md and
+`docs/design.md` say: "The guard is a rule of the factory, not a rule of
+GitHub." The design had "not of GitHub"; it now has the exact words.
+
+**The code.**
+
+- `ConvertTo-SfMergeIdentityState` (pure, `BranchProtection.ps1`) reads the
+  rules of the branch and the rulesets: merge-app, no-rule, nobody, others
+  or not-known. `Get-SfBranchProtectionState` gives it as `MergeIdentity`,
+  from the same two reads.
+- The readiness check has a tenth line, Merge identity
+  (`Get-SfMergeIdentityLine`): Passed only for the one GitHub App in bypass
+  mode `pull_request`, and it names the App's id; Missing for no rule,
+  nobody, or another bypass; Not known otherwise, never Passed.
+- The branch protection line no longer counts the bypass of that one App
+  (`ConvertTo-SfRulesetBypass -MergeAppId`): the App can change main past
+  every rule already. Its Your actions words now say that only the merge
+  GitHub App may bypass, for pull requests only.
+- The user guide and the agent guide name the new line.
+
+**Tests.** `tests/unit/BranchRules.Tests.ps1`: 38 new cases for the state,
+the boundary and the App's bypass, with two new fixtures
+(`rules-full-restrict-updates.json`, `rulesets-merge-identity.json`).
+`tests/unit/FactoryReady.Tests.ps1`: 10 new cases for the line.
+`tests/unit/ReadmeQuickStart.Tests.ps1`: the sentence is in README.md and
+`docs/design.md` exactly while this item is open; the agent guide table
+leaves out the new line, as it leaves out branch protection.
+
+**Mutation checks: 32 applied, 31 caught, 1 equivalent.** Caught: the rule
+type `update`; the App's bypass mode, type and id; a reason beside the one
+App; a reason with no actor (first survived; a new test catches it); the
+plan answer; a failed rules read; a rule that cannot be read; no rulesets
+read; active rulesets only; branch rulesets only; a ruleset with no bypass
+list; the skip of the App in the branch protection bypass; the words "also
+with no pull request"; the skip of the App's good entries; the boundary's
+App id; the boundary's MergeIdentity; the boundary's App id only for
+merge-app (first survived; a new test catches it); seven results and the
+call of the readiness line; the README and design sentences; the Your
+actions words. Equivalent: the count of keys `-eq 1` mutated to `-ge 1`,
+because a second key always fails the App's id or type check.
+
+**Filed:** SF-MERGE-WORKFLOW-1 (the merge workflow, the new `mergeCall`
+value, and the dispatch from each host) and SF-WORKER-ADMIN-TOKEN-1 (a PC
+worker runs `gh` with the owner's admin rights, so it can change the
+ruleset). Notes added to SF-READY-MERGE-BYPASS-1,
+SF-READY-BYPASS-SCOPE-1, SF-ACTIONS-HOST-MERGE-1 and
+SF-COORDINATOR-IDENTITY-1.
+
+**Full suite** (after the merge of main at 4203eae): 4154 passed, 0 failed.
+
+**Left for this item:** the sandbox probe in "What it must prove", after the
+owner's steps.
