@@ -155,3 +155,41 @@ Not done here, each its own item:
 Full suite: 3988 passed and 1 failed. The failure was the word gate on one
 word in SF-PC-WORKER-FOLDERS-1. After the fix, that gate, the ledger, the
 identifier and hygiene gates, and the node tests passed.
+
+**Review round 1 (2026-12-05), FIX FIRST.** Each finding, and what was done:
+
+- MUST FIX (High): the brief told the worker to read the newest comment
+  with the start record's first line. Any account that can comment could
+  post a newer one and give the worker its task. Fixed: the command writes
+  the id of the start record it checked by its author into
+  `start-record.json` in the worker folder. The start script refuses a
+  start without a valid id for its job, and the brief names only
+  `gh api repos/<owner>/<repo>/issues/comments/<id>`, as the cloud worker
+  does. A file, not a schema field: only the module on the PC writes and
+  reads it, and a version 2 of worker-script-input would stop the cloud
+  scripts, which refuse every version but 1. Tests: a forged newer comment
+  from a stranger with the same first line, the brief, and four bad files.
+  No other place in the branch tells a model or a script which comment to
+  read. The agent templates on main say "the start record" and name no
+  comment; the brief gives the id.
+- NOTE: the Your actions line now names `gh auth setup-git` for the https
+  clone (gh help, gh 2.98.0, read 2026-12-05), and the `claude` and
+  `copilot` commands on PATH and signed in, for the work types that are on.
+- NOTE: the command now reads the labels again after the clone, just
+  before the start script. A test stops the job during the clone.
+- NOTE: the job-branch test could not fail. The fake clone now holds the
+  job branch's start script when it clones that branch, and the test checks
+  that the clone is of `main` and holds main's script.
+- NOTE: main merged (SF-RECORD-WRITE-1), with no conflict. A PC reviewer's
+  brief now asks for its own record comment: the verdict first, the text
+  after `Record line:` of its start record last, and no end record after
+  it. It posts the end record `failed` only when it cannot finish. The
+  command's own end bodies stay end records with `failed`: design section
+  5 says a reviewer that cannot finish posts the end record with `failed`,
+  and the command never writes a record for a reviewer.
+
+Mutation checks of this round: 13 applied, 13 caught (the brief by id,
+the claim id in place of the record id, a start with no id, a file of
+another job, an id of 0, the label read before the start, the word of the
+security reviewer, the end record after the record, the claude, copilot
+and git lines, the needs from the plan, and the clone of the job branch).
