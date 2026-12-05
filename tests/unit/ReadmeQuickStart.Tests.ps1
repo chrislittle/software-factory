@@ -1127,6 +1127,36 @@ Describe 'README quick start: the PowerShell Gallery' {
     }
 }
 
+Describe 'README and design: the guard is a rule of the factory, not a rule of GitHub (SF-MERGE-IDENTITY-BYPASS-1)' {
+    # Review finding SR-02, part 2: GitHub knows nothing of the guard. Until
+    # a ruleset lets only the merge GitHub App change main, and a sandbox
+    # probe proves it, the README and the design say so in one sentence.
+
+    BeforeAll {
+        $script:bypassItem = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'docs/backlog') -Filter 'sf-merge-identity-bypass-1-*.md')
+        $script:factoryRule = 'The guard is a rule of the factory, not a rule of GitHub'
+    }
+
+    It 'the item has one file' {
+        $script:bypassItem.Count | Should -Be 1
+    }
+
+    It 'says the sentence in <Rel> exactly while SF-MERGE-IDENTITY-BYPASS-1 is open' -ForEach @(
+        @{ Rel = 'README.md' }
+        @{ Rel = 'docs/design.md' }
+    ) {
+        $open = [System.IO.File]::ReadAllText($script:bypassItem[0].FullName) -match '\*\*OPEN\.\*\*'
+        $text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $Rel))
+        $text.Contains($script:factoryRule) | Should -Be $open
+    }
+
+    It 'while the item is open, the README says it in the list under the first picture, beside the guard' {
+        $open = [System.IO.File]::ReadAllText($script:bypassItem[0].FullName) -match '\*\*OPEN\.\*\*'
+        if (-not $open) { return }
+        $script:readme | Should -Match '(?m)^- The guard is tested code\. No AI model can change its rules\. The guard is a rule of the factory, not a rule of GitHub\.'
+    }
+}
+
 Describe 'How the factory changes: the design section and the README (SF-FACTORY-EVOLVE-1)' {
 
     BeforeAll {
@@ -1501,14 +1531,17 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
             $target['labels'] = @($plan.Labels | ForEach-Object name)
             @(Get-SfFactoryReadiness -Target $target -Protection @{ State = 'protected'; Reason = $null })
         }
-        $lines.Count | Should -Be 9
+        # SF-MERGE-IDENTITY-BYPASS-1 added the line Merge identity. It reads
+        # the rules of the default branch, as branch protection does, so it
+        # does not depend on the merge either, and the table leaves it out.
+        $lines.Count | Should -Be 10
         foreach ($row in $rows) {
             $line = @($lines | Where-Object { $_.Check -ceq $row.Line })
             $line.Count | Should -Be 1 -Because "the readiness check has the line $($row.Line)"
             $line[0].Result | Should -BeExactly $row.Result -Because "the guide says $($row.Result) for $($row.Line)"
         }
         # Each line of the check that the open pull request explains is in the table.
-        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cne 'Branch protection' } | ForEach-Object Check | Sort-Object)
+        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cnotin 'Branch protection', 'Merge identity' } | ForEach-Object Check | Sort-Object)
         @($rows | ForEach-Object Line | Sort-Object) | Should -Be $explained
     }
 

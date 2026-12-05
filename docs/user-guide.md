@@ -507,6 +507,9 @@ It says Passed, Missing or Not known for each part of the factory in the target.
 The Settings file line names the schema version of the file. It also says if the test record check and the gaming check are on or off.
 Branch protection is Passed only when the rules of the default branch require a pull request and the status check CI result, and block force pushes.
 Reviewer identity is Missing when the reviewer posts as an account that a builder or the coordinator also uses.
+Merge identity is Passed only when GitHub lets one GitHub App alone change the default branch, and only by a pull request.
+When it is Missing, any account with write access can merge past the guard. The guard is a rule of the factory, not a rule of GitHub.
+Passed does not stop a worker that uses an account with admin rights on the target. That worker can change the rules or take the App's key ([the item](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md)).
 Work-type scripts is Missing when a work type that is on has no start, status or stop script in the target.
 The line names each work type and each path. The bootstrap writes no script yet, so this line is Missing after a new install.
 

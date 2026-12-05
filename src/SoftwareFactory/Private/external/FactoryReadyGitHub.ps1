@@ -49,7 +49,8 @@ function Get-SfBranchProtectionState {
         also reads every page of the rulesets (repos/<o>/<r>/rulesets), the
         same way, to read who may bypass them. Returns State (protected,
         incomplete, not-protected, not-known), Reason, Missing, Unknown,
-        Bypass and Notes (Join-SfBranchProtectionState).
+        Bypass and Notes (Join-SfBranchProtectionState), and MergeIdentity
+        (ConvertTo-SfMergeIdentityState; SF-MERGE-IDENTITY-BYPASS-1).
         A call that fails in any way is not known, never "not protected"
         (CLAUDE.md hard rule 13).
     #>
@@ -64,9 +65,11 @@ function Get-SfBranchProtectionState {
     $rulesRead = Read-SfGhAllPages -Path "repos/$Repository/rules/branches/$branchPath" -Noun 'ruleset rules'
     if (-not $rulesRead.Complete -and $rulesRead.Status -eq 200) {
         $rules = ConvertTo-SfBranchRulesState -Status 0 -Reason $rulesRead.Reason
+        $mergeIdentity = ConvertTo-SfMergeIdentityState -Status 0 -Reason $rulesRead.Reason
     }
     elseif (-not $rulesRead.Complete) {
         $rules = ConvertTo-SfBranchRulesState -Status $rulesRead.Status -Message $rulesRead.Message -Rules $null
+        $mergeIdentity = ConvertTo-SfMergeIdentityState -Status $rulesRead.Status -Message $rulesRead.Message -Rules $null
     }
     else {
         # SF-READY-BYPASS-1: who may bypass the ruleset rules. The read runs
@@ -82,9 +85,16 @@ function Get-SfBranchProtectionState {
             if ($setsRead.Complete) { $sets = $setsRead.Items }
             elseif ($setsRead.Status -eq 200) { $setsReason = $setsRead.Reason }
         }
-        $rules = ConvertTo-SfBranchRulesState -Status 200 -Rules $rulesRead.Items -Rulesets $sets -RulesetsReason $setsReason
+        # SF-MERGE-IDENTITY-BYPASS-1: who can change the branch, from the
+        # same two reads. The bypass of the merge GitHub App it finds does
+        # not make the three needs Missing (ConvertTo-SfRulesetBypass).
+        $mergeIdentity = ConvertTo-SfMergeIdentityState -Status 200 -Rules $rulesRead.Items -Rulesets $sets -RulesetsReason $setsReason
+        $appId = if ($mergeIdentity['State'] -ceq 'merge-app') { [long]$mergeIdentity['AppId'] } else { 0 }
+        $rules = ConvertTo-SfBranchRulesState -Status 200 -Rules $rulesRead.Items -Rulesets $sets -RulesetsReason $setsReason -MergeAppId $appId
     }
-    Join-SfBranchProtectionState -Classic $classic -Rules $rules
+    $joined = Join-SfBranchProtectionState -Classic $classic -Rules $rules
+    $joined['MergeIdentity'] = $mergeIdentity
+    $joined
 }
 
 function Read-SfGhAllPages {

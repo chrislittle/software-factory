@@ -240,6 +240,117 @@ and what waits for it.
     - The build session recommends the first choice.
     - What waits: nothing. Until you decide, the list stays as it is.
 
+14. **Make the merge GitHub App, and let only that App change main, in a sandbox first**
+    (SF-MERGE-IDENTITY-BYPASS-1, design section 5, The merge identity).
+    - What was found: GitHub knows nothing of the guard. Every worker writes
+      with your account, and your account can merge. So a worker can merge
+      its own pull request past the guard.
+    - The plan: one GitHub App of yours is the only account that can change
+      main. Only one job on main holds its key, and that job runs the guard
+      first.
+    - **Do not start this action yet. It waits for SF-WORKER-ADMIN-TOKEN-1.**
+      Today a worker on your PC uses your account, which is an admin of the
+      repository. Such a worker can change the setting that guards the key,
+      read the key, and put the setting back. Then the App protects nothing.
+      SF-WORKER-ADMIN-TOKEN-1 makes the workers use an account with no admin
+      rights. The build session tells you when it is done.
+    - If a worker had admin rights at any time while the key existed, make a
+      new key and delete the old one (step 19, and **Delete** next to the old
+      key on the same page).
+    - Do these steps in a sandbox repository first. The repository must be
+      public, or your account must have GitHub Pro (action 7). GitHub Free
+      has no environment secrets in a private repository.
+    - Do not make the ruleset of part D on a real target yet. Part D on a
+      real target waits for SF-MERGE-WORKFLOW-1. Until then, GitHub refuses
+      the merge command.
+    - The build session never handles the key. You hold it only until step 27.
+      After that, only the environment holds it, when no worker has admin
+      rights.
+
+    Part A. Make the App (GitHub, Registering a GitHub App, read 2026-11-29):
+
+    1. On GitHub, click your profile picture. Then click **Settings**.
+    2. In the left sidebar, click **Developer settings**. Then click **GitHub Apps**.
+    3. Click **New GitHub App**.
+    4. In **GitHub App name**, type `<your-login>-factory-merge`. GitHub says:
+       "The name cannot be longer than 34 characters."
+    5. In **Homepage URL**, type the URL of the sandbox repository.
+    6. Clear **Active** under **Webhook**. Then the App gets no webhook events.
+    7. Under **Repository permissions**, set **Contents** to **Read and write**.
+       The merge call needs it.
+    8. Set **Pull requests** to **Read and write**.
+    9. Set **Issues** to **Read and write**. The merge command changes the
+       labels and the status comment of the job.
+    10. Set **Checks** to **Read-only**, and **Actions** to **Read-only**. The
+        guard reads the CI result.
+    11. Keep every other permission at **No access**. Do not give
+        **Administration**.
+    12. Under **Where can this GitHub App be installed?**, select **Only on this account**.
+    13. Click **Create GitHub App**.
+    14. Write down the **App ID** of the new App. You type it in step 26.
+
+    Part B. Install the App (GitHub, Installing your own GitHub App, read
+    2026-11-29):
+
+    15. On the **Edit** page of the App, click **Install App**.
+    16. Click **Install** next to your account.
+    17. Select **Only select repositories**. Then select the sandbox repository.
+    18. Click **Install**.
+
+    Part C. Put the key where only the merge job can read it (GitHub,
+    Managing private keys for GitHub Apps, and Deployments and environments,
+    both read 2026-12-05):
+
+    19. On the **Edit** page of the App, in the left sidebar, click
+        **Credentials**. Then click **Key pairs**. Click **New key**. Your PC
+        gets a PEM file.
+    20. In the sandbox repository, click **Settings**. In the left sidebar,
+        click **Environments**. Then click **New environment**.
+    21. Type `factory-merge`. Then click **Configure environment**.
+    22. In **Deployment branches and tags**, select **Selected branches and tags**.
+    23. Click **Add deployment branch or tag rule**. In **Ref type**, keep **Branch**.
+        Do not select **Tag**. Type `main`. Click **Add rule**.
+    24. Clear **Allow administrators to bypass configured protection rules**.
+        GitHub says: "Allowing administrators to bypass protection rules is
+        only available for public repositories" on GitHub Free, Pro and Team.
+    25. Under **Environment secrets**, click **Add environment secret**. In
+        the name, type `FACTORY_MERGE_KEY`. In the value, paste all the text
+        of the PEM file. Click **Add secret**.
+    26. Under **Environment variables**, click **Add environment variable**.
+        In the name, type `FACTORY_MERGE_APP_ID`. In the value, type the App ID
+        of step 14. Click **Add variable**.
+    27. Delete the PEM file from your PC. If you need a key again, make a new key.
+
+    Part D. Let only the App change main (GitHub, Creating rulesets for a
+    repository, read 2026-12-05). Make two rulesets:
+
+    28. In the sandbox repository, click **Settings**. In the left sidebar,
+        click **Rulesets**. Click **New ruleset**, then **New branch ruleset**.
+    29. In **Ruleset name**, type `main rules`. Set the enforcement status to **Active**.
+    30. Leave the **Bypass list** empty.
+    31. Click **Add a target**. Select the default branch.
+    32. Select **Restrict deletions**, **Require a pull request before
+        merging** and **Block force pushes**. Keep the required approvals at 0.
+    33. Select **Require status checks before merging**. Add the check `CI result`.
+    34. Click **Create**.
+    35. Click **New ruleset** again, then **New branch ruleset**. In **Ruleset
+        name**, type `merge identity`. Set the enforcement status to **Active**.
+    36. In **Bypass list**, click **Add bypass**. Find the App of step 4.
+        Select it. Click **Add Selected**.
+    37. Next to **Always allow**, click the menu. Click **For pull requests only**.
+    38. Click **Add a target**. Select the default branch.
+    39. Under the rules, select **Restrict updates** only. Click **Create**.
+    40. In the build session, give the App name and the App ID. Do not give the key.
+
+    - Then the build session runs the readiness check, and the sandbox
+      probe of SF-MERGE-IDENTITY-BYPASS-1: a merge with your account is
+      refused, and a merge with the App after the guard works.
+    - Not verified: that GitHub refuses a merge by your account after part D,
+      and that the branch rule of step 23 keeps the key from a run on a job
+      branch or on a tag named `main`. The probe measures both.
+    - What waits: SF-MERGE-IDENTITY-BYPASS-1 (the probe), SF-MERGE-WORKFLOW-1,
+      and every merge that the factory makes by itself.
+
 ## Done
 
 - 2026-11-29: the owner made software-factory public. Measured after: the
