@@ -156,7 +156,7 @@ Describe 'target settings: the sample reads' {
 
     It 'reads the sample for the sandbox and gives back its values' {
         $s = Read-SfTargetSettings -Json $script:sampleText
-        $s.schemaVersion | Should -Be 5
+        $s.schemaVersion | Should -Be 6
         # SF-JOB-FACTS-1: the sample writes the places of a complex job, and
         # leaves the places of a simple job to the default.
         @($s.complexity.complex.runsOn) | Should -Be @('pc')
@@ -307,8 +307,8 @@ Describe 'target settings: the reader and the schema say the same thing' {
     }
 
     It 'the schema version is const 5, and the reader names the same version' {
-        $script:schema['properties']['schemaVersion']['const'] | Should -Be 5
-        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 5
+        $script:schema['properties']['schemaVersion']['const'] | Should -Be 6
+        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 6
     }
 
     It 'the schema refuses a field it does not know, at the top and inside' {
@@ -350,14 +350,15 @@ Describe 'target settings: the reader refuses what it cannot read' {
     }
 
     It 'refuses a file with schema version <Version>' -ForEach @(
-        @{ Version = 6;     Want = '*schema version 6. The factory reads only versions 2, 3, 4 and 5.' }
-        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2, 3, 4 and 5.' }
-        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2, 3, 4 and 5.' }
-        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2, 3, 4 and 5.' }
-        @{ Version = '4';   Want = '*schema version "4". The factory reads only versions 2, 3, 4 and 5.' }
-        @{ Version = '5';   Want = '*schema version "5". The factory reads only versions 2, 3, 4 and 5.' }
-        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2, 3, 4 and 5.' }
-        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2, 3, 4 and 5.' }
+        @{ Version = 7;     Want = '*schema version 7. The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = '4';   Want = '*schema version "4". The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = '5';   Want = '*schema version "5". The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = '6';   Want = '*schema version "6". The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2, 3, 4, 5 and 6.' }
     ) {
         # A text "1" is not the number 1: the schema refuses it too.
         $doc = Set-SfField -Doc (Get-SfSample) -FieldPath 'schemaVersion' -Value $Version
@@ -366,23 +367,23 @@ Describe 'target settings: the reader refuses what it cannot read' {
 
     It 'names nothing but the version when the version is unknown: it never guesses at the other fields' {
         $doc = Get-SfSample
-        $doc['schemaVersion'] = 6
+        $doc['schemaVersion'] = 7
         $doc.Remove('ciRunners')
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeLike '*schema version 6*'
+        $err | Should -BeLike '*schema version 7*'
         $err | Should -Not -BeLike '*ciRunners*'
     }
 
     # SF-FAIL-BEFORE-PASS-AFTER-1: version 3 added the testRecord field and
     # the trusted source kind testRecord. A version 2 file with neither is
     # still read; a version 2 file with one of them is refused by name.
-    It 'reads a version 2 file with no part of version 3, as version 5 with no test record source and no list' {
+    It 'reads a version 2 file with no part of version 3, as version 6 with no test record source and no list' {
         $doc = Get-SfSample -Text $script:minimalText
         $doc['schemaVersion'] = 2
         $doc['trustedSources'] = @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 5
+        $s.schemaVersion | Should -Be 6
         Get-SfGamingSwitch -Settings $s | Should -BeFalse
         @($s.trustedSources | ForEach-Object { $_.kind }) | Should -Be @('reviewer')
         # No testRecord section: the reader gives none, and the check is off.
@@ -414,13 +415,15 @@ Describe 'target settings: the reader refuses what it cannot read' {
     # SF-GAMING-REVIEW-1: version 4 added the gamingCheck field. A version 2
     # or 3 file with no gamingCheck is still read, with the check off; a
     # version 2 or 3 file with the field is refused by name.
-    It 'reads a version 3 file with no gamingCheck, as version 5 with the gaming check off' {
+    It 'reads a version 3 file with no gamingCheck, as version 6 with the gaming check off' {
         $doc = Get-SfSample
         $doc['schemaVersion'] = 3
         $doc.Remove('gamingCheck')
         $doc.Remove('complexity')
+        # SF-TEST-RECORD-WRITER-1: the sample's test command and test patterns are of version 6.
+        $doc['testRecord'].Remove('testCommand'); $doc['testRecord'].Remove('testPaths')
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 5
+        $s.schemaVersion | Should -Be 6
         $s.gamingCheck | Should -BeFalse
         Get-SfGamingSwitch -Settings $s | Should -BeFalse
     }
@@ -445,12 +448,14 @@ Describe 'target settings: the reader refuses what it cannot read' {
     # SF-JOB-FACTS-1: version 5 added the complexity field. A version 2, 3
     # or 4 file with no complexity is still read, with the defaults; a file
     # of an older version with the field is refused by name.
-    It 'reads a version 4 file with no complexity, as version 5 with the defaults of each complexity' {
+    It 'reads a version 4 file with no complexity, as version 6 with the defaults of each complexity' {
         $doc = Get-SfSample
         $doc['schemaVersion'] = 4
         $doc.Remove('complexity')
+        # SF-TEST-RECORD-WRITER-1: the sample's test command and test patterns are of version 6.
+        $doc['testRecord'].Remove('testCommand'); $doc['testRecord'].Remove('testPaths')
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 5
+        $s.schemaVersion | Should -Be 6
         @($s.complexity.complex.runsOn) | Should -Be @('pc')
         @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
     }
@@ -517,7 +522,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         foreach ($name in 'owners', 'controlIssue', 'versionInWork') { $doc.Remove($name) }
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2, 3, 4 and 5. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
+        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2, 3, 4, 5 and 6. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
     }
 
     It 'refuses a file with no schema version' {

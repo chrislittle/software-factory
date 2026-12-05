@@ -166,7 +166,7 @@ No model output can open it.
   - the review's gaming answer says `solves the problem`, only when main's settings file has `gamingCheck` true;
   - the security pass and the layer-2 scan record are there, when the settings file needs them;
   - main is merged in, and main is green;
-  - a test record shows that the new test fails on the merge base and passes on the head, only when main's settings file has a `testRecord` section. No part writes the test record yet, so this check is off ([SF-TEST-RECORD-WRITER-1](backlog/sf-test-record-writer-1-no-part-runs-the-two-test-runs-and-writes-the-test-record.md));
+  - a test record shows that the new test fails on the merge base and passes on the head, only when main's settings file has a `testRecord` section. The test record workflow writes it (SF-TEST-RECORD-WRITER-1), but no install has its GitHub App yet, so this check is off ([SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md), [SF-TEST-RECORD-APP-1](backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md));
   - the job does not wait for the owner;
   - the factory is not paused, and the release stop is off;
   - the item is in the version in work, or has no version.
@@ -264,7 +264,7 @@ Only the Claude cloud builder has scripts, as templates in `Templates/bootstrap/
 
 ### 3.7 The settings file
 
-The settings file is `.factory/settings.json` in the target (schema `target-settings` v5).
+The settings file is `.factory/settings.json` in the target (schema `target-settings` v6).
 It holds what is special to one target.
 
 - **Code.** [`Public/Read-SfTargetSettings.ps1`](../src/SoftwareFactory/Public/Read-SfTargetSettings.ps1) and [`Private/settings/`](../src/SoftwareFactory/Private/settings/). [`Public/Test-SfRiskyPath.ps1`](../src/SoftwareFactory/Public/Test-SfRiskyPath.ps1) is the one classifier of risky paths.
@@ -273,12 +273,12 @@ It holds what is special to one target.
   - the version limits, the version in work, the CI runners and the release steps;
   - the spend limits, and who makes the merge call;
   - the trusted sources and the owners. A trusted source has a kind: `coordinator`, `reviewer`, `securityReviewer`, `layer2ScanRecord` or `testRecord`;
-  - `testRecord`: with this section, the guard's test record check is on. It can list paths whose jobs need no test record;
+  - `testRecord`: with this section, the guard's test record check is on. It can list paths whose jobs need no test record. It gives the test command (`testCommand`) and the test patterns (`testPaths`) of the test record workflow (version 6);
   - `gamingCheck`: with `true`, the guard's gaming check is on;
   - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run;
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
-- **Rules.** The reader reads versions 2, 3, 4 and 5. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Rules.** The reader reads versions 2 to 6. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
 - **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (88).
 
 ### 3.8 The install, or bootstrap
@@ -534,7 +534,7 @@ It recommends that the module stays the engine, and that a small signed Windows 
 - The outer loop, which reads feedback after a merge and sorts it: [SF-OUTER-LOOP-1](backlog/sf-outer-loop-1-the-factory-reads-feedback-after-a-merge.md).
 - The memory loop, which makes rules and checks from memory notes: [SF-MEMORY-LOOP-1](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
 - What "done" means for a job: the step at intake that asks the decider, and the owner's choice when the decider is not sure: [SF-DONE-MEANS-INTAKE-1](backlog/sf-done-means-intake-1-intake-asks-the-decider-what-done-means.md), [SF-DONE-MEANS-OWNER-1](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
-- The part that runs the two test runs and writes the test record, so that the guard's test record check can be on: [SF-TEST-RECORD-WRITER-1](backlog/sf-test-record-writer-1-no-part-runs-the-two-test-runs-and-writes-the-test-record.md).
+- The test record workflow in the install, its GitHub App, and its run in the sandbox, so that the guard's test record check can be on: [SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md), [SF-TEST-RECORD-APP-1](backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md), [SF-TEST-RECORD-SANDBOX-1](backlog/sf-test-record-sandbox-1-the-test-record-workflow-runs-in-the-sandbox.md).
 - The checks that the seam with no person needs: [SF-WEAK-TEST-CHECK-1](backlog/sf-weak-test-check-1-a-pull-request-that-weakens-a-test-is-refused-or-reviewed.md), [SF-CHECK-SAYS-WHERE-1](backlog/sf-check-says-where-1-a-refusal-names-the-proof-and-the-place.md).
 - The gaming question for a reviewer of another model family, and the sandbox run of the gaming check: [SF-GAMING-ROUTE-1](backlog/sf-gaming-route-1-the-gaming-question-goes-to-a-reviewer-of-another-model-family.md), [SF-GAMING-SANDBOX-1](backlog/sf-gaming-sandbox-1-a-fix-that-games-its-test-is-refused-in-the-sandbox.md).
 - Judgement questions with choices and a recommendation, and one job for one cause: [SF-JUDGEMENT-QUESTIONS-1](backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md), [SF-ONE-WORKER-PER-KIND-1](backlog/sf-one-worker-per-kind-1-one-cause-gets-one-job.md).

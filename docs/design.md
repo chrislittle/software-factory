@@ -1117,9 +1117,11 @@ the guard tests make to its class.
 | gaming | every refusal | needs the owner | The guard gives these only when main's settings file has `gamingCheck` true. No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
 
-A row matches a reason by the end of its text, by its start, or by both
-(`textEnd`, `textStart`): the reason of a record for another commit names
-that commit, so its end changes.
+A row matches a reason by the end of its text (`textEnd`), or by a pattern
+of the whole text (`textPattern`, `Find-SfGuardRefusalRow`). A test record
+reason names a commit, so its text changes with the commit: its row holds
+the commit to the form of a commit id, and any other text to the guard's
+exact words.
 
 **The test record step** (SF-TEST-RECORD-WRITER-1). When no reason of a
 refusal needs the owner, and one reason is of the class "the test record
@@ -1141,6 +1143,14 @@ step", the step table acts on the test record:
   record for the head commit: the step stops, and the job waits for the
   owner. No run: the coordinator sends one dispatch. The dispatch is a POST
   that the boundary never retries (section 14.1).
+- A finished run: the coordinator reads the job ticket's comments again,
+  because the record can come after its read of the job. A trusted,
+  readable record for the head commit ends the step, and the next run reads
+  it.
+- After the ask, the run does no more steps for the job, as after a worker
+  start. While the run is queued or in progress, each coordinator run
+  claims the lock for the job and reads the list again. It writes nothing
+  more until the record comes.
 - A coordinator run that stops after the dispatch finds the run in the
   list in its next run. If GitHub lists a run late, a second run can start.
   Two records for one head commit that do not give one verdict are Not
@@ -1295,8 +1305,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     does not meet this rule: the builder writes that branch, and a push runs
     the workflows of the pushed branch (One identity for each role, below).
     - **The trigger: `workflow_dispatch`**, with the default branch as
-      `ref`, and the job ticket, the head commit and the merge base as
-      inputs. GitHub starts this event only when the workflow file is on
+      `ref`, and the job ticket and the head commit as inputs. Each job
+      works out the merge base of the head commit and the run's commit of
+      `main` with git. GitHub starts this event only when the workflow file is on
       the default branch. Its `GITHUB_REF` is the branch that got the
       dispatch, and its `GITHUB_SHA` is the last commit on that branch
       (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
@@ -1325,7 +1336,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
       writes the test run result (`schemas/test-run-result.schema.json`).
       The post job runs no code of the job branch. It reads the result,
       gives the verdict with the module copy of `main` (`.factory/module/`,
-      section 14.5), and posts the record.
+      section 14.5), and posts the record. It holds the result to its own
+      inputs and its own merge base: a result for another job ticket, head
+      commit or merge base posts nothing (`Publish-SfTestRecord`).
     - **From `main` only** (`Get-SfTestRunPlan`,
       `Invoke-SfTestRecordRun`). The script is the module copy at the run's
       commit of `main`. The test command (`testRecord.testCommand`) and the
@@ -1374,7 +1387,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
       work only in a public repository (the same page), and every sandbox
       repository is private (section 14.5). So the bootstrap writes no
       `testRecord` section and no `testRecord` source, and the check stays
-      off. The workflow file and the bootstrap's part are
+      off. The GitHub Actions coordinator's workflow has `actions: read`
+      only. Whether that lets it send a dispatch is not verified. The
+      workflow file, the bootstrap's part and that permission are
       SF-TEST-RECORD-WORKFLOW-1. The App and its environment are
       SF-TEST-RECORD-APP-1. The run in `factory-sandbox` is
       SF-TEST-RECORD-SANDBOX-1.

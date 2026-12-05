@@ -280,9 +280,10 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -Match 'Not built: Azure Functions app coordinator'
     }
 
-    It 'names the schema version of the settings file it read: <Version>' -ForEach @(@{ Version = 2 }, @{ Version = 3 }, @{ Version = 4 }) {
+    It 'names the schema version of the settings file it read: <Version>' -ForEach @(@{ Version = 2 }, @{ Version = 3 }, @{ Version = 4 }, @{ Version = 5 }, @{ Version = 6 }) {
         # SF-FAIL-BEFORE-PASS-AFTER-1: the reader reads versions 2 and 3.
-        # SF-GAMING-REVIEW-1: and 4.
+        # SF-GAMING-REVIEW-1: and 4. SF-JOB-FACTS-1: and 5.
+        # SF-TEST-RECORD-WRITER-1: and 6.
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
         $doc.schemaVersion = $Version
@@ -296,13 +297,13 @@ Describe 'Test-SfFactoryReady' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
         $doc.Contains('gamingCheck') | Should -BeFalse -Because 'the bootstrap writes no gamingCheck'
-        $doc.schemaVersion | Should -Be 5
+        $doc.schemaVersion | Should -Be 6
         foreach ($case in @(@{ Value = $true; Words = $script:gamingOn }, @{ Value = $false; Words = $script:gamingOff })) {
             $doc.gamingCheck = $case.Value
             $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
             $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
             $line.Result | Should -Be 'Passed'
-            $line.Detail | Should -BeExactly ".factory/settings.json has schema version 5, and the reader accepts it. $script:testRecordOff $($case.Words)"
+            $line.Detail | Should -BeExactly ".factory/settings.json has schema version 6, and the reader accepts it. $script:testRecordOff $($case.Words)"
         }
     }
 

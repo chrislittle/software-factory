@@ -1,8 +1,8 @@
 # SF-TEST-RECORD-WRITER-1: no part runs the new tests on the merge base and on the head commit, and writes the test record
 
-**OPEN.** Filed 2026-12-04 by SF-FAIL-BEFORE-PASS-AFTER-1. Kind: design, schema and code. It is the second part of SF-FAIL-BEFORE-PASS-AFTER-1, so the scope freeze lets it through before SF-FLOWS-1 (design section 14.10).
+**DONE 2026-12-05.** PR: feat/sf-test-record-writer-1. Filed 2026-12-04 by SF-FAIL-BEFORE-PASS-AFTER-1. Kind: design, schema and code. It is the second part of SF-FAIL-BEFORE-PASS-AFTER-1, so the scope freeze lets it through before SF-FLOWS-1 (design section 14.10).
 
-> **Open board** | Stage 1: pieces | 23 | **SF-TEST-RECORD-WRITER-1** | **The test record check is off on each target, because no part of the factory writes a test record** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-TEST-RECORD-WRITER-1** | 2026-12-05. **The factory has the code that runs the new tests on the merge base and on the head commit, and posts the test record. The check stays off until the workflow and its GitHub App are in the install.** |
 
 ## What is wrong
 
@@ -84,3 +84,92 @@ the guard.
   guard allows the first and refuses the second. The record of each branch
   comes from the trusted `testRecord` source, and a record that a builder
   posts for its own head commit does not count.
+
+## Done (2026-12-05)
+
+**The versions in this item were stale.** It says settings version 2 and 3.
+Main had settings version 5 (SF-JOB-FACTS-1) when this item was built. So
+the change is settings version 6, with a move from version 5
+(`ConvertTo-SfSettingsVersion6`, the rule of SF-SCHEMA-MOVES-1).
+
+**The decision** (design section 5, The test record, What writes it). The
+part is a workflow of the target, `.github/workflows/factory-test-record.yml`,
+with the trigger `workflow_dispatch` on the default branch. GitHub starts
+that event only from the workflow file on the default branch (GitHub's
+events page, read 2026-12-05). `pull_request_target` and `workflow_run` were
+refused: GitHub says that their workflows must not check out untrusted
+code (GitHub's secure-use page, read 2026-12-05). The workflow has two jobs:
+a run job with no secret and `contents: read`, and a post job that runs no
+code of the job branch and posts with the token of a test record GitHub App
+of its own, from an environment that only the default branch can use. Not
+verified: which workflow file a dispatch to another branch runs, and that
+the environment keeps the key from a run on a job branch.
+
+**No identity exists today.** No install has the test record GitHub App,
+and on GitHub Free an environment secret works only in a public repository;
+every sandbox repository is private. So the bootstrap still writes no
+`testRecord` section and no source, and the check stays off. The rule was
+not weakened.
+
+**What was built:**
+
+- `schemas/test-run-result.schema.json` (v1, new) with a sample: the
+  document between the run job and the post job.
+- Settings version 6: `testRecord.testCommand` (a list that holds
+  `{testFile}` once, not first) and `testRecord.testPaths`. The reader
+  refuses a version 2 to 5 file with either field, by name. The bootstrap
+  writes version 6 and moves a version 5 file to it.
+- `Invoke-SfTestRecordRun` (the run job): the settings of main only, the
+  changed files from `git diff --name-status -z --no-renames`, each new or
+  changed test file copied into the merge base, each file run alone with no
+  shell, on the merge base and on the head commit. It always writes one
+  result: `ran`, or `not-known` with a reason.
+- `Publish-SfTestRecord` (the post job): the result is held to the post
+  job's own job ticket, head commit and merge base; a `not-known` result,
+  a result for another job, or no verdict posts nothing.
+- The verdict (`Get-SfTestRecordVerdict`) and the record comment, with
+  `New-SfRecordLine -Kind testRecord -Base`.
+- The boundary calls: `Read-SfTestRecordRuns`, `Send-SfTestRecordDispatch`,
+  `Add-SfTestRecordComment`, `Invoke-SfTestProcess` (no window) and
+  `Get-SfTestRecordChangedFiles`.
+- The test record step: five guard reasons of the check `testRecord` (no
+  record, a `PROVEN` record for another head commit, and the three other
+  verdicts) are of the new class `test-record-step`
+  (`Get-SfGuardRefusalRows`, matched by `textPattern`). With no reason that
+  needs the owner, the step table sends the job back to the builder for a
+  record on the head commit that is not `PROVEN` (round + 1; round 3 waits
+  for the owner), and else gives `ask-test-run`. A record on an older
+  commit never sends the job back. The pause stops the ask. The coordinator
+  finds the run by its name, waits for a run that is not completed, reads
+  the comments again for a finished run, and sends one dispatch when there
+  is no run; the run then does no more steps for the job. The job reader
+  gives the step table the trusted test record (`testRecord`).
+- Another base commit, a source that is not trusted and a verdict outside
+  the four still need the owner. The guard's code did not change; its
+  refusal classes did (`Guard.Tests.ps1` Owner flags).
+
+**Tests:** `TestRecordWriter.Tests.ps1` (76, new), a new Describe in
+`StepTable.Tests.ps1` (38, with a kill-resume life stopped at each of its
+5 actions), a new Describe in `Coordinator.Tests.ps1` (14), and the version
+6 changes in the Settings, Bootstrap, InstallNovice, FactoryReady and Guard
+tests.
+
+**Mutation checks:** MUTATION_LINE
+
+**Found on the way:** an `if` expression turns a list of one trusted
+source into the source itself, and the record reader then gives nothing
+(fixed with a plain assignment, and caught by a test). The GitHub Actions
+coordinator's workflow has `actions: read` only; whether that lets it send
+a dispatch is not verified.
+
+**Left out, each its own item:**
+
+- SF-TEST-RECORD-WORKFLOW-1: the workflow file, the bootstrap's part, and
+  the coordinator's permission to dispatch.
+- SF-TEST-RECORD-APP-1: the test record GitHub App, its environment, and
+  the bootstrap's `testRecord` section and source.
+- SF-TEST-RECORD-SANDBOX-1: the two-branch run in `factory-sandbox`. Not
+  done here: it needs the App and an environment secret, which a private
+  repository on GitHub Free cannot hold.
+- SF-TEST-RECORD-WAIT-CLAIM-1: each coordinator run claims the lock while
+  a test record run runs.

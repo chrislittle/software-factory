@@ -65,7 +65,7 @@ function Get-SfTargetSettingsField {
                 # files, which the test record workflow reads from main only
                 # (Get-SfTestRunPlan). The reader holds testCommand to one
                 # {testFile} item that is not the first.
-                @{ Name = 'testCommand'; Kind = 'strings'; MinItems = 2; Pattern = '^[^\x00-\x1F\x7F]+$'; Form = 'a text with no control character'; Required = $false; Words = 'the test command' }
+                @{ Name = 'testCommand'; Kind = 'strings'; MinItems = 2; Pattern = '^[^\u0000-\u001f\u007f]+$'; Form = 'a text with no control character'; Required = $false; Words = 'the test command' }
                 @{ Name = 'testPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $false; Words = 'the patterns of the test files' }
             )
         }

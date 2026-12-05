@@ -25,7 +25,8 @@ file holds what was built and how it was checked. The chore pull requests
 - The three items before the first end-to-end run are done:
   - SF-DONE-MEANS-1 (78): the status comment holds what "done" means.
   - SF-FAIL-BEFORE-PASS-AFTER-1 (81): the guard's test record check. It is
-    off until a part writes the test record (SF-TEST-RECORD-WRITER-1, open).
+    off until the test record workflow and its GitHub App are in the install
+    (SF-TEST-RECORD-WRITER-1 built the workflow's code; SF-TEST-RECORD-APP-1).
   - SF-GAMING-REVIEW-1 (85): the guard reads the gaming answer of the
     review. It is off until the settings file sets `gamingCheck` to true.
   - Your Claude Security scans of feat/sf-fail-before-pass-after-1 and
@@ -217,8 +218,8 @@ of merges.
 
 - The owner decides on the reviewer's own GitHub App (owner action 11), the
   merge flow, and the delivery route (SF-DELIVERY-ROUTE-1).
-- A part runs the two test runs and writes the test record
-  (SF-TEST-RECORD-WRITER-1). It is the open item of design section 3b that
-  comes before the end-to-end run.
+- The test record workflow goes into the install with its GitHub App, and
+  runs in the sandbox (SF-TEST-RECORD-WORKFLOW-1, SF-TEST-RECORD-APP-1,
+  SF-TEST-RECORD-SANDBOX-1). SF-TEST-RECORD-WRITER-1 built its code.
 - One job goes from item file to merge in the sandbox (SF-FLOWS-1).
 - The open findings of the security review, by severity.
