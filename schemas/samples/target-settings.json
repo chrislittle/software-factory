@@ -1,6 +1,17 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "gamingCheck": true,
+  "complexity": {
+    "simple": {
+      "definition": "The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round."
+    },
+    "complex": {
+      "definition": "The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.",
+      "runsOn": [
+        "pc"
+      ]
+    }
+  },
   "testRecord": {
     "notNeededPaths": [
       "docs/**"

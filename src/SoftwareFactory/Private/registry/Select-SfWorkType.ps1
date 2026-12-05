@@ -1,17 +1,22 @@
 # Routing: which work type takes a ready job (design section 7; SF-REGISTRY-1).
 #
 # The rules of section 7, first match wins, a type that is off is skipped:
-#   1. a tool only the PC has, a local suite run or a risky path -> a PC
+#   0. a feature -> no builder: the job waits for the owner (section 4a);
+#   1. a tool only the PC has, a local suite run or a risky job -> a PC
 #      builder that is on;
-#   2. size S or M with no risky path -> the Copilot coding agent, then the
+#   2. a simple job that is not risky -> the Copilot coding agent, then the
 #      Claude cloud builder;
-#   3. anything else -> a PC builder.
+#   3. a complex job -> a PC builder.
 # The rules are not written here by type. Each builder entry says what it can
-# take (canDo) and its place in the routing order (order); the registry's
-# sample gives the cloud types the lower orders and only the PC builders the
-# PC needs and size L. So the first entry in order that can take the job and
-# is on is the section 7 answer, and a new entry changes nothing else (design
-# rule 9). tests/unit/Registry.Tests.ps1 holds each rule to the sample.
+# take (canDo), where it runs (runsOn) and its place in the routing order
+# (order). The setting complexity of the settings file says where a builder
+# of each complexity may run (SF-JOB-FACTS-1; the defaults: anywhere for a
+# simple job, the PC for a complex job). The registry's sample gives the
+# cloud types the lower orders and only the PC builders the PC needs. So the
+# first entry in order that can take the job, runs on an allowed place and is
+# on is the section 7 answer, and a new entry changes nothing else (design
+# rule 9). tests/unit/Registry.Tests.ps1 and tests/unit/Route.Tests.ps1 hold
+# each rule to the samples.
 #
 # Only builders have a limit (section 7). The chosen type at its limit makes
 # the job wait: the job does not move to a later type. Running jobs of a type
@@ -47,6 +52,42 @@ function Get-SfWorkTypeInUse {
     $null
 }
 
+function Get-SfPlaceWords {
+    <#
+        The places of a list of runsOn values, as the owner reads them: "on
+        the owner's PC", "on a GitHub-hosted runner or in Anthropic's cloud".
+        A value the factory has no words for is said as Not known.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Places)
+    $words = @{ 'pc' = "on the owner's PC"; 'github-hosted-runner' = 'on a GitHub-hosted runner'; 'anthropic-cloud' = "in Anthropic's cloud" }
+    $said = @($Places | ForEach-Object { if ($words.ContainsKey($_)) { $words[$_] } else { 'on a place that is Not known' } })
+    if ($said.Count -le 1) { return ($said -join '') }
+    (($said[0..($said.Count - 2)]) -join ', ') + ' or ' + $said[-1]
+}
+
+function Get-SfComplexityPlace {
+    <#
+        Where a builder of a job of one complexity may run (design section 7,
+        How the coordinator routes a job; SF-JOB-FACTS-1): the runsOn values
+        of the setting complexity, from settings that Read-SfTargetSettings
+        gave back. The one reader of those places. $null when the settings
+        are not the reader's, or hold no place for the complexity: Not known,
+        never "anywhere" (CLAUDE.md hard rule 13).
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Settings, [Parameter(Mandatory)][ValidateSet('simple', 'complex')][string]$Complexity)
+    if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) { return $null }
+    $rules = $Settings.PSObject.Properties['complexity']
+    if ($null -eq $rules -or $rules.Value -isnot [System.Collections.IDictionary]) { return $null }
+    $rule = $rules.Value[$Complexity]
+    if ($rule -isnot [System.Collections.IDictionary]) { return $null }
+    $places = @($rule['runsOn'] | Where-Object { $_ -is [string] -and $_ })
+    if (-not $places.Count) { return $null }
+    , [string[]]$places
+}
+
 function Select-SfWorkType {
     <#
     .SYNOPSIS
@@ -54,9 +95,15 @@ function Select-SfWorkType {
     .DESCRIPTION
         Registry: the document from ConvertFrom-SfWorkTypeRegistry. Any other
         (a hand-built hashtable, a copy) gives "not-known".
-        Job: size ('S', 'M' or 'L'), riskyPath, needsPcTool and
-        needsLocalSuite (each a boolean). A missing or wrong value is not
-        known: the job waits for the owner (CLAUDE.md hard rule 13).
+        Job: the job facts (design section 4, The job facts): scope
+        ('one-job' or 'feature'); for one job, complexity ('simple' or
+        'complex'), risky, needsPcTool and needsLocalSuite (each a boolean).
+        A missing or wrong value is not known: the job waits for the owner
+        (CLAUDE.md hard rule 13). A feature goes to no builder: it waits for
+        the owner, and no other fact is read.
+        Settings: what Read-SfTargetSettings gave back. Its setting
+        complexity says where a builder of each complexity may run
+        (Get-SfComplexityPlace). Any other value is not known.
         Running: the number of running jobs of each work type, by key. A type
         with no entry has none; a $null count is not known.
 
@@ -68,6 +115,7 @@ function Select-SfWorkType {
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Registry,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Job,
+        [Parameter()][AllowNull()][object]$Settings,
         [Parameter()][System.Collections.IDictionary]$Running = @{}
     )
 
@@ -80,16 +128,30 @@ function Select-SfWorkType {
     }
 
     # ---- the job's facts: each one is known, or the answer is not known ----
-    $size = $Job['size']
-    if ($size -isnot [string] -or @('S', 'M', 'L') -cnotcontains $size) { return (& $notKnown 'the job has no size S, M or L.') }
+    # The scope first: a feature goes to no builder, so no other fact and no
+    # setting is read for it (design section 4a; SF-JOB-FACTS-1).
+    $scope = $Job['scope']
+    if ($scope -isnot [string] -or @('one-job', 'feature') -cnotcontains $scope) { return (& $notKnown 'the job has no scope, one job or a feature.') }
+    if ($scope -ceq 'feature') {
+        return (& $answer 'waits' $null $true 'The job waits for the owner. The job is a feature that needs a design. The factory cannot write the design or split a feature yet.')
+    }
+    $complexity = $Job['complexity']
+    if ($complexity -isnot [string] -or @('simple', 'complex') -cnotcontains $complexity) { return (& $notKnown 'the job has no complexity, simple or complex.') }
     $facts = [ordered]@{
-        riskyPath       = 'whether the job changes a risky path is not known.'
+        risky           = 'whether the job is risky is not known.'
         needsPcTool     = 'whether the job needs a tool that only the PC has is not known.'
         needsLocalSuite = 'whether the job needs a local suite run is not known.'
     }
     foreach ($fact in $facts.Keys) {
         if ($Job[$fact] -isnot [bool]) { return (& $notKnown $facts[$fact]) }
     }
+
+    # ---- where a builder of this complexity may run: the settings ----
+    if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
+        return (& $notKnown 'the settings file could not be read, so the places of each complexity are not known.')
+    }
+    $places = Get-SfComplexityPlace -Settings $Settings -Complexity $complexity
+    if ($null -eq $places) { return (& $notKnown "the settings file does not say where a builder of a $complexity job may run.") }
 
     $entries = @($Registry['workTypes'])
     $byKey = @{}
@@ -107,10 +169,10 @@ function Select-SfWorkType {
     }
 
     # ---- what the job needs, in the words of canDo ----
-    $needs = @("size-$size")
+    $needs = @()
     if ($Job['needsPcTool']) { $needs += 'pc-tools' }
     if ($Job['needsLocalSuite']) { $needs += 'local-suite' }
-    if ($Job['riskyPath']) { $needs += 'risky-path' }
+    if ($Job['risky']) { $needs += 'risky-path' }
 
     $builders = @($entries | Where-Object { @($_['roles']) -contains 'builder' } | Sort-Object { [long]$_['order'] })
     $capable = @($builders | Where-Object {
@@ -119,6 +181,13 @@ function Select-SfWorkType {
         })
     if (-not $capable.Count) {
         return (& $answer 'waits' $null $true 'The job waits for the owner. No work type in the registry can take a job like this.')
+    }
+    # Only a builder that runs on a place the settings allow for the job's
+    # complexity (SF-JOB-FACTS-1). The places never let a risky job off the
+    # PC: canDo already left out each builder that cannot take a risky job.
+    $capable = @($capable | Where-Object { $places -ccontains [string]$_['runsOn'] })
+    if (-not $capable.Count) {
+        return (& $answer 'waits' $null $true ("The job waits for the owner. The settings file lets a $complexity job run only $(Get-SfPlaceWords -Places $places). No work type there can take it."))
     }
 
     $usable = @($capable | Where-Object { Test-SfWorkTypeUsable -Entry $_ })

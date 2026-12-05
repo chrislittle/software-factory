@@ -30,3 +30,11 @@ table never starts the security reviewer it needs.
 - A kill-resume test at the label write; a mutation of each rule.
 
 Found again by SF-SECURITY-REVIEW-1 (SR-06), 2026-11-29: the security reviewer starts only when a `risk:` label is set, and no code writes it. The stall that follows is SF-SECURITY-PASS-STALL-1 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
+
+## Changed 2026-12-05 (SF-JOB-FACTS-1)
+
+Design section 4 (The job facts) now names the risk label: `risk:risky`.
+The coordinator writes it at intake when the risk rules or the decider say
+risky (SF-ROUTE-INPUTS-1), and the bootstrap makes the label. Any `risk:`
+label still makes a job risky. A job whose branch changes a risky path that
+the item did not name still needs the label from this item.

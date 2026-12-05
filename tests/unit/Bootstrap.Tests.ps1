@@ -175,11 +175,14 @@ Describe 'the bootstrap plan: a new repository' {
         $names = @($script:plan.Labels | ForEach-Object name)
         foreach ($n in 'factory:to-sort', 'factory:ready', 'factory:building', 'factory:review', 'factory:ci', 'factory:needs-owner', 'factory:merged', 'factory:stopped',
             'factory:paused', 'factory:release-stop',
-            'size:S', 'size:M', 'size:L', 'priority:top', 'priority:high', 'priority:normal', 'priority:low',
+            'scope:one-job', 'scope:feature', 'complexity:simple', 'complexity:complex', 'risk:risky',
+            'priority:top', 'priority:high', 'priority:normal', 'priority:low',
             'worker:claude-code-pc-builder', 'worker:claude-cloud-builder') {
             $names | Should -Contain $n
         }
-        $names.Count | Should -Be 19
+        $names.Count | Should -Be 21
+        # SF-JOB-FACTS-1: the job facts replace the size labels.
+        @($names | Where-Object { $_ -like 'size:*' }).Count | Should -Be 0
         $names | Should -Not -Contain 'worker:copilot-coding-agent'
     }
 
@@ -357,12 +360,14 @@ Describe 'the bootstrap plan: a new repository' {
     }
 
     # SF-FAIL-BEFORE-PASS-AFTER-1: a new settings file is version 3.
-    # SF-GAMING-REVIEW-1: version 4 now. The version is read from the text,
-    # because the reader's result always says 4.
-    It 'writes settings version 4: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
+    # SF-GAMING-REVIEW-1: version 4. SF-JOB-FACTS-1: version 5 now, with no
+    # complexity. The version is read from the text, because the reader's
+    # result always says 5.
+    It 'writes settings version 5: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
         $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
         $settings = Read-SfTargetSettings -Json $text
-        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 4
+        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 5
+        ($text | ConvertFrom-Json -AsHashtable).Contains('complexity') | Should -BeFalse -Because 'the bootstrap writes no complexity: the defaults of design section 9 apply'
         ($text | ConvertFrom-Json -AsHashtable).Contains('gamingCheck') | Should -BeFalse -Because 'the bootstrap writes no gamingCheck: the owner switches the gaming check on when the reviewers write the line'
         $settings.gamingCheck | Should -BeFalse
         ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no testRecord section, so the test record check is off (SF-TEST-RECORD-WRITER-1 writes it)'
@@ -481,7 +486,7 @@ Describe 'the bootstrap plan: an existing repository with CI and its own backlog
         $names | Should -Not -Contain 'factory:ready'
         $names | Should -Not -Contain 'factory:building'
         $names | Should -Contain 'factory:to-sort'
-        $names.Count | Should -Be 17
+        $names.Count | Should -Be 19 -Because "21 factory labels, less the 2 the repository has (SF-JOB-FACTS-1 replaced 3 size labels with 5 job fact labels)"
     }
 
     It 'adds a CI result job to the existing workflow that needs every job, and keeps every line it had' {
@@ -988,7 +993,7 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
         $plan.Stop | Should -BeTrue
         ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
-        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 4, but the reader refuses the result'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 5, but the reader refuses the result'
     }
 }
 

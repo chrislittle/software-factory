@@ -7,7 +7,7 @@
     { "name": "two state labels", "labels": ["factory:ready", "factory:building", "round:1"], "known": false, "needsOwner": false },
     { "name": "a state label and an unknown factory label", "labels": ["factory:ready", "factory:paused"], "known": false, "needsOwner": false },
     { "name": "only an unknown factory label", "labels": ["factory:paused", "round:1"], "known": false, "needsOwner": false },
-    { "name": "no state label", "labels": ["size:S", "round:1"], "known": false, "needsOwner": false },
+    { "name": "no state label", "labels": ["complexity:simple", "round:1"], "known": false, "needsOwner": false },
     { "name": "only the owner flag", "labels": ["factory:needs-owner"], "known": false, "needsOwner": true },
     { "name": "the owner flag beside a state", "labels": ["factory:ci", "factory:needs-owner", "round:2"], "known": true, "state": "ci", "round": 2, "needsOwner": true },
     { "name": "to-sort with no round", "labels": ["factory:to-sort"], "known": true, "state": "to-sort", "round": 1, "needsOwner": false },

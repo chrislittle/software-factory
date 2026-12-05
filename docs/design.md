@@ -711,7 +711,9 @@ joins them: one merge closes the issue and marks the item DONE.
   them, in its field `doneMeans`. The rules are below, in What "done" means.
 - Labels: `factory:to-sort`, `factory:ready`, `factory:building`,
   `factory:review`, `factory:ci`, `factory:needs-owner`, `factory:merged`,
-  `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; `size:S|M|L`;
+  `factory:stopped`; `worker:<type>`; `risk:<path>`; `round:<n>`; the three
+  job facts `scope:one-job|feature`, `complexity:simple|complex` and
+  `risk:risky` (The job facts, below);
   `start:<kind>` for a worker in Anthropic's cloud (section 7, How a worker
   starts). It only makes a label event, and no part reads it as state.
 - One status comment, rewritten at each step: state, work type, CI runners,
@@ -729,7 +731,46 @@ joins them: one merge closes the issue and marks the item DONE.
   changes, as plain paths, and
   `> **Needs** | none |` or `> **Needs** | pc-tools, local-suite |` names what
   the job needs beyond a cloud builder (`pc-tools`: a tool that only the PC
-  has; `local-suite`: a local suite run). The size is the `size:` label.
+  has; `local-suite`: a local suite run). The job facts are labels (below).
+
+**The job facts** (the owner's decisions of 2026-11-30 and 2026-12-05;
+SF-JOB-FACTS-1). Three facts about a job replace the size label. Each fact
+has a written rule, and the owner can read and change it.
+
+| Fact | Answers | Label | Who decides |
+|---|---|---|---|
+| Scope | one job / a feature that needs a design | `scope:one-job` or `scope:feature` | the decider (section 6), from section 4a |
+| Risk | normal / risky | `risk:risky` for risky; no risk label for normal | the rules first, then the decider can raise it |
+| Complexity | simple / complex | `complexity:simple` or `complexity:complex` | the decider, from the definitions in the settings file |
+
+- **The one writer.** The coordinator writes the three labels at intake,
+  for each job ticket, a child item of a feature too (SF-ROUTE-INPUTS-1,
+  not built). It applies the risk rules, reads the decider's answers, and
+  writes the labels. The decider writes only its answers and its reasons.
+  Until that step is built, a person writes the labels.
+- **The words.** The owner reads "Simple" and "Complex" (the owner's
+  decision of 2026-12-05). The label values are the same words.
+- **Risk: the rules first.** A job is risky when a Paths entry is on a risky
+  path of the settings file or of the floor of risky paths (section 7, When
+  a Paths entry is risky). The decider can raise a normal job to risky. It
+  can never lower a risky job. So no label says "normal": the coordinator
+  writes `risk:risky` when the rules or the decider say risky. Routing
+  applies the rules again, so a label never lowers the risk. Any `risk:`
+  label makes a job risky, and a risky job gets the security pass.
+- **Complexity: the definitions.** The setting `complexity` of the
+  settings file holds the definition of each answer, with a default
+  (section 9). The decider reads the definitions. The same setting says
+  where a builder of each complexity may run (section 7).
+- **Not known.** No scope label, or two, is Not known. For a job with the
+  scope one job, no complexity label, or two, is Not known too. A label
+  value outside the fixed words is Not known. A job with a fact that is Not
+  known waits for the owner. If the decider is not sure, the coordinator
+  writes no label, and the job waits for the owner (hard rule 13).
+- A scope or complexity label name compares with no case when routing
+  looks for it, so such a label in capitals is never missed. Its value must
+  then be one of the fixed words, with its case. A `risk:` label still
+  compares with its case, in routing and in the step table
+  (SF-RISK-LABEL-CASE-1).
 
 **What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
 holds the sentences in the field `doneMeans` (schema `job-status`
@@ -843,9 +884,11 @@ Most items are one job for one builder. A feature or a larger improvement is not
 it needs a design first, and then several parts that more than one builder can
 build.
 
-**Intake sorts the size.** The decider adds one more answer: one job / a feature
-that needs a design. A feature item becomes a **parent** and does not go to a
-builder.
+**Intake sorts the scope.** The decider adds one more answer: one job / a feature
+that needs a design. The answer is the job fact scope (section 4, The job
+facts). A feature item becomes a **parent** and does not go to a builder.
+Routing reads `scope:feature` and the job waits for the owner, because the
+design and the split are not built (SF-FEATURES-1).
 
 **1. Design.** A planner (a Claude worker at high effort, with the target's
 architecture document and rules) writes the design into the parent item: what
@@ -859,7 +902,8 @@ file and job ticket, linked to the parent (a `> **Part of** | <PARENT-ID> |`
 line in the file; on GitHub the child issues are linked to the parent issue).
 Each child says:
 - the files it will change, and the children it depends on;
-- its size (S or M; a child of size L is split again);
+- its three job facts: the scope one job (a child that is a feature is split
+  again), its risk and its complexity;
 - its tests.
 
 The owner approves the split list once, in the app (Cancel and Escape, like every
@@ -2028,11 +2072,11 @@ The judgement steps all have a fixed set of answers:
 | Step | Answers |
 |---|---|
 | Intake | eligible / not for the factory |
-| Size | one job / a feature that needs a design (section 4a) |
+| Scope | one job / a feature that needs a design (section 4, The job facts; section 4a) |
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |
 | Priority (section 4b; not built, SF-PRIORITY-DECIDER-1) | top / high / normal / low / not sure |
-| Difficulty: the complexity of one job (section 7, The difficulty of a job; not built, SF-JOB-FACTS-1 and SF-DIFFICULTY-1) | `routine` / `complex` / not sure |
+| Difficulty: the complexity of one job (section 7, The difficulty of a job; the decider step is not built, SF-DECIDER-1 and SF-DIFFICULTY-1) | simple / complex / not sure |
 | Routing, when rules tie (section 7, The Claude path and the GitHub Copilot path) | one of the tied work types / not sure |
 | What "done" means for a job (section 3b; section 4, What "done" means; the step at intake is not built, SF-DONE-MEANS-INTAKE-1) | written / not sure |
 | Feedback of the outer loop (section 3b; not built, SF-OUTER-LOOP-1) | a merged job caused it / new / already known / not sure |
@@ -2056,9 +2100,13 @@ The judgement steps all have a fixed set of answers:
   gives Easy, Hard or Not known from the three job facts: scope, risk and
   complexity (section 7, The difficulty of a job). The difficulty is not a
   fourth fact, and it has no label. The decider's answer in this step is
-  the complexity of the job, from the definitions in the settings file. In
-  the same step, the decider can raise the risk of the job to risky. It can
-  never lower the risk (SF-JOB-FACTS-1).
+  the complexity of the job, simple or complex, from the definitions in the
+  setting `complexity` of the settings file. In the same step, the decider
+  can raise the risk of the job to risky. It can never lower the risk
+  (SF-JOB-FACTS-1).
+- For the steps Scope and Difficulty, the decider writes only its answers
+  and its reasons. The coordinator writes the labels of the job facts
+  (section 4, The job facts), so each label has one writer.
 - For the step Routing, the rules of section 7 choose first. The decider
   answers only a tie, and only with one of the tied work types. The
   coordinator reads any other answer as "not sure". So the decider cannot
@@ -2121,11 +2169,14 @@ repository, design rule 4), and time to trace code (cloud commands stop at 10
 minutes). The review bake-off (section 10) decides where reviewers run, and
 which reviewer tools find what the Claude reviewer on the PC finds.
 
-Routing (first match wins; a type that is off is skipped): a tool only the PC
-has, a local suite run or a risky path → a PC builder that is on; size S or M with no
-risky path → the Copilot cloud agent, then the Claude cloud builder; anything
-else → a PC builder. These rules come from the entries' data: the first
-builder in the routing order that is on and can take the job gets it. A type
+Routing (first match wins; a type that is off is skipped): a feature → no
+builder, the job waits for the owner (section 4a); a tool only the PC has, a
+local suite run or a risky job → a PC builder that is on; a simple job that
+is not risky → the Copilot cloud agent, then the Claude cloud builder; a
+complex job → a PC builder. These rules come from the data of the entries
+and of the setting `complexity`: the first builder in the routing order that
+is on, can take the job, and runs on a place that the setting allows for the
+job's complexity gets it. A type
 that is to prove is skipped, unless the owner set it on knowingly. If no
 usable type can take a job and one that can needs the owner's acceptance, the
 job waits for the owner. If each one only needs to be set on, the job waits
@@ -2138,17 +2189,16 @@ Claude path and the GitHub Copilot path", below. The owner can change the
 work type of one job in the app.
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
-12; SF-QUEUE-AGENT-1). This part is not built. SF-JOB-FACTS-1 replaces the
-size label with three job facts: scope, risk and complexity. That item
-names each label and its one writer. The difficulty is one word for the
-owner, Easy or Hard. A rule gives it from the three job facts
-(SF-DIFFICULTY-1):
+12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
+size label: scope, risk and complexity (section 4, The job facts;
+SF-JOB-FACTS-1). The difficulty is one word for the owner, Easy or Hard. A
+rule gives it from the three job facts (SF-DIFFICULTY-1):
 
 | Scope | Risk | Complexity | Difficulty |
 |---|---|---|---|
-| one job | normal | `routine` | Easy |
-| one job | risky | `routine` or `complex` | Hard |
-| one job | normal or risky | `complex` | Hard |
+| one job | normal | simple | Easy |
+| one job | risky | simple or complex | Hard |
+| one job | normal or risky | complex | Hard |
 | a feature that needs a design | any | any | None. The feature is split (section 4a), and each child item gets its own difficulty. |
 | any job fact is Not known | | | Not known. The job waits for the owner. |
 
@@ -2182,8 +2232,12 @@ rule that leaves one path chooses it.
    out each work type that cannot take the job, is off, or is not usable.
    If the work types that stay are on one path, the job goes to that path.
 2. **The owner's choice.** A work type label on the job ticket is never
-   replaced. The settings file of the target can name a path for easy jobs
-   and a path for hard jobs. The default for each is "either".
+   replaced. The setting `complexity` of the target can name a path for
+   each complexity, simple and complex, in the same entry that says where
+   a builder may run (SF-JOB-FACTS-1). So one setting holds the routing
+   map and the path, never two settings that can disagree. The default for
+   each is "either". A job takes the path of its complexity. A risky job
+   still goes to a PC builder on that path.
 3. **Tool limits.** A path has room when its work type is below its limit
    in the registry, and its tool is below the owner's spend limit in the
    settings file. A path with no room is left out while the other path has
@@ -2261,16 +2315,28 @@ is Not known too.
 step table routes a job at Ready that has no `worker:<type>` label. Routing
 is tested code (`Select-SfWorkType`), never a model. Its facts:
 
-- the size: the one `size:S`, `size:M` or `size:L` label of the job ticket;
-- a risky path: true when the job ticket has a `risk:<path>` label, or when a
-  Paths entry is risky by the rule below (`Test-SfRouteEntryRisky`); else
-  false. A Paths entry can name a file or a folder, in one pair of backticks
-  or not;
+- the scope: the one `scope:` label of the job ticket. A feature goes to no
+  builder, and the job waits for the owner (section 4a). Routing then reads
+  no other fact;
+- the complexity: the one `complexity:` label of the job ticket;
+- the risk: risky when the job ticket has a `risk:` label (`risk:risky`, or
+  a `risk:<path>` label), or when a Paths entry is risky by the rule below
+  (`Test-SfRouteEntryRisky`); else normal. A Paths entry can name a file or
+  a folder, in one pair of backticks or not;
 - a tool only the PC has, and a local suite run: the item's Needs line
   (section 4).
 
+The setting `complexity` of main's settings file says, for each complexity,
+the places where a builder may run (`runsOn`, with the words of the
+registry's field `runsOn`). Routing leaves out each builder whose `runsOn`
+is not in the list for the job's complexity. The defaults: a simple job may
+go to the PC, a GitHub-hosted runner or Anthropic's cloud; a complex job
+goes only to the PC. If builders can take the job but none runs on an
+allowed place, the job waits for the owner, and the reason names the places.
+
 A fact the coordinator cannot read is Not known, and the job waits for the
-owner: no size label or two, a size label that is not S, M or L, no item
+owner: no scope label or two, no complexity label or two, a label value
+outside the fixed words, no item
 file or two named, an item file that is not on the default branch, no Paths
 or Needs line or two of one kind, a need outside the fixed words, or no
 settings file. A Paths entry that is not a plain path is Not known too: a
@@ -2864,6 +2930,11 @@ holds:
   a test record;
 - `gamingCheck` (section 5, The gaming answer): true switches the gaming
   check on. With no field, or with false, the check is off;
+- `complexity` (section 4, The job facts; SF-JOB-FACTS-1): one entry for
+  each complexity, `simple` and `complex`. Each entry holds the definition
+  that the decider reads (`definition`) and the places where a builder of
+  that complexity may run (`runsOn`; section 7). SF-ROUTE-PATHS-1 adds the
+  path, and SF-MODEL-CHOICE-1 the model and effort, to the same entries;
 - the lock issue of the coordinator cloud scheduled task: one issue for each target, which
   holds the claim comments of the lock (section 5);
 - the Azure region of the Azure Functions app, when the coordinator or the
@@ -2898,7 +2969,10 @@ The reader fills a default only where this document names one:
 - the version limits (section 8);
 - a builder share of 1 (section 4b);
 - one repository with no later release steps (above);
-- the merge call: not decided (section 5).
+- the merge call: not decided (section 5);
+- each definition of `complexity`, and its places: the PC, a GitHub-hosted
+  runner and Anthropic's cloud for simple, and the PC for complex
+  (section 7). The definitions are the text of the schema's defaults.
 
 Every other setting is required. For those settings, the default of design
 rule 10 comes from the bootstrap: it reads the target or asks the owner

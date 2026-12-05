@@ -10,13 +10,20 @@
 # UNKNOWN IS ITS OWN ANSWER (hard rule 13). Routing chooses a builder from
 # facts. A fact the coordinator cannot read is Not known, and the job waits
 # for the owner: a missing line never reads as "no risky path" or "no needs".
-# The facts:
-# - the size: the one size:S, size:M or size:L label;
-# - a risky path: a risk:<path> label on the job ticket (a label only makes
-#   the routing stricter), or a path of the item's Paths line on a risky path
-#   of main's settings or of the floor of risky paths (Test-SfRiskyPath,
-#   the guard's classifier; SF-RISKY-FLOOR-1);
+# The facts (design section 4, The job facts; SF-JOB-FACTS-1):
+# - the scope: the one scope:one-job or scope:feature label. A feature goes
+#   to no builder, and no other fact is read;
+# - the complexity: the one complexity:simple or complexity:complex label;
+# - the risk: a risk: label on the job ticket (risk:risky, which the
+#   coordinator writes when the rules or the decider say risky, or a
+#   risk:<path> label; a label only makes the routing stricter), or a path of
+#   the item's Paths line on a risky path of main's settings or of the floor
+#   of risky paths (Test-SfRiskyPath, the guard's classifier;
+#   SF-RISKY-FLOOR-1). So the rules come first, and no label lowers them;
 # - a tool only the PC has, and a local suite run: the item's Needs line.
+# A scope or complexity label is found with its name in any case, so a label
+# in capitals is never missed: two of one kind are Not known, and a value
+# must be one of the fixed words with its case.
 
 function Get-SfItemRouteLine {
     <#
@@ -117,9 +124,9 @@ function Get-SfJobRouteFacts {
         read from the default branch; found is $false when the branch does
         not hold it.
         -Settings: what Read-SfTargetSettings gave back, or $null.
-        Returns Job (size, riskyPath, needsPcTool, needsLocalSuite) and Why
-        ($null, or a "Not known:" sentence when a fact cannot be read; then
-        Job is $null).
+        Returns Job (scope; for one job also complexity, risky, needsPcTool
+        and needsLocalSuite) and Why ($null, or a "Not known:" sentence when
+        a fact cannot be read; then Job is $null).
     #>
     [CmdletBinding()]
     param(
@@ -130,13 +137,20 @@ function Get-SfJobRouteFacts {
     $notKnown = { param($why) [pscustomobject]@{ Job = $null; Why = $why } }
     $labels = if ($Issue -is [System.Collections.IDictionary]) { [string[]](Get-SfAppLabelName -Issue $Issue) } else { @() }
 
-    # ---- the size: the one size label, with its case ----
-    $sizes = @($labels | Where-Object { $_ -clike 'size:*' })
-    if ($sizes.Count -gt 1) { return (& $notKnown 'Not known: the job ticket has more than one size label.') }
-    $size = if ($sizes.Count -eq 1) { @{ 'size:S' = 'S'; 'size:M' = 'M'; 'size:L' = 'L' }[$sizes[0]] } else { $null }
+    # ---- the scope and the complexity: one label of each, with its case ----
+    $scopes = @($labels | Where-Object { $_ -ilike 'scope:*' })
+    if ($scopes.Count -eq 0) { return (& $notKnown 'Not known: the job ticket has no scope label.') }
+    if ($scopes.Count -gt 1) { return (& $notKnown 'Not known: the job ticket has more than one scope label.') }
+    $scope = @{ 'scope:one-job' = 'one-job'; 'scope:feature' = 'feature' }[$scopes[0]]
     # A hashtable key ignores case: the label must also match with its case.
-    if ($sizes.Count -eq 0) { return (& $notKnown 'Not known: the job ticket has no size label.') }
-    if (-not $size -or $sizes[0] -cne "size:$size") { return (& $notKnown 'Not known: the size label of the job ticket is not S, M or L.') }
+    if (-not $scope -or $scopes[0] -cne "scope:$scope") { return (& $notKnown 'Not known: the scope label of the job ticket is not one job or a feature.') }
+    # A feature goes to no builder (design section 4a): no other fact is read.
+    if ($scope -ceq 'feature') { return [pscustomobject]@{ Job = @{ scope = 'feature' }; Why = $null } }
+    $levels = @($labels | Where-Object { $_ -ilike 'complexity:*' })
+    if ($levels.Count -eq 0) { return (& $notKnown 'Not known: the job ticket has no complexity label.') }
+    if ($levels.Count -gt 1) { return (& $notKnown 'Not known: the job ticket has more than one complexity label.') }
+    $complexity = @{ 'complexity:simple' = 'simple'; 'complexity:complex' = 'complex' }[$levels[0]]
+    if (-not $complexity -or $levels[0] -cne "complexity:$complexity") { return (& $notKnown 'Not known: the complexity label of the job ticket is not simple or complex.') }
 
     # ---- the item file the job ticket names, as main holds it ----
     $path = Get-SfJobTicketItemPath -Issue $Issue
@@ -146,7 +160,7 @@ function Get-SfJobRouteFacts {
     if ($ItemFile['found'] -ne $true -or $ItemFile['text'] -isnot [string]) { return (& $notKnown 'Not known: the coordinator could not read the item file.') }
     $text = $ItemFile['text']
 
-    # ---- a risky path: a risk label, else the Paths line and main's settings ----
+    # ---- the risk: a risk label, else the rules: the Paths line and main's settings ----
     $riskLabel = [bool]@($labels | Where-Object { $_ -clike 'risk:*' }).Count
     $risky = $true
     if (-not $riskLabel) {
@@ -191,7 +205,7 @@ function Get-SfJobRouteFacts {
     if (-not $isNone -and @($words | Where-Object { @('pc-tools', 'local-suite') -cnotcontains $_ }).Count) { return (& $notKnown $badNeeds) }
 
     [pscustomobject]@{
-        Job = @{ size = $size; riskyPath = [bool]$risky; needsPcTool = ($words -ccontains 'pc-tools'); needsLocalSuite = ($words -ccontains 'local-suite') }
+        Job = @{ scope = $scope; complexity = $complexity; risky = [bool]$risky; needsPcTool = ($words -ccontains 'pc-tools'); needsLocalSuite = ($words -ccontains 'local-suite') }
         Why = $null
     }
 }
@@ -222,6 +236,6 @@ function Get-SfJobRouting {
     if ($Registry -isnot [System.Collections.IDictionary]) { $Registry = @{} }
     # No counts given is Not known, never "none run" (hard rule 13).
     if ($null -eq $Running) { return [ordered]@{ result = 'not-known'; workType = $null; needsOwner = $true; reason = 'Not known: the coordinator could not count the running jobs of each work type.' } }
-    $answer = Select-SfWorkType -Registry $Registry -Job $facts.Job -Running $Running
+    $answer = Select-SfWorkType -Registry $Registry -Job $facts.Job -Settings $Settings -Running $Running
     [ordered]@{ result = $answer.Result; workType = $answer.WorkType; needsOwner = [bool]$answer.NeedsOwner; reason = [string]$answer.Reason }
 }

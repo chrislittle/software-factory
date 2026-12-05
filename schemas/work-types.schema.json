@@ -6,7 +6,7 @@
   "required": ["schemaVersion", "workTypes"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "The version of this schema. The reader also reads a version 1 document, which has no needs, agentFile or measuredBy and no proof not-built.", "const": 2 },
+    "schemaVersion": { "description": "The version of this schema. Version 3 took size-S, size-M and size-L out of canDo (SF-JOB-FACTS-1). The reader also reads a version 2 document, and a version 1 document, which has no needs, agentFile or measuredBy and no proof not-built. It takes each size out of canDo, and reads the result as version 3.", "const": 3 },
     "workTypes": {
       "description": "Every choice of every role. Adding or removing an entry changes nothing else (design rule 9).",
       "type": "array",
@@ -40,10 +40,10 @@
           "enum": ["pc", "github-hosted-runner", "anthropic-cloud", "azure-functions", "owner-session", "to-prove"]
         },
         "canDo": {
-          "description": "What a builder can take, for routing (design section 7): pc-tools (a tool only the PC has), local-suite (a local suite run), risky-path, and each size. Empty for an entry that is not a builder.",
+          "description": "What a builder can take beyond a job that needs nothing special, for routing (design section 7): pc-tools (a tool only the PC has), local-suite (a local suite run) and risky-path (a risky job). An empty list takes only a job that needs none of them. The setting complexity of the settings file says where a job of each complexity may go. Empty for an entry that is not a builder.",
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["pc-tools", "local-suite", "risky-path", "size-S", "size-M", "size-L"] }
+          "items": { "enum": ["pc-tools", "local-suite", "risky-path"] }
         },
         "ciRunners": {
           "description": "The CI runners its jobs use, by the names in the target's settings file (design section 9).",
@@ -116,7 +116,7 @@
         }
       },
       "if": { "properties": { "roles": { "contains": { "const": "builder" } } } },
-      "then": { "required": ["limit", "order", "canDo"], "properties": { "canDo": { "minItems": 1 } } },
+      "then": { "required": ["limit", "order", "canDo"] },
       "else": { "allOf": [ { "not": { "required": ["limit"] } }, { "not": { "required": ["order"] } } ] }
     }
   }

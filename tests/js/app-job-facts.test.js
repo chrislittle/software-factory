@@ -1,0 +1,147 @@
+/* SF-JOB-FACTS-1: the Routing rules screen shows each complexity of a job
+ * (design section 4, The job facts; section 7, How the coordinator routes a
+ * job): its definition and where a builder of it may run, from the setting
+ * complexity of the settings file. A settings file of version 4 has no such
+ * setting: the defaults of the schema apply, and the screen says so. A value
+ * the app cannot read is Not known, never a default (CLAUDE.md hard rule 13).
+ *
+ * The page's own functions run with the settings and registry samples, as
+ * the snapshot carries them. The defaults of the page are held to the
+ * defaults of schemas/target-settings.schema.json, so the two cannot drift.
+ * canDo has no size now: a registry of version 2 that still lists one shows
+ * no size word (the module's reader takes them out the same way).
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { liftPage, test, eq, ok, run, REPO } = require('./_harness');
+
+const PAGE = 'src/app/index.html';
+const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8'));
+const REGISTRY = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/work-types.json'), 'utf8'));
+const SETTINGS = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/target-settings.json'), 'utf8'));
+const SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/target-settings.schema.json'), 'utf8'));
+
+const lifted = liftPage(PAGE);
+const app = lifted.app;
+for (const c of ['COMPLEXITY_DEFAULTS', 'RUNS_ON_WORDS', 'CAN_DO_WORDS']) {
+  if (!lifted.consts.includes(c)) { throw new Error('the page has no table ' + c); }
+}
+
+/* The sample's first repository, with the given settings document and the
+ * registry sample, both read as the reader would leave them. */
+function repo(settings, registry) {
+  const e = JSON.parse(JSON.stringify(SAMPLE.repositories[0]));
+  e.reads.settings = { result: 'ok', readAt: '2026-12-05T12:00:06Z', reason: null };
+  e.settings = { result: 'ok', document: JSON.parse(JSON.stringify(settings)), reason: null };
+  e.reads.registry = { result: 'ok', readAt: '2026-12-05T12:00:07Z', reason: null };
+  e.registry = { result: 'ok', document: JSON.parse(JSON.stringify(registry || REGISTRY)), reason: null };
+  return e;
+}
+const byKey = rows => Object.fromEntries(rows.map(r => [r.key, r]));
+const SCHEMA_RULES = SCHEMA.properties.complexity.properties;
+
+test('the defaults of the page are the defaults of the settings schema', () => {
+  for (const k of ['simple', 'complex']) {
+    eq(global.COMPLEXITY_DEFAULTS[k].definition, SCHEMA_RULES[k].properties.definition.default, k + ' definition');
+    eq(global.COMPLEXITY_DEFAULTS[k].runsOn, SCHEMA_RULES[k].properties.runsOn.default, k + ' places');
+  }
+  eq(Object.keys(global.COMPLEXITY_DEFAULTS).sort(), ['complex', 'simple'], 'two complexities, no more');
+});
+
+test('each complexity shows its definition and its places from the settings file', () => {
+  const r = app.complexityRows(repo(SETTINGS));
+  eq(r.known, true, 'known');
+  eq(r.rows.map(x => x.key), ['simple', 'complex'], 'simple first');
+  const by = byKey(r.rows);
+  eq(by.simple.name, 'Simple', 'the owner word');
+  eq(by.complex.name, 'Complex', 'the owner word');
+  eq(by.simple.definition, SETTINGS.complexity.simple.definition, 'the sample sets the simple definition');
+  eq(by.simple.definitionSet, true, 'set in the file');
+  // The sample sets no places for simple: the default applies, and says so.
+  eq(SETTINGS.complexity.simple.runsOn, undefined, 'the sample sets no simple places');
+  eq(by.simple.places, ['Your PC', 'A GitHub-hosted runner', 'Anthropic\'s cloud'], 'the default places, in words');
+  eq(by.simple.placesSet, false, 'the default applies');
+  eq(by.complex.places, ['Your PC'], 'the sample keeps a complex job on the PC');
+  eq(by.complex.placesSet, true, 'set in the file');
+});
+
+test('a settings file with values that disagree with the defaults shows the file\'s values', () => {
+  const s = JSON.parse(JSON.stringify(SETTINGS));
+  s.complexity = {
+    simple: { definition: 'A one-line fix.', runsOn: ['anthropic-cloud'] },
+    complex: { definition: 'Anything else.', runsOn: ['pc', 'github-hosted-runner'] }
+  };
+  const by = byKey(app.complexityRows(repo(s)).rows);
+  eq(by.simple.definition, 'A one-line fix.', 'simple definition');
+  eq(by.simple.places, ['Anthropic\'s cloud'], 'simple places');
+  eq(by.complex.definition, 'Anything else.', 'complex definition');
+  eq(by.complex.places, ['Your PC', 'A GitHub-hosted runner'], 'complex places');
+});
+
+test('a settings file of version 4 has no setting complexity: the defaults apply, and the screen says so', () => {
+  const s = JSON.parse(JSON.stringify(SETTINGS));
+  s.schemaVersion = 4;
+  delete s.complexity;
+  const r = app.complexityRows(repo(s));
+  eq(r.known, true, 'known');
+  for (const x of r.rows) {
+    eq(x.definition, global.COMPLEXITY_DEFAULTS[x.key].definition, x.key + ' default definition');
+    eq(x.definitionSet, false, x.key + ' definition not set');
+    eq(x.placesSet, false, x.key + ' places not set');
+  }
+  eq(byKey(r.rows).complex.places, ['Your PC'], 'the default keeps a complex job on the PC');
+});
+
+test('a value the app cannot read is Not known, never the default', () => {
+  const s = JSON.parse(JSON.stringify(SETTINGS));
+  s.complexity = { simple: { definition: '', runsOn: [] }, complex: { definition: 7, runsOn: ['pc', 'a-cloud-nobody-named'] } };
+  const by = byKey(app.complexityRows(repo(s)).rows);
+  eq(by.simple.definition, null, 'an empty definition');
+  eq(by.simple.places, null, 'no place');
+  eq(by.complex.definition, null, 'a definition that is not text');
+  eq(by.complex.places, null, 'a place the factory has no word for');
+  const odd = JSON.parse(JSON.stringify(SETTINGS));
+  odd.complexity = 'simple';
+  const r = app.complexityRows(repo(odd));
+  eq(r.rows.map(x => [x.definition, x.places]), [[null, null], [null, null]], 'a setting that is not an object');
+  const html = app.sRouting({ entry: repo(s) });
+  ok(html.includes('Not known'), 'the screen says Not known');
+});
+
+test('a settings file the app could not read: the complexities are Not known, with why', () => {
+  const e = repo(SETTINGS);
+  e.reads.settings = { result: 'failed', readAt: '2026-12-05T12:00:06Z', reason: 'GitHub answered HTTP 502 for the settings file.' };
+  const r = app.complexityRows(e);
+  eq(r.known, false, 'not known');
+  eq(r.why, 'GitHub answered HTTP 502 for the settings file.', 'why');
+  eq(r.rows, [], 'no row');
+});
+
+test('the Routing rules screen shows each definition and its places, escaped, and says a feature waits for you', () => {
+  const s = JSON.parse(JSON.stringify(SETTINGS));
+  s.complexity.simple.definition = 'Use <b>one</b> file & one test.';
+  const html = app.sRouting({ entry: repo(s) });
+  ok(html.includes('Use &lt;b&gt;one&lt;/b&gt; file &amp; one test.'), 'the definition, escaped');
+  ok(!html.includes('<b>one</b>'), 'no raw markup from the file');
+  ok(html.includes(app.esc(SETTINGS.complexity.complex.definition)), 'the complex definition');
+  ok(html.includes('Simple') && html.includes('Complex'), 'the owner words');
+  ok(html.includes(app.esc('A GitHub-hosted runner')), 'a place');
+  ok(html.includes('A feature goes to no builder. It waits for you.'), 'a feature waits for the owner');
+  ok(html.includes('Not set. The default applies.'), 'a value not set says so');
+});
+
+test('canDo shows no size: an old registry that lists one shows only what the factory still reads', () => {
+  const old = JSON.parse(JSON.stringify(REGISTRY));
+  old.schemaVersion = 2;
+  for (const t of old.workTypes) { if ((t.roles || []).includes('builder')) { t.canDo = (t.canDo || []).concat(['size-S', 'size-M', 'size-L']); } }
+  const rows = app.routingRows(repo(SETTINGS, old)).rows;
+  ok(rows.length > 0, 'builders');
+  for (const x of rows) { ok(!x.canDo.some(c => /size/i.test(c)), 'no size word for ' + x.key); }
+  const pc = rows.find(x => x.key === 'claude-code-pc-builder');
+  ok(pc.canDo.includes('A risky job'), 'a risky job, in words');
+  const types = app.workTypeRows(repo(SETTINGS, old), app.boardOf(repo(SETTINGS, old)));
+  for (const g of types.groups) { for (const x of g.rows) { ok(!x.canDo.some(c => /size/i.test(c)), 'no size word on Work types for ' + x.key); } }
+});
+
+run('app job facts');

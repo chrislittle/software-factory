@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v4, as
+        The fields of the target settings file, schema target-settings v5, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,
@@ -29,6 +29,11 @@ function Get-SfTargetSettingsField {
     # A control character (a tab, a line break) is refused inside a name too.
     $globSegment = '(?:\*\*|(?!\.{1,2}(?:/|$))(?:[^/\\*\x00-\x1F\x7F]|\*(?!\*))+)'
     $globPattern = '^(?!\s)(?!.*\s$)' + $globSegment + '(?:/' + $globSegment + ')*$'
+
+    # The places where a builder runs, in the words of the registry's runsOn
+    # (schemas/work-types.schema.json): only the places of a builder.
+    $placePattern = '^(pc|github-hosted-runner|anthropic-cloud)$'
+    $placeForm = 'pc, github-hosted-runner or anthropic-cloud'
 
     # Design section 8: the first defaults of the version limits.
     $limits = {
@@ -61,6 +66,25 @@ function Get-SfTargetSettingsField {
         # switch): true turns the gaming check on. Test-SfGamingCheckOn is the
         # one reader. Off by default, so a target opts in.
         @{ Name = 'gamingCheck'; Kind = 'boolean'; Required = $false; Default = $false; Words = 'the switch of the gaming check' }
+        # SF-JOB-FACTS-1 (design section 4, The job facts; section 7, How the
+        # coordinator routes a job): the definition of each complexity, which
+        # the decider reads, and the places where a builder of each
+        # complexity may run, in the words of the registry's runsOn. Each
+        # value has the default that design section 9 names.
+        # Get-SfComplexityPlace is the one reader of the places.
+        @{ Name = 'complexity'; Kind = 'object'; Required = $false; Words = 'the complexity rules'; Fields = @(
+                @{ Name = 'simple'; Kind = 'object'; Required = $false; Words = 'the rule of a simple job'; Fields = @(
+                        @{ Name = 'definition'; Kind = 'string'; Required = $false; Default = 'The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round.'; Words = 'the definition of a simple job' }
+                        @{ Name = 'runsOn'; Kind = 'strings'; MinItems = 1; Pattern = $placePattern; Form = $placeForm; Required = $false; Default = @('pc', 'github-hosted-runner', 'anthropic-cloud'); Words = 'the places of a simple job' }
+                    )
+                }
+                @{ Name = 'complex'; Kind = 'object'; Required = $false; Words = 'the rule of a complex job'; Fields = @(
+                        @{ Name = 'definition'; Kind = 'string'; Required = $false; Default = 'The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.'; Words = 'the definition of a complex job' }
+                        @{ Name = 'runsOn'; Kind = 'strings'; MinItems = 1; Pattern = $placePattern; Form = $placeForm; Required = $false; Default = @('pc'); Words = 'the places of a complex job' }
+                    )
+                }
+            )
+        }
         @{ Name = 'versionLimits'; Kind = 'object'; Required = $false; Words = 'the version limits'; Fields = @(
                 @{ Name = 'patch'; Kind = 'object'; Required = $false; Words = 'the limits of a patch version'; Fields = (& $limits 'patch' 15) }
                 @{ Name = 'minor'; Kind = 'object'; Required = $false; Words = 'the limits of a minor version'; Fields = (& $limits 'minor' 30) }

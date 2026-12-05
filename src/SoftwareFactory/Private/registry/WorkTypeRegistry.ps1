@@ -64,9 +64,15 @@ function ConvertFrom-SfWorkTypeRegistry {
     if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the work-type registry has a schema version that is not a whole number.') }
     # Version 2 (SF-INSTALL-NOVICE-1) added needs, agentFile, measuredBy and
     # the proof not-built. A version 1 document is still read: it is a version
-    # 2 document without those, so it is checked against the one schema with
-    # its version read as 2, after a check that it holds none of them.
-    if ($version -ne 1 -and $version -ne 2) { return (& $notKnown "the work-type registry has schema version $version. This factory reads versions 1 and 2.") }
+    # 2 document without those, after a check that it holds none of them. It
+    # then goes through the move to version 3 below, as a version 2 document.
+    # Version 3 (SF-JOB-FACTS-1) took size-S, size-M and size-L out of
+    # canDo: the setting complexity of the settings file says where a job
+    # may go. A version 1 or 2 document is still read: the reader takes each
+    # size out of canDo and reads the result as version 3. That is the move
+    # of a target's file, done at each read (SF-SCHEMA-MOVES-1 writes it
+    # into the file).
+    if ($version -ne 1 -and $version -ne 2 -and $version -ne 3) { return (& $notKnown "the work-type registry has schema version $version. This factory reads versions 1, 2 and 3.") }
     $schemaJson = $Json
     if ($version -eq 1) {
         foreach ($entry in @($doc['workTypes'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
@@ -75,9 +81,17 @@ function ConvertFrom-SfWorkTypeRegistry {
             }
             if ($entry['proof'] -eq 'not-built') { return (& $notKnown "the work-type registry has schema version 1, and $($entry['key']) has the proof not-built of version 2.") }
         }
-        $asTwo = $Json | ConvertFrom-Json -AsHashtable
-        $asTwo['schemaVersion'] = 2
-        $schemaJson = $asTwo | ConvertTo-Json -Depth 20
+    }
+    if ($version -lt 3) {
+        $sizes = @('size-S', 'size-M', 'size-L')
+        foreach ($entry in @($doc['workTypes'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
+            $canDo = $entry['canDo']
+            if ($canDo -is [System.Collections.IList] -and $canDo -isnot [string]) {
+                $entry['canDo'] = @($canDo | Where-Object { $sizes -cnotcontains $_ })
+            }
+        }
+        $doc['schemaVersion'] = 3
+        $schemaJson = $doc | ConvertTo-Json -Depth 20
     }
 
     $schemaText = Get-SfWorkTypeSchemaText

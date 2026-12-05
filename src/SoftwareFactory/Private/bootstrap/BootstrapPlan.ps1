@@ -12,8 +12,8 @@
 #
 # SF-INSTALL-NOVICE-1 added: the -Tools choice, the proof not-built, the
 # control issue (found here, made by the pull request step), the move of a
-# version 1 settings file to the newest version (version 4 since
-# SF-GAMING-REVIEW-1), default trusted sources, and one Your
+# version 1 settings file to the newest version (version 5 since
+# SF-JOB-FACTS-1), default trusted sources, and one Your
 # actions line about branch protection. The catalogue entry's needs and
 # agentFile replace the fixed lists this file held.
 #
@@ -37,7 +37,8 @@ function Get-SfBootstrapTemplateText {
 function Get-SfFactoryLabel {
     <#
         The labels of design section 4 and 4b that do not depend on a job:
-        the states, the sizes and the priorities, and worker:<key> for each
+        the states, the job facts (scope, complexity and risk:risky; design
+        section 4, The job facts), the priorities, and worker:<key> for each
         builder key given. risk:<path> and round:<n> are made by the step
         that first needs one.
     #>
@@ -58,7 +59,12 @@ function Get-SfFactoryLabel {
     # SF-MERGE-PROOF-2). They count only when an owner sets them.
     @{ name = 'factory:paused'; color = 'b60205'; description = 'The owner paused the factory. It counts only on the control issue.' }
     @{ name = 'factory:release-stop'; color = 'b60205'; description = 'Merging stopped for a release. It counts only on the control issue.' }
-    foreach ($s in 'S', 'M', 'L') { @{ name = "size:$s"; color = 'c5def5'; description = "The job is size $s." } }
+    # The job facts (SF-JOB-FACTS-1). The coordinator writes them at intake.
+    @{ name = 'scope:one-job'; color = 'c5def5'; description = 'The job is one job. One builder can do it.' }
+    @{ name = 'scope:feature'; color = 'c5def5'; description = 'The job is a feature. It needs a design before a builder starts.' }
+    @{ name = 'complexity:simple'; color = 'bfd4f2'; description = 'The job is simple. The settings file holds the definition.' }
+    @{ name = 'complexity:complex'; color = 'bfd4f2'; description = 'The job is complex. The settings file holds the definition.' }
+    @{ name = 'risk:risky'; color = 'd93f0b'; description = 'The rules or the decider found that the job is risky.' }
     $priorities = [ordered]@{ top = 'b60205'; high = 'd93f0b'; normal = 'fbca04'; low = 'c2e0c6' }
     foreach ($k in $priorities.Keys) { @{ name = "priority:$k"; color = $priorities[$k]; description = "The owner set the priority $k." } }
     foreach ($k in $WorkerKeys) { @{ name = "worker:$k"; color = '5319e7'; description = "The work type $k builds this job." } }
@@ -253,9 +259,10 @@ function New-SfBootstrapSettingsText {
         [object[]]$TrustedSources = @()
     )
     $doc = [ordered]@{
-        # Version 4 (SF-GAMING-REVIEW-1), with no gamingCheck: the gaming
-        # check stays off until the owner switches it on.
-        schemaVersion         = 4
+        # Version 5 (SF-JOB-FACTS-1), with no gamingCheck: the gaming
+        # check stays off until the owner switches it on. No complexity:
+        # the defaults of design section 9 apply until the owner writes one.
+        schemaVersion         = 5
         risk                  = [ordered]@{ securityPassPaths = @('.github/**', '.factory/**'); layer2ScanPaths = @() }
         paidTests             = @()
         ciRunners             = @($CiRunners)
@@ -458,14 +465,46 @@ function ConvertTo-SfSettingsVersion4 {
     (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
 }
 
+function ConvertTo-SfSettingsVersion5 {
+    <#
+        A version 4 settings file moved to version 5 (SF-JOB-FACTS-1; design
+        section 15, one move for each schema version step). Version 5 added
+        one optional field, complexity, with a default for each value
+        (design section 9). A version 4 file has none (Read-SfTargetSettings
+        refuses one that has), and the defaults apply when it has none, so
+        the move changes the version number only.
+
+        Every field stays as the owner wrote it, in the order he wrote it,
+        and two runs give the same text, as ConvertTo-SfSettingsVersion4. A
+        text that is not of version 4 is refused: the move never guesses.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Text)
+    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
+    $version = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
+    if ($null -eq $version -or ($version.Value -isnot [long] -and $version.Value -isnot [int]) -or $version.Value -ne 4) {
+        throw 'The settings text is not of schema version 4. The move to version 5 does not change it.'
+    }
+    $doc = [ordered]@{}
+    # Two plain assignments, not an if expression: an if expression unrolls
+    # a list, so an empty list would become null and a list of one a text.
+    foreach ($prop in @($read.PSObject.Properties)) {
+        $doc[$prop.Name] = $prop.Value
+        if ($prop.Name -ceq 'schemaVersion') { $doc[$prop.Name] = 5 }
+    }
+    (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+}
+
 function ConvertTo-SfSettingsNewestVersion {
     <#
         Runs the moves of the settings file in order, from the version of
-        the text to version 4, the version this factory writes (design
+        the text to version 5, the version this factory writes (design
         section 15): version 1 to 2 (ConvertTo-SfSettingsVersion2, with the
         values its rules give), then 2 to 3 (ConvertTo-SfSettingsVersion3),
-        then 3 to 4 (ConvertTo-SfSettingsVersion4, SF-GAMING-REVIEW-1).
-        A text of version 4 comes back as it is. A text of any other
+        then 3 to 4 (ConvertTo-SfSettingsVersion4, SF-GAMING-REVIEW-1),
+        then 4 to 5 (ConvertTo-SfSettingsVersion5, SF-JOB-FACTS-1).
+        A text of version 5 comes back as it is. A text of any other
         version, or of none, has no move: the function stops and names it.
         The caller reads the result with Read-SfTargetSettings.
     #>
@@ -480,8 +519,8 @@ function ConvertTo-SfSettingsNewestVersion {
     $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
     $field = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
     $version = if ($null -ne $field -and ($field.Value -is [long] -or $field.Value -is [int])) { $field.Value } else { $null }
-    if ($null -eq $version -or $version -lt 1 -or $version -gt 4) {
-        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 4.'
+    if ($null -eq $version -or $version -lt 1 -or $version -gt 5) {
+        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 5.'
     }
     $moved = $Text
     if ($version -eq 1) {
@@ -492,7 +531,11 @@ function ConvertTo-SfSettingsNewestVersion {
         $moved = ConvertTo-SfSettingsVersion3 -Text $moved
         $version = 3
     }
-    if ($version -eq 3) { $moved = ConvertTo-SfSettingsVersion4 -Text $moved }
+    if ($version -eq 3) {
+        $moved = ConvertTo-SfSettingsVersion4 -Text $moved
+        $version = 4
+    }
+    if ($version -eq 4) { $moved = ConvertTo-SfSettingsVersion5 -Text $moved }
     $moved
 }
 
@@ -837,12 +880,12 @@ function New-SfBootstrapPlan {
     }
 
     # The settings file: the target's own when it has one, else a new one.
-    # A version 1 file is moved to version 4 in the pull request, through
-    # versions 2 and 3 (SF-INSTALL-NOVICE-1; the moves run in order,
+    # A version 1 file is moved to version 5 in the pull request, through
+    # versions 2, 3 and 4 (SF-INSTALL-NOVICE-1; the moves run in order,
     # ConvertTo-SfSettingsNewestVersion): every reader refuses version 1,
     # and the three new fields of version 2 have values the bootstrap knows.
-    # A version 2, 3 or 4 file is the owner's, and the bootstrap never
-    # changes it: the reader reads versions 2 and 3, and the update job of
+    # A version 2, 3, 4 or 5 file is the owner's, and the bootstrap never
+    # changes it: the reader reads versions 2, 3 and 4, and the update job of
     # design section 15 runs the moves (SF-FACTORY-UPDATE-JOB-1).
     $settingsPath = '.factory/settings.json'
     $newSettings = $paths -notcontains $settingsPath
@@ -883,7 +926,7 @@ function New-SfBootstrapPlan {
     catch {
         if ($newSettings) { throw "The bootstrap made a settings file its reader refuses: $($_.Exception.Message)" }
         if ($isVersion1) {
-            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 4, but the reader refuses the result. $($_.Exception.Message)")
+            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 5, but the reader refuses the result. $($_.Exception.Message)")
         }
         else { $stopReasons.Add("The settings file $settingsPath of $repo cannot be read. $($_.Exception.Message)") }
         return (& $stopped $roleCheck)
@@ -1084,7 +1127,7 @@ function New-SfBootstrapPlan {
     if ($isVersion1) {
         # Say which pull request moves it: none while the branch is in the way.
         $mover = if ($open) { "The bootstrap pull request #$($open['number'])" } elseif ($branchInTheWay) { 'The next bootstrap pull request' } else { 'The pull request' }
-        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 4. The owner is $ownerLogin, and no version is in work.")
+        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 5. The owner is $ownerLogin, and no version is in work.")
     }
 
     # The control issue (SF-INSTALL-NOVICE-1): the pull request step makes

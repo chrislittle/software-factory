@@ -34,7 +34,7 @@
   },
   "ciWorkflowPath": ".github/workflows/ci.yml",
   "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true },
-  "labels": [ "factory:ci", "worker:pc-claude", "size:S" ],
+  "labels": [ "factory:ci", "worker:pc-claude", "scope:one-job", "complexity:simple" ],
   "factoryPaused": false,
   "version": { "hasVersion": true, "itemVersion": "1.1.2", "versionInWork": "1.1.2" },
   "mergingStoppedForRelease": false,

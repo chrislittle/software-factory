@@ -31,8 +31,12 @@ change the design first, in the same pull request.
   catalogue and an entry in `docs/schema-changes.md`.
 - The registry: one field that says what a work type uses, an allowance of
   a plan or paid credit, for the cost rule. Today `paidBy` is free text.
-- The settings file: a path for easy jobs and a path for hard jobs, each
-  with the default "either". Design section 9 names the setting.
+- The settings file: a path for each complexity, with the default
+  "either". Changed 2026-12-05 by SF-JOB-FACTS-1: put it in the setting
+  `complexity` that SF-JOB-FACTS-1 made, as a field `path` beside
+  `definition` and `runsOn` of each entry (design section 7, rule 2 of the
+  path rules). A second setting would be a second rule for the same choice.
+  The field is a schema change of `target-settings` with a version bump.
 - Rule 3 needs the use of each tool against the owner's spend limit. Find
   first what the factory can read: `spendLimits` has no limit for a builder
   run today. If nothing can be read, say so in the design and file the gap.
@@ -52,8 +56,8 @@ The record of rule 4 is SF-PATH-RECORD-1.
 - A Pester test for each rule, with a registry where the two paths can
   disagree, and a test of the order: each rule decides only when the rules
   before it left both paths.
-- An easy job reads the cost before the record, and a hard job reads the
-  record before the cost.
+- A simple job reads the cost before the record, and a complex job reads
+  the record before the cost.
 - A target with one tool: no path rule runs, and the answer equals the
   answer of today.
 - A job never goes to another place because one place is full.
