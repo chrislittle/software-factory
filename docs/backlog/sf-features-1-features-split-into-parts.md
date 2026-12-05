@@ -29,3 +29,12 @@ The sandbox proof of section 4a:
   done;
 - Pester tests of the ordering rule (dependencies, same files, version), each
   with a mutation.
+
+## Changed 2026-12-05 (SF-JOB-FACTS-1)
+
+The size label is gone (design section 4, The job facts). Intake sorts the
+scope: `scope:feature` for a feature, `scope:one-job` for one job. A child
+item gets the scope one job and its own complexity, simple or complex, in
+place of "its size S or M". The coordinator writes those labels for each
+child item too (SF-ROUTE-INPUTS-1). Routing sends a feature to no builder:
+the job waits for the owner until this item is built.

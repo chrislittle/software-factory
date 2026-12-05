@@ -131,6 +131,36 @@ test('the Routing rules screen shows each definition and its places, escaped, an
   ok(html.includes('Not set. The default applies.'), 'a value not set says so');
 });
 
+/* Review round 1 of SF-JOB-FACTS-1: the note after a definition that the
+ * file does not set was removed, and every test still passed. Each note is
+ * now driven on its own cell: the definition and the places can each be set
+ * or not, and the note follows exactly the value that takes the default. */
+test('"Not set" follows a definition that takes the default, and only that value', () => {
+  const NOTE = '<br><span class="note">Not set. The default applies.</span>';
+  const count = html => html.split(NOTE).length - 1;
+  const defOnly = JSON.parse(JSON.stringify(SETTINGS));
+  defOnly.complexity = {
+    simple: { runsOn: ['pc'] },
+    complex: { definition: 'Anything else.', runsOn: ['pc'] }
+  };
+  let html = app.sRouting({ entry: repo(defOnly) });
+  ok(html.includes(app.esc(global.COMPLEXITY_DEFAULTS.simple.definition) + NOTE), 'the default definition, then the note');
+  eq(count(html), 1, 'one note: only the simple definition takes the default');
+  ok(!html.includes('Anything else.' + NOTE), 'no note after a definition that the file sets');
+  const placesOnly = JSON.parse(JSON.stringify(SETTINGS));
+  placesOnly.complexity = {
+    simple: { definition: 'A one-line fix.' },
+    complex: { definition: 'Anything else.', runsOn: ['pc'] }
+  };
+  html = app.sRouting({ entry: repo(placesOnly) });
+  ok(!html.includes('A one-line fix.' + NOTE), 'no note after a definition that the file sets');
+  ok(html.includes('<span class="tag">' + app.esc('Anthropic\'s cloud') + '</span>' + NOTE), 'the default places, then the note');
+  eq(count(html), 1, 'one note: only the simple places take the default');
+  const both = JSON.parse(JSON.stringify(SETTINGS));
+  both.complexity = { simple: { definition: 'A one-line fix.', runsOn: ['pc'] }, complex: { definition: 'Anything else.', runsOn: ['pc'] } };
+  eq(count(app.sRouting({ entry: repo(both) })), 0, 'no note when the file sets every value');
+});
+
 test('canDo shows no size: an old registry that lists one shows only what the factory still reads', () => {
   const old = JSON.parse(JSON.stringify(REGISTRY));
   old.schemaVersion = 2;

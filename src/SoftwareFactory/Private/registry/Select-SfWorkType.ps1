@@ -183,8 +183,10 @@ function Select-SfWorkType {
         return (& $answer 'waits' $null $true 'The job waits for the owner. No work type in the registry can take a job like this.')
     }
     # Only a builder that runs on a place the settings allow for the job's
-    # complexity (SF-JOB-FACTS-1). The places never let a risky job off the
-    # PC: canDo already left out each builder that cannot take a risky job.
+    # complexity (SF-JOB-FACTS-1). The places do not decide where a risky job
+    # goes: canDo does. A risky job stays on the PC only while the registry
+    # gives risky-path to PC builders alone. An owner can give it to a cloud
+    # builder, and then a risky job can go there (SF-RISKY-PC-ONLY-1).
     $capable = @($capable | Where-Object { $places -ccontains [string]$_['runsOn'] })
     if (-not $capable.Count) {
         return (& $answer 'waits' $null $true ("The job waits for the owner. The settings file lets a $complexity job run only $(Get-SfPlaceText -Places $places). No work type there can take it."))

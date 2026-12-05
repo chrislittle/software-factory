@@ -266,7 +266,7 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 
 Routing rules shows which builder gets a job.
 
-![The Routing rules screen of the demo. Four builders in order 10, 20, 30 and 40, with what each can take. Two get jobs, and routing skips two. The risky paths are under the table.](images/guide/routing-rules.png)
+![The Routing rules screen of the demo. Four builders in order 10, 20, 30 and 40, with what each can take. Two get jobs, and routing skips two. The complexity table under it shows the definition of simple and of complex, and where a builder of each may run. The risky paths are at the bottom.](images/guide/routing-rules.png)
 
 - The builder with the lowest order that can take a job, and is on, gets it.
 - The builder must also run where the settings file lets the job's complexity run.

@@ -337,7 +337,10 @@ Describe 'routing a ready job: the three job facts (SF-JOB-FACTS-1)' {
         (Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels $script:labelsOf['simple'])).workType | Should -Be $script:cloud
     }
 
-    It 'the places never let a risky job off the PC: a risky complex job that may run in the cloud goes to the PC builder' {
+    # The places do not keep a risky job on the PC: canDo does. In the sample
+    # registry only the PC builders can take a risky job (SF-RISKY-PC-ONLY-1
+    # makes that a rule that no registry can change).
+    It 'a risky complex job whose places allow the cloud goes to the PC builder: in the sample registry only PC builders can take a risky job' {
         $own = New-SfSettingsWith @{ complex = @{ runsOn = @('github-hosted-runner', 'anthropic-cloud', 'pc') } }
         $r = Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels ($script:labelsOf['complex'] + 'risk:risky'))
         $r.workType | Should -Be $script:pcClaude
@@ -345,10 +348,11 @@ Describe 'routing a ready job: the three job facts (SF-JOB-FACTS-1)' {
 
     It 'builders can take the job, but none runs on an allowed place: the job waits for the owner, and the reason names the places' {
         $own = New-SfSettingsWith @{ complex = @{ runsOn = @('anthropic-cloud') } }
-        # The Claude cloud builder runs on Anthropic's cloud, and it is off
-        # here, so no builder that can take the job runs there and is usable.
-        $reg = New-SfRegistry @{ $script:cloud = @{ on = $false } }
-        $r = Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels ($script:labelsOf['complex'] + 'risk:risky'))
+        # The job is risky, so canDo leaves only the PC builders: no cloud
+        # builder of the sample registry can take a risky job. The places
+        # allow only Anthropic's cloud, so the places filter then takes out
+        # each PC builder. The reason names the places.
+        $r = Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels ($script:labelsOf['complex'] + 'risk:risky'))
         $r.result | Should -Be 'waits'
         $r.needsOwner | Should -BeTrue
         $r.workType | Should -BeNullOrEmpty
