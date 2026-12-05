@@ -27,6 +27,13 @@ What to build:
   the default branch. The inputs go to the command through environment
   variables, never through `${{ }}` in a `run:` line. The job checks out
   nothing of a job branch, and runs no model.
+- The job's first step, before the token step: it refuses to run unless
+  its commit (`GITHUB_SHA`) is the current head of the default branch, or
+  the commit of the factory pin. A re-run "will also use the same
+  `GITHUB_SHA` (commit SHA) and `GITHUB_REF` (git ref)" as the first run,
+  up to 30 days later (GitHub, Re-running workflows and jobs, read
+  2026-12-05). Without this step, a re-run of an old run gets the
+  key with an old merge workflow and an old guard.
 - A `mergeCall` value for the merge workflow in the `target-settings`
   schema, with its `schemaVersion` bump and its entry in
   `docs/schema-changes.md`. Look at the version in the other open branches
@@ -54,3 +61,9 @@ What to build:
   that it does not.
 - A dispatch of the workflow on a job branch gets no key (the branch rule of
   the environment), measured.
+- A dispatch on a tag named `main` gets no key, measured. For a workflow
+  dispatch, `GITHUB_REF` is the "Branch or tag that received dispatch"
+  (GitHub, Events that trigger workflows, read 2026-12-05).
+- A re-run of an old merge run, after main moved, stops at the first step
+  and gets no token, measured. A Pester test of the template holds the
+  step before the token step, with a mutation check.

@@ -1661,6 +1661,17 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
 
 **The decision** (2026-12-05; the owner can reverse it):
 
+- **First, no worker holds admin rights on the target**
+  (SF-WORKER-ADMIN-TOKEN-1). Today a PC worker runs `gh` as the owner, who
+  is an admin. Such a worker can change the branch rule of the environment
+  `factory-merge`, or let admins bypass it. Then a run of its own branch
+  reads the key, and the worker puts the setting back. The key stays valid,
+  and the readiness check still says Passed. So while any worker holds
+  admin rights, the merge GitHub App and its key protect nothing. The owner
+  makes the App and its key (docs/owner-actions.md, action 14) only after
+  SF-WORKER-ADMIN-TOKEN-1 is done.
+- If a worker held admin rights at any time while the key existed, the
+  owner makes a new key and deletes the old one.
 - The merge identity is one GitHub App of the owner, the merge GitHub App.
   It is the merger only. It is not the reviewer GitHub App (One identity for
   each role, above), and it is never the coordinator's identity.
@@ -1674,19 +1685,31 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
   `FACTORY_MERGE_KEY` of the GitHub Actions environment `factory-merge` in
   the target. The environment allows the default branch only. The App's id
   is the environment variable `FACTORY_MERGE_APP_ID`, which is not a secret.
-- The owner puts the key there in the browser. Nobody reads, prints or
-  copies the key: no build session, no worker and no tool of the factory.
+- The owner puts the key there in the browser. The rule: nobody reads,
+  prints or copies the key, also not a build session or a tool of the
+  factory. A worker with admin rights can break this rule (the first
+  bullet), so the rule holds only after SF-WORKER-ADMIN-TOKEN-1.
 - One job holds a token of the App: the merge job of the merge workflow
   `.github/workflows/factory-merge.yml`, from the default branch. The job
   makes an installation token for the target only. The job runs the merge
   command from the module copy on the default branch (section 14.5). It
   runs no model, and no code from a job branch.
+- The merge job refuses to run unless its commit (`GITHUB_SHA`) is the
+  current head of the default branch, read from GitHub at the start of the
+  job, or the factory pin of section 15 when one names it. A re-run "will
+  also use the same `GITHUB_SHA` (commit SHA) and `GITHUB_REF` (git ref)" as
+  the first run, up to 30 days later (Re-running workflows and jobs, read
+  2026-12-05). Without this check, a re-run of an old run would merge with
+  an old copy of the guard after a later fix of the guard
+  (SF-MERGE-WORKFLOW-1).
 - The guard runs in that job again, on the head of the pull request. The
   merge call carries the commit id that the guard allowed. So any part can
   ask for a merge, and only a merge that the guard allows happens.
-- A worker holds what it holds today: the owner's account through `gh`, or
-  the Claude GitHub App with the owner's account. No worker and no model
-  session holds the key or a token of the merge GitHub App.
+- No worker and no model session is given the key or a token of the merge
+  GitHub App. After SF-WORKER-ADMIN-TOKEN-1, a worker holds an account with
+  no admin rights on the target, or the Claude GitHub App with the owner's
+  account. Today a PC worker holds the owner's admin account, so it can
+  take the key (the first bullet).
 
 **The sources** (each read 2026-12-05):
 
@@ -1722,16 +1745,21 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
   (Deployments and environments). The page does not say in words that a run
   of another branch gets no secret. The probe measures it, as for
   SF-REVIEWER-APP-1.
-- By default, administrators can bypass the protection rules of an
-  environment. On GitHub Free, Pro and Team, the option to stop that is
-  only for public repositories (Deployments and environments).
+- "By default, administrators can bypass the protection rules and force
+  deployments to specific environments." "Allowing administrators to bypass
+  protection rules is only available for public repositories for users on
+  GitHub Free, GitHub Pro, and GitHub Team plans." (Deployments and
+  environments.)
 - The dispatch: `workflow_dispatch` runs "only ... if the workflow file
-  exists on the default branch". A dispatch can name any branch, and
-  `GITHUB_SHA` is the last commit of that branch (Events that trigger
-  workflows). The page does not say which copy of the file runs. So the
-  design takes the worst case: a dispatch on a job branch runs the copy of
-  that branch. Only the branch rule of the environment keeps the key from
-  that run.
+  exists on the default branch". `GITHUB_REF` is the "Branch or tag that
+  received dispatch", and `GITHUB_SHA` is the "Last commit on the
+  `GITHUB_REF` branch or tag" (Events that trigger workflows). So a
+  dispatch can name a tag as well as a branch. A tag named `main` is a
+  case: the branch rule of the environment uses the rule type Branch, and
+  the probe dispatches on a tag named `main`. The page does not say which
+  copy of the file runs. So the design takes the worst case: a dispatch on
+  a job branch or a tag runs the copy of that branch or tag. Only the
+  branch rule of the environment keeps the key from that run.
 - The token: "The installation access token will expire after 1 hour", and
   its requests "are attributed to the app" (Authenticating as a GitHub App
   installation).
@@ -1750,10 +1778,11 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
 - A worker that runs `gh` as the owner has the owner's admin rights. The
   ruleset writes need the permission Administration, write (Permissions
   required for GitHub Apps). So such a worker can change or delete the
-  ruleset and the environment before it merges. The ruleset stops a plain
-  `gh pr merge`. It does not stop a worker that changes the rules first
-  (SF-WORKER-ADMIN-TOKEN-1). The readiness check says Missing on its next
-  run.
+  ruleset before it merges, or change the environment and read the key
+  (the first bullet of The decision). The readiness check sees a changed
+  ruleset on its next run. It does not see a key that was read and a
+  setting that was put back. This is why SF-WORKER-ADMIN-TOKEN-1 comes
+  first.
 - The Claude GitHub App has Administration, read only (Claude Code GitHub
   Actions, https://code.claude.com/docs/en/github-actions.md). A user access
   token "is further limited by any scopes or permissions granted to the
@@ -3916,12 +3945,18 @@ The owner publishes it with his own key; no build session publishes it
   - Missing when no rule of type `update` applies. The line says that any
     account with write access, also a worker, can merge past the guard, and
     that the guard is a rule of the factory, not a rule of GitHub.
-  - Missing when nobody can bypass that rule (then no account can merge),
-    or when another actor can bypass it, or when the App can bypass it with
-    no pull request (`always`, `exempt`, or no mode, whose default is
-    `always`). The line names each one.
+  - Missing when nobody can bypass that rule (then no account can merge;
+    not measured), or when another actor can bypass it, or when the App can
+    bypass it with no pull request (`always`, `exempt`, or no mode, whose
+    default is `always`). The line names each one.
+  - Missing when a rule of type `update` has `update_allows_fetch_and_merge`
+    true ("Branch can pull changes from its upstream repository", GitHub
+    REST, Repository rules, read 2026-12-05). What that lets through is not
+    verified, so the line never says Passed for it.
   - Not known when a read failed, or a rule, a ruleset or a bypass actor
-    cannot be read. Never Passed.
+    cannot be read, or a rule of type `update` has no boolean
+    `update_allows_fetch_and_merge` (the page marks it required). Never
+    Passed.
   The read does not tie the rule of type `update` to its ruleset: the
   bypass actors of every active branch ruleset count
   (SF-READY-BYPASS-SCOPE-1). That can say Missing where only the App can

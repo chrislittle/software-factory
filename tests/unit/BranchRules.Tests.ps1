@@ -830,6 +830,32 @@ Describe 'the merge identity: who can change main (SF-MERGE-IDENTITY-BYPASS-1)' 
         (Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp)), $noEnforcement)).State | Should -BeExactly 'not-known'
     }
 
+    It 'a rule of type update with update_allows_fetch_and_merge true is never the one App: <Case>' -ForEach @(
+        @{ Case = 'beside the merge App'; Actors = @(@{ actor_id = 23456; actor_type = 'Integration'; bypass_mode = 'pull_request' }) }
+        @{ Case = 'with nobody'; Actors = @() }
+    ) {
+        # Review of SF-MERGE-IDENTITY-BYPASS-1: "Branch can pull changes from
+        # its upstream repository" is not verified, so it is never Passed.
+        $rules = (Get-SfRuleFixture 'rules-full-restrict-updates').Data
+        $rules[4]['parameters']['update_allows_fetch_and_merge'] = $true
+        $r = Invoke-SfMergeIdentity -Rules $rules -Rulesets @((New-SfMergeRuleset -Actors $Actors))
+        $r.State | Should -BeExactly 'others'
+        @($r.Others) | Should -Be @('A rule that restricts updates lets the branch pull changes from its upstream repository, so it does not limit every update.')
+    }
+
+    It 'a rule of type update with no boolean update_allows_fetch_and_merge is Not known: <Case>' -ForEach @(
+        @{ Case = 'no parameters'; Remove = 'parameters' }
+        @{ Case = 'no field'; Remove = 'field' }
+    ) {
+        $rules = (Get-SfRuleFixture 'rules-full-restrict-updates').Data
+        if ($Remove -eq 'parameters') { $rules[4].Remove('parameters') } else { $rules[4]['parameters'].Remove('update_allows_fetch_and_merge') }
+        foreach ($actors in @(@($script:mergeApp)), @()) {
+            $r = Invoke-SfMergeIdentity -Rules $rules -Rulesets @((New-SfMergeRuleset -Actors $actors))
+            $r.State | Should -BeExactly 'not-known'
+            $r.Reason | Should -Match 'upstream repository'
+        }
+    }
+
     It 'no bypass actor at all and a ruleset that cannot be read is Not known, never nobody: <Case>' -ForEach @(
         @{ Case = 'a ruleset that is not an object'; Set = 'x' }
         @{ Case = 'an active ruleset with no bypass list'; Set = @{ id = 103; name = 'main rules'; target = 'branch'; enforcement = 'active' } }

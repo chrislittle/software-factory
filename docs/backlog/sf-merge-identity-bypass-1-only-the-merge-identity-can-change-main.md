@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-02, part 2). Kind: design, owner action and code.
 
-> **Open board** | Waiting on the owner | 15 | **SF-MERGE-IDENTITY-BYPASS-1** | **Any worker can merge past the guard: the merge GitHub App design and the readiness line are built, and the sandbox probe waits for the owner's App and rulesets** |
+> **Open board** | Waiting on the owner | 15 | **SF-MERGE-IDENTITY-BYPASS-1** | **Any worker can merge past the guard: the merge GitHub App design and the readiness line are built; the probe waits for SF-WORKER-ADMIN-TOKEN-1, then the owner's App and rulesets** |
 
 ## What it is
 
@@ -36,9 +36,14 @@ identity and the ruleset.
 
 - The design change in `docs/design.md` first: which identity is the one
   bypass actor, who holds its token, and what each worker holds instead.
+- SF-WORKER-ADMIN-TOKEN-1 is done first: no worker uses an account with
+  admin rights on the target. Only then the owner does
+  `docs/owner-actions.md`, action 14.
 - A sandbox probe, run by the owner: a worker's token tries
   `PUT pulls/<n>/merge` and a push to `main`, and GitHub refuses both. The
-  merge identity's call with the guard's allow merges.
+  merge identity's call with the guard's allow merges. A dispatch of the
+  merge workflow on a job branch, and on a tag named `main`, gets no key. A
+  re-run of an old merge run, after main moved, gets no token.
 - The GitHub documentation page for ruleset bypass actors, read with the
   date.
 - The plain sentence in the README and `docs/design.md` until the ruleset
@@ -57,7 +62,8 @@ second ruleset with no bypass list. The key is the environment secret
 `FACTORY_MERGE_KEY` of the environment `factory-merge`, limited to the
 default branch. Only the merge job of the merge workflow makes a token, and
 it runs the guard first. Every host asks that job with `workflow_dispatch`;
-no worker and no model session holds the key or a token. Each GitHub fact
+no worker and no model session holds the key or a token. (The fix round
+below found that this holds only after SF-WORKER-ADMIN-TOKEN-1.) Each GitHub fact
 has its page and the date read (2026-12-05) in the design. What is not
 verified is said there: that "Restrict updates" also stops a merge of a
 pull request, whether a bypass in one ruleset reaches the rules of another,
@@ -115,5 +121,7 @@ SF-COORDINATOR-IDENTITY-1.
 
 **Full suite** (after the merge of main at 4203eae): 4154 passed, 0 failed.
 
-**Left for this item:** the sandbox probe in "What it must prove", after the
-owner's steps.
+**Left for this item, in this order:** SF-WORKER-ADMIN-TOKEN-1; then the
+owner's steps of action 14; then the sandbox probe in "What it must prove",
+with the dispatch on a tag named `main` and the re-run of an old run
+(SF-MERGE-WORKFLOW-1).

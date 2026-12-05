@@ -239,10 +239,11 @@ The health check reads the target. It changes nothing.
 7. For each other line that is Not known, say what the check could not read. Do not say that it passed, and do not say that it failed.
 8. Change nothing. If the owner wants a repair, that is the install task: show the plan first.
 
-Two results that an owner sees after the merge of the bootstrap pull request:
+Three results that an owner sees after the merge of the bootstrap pull request:
 
 - The line of the work-type scripts is Missing. The install writes no start, status or stop script yet ([the item](backlog/sf-worktype-scripts-bootstrap-1-the-bootstrap-writes-the-scripts.md)).
 - Branch protection can be Not known. GitHub refused both reads of the rules for a private repository of a GitHub Free account (measured 2026-11-29, in the design).
+- The line of the merge identity is Missing after every install, or Not known when GitHub refuses the read of the rules. The install makes no GitHub App and no ruleset. The factory's docs/owner-actions.md, action 14, gives the owner's steps. That action waits for [the item about admin rights of workers](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md). An agent never does action 14 on a real target.
 
 ## Before the owner merges the bootstrap pull request
 

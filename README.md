@@ -21,7 +21,7 @@ You watch each job in one control panel.
 </picture>
 
 - The repository that the factory works on is the target. In each command, `<owner>/<repo>` is the target.
-- The guard is tested code. No AI model can change its rules. The guard is a rule of the factory, not a rule of GitHub. Until a GitHub ruleset lets only the factory's merge GitHub App change your default branch, a worker can merge past the guard. The reviewer has no GitHub identity of its own yet. Until it has one, a worker can write the review that the guard reads.
+- The guard is tested code. No AI model can change its rules. The guard is a rule of the factory, not a rule of GitHub. Today a worker can merge past the guard. A GitHub ruleset that lets only the factory's merge GitHub App change your default branch closes that, but only when no worker uses an account with admin rights on the target. The reviewer has no GitHub identity of its own yet. Until it has one, a worker can write the review that the guard reads.
 - The state of each job is on GitHub, in labels, issues and comments. The factory keeps no state on your PC.
 
 The factory takes its structure and its terms from an engineering post by Anthropic.

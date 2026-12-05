@@ -211,7 +211,7 @@ function Get-SfMergeIdentityLine {
             return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "$first $open $steps")
         }
         'nobody' {
-            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "A ruleset rule limits who can change $Branch, and no account can bypass it. So no account can merge, also not the factory's merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.")
+            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "A ruleset rule limits who can change $Branch, and no account can bypass it. GitHub says that then no account can push to $Branch. No sandbox run has measured yet that this also stops each merge, also of the factory's merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.")
         }
         'others' {
             $named = @($state['Others'] | Where-Object { $_ } | ForEach-Object { [string]$_ })

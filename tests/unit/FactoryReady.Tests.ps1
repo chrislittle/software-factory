@@ -379,10 +379,13 @@ Describe 'Test-SfFactoryReady: the merge identity line (SF-MERGE-IDENTITY-BYPASS
         $line.Detail | Should -Match '^GitHub answered that the rules of main need GitHub Pro or a public repository\. Any account with write access, also a worker, can merge past the guard\. The guard is a rule of the factory, not a rule of GitHub\.'
     }
 
-    It 'says Missing when nobody can bypass the rule, because no account can merge' {
+    # The review of SF-MERGE-IDENTITY-BYPASS-1: no page says that the rule
+    # stops a merge, so this line says it is not measured, as the Passed
+    # line does.
+    It 'says Missing when nobody can bypass the rule, and says that the refusal of a merge is not measured' {
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'nobody' } }) 'Merge identity'
         $line.Result | Should -BeExactly 'Missing'
-        $line.Detail | Should -BeExactly 'A ruleset rule limits who can change main, and no account can bypass it. So no account can merge, also not the factory''s merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.'
+        $line.Detail | Should -BeExactly 'A ruleset rule limits who can change main, and no account can bypass it. GitHub says that then no account can push to main. No sandbox run has measured yet that this also stops each merge, also of the factory''s merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.'
     }
 
     It 'says Missing for other bypass actors, and names each one' {

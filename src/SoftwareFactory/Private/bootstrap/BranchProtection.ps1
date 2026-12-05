@@ -33,9 +33,10 @@
 # bypass does not hold for that account. Each read also says who may bypass
 # it (Bypass: Known, Reason, Entries; each entry a Sentence and the Needs it
 # bypasses), and a need counts from a read only when no entry of that read
-# bypasses it. The factory has no merge identity yet (design section 5, One
-# identity for each role), so every bypass is Missing
-# (SF-READY-MERGE-BYPASS-1 lets the settings file name one). The field
+# bypasses it. Every bypass is Missing, except the bypass of the one merge
+# GitHub App that ConvertTo-SfMergeIdentityState finds (-MergeAppId,
+# SF-MERGE-IDENTITY-BYPASS-1; design section 5, The merge identity).
+# SF-READY-MERGE-BYPASS-1 lets the settings file name that App. The field
 # names are from GitHub's REST pages "Get branch protection"
 # (enforce_admins, required_pull_request_reviews.bypass_pull_request_allowances,
 # required_status_checks.checks[].app_id) and "Get all repository rulesets"
@@ -321,6 +322,13 @@ function ConvertTo-SfMergeIdentityState {
           with no pull request; Others has one sentence for each;
         - not-known: a read failed, or a rule, a ruleset or an actor cannot
           be read. Another actor that can bypass still gives others.
+
+        A rule of type update with update_allows_fetch_and_merge true ("Branch
+        can pull changes from its upstream repository") is never merge-app
+        or nobody: it gives others, with a sentence for it. What it lets
+        through is not verified (review of SF-MERGE-IDENTITY-BYPASS-1). The
+        page marks the field required, so a rule with no boolean there gives
+        not-known, never merge-app or nobody.
     #>
     [CmdletBinding()]
     param(
@@ -333,9 +341,15 @@ function ConvertTo-SfMergeIdentityState {
         return (& $answer 'not-known' $(if ($Reason) { $Reason } else { 'GitHub did not answer the read of the rulesets of the branch.' }) $null $false @())
     }
     $update = $false
+    $fetch = $false
+    $fetchUnread = $false
     foreach ($rule in $Rules) {
         if ($rule -isnot [System.Collections.IDictionary] -or $rule['type'] -isnot [string]) { return (& $answer 'not-known' 'GitHub gave a ruleset rule that the factory cannot read.' $null $false @()) }
-        if ($rule['type'] -ceq 'update') { $update = $true }
+        if ($rule['type'] -cne 'update') { continue }
+        $update = $true
+        $flag = if ($rule['parameters'] -is [System.Collections.IDictionary]) { $rule['parameters']['update_allows_fetch_and_merge'] } else { $null }
+        if ($flag -isnot [bool]) { $fetchUnread = $true }
+        elseif ($flag) { $fetch = $true }
     }
     if (-not $update) { return (& $answer 'no-rule' $null $null $false @()) }
     if ($Rulesets -isnot [System.Collections.IList]) {
@@ -356,9 +370,14 @@ function ConvertTo-SfMergeIdentityState {
             $actors.Add(@{ Actor = $actor; Label = $label; Key = "$($actor['actor_type'])|$($actor['actor_id'])" })
         }
     }
+    if ($fetchUnread) { $reasons.Add('GitHub did not say whether the rule that restricts updates lets the branch pull changes from its upstream repository.') }
     $why = if ($reasons.Count) { @($reasons | Select-Object -Unique) -join ' ' } else { $null }
+    # Every other case names each actor once, with what it can do.
+    $others = [System.Collections.Generic.List[string]]::new()
+    if ($fetch) { $others.Add('A rule that restricts updates lets the branch pull changes from its upstream repository, so it does not limit every update.') }
     $keys = @($actors | ForEach-Object { $_.Key } | Select-Object -Unique)
     if (-not $actors.Count) {
+        if ($fetch) { return (& $answer 'others' $why $null $false $others.ToArray()) }
         if ($why) { return (& $answer 'not-known' $why $null $false @()) }
         return (& $answer 'nobody' $null $null $false @())
     }
@@ -366,11 +385,10 @@ function ConvertTo-SfMergeIdentityState {
     # pull_request in each ruleset that names it.
     $appId = if ($keys.Count -eq 1 -and $actors[0].Actor['actor_type'] -ceq 'Integration' -and (Test-SfGitHubAppId $actors[0].Actor['actor_id'])) { [long]$actors[0].Actor['actor_id'] } else { 0 }
     if ($appId -gt 0 -and @($actors | Where-Object { -not (Test-SfMergeAppActor -Actor $_.Actor -AppId $appId) }).Count -eq 0) {
+        if ($fetch) { return (& $answer 'others' $why $null $false $others.ToArray()) }
         if ($why) { return (& $answer 'not-known' $why $null $false @()) }
         return (& $answer 'merge-app' $null $appId $false @())
     }
-    # Every other case names each actor once, with what it can do.
-    $others = [System.Collections.Generic.List[string]]::new()
     foreach ($one in $actors) {
         # The one App: only a ruleset that lets it bypass with no pull request is named.
         if ($keys.Count -eq 1 -and $appId -gt 0 -and (Test-SfMergeAppActor -Actor $one.Actor -AppId $appId)) { continue }

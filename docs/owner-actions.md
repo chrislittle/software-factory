@@ -248,14 +248,24 @@ and what waits for it.
     - The plan: one GitHub App of yours is the only account that can change
       main. Only one job on main holds its key, and that job runs the guard
       first.
+    - **Do not start this action yet. It waits for SF-WORKER-ADMIN-TOKEN-1.**
+      Today a worker on your PC uses your account, which is an admin of the
+      repository. Such a worker can change the setting that guards the key,
+      read the key, and put the setting back. Then the App protects nothing.
+      SF-WORKER-ADMIN-TOKEN-1 makes the workers use an account with no admin
+      rights. The build session tells you when it is done.
+    - If a worker had admin rights at any time while the key existed, make a
+      new key and delete the old one (step 19, and **Delete** next to the old
+      key on the same page).
     - Do these steps in a sandbox repository first. The repository must be
       public, or your account must have GitHub Pro (action 7). GitHub Free
       has no environment secrets in a private repository.
     - Do not make the ruleset of part D on a real target yet. Part D on a
       real target waits for SF-MERGE-WORKFLOW-1. Until then, GitHub refuses
       the merge command.
-    - The build session never handles the key. Only you hold it, and only
-      until step 27.
+    - The build session never handles the key. You hold it only until step 27.
+      After that, only the environment holds it, when no worker has admin
+      rights.
 
     Part A. Make the App (GitHub, Registering a GitHub App, read 2026-11-29):
 
@@ -298,9 +308,11 @@ and what waits for it.
         click **Environments**. Then click **New environment**.
     21. Type `factory-merge`. Then click **Configure environment**.
     22. In **Deployment branches and tags**, select **Selected branches and tags**.
-    23. Click **Add deployment branch or tag rule**. Type `main`. Click **Add rule**.
+    23. Click **Add deployment branch or tag rule**. In **Ref type**, keep **Branch**.
+        Do not select **Tag**. Type `main`. Click **Add rule**.
     24. Clear **Allow administrators to bypass configured protection rules**.
-        GitHub shows this box only for a public repository on your plan.
+        GitHub says: "Allowing administrators to bypass protection rules is
+        only available for public repositories" on GitHub Free, Pro and Team.
     25. Under **Environment secrets**, click **Add environment secret**. In
         the name, type `FACTORY_MERGE_KEY`. In the value, paste all the text
         of the PEM file. Click **Add secret**.
@@ -335,9 +347,7 @@ and what waits for it.
       refused, and a merge with the App after the guard works.
     - Not verified: that GitHub refuses a merge by your account after part D,
       and that the branch rule of step 23 keeps the key from a run on a job
-      branch. The probe measures both.
-    - One risk stays: a worker with your account has your admin rights, so
-      it can change the rulesets (SF-WORKER-ADMIN-TOKEN-1).
+      branch or on a tag named `main`. The probe measures both.
     - What waits: SF-MERGE-IDENTITY-BYPASS-1 (the probe), SF-MERGE-WORKFLOW-1,
       and every merge that the factory makes by itself.
 
