@@ -51,4 +51,10 @@ Ways to look at, to choose from a probe:
   the ruleset, change the environment `factory-merge`, or change its
   admin bypass are refused, measured.
 - The readiness check or the install says when a worker's account has admin
-  rights on the target, with a Pester test and a mutation check.
+  rights on the target, with a Pester test and a mutation check. The Passed
+  words of the Merge identity line say it too, while any worker has admin
+  rights.
+- Every step that sends the owner to action 14 says that it waits for this
+  item: the bootstrap's Your actions step for the merge GitHub App
+  (`BootstrapPlan.ps1`, the words it prints) and design section 13. Found by
+  the review of SF-MERGE-IDENTITY-BYPASS-1 on 2026-12-05.
