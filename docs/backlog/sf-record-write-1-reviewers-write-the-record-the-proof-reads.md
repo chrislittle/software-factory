@@ -1,8 +1,8 @@
 # SF-RECORD-WRITE-1: the reviewers write the record line the merge proof reads, and the security reviewer gives CLEAN
 
-**OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-1. Kind: code.
+**DONE 2026-12-05.** PR: feat/sf-record-write-1. Filed 2026-11-29 by SF-MERGE-PROOF-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 17 | **SF-RECORD-WRITE-1** | **No reviewer writes the record line the merge proof reads, and the security reviewer says SHIP where the guard needs CLEAN** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-RECORD-WRITE-1** | 2026-12-05. **Each reviewer posts its own record with the record line of its start record, and the security reviewer says CLEAN** |
 
 ## What it is
 

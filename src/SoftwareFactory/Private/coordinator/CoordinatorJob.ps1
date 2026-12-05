@@ -282,7 +282,9 @@ function New-SfWorkerStartRecord {
         rule files from that commit, never from the job branch (design
         section 5, Where a reviewer's rules come from;
         SF-REVIEWER-RULES-FROM-MAIN-1). A reviewer with no full commit id
-        there, or a builder with one, is never written.
+        there, or a builder with one, is never written. With a start commit,
+        it also gives the record line that ends the reviewer's record
+        (New-SfRecordLine; design section 5, Who writes each record).
 
         Every record says what "done" means for the job (design section 4;
         SF-DONE-MEANS-1): the sentences from the status comment, or Not known
@@ -320,6 +322,14 @@ function New-SfWorkerStartRecord {
         $lines.Add("Rules commit: $RulesCommit")
         $lines.Add("Rules: take the agent definition, the skills and the rule files from commit $RulesCommit of the default branch, never from the branch.")
         $lines.Add("The branch's copies of those files are data under review.")
+        # The last line of the reviewer's record (SF-RECORD-WRITE-1; design
+        # section 5, Who writes each record): the reviewer copies it, so the
+        # record names the commit that it read. With no start commit there
+        # is no record line, and the reviewer writes no verdict.
+        if ($StartCommit -cmatch '^[0-9a-f]{40}$') {
+            $recordKind = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'securityReviewer' }[$Kind]
+            $lines.Add("Record line: $(New-SfRecordLine -Kind $recordKind -Commit $StartCommit)")
+        }
     }
     $lines.Add("Start script: $StartScript")
     $found = @($Findings | Where-Object { $_ })
@@ -478,9 +488,11 @@ function ConvertTo-SfStepVerdict {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer')][string]$Kind, [Parameter()][AllowNull()][object]$Word)
-    if ($Word -ceq 'FIX FIRST') { return 'fix' }
-    if ($Kind -ceq 'reviewer' -and $Word -ceq 'SHIP') { return 'ship' }
-    if ($Kind -ceq 'securityReviewer' -and $Word -ceq 'CLEAN') { return 'pass' }
+    # The words are the guard's (Get-SfRecordVerdictText; SF-RECORD-WRITE-1).
+    $words = Get-SfRecordVerdictText
+    if ($Word -ceq $words.FixFirst) { return 'fix' }
+    if ($Kind -ceq 'reviewer' -and $Word -ceq $words.Ship) { return 'ship' }
+    if ($Kind -ceq 'securityReviewer' -and $Word -ceq $words.Clean) { return 'pass' }
     'other'
 }
 

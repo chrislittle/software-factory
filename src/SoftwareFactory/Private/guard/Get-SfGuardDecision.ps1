@@ -133,7 +133,10 @@ function Get-SfGuardDecision {
             $sharedTail = 'comes from an account that a builder or the coordinator can also use.'
 
             # ---- 2. the review said SHIP on the head commit ----
-            $finding = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trustedSources -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
+            # The pass words of the review and the security pass come from
+            # one place, which the reviewers' templates are held to
+            # (Get-SfRecordPassVerdict; SF-RECORD-WRITE-1).
+            $finding = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trustedSources -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict (Get-SfRecordPassVerdict -Kind reviewer) -PassName 'SHIP verdict' `
                 -NotKnownText 'Review: Not known. The guard could not read the review verdict.' `
                 -NoneText 'Review: no review verdict is on record.' `
                 -NotPassText 'Review: the verdict is not SHIP.' `
@@ -162,7 +165,7 @@ function Get-SfGuardDecision {
                 $reasons.Add((New-SfGuardReason -Check securityPass -Outcome notKnown -Text 'Security pass: Not known. The guard could not read the changed files, or the list is empty.'))
             }
             elseif (Test-SfRiskyPath -Settings $settings -Path $paths) {
-                $finding = Get-SfRecordFinding -Record $Proof['securityPass'] -TrustedSources $trustedSources -HeadCommit $head -Check securityPass -Label 'Security pass' -SourceKind securityReviewer -PassVerdict 'CLEAN' -PassName 'CLEAN result' `
+                $finding = Get-SfRecordFinding -Record $Proof['securityPass'] -TrustedSources $trustedSources -HeadCommit $head -Check securityPass -Label 'Security pass' -SourceKind securityReviewer -PassVerdict (Get-SfRecordPassVerdict -Kind securityReviewer) -PassName 'CLEAN result' `
                     -NotKnownText 'Security pass: Not known. The guard could not read the security pass.' `
                     -NoneText 'Security pass: the branch changes a risky path, and no security pass is on record.' `
                     -NotPassText 'Security pass: the result is not CLEAN.' `
