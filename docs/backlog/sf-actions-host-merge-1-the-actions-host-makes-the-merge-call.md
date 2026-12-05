@@ -46,3 +46,11 @@ build the merge call on this host. What is left:
   Actions coordinator on.
 
 Found again by SF-SECURITY-REVIEW-1 (SR-06), 2026-11-29: the coordinator workflow has no `checks: read`, and the coordinator reads `commits/<sha>/check-runs`. Whether GitHub refuses that read on a private repository is not verified (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
+
+## Added 2026-12-05 (SF-MERGE-IDENTITY-BYPASS-1)
+
+Design section 5, The merge identity, changes the plan for this host: the
+coordinator's job never holds a token of the merge GitHub App. It asks the
+merge workflow with `workflow_dispatch` (SF-MERGE-WORKFLOW-1), and only the
+merge job references the environment `factory-merge`. Probe 4 runs in the
+merge job.

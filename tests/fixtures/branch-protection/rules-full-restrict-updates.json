@@ -1,0 +1,10 @@
+{
+  "source": "Shaped from the GitHub REST page 'Get rules for a branch' (docs.github.com/en/rest/repos/rules, read 2026-11-29; the rule type update, 'Only allow users with bypass permission to update matching refs', read 2026-12-05). Not recorded in a sandbox (SF-READY-RULES-PROBE-1, SF-MERGE-IDENTITY-BYPASS-1). The rules of the two rulesets of design section 5, The merge identity: the three rules the factory needs and the deletion rule in ruleset 103, and the rule that restricts updates in ruleset 107.",
+  "answer": [
+    { "type": "deletion", "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 103 },
+    { "type": "non_fast_forward", "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 103 },
+    { "type": "pull_request", "parameters": { "dismiss_stale_reviews_on_push": false, "require_code_owner_review": false, "require_last_push_approval": false, "required_approving_review_count": 0, "required_review_thread_resolution": false }, "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 103 },
+    { "type": "required_status_checks", "parameters": { "strict_required_status_checks_policy": true, "required_status_checks": [{ "context": "CI result", "integration_id": 12345 }] }, "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 103 },
+    { "type": "update", "parameters": { "update_allows_fetch_and_merge": false }, "ruleset_source_type": "Repository", "ruleset_source": "contoso/app", "ruleset_id": 107 }
+  ]
+}

@@ -1137,7 +1137,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 
 - A GitHub App made for the factory, installed on the target only, with write
   access to contents and pull requests. If its key is held by the factory, it is
-  kept in Key Vault and never leaves it.
+  kept in Key Vault and never leaves it. This App is the merge identity: the
+  merge GitHub App (The merge identity, below).
 - The guard checks for the exact commit: `CI result` passed; the review said SHIP
   on that commit, with the security pass where needed and the layer-2 scan record
   where needed; main is merged in; nothing waits for the owner; the factory is
@@ -1348,9 +1349,10 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 - One merge at a time; after each, main's CI must pass before the next.
 - The guard is the gate, whatever branch rules the target's GitHub plan
   enforces. Whether a plan enforces branch rules on a private repository is
-  not verified. The guard is a rule of the factory, not of GitHub: an
-  account with write access can merge past it where no branch rule stops
-  it. The readiness check says which branch rules are missing (section 13). The guard is plain tested code with a mutation test for each
+  not verified. The guard is a rule of the factory, not a rule of GitHub:
+  an account with write access can merge past it where no ruleset rule
+  stops it. The plan that changes this is The merge identity (below). The
+  readiness check says which branch rules are missing (section 13). The guard is plain tested code with a mutation test for each
   refusal.
 - If main fails after a merge, the factory stops merging, files the failure as
   the first job and tells the owner. A bad change is undone by a revert pull
@@ -1573,8 +1575,8 @@ itself needs proof from rules alone.
 | Builder | the owner's login; a Copilot cloud agent posts as its own account (login not verified) | the login and GitHub App of its end record; its pushes to `factory/job-<n>` | unchanged: the owner's login, or the Copilot cloud agent's account; a `builder` source kind is SF-BUILDER-SOURCE-1 | none |
 | Reviewer | the owner's login, GitHub App `claude` | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
 | Security reviewer | as the reviewer | as the reviewer | the reviewer GitHub App | none more |
-| Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | the factory's GitHub App (Merging, above), with a token on the coordinator's host | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
-| Merger | the owner, with the merge command | the merge call carries the guard's commit id; GitHub's merge event names the account | the factory's GitHub App, from the Azure Functions app or the GitHub Actions host | SF-ACTIONS-HOST-MERGE-1 |
+| Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | an identity of its own, with a token on the coordinator's host; never the merge GitHub App (The merge identity, below) | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
+| Merger | the owner, with the merge command | the merge call carries the guard's commit id; GitHub's merge event names the account | the merge GitHub App, only in the merge job of the merge workflow, the one bypass actor of a ruleset on the default branch (The merge identity, below) | SF-MERGE-IDENTITY-BYPASS-1, SF-MERGE-WORKFLOW-1 and SF-ACTIONS-HOST-MERGE-1 |
 
 The login form `<slug>[bot]` is measured for `github-actions[bot]` only
 (section 14.5, probe 3). GitHub says that an installation token attributes
@@ -1648,6 +1650,128 @@ comments carry an identity that a builder cannot use is not verified.
 - What is built today needs no setup. It refuses a shared identity only when
   the factory merges by itself. SF-REVIEWER-APP-1 builds the reviewer's use
   of the App after the owner makes it.
+
+### The merge identity (SF-MERGE-IDENTITY-BYPASS-1)
+
+**The problem** (review finding SR-02, part 2). GitHub knows nothing of the
+guard. Each worker writes to GitHub with the owner's account, and that
+account can merge a pull request. A ruleset that asks for a pull request and
+the status check `CI result` does not stop it: a builder's own pull request
+has both. So today the guard is a rule of the factory, not a rule of GitHub.
+
+**The decision** (2026-12-05; the owner can reverse it):
+
+- The merge identity is one GitHub App of the owner, the merge GitHub App.
+  It is the merger only. It is not the reviewer GitHub App (One identity for
+  each role, above), and it is never the coordinator's identity.
+- The merge GitHub App is the one bypass actor of a ruleset on the default
+  branch. That ruleset has one rule, "Restrict updates" (type `update`). The
+  App's bypass mode is "For pull requests only" (`pull_request`).
+- The rules that the factory needs stay in a second ruleset with no bypass
+  list: a pull request, the status check `CI result`, a block on force
+  pushes, and "Restrict deletions" (section 13, Branch protection).
+- The App's private key is in one place: the environment secret
+  `FACTORY_MERGE_KEY` of the GitHub Actions environment `factory-merge` in
+  the target. The environment allows the default branch only. The App's id
+  is the environment variable `FACTORY_MERGE_APP_ID`, which is not a secret.
+- The owner puts the key there in the browser. Nobody reads, prints or
+  copies the key: no build session, no worker and no tool of the factory.
+- One job holds a token of the App: the merge job of the merge workflow
+  `.github/workflows/factory-merge.yml`, from the default branch. The job
+  makes an installation token for the target only. The job runs the merge
+  command from the module copy on the default branch (section 14.5). It
+  runs no model, and no code from a job branch.
+- The guard runs in that job again, on the head of the pull request. The
+  merge call carries the commit id that the guard allowed. So any part can
+  ask for a merge, and only a merge that the guard allows happens.
+- A worker holds what it holds today: the owner's account through `gh`, or
+  the Claude GitHub App with the owner's account. No worker and no model
+  session holds the key or a token of the merge GitHub App.
+
+**The sources** (each read 2026-12-05):
+
+- The rule `update`: "Only allow users with bypass permission to update
+  matching refs" (GitHub REST, Repository rules,
+  https://docs.github.com/en/rest/repos/rules). "Restrict updates": "only
+  users with bypass permissions can push to branches or tags whose name
+  matches the pattern you specify" (Available rules for rulesets). Neither
+  page says that the rule also stops the merge of a pull request. The
+  sandbox probe measures it.
+- The bypass mode: "pull_request means that an actor can only bypass rules
+  on pull requests"; `always` is the default (GitHub REST, Repository
+  rules). So the App cannot push to the default branch with no pull request.
+- Who can be a bypass actor: repository admins, the maintain or write role,
+  teams, GitHub Apps and Dependabot (Creating rulesets for a repository).
+  The REST enum also has `User`, `DeployKey` and `OrganizationAdmin`. A
+  role, a team or a user is a person who runs workers. A deploy key is a
+  key on some computer. Only the holder of a GitHub App's key can make a
+  token of that App.
+- Several rulesets on one branch: "the rules in each of these rulesets are
+  aggregated" (About rulesets). The page does not say whether a bypass in
+  one ruleset also bypasses the rules of another. If it does, the App can
+  merge with no `CI result`. The guard still asks for `CI result` before
+  each merge that the App makes. The probe measures it.
+- The merge call needs the permission Contents, write (Permissions required
+  for GitHub Apps). The page lists no Workflows permission for it. That
+  GitHub merges a pull request that changes a workflow file with no
+  Workflows permission is not verified. The probe measures it.
+- The environment: "Secrets stored in an environment are only available to
+  workflow jobs that reference the environment". "Deployment branches and
+  tags" is a deployment protection rule, and those rules "require specific
+  conditions to pass before a job referencing the environment can proceed"
+  (Deployments and environments). The page does not say in words that a run
+  of another branch gets no secret. The probe measures it, as for
+  SF-REVIEWER-APP-1.
+- By default, administrators can bypass the protection rules of an
+  environment. On GitHub Free, Pro and Team, the option to stop that is
+  only for public repositories (Deployments and environments).
+- The dispatch: `workflow_dispatch` runs "only ... if the workflow file
+  exists on the default branch". A dispatch can name any branch, and
+  `GITHUB_SHA` is the last commit of that branch (Events that trigger
+  workflows). The page does not say which copy of the file runs. So the
+  design takes the worst case: a dispatch on a job branch runs the copy of
+  that branch. Only the branch rule of the environment keeps the key from
+  that run.
+- The token: "The installation access token will expire after 1 hour", and
+  its requests "are attributed to the app" (Authenticating as a GitHub App
+  installation).
+
+**Each host:**
+
+| Host | Who asks for the merge | Who holds the token of the merge GitHub App |
+|---|---|---|
+| The owner's PC, the merge command | The merge command. Today it makes the merge call with the owner's account. After the ruleset, GitHub refuses that call (not measured). Then it sends `workflow_dispatch` for the merge workflow on the default branch, with the job and the pull request (SF-MERGE-WORKFLOW-1, not built). | The merge job only. The PC holds no key and no token of the App. |
+| The coordinator in a cloud scheduled task | The same dispatch, if the cloud proxy lets that POST through (not verified). Until then, `coordinator-routine` stays refused (Get-SfCoordinatorMergeCall). | The merge job only. A cloud scheduled task is a model session. |
+| The GitHub Actions coordinator | The same dispatch, with `GITHUB_TOKEN`. A dispatch made with `GITHUB_TOKEN` starts a run (section 14.5). | The merge job only. The coordinator's own job never references the environment. This replaces the App token in the coordinator's job (SF-ACTIONS-HOST-MERGE-1). |
+| The Azure Functions app (not built) | The app. | The app asks Key Vault to sign, and the key stays in Key Vault (Merging, above). No model runs there. |
+
+**What stays open:**
+
+- A worker that runs `gh` as the owner has the owner's admin rights. The
+  ruleset writes need the permission Administration, write (Permissions
+  required for GitHub Apps). So such a worker can change or delete the
+  ruleset and the environment before it merges. The ruleset stops a plain
+  `gh pr merge`. It does not stop a worker that changes the rules first
+  (SF-WORKER-ADMIN-TOKEN-1). The readiness check says Missing on its next
+  run.
+- The Claude GitHub App has Administration, read only (Claude Code GitHub
+  Actions, https://code.claude.com/docs/en/github-actions.md). A user access
+  token "is further limited by any scopes or permissions granted to the
+  token" (Authenticating with a GitHub App on behalf of a user). So a cloud
+  worker through that App cannot change a ruleset. That is not measured.
+- A private target on GitHub Free has no rules and no environment secrets
+  (measured 2026-11-29, section 13; Deployments and environments). There
+  the guard stays a rule of the factory. A public target, or GitHub Pro or
+  Team, is the owner's decision.
+- The settings file does not name the merge GitHub App yet. So the
+  readiness check names the App's id, and the owner checks it
+  (SF-READY-MERGE-BYPASS-1).
+- The sandbox probe is the proof that is left (SF-MERGE-IDENTITY-BYPASS-1,
+  What it must prove).
+
+**Built** (SF-MERGE-IDENTITY-BYPASS-1): the readiness line Merge identity
+(section 13). Not built: the merge workflow and the merge command's
+dispatch (SF-MERGE-WORKFLOW-1).
 
 ### Where a reviewer's rules come from (SF-REVIEWER-RULES-FROM-MAIN-1)
 
@@ -2065,6 +2189,8 @@ owner can choose:
   the target's `.claude/settings.json` did not stop the refusal, and claude.ai
   has no documented control for it, so this way does not work today;
 - the Azure Functions app makes it with the factory's GitHub App;
+- the merge workflow makes it with the merge GitHub App, when any part asks
+  for it (The merge identity, above; not built, SF-MERGE-WORKFLOW-1);
 - the owner runs the factory's merge command on a PC, which runs the guard
   and merges at the commit it names (SF-MERGE-COMMAND-1, below; GitHub's
   merge button names no commit, so it is not one of the ways).
@@ -3586,7 +3712,8 @@ The steps:
    bootstrap opens no second one.
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
-   - Make or install the factory's GitHub App on the target (section 5). The
+   - Make or install the factory's GitHub App on the target (section 5, The
+     merge identity; docs/owner-actions.md, action 14). The
      bootstrap prints the exact steps and the permissions section 5 needs:
      write access to contents and pull requests. Whether setting labels on
      issues also needs write access to issues is to prove: the App probe
@@ -3731,11 +3858,13 @@ The owner publishes it with his own key; no build session publishes it
   works without branch protection, and the owner knows it.
 - **Who may bypass the rules** (SF-READY-BYPASS-1, review finding SR-02). A
   need counts from a read only when no account can bypass that read's rule
-  for that need. The factory has no merge identity yet (section 5, One
-  identity for each role), so no account may bypass. Each bypass makes the
-  line say that the rules are not complete, and the line names the bypass.
-  When the merge identity exists, the settings file names it, and only that
-  identity may bypass (SF-READY-MERGE-BYPASS-1). What the bootstrap reads:
+  for that need. Only the merge GitHub App may bypass, for pull requests
+  only (section 5, The merge identity). Each other bypass makes the line say
+  that the rules are not complete, and the line names the bypass. The read
+  of the merge identity (The readiness check, below) finds the App. Its
+  bypass is not counted: the App can change main past every rule already.
+  When the settings file names the merge identity, the check compares the
+  two (SF-READY-MERGE-BYPASS-1). What the bootstrap reads:
   - The classic `enforce_admins.enabled` false lets admins bypass the whole
     classic rule. No boolean `enabled` is Not known.
   - A user, team or GitHub App in the classic
@@ -3764,8 +3893,8 @@ The owner publishes it with his own key; no build session publishes it
 - **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
-  coordinator, the scripts of the work types and the reviewer identity, it
-  says Passed, Missing or Not known. The scripts are Missing when a work
+  coordinator, the scripts of the work types, the reviewer identity and the
+  merge identity, it says Passed, Missing or Not known. The scripts are Missing when a work
   type that is on does not have its start, status or stop script in the
   target, and the line names each one (section 7, How a worker starts). Branch protection is Passed only when the rules have all three
   things above and no account can bypass them; it is Missing when a rule does
@@ -3777,6 +3906,26 @@ The owner publishes it with his own key; no build session publishes it
   coordinator login; section 5, One identity for each role). The coordinator is
   Missing when more than one coordinator is on, and the GitHub Actions
   coordinator is Missing without its workflow or `factory-commit.txt`.
+  The merge identity (SF-MERGE-IDENTITY-BYPASS-1; section 5, The merge
+  identity) reads the same two answers as branch protection:
+  - Passed when a ruleset rule of type `update` applies to the default
+    branch, and the one bypass actor of every active branch ruleset is one
+    GitHub App in bypass mode `pull_request`. The line names the App's id,
+    and asks the owner to check it. It says that no sandbox run measured the
+    refusal yet.
+  - Missing when no rule of type `update` applies. The line says that any
+    account with write access, also a worker, can merge past the guard, and
+    that the guard is a rule of the factory, not a rule of GitHub.
+  - Missing when nobody can bypass that rule (then no account can merge),
+    or when another actor can bypass it, or when the App can bypass it with
+    no pull request (`always`, `exempt`, or no mode, whose default is
+    `always`). The line names each one.
+  - Not known when a read failed, or a rule, a ruleset or a bypass actor
+    cannot be read. Never Passed.
+  The read does not tie the rule of type `update` to its ruleset: the
+  bypass actors of every active branch ruleset count
+  (SF-READY-BYPASS-SCOPE-1). That can say Missing where only the App can
+  change main. It never says Passed where another account can.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29

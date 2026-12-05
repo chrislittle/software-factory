@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-02, part 2). Kind: design, owner action and code.
 
-> **Open board** | Waiting on the owner | 15 | **SF-MERGE-IDENTITY-BYPASS-1** | **Any worker with the owner's write access can merge or push around the guard, because GitHub knows nothing of the guard** |
+> **Open board** | Waiting on the owner | 15 | **SF-MERGE-IDENTITY-BYPASS-1** | **Any worker can merge past the guard: the merge GitHub App design and the readiness line are built, and the sandbox probe waits for the owner's App and rulesets** |
 
 ## What it is
 

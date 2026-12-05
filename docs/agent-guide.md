@@ -262,7 +262,7 @@ The readiness check reads the default branch of the target. The settings file an
 The open pull request explains each of these lines. Tell the owner that fact with each line.
 The install is not wrong, and a second run of the install tool changes nothing. Do not offer one.
 If the target had a job named `CI result` before the install, that line does not depend on the merge.
-The line of branch protection does not depend on the merge.
+The lines of branch protection and of the merge identity do not depend on the merge.
 After the merge, the owner can copy the health check prompt again.
 
 ## How you end each task

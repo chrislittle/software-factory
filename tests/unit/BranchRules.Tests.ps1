@@ -294,7 +294,9 @@ Describe 'the words the owner reads about branch protection' {
 # pages "Get branch protection" (enforce_admins, bypass_pull_request_allowances,
 # checks[].app_id) and "Get all repository rulesets" (enforcement, target,
 # bypass_actors, required_status_checks[].integration_id), read 2026-11-30.
-# The factory has no merge identity yet, so every bypass is Missing.
+# Every bypass is Missing, except the bypass of the merge GitHub App that the
+# merge identity read finds (SF-MERGE-IDENTITY-BYPASS-1, at the end of this
+# file).
 
 Describe 'the classic rule: who may bypass it' {
 
@@ -643,18 +645,272 @@ Describe 'the boundary reads every page of the rulesets' {
 
 Describe 'the words the owner reads about who may bypass' {
 
+    # SF-MERGE-IDENTITY-BYPASS-1 changed the last two sentences on purpose:
+    # the design now has a merge identity, the one account that may bypass
+    # the rules of main, for pull requests only (design section 5, The merge
+    # identity). The old words said that no account may bypass.
     It 'the bootstrap names each bypass and says what to do' {
         $s = InModuleScope SoftwareFactory { Get-SfBranchProtectionAction -Branch 'main' -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @(); Bypass = @('The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.') }) }
-        $s | Should -BeExactly 'main has a branch rule. The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off. The factory has no merge identity yet, so no account may bypass the rules. Remove each bypass from the rules of main.'
+        $s | Should -BeExactly 'main has a branch rule. The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off. Only the factory''s merge GitHub App may bypass the rules of main, and only for pull requests. Remove each other bypass from the rules of main.'
     }
 
     It 'the bootstrap names a missing need and a bypass together' {
         $s = InModuleScope SoftwareFactory { Get-SfBranchProtectionAction -Branch 'main' -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @('a block on force pushes'); Bypass = @('The ruleset "r" lets deploy keys bypass it.') }) }
-        $s | Should -BeExactly 'main has a branch rule. The rule does not have these: a block on force pushes. Add them to a branch rule of main. The ruleset "r" lets deploy keys bypass it. The factory has no merge identity yet, so no account may bypass the rules. Remove each bypass from the rules of main.'
+        $s | Should -BeExactly 'main has a branch rule. The rule does not have these: a block on force pushes. Add them to a branch rule of main. The ruleset "r" lets deploy keys bypass it. Only the factory''s merge GitHub App may bypass the rules of main, and only for pull requests. Remove each other bypass from the rules of main.'
     }
 
     It 'the bootstrap adds the note about the GitHub App of CI result to a protected line' {
         $s = InModuleScope SoftwareFactory { Get-SfBranchProtectionAction -Branch 'main' -Protection ([ordered]@{ State = 'protected'; Reason = $null; Missing = @(); Notes = @('No rule names the GitHub App that must report the status check CI result, so any GitHub App can report it.') }) }
         $s | Should -BeExactly 'main is protected. Its rules require a pull request and the status check CI result, and they block force pushes. No rule names the GitHub App that must report the status check CI result, so any GitHub App can report it.'
+    }
+}
+
+# SF-MERGE-IDENTITY-BYPASS-1 (review finding SR-02, part 2; design section 5,
+# The merge identity): GitHub refuses a merge that the guard did not make only
+# when a ruleset rule of type update ("Only allow users with bypass permission
+# to update matching refs") applies to main, and the one account that can
+# bypass it is the factory's merge GitHub App, for pull requests only
+# (bypass_mode pull_request: "an actor can only bypass rules on pull
+# requests"). Both from GitHub's REST page "Get all repository rulesets" and
+# "Get rules for a branch", read 2026-12-05. That GitHub then refuses a merge
+# by another account is not measured (the sandbox probe of the item).
+
+Describe 'the merge identity: who can change main (SF-MERGE-IDENTITY-BYPASS-1)' {
+
+    BeforeAll {
+        function Invoke-SfMergeIdentity {
+            <# The merge identity state for one rules answer and one rulesets answer, through the pure function. #>
+            param([int]$Status = 200, [string]$Message = '', $Rules = $null, [object[]]$Rulesets = @(), [switch]$NoRulesetsRead, [string]$RulesetsReason = '')
+            $sets = [System.Collections.Generic.List[object]]::new()
+            foreach ($set in $Rulesets) { $sets.Add($set) }
+            if ($NoRulesetsRead) { $sets = $null }
+            InModuleScope SoftwareFactory -Parameters @{ st = $Status; m = $Message; r = $Rules; s = $sets; why = $RulesetsReason } {
+                param($st, $m, $r, $s, $why)
+                ConvertTo-SfMergeIdentityState -Status $st -Message $m -Rules $r -Rulesets $s -RulesetsReason $why
+            }
+        }
+        function New-SfMergeRuleset {
+            <# One active branch ruleset with these bypass actors. #>
+            param([string]$Name = 'merge identity', [object[]]$Actors = @(), [string]$Enforcement = 'active', [string]$Target = 'branch')
+            @{ id = 107; name = $Name; target = $Target; enforcement = $Enforcement; bypass_actors = @($Actors) }
+        }
+        $script:updateRules = (Get-SfRuleFixture 'rules-full-restrict-updates').Data
+        $script:mergeApp = @{ actor_id = 23456; actor_type = 'Integration'; bypass_mode = 'pull_request' }
+    }
+
+    It 'the two rulesets of the design give the one GitHub App, with its id' {
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets (Get-SfRuleFixture 'rulesets-merge-identity').Data
+        $r.State | Should -BeExactly 'merge-app'
+        $r.AppId | Should -Be 23456
+        @($r.Others).Count | Should -Be 0
+    }
+
+    It 'rules with no rule of type update give no-rule: any account with write access can change main' {
+        $r = Invoke-SfMergeIdentity -Rules (Get-SfRuleFixture 'rules-full').Data -Rulesets (Get-SfRuleFixture 'rulesets-merge-identity').Data
+        $r.State | Should -BeExactly 'no-rule'
+        $r.Plan | Should -BeFalse
+    }
+
+    It 'no rule at all gives no-rule' {
+        (Invoke-SfMergeIdentity -Rules @() -NoRulesetsRead).State | Should -BeExactly 'no-rule'
+    }
+
+    It 'the plan answer gives no-rule, and says it is the plan' {
+        $r = Invoke-SfMergeIdentity -Status 403 -Message $script:plan -NoRulesetsRead
+        $r.State | Should -BeExactly 'no-rule'
+        $r.Plan | Should -BeTrue
+    }
+
+    It 'a rules read that failed is Not known, never no-rule' {
+        $r = Invoke-SfMergeIdentity -Status 502 -NoRulesetsRead
+        $r.State | Should -BeExactly 'not-known'
+        $r.Reason | Should -Not -BeNullOrEmpty
+    }
+
+    It 'a rule that is not an object with a type is Not known, also beside a rule of type update' {
+        $rules = @($script:updateRules) + @('x')
+        (Invoke-SfMergeIdentity -Rules $rules -Rulesets (Get-SfRuleFixture 'rulesets-merge-identity').Data).State | Should -BeExactly 'not-known'
+    }
+
+    It 'a rule of type update with no rulesets read is Not known, never the GitHub App' {
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -NoRulesetsRead -RulesetsReason 'GitHub gave 10 pages of 100 rulesets.'
+        $r.State | Should -BeExactly 'not-known'
+        $r.Reason | Should -BeExactly 'GitHub gave 10 pages of 100 rulesets.'
+    }
+
+    It 'a rule of type update that nobody can bypass gives nobody' {
+        (Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset))).State | Should -BeExactly 'nobody'
+    }
+
+    It 'the GitHub App with bypass mode <Mode> is Missing: it can change main with no pull request' -ForEach @(
+        @{ Mode = 'always' }
+        @{ Mode = 'exempt' }
+        @{ Mode = $null }
+    ) {
+        $actor = @{ actor_id = 23456; actor_type = 'Integration' }
+        if ($null -ne $Mode) { $actor['bypass_mode'] = $Mode }
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($actor)))
+        $r.State | Should -BeExactly 'others'
+        @($r.Others) | Should -Be @('The ruleset "merge identity" lets the GitHub App with id 23456 bypass it also with no pull request.')
+    }
+
+    It 'a <Type> as the one bypass actor is Missing, and is named' -ForEach @(
+        @{ Type = 'User'; Id = 8; Who = 'the user with id 8' }
+        @{ Type = 'Team'; Id = 7; Who = 'the team with id 7' }
+        @{ Type = 'RepositoryRole'; Id = 5; Who = 'the repository role with id 5' }
+        @{ Type = 'OrganizationAdmin'; Id = $null; Who = 'organization admins' }
+        @{ Type = 'DeployKey'; Id = $null; Who = 'deploy keys' }
+    ) {
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @(@{ actor_id = $Id; actor_type = $Type; bypass_mode = 'pull_request' })))
+        $r.State | Should -BeExactly 'others'
+        @($r.Others) | Should -Be @("The ruleset ""merge identity"" lets $Who bypass it.")
+    }
+
+    It 'a GitHub App with no id above 0 is Missing' {
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @(@{ actor_id = 0; actor_type = 'Integration'; bypass_mode = 'pull_request' })))
+        $r.State | Should -BeExactly 'others'
+    }
+
+    It 'two GitHub Apps are Missing, and both are named' {
+        $second = @{ actor_id = 34567; actor_type = 'Integration'; bypass_mode = 'pull_request' }
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp, $second)))
+        $r.State | Should -BeExactly 'others'
+        @($r.Others) | Should -Be @(
+            'The ruleset "merge identity" lets the GitHub App with id 23456 bypass it.'
+            'The ruleset "merge identity" lets the GitHub App with id 34567 bypass it.'
+        )
+    }
+
+    It 'the merge App and a bypass actor in another active ruleset are Missing: the read does not tie a rule to its ruleset' {
+        $other = New-SfMergeRuleset -Name 'release rules' -Actors @(@{ actor_id = 8; actor_type = 'User'; bypass_mode = 'always' })
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp)), $other)
+        $r.State | Should -BeExactly 'others'
+        @($r.Others) | Should -Contain 'The ruleset "release rules" lets the user with id 8 bypass it.'
+    }
+
+    It 'the merge App in two rulesets, each for pull requests only, is still the one GitHub App' {
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp)), (New-SfMergeRuleset -Name 'main rules' -Actors @($script:mergeApp)))
+        $r.State | Should -BeExactly 'merge-app'
+        $r.AppId | Should -Be 23456
+    }
+
+    It 'the merge App for pull requests only in one ruleset, and always in another, is Missing, and names only the other ruleset' {
+        $always = @{ actor_id = 23456; actor_type = 'Integration'; bypass_mode = 'always' }
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp)), (New-SfMergeRuleset -Name 'main rules' -Actors @($always)))
+        $r.State | Should -BeExactly 'others'
+        @($r.Others) | Should -Be @('The ruleset "main rules" lets the GitHub App with id 23456 bypass it also with no pull request.')
+    }
+
+    It 'a ruleset that is disabled, in evaluate mode or for tags does not count' {
+        $sets = @(
+            (New-SfMergeRuleset -Actors @($script:mergeApp))
+            (New-SfMergeRuleset -Name 'old' -Enforcement 'disabled' -Actors @(@{ actor_id = 8; actor_type = 'User'; bypass_mode = 'always' }))
+            (New-SfMergeRuleset -Name 'trial' -Enforcement 'evaluate' -Actors @(@{ actor_id = 9; actor_type = 'User'; bypass_mode = 'always' }))
+            (New-SfMergeRuleset -Name 'tags' -Target 'tag' -Actors @(@{ actor_id = $null; actor_type = 'DeployKey'; bypass_mode = 'always' }))
+        )
+        (Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets $sets).State | Should -BeExactly 'merge-app'
+    }
+
+    It 'an active ruleset with no bypass list is Not known, never the GitHub App' {
+        $set = New-SfMergeRuleset -Actors @($script:mergeApp)
+        $noList = @{ id = 103; name = 'main rules'; target = 'branch'; enforcement = 'active' }
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @($set, $noList)
+        $r.State | Should -BeExactly 'not-known'
+        $r.Reason | Should -Match 'main rules'
+    }
+
+    It 'a bypass actor that cannot be read is Not known' {
+        $r = Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp, @{ actor_id = 3 })))
+        $r.State | Should -BeExactly 'not-known'
+    }
+
+    It 'a ruleset that cannot be read, or has no enforcement, is Not known' {
+        (Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp)), 'x')).State | Should -BeExactly 'not-known'
+        $noEnforcement = @{ id = 103; name = 'main rules'; target = 'branch'; bypass_actors = @() }
+        (Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @((New-SfMergeRuleset -Actors @($script:mergeApp)), $noEnforcement)).State | Should -BeExactly 'not-known'
+    }
+
+    It 'a bypass that names another actor is Missing, also when another ruleset cannot be read' {
+        $user = New-SfMergeRuleset -Name 'release rules' -Actors @(@{ actor_id = 8; actor_type = 'User'; bypass_mode = 'always' })
+        (Invoke-SfMergeIdentity -Rules $script:updateRules -Rulesets @($user, 'x')).State | Should -BeExactly 'others'
+    }
+}
+
+Describe 'the merge identity and the three needs (SF-MERGE-IDENTITY-BYPASS-1)' {
+
+    It 'the bypass of the merge GitHub App does not make the branch protection incomplete' {
+        # The App can already change main past every rule (the update rule's
+        # bypass), and only the merge workflow holds its token, after the
+        # guard. So its bypass of the three needs gives it nothing more.
+        $sets = (Get-SfRuleFixture 'rulesets-merge-identity').Data
+        $r = InModuleScope SoftwareFactory -Parameters @{ r = $script:updateRules; s = $sets } {
+            param($r, $s)
+            $classic = ConvertTo-SfBranchProtectionState -Status 404 -Message 'Branch not protected'
+            $rules = ConvertTo-SfBranchRulesState -Status 200 -Rules $r -Rulesets $s -MergeAppId 23456
+            Join-SfBranchProtectionState -Classic $classic -Rules $rules
+        }
+        $r.State | Should -BeExactly 'protected'
+    }
+
+    It 'with no merge App id, the same bypass stays Missing' {
+        $r = Invoke-SfRuleJoin -Rules (Get-SfRuleFixture 'rules-full-restrict-updates').Data -Rulesets (Get-SfRuleFixture 'rulesets-merge-identity').Data
+        $r.State | Should -BeExactly 'incomplete'
+        @($r.Bypass) | Should -Be @('The ruleset "merge identity" lets the GitHub App with id 23456 bypass it.')
+    }
+
+    It 'the merge App id skips only that App, in bypass mode pull_request: <Case>' -ForEach @(
+        @{ Case = 'another App'; Actor = @{ actor_id = 34567; actor_type = 'Integration'; bypass_mode = 'pull_request' } }
+        @{ Case = 'the App with bypass mode always'; Actor = @{ actor_id = 23456; actor_type = 'Integration'; bypass_mode = 'always' } }
+        @{ Case = 'a user with the same id'; Actor = @{ actor_id = 23456; actor_type = 'User'; bypass_mode = 'pull_request' } }
+    ) {
+        $sets = @(@{ id = 107; name = 'merge identity'; target = 'branch'; enforcement = 'active'; bypass_actors = @($Actor) })
+        $b = InModuleScope SoftwareFactory -Parameters @{ s = $sets } { param($s) ConvertTo-SfRulesetBypass -Rulesets $s -MergeAppId 23456 }
+        @($b['Entries']).Count | Should -Be 1
+    }
+
+    It 'the boundary reads the merge identity and the protection together, and the protection counts the merge App' {
+        InModuleScope SoftwareFactory -Parameters @{ rules = (Get-SfRuleFixture 'rules-full-restrict-updates').Json; sets = (Get-SfRuleFixture 'rulesets-merge-identity').Json } {
+            param($rules, $sets)
+            $script:rulesJson = $rules; $script:setsJson = $sets
+            $script:calls = [System.Collections.Generic.List[string]]::new()
+            Mock gh {
+                $script:calls.Add(($args -join ' '))
+                if ($script:calls.Count -gt 20) { throw 'Too many gh calls.' }
+                $global:LASTEXITCODE = 0
+                if ($args -contains 'repos/contoso/app/rules/branches/main') { return $script:rulesJson }
+                if ($args -contains 'repos/contoso/app/rulesets') { return $script:setsJson }
+                $global:LASTEXITCODE = 1
+                Write-Error 'gh: Branch not protected (HTTP 404)' -ErrorAction Continue
+                '{"message":"Branch not protected","status":"404"}'
+            }
+            $r = Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main'
+            $r.State | Should -BeExactly 'protected'
+            $r.MergeIdentity.State | Should -BeExactly 'merge-app'
+            $r.MergeIdentity.AppId | Should -Be 23456
+            @($script:calls | Where-Object { $_ -match 'repos/contoso/app/rulesets' }).Count | Should -Be 1
+        }
+    }
+
+    It 'the boundary gives a merge identity for <Case>' -ForEach @(
+        @{ Case = 'a plan answer'; Rules = '{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}'; RulesExit = 1; RulesError = 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)'; State = 'no-rule' }
+        @{ Case = 'no rule'; Rules = '[]'; RulesExit = 0; RulesError = ''; State = 'no-rule' }
+        @{ Case = 'a failed read'; Rules = ''; RulesExit = 1; RulesError = 'gh: Server Error (HTTP 502)'; State = 'not-known' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ body = $Rules; code = $RulesExit; err = $RulesError; want = $State } {
+            param($body, $code, $err, $want)
+            $script:rb = $body; $script:rc = $code; $script:re = $err
+            Mock gh {
+                if ($args -contains 'repos/contoso/app/rules/branches/main') {
+                    $global:LASTEXITCODE = $script:rc
+                    if ($script:re) { Write-Error $script:re -ErrorAction Continue }
+                    return $script:rb
+                }
+                if ($args -contains 'repos/contoso/app/rulesets') { throw 'The rulesets were read.' }
+                $global:LASTEXITCODE = 1
+                Write-Error 'gh: Branch not protected (HTTP 404)' -ErrorAction Continue
+                '{"message":"Branch not protected","status":"404"}'
+            }
+            (Get-SfBranchProtectionState -Repository 'contoso/app' -Branch 'main').MergeIdentity.State | Should -BeExactly $want
+        }
     }
 }

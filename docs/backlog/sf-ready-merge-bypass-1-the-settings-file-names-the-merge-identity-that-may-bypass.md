@@ -29,3 +29,14 @@ every other one.
   `enforce_admins` false, stay Missing.
 - A settings file that names no merge identity keeps every bypass Missing.
 - A mutation for the new rule, caught.
+
+## Added 2026-12-05 (SF-MERGE-IDENTITY-BYPASS-1)
+
+The readiness check now has a line Merge identity. It is Passed when a rule
+of type `update` applies to main, and the one bypass actor of every active
+branch ruleset is one GitHub App in bypass mode `pull_request`. The line
+names the App's id, and the owner checks it. The branch protection line no
+longer counts that App's bypass (design section 13). What is left here: a
+field of the settings file names the merge GitHub App, and both lines
+compare the App they find with it. Keep the settings schema version of the
+other open branches in mind.
