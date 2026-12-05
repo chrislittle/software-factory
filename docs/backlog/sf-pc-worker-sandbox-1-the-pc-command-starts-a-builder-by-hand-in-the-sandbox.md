@@ -32,5 +32,8 @@ read 2026-12-05). Neither call is measured with the brief of the factory.
   started.
 - The same for `copilot-cli-pc-builder`: its call pushes the branch, and it
   asks for no permission.
+- No window shows on the owner's screen during the run, also for each
+  process that Claude Code or Copilot CLI starts. SF-WORKER-START-PC-1
+  measured only the wrapper, a pwsh tool, its child and their console host.
 - What one run uses of the owner's plan.
 - Never a real target repository.
