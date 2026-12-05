@@ -610,7 +610,7 @@ function Get-SfBranchProtectionAction {
             $line = "$Branch has a branch rule."
             if ($missing.Count -or -not $bypass.Count) { $line += " The rule does not have these: $($missing -join ', '). Add them to a branch rule of $Branch." }
             if ($bypass.Count) {
-                $line += " $($bypass -join ' ') The factory has no merge identity yet, so no account may bypass the rules. Remove each bypass from the rules of $Branch."
+                $line += " $($bypass -join ' ') Only the factory's merge GitHub App may bypass the rules of $Branch, and only for pull requests. Remove each other bypass from the rules of $Branch."
             }
             foreach ($note in $notes) { $line += " $note" }
             if ($Protection['Reason']) { $line += " Not known: $([string]$Protection['Reason'])" }

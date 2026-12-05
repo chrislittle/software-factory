@@ -35,7 +35,7 @@ BeforeAll {
     }
 
     function Invoke-SfReady {
-        param($Target, $Protection = @{ State = 'protected'; Reason = $null }, [string]$IssueState = 'found', [switch]$ReadFails)
+        param($Target, $Protection = @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'merge-app'; AppId = 23456 } }, [string]$IssueState = 'found', [switch]$ReadFails)
         InModuleScope SoftwareFactory -Parameters @{ t = $Target; p = $Protection; i = $IssueState; f = [bool]$ReadFails } {
             param($t, $p, $i, $f)
             $script:rt = $t; $script:rp = $p; $script:ri = $i; $script:rf = $f
@@ -54,7 +54,7 @@ BeforeAll {
     }
 
     function Get-SfLine { param($Lines, [string]$Check) @($Lines | Where-Object Check -eq $Check)[0] }
-    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity')
+    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Merge identity')
 
     function Set-SfReadySources {
         <# A copy of the ready target whose settings file has these trusted sources (and owners). #>
@@ -353,5 +353,74 @@ Describe 'Get-SfIssueState: the control issue read' {
             Get-SfIssueState -Repository 'contoso/app' -Number 42 | Should -Be $c.Want
             Should -Invoke Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter { $Method -eq 'GET' -and $Path -eq 'repos/contoso/app/issues/42' }
         }
+    }
+}
+
+# SF-MERGE-IDENTITY-BYPASS-1 (design section 5, The merge identity): the line
+# says whether GitHub lets only the factory's merge GitHub App change the
+# default branch. Get-SfBranchProtectionState gives MergeIdentity with State
+# merge-app, no-rule, nobody, others or not-known.
+Describe 'Test-SfFactoryReady: the merge identity line (SF-MERGE-IDENTITY-BYPASS-1)' {
+
+    It 'says Passed for the one GitHub App, names its id, and says what is not measured' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget) 'Merge identity'
+        $line.Result | Should -BeExactly 'Passed'
+        $line.Detail | Should -BeExactly 'Only the GitHub App with id 23456 can change main, and only by a pull request. Make sure that this App is the factory''s merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account.'
+    }
+
+    It 'says Missing with no rule, and says that the guard is a rule of the factory, not a rule of GitHub' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'no-rule'; Plan = $false } }) 'Merge identity'
+        $line.Result | Should -BeExactly 'Missing'
+        $line.Detail | Should -BeExactly 'No ruleset rule limits who can change main. Any account with write access, also a worker, can merge past the guard. The guard is a rule of the factory, not a rule of GitHub. The factory''s docs/owner-actions.md, action 14, gives the steps.'
+    }
+
+    It 'says Missing for the plan answer, and names the plan' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'not-protected'; Reason = $null; MergeIdentity = @{ State = 'no-rule'; Plan = $true } }) 'Merge identity'
+        $line.Result | Should -BeExactly 'Missing'
+        $line.Detail | Should -Match '^GitHub answered that the rules of main need GitHub Pro or a public repository\. Any account with write access, also a worker, can merge past the guard\. The guard is a rule of the factory, not a rule of GitHub\.'
+    }
+
+    # The review of SF-MERGE-IDENTITY-BYPASS-1: no page says that the rule
+    # stops a merge, so this line says it is not measured, as the Passed
+    # line does.
+    It 'says Missing when nobody can bypass the rule, and says that the refusal of a merge is not measured' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'nobody' } }) 'Merge identity'
+        $line.Result | Should -BeExactly 'Missing'
+        $line.Detail | Should -BeExactly 'A ruleset rule limits who can change main, and no account can bypass it. GitHub says that then no account can push to main. No sandbox run has measured yet that this also stops each merge, also of the factory''s merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.'
+    }
+
+    It 'says Missing for other bypass actors, and names each one' {
+        $others = @('The ruleset "r" lets the user with id 8 bypass it.', 'The ruleset "r" lets deploy keys bypass it.')
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'others'; Others = $others } }) 'Merge identity'
+        $line.Result | Should -BeExactly 'Missing'
+        $line.Detail | Should -BeExactly 'The ruleset "r" lets the user with id 8 bypass it. The ruleset "r" lets deploy keys bypass it. Only the factory''s merge GitHub App may bypass the rule that limits who can change main, and only for pull requests.'
+    }
+
+    It 'says Not known with the reason of the read' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'not-known'; Reason = 'GitHub did not give the bypass list of the ruleset "r".' } }) 'Merge identity'
+        $line.Result | Should -BeExactly 'Not known'
+        $line.Detail | Should -BeExactly 'GitHub did not give the bypass list of the ruleset "r".'
+    }
+
+    It 'says Not known, never Passed, when the protection read gives no merge identity: <Case>' -ForEach @(
+        @{ Case = 'no field'; Protection = @{ State = 'protected'; Reason = $null } }
+        @{ Case = 'a state it does not know'; Protection = @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'merged' } } }
+        @{ Case = 'merge-app with no id'; Protection = @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'merge-app' } } }
+    ) {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection $Protection) 'Merge identity'
+        $line.Result | Should -BeExactly 'Not known'
+        $line.Detail | Should -Not -BeNullOrEmpty
+    }
+
+    It 'says Not known when the branch protection read threw' {
+        $lines = InModuleScope SoftwareFactory -Parameters @{ t = $script:readyTarget } {
+            param($t)
+            $script:rt = $t
+            Mock Read-SfBootstrapTarget { $script:rt }
+            Mock Get-SfBranchProtectionState { throw 'GitHub answered HTTP 502.' }
+            Mock Get-SfIssueState { 'found' }
+            @(Test-SfFactoryReady -Repository 'contoso/app')
+        }
+        (Get-SfLine $lines 'Merge identity').Result | Should -BeExactly 'Not known'
     }
 }

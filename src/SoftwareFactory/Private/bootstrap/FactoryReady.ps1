@@ -27,8 +27,9 @@ function Get-SfFactoryReadiness {
         The things, in order: labels, the settings file, the work-type
         registry, the control issue, the CI result job, branch protection,
         the coordinator (chosen, built, and its settings), the scripts of the
-        work types that are on (SF-WORKTYPE-SCRIPTS-1), and the reviewer
-        identity (SF-READY-PROOF-1).
+        work types that are on (SF-WORKTYPE-SCRIPTS-1), the reviewer
+        identity (SF-READY-PROOF-1) and the merge identity
+        (SF-MERGE-IDENTITY-BYPASS-1).
     #>
     [CmdletBinding()]
     param(
@@ -37,7 +38,7 @@ function Get-SfFactoryReadiness {
         [System.Collections.IDictionary]$Protection,
         [AllowNull()][string]$ControlIssueState
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Merge identity'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -174,6 +175,55 @@ function Get-SfFactoryReadiness {
     Get-SfWorkTypeScriptLine -Registry $registry -Paths $Target['paths']
 
     Get-SfReviewerIdentityLine -Settings $settings
+
+    Get-SfMergeIdentityLine -Branch $branch -Protection $Protection
+}
+
+function Get-SfMergeIdentityLine {
+    <#
+        The readiness line about the merge identity (SF-MERGE-IDENTITY-BYPASS-1;
+        design section 5, The merge identity). -Protection: the answer of
+        Get-SfBranchProtectionState, whose MergeIdentity
+        (ConvertTo-SfMergeIdentityState) says who can change -Branch past
+        its ruleset rules.
+
+        Passed only for merge-app with a GitHub App id: the line names the
+        id, because the settings file does not name the merge identity yet
+        (SF-READY-MERGE-BYPASS-1). Missing for no-rule, nobody and others.
+        Not known for not-known, for a state it does not know, and when the
+        read gave no MergeIdentity: never Passed (CLAUDE.md hard rule 13).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Branch, [System.Collections.IDictionary]$Protection)
+    $check = 'Merge identity'
+    $state = $null
+    if ($Protection -and $Protection['MergeIdentity'] -is [System.Collections.IDictionary]) { $state = $Protection['MergeIdentity'] }
+    if ($null -eq $state) { return (New-SfReadyLine -Check $check -Result 'Not known' -Detail 'GitHub did not say who can change the default branch past its rules. It was not read.') }
+    $open = 'Any account with write access, also a worker, can merge past the guard. The guard is a rule of the factory, not a rule of GitHub.'
+    $steps = 'The factory''s docs/owner-actions.md, action 14, gives the steps.'
+    $appId = $state['AppId']
+    switch -CaseSensitive ([string]$state['State']) {
+        'merge-app' {
+            if (-not (Test-SfGitHubAppId $appId)) { break }
+            return (New-SfReadyLine -Check $check -Result 'Passed' -Detail "Only the GitHub App with id $appId can change $Branch, and only by a pull request. Make sure that this App is the factory's merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account.")
+        }
+        'no-rule' {
+            $first = if ($state['Plan'] -eq $true) { "GitHub answered that the rules of $Branch need GitHub Pro or a public repository." } else { "No ruleset rule limits who can change $Branch." }
+            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "$first $open $steps")
+        }
+        'nobody' {
+            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "A ruleset rule limits who can change $Branch, and no account can bypass it. GitHub says that then no account can push to $Branch. No sandbox run has measured yet that this also stops each merge, also of the factory's merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.")
+        }
+        'others' {
+            $named = @($state['Others'] | Where-Object { $_ } | ForEach-Object { [string]$_ })
+            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ((@($named) + "Only the factory's merge GitHub App may bypass the rule that limits who can change $Branch, and only for pull requests.") -join ' '))
+        }
+        'not-known' {
+            $why = if ($state['Reason']) { [string]$state['Reason'] } else { 'GitHub did not say who can change the default branch past its rules.' }
+            return (New-SfReadyLine -Check $check -Result 'Not known' -Detail $why)
+        }
+    }
+    New-SfReadyLine -Check $check -Result 'Not known' -Detail 'The factory cannot read the answer about who can change the default branch past its rules.'
 }
 
 function Get-SfReviewerIdentityLine {

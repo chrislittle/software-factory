@@ -28,3 +28,9 @@ host uses, and how `trustedSources` names it.
   coordinator's, measured.
 - A Pester test: a comment from the owner's own login no longer counts as
   the coordinator's when the settings name the App.
+
+## Added 2026-12-05 (SF-MERGE-IDENTITY-BYPASS-1)
+
+Design section 5, The merge identity: the coordinator's identity is never
+the merge GitHub App. A cloud scheduled task is a model session, so it must
+not hold a token that can merge past the guard.

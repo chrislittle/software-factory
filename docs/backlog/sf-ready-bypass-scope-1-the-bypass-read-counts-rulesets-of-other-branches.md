@@ -58,3 +58,11 @@ decides each one:
   stays Missing; and whether a bypass in one ruleset still marks the needs
   that another ruleset gives.
 - A mutation for each new rule, caught.
+
+## Added 2026-12-05 (SF-MERGE-IDENTITY-BYPASS-1)
+
+The new read of the merge identity (`ConvertTo-SfMergeIdentityState`) has
+the same limit: it counts the bypass actors of every active branch ruleset,
+not only of the ruleset with the rule of type `update`. So a bypass in a
+ruleset of another branch makes the Merge identity line Missing too. The
+fix here applies to both reads.
