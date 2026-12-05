@@ -174,4 +174,39 @@ test('canDo shows no size: an old registry that lists one shows only what the fa
   for (const g of types.groups) { for (const x of g.rows) { ok(!x.canDo.some(c => /size/i.test(c)), 'no size word on Work types for ' + x.key); } }
 });
 
+/* Review round 2 of SF-JOB-FACTS-1: canDo has no size now, so a cloud
+ * builder's list is empty. "None" beside "Gets jobs" read as "takes no job",
+ * while the builder takes every job with no special need. */
+test('an empty canDo says the builder takes any job with no special need, never "None"', () => {
+  const WORDS = 'Any job with no special need';
+  const e = repo(SETTINGS);
+  const agent = app.routingRows(e).rows.find(x => x.key === 'copilot-coding-agent');
+  eq(REGISTRY.workTypes.find(t => t.key === 'copilot-coding-agent').canDo, [], 'the sample gives the agent an empty canDo');
+  eq(agent.canDo, [WORDS], 'routing rules: the words for an empty list');
+  const pc = app.routingRows(e).rows.find(x => x.key === 'claude-code-pc-builder');
+  ok(!pc.canDo.includes(WORDS), 'a builder with special needs lists them, not the words');
+  const html = app.sRouting({ entry: e });
+  const at = html.indexOf('<b>GitHub Copilot coding agent</b>');
+  ok(at > 0, 'the row of the agent is on the screen');
+  const row = html.slice(at, html.indexOf('</tr>', at));
+  ok(row.includes(app.esc(WORDS)), 'the row shows the words');
+  ok(!row.includes('>None<'), 'the row does not say None');
+  const types = app.workTypeRows(e, app.boardOf(e));
+  const t = types.groups.flatMap(g => g.rows).find(x => x.key === 'copilot-coding-agent');
+  eq(t.canDo, [WORDS], 'work types: the words for an empty list');
+  const panel = app.typeDrawerBody(t);
+  ok(panel.includes('<dt>Can take</dt><dd><span class="tag">' + app.esc(WORDS) + '</span></dd>'), 'the work type panel shows the words');
+  // Routing gives no job to a reviewer: its empty list never reads as "any job".
+  const rev = types.groups.flatMap(g => g.rows).find(x => x.key === 'claude-reviewer');
+  eq(rev.canDo, [], 'a reviewer keeps an empty list');
+  const revPanel = app.typeDrawerBody(rev);
+  ok(revPanel.includes('<dt>Can take</dt><dd>Not a builder. Routing gives it no job.</dd>'), 'the reviewer panel says it is not a builder');
+  ok(!revPanel.includes(WORDS) && !revPanel.includes('<dt>Can take</dt><dd>None</dd>'), 'the reviewer panel shows neither the words nor None');
+  // An old registry whose list held only sizes reads as empty too.
+  const old = JSON.parse(JSON.stringify(REGISTRY));
+  old.schemaVersion = 2;
+  old.workTypes.find(x => x.key === 'copilot-coding-agent').canDo = ['size-S', 'size-M'];
+  eq(app.routingRows(repo(SETTINGS, old)).rows.find(x => x.key === 'copilot-coding-agent').canDo, [WORDS], 'only sizes: the words');
+});
+
 run('app job facts');

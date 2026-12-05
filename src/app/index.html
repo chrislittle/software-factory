@@ -1150,7 +1150,7 @@ function workTypeRows(entry, board) {
     runsOn: RUNS_ON_WORDS[t.runsOn] || 'Not known', ci: Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'None',
     running: running(t.key), limit: limitWords(t.limit), limitReason: t.limit && t.limit.reason ? String(t.limit.reason) : null,
     state: t.on === true ? 'On' : t.on === false ? 'Off' : 'Not known', proof: proofWords[t.proof] || 'Not known',
-    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo),
+    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder')),
     roles: Array.isArray(t.roles) ? t.roles.slice() : []
   });
   const groups = ROLE_GROUPS.map(g => ({
@@ -1162,9 +1162,14 @@ function workTypeRows(entry, board) {
 }
 
 /* What a builder can take, in words. A size of an older registry is left out
- * (SF-JOB-FACTS-1): routing no longer reads it. */
-function canDoWords(list) {
-  return (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c)).map(c => CAN_DO_WORDS[c] || String(c));
+ * (SF-JOB-FACTS-1): routing no longer reads it. An empty list is a builder that
+ * takes every job with no special need; "None" beside "Gets jobs" read as
+ * "takes no job" (review round 2 of SF-JOB-FACTS-1). Only a builder gets a job
+ * from routing: a work type that is not a builder keeps an empty list, and
+ * the work type panel says why. */
+function canDoWords(list, builder) {
+  const words = (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c)).map(c => CAN_DO_WORDS[c] || String(c));
+  return words.length || builder !== true ? words : ['Any job with no special need'];
 }
 
 /* The complexities of a job (design section 4, The job facts): for simple and
@@ -1209,7 +1214,7 @@ function routingRows(entry) {
       else if (t.proof === 'to-prove' && t.ownerAcceptsUnproven !== true) { skipped = 'Routing skips it: no probe measured it, and the owner did not accept that.'; }
       return {
         key: String(t.key), order: Number.isInteger(t.order) ? t.order : null, name: String(t.name || t.key),
-        canDo: canDoWords(t.canDo),
+        canDo: canDoWords(t.canDo, true),
         state: t.on === true ? 'On' : 'Off', skipped
       };
     });
@@ -1898,7 +1903,7 @@ function jobDrawerBody(v, entry, tab, demo) {
 function typeDrawerBody(r) {
   return '<div class="scroll"><div class="blk"><h3>Facts</h3><dl class="kv"><dt>Key</dt><dd class="mono">' + esc(r.key) + '</dd><dt>Product</dt><dd>' + esc(r.product) + '</dd>' +
     '<dt>Model</dt><dd>' + esc(r.model) + '</dd><dt>Runs on</dt><dd>' + esc(r.runsOn) + '</dd><dt>CI runners</dt><dd>' + esc(r.ci) + '</dd>' +
-    '<dt>Can take</dt><dd>' + (r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'None') + '</dd><dt>Paid by</dt><dd>' + esc(r.paidBy) + '</dd>' +
+    '<dt>Can take</dt><dd>' + (r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'Not a builder. Routing gives it no job.') + '</dd><dt>Paid by</dt><dd>' + esc(r.paidBy) + '</dd>' +
     '<dt>State</dt><dd>' + esc(r.state) + ', ' + esc(r.proof) + '</dd><dt>Open jobs now</dt><dd>' + (r.running === null ? 'Not known' : r.running) + '</dd></dl></div>' +
     '<div class="blk"><h3>Limit</h3><p>' + esc(r.limit) + (r.limitReason ? '. ' + esc(r.limitReason) : '') + '</p></div></div>';
 }
