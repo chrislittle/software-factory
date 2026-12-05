@@ -24,6 +24,12 @@ function Invoke-SfWorkerScript {
         script runs with the pwsh of this process. Its output is not read:
         only the result file is an answer.
 
+        -WorkingDirectory: the folder the script runs in (SF-WORKER-START-PC-1:
+        the worker folder on the PC, which holds the worker's clone). With
+        none, the script runs in its own temporary folder. -Environment:
+        variables for the script process only (the PC start gives
+        SF_MODULE_PATH, the module of the run).
+
         Returns ExitCode ($null when the script did not end before
         -TimeoutSeconds: it is stopped) and Json (the text of the result
         file, or $null when the script wrote none). The caller reads both
@@ -34,7 +40,9 @@ function Invoke-SfWorkerScript {
     param(
         [Parameter(Mandatory)][string]$ScriptText,
         [Parameter(Mandatory)][string]$InputJson,
-        [Parameter()][ValidateRange(1, 600)][int]$TimeoutSeconds = 120
+        [Parameter()][ValidateRange(1, 600)][int]$TimeoutSeconds = 120,
+        [Parameter()][AllowNull()][string]$WorkingDirectory,
+        [Parameter()][AllowNull()][System.Collections.IDictionary]$Environment
     )
     $folder = Join-Path ([System.IO.Path]::GetTempPath()) ('sf-worker-script-' + [guid]::NewGuid().ToString('n'))
     $null = [System.IO.Directory]::CreateDirectory($folder)
@@ -48,7 +56,8 @@ function Invoke-SfWorkerScript {
 
         $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
         foreach ($word in '-NoProfile', '-NonInteractive', '-File', $scriptPath, '-InputPath', $inputPath, '-ResultPath', $resultPath) { $start.ArgumentList.Add($word) }
-        $start.WorkingDirectory = $folder
+        $start.WorkingDirectory = if ($WorkingDirectory) { $WorkingDirectory } else { $folder }
+        if ($null -ne $Environment) { foreach ($k in @($Environment.Keys)) { $start.Environment[[string]$k] = [string]$Environment[$k] } }
         $start.UseShellExecute = $false
         $start.CreateNoWindow = $true
         # The output is taken and dropped, so the script cannot fill a pipe
@@ -65,7 +74,12 @@ function Invoke-SfWorkerScript {
             $process.BeginOutputReadLine()
             $process.BeginErrorReadLine()
             if ($process.WaitForExit($TimeoutSeconds * 1000)) {
-                $process.WaitForExit()
+                # No second WaitForExit() with no limit: it waits for the end
+                # of the output, and a process that the script started can
+                # hold the output open until that process ends (measured on
+                # Windows 11 on 2026-12-05, SF-WORKER-START-PC-1). Only the
+                # result file is an answer, and the script wrote it before
+                # it ended.
                 $exitCode = [int]$process.ExitCode
             }
             else {

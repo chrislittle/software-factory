@@ -1,0 +1,299 @@
+function Invoke-SfPcWorkerRun {
+    <#
+    .SYNOPSIS
+        One run of the part that starts the PC workers of one target: it
+        starts, reads and stops the workers of the PC work types.
+    .DESCRIPTION
+        Design section 7, How a worker starts, the place pc
+        (SF-WORKER-START-PC-1). One local scheduled task of Claude Code
+        Desktop runs this command with a fixed prompt
+        (Templates/pc-worker-task.prompt.md). The command is tested code. The
+        model decides nothing about a job. The command makes one pass and
+        ends: it is never a process that is always on.
+
+        It is not a coordinator: it moves no job, writes no label and merges
+        nothing. It writes only claims and end records with failed.
+
+        The order, each part safe to run again (CLAUDE.md hard rule 3):
+          1. read the settings file and the registry from the default branch,
+             the account of gh, and the pause (design section 14.2);
+          2. read every open job ticket at Building or Review, or stopped,
+             and its comments, fresh. Plan each PC worker
+             (Get-SfPcWorkerJobPlan): the start record counts only from a
+             coordinator source, and one with its end record is not read;
+          3. for a worker that the PC started (a claim older than the grace
+             time): run the status script, or the stop script for a stopped
+             job. A worker that ended with no end record gets the end record
+             failed. The command reads the job ticket again before it writes;
+          4. for a new start record: check the pause, the time limit of the
+             run and the shared PC limit; read the start script from the
+             default branch; post a claim, wait, and read again (only the
+             lowest claim starts); clone the default branch into the worker
+             folder; run the start script there and read its answer:
+             started          the worker runs;
+             refused, failed  the command writes the end record with failed;
+             already-running  nothing more;
+             Not known        the command writes nothing.
+    .OUTPUTS
+        An object with Report (the lines for the session of the task), and
+        Started, Running, Ended and Stopped (the counts of the run).
+    .EXAMPLE
+        (Invoke-SfPcWorkerRun -Repository contoso/target).Report
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository
+    )
+    $limits = Get-SfPcWorkerLimits
+    $began = Get-SfCoordinatorClock
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $count = @{ Started = 0; Running = 0; Ended = 0; Stopped = 0 }
+    $finish = {
+        [pscustomobject]@{
+            Report  = (Get-SfPcWorkerReport -Repository $Repository -Started $count.Started -Running $count.Running -Ended $count.Ended -Stopped $count.Stopped -Lines @($lines))
+            Started = $count.Started; Running = $count.Running; Ended = $count.Ended; Stopped = $count.Stopped
+        }
+    }
+    $notKnown = {
+        param([string]$why)
+        $words = "Not known: $why The command started no worker and wrote nothing."
+        [pscustomobject]@{ Report = [string[]]@($words); Started = 0; Running = 0; Ended = 0; Stopped = 0 }
+    }
+
+    # ---- 1. the settings file, the registry, the account of gh, the pause ----
+    try { $settings = Read-SfTargetSettings -Json (Read-SfCoordinatorTargetFile -Repository $Repository -Path '.factory/settings.json') }
+    catch { return (& $notKnown 'the command could not read the settings file (.factory/settings.json).') }
+    $sources = @(@($settings.trustedSources) | Where-Object { $_['kind'] -ceq 'coordinator' })
+    if (-not $sources.Count) { return (& $notKnown 'the settings file names no coordinator source (trustedSources).') }
+    $trusted = @($settings.trustedSources)
+    $owners = [string[]]@($settings.owners)
+    $registry = $null
+    try {
+        $reg = ConvertFrom-SfWorkTypeRegistry -Json (Read-SfCoordinatorTargetFile -Repository $Repository -Path '.factory/work-types.json')
+        if ($reg.Result -eq 'ok') { $registry = $reg.Registry }
+    }
+    catch { $registry = $null }
+    if ($null -eq $registry) { return (& $notKnown 'the command could not read the work-type registry (.factory/work-types.json).') }
+    $pcEntries = @($registry['workTypes'] | Where-Object { $_['runsOn'] -ceq 'pc' })
+    try { $login = Read-SfPcWorkerLogin }
+    catch { return (& $notKnown 'the command could not read the account of gh.') }
+    $pause = Read-SfCoordinatorPause -Context @{ Repository = $Repository; ControlIssue = $settings.controlIssue; Owners = $owners }
+    $pauseWords = $null
+    if (-not ($pause.Paused -is [bool])) { $pauseWords = 'Not known: the command could not read the pause on the control issue. It starts no worker.' }
+    elseif ($pause.Paused) { $pauseWords = 'The factory is paused. The command starts no worker.' }
+
+    # ---- 2. the job tickets, read fresh ----
+    # A boundary list comes back as one object: a plain assignment keeps it a list.
+    try { $open = Read-SfCoordinatorOpenIssues -Repository $Repository }
+    catch { return (& $notKnown 'the command could not read the open issues.') }
+    $skip = @(if ($null -ne $settings.coordinator.lockIssue) { [long]$settings.coordinator.lockIssue }) + @(if ($null -ne $settings.controlIssue) { [long]$settings.controlIssue })
+    $jobs = @(@($open) | Where-Object {
+            (Test-SfAppJobIssue -Issue $_) -and $_['state'] -ceq 'open' -and $skip -notcontains [long]$_['number'] -and
+            (Test-SfPcWorkerJobLabels -Labels ([string[]](Get-SfAppLabelName -Issue $_)))
+        } | Sort-Object { [long]$_['number'] })
+    $plans = [System.Collections.Generic.List[object]]::new()
+    $allRead = $true
+    foreach ($issue in $jobs) {
+        $job = [long]$issue['number']
+        $comments = $null
+        try { $comments = Read-SfCoordinatorComments -Repository $Repository -Issue $job } catch { $comments = $null }
+        if ($null -eq $comments) {
+            $allRead = $false
+            $lines.Add("Issue ${job}: Not known: the command could not read its comments.")
+            continue
+        }
+        $plan = Get-SfPcWorkerJobPlan -Issue $issue -Comments @($comments) -Entries $pcEntries -CoordinatorSources $sources -TrustedSources $trusted `
+            -Owners $owners -Login $login -Now (Get-SfCoordinatorClock) -GraceSeconds $limits.ClaimGraceSeconds
+        if (-not $plan.Known) {
+            $allRead = $false
+            $lines.Add("Issue ${job}: Not known: the command could not read the state of its workers.")
+            continue
+        }
+        foreach ($item in $plan.Items) { $plans.Add([pscustomobject]@{ Job = $job; Item = $item }) }
+    }
+
+    # The PC builders that run now, by work type: each worker with a claim.
+    $runningOf = @{}
+    foreach ($p2 in $plans) {
+        if ($p2.Item.Claimed -and [string]$p2.Item.Worker['kind'] -ceq 'builder') {
+            $key = [string]$p2.Item.Entry['key']
+            $runningOf[$key] = 1 + $(if ($runningOf.ContainsKey($key)) { $runningOf[$key] } else { 0 })
+        }
+    }
+    $lineOf = { param($job, $worker) "Issue $job, $(Get-SfPcWorkerKindWord -Kind ([string]$worker['kind'])), round $($worker['round'])" }
+    $root = $null
+    try { $root = Get-SfPcWorkerRoot } catch { return (& $notKnown $_.Exception.Message.Replace('Not known: ', '')) }
+    $moduleManifest = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'SoftwareFactory.psd1'))
+    $scriptEnv = @{ SF_MODULE_PATH = $moduleManifest }
+
+    # Runs one script of a worker in its folder, and reads its answer.
+    $runScript = {
+        param($job, $item, [string]$name)
+        $worker = $item.Worker
+        $folder = Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $job -Worker $worker
+        $path = [string]$item.Entry['scripts'][$name]
+        if (-not (Test-SfWorkerScriptPath -Path $path)) { return [pscustomobject]@{ Answer = $null; Reason = "Not known: the $name script of the work type $($item.Entry['name']) ($path) is not a .ps1 file under .factory/." } }
+        try { $text = Read-SfCoordinatorTargetFile -Repository $Repository -Path $path }
+        catch { return [pscustomobject]@{ Answer = $null; Reason = "Not known: the command could not read the $name script ($path) from the default branch." } }
+        try { $inputJson = New-SfWorkerScriptInput -ScriptName $name -Repository $Repository -Job $job -StartRecord $worker }
+        catch { return [pscustomobject]@{ Answer = $null; Reason = $_.Exception.Message } }
+        $null = [System.IO.Directory]::CreateDirectory($folder)
+        try { $ran = Invoke-SfWorkerScript -ScriptText $text -InputJson $inputJson -TimeoutSeconds $limits.ScriptSeconds -WorkingDirectory $folder -Environment $scriptEnv }
+        catch { return [pscustomobject]@{ Answer = $null; Reason = "Not known: the command could not run the $name script." } }
+        $read = ConvertFrom-SfWorkerScriptResult -Json $ran.Json -ExitCode $ran.ExitCode -InputJson $inputJson
+        if ($read.Result -cne 'ok') { return [pscustomobject]@{ Answer = $null; Reason = $read.Reason } }
+        [pscustomobject]@{ Answer = [string]$read.Document['result']; Reason = [string]$read.Document['reason'] }
+    }
+    # Writes the end record with failed, after a fresh read shows that the
+    # worker still has none. Returns 'written', 'ended' (an end record came)
+    # or 'not-known'.
+    $endFailed = {
+        param($job, $item, [string]$why)
+        $worker = $item.Worker
+        try { $now = Read-SfCoordinatorComments -Repository $Repository -Issue $job } catch { return 'not-known' }
+        $again = Get-SfJobWorkers -Comments @($now) -CoordinatorSources $sources -TrustedSources $trusted -Owners $owners
+        if (-not $again.Known) { return 'not-known' }
+        $same = @($again.Workers | Where-Object { [long]$_['id'] -eq [long]$worker['id'] })
+        if ($same.Count -ne 1) { return 'not-known' }
+        if ($same[0]['state'] -cne 'running') { return 'ended' }
+        $body = (New-SfWorkerEndLine -Kind ([string]$worker['kind']) -Round ([int]$worker['round']) -StartCommit ([string]$worker['startCommit']) -Result failed) + "`n`n$why`n"
+        try { $null = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body $body } catch { return 'not-known' }
+        'written'
+    }
+
+    # ---- 3. the workers that the PC started ----
+    foreach ($p2 in @($plans | Where-Object { $_.Item.Action -cin 'status', 'stop', 'starting' })) {
+        $job = $p2.Job
+        $item = $p2.Item
+        $head = & $lineOf $job $item.Worker
+        $kindWord = Get-SfPcWorkerKindWord -Kind ([string]$item.Worker['kind'])
+        $isBuilder = [string]$item.Worker['kind'] -ceq 'builder'
+        $key = [string]$item.Entry['key']
+        if ($item.Action -ceq 'starting') { $count.Running++; $lines.Add("${head}: $($item.Reason)"); continue }
+        if (-not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $began).TotalSeconds -Step script)) {
+            $count.Running++
+            $lines.Add("${head}: The run reached its time limit. The next run reads the worker.")
+            continue
+        }
+        $ran = & $runScript $job $item $item.Action
+        if ($null -eq $ran.Answer) { $count.Running++; $lines.Add("${head}: $($ran.Reason)"); continue }
+        if ($item.Action -ceq 'status') {
+            if ($ran.Answer -ceq 'running') { $count.Running++; $lines.Add("${head}: the worker runs."); continue }
+            if ($ran.Answer -cnotin 'finished', 'failed', 'not-running') { $count.Running++; $lines.Add("${head}: Not known: the status script answered $($ran.Answer). $($ran.Reason)"); continue }
+            $done = & $endFailed $job $item "The $kindWord on the PC ended with no end record. Its status script answered $($ran.Answer)."
+        }
+        else {
+            if ($ran.Answer -cnotin 'stopped', 'not-running') { $count.Running++; $lines.Add("${head}: the job is stopped. The stop script answered $($ran.Answer). $($ran.Reason)"); continue }
+            $done = & $endFailed $job $item "The job is stopped. The stop script of the $kindWord answered $($ran.Answer)."
+        }
+        switch ($done) {
+            'written' {
+                if ($item.Action -ceq 'stop') { $count.Stopped++; $lines.Add("${head}: the job is stopped. The command stopped the worker and wrote the end record with failed.") }
+                else { $count.Ended++; $lines.Add("${head}: the worker ended with no end record. The command wrote the end record with failed.") }
+                if ($isBuilder -and $runningOf.ContainsKey($key)) { $runningOf[$key]-- }
+            }
+            'ended' {
+                $count.Ended++
+                $lines.Add("${head}: the worker wrote its end record.")
+                if ($isBuilder -and $runningOf.ContainsKey($key)) { $runningOf[$key]-- }
+            }
+            default { $count.Running++; $lines.Add("${head}: Not known: the command could not write the end record.") }
+        }
+    }
+
+    # ---- 4. the new start records ----
+    $claims = 0
+    foreach ($p2 in @($plans | Where-Object { $_.Item.Action -cin 'start', 'untrusted', 'nothing' })) {
+        $job = $p2.Job
+        $item = $p2.Item
+        $worker = $item.Worker
+        $entry = $item.Entry
+        $head = & $lineOf $job $worker
+        if ($item.Action -cne 'start') { $lines.Add("${head}: $($item.Reason)"); continue }
+        if ($pauseWords) { $lines.Add("${head}: $pauseWords"); continue }
+        if (-not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $began).TotalSeconds -Step start) -or $claims -ge $limits.MaxClaims) {
+            $lines.Add("${head}: The run reached its time limit. The worker waits for the next run.")
+            continue
+        }
+        if ([string]$worker['kind'] -ceq 'builder') {
+            if (-not $allRead) {
+                $lines.Add("${head}: Not known: the command could not read every job ticket, so it cannot count the PC builders. It starts no builder.")
+                continue
+            }
+            $inUse = Get-SfWorkTypeInUse -Registry $registry -Entry $entry -Running $runningOf
+            if ($null -ne $inUse -and $inUse -ge [long]$entry['limit']['max']) {
+                $lines.Add("${head}: The limit is $($entry['limit']['max']) PC builders, and $inUse run. The worker waits for the next run.")
+                continue
+            }
+        }
+        # Everything the start needs, before any write.
+        try { $inputJson = New-SfWorkerScriptInput -ScriptName start -Repository $Repository -Job $job -StartRecord $worker }
+        catch { $lines.Add("${head}: $($_.Exception.Message)"); continue }
+        $scriptPath = [string]$entry['scripts']['start']
+        if (-not (Test-SfWorkerScriptPath -Path $scriptPath)) { $lines.Add("${head}: the start script of the work type $($entry['name']) ($scriptPath) is not a .ps1 file under .factory/."); continue }
+        try { $scriptText = Read-SfCoordinatorTargetFile -Repository $Repository -Path $scriptPath }
+        catch { $lines.Add("${head}: Not known: the command could not read the start script ($scriptPath) from the default branch."); continue }
+        try { $branch = Read-SfCoordinatorDefaultBranch -Repository $Repository }
+        catch { $lines.Add("${head}: Not known: the command could not read the default branch."); continue }
+
+        # The claim: two runs at once start one worker.
+        $claims++
+        try {
+            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimLine -Worker $worker -Token (New-SfLockToken))
+            $claimId = [long]$posted['id']
+        }
+        catch { $lines.Add("${head}: Not known: the command could not post its claim."); continue }
+        Wait-SfCoordinatorSeconds -Seconds (Get-SfCoordinatorLimits).ClaimWaitSeconds
+        $after = $null
+        try { $after = Read-SfCoordinatorComments -Repository $Repository -Issue $job } catch { $after = $null }
+        $issueNow = $null
+        try { $issueNow = Read-SfCoordinatorIssue -Repository $Repository -Issue $job } catch { $issueNow = $null }
+        if ($null -eq $after -or $issueNow -isnot [System.Collections.IDictionary]) { $lines.Add("${head}: Not known: the command could not read the job ticket after its claim."); continue }
+        $again = Get-SfPcWorkerJobPlan -Issue $issueNow -Comments @($after) -Entries $pcEntries -CoordinatorSources $sources -TrustedSources $trusted `
+            -Owners $owners -Login $login -Now (Get-SfCoordinatorClock) -GraceSeconds $limits.ClaimGraceSeconds
+        $same = @($again.Items | Where-Object { [long]$_.Worker['id'] -eq [long]$worker['id'] })
+        if (-not $again.Known -or $same.Count -ne 1) { $lines.Add("${head}: Not known: the start record changed while the command waited."); continue }
+        if ($null -eq $same[0].Claim) { $lines.Add("${head}: Not known: GitHub did not list the claim of this run."); continue }
+        if ([long]$same[0].Claim['id'] -ne $claimId) { $lines.Add("${head}: Another run claimed this worker first."); continue }
+        if ($same[0].Action -ceq 'stop') { $lines.Add("${head}: The job is stopped. The command starts no worker."); continue }
+
+        # The worker folder, with a new clone of the default branch.
+        $folder = Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $job -Worker $worker
+        try {
+            if ([System.IO.Directory]::Exists($folder)) { [System.IO.Directory]::Delete($folder, $true) }
+            $null = [System.IO.Directory]::CreateDirectory($folder)
+            Copy-SfPcRepository -Repository $Repository -Branch $branch -Destination (Join-Path $folder 'clone') -TimeoutSeconds $limits.CloneSeconds
+        }
+        catch {
+            $lines.Add("${head}: Not known: the command could not clone the default branch. It wrote no end record. The next run reads the worker as not running.")
+            continue
+        }
+        if ([string]$worker['kind'] -ceq 'builder') { $runningOf[[string]$entry['key']] = 1 + $(if ($runningOf.ContainsKey([string]$entry['key'])) { $runningOf[[string]$entry['key']] } else { 0 }) }
+
+        # The start script.
+        $kindWord = Get-SfPcWorkerKindWord -Kind ([string]$worker['kind'])
+        try { $ran = Invoke-SfWorkerScript -ScriptText $scriptText -InputJson $inputJson -TimeoutSeconds $limits.ScriptSeconds -WorkingDirectory $folder -Environment $scriptEnv }
+        catch { $lines.Add("${head}: Not known: the command could not run the start script. It wrote no end record."); continue }
+        $read = ConvertFrom-SfWorkerScriptResult -Json $ran.Json -ExitCode $ran.ExitCode -InputJson $inputJson
+        if ($read.Result -cne 'ok') { $lines.Add("${head}: $($read.Reason) The command wrote no end record."); continue }
+        $answerWord = [string]$read.Document['result']
+        switch -CaseSensitive ($answerWord) {
+            'started' { $count.Started++; $lines.Add("${head}: the command started the worker.") }
+            'already-running' { $count.Running++; $lines.Add("${head}: a worker of this kind, round and start commit runs already.") }
+            { $_ -cin 'refused', 'failed' } {
+                if ([string]$worker['kind'] -ceq 'builder') { $runningOf[[string]$entry['key']]-- }
+                # The reason is text from a script: it is shown, never obeyed.
+                $endBody = (New-SfWorkerEndLine -Kind ([string]$worker['kind']) -Round ([int]$worker['round']) -StartCommit ([string]$worker['startCommit']) -Result failed) +
+                    "`n`nThe start script of the $kindWord answered $answerWord. Its reason: $([string]$read.Document['reason'])`n"
+                try {
+                    $null = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body $endBody
+                    $count.Ended++
+                    $lines.Add("${head}: the start script answered $answerWord. The command wrote the end record with failed.")
+                }
+                catch { $lines.Add("${head}: the start script answered $answerWord. Not known: the command could not write the end record.") }
+            }
+            default { $lines.Add("${head}: Not known: the start script could not tell if the worker started. The command wrote no end record.") }
+        }
+    }
+    & $finish
+}

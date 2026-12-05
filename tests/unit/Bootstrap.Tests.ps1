@@ -457,7 +457,48 @@ Describe 'the bootstrap plan: a new repository' {
         $all | Should -Match 'routine'
         $all | Should -Match 'PC work types'
         $all | Should -Match 'Merge the bootstrap pull request'
-        $all | Should -Not -Match 'import'
+        # Narrowed by SF-WORKER-START-PC-1: the PC task prompt holds
+        # Import-Module, which is not a backlog import.
+        $all | Should -Not -Match 'Approve the import|backlog entr'
+    }
+
+    It 'gives the steps of the PC task in Claude Code Desktop, with the exact fixed prompt, when a PC work type is on (SF-WORKER-START-PC-1)' {
+        $line = @($script:plan.YourActions | Where-Object { $_ -match 'Claude Code Desktop' })
+        $line.Count | Should -Be 1
+        $line[0] | Should -Match '1\.1\.5368 or later'
+        $line[0] | Should -Match 'Scheduled'
+        $line[0] | Should -Match 'Hourly'
+        $line[0] | Should -Match 'Run now'
+        $line[0] | Should -Match 'always allow'
+        $line[0] | Should -Match 'one PC'
+        $prompt = InModuleScope SoftwareFactory { Get-SfPcWorkerTaskPrompt -Repository 'contoso/app' }
+        $line[0].Contains($prompt) | Should -BeTrue
+        $line[0] | Should -Match 'Invoke-SfPcWorkerRun -Repository contoso/app'
+        $line[0] | Should -Not -Match '<owner>/<repo>'
+        # The PC task line comes after the line that confirms the PC work types.
+        $all = [string[]]@($script:plan.YourActions)
+        $confirm = [array]::FindIndex($all, [Predicate[string]] { param($s) $s -match 'Confirm the PC work types' })
+        $task = [array]::FindIndex($all, [Predicate[string]] { param($s) $s -match 'Claude Code Desktop' })
+        $confirm | Should -BeGreaterOrEqual 0
+        $task | Should -Be ($confirm + 1)
+    }
+
+    It 'gives no PC task line when no PC work type is on' {
+        $first = New-SfTestTarget
+        $plan1 = Get-SfPlan $first
+        $applied = Invoke-SfApplyPlan $first $plan1
+        $reg = $applied.files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable
+        foreach ($e in @($reg['workTypes'])) {
+            if ($e['runsOn'] -eq 'pc') { $e['on'] = $false }
+            # Choices that do not run on the PC fill the builder, reviewer and
+            # security reviewer roles, so the plan does not stop.
+            if ($e['key'] -in 'claude-cloud-builder', 'copilot-code-review', 'copilot-cli-security-reviewer') { $e['on'] = $true; $e['ownerAcceptsUnproven'] = $true }
+        }
+        $applied.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 20
+        $plan2 = Get-SfPlan $applied
+        $plan2.Stop | Should -BeFalse -Because ($plan2.StopReasons -join ' ')
+        ($plan2.YourActions -join "`n") | Should -Not -Match 'Claude Code Desktop'
+        ($plan2.YourActions -join "`n") | Should -Not -Match 'Confirm the PC work types'
     }
 
     It 'imports nothing' {

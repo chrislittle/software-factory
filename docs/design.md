@@ -2333,9 +2333,11 @@ a job). So each place where a work type runs needs a part that notices the
 start record and runs the start script there. This section says what that
 part is for each place. The part for Anthropic's cloud is built, and it ran
 once in `factory-sandbox` (SF-WORKER-START-CLOUD-1). It is not proven end
-to end (SF-FLOWS-1). The part for the owner's PC (SF-WORKER-START-PC-1) and
-the part for a GitHub-hosted runner (SF-WORKER-START-GITHUB-1) are not
-built. The contract, the check and the readiness line below are built.
+to end (SF-FLOWS-1). The part for the owner's PC is built and tested
+(SF-WORKER-START-PC-1). No run of it with nothing pressed is measured
+(SF-PC-DESKTOP-TASK-RUN-1). The part for a GitHub-hosted runner
+(SF-WORKER-START-GITHUB-1) is not built. The contract, the check and the
+readiness line below are built.
 
 **The owner's decisions of 2026-11-30.** The owner said, on 2026-11-30:
 
@@ -2502,7 +2504,8 @@ Windows 11. No run on macOS is measured (SF-WORKER-START-PC-MAC-1).
 
 One local scheduled task of Claude Code Desktop starts the PC workers
 (decided 2026-11-30 by the maintainer, not by the owner;
-SF-PC-WORKERS-DECISION-1). None of it is built yet (SF-WORKER-START-PC-1).
+SF-PC-WORKERS-DECISION-1). It is built (SF-WORKER-START-PC-1). How the PC
+command works, below, says what it does and what is measured.
 
 - The owner makes the task once, in the Claude app, with the exact prompt
   that the bootstrap gives in Your actions (section 13). After that, the
@@ -2542,21 +2545,41 @@ What the Desktop scheduled tasks page says
 - Neither page says that the app opens by itself when the owner signs in to
   the computer. Not verified.
 
+Read again on 2026-12-05 (SF-WORKER-START-PC-1), the same page:
+
+- The steps of the form: in the Code tab, select Scheduled, then New task.
+  Enter a Name and the instructions. Under Advanced settings, on the
+  General tab, turn on Only on this computer. Select a Local folder. In
+  the Trigger card, select a preset such as Hourly. Select Create. The page
+  also describes two other forms that some versions of the app show.
+- Each task has its own permission mode. Allow rules from
+  `~/.claude/settings.json` also apply to the sessions of a task.
+- A skipped run can also say that "other scheduled tasks were already
+  running".
+- The prompt is stored in `~/.claude/scheduled-tasks/<task-name>/SKILL.md`.
+- The setting Keep computer awake stops idle sleep. Closing the lid still
+  puts a laptop to sleep.
+- The page does not say how long one run can go on, or whether a process
+  that a run starts goes on after the run ends. Not verified
+  (SF-PC-DESKTOP-TASK-RUN-1).
+
 What that means for a PC job:
 
 - With an hourly task from the form, a start record waits up to one hour,
   plus the delay of a few minutes. A status read and a stop wait as long.
 - With a task that Claude made at a shorter interval, the wait is that
-  interval. Each run is a new session on the owner's plan. What one run
-  uses is not measured. SF-WORKER-START-PC-1 measures it and names the
-  interval in the Your actions line.
+  interval. Each run is a new session on the owner's plan. The Your
+  actions line names Hourly, the shortest preset of the form. What one run
+  uses is not measured (SF-PC-DESKTOP-TASK-RUN-1).
 - While the app is closed, or the PC sleeps or is off, no run starts. A
   start record for a PC work type then starts nothing, and the job waits
   (design rule 2). The time limit then reads the worker as failed (section
   14.3); what the job does after a day with the PC off is to prove in
   SF-FLOWS-1.
 - Whether a worker that the command started still runs after the session of
-  that run ends is not verified. SF-WORKER-START-PC-1 measures it.
+  that run ends is not verified (SF-PC-DESKTOP-TASK-RUN-1). Measured on
+  Windows 11 on 2026-12-05: a worker that a pwsh script starts with
+  UseShellExecute set to true goes on after that script ends.
 
 Why this is not the PC coordinator that section 5 rejects. The owner
 rejected a script on the PC as coordinator: "the PC must not be needed".
@@ -2582,11 +2605,65 @@ of PC work types wait.
   builder's end record from an owner counts. A reviewer's record counts
   only from a trusted source of its kind, and the bootstrap names the
   owner's login through the Claude GitHub App there (section 13). So a PC
-  reviewer's verdict does not count with those settings; SF-WORKER-START-PC-1
-  must prove the source.
+  reviewer's verdict does not count with those settings. The PC command
+  then starts no PC reviewer, and its report says why
+  (SF-REVIEWER-SOURCE-MATCH-1).
 - The command makes one pass and ends, with a time limit. The factory makes
   no process of its own that is always on: the Claude Desktop app is the
   part that stays open.
+
+**How the PC command works** (built, SF-WORKER-START-PC-1). The fixed
+prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
+`Invoke-SfPcWorkerRun -Repository <owner>/<repo>` once, with a time limit of
+10 minutes, and reports the lines that the command prints.
+
+- The command reads the settings file, the registry, the pause and the
+  login of `gh`. Then it reads the open job tickets and their comments.
+- It acts only on a start record of a PC work type that has no end record.
+  A start record counts only from the coordinator's trusted source, as for
+  the cloud (`Get-SfJobWorkers`).
+- A PC start has no worker id on GitHub. So the command posts a claim line
+  first, as the cloud part does, waits 10 seconds and reads the comments
+  again. Only the lowest claim starts the worker. A claim counts only from
+  an author that `Test-SfWorkerEndAuthor` accepts for that kind of worker.
+  For 15 minutes after a claim, the command does not read the status of
+  that worker: the start can still go on.
+- No start while the factory is paused. Status and stop still run.
+- At most 4 PC workers run at one time, from the shared group `pc` of the
+  registry (`Get-SfWorkTypeInUse`). The command counts the workers it
+  starts in the same run.
+- The start: the command reads the script from the default branch through
+  the GitHub REST interface. It makes a new clone of the default branch in
+  a folder of its own for each worker, and runs the start script there
+  with the script contract above. The worker folders are under
+  LocalApplicationData/SoftwareFactory/pc-workers, or under the full path
+  in the environment variable `SF_PC_WORKER_ROOT`.
+- The script's answer: `started` or `already-running` writes nothing more.
+  `refused` or `failed` writes the end record `failed` with the reason. A
+  script that cannot answer is Not known, and the command writes nothing.
+- The status script reads the worker. When the worker ended and the job
+  has no end record, the command reads the comments again, and then
+  writes the end record `failed`. On `factory:stopped` the command runs the
+  stop script, and then writes the end record `failed`.
+- Time: the command checks the time before each step. It starts a worker
+  only in the first 260 seconds of a run, and runs a script only in the
+  first 450 seconds. So the command ends in the 10 minutes of the prompt.
+- The worker runs inside a small pwsh script in its folder. That script
+  sends the tool's output to `worker.log` and writes `exit.json` with the
+  exit code. The status script knows the process by its id and its start
+  time. The stop script ends the process and every process that it
+  started.
+- The tools: `claude -p` with `--permission-mode acceptEdits`,
+  `--allowedTools Bash` and `--permission-prompts none` (headless page, read
+  2026-12-05). `copilot -p` with `--allow-all-tools` and
+  `--deny-tool shell(curl)`. A builder must push, so this call allows
+  `git push` and `gh`, which SF-COPILOT-CLI-1 denied. A live run of both
+  is to prove (SF-PC-WORKER-SANDBOX-1).
+- One PC for each target. The status script reads the processes of this PC
+  only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
+  folder (SF-PC-WORKER-FOLDERS-1).
+- A test reads the files of the PC part for calls that only one operating
+  system has.
 
 **Anthropic's cloud.** From the cloud scheduled tasks page
 (https://code.claude.com/docs/en/routines.md, read 2026-12-04):
@@ -3342,8 +3419,8 @@ The steps:
    - Confirm the PC work types (step 3).
    - When a PC work type is on: make one local scheduled task in the Claude
      app, with the exact prompt that the bootstrap gives (section 7, The
-     owner's PC). The owner does this once. The bootstrap does not give
-     this line yet (SF-WORKER-START-PC-1).
+     owner's PC). The owner does this once. The line gives the steps of the
+     Desktop scheduled tasks page, then the prompt (SF-WORKER-START-PC-1).
    - Read the line about the scripts of the work types: the bootstrap writes
      none yet, and a work type with no start script starts no worker.
    - Name the version in work (section 8) in the settings file. A new

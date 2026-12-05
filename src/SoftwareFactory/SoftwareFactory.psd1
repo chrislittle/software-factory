@@ -20,6 +20,8 @@
         'Invoke-SfCloudWorkerStart'
         'Invoke-SfCoordinatorRun'
         'Invoke-SfJobMerge'
+        'Invoke-SfPcWorkerRun'
+        'Invoke-SfPcWorkerScript'
         'Read-SfTargetSettings'
         'Start-SfApp'
         'Test-SfFactoryReady'

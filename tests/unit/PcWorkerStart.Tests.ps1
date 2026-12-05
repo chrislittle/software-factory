@@ -1,0 +1,711 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-WORKER-START-PC-1 (design section 7, How a worker starts, the place pc):
+# the command that the local scheduled task of Claude Code Desktop runs on the
+# owner's PC, Invoke-SfPcWorkerRun.
+#
+# What is proven here:
+# - the command chooses a start record by its author;
+# - it starts nothing for a start record with its end record;
+# - the start script comes from the default branch, and the worker gets a
+#   clone of the default branch, never of the job branch;
+# - refused or failed gives the end record failed; Not known writes nothing;
+# - a worker that ended with no end record gets the end record failed;
+# - the stop script runs for a stopped job;
+# - the shared PC limit holds: with 4 PC builders running, no fifth starts;
+# - a run stopped at any point, followed by later runs, starts at most one
+#   worker for a start record (CLAUDE.md hard rule 3);
+# - the pause stops new workers; a read that fails is Not known.
+#
+# The boundary functions are mocked with a small model of one target. Every
+# fake has a call limit, so a loop with no limit fails the test and never
+# hangs (writing-tests skill).
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    $script:repo = 'contoso/target'
+    $script:pcBuilder = 'claude-code-pc-builder'
+    $script:copilotBuilder = 'copilot-cli-pc-builder'
+    $script:settingsText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
+    $script:registryText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json'))
+    $script:commitA = 'a' * 40
+    $script:start = [DateTimeOffset]::Parse('2026-12-05T10:00:00Z')
+
+    function New-SfTestStartBody {
+        <# A start record as the coordinator writes it (its own writer). #>
+        param([string]$Kind = 'builder', [int]$Round = 1, [string]$StartCommit = '', [string]$WorkType = $script:pcBuilder, [string]$RulesCommit = '', [long]$Issue = 7)
+        InModuleScope SoftwareFactory -Parameters @{ k = $Kind; r = $Round; c = $StartCommit; w = $WorkType; u = $RulesCommit; i = $Issue } {
+            param($k, $r, $c, $w, $u, $i)
+            New-SfWorkerStartRecord -Issue $i -Item 'SB-EXAMPLE-1' -Kind $k -Round $r -StartCommit $c -WorkType $w -StartScript ".factory/work-types/$w/start.ps1" -RulesCommit $u
+        }
+    }
+    function New-SfTestEndBody {
+        param([string]$Kind = 'builder', [int]$Round = 1, [string]$StartCommit = '', [string]$Result = 'finished')
+        InModuleScope SoftwareFactory -Parameters @{ k = $Kind; r = $Round; c = $StartCommit; x = $Result } {
+            param($k, $r, $c, $x)
+            New-SfWorkerEndLine -Kind $k -Round $r -StartCommit $c -Result $x
+        }
+    }
+    function New-SfTestClaimBody {
+        param([string]$Kind = 'builder', [int]$Round = 1, [string]$WorkType = $script:pcBuilder)
+        InModuleScope SoftwareFactory -Parameters @{ k = $Kind; r = $Round; w = $WorkType } {
+            param($k, $r, $w)
+            New-SfWorkerClaimLine -Worker ([ordered]@{ kind = $k; round = $r; startCommit = $null; workType = $w }) -Token ('t' * 32)
+        }
+    }
+
+    # ---- a model of one target repository, for the boundary mocks ----
+    function New-SfTestHub {
+        <#
+            A target with job tickets. Issue 1 is the lock issue and the
+            control issue (the settings sample). Each issue is created by
+            Add-SfTestIssue.
+        #>
+        @{
+            nextId        = [long]5000
+            files         = @{
+                '.factory/settings.json'                       = $script:settingsText
+                '.factory/work-types.json'                     = $script:registryText
+                ".factory/work-types/$script:pcBuilder/start.ps1"      = '# the start script of main'
+                ".factory/work-types/$script:pcBuilder/status.ps1"     = '# the status script of main'
+                ".factory/work-types/$script:pcBuilder/stop.ps1"       = '# the stop script of main'
+                ".factory/work-types/$script:copilotBuilder/start.ps1" = '# the copilot start script of main'
+                ".factory/work-types/$script:copilotBuilder/status.ps1" = '# the copilot status script of main'
+                ".factory/work-types/claude-reviewer/start.ps1"        = '# the reviewer start script of main'
+            }
+            # The job branch holds another start script: it must never run.
+            jobBranchFiles = @{ ".factory/work-types/$script:pcBuilder/start.ps1" = '# a start script that a builder wrote on the job branch' }
+            issues        = [ordered]@{}
+            comments      = @{}
+            # The identity of gh on the PC: the owner's login, no GitHub App
+            # (measured, design section 5, SF-BUILDER-SOURCE-1).
+            login         = 'contoso-owner'
+            loginFails    = $false
+            steps         = 0
+            killAt        = 0
+            dead          = $false
+            calls         = 0
+            now           = $script:start
+            tick          = [TimeSpan]::FromSeconds(1)
+            pause         = 'off'
+            listFails     = $false
+            commentsFail  = @{}
+            onWait        = $null
+            beforePost    = $null
+            # The workers that run on the PC, by worker folder: running or gone.
+            procs         = @{}
+            # What each script answers. A scriptblock gets the input document.
+            startAnswer   = { param($in) 'started' }
+            statusAnswer  = $null
+            stopAnswer    = $null
+            onStatus      = $null
+            scriptRuns    = [System.Collections.Generic.List[object]]::new()
+            clones        = [System.Collections.Generic.List[object]]::new()
+            cloneFails    = $false
+        }
+    }
+    function Add-SfTestIssue {
+        param($Hub, [long]$Number, [string[]]$Labels = @('factory:building', "worker:$script:pcBuilder", 'round:1'))
+        $Hub.issues[[string]$Number] = [ordered]@{ number = $Number; title = "SB-EXAMPLE-${Number}: an example item"; state = 'open'; labels = @($Labels) }
+        $Hub.comments[[string]$Number] = [System.Collections.Generic.List[object]]::new()
+    }
+    function Add-SfTestComment {
+        param($Hub, [long]$Issue = 7, [string]$Body, [string]$Login = 'contoso-owner', [AllowNull()][object]$App = 'claude', [DateTimeOffset]$At = $script:start.AddHours(-1))
+        $Hub.nextId++
+        $time = $At.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $c = [ordered]@{
+            id                       = $Hub.nextId
+            body                     = $Body
+            user                     = [ordered]@{ login = $Login }
+            performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
+            created_at               = $time
+            updated_at               = $time
+        }
+        $Hub.comments[[string]$Issue].Add($c)
+        $c
+    }
+    function Add-SfTestStartRecord {
+        <# A start record from the coordinator source of the settings sample. #>
+        param($Hub, [long]$Issue = 7, [string]$Kind = 'builder', [string]$WorkType = $script:pcBuilder, [string]$RulesCommit = '', [DateTimeOffset]$At = $script:start.AddHours(-1))
+        Add-SfTestComment -Hub $Hub -Issue $Issue -Body (New-SfTestStartBody -Kind $Kind -WorkType $WorkType -RulesCommit $RulesCommit -Issue $Issue -StartCommit $(if ($Kind -ne 'builder') { $script:commitA } else { '' })) -At $At
+    }
+    function Copy-SfTestValue { param($Value) ($Value | ConvertTo-Json -Depth 10 -Compress | ConvertFrom-Json -AsHashtable -NoEnumerate) }
+    function Step-SfTestHub {
+        <# Counts one step (a post, a clone or a script run), and stops the run at killAt. #>
+        param($Hub, [string]$What)
+        if ($Hub.dead) { throw "The run stopped before ${What}." }
+        $Hub.steps++
+        if ($Hub.killAt -and $Hub.steps -eq $Hub.killAt) { $Hub.dead = $true; throw "The run stopped at ${What}." }
+    }
+    function Test-SfTestCall {
+        param($Hub, [string]$What)
+        $Hub.calls++
+        if ($Hub.calls -gt 2000) { throw 'The model reached its call limit: the run does not stop.' }
+        if ($Hub.dead) { throw "GitHub did not answer ${What}: the run stopped." }
+    }
+    function Get-SfTestFirstLines { param($Hub, [long]$Issue = 7, [string]$Prefix) @($Hub.comments[[string]$Issue] | ForEach-Object { ([string]$_.body).Split("`n")[0] } | Where-Object { $_.StartsWith($Prefix) }) }
+    function Get-SfTestRuns { param($Hub, [string]$Script) @($Hub.scriptRuns | Where-Object { $_.Script -ceq $Script }) }
+
+    function Use-SfTestHub {
+        <# Points the module's boundary at the model; call inside an It or a BeforeEach. #>
+        param($Hub)
+        $script:hub = $Hub
+        $env:SF_PC_WORKER_ROOT = Join-Path $TestDrive ('workers-' + [guid]::NewGuid().ToString('n'))
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorTargetFile {
+            $h = $script:hub
+            Test-SfTestCall -Hub $h -What "the read of $Path"
+            if (-not $h.files.ContainsKey($Path)) { throw "GitHub answered HTTP 404 for GET repos/contoso/target/contents/$Path." }
+            [string]$h.files[$Path]
+        }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch {
+            Test-SfTestCall -Hub $script:hub -What 'the read of the default branch'
+            'main'
+        }
+        Mock -ModuleName SoftwareFactory Read-SfPcWorkerLogin {
+            $h = $script:hub
+            Test-SfTestCall -Hub $h -What 'the read of the user'
+            if ($h.loginFails) { throw 'GitHub did not answer the read of the user.' }
+            $h.login
+        }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorOpenIssues {
+            $h = $script:hub
+            Test-SfTestCall -Hub $h -What 'the list of open issues'
+            if ($h.listFails) { throw 'GitHub did not answer the list of open issues.' }
+            $list = @(
+                [ordered]@{ number = 1; title = 'Factory control and locks'; state = 'open'; labels = @() }
+                foreach ($i in $h.issues.Values) { [ordered]@{ number = $i.number; title = $i.title; state = $i.state; labels = @($i.labels | ForEach-Object { [ordered]@{ name = $_ } }) } }
+            )
+            , @($list | ForEach-Object { Copy-SfTestValue $_ })
+        }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue {
+            $h = $script:hub
+            Test-SfTestCall -Hub $h -What 'the read of the issue'
+            $i = $h.issues[[string]$Issue]
+            Copy-SfTestValue ([ordered]@{ number = $i.number; title = $i.title; state = $i.state; labels = @($i.labels | ForEach-Object { [ordered]@{ name = $_ } }) })
+        }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorComments {
+            $h = $script:hub
+            Test-SfTestCall -Hub $h -What 'the read of the comments'
+            if ($h.commentsFail.ContainsKey([string]$Issue)) { throw 'GitHub did not answer the read of the comments.' }
+            , @($h.comments[[string]$Issue] | ForEach-Object { Copy-SfTestValue $_ })
+        }
+        Mock -ModuleName SoftwareFactory Add-SfCoordinatorComment {
+            $h = $script:hub
+            $hook = $h.beforePost
+            if ($hook) { $h.beforePost = $null; & $hook }
+            Step-SfTestHub -Hub $h -What 'the post of a comment'
+            $made = Add-SfTestComment -Hub $h -Issue $Issue -Body $Body -Login $h.login -App $null -At $h.now
+            Copy-SfTestValue $made
+        }
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofList {
+            $h = $script:hub
+            Test-SfTestCall -Hub $h -What 'the read of the control issue'
+            if ($h.pause -eq 'fail') { throw 'GitHub did not answer the read of the control issue.' }
+            if ($Path -notmatch '/issues/1/(labels|events)$') { throw "The model does not know the list $Path." }
+            if ($h.pause -ne 'on') { return , @() }
+            if ($Matches[1] -ceq 'labels') { return , @([ordered]@{ name = 'factory:paused' }) }
+            , @([ordered]@{ id = 1; event = 'labeled'; label = [ordered]@{ name = 'factory:paused' }; actor = [ordered]@{ login = 'contoso-owner' }; performed_via_github_app = $null; created_at = '2026-12-04T09:00:00Z' })
+        }
+        Mock -ModuleName SoftwareFactory Wait-SfCoordinatorSeconds {
+            $h = $script:hub
+            $h.now = $h.now.AddSeconds($Seconds)
+            $hook = $h.onWait
+            if ($hook) { $h.onWait = $null; & $hook }
+        }
+        Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock {
+            $h = $script:hub
+            $h.now = $h.now.Add($h.tick)
+            $h.now
+        }
+        Mock -ModuleName SoftwareFactory Copy-SfPcRepository {
+            $h = $script:hub
+            Step-SfTestHub -Hub $h -What 'the clone'
+            if ($h.cloneFails) { throw 'git clone failed with exit code 128.' }
+            $h.clones.Add([pscustomobject]@{ Repository = $Repository; Branch = $Branch; Destination = $Destination })
+            $null = [System.IO.Directory]::CreateDirectory($Destination)
+        }
+        Mock -ModuleName SoftwareFactory Invoke-SfWorkerScript {
+            $h = $script:hub
+            Step-SfTestHub -Hub $h -What 'a script'
+            $in = $InputJson | ConvertFrom-Json -AsHashtable
+            $h.scriptRuns.Add([pscustomobject]@{ Script = $in.script; Text = $ScriptText; Input = $in; Folder = $WorkingDirectory; Environment = $Environment })
+            $answer = switch ($in.script) {
+                'start' {
+                    $a = & $h.startAnswer $in
+                    if ($a -ceq 'started') { $h.procs[$WorkingDirectory] = 'running' }
+                    $a
+                }
+                'status' {
+                    if ($h.onStatus) { & $h.onStatus $in }
+                    if ($h.statusAnswer) { & $h.statusAnswer $in } elseif ($h.procs[$WorkingDirectory] -ceq 'running') { 'running' } else { 'not-running' }
+                }
+                'stop' {
+                    if ($h.stopAnswer) { & $h.stopAnswer $in }
+                    elseif ($h.procs[$WorkingDirectory] -ceq 'running') { $h.procs[$WorkingDirectory] = 'gone'; 'stopped' } else { 'not-running' }
+                }
+            }
+            if ($answer -ceq 'exit-1') { return [pscustomobject]@{ ExitCode = 1; Json = $null } }
+            $doc = [ordered]@{ schemaVersion = 1; script = $in.script; workType = $in.workType; job = $in.job; kind = $in.kind; round = $in.round; startCommit = $in.startCommit; result = $answer }
+            if ($answer -cin 'refused', 'failed', 'not-known') { $doc['reason'] = "The script says why: $answer." }
+            [pscustomobject]@{ ExitCode = 0; Json = ($doc | ConvertTo-Json -Depth 5) }
+        }
+    }
+    function Invoke-SfTestRun {
+        $result = Invoke-SfPcWorkerRun -Repository $script:repo
+        $script:lastReport = $result.Report
+        $result
+    }
+}
+
+AfterAll {
+    Remove-Item Env:SF_PC_WORKER_ROOT -ErrorAction SilentlyContinue
+    Unblock-SfExternalCalls
+}
+
+Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+    }
+
+    It 'starts a worker for a start record from the coordinator: claim, clone of the default branch, start script' {
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $r = Invoke-SfTestRun
+        $claims = @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ')
+        $claims.Count | Should -Be 1
+        $claims[0] | Should -Match '^claim worker builder round 1 commit none type claude-code-pc-builder token [A-Za-z0-9]{16,64}$'
+        $script:h.clones.Count | Should -Be 1
+        $script:h.clones[0].Branch | Should -BeExactly 'main'
+        $script:h.clones[0].Repository | Should -BeExactly $script:repo
+        $runs = Get-SfTestRuns -Hub $script:h -Script start
+        $runs.Count | Should -Be 1
+        $runs[0].Input.job | Should -Be 7
+        $runs[0].Input.workType | Should -BeExactly $script:pcBuilder
+        # The script runs in the worker folder, and the clone is in it.
+        $script:h.clones[0].Destination | Should -BeExactly (Join-Path $runs[0].Folder 'clone')
+        $runs[0].Folder.StartsWith($env:SF_PC_WORKER_ROOT) | Should -BeTrue
+        # The script gets the module of this run.
+        $runs[0].Environment['SF_MODULE_PATH'] | Should -Match 'SoftwareFactory\.psd1$'
+        [System.IO.File]::Exists($runs[0].Environment['SF_MODULE_PATH']) | Should -BeTrue
+        $r.Started | Should -Be 1
+        ($r.Report -join "`n") | Should -Match 'Issue 7, builder, round 1: the command started the worker\.'
+        $null = $record
+    }
+
+    It 'the start script comes from the default branch: a job branch that changes the script does not change what runs' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Invoke-SfTestRun
+        $runs = Get-SfTestRuns -Hub $script:h -Script start
+        $runs[0].Text | Should -BeExactly '# the start script of main'
+        $runs[0].Text | Should -Not -BeExactly $script:h.jobBranchFiles[".factory/work-types/$script:pcBuilder/start.ps1"]
+        # The read names no branch: Read-SfCoordinatorTargetFile reads the default branch.
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorTargetFile -ParameterFilter { $Path -ceq ".factory/work-types/$script:pcBuilder/start.ps1" } -Times 1 -Exactly
+        $script:h.clones[0].Branch | Should -Not -BeExactly 'factory/job-7'
+    }
+
+    It 'chooses the start record by its author: <Name> starts nothing' -ForEach @(
+        @{ Name = 'a start record from a stranger'; Login = 'stranger'; App = $null }
+        @{ Name = 'a start record from a stranger through the GitHub App claude'; Login = 'stranger'; App = 'claude' }
+        @{ Name = 'a start record from the owner with no GitHub App'; Login = 'contoso-owner'; App = $null }
+    ) {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody) -Login $Login -App $App
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        $r.Started | Should -Be 0
+    }
+
+    It 'starts nothing for a start record with its end record: <Result>' -ForEach @(@{ Result = 'finished' }, @{ Result = 'failed' }) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestEndBody -Result $Result) -App $null
+        $null = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+    }
+
+    It 'starts nothing for a start record of a work type that does not run on the PC' {
+        $null = Add-SfTestStartRecord -Hub $script:h -WorkType 'claude-cloud-builder'
+        $null = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+    }
+
+    It 'starts a worker for the Copilot CLI builder with its own start script' {
+        $null = Add-SfTestStartRecord -Hub $script:h -WorkType $script:copilotBuilder
+        $null = Invoke-SfTestRun
+        $runs = Get-SfTestRuns -Hub $script:h -Script start
+        $runs.Count | Should -Be 1
+        $runs[0].Text | Should -BeExactly '# the copilot start script of main'
+    }
+
+    It 'a start record a day old still starts when the PC is on again (design section 14.3)' {
+        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start.AddDays(-1)
+        $r = Invoke-SfTestRun
+        $r.Started | Should -Be 1
+    }
+
+    It 'never reads the lock issue or the control issue as a job ticket' {
+        $null = Invoke-SfTestRun
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorComments -ParameterFilter { [long]$Issue -eq 1 } -Times 0 -Exactly
+    }
+
+    It 'reads only the job tickets that can have a PC worker: Building, Review or stopped' {
+        Add-SfTestIssue -Hub $script:h -Number 8 -Labels @('factory:ready')
+        Add-SfTestIssue -Hub $script:h -Number 9 -Labels @('factory:review', 'round:1')
+        Add-SfTestIssue -Hub $script:h -Number 10 -Labels @('factory:ci', 'factory:stopped')
+        $null = Invoke-SfTestRun
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorComments -ParameterFilter { [long]$Issue -eq 8 } -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorComments -ParameterFilter { [long]$Issue -eq 7 } -Times 1
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorComments -ParameterFilter { [long]$Issue -eq 9 } -Times 1
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorComments -ParameterFilter { [long]$Issue -eq 10 } -Times 1
+    }
+
+    It 'a start script answer of <Answer> gives the end record failed, with the script''s reason' -ForEach @(@{ Answer = 'refused' }, @{ Answer = 'failed' }) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $a = $Answer
+        $script:h.startAnswer = { param($in) $a }.GetNewClosure()
+        $r = Invoke-SfTestRun
+        $ends = Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker '
+        $ends | Should -Be @('end worker builder round 1 commit none result failed')
+        $body = @($script:h.comments['7'] | Where-Object { ([string]$_.body).StartsWith('end worker ') })[0].body
+        $body | Should -Match "The start script of the builder answered $Answer\. Its reason: The script says why: $Answer\."
+        $r.Started | Should -Be 0
+    }
+
+    It 'a start script answer that is Not known writes nothing: <Name>' -ForEach @(
+        @{ Name = 'the answer not-known'; Answer = 'not-known' }
+        @{ Name = 'exit code 1 and no result'; Answer = 'exit-1' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $a = $Answer
+        $script:h.startAnswer = { param($in) $a }.GetNewClosure()
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'Not known'
+        $r.Started | Should -Be 0
+    }
+
+    It 'already-running writes nothing' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.startAnswer = { param($in) 'already-running' }
+        $null = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+    }
+
+    It 'a clone that fails starts nothing and writes no end record' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.cloneFails = $true
+        $r = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'Not known: the command could not clone'
+    }
+
+    It 'a start script that is not on the default branch starts nothing, and posts no claim' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.files.Remove(".factory/work-types/$script:pcBuilder/start.ps1")
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'could not read the start script'
+    }
+
+    It 'a claim that lost to another run starts nothing' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        # Another run posts its claim between the read and this run's claim.
+        $script:h.beforePost = { $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:h.now }
+        $r = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        $r.Started | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'Another run claimed this worker first\.'
+    }
+}
+
+Describe 'a PC worker that ended, or a stopped job' {
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+    }
+
+    It 'a worker that ended with no end record gets the end record failed: status <Answer>' -ForEach @(
+        @{ Answer = 'not-running' }, @{ Answer = 'finished' }, @{ Answer = 'failed' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $a = $Answer
+        $script:h.statusAnswer = { param($in) $a }.GetNewClosure()
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script status).Count | Should -Be 1
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
+        $body = @($script:h.comments['7'] | Where-Object { ([string]$_.body).StartsWith('end worker ') })[0].body
+        $body | Should -Match "The builder on the PC ended with no end record\. Its status script answered $Answer\."
+        $r.Ended | Should -Be 1
+    }
+
+    It 'a worker that runs gets nothing: status running' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $script:h.statusAnswer = { param($in) 'running' }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        $r.Running | Should -Be 1
+    }
+
+    It 'a status that is Not known writes nothing' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $script:h.statusAnswer = { param($in) 'not-known' }
+        $null = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+    }
+
+    It 'a claim younger than the grace time runs no status script: the worker can be starting' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-2)
+        $null = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+    }
+
+    It 'a claim from a stranger is not a start on the PC: the start record still starts' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -Login 'stranger' -App $null -At $script:start.AddMinutes(-30)
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
+        $r.Started | Should -Be 1
+    }
+
+    It 'reads the job ticket again before it writes failed: an end record that came meanwhile wins' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $script:h.statusAnswer = { param($in) 'finished' }
+        $script:h.onStatus = { param($in) $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestEndBody) -App $null -At $script:h.now }
+        $null = Invoke-SfTestRun
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result finished')
+    }
+
+    It 'the stop script runs for a job ticket with factory:stopped, and the end record is failed' {
+        $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $claim = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-2)
+        $script:h.stopAnswer = { param($in) 'stopped' }
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script stop).Count | Should -Be 1
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
+        $body = @($script:h.comments['7'] | Where-Object { ([string]$_.body).StartsWith('end worker ') })[0].body
+        $body | Should -Match 'The job is stopped\. The stop script of the builder answered stopped\.'
+        $r.Stopped | Should -Be 1
+        $null = $claim
+    }
+
+    It 'a stop script that failed writes no end record' {
+        $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $script:h.stopAnswer = { param($in) 'failed' }
+        $null = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+    }
+
+    It 'a stopped job with no claim starts nothing and stops nothing' {
+        $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+    }
+}
+
+Describe 'the shared PC limit' {
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Use-SfTestHub $script:h
+    }
+
+    It 'with <Running> PC builders running, a new start record <Word>' -ForEach @(
+        @{ Running = 4; Word = 'starts nothing'; Starts = 0 }
+        @{ Running = 3; Word = 'starts'; Starts = 1 }
+    ) {
+        # The running builders: two of each PC builder work type, one group.
+        for ($n = 1; $n -le $Running; $n++) {
+            $type = if ($n % 2) { $script:pcBuilder } else { $script:copilotBuilder }
+            Add-SfTestIssue -Hub $script:h -Number (20 + $n) -Labels @('factory:building', "worker:$type", 'round:1')
+            $null = Add-SfTestStartRecord -Hub $script:h -Issue (20 + $n) -WorkType $type
+            $null = Add-SfTestComment -Hub $script:h -Issue (20 + $n) -Body (New-SfTestClaimBody -WorkType $type) -App $null -At $script:start.AddMinutes(-2)
+        }
+        Add-SfTestIssue -Hub $script:h -Number 7
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be $Starts
+        if (-not $Starts) {
+            (Get-SfTestFirstLines -Hub $script:h -Issue 7 -Prefix 'claim worker ').Count | Should -Be 0
+            ($r.Report -join "`n") | Should -Match 'The limit is 4 PC builders, and 4 run\.'
+        }
+    }
+
+    It 'counts the starts of this run: with 3 running and two new start records, one starts' {
+        for ($n = 1; $n -le 3; $n++) {
+            Add-SfTestIssue -Hub $script:h -Number (20 + $n)
+            $null = Add-SfTestStartRecord -Hub $script:h -Issue (20 + $n)
+            $null = Add-SfTestComment -Hub $script:h -Issue (20 + $n) -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-2)
+        }
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Add-SfTestIssue -Hub $script:h -Number 8
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 8
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
+        $r.Started | Should -Be 1
+    }
+
+    It 'a job ticket whose comments it could not read makes the count Not known: no builder starts' {
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Add-SfTestIssue -Hub $script:h -Number 8
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $script:h.commentsFail['8'] = $true
+        $r = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'Not known'
+    }
+}
+
+Describe 'what stops a start' {
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+    }
+
+    It 'the pause stops new workers: <Pause>' -ForEach @(@{ Pause = 'on' }, @{ Pause = 'fail' }) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.pause = $Pause
+        $r = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $r.Started | Should -Be 0
+    }
+
+    It 'the pause does not stop the status script of a worker that runs' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $script:h.pause = 'on'
+        $null = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script status).Count | Should -Be 1
+    }
+
+    It 'a reviewer starts only when the PC''s own account counts for a reviewer: <Name>' -ForEach @(
+        @{ Name = 'the settings sample trusts the owner through the GitHub App claude only'; Trust = $false }
+        @{ Name = 'the settings file trusts the owner with no GitHub App'; Trust = $true }
+    ) {
+        if ($Trust) {
+            $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+            foreach ($s in $doc.trustedSources) { if ($s.kind -ceq 'reviewer') { $s.performedViaGitHubApp = $null } }
+            $script:h.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 20
+        }
+        $script:h.issues['7'].labels = @('factory:review', 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -Kind reviewer -WorkType 'claude-reviewer' -RulesCommit ('c' * 40)
+        $r = Invoke-SfTestRun
+        $claims = Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker '
+        if ($Trust) {
+            $claims.Count | Should -Be 1
+            (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
+        }
+        else {
+            $claims.Count | Should -Be 0
+            $script:h.scriptRuns.Count | Should -Be 0
+            ($r.Report -join "`n") | Should -Match 'The PC posts as contoso-owner with no GitHub App\. The settings file does not trust that account for the reviewer'
+        }
+    }
+
+    It 'a read that fails is Not known, and the command writes nothing: <Name>' -ForEach @(
+        @{ Name = 'the settings file'; Change = { param($h) $h.files.Remove('.factory/settings.json') } }
+        @{ Name = 'the registry'; Change = { param($h) $h.files.Remove('.factory/work-types.json') } }
+        @{ Name = 'the account of gh'; Change = { param($h) $h.loginFails = $true } }
+        @{ Name = 'the list of open issues'; Change = { param($h) $h.listFails = $true } }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        & $Change $script:h
+        $r = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $r.Report[0] | Should -Match 'Not known'
+    }
+
+    It 'starts no new worker after the run budget: the second start record waits for the next run' {
+        Add-SfTestIssue -Hub $script:h -Number 8
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 8
+        # Each start script takes 10 minutes on this clock.
+        $script:h.startAnswer = { param($in) $script:h.now = $script:h.now.AddMinutes(10); 'started' }
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
+        ($r.Report -join "`n") | Should -Match 'time limit'
+    }
+}
+
+Describe 'kill and resume: a run stopped at any point never starts a second worker (CLAUDE.md hard rule 3)' {
+    It 'stopped at step <KillAt>, then two later runs: one worker, or the end record failed' -ForEach @(
+        foreach ($k in 1..6) { @{ KillAt = $k } }
+    ) {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.killAt = $KillAt
+        try { $null = Invoke-SfTestRun } catch { $null = $_ }
+        # The process of the run ends; the PC and GitHub keep what was done.
+        $script:h.dead = $false
+        $script:h.killAt = 0
+        $null = Invoke-SfTestRun
+        # The next run is past the grace time.
+        $script:h.now = $script:h.now.AddMinutes(30)
+        $null = Invoke-SfTestRun
+
+        $starts = @(Get-SfTestRuns -Hub $script:h -Script start)
+        $starts.Count | Should -BeLessOrEqual 1
+        $running = @($script:h.procs.Values | Where-Object { $_ -ceq 'running' }).Count
+        $ends = @(Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ')
+        $claims = @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ')
+        $claims.Count | Should -BeLessOrEqual 1
+        # Exactly one of the two correct states.
+        (($running -eq 1 -and $ends.Count -eq 0) -or ($running -eq 0 -and $ends.Count -eq 1)) | Should -BeTrue -Because "running $running, end records $($ends.Count), starts $($starts.Count)"
+        if ($ends.Count) { $ends[0] | Should -BeExactly 'end worker builder round 1 commit none result failed' }
+    }
+
+    It 'the kill points reach every step of a start: the claim, the clone and the start script' {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Invoke-SfTestRun
+        # One post (the claim), one clone, one start script: 3 steps, and
+        # the kill test above stops at 1 to 6.
+        $script:h.steps | Should -Be 3
+    }
+}
+
+Describe 'the lines of a run' {
+    It 'the first line counts what the run did, and each worker has one line' {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $r = Invoke-SfTestRun
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 1 started, 0 running, 0 ended, 0 stopped.'
+    }
+
+    It 'a run with no PC worker says so' {
+        $script:h = New-SfTestHub
+        Use-SfTestHub $script:h
+        $r = Invoke-SfTestRun
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 0 started, 0 running, 0 ended, 0 stopped.'
+        $r.Report[1] | Should -BeExactly 'No job ticket has a start record for a PC work type.'
+    }
+}

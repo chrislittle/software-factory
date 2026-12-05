@@ -1,0 +1,153 @@
+# The process of one PC worker: start it, ask whether it runs, stop it
+# (design section 7, How a worker starts, the place pc; SF-WORKER-START-PC-1;
+# CLAUDE.md hard rule 2).
+#
+# A worker is a new process that runs Claude Code or GitHub Copilot CLI, and
+# it calls Claude or GitHub: that leaves this process, so these calls live in
+# the boundary folder, and a test mocks them. The start script of a PC work
+# type calls them through Invoke-SfPcWorkerScript.
+#
+# THE WRAPPER. The worker runs inside a small pwsh script, run-worker.ps1, in
+# the worker folder. It runs the tool in the clone, sends all of the tool's
+# output to worker.log, and writes exit.json with the tool's exit code when
+# the tool ends. So the status script can tell "ended" from "never started"
+# after the process is gone.
+#
+# WHY SHELL EXECUTE. Measured on Windows 11 on 2026-12-05: a process that a
+# script starts with UseShellExecute set to false keeps the output pipe of the
+# command that ran the script open, with or without redirection of its own
+# output. The command that waits for the end of that output then waits until
+# the worker ends. A process started with UseShellExecute set to true, or
+# with Start-Process, does not keep it (the same measurement). So the worker
+# starts with UseShellExecute set to true and a hidden window. On macOS and
+# Linux, .NET runs an executable file directly when UseShellExecute is true;
+# that is not measured (SF-WORKER-START-PC-MAC-1).
+#
+# Nothing here uses a call that only one operating system has: no Windows
+# Task Scheduler, no launchd, no registry key, and no path of one system
+# (tests/unit/PcWorkerScript.Tests.ps1 reads this file).
+
+function Get-SfPcWorkerWrapperText {
+    <#
+        The text of run-worker.ps1. It reads worker-command.json in its own
+        folder: the file path of the tool, its arguments and the folder it
+        runs in. The arguments go to the tool as a list, never through a
+        shell, so a word in them is never read as a command. The tool gets
+        an empty standard input: it never waits for a keyboard (CLAUDE.md
+        hard rule 6).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    @'
+#Requires -Version 7
+# The wrapper of one Software Factory worker on the PC (design section 7).
+# Written by Start-SfPcWorkerProcess. It runs the tool once and writes exit.json.
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+$log = Join-Path $here 'worker.log'
+$code = 1
+try {
+    $command = [System.IO.File]::ReadAllText((Join-Path $here 'worker-command.json')) | ConvertFrom-Json -AsHashtable
+    Set-Location -LiteralPath $command['workingDirectory']
+    $toolArgs = [string[]]@($command['arguments'])
+    @() | & $command['filePath'] @toolArgs *> $log
+    $code = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 1 }
+}
+catch {
+    [System.IO.File]::AppendAllText($log, "The wrapper could not run the tool: $($_.Exception.Message)" + [Environment]::NewLine)
+    $code = 1
+}
+[System.IO.File]::WriteAllText((Join-Path $here 'exit.json'), (@{ exitCode = $code } | ConvertTo-Json))
+'@
+}
+
+function Start-SfPcWorkerProcess {
+    <#
+    .SYNOPSIS
+        Starts one worker process, which goes on after the script that
+        started it ends.
+    .DESCRIPTION
+        -Folder: the worker folder (a full path). -FilePath and -Arguments:
+        the tool and its arguments (Get-SfPcWorkerCommand). -WorkingDirectory:
+        the clone that the tool works in.
+
+        Writes worker-command.json and run-worker.ps1 into -Folder, and
+        starts run-worker.ps1 with the pwsh of this process. Returns Id (the
+        process id of the wrapper) and StartTicks (its start time in UTC, in
+        ticks). Test-SfPcWorkerProcess needs both: a process id alone can
+        belong to another process later.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Folder,
+        [Parameter(Mandatory)][string]$FilePath,
+        [Parameter()][AllowEmptyCollection()][string[]]$Arguments = @(),
+        [Parameter(Mandatory)][string]$WorkingDirectory
+    )
+    foreach ($path in $Folder, $WorkingDirectory) { if (-not [System.IO.Path]::IsPathRooted($path)) { throw 'The worker needs full paths.' } }
+    $utf8 = [System.Text.UTF8Encoding]::new($false)
+    $command = [ordered]@{ filePath = $FilePath; arguments = @($Arguments); workingDirectory = $WorkingDirectory }
+    [System.IO.File]::WriteAllText((Join-Path $Folder 'worker-command.json'), ($command | ConvertTo-Json -Depth 5), $utf8)
+    $wrapper = Join-Path $Folder 'run-worker.ps1'
+    [System.IO.File]::WriteAllText($wrapper, (Get-SfPcWorkerWrapperText), $utf8)
+
+    $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
+    foreach ($word in '-NoProfile', '-NonInteractive', '-File', $wrapper) { $start.ArgumentList.Add($word) }
+    $start.UseShellExecute = $true
+    $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+    $start.WorkingDirectory = $Folder
+    $process = [System.Diagnostics.Process]::Start($start)
+    if ($null -eq $process) { throw 'The worker process did not start.' }
+    try {
+        [pscustomobject]@{ Id = [int]$process.Id; StartTicks = [long]$process.StartTime.ToUniversalTime().Ticks }
+    }
+    finally { $process.Dispose() }
+}
+
+function Get-SfPcWorkerProcessHandle {
+    <# The process with -Id when it is the one that started at -StartTicks, or $null. Throws when the start time cannot be read. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][int]$Id, [Parameter(Mandatory)][long]$StartTicks)
+    $process = $null
+    try { $process = [System.Diagnostics.Process]::GetProcessById($Id) }
+    catch [System.ArgumentException] { return $null }
+    if ($process.HasExited) { $process.Dispose(); return $null }
+    if ([long]$process.StartTime.ToUniversalTime().Ticks -ne $StartTicks) { $process.Dispose(); return $null }
+    $process
+}
+
+function Test-SfPcWorkerProcess {
+    <#
+        True when the worker process with -Id and -StartTicks still runs. A
+        process id that another process has now is not the worker. Throws
+        when this process cannot read it: the caller says Not known.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][int]$Id, [Parameter(Mandatory)][long]$StartTicks)
+    $process = Get-SfPcWorkerProcessHandle -Id $Id -StartTicks $StartTicks
+    if ($null -eq $process) { return $false }
+    $process.Dispose()
+    $true
+}
+
+function Stop-SfPcWorkerProcess {
+    <#
+        Ends the worker process with -Id and -StartTicks, and every process
+        that it started (Process.Kill with entireProcessTree, .NET 5 and
+        later). Returns 'stopped', or 'not-running' when no such process
+        runs. Throws when the process did not end within 30 seconds.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][int]$Id, [Parameter(Mandatory)][long]$StartTicks)
+    $process = Get-SfPcWorkerProcessHandle -Id $Id -StartTicks $StartTicks
+    if ($null -eq $process) { return 'not-running' }
+    try {
+        $process.Kill($true)
+        if (-not $process.WaitForExit(30000)) { throw 'The worker process did not end within 30 seconds.' }
+        'stopped'
+    }
+    finally { $process.Dispose() }
+}
