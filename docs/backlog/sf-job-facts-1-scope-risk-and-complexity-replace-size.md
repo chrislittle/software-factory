@@ -131,3 +131,10 @@ reader and its fields, 2 in the bootstrap, 1 in the work-types schema and
 
 **Filed.** SF-RISK-LABEL-CASE-1: a `risk:` label in capitals is not read
 by routing, the step table or the app.
+**Found on the way.** The guard's test of a settings version that the
+reader refuses used version 5, which is now read. It uses version 6. The
+new helper of the place words has a singular name, for the analyzer.
+
+**Full suite.** `./tools/Invoke-SfTests.ps1` on 2026-12-05, with main
+merged in: the analyzer clean, 3954 Pester tests passed, 0 failed, and 9
+node test files passed.
