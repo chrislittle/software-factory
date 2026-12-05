@@ -219,3 +219,7 @@ The re-review said FIX FIRST: two findings to fix and two notes.
   guard still asks for the security pass. The guard asks for it only when
   a changed path is risky (`Get-SfGuardDecision`, check 3). The item now
   says that a job that only the decider made risky gets no security pass.
+
+**Full suite of round 2.** The analyzer was clean, 4000 Pester tests
+passed, 0 failed, and 9 node test files passed (10 tests in
+`app-job-facts.test.js`). Main had not moved since round 1.
