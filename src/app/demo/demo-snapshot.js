@@ -44,7 +44,7 @@ window.SF_DEMO_SNAPSHOT = {
           "labels": [
             "factory:to-sort",
             "factory:needs-owner",
-            "size:L"
+            "scope:feature"
           ],
           "updatedAt": "2026-11-28T11:52:00Z",
           "status": {
@@ -96,7 +96,8 @@ window.SF_DEMO_SNAPSHOT = {
             "factory:building",
             "worker:claude-code-pc-builder",
             "round:1",
-            "size:S"
+            "scope:one-job",
+            "complexity:simple"
           ],
           "updatedAt": "2026-11-28T11:35:00Z",
           "status": {
@@ -478,7 +479,8 @@ window.SF_DEMO_SNAPSHOT = {
             "factory:building",
             "worker:claude-code-pc-builder",
             "round:1",
-            "size:S"
+            "scope:one-job",
+            "complexity:simple"
           ],
           "updatedAt": "2026-11-28T11:50:00Z",
           "status": {
@@ -528,7 +530,8 @@ window.SF_DEMO_SNAPSHOT = {
           "open": true,
           "labels": [
             "factory:ready",
-            "size:M"
+            "scope:one-job",
+            "complexity:simple"
           ],
           "updatedAt": "2026-11-28T10:40:00Z",
           "status": {
@@ -1033,7 +1036,7 @@ window.SF_DEMO_SNAPSHOT = {
       "settings": {
         "result": "ok",
         "document": {
-          "schemaVersion": 4,
+          "schemaVersion": 5,
           "risk": {
             "securityPassPaths": [
               ".github/**",
@@ -1098,6 +1101,22 @@ window.SF_DEMO_SNAPSHOT = {
               }
             ]
           },
+          "complexity": {
+            "simple": {
+              "definition": "The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round.",
+              "runsOn": [
+                "pc",
+                "github-hosted-runner",
+                "anthropic-cloud"
+              ]
+            },
+            "complex": {
+              "definition": "The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.",
+              "runsOn": [
+                "pc"
+              ]
+            }
+          },
           "laterVersionBuilderShare": 1,
           "factoryMergesByItself": false,
           "spendLimits": {
@@ -1144,7 +1163,7 @@ window.SF_DEMO_SNAPSHOT = {
       "registry": {
         "result": "ok",
         "document": {
-          "schemaVersion": 2,
+          "schemaVersion": 3,
           "workTypes": [
             {
               "key": "claude-code-pc-builder",
@@ -1158,10 +1177,7 @@ window.SF_DEMO_SNAPSHOT = {
               "canDo": [
                 "pc-tools",
                 "local-suite",
-                "risky-path",
-                "size-S",
-                "size-M",
-                "size-L"
+                "risky-path"
               ],
               "ciRunners": [
                 "ubuntu-latest"
@@ -1200,10 +1216,7 @@ window.SF_DEMO_SNAPSHOT = {
               "canDo": [
                 "pc-tools",
                 "local-suite",
-                "risky-path",
-                "size-S",
-                "size-M",
-                "size-L"
+                "risky-path"
               ],
               "ciRunners": [
                 "ubuntu-latest"
@@ -1242,10 +1255,7 @@ window.SF_DEMO_SNAPSHOT = {
               "product": "Copilot cloud agent, started by assigning the issue",
               "model": "GPT-6.1 Sol",
               "runsOn": "github-hosted-runner",
-              "canDo": [
-                "size-S",
-                "size-M"
-              ],
+              "canDo": [],
               "ciRunners": [
                 "ubuntu-latest"
               ],
@@ -1277,10 +1287,7 @@ window.SF_DEMO_SNAPSHOT = {
               "product": "A Claude Code cloud scheduled task or Claude Managed Agents",
               "model": "Claude Opus 5.5",
               "runsOn": "anthropic-cloud",
-              "canDo": [
-                "size-S",
-                "size-M"
-              ],
+              "canDo": [],
               "ciRunners": [
                 "ubuntu-latest"
               ],

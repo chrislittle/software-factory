@@ -426,7 +426,7 @@ Describe 'the coordinator limits' {
         $g = New-SfFakeGitHub
         Use-SfFakeGitHub $g
         Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } {
-            [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('size:S'); remove = @() }); Status = $null }
+            [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('complexity:simple'); remove = @() }); Status = $null }
         }
         $null = Invoke-SfRun
         $g.runaway | Should -BeFalse
@@ -585,10 +585,11 @@ Describe 'the job parts the coordinator reads (pure)' {
         $counts = InModuleScope SoftwareFactory -Parameters @{ r = $reg } { param($r) Get-SfRunningBuilderCount -Issues @() -Registry $r -ReadFailed }
         $counts.Count | Should -BeGreaterThan 0
         foreach ($k in $counts.Keys) { $counts[$k] | Should -BeNullOrEmpty -Because "the count of $k was not read" }
-        $sel = InModuleScope SoftwareFactory -Parameters @{ r = $reg; c = $counts } {
-            param($r, $c) Select-SfWorkType -Registry $r -Job @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false } -Running $c
+        $sel = InModuleScope SoftwareFactory -Parameters @{ r = $reg; c = $counts; t = $script:settingsText } {
+            param($r, $c, $t) Select-SfWorkType -Registry $r -Job @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false } -Settings (Read-SfTargetSettings -Json $t) -Running $c
         }
         $sel.Result | Should -BeExactly 'not-known'
+        $sel.Reason | Should -BeLike '*the number of running jobs of a work type could not be read*'
         $room = InModuleScope SoftwareFactory -Parameters @{ r = $reg; c = $counts } { param($r, $c) Test-SfBuilderRoom -Registry $r -WorkType 'claude-code-pc-builder' -Running $c }
         $room | Should -BeNullOrEmpty
     }
@@ -1237,7 +1238,7 @@ Describe 'Invoke-SfCoordinatorRun: a failed step, the step limit, the time limit
         $limit = (InModuleScope SoftwareFactory { Get-SfCoordinatorLimits }).MaxSteps
         # A step table that never answers wait.
         Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } {
-            [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('size:S'); remove = @() }); Status = $null }
+            [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('complexity:simple'); remove = @() }); Status = $null }
         }
         $r = Invoke-SfRun
         # The read before the claim asks once (SF-COORDINATOR-EVENTS-1). Then
@@ -1280,7 +1281,7 @@ Describe 'Invoke-SfCoordinatorRun: a failed step, the step limit, the time limit
         # round has something to write and claims (SF-COORDINATOR-EVENTS-1:
         # a round with nothing to write posts no claim).
         Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } {
-            [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('size:S'); remove = @() }); Status = $null }
+            [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('complexity:simple'); remove = @() }); Status = $null }
         }
         # After every read of the job's comments, another run posts a claim:
         # it comes after the winner's read and before its release, so each
@@ -4063,7 +4064,8 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
     # Measured 2026-11-29 in factory-sandbox: job 41 at Ready with no work type
     # label waited for the owner, and a person added the label. Now the
     # coordinator routes it (design section 7, How the coordinator routes a
-    # job): the size label, the item file's Paths and Needs lines read from
+    # job): the scope and complexity labels (SF-JOB-FACTS-1), the item file's
+    # Paths and Needs lines read from
     # the default branch, main's risky paths, and the registry.
     AfterEach { Complete-SfFakeGitHubTest }
 
@@ -4077,13 +4079,13 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
             "# SF-DEMO-1: a demo item`n`n**OPEN.** Filed 2026-11-29. Kind: code.`n`n> **Paths** | $Paths |`n> **Needs** | $Needs |`n"
         }
         function New-SfRouteGitHub {
-            <# The model with job 7 at Ready, a size label, no work type label, and its item file on main. #>
+            <# The model with job 7 at Ready, one job of a complexity, no work type label, and its item file on main. #>
             # [object], not [string]: a [string] parameter turns $null into ''.
-            param([string]$Size = 'L', [AllowNull()][object]$Item = (New-SfRouteItem), [string[]]$Extra = @())
+            param([string]$Complexity = 'complex', [AllowNull()][object]$Item = (New-SfRouteItem), [string[]]$Extra = @())
             $g = New-SfFakeGitHub
             $i = $g.issues['7']
             $i.labels.Clear()
-            foreach ($l in @('factory:ready', "size:$Size") + $Extra) { $i.labels.Add($l) }
+            foreach ($l in @('factory:ready', 'scope:one-job', "complexity:$Complexity") + $Extra) { $i.labels.Add($l) }
             $i.body = "The item file is $script:routeItem."
             if ($null -ne $Item) { $g.files[$script:routeItem] = $Item }
             $g
@@ -4133,7 +4135,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         function Get-SfStatusJson { param($Gh) InModuleScope SoftwareFactory -Parameters @{ b = (Get-SfStatusBody $Gh) } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status | ConvertTo-Json -Depth 5 -Compress } }
     }
 
-    It 'a size L job: one run writes the PC builder''s label, then starts that builder' {
+    It 'a complex job: one run writes the PC builder''s label, then starts that builder' {
         $gh = New-SfRouteGitHub
         Use-SfFakeGitHub $gh
         $r = Invoke-SfRun
@@ -4159,23 +4161,23 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/contents/$script:routeItem" }).Count | Should -BeGreaterThan 0
     }
 
-    It 'a size S job with no risky path and no needs goes to the first cloud builder in the routing order' {
-        $gh = New-SfRouteGitHub -Size 'S'
+    It 'a simple job with no risky path and no needs goes to the first cloud builder in the routing order' {
+        $gh = New-SfRouteGitHub -Complexity 'simple'
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:agentType")
         @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:agentType"
     }
 
-    It 'a size S job whose Paths line names a risky path of main''s settings goes to the PC builder' {
-        $gh = New-SfRouteGitHub -Size 'S' -Item (New-SfRouteItem -Paths 'docs/a.md, .github/workflows/ci.yml')
+    It 'a simple job whose Paths line names a risky path of main''s settings goes to the PC builder' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Item (New-SfRouteItem -Paths 'docs/a.md, .github/workflows/ci.yml')
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:pcBuilder")
     }
 
     It 'the owner''s work type label wins: no item file is read, no label changes, and that builder starts' {
-        $gh = New-SfRouteGitHub -Size 'S' -Extra @("worker:$script:pcBuilder")
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:pcBuilder")
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         @(Get-SfWorkerLabels $gh) | Should -Be @("worker:$script:pcBuilder")
@@ -4194,14 +4196,29 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         @(Get-SfStarts $gh).Count | Should -Be 0
     }
 
-    It 'no size label: the job waits for the owner, and gets no work type label' {
+    It 'no complexity label: the job waits for the owner, and gets no work type label' {
         $gh = New-SfRouteGitHub
-        [void]$gh.issues['7'].labels.Remove('size:L')
+        [void]$gh.issues['7'].labels.Remove('complexity:complex')
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         @(Get-SfWorkerLabels $gh).Count | Should -Be 0
-        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the job ticket has no size label.'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the job ticket has no complexity label.'
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+    }
+
+    # SF-JOB-FACTS-1: a feature goes to no builder (design section 4a). The
+    # coordinator starts nothing, and the job waits for the owner with why.
+    It 'a feature: the job waits for the owner, gets no work type label, and no builder starts' {
+        $gh = New-SfRouteGitHub
+        [void]$gh.issues['7'].labels.Remove('scope:one-job')
+        [void]$gh.issues['7'].labels.Remove('complexity:complex')
+        $gh.issues['7'].labels.Add('scope:feature')
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfWorkerLabels $gh).Count | Should -Be 0
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The job waits for the owner. The job is a feature that needs a design. The factory cannot write the design or split a feature yet.'
     }
 
     It 'a read of the item file that GitHub does not answer is a failed read: the job waits for the next run, not the owner' {

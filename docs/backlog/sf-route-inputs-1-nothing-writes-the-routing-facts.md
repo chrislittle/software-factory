@@ -1,8 +1,8 @@
-# SF-ROUTE-INPUTS-1: nothing writes the size label or the Paths and Needs lines, so each new job waits for the owner at routing
+# SF-ROUTE-INPUTS-1: nothing writes the job fact labels or the Paths and Needs lines, so each new job waits for the owner at routing
 
 **OPEN.** Filed 2026-11-29 by SF-ROUTE-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 18 | **SF-ROUTE-INPUTS-1** | **Each new job waits for the owner at routing until a person writes its size label and its Paths and Needs lines** |
+> **Open board** | Stage 1: pieces | 18 | **SF-ROUTE-INPUTS-1** | **Each new job waits for the owner at routing until a person writes its scope and complexity labels and its Paths and Needs lines** |
 
 ## What is wrong
 
@@ -28,6 +28,20 @@ has no size label."
   that part is routed with no person's label.
 - Changed 2026-11-30: SF-JOB-FACTS-1 replaces the size label with scope,
   risk and complexity. This item writes those labels, not a size.
+- Changed 2026-12-05 (SF-JOB-FACTS-1 is done): the design decision of the
+  first point is made. The coordinator is the one writer of the job fact
+  labels, at intake, for each job ticket, a child item of a feature too
+  (design section 4, The job facts). It writes `scope:one-job` or
+  `scope:feature`, `complexity:simple` or `complexity:complex`, and
+  `risk:risky` when the risk rules or the decider say risky. It applies the
+  risk rules first (a Paths entry on a risky path of the settings file or
+  of the floor), and the decider can only raise the risk. The decider
+  writes only its answers and its reasons. If the decider is not sure, the
+  coordinator writes no label, and the job waits for the owner.
+- A test for each label: the coordinator writes the label that routing
+  (`Get-SfJobRouteFacts`) reads, with its case, and never two labels of one
+  kind. A test that a risky job by the rules gets `risk:risky` when the
+  decider says normal.
 
 ## Added 2026-12-04 (SF-QUEUE-AGENT-1)
 

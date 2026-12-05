@@ -109,7 +109,7 @@ The app's Your actions does not list a job that the guard allowed yet ([SF-READY
 | Move | Open items that block it, or that it waits on |
 |---|---|
 | To sort to Ready | No intake and no decider: [SF-INTAKE-1](backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md), [SF-DECIDER-1](backlog/sf-decider-1-the-decider.md) |
-| Routing | Nothing writes the size label or the `Paths` and `Needs` lines, so the job waits for the owner: [SF-ROUTE-INPUTS-1](backlog/sf-route-inputs-1-nothing-writes-the-routing-facts.md). A pinned work type that cannot take the job: [SF-ROUTE-PIN-1](backlog/sf-route-pin-1-the-owner-sets-the-work-type-of-one-job.md) |
+| Routing | Nothing writes the scope and complexity labels or the `Paths` and `Needs` lines, so the job waits for the owner: [SF-ROUTE-INPUTS-1](backlog/sf-route-inputs-1-nothing-writes-the-routing-facts.md). A pinned work type that cannot take the job: [SF-ROUTE-PIN-1](backlog/sf-route-pin-1-the-owner-sets-the-work-type-of-one-job.md) |
 | Ready to Building | No part starts a builder on the PC: [SF-WORKER-START-PC-1](backlog/sf-worker-start-pc-1-the-pc-command-and-the-scripts-of-the-pc-work-types.md). The cloud worker start ran once in the sandbox, and its test tools are not proven in a live run: [SF-CLOUD-TEST-TOOLS-1](backlog/sf-cloud-test-tools-1-a-cloud-worker-gets-pester-and-psscriptanalyzer-from-pinned-files.md). Two runs can pass a builder limit: [SF-LIMIT-RACE-1](backlog/sf-limit-race-1-two-runs-can-pass-a-builder-limit.md) |
 | Building to Review | Nothing wakes the coordinator when a worker ends: [SF-WAKE-LABEL-1](backlog/sf-wake-label-1-every-worker-ends-with-a-wake-label.md). A builder that never ends: [SF-WORKER-TIME-LIMIT-1](backlog/sf-worker-time-limit-1-each-work-type-has-a-time-limit.md). A GitHub Copilot cloud agent's end record does not count: [SF-BUILDER-SOURCE-1](backlog/sf-builder-source-1-a-builder-end-record-has-its-own-trusted-source.md). No `risk:` label for the security reviewer: [SF-ROUTE-RISK-LABEL-1](backlog/sf-route-risk-label-1-routing-writes-no-risk-label.md) |
 | Review to CI | A reviewer on the PC posts with no GitHub App, so its record does not match the trusted source: [SF-REVIEWER-SOURCE-MATCH-1](backlog/sf-reviewer-source-match-1-a-pc-reviewer-does-not-match-its-trusted-source.md). A reviewer with no verdict never ends: [SF-REVIEWER-END-RECORD-1](backlog/sf-reviewer-end-record-1-the-reviewer-templates-name-the-end-record.md). The layer-2 scan record has no fixed form: [SF-SCAN-RECORD-1](backlog/sf-scan-record-1-security-pass-and-scan-records.md). Opening the pull request is not measured on the cloud scheduled task: [SF-PR-OPEN-ROUTINE-1](backlog/sf-pr-open-routine-1-a-cloud-scheduled-task-opens-the-pull-request.md), and the GitHub Actions workflow can only read pull requests: [SF-ACTIONS-HOST-PR-1](backlog/sf-actions-host-pr-1-the-actions-coordinator-cannot-open-the-pull-request.md) |
@@ -204,7 +204,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 - **The host check.** `Get-SfCoordinatorHostProblem` reads the registry first. A run does nothing when the registry names the other host, or when the registry cannot be read.
 - **Limits.** No step after 7 minutes, a claim is stale after 30 minutes, and 5 steps for one job in one run.
 - **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment. At 3 runs in a row, the job waits for the owner.
-- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (245), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (20). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (56). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
+- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (246), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (20). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (56). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
 
 ### 3.4 The step table
 
@@ -227,25 +227,26 @@ It is tested code, never a model.
 
 - **Code.** [`Private/registry/JobRouting.ps1`](../src/SoftwareFactory/Private/registry/JobRouting.ps1) and [`Select-SfWorkType.ps1`](../src/SoftwareFactory/Private/registry/Select-SfWorkType.ps1).
 - **Reads.**
-  - the one `size:` label and the `risk:` labels;
+  - the job facts: the one `scope:` label, the one `complexity:` label and the `risk:` labels;
   - the `Paths` and `Needs` lines of the item file on the default branch;
+  - the setting `complexity` of the settings file: where a builder of each complexity may run;
   - the registry, and the jobs that run for each builder.
 - **Writes.** One `worker:<type>` label. The job stays at Ready. Routing writes no `risk:` label, so the security reviewer starts only when a person sets one ([SF-ROUTE-RISK-LABEL-1](backlog/sf-route-risk-label-1-routing-writes-no-risk-label.md)).
-- **Rules.** The first builder in the routing order that is on and can take the job gets it. A fact that routing cannot read is Not known, and the job waits for the owner.
-- **Tests.** [`Route.Tests.ps1`](../tests/unit/Route.Tests.ps1) (40).
+- **Rules.** A feature goes to no builder: it waits for the owner. For one job, the first builder in the routing order that is on, can take the job and runs where the settings let its complexity run gets it. A fact that routing cannot read is Not known, and the job waits for the owner.
+- **Tests.** [`Route.Tests.ps1`](../tests/unit/Route.Tests.ps1) (58).
 
-Today nothing writes the size label or the `Paths` and `Needs` lines for a new job ([SF-ROUTE-INPUTS-1](backlog/sf-route-inputs-1-nothing-writes-the-routing-facts.md)).
+Today nothing writes the scope and complexity labels or the `Paths` and `Needs` lines for a new job ([SF-ROUTE-INPUTS-1](backlog/sf-route-inputs-1-nothing-writes-the-routing-facts.md)).
 
 ### 3.6 The work-type registry and the catalogue
 
-The registry is `.factory/work-types.json` in the target (schema `work-types` v2).
+The registry is `.factory/work-types.json` in the target (schema `work-types` v3).
 It is the one place that says which tool fills each role.
 
 - **Code.** [`Private/registry/WorkTypeRegistry.ps1`](../src/SoftwareFactory/Private/registry/WorkTypeRegistry.ps1) reads it, and [`RegistryRoles.ps1`](../src/SoftwareFactory/Private/registry/RegistryRoles.ps1) checks that each role has a choice.
 - **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds 18 entries. The install copies it, with the entries of the owner's tools on.
 - **Proof values.** Each entry is `proven`, `to-prove` or `not-built`. No owner can accept a `not-built` entry, and routing never uses one.
 - **Writes.** Nothing. The owner changes the registry with a pull request.
-- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (53), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42) and [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (15).
+- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (57), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42) and [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (15).
 
 | Role | Catalogue entries (proof value) |
 |---|---|
@@ -263,7 +264,7 @@ Only the Claude cloud builder has scripts, as templates in `Templates/bootstrap/
 
 ### 3.7 The settings file
 
-The settings file is `.factory/settings.json` in the target (schema `target-settings` v4).
+The settings file is `.factory/settings.json` in the target (schema `target-settings` v5).
 It holds what is special to one target.
 
 - **Code.** [`Public/Read-SfTargetSettings.ps1`](../src/SoftwareFactory/Public/Read-SfTargetSettings.ps1) and [`Private/settings/`](../src/SoftwareFactory/Private/settings/). [`Public/Test-SfRiskyPath.ps1`](../src/SoftwareFactory/Public/Test-SfRiskyPath.ps1) is the one classifier of risky paths.
@@ -274,10 +275,11 @@ It holds what is special to one target.
   - the trusted sources and the owners. A trusted source has a kind: `coordinator`, `reviewer`, `securityReviewer`, `layer2ScanRecord` or `testRecord`;
   - `testRecord`: with this section, the guard's test record check is on. It can list paths whose jobs need no test record;
   - `gamingCheck`: with `true`, the guard's gaming check is on;
+  - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run;
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
-- **Rules.** The reader reads versions 2, 3 and 4. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
-- **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (83).
+- **Rules.** The reader reads versions 2, 3, 4 and 5. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (88).
 
 ### 3.8 The install, or bootstrap
 
@@ -296,7 +298,7 @@ The install puts the factory into a repository with one pull request ([design se
   - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy.
 - **Never.** It never pushes to the default branch, stores a secret or starts a worker.
 - **The readiness check.** `Test-SfFactoryReady` reads the target and writes nothing. It says Passed, Missing or Not known for each part.
-- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (86), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (71), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
+- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (88), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (73), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
 
 ### 3.9 The merge command
 
@@ -397,7 +399,7 @@ The PC, the session and the control panel hold no state of a job (design rule 4)
 | State | Where it is on GitHub |
 |---|---|
 | The state of a job | One `factory:` label on the job ticket |
-| The round, the work type, the risky path, the size | `round:<n>`, `worker:<type>`, `risk:<path>` and `size:` labels |
+| The round, the work type, the risk, the scope and the complexity | `round:<n>`, `worker:<type>`, `risk:`, `scope:` and `complexity:` labels |
 | Waits for the owner | The label `factory:needs-owner`, beside the state label |
 | The reason, the checks and the count of failed reads | The status comment of the job ticket |
 | A worker that runs, and its result | A start record and an end record, comments on the job ticket |

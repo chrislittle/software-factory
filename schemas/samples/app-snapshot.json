@@ -17,7 +17,7 @@
           "title": "The report tool writes one summary line",
           "link": "https://github.com/contoso/target/issues/42",
           "open": true,
-          "labels": ["factory:review", "worker:pc-claude", "round:2", "risk:src", "size:S"],
+          "labels": ["factory:review", "worker:pc-claude", "round:2", "risk:src", "scope:one-job", "complexity:complex"],
           "updatedAt": "2026-11-28T11:40:00Z",
           "status": {
             "result": "ok",
@@ -109,7 +109,7 @@
           "title": "The log file names the day it was written",
           "link": "https://github.com/contoso/target/issues/45",
           "open": true,
-          "labels": ["factory:ready", "size:M"],
+          "labels": ["factory:ready", "scope:one-job", "complexity:simple"],
           "updatedAt": "2026-11-28T08:00:00Z",
           "status": { "result": "none", "document": null, "reason": null, "commentLink": null, "updatedAt": null }
         },

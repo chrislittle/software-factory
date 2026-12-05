@@ -48,7 +48,7 @@ test('two state labels are Not known, and say which', () => {
 });
 
 test('no state label is Not known', () => {
-  const s = app.stageOf(['factory:needs-owner', 'size:S']);
+  const s = app.stageOf(['factory:needs-owner', 'complexity:simple']);
   eq(s.stage, 'not-known', 'stage');
   eq(s.needsOwner, true, 'the owner flag is still read');
   eq(s.why, 'The job ticket has no state label.', 'why');

@@ -39,3 +39,15 @@ for the complexity is a step of SF-DECIDER-1 (design section 6).
   that language's tests run.
 - The words on screen are "Easy", "Hard" and "Not known", never a label
   name (the owner-words skill).
+
+## Changed 2026-12-05 (SF-JOB-FACTS-1 is done)
+
+The labels are fixed (design section 4, The job facts): `scope:one-job` or
+`scope:feature`, `complexity:simple` or `complexity:complex`, and
+`risk:risky`. Any `risk:` label makes a job risky, and no label says
+normal. Routing reads them in `Get-SfJobRouteFacts`
+(`src/SoftwareFactory/Private/registry/JobRouting.ps1`): a scope or
+complexity label name with no case, its value with its case. The rule of
+this item reads the labels the same way, and its fixture holds a case for
+each. The app snapshot already carries the labels of each job, so this
+item needs no schema change for them.

@@ -53,3 +53,11 @@ The start, status and stop scripts of this entry are SF-WORKER-START-GITHUB-1,
 on the contract of design section 7 (How a worker starts). The command
 on the PC makes the call that starts the agent, with `gh` as the owner: the
 owner's decision (SF-COPILOT-AGENT-START-DECISION-1, choice A).
+
+## Changed 2026-12-05 (SF-JOB-FACTS-1)
+
+The size label is gone (design section 4, The job facts). Routing now
+sends the Copilot cloud agent a job with the scope one job, the
+complexity simple and no risk, when the setting `complexity` of the
+settings file lets a simple job run on a GitHub-hosted runner (the
+default). "Size S or M" above means that job now.

@@ -266,10 +266,14 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 
 Routing rules shows which builder gets a job.
 
-![The Routing rules screen of the demo. Four builders in order 10, 20, 30 and 40, with what each can take. Two get jobs, and routing skips two. The risky paths are under the table.](images/guide/routing-rules.png)
+![The Routing rules screen of the demo. Four builders in order 10, 20, 30 and 40, with what each can take. Two get jobs, and routing skips two. The complexity table under it shows the definition of simple and of complex, and where a builder of each may run. The risky paths are at the bottom.](images/guide/routing-rules.png)
 
 - The builder with the lowest order that can take a job, and is on, gets it.
-- **Can take** lists what each builder can take: sizes, a risky path, a tool that only the PC has, or a local suite run.
+- The builder must also run where the settings file lets the job's complexity run.
+- A feature goes to no builder. It waits for you.
+- **Can take** lists what each builder can take: a risky job, a tool that only the PC has, or a local suite run.
+- "Any job with no special need" means a job that is not risky, needs no tool that only the PC has, and needs no local suite run. The settings file must also let the complexity of the job run on that builder.
+- **The complexity of a job** shows the definition of simple and of complex, and where a builder of each may run. The settings file holds them. "Not set" means that the default applies.
 - **Gets jobs** means that routing gives jobs to this builder.
 - A builder that routing skips shows the reason, for example "no probe measured it, and the owner did not accept that".
 - **Risky paths** come from the settings file. A job that changes a risky path gets a security pass.
@@ -380,12 +384,14 @@ Until then, open the job ticket yourself.
 2. Write the title of the item as the title of the issue.
 3. In the text of the issue, write the path of the item file once, for example `docs/backlog/app-12-export-the-report.md`.
 4. Add the label `factory:ready`.
-5. Add one size label: `size:S`, `size:M` or `size:L`.
+5. Add the label `scope:one-job`.
+6. Add one complexity label: `complexity:simple` or `complexity:complex`. The Routing rules screen shows the definition of each.
+7. If the job is risky, add the label `risk:risky`. A risky job goes only to a builder on your PC.
 
 You can do the same with `gh`:
 
 ```powershell
-gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs/backlog/<file>.md." --label factory:ready --label size:S
+gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs/backlog/<file>.md." --label factory:ready --label scope:one-job --label complexity:simple
 ```
 
 - Do not use the label `factory:to-sort`. The decider sorts a job at To sort, and the decider is not built yet. [Coming](backlog/sf-decider-1-the-decider.md).

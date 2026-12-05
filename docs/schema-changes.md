@@ -9,6 +9,49 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## target-settings v4 -> v5 (2026-12-05, SF-JOB-FACTS-1)
+
+**Change.** One new optional field, `complexity`: the job fact complexity
+of design section 4 (The job facts). It has an entry for each answer,
+`simple` and `complex`. Each entry holds `definition`, the text that the
+decider reads and the app shows, and `runsOn`, the places where a builder
+of that complexity may run (`pc`, `github-hosted-runner` or
+`anthropic-cloud`, the words of the registry's `runsOn`). Each value has a
+default: a simple job may run anywhere, and a complex job only on the PC.
+The bootstrap writes version 5 for a new settings file, with no
+`complexity`. The move from version 4 to version 5
+(`ConvertTo-SfSettingsVersion5`) changes the version number only, and the
+bootstrap runs the moves in order for an older file.
+
+**Why.** Three job facts (scope, risk and complexity) replace the size
+label. Routing reads where a builder of each complexity may run from this
+one setting (design section 7, How the coordinator routes a job). The
+owner can read and change each definition.
+
+**Old documents.** The reader still reads versions 2, 3 and 4: such a file
+is a version 5 file with the defaults of `complexity`. A version 2, 3 or 4
+file that has `complexity` is refused by name, as for the earlier fields
+(`tests/unit/Settings.Tests.ps1`).
+
+## work-types v2 -> v3 (2026-12-05, SF-JOB-FACTS-1)
+
+**Change.** `canDo` lost the values `size-S`, `size-M` and `size-L`. It
+now holds only `pc-tools`, `local-suite` and `risky-path`, and an empty
+list takes a job that needs none of them. A builder entry still needs the
+field `canDo`, but the list can be empty. The samples and the catalogue
+are version 3.
+
+**Why.** The size label is gone (design section 4, The job facts). The
+setting `complexity` of the settings file now says where a job of each
+complexity may go. A size in the registry would be a second rule for the
+same choice.
+
+**Old documents.** The reader still reads versions 1 and 2. It takes each
+size out of each `canDo` list, and reads the result as version 3
+(`tests/unit/Registry.Tests.ps1`). That move is done at each read: the
+target's file keeps its old text until the owner changes it.
+SF-SCHEMA-MOVES-1 holds the move that writes the new version into the
+file. The app leaves a size out of what it shows in the same way.
 ## merge-proof v3 -> v4 (2026-12-04, SF-GAMING-REVIEW-1)
 
 **Change.** One new required field, `gaming`: the gaming answer of design

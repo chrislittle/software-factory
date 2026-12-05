@@ -60,7 +60,7 @@ BeforeAll {
         $lines -join "`n"
     }
     function New-SfIssue {
-        param([string[]]$Labels = @('factory:ready', 'size:S'), [AllowNull()][string]$Body = "The item file is $script:itemPath.")
+        param([string[]]$Labels = @('factory:ready', 'scope:one-job', 'complexity:simple'), [AllowNull()][string]$Body = "The item file is $script:itemPath.")
         @{ number = 7; title = 'SF-DEMO-1: a demo item'; body = $Body; labels = @($Labels | ForEach-Object { @{ name = $_ } }) }
     }
     function Get-SfRoute {
@@ -76,8 +76,8 @@ BeforeAll {
         }
     }
     function Select-SfType {
-        param($Registry, [hashtable]$Job)
-        InModuleScope SoftwareFactory -Parameters @{ r = $Registry; j = $Job } { param($r, $j) Select-SfWorkType -Registry $r -Job $j }
+        param($Registry, [hashtable]$Job, $Settings = $script:settings)
+        InModuleScope SoftwareFactory -Parameters @{ r = $Registry; j = $Job; s = $Settings } { param($r, $j, $s) Select-SfWorkType -Registry $r -Job $j -Settings $s }
     }
 }
 
@@ -114,21 +114,21 @@ Describe 'the item file lines that routing reads (Get-SfItemRouteLine)' {
 
 Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
 
-    It 'a size <Size> job with no risky path and no needs goes to the first cloud builder in the routing order' -ForEach @(@{ Size = 'S' }, @{ Size = 'M' }) {
-        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', "size:$Size"))
+    It 'a simple job with no risky path and no needs goes to the first cloud builder in the routing order' {
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:simple'))
         $r.result | Should -Be 'chosen'
         $r.workType | Should -Be $script:agent
         $r.needsOwner | Should -BeFalse
         $r.reason | Should -BeLike '*takes the job.*'
     }
 
-    It 'with the first cloud builder off, a size S job goes to the next one' {
+    It 'with the first cloud builder off, a simple job goes to the next one' {
         $reg = New-SfRegistry @{ $script:agent = @{ on = $false }; $script:cloud = @{ ownerAcceptsUnproven = $true } }
         (Get-SfRoute -Registry $reg).workType | Should -Be $script:cloud
     }
 
-    It 'a size L job goes to the PC builder' {
-        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'size:L'))
+    It 'a complex job goes to the PC builder' {
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:complex'))
         $r.result | Should -Be 'chosen'
         $r.workType | Should -Be $script:pcClaude
     }
@@ -255,22 +255,197 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
     }
 
     It 'a risk label on the job ticket sends the job to the PC builder, with no Paths line needed' {
-        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'size:S', 'risk:src')) -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths $null) }
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:simple', 'risk:src')) -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths $null) }
         $r.result | Should -Be 'chosen'
         $r.workType | Should -Be $script:pcClaude
     }
 
     It 'a risk label sends the job to the PC builder even when the Paths line names no risky path' {
-        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'size:S', 'risk:src'))
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:simple', 'risk:src'))
         $r.workType | Should -Be $script:pcClaude
     }
 
     It 'the PC builders at their shared limit: the job waits and does not go to another type' {
-        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'size:L')) -Running @{ $script:pcClaude = [long]3; $script:pcCopilot = [long]1 }
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:complex')) -Running @{ $script:pcClaude = [long]3; $script:pcCopilot = [long]1 }
         $r.result | Should -Be 'waits'
         $r.workType | Should -BeNullOrEmpty
         $r.needsOwner | Should -BeFalse
         $r.reason | Should -BeLike 'The job waits for the Claude Code builder on the PC. The limit is 4, and 4 run.*'
+    }
+}
+
+Describe 'routing a ready job: the three job facts (SF-JOB-FACTS-1)' {
+    # Design section 4, The job facts, and section 7, How the coordinator
+    # routes a job: the scope, the risk and the complexity, and the places
+    # that the setting complexity allows for each complexity.
+
+    BeforeAll {
+        function New-SfSettingsWith {
+            <# The sample settings with the complexity field changed, through the reader. #>
+            param([hashtable]$Complexity)
+            $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+            $doc['complexity'] = $Complexity
+            InModuleScope SoftwareFactory -Parameters @{ t = ($doc | ConvertTo-Json -Depth 10) } { param($t) Read-SfTargetSettings -Json $t }
+        }
+        $script:labelsOf = @{
+            'simple'  = @('factory:ready', 'scope:one-job', 'complexity:simple')
+            'complex' = @('factory:ready', 'scope:one-job', 'complexity:complex')
+        }
+    }
+
+    It 'a feature goes to no builder: the job waits for the owner, and routing reads no other fact' {
+        # No complexity label, no Paths line and no Needs line: none of them
+        # is read for a feature.
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:feature')) -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths $null -Needs $null) }
+        $r.result | Should -Be 'waits'
+        $r.workType | Should -BeNullOrEmpty
+        $r.needsOwner | Should -BeTrue
+        $r.reason | Should -BeExactly 'The job waits for the owner. The job is a feature that needs a design. The factory cannot write the design or split a feature yet.'
+    }
+
+    It 'a feature waits for the owner even with every cloud builder usable and a complexity label' {
+        $reg = New-SfRegistry @{ $script:cloud = @{ ownerAcceptsUnproven = $true } }
+        $r = Get-SfRoute -Registry $reg -Issue (New-SfIssue -Labels @('factory:ready', 'scope:feature', 'complexity:simple'))
+        $r.result | Should -Be 'waits'
+        $r.needsOwner | Should -BeTrue
+    }
+
+    It 'the default places: a <Complexity> job goes to <Want>' -ForEach @(
+        @{ Complexity = 'simple'; Want = 'copilot-coding-agent' }
+        @{ Complexity = 'complex'; Want = 'claude-code-pc-builder' }
+    ) {
+        $own = New-SfSettingsWith @{}
+        (Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels $script:labelsOf[$Complexity])).workType | Should -Be $Want
+    }
+
+    It 'the setting complexity is the routing map: a complex job that may run on a GitHub-hosted runner goes to the Copilot coding agent' {
+        $own = New-SfSettingsWith @{ complex = @{ runsOn = @('pc', 'github-hosted-runner') } }
+        $r = Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels $script:labelsOf['complex'])
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:agent
+    }
+
+    It 'a simple job that may run only on the PC goes to the PC builder, with both cloud builders usable' {
+        $reg = New-SfRegistry @{ $script:cloud = @{ ownerAcceptsUnproven = $true } }
+        $own = New-SfSettingsWith @{ simple = @{ runsOn = @('pc') } }
+        (Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels $script:labelsOf['simple'])).workType | Should -Be $script:pcClaude
+    }
+
+    It 'a simple job that may not run on a GitHub-hosted runner goes to the Claude cloud builder' {
+        $reg = New-SfRegistry @{ $script:cloud = @{ ownerAcceptsUnproven = $true } }
+        $own = New-SfSettingsWith @{ simple = @{ runsOn = @('anthropic-cloud', 'pc') } }
+        (Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels $script:labelsOf['simple'])).workType | Should -Be $script:cloud
+    }
+
+    # The places do not keep a risky job on the PC: canDo does. In the sample
+    # registry only the PC builders can take a risky job (SF-RISKY-PC-ONLY-1
+    # makes that a rule that no registry can change).
+    It 'a risky complex job whose places allow the cloud goes to the PC builder: in the sample registry only PC builders can take a risky job' {
+        $own = New-SfSettingsWith @{ complex = @{ runsOn = @('github-hosted-runner', 'anthropic-cloud', 'pc') } }
+        $r = Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels ($script:labelsOf['complex'] + 'risk:risky'))
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'builders can take the job, but none runs on an allowed place: the job waits for the owner, and the reason names the places' {
+        $own = New-SfSettingsWith @{ complex = @{ runsOn = @('anthropic-cloud') } }
+        # The job is risky, so canDo leaves only the PC builders: no cloud
+        # builder of the sample registry can take a risky job. The places
+        # allow only Anthropic's cloud, so the places filter then takes out
+        # each PC builder. The reason names the places.
+        $r = Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels ($script:labelsOf['complex'] + 'risk:risky'))
+        $r.result | Should -Be 'waits'
+        $r.needsOwner | Should -BeTrue
+        $r.workType | Should -BeNullOrEmpty
+        $r.reason | Should -BeExactly 'The job waits for the owner. The settings file lets a complex job run only in Anthropic''s cloud. No work type there can take it.'
+    }
+
+    It 'the reason names each place of the list: two places, and a job that needs a PC tool' {
+        # Only the PC builders can take a job that needs a PC tool, and the
+        # places leave the PC out.
+        $own = New-SfSettingsWith @{ simple = @{ runsOn = @('github-hosted-runner', 'anthropic-cloud') } }
+        $r = Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels $script:labelsOf['simple']) -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Needs 'pc-tools') }
+        $r.result | Should -Be 'waits'
+        $r.needsOwner | Should -BeTrue
+        $r.reason | Should -BeExactly 'The job waits for the owner. The settings file lets a simple job run only on a GitHub-hosted runner or in Anthropic''s cloud. No work type there can take it.'
+    }
+
+    It 'the reason names each place of the list: the PC, in a registry with no PC builder' {
+        $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+        $doc.workTypes = @($doc.workTypes | Where-Object { $_.runsOn -ne 'pc' -or @($_.roles) -notcontains 'builder' })
+        $read = InModuleScope SoftwareFactory -Parameters @{ j = ($doc | ConvertTo-Json -Depth 10) } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j }
+        $read.Result | Should -Be 'ok'
+        $own = New-SfSettingsWith @{ simple = @{ runsOn = @('pc') } }
+        $r = Get-SfRoute -Settings $own -Registry $read.Registry -Issue (New-SfIssue -Labels $script:labelsOf['simple'])
+        $r.result | Should -Be 'waits'
+        $r.reason | Should -BeExactly 'The job waits for the owner. The settings file lets a simple job run only on the owner''s PC. No work type there can take it.'
+    }
+
+    It 'a risk:risky label makes the job risky: the decider raised it, and the PC builder takes the job' {
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels ($script:labelsOf['simple'] + 'risk:risky'))
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'no risk label on a job whose Paths line names a risky path: the rules make it risky, a label never lowers it' {
+        $text = New-SfItemText -Paths 'docs/a.md, .github/workflows/ci.yml'
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels $script:labelsOf['simple']) -ItemFile @{ path = $script:itemPath; found = $true; text = $text }
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'a label risk:normal is no answer that lowers the risk: it counts as a risk label, so the job is risky' {
+        # Design section 4: no label says normal. Any risk: label makes a
+        # job risky, so a hand-written risk:normal can only raise the risk.
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels ($script:labelsOf['simple'] + 'risk:normal'))
+        $r.workType | Should -Be $script:pcClaude
+    }
+
+    It 'a risk label with no settings file: the places of the complexity are Not known' {
+        $r = Get-SfRoute -Settings $null -Issue (New-SfIssue -Labels ($script:labelsOf['simple'] + 'risk:risky'))
+        $r.result | Should -Be 'not-known'
+        $r.needsOwner | Should -BeTrue
+        $r.reason | Should -BeExactly 'Not known: the settings file could not be read, so the places of each complexity are not known. The job waits for the owner.'
+    }
+}
+
+Describe 'the job facts given to Select-SfWorkType (SF-JOB-FACTS-1)' {
+
+    It 'gives not-known for <What>' -ForEach @(
+        @{ What = 'no scope'; Job = @{ complexity = 'simple'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Want = 'Not known: the job has no scope, one job or a feature. The job waits for the owner.' }
+        @{ What = 'a scope outside the two'; Job = @{ scope = 'epic'; complexity = 'simple'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Want = 'Not known: the job has no scope, one job or a feature. The job waits for the owner.' }
+        @{ What = 'a scope in other case'; Job = @{ scope = 'One-Job'; complexity = 'simple'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Want = 'Not known: the job has no scope, one job or a feature. The job waits for the owner.' }
+        @{ What = 'no complexity'; Job = @{ scope = 'one-job'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Want = 'Not known: the job has no complexity, simple or complex. The job waits for the owner.' }
+        @{ What = 'a complexity outside the two'; Job = @{ scope = 'one-job'; complexity = 'medium'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Want = 'Not known: the job has no complexity, simple or complex. The job waits for the owner.' }
+        @{ What = 'no risk answer'; Job = @{ scope = 'one-job'; complexity = 'simple'; needsPcTool = $false; needsLocalSuite = $false }; Want = 'Not known: whether the job is risky is not known. The job waits for the owner.' }
+        @{ What = 'a risk answer that is text'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = 'no'; needsPcTool = $false; needsLocalSuite = $false }; Want = 'Not known: whether the job is risky is not known. The job waits for the owner.' }
+    ) {
+        $r = Select-SfType $script:registry $Job
+        $r.Result | Should -Be 'not-known'
+        $r.WorkType | Should -BeNullOrEmpty
+        $r.NeedsOwner | Should -BeTrue
+        $r.Reason | Should -BeExactly $Want
+    }
+
+    It 'gives not-known for settings that did not come through Read-SfTargetSettings: <What>' -ForEach @(
+        @{ What = 'no settings'; Settings = $null }
+        @{ What = 'a hashtable'; Settings = @{ complexity = @{ simple = @{ runsOn = @('pc') } } } }
+    ) {
+        $r = Select-SfType $script:registry @{ scope = 'one-job'; complexity = 'simple'; risky = $false; needsPcTool = $false; needsLocalSuite = $false } -Settings $Settings
+        $r.Result | Should -Be 'not-known'
+        $r.Reason | Should -BeExactly 'Not known: the settings file could not be read, so the places of each complexity are not known. The job waits for the owner.'
+    }
+
+    It 'gives not-known when the settings hold no places for the job''s complexity' {
+        $s = InModuleScope SoftwareFactory -Parameters @{ t = $script:settingsText } { param($t) Read-SfTargetSettings -Json $t }
+        $s.complexity.complex.runsOn = @()
+        $r = Select-SfType $script:registry @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false } -Settings $s
+        $r.Result | Should -Be 'not-known'
+        $r.Reason | Should -BeExactly 'Not known: the settings file does not say where a builder of a complex job may run. The job waits for the owner.'
+    }
+
+    It 'a feature waits for the owner before the settings are read' {
+        $r = Select-SfType $script:registry @{ scope = 'feature' } -Settings $null
+        $r.Result | Should -Be 'waits'
+        $r.NeedsOwner | Should -BeTrue
     }
 }
 
@@ -327,18 +502,26 @@ Describe 'routing a ready job: the floor of risky paths (SF-RISKY-FLOOR-1)' {
 Describe 'routing a ready job: a fact that cannot be read is Not known' {
 
     It '<What>: Not known, the job waits for the owner, and no type is chosen' -ForEach @(
-        @{ What = 'no size label'; Labels = @('factory:ready'); Want = 'Not known: the job ticket has no size label.*' }
-        @{ What = 'two size labels'; Labels = @('factory:ready', 'size:S', 'size:L'); Want = 'Not known: the job ticket has more than one size label.*' }
-        # Review of SF-ROUTE-1: a size label that is there but not known says
-        # so; "no size label" was false for it.
-        @{ What = 'a size label the factory does not know'; Labels = @('factory:ready', 'size:XL'); Want = 'Not known: the size label of the job ticket is not S, M or L.' }
-        @{ What = 'a size label in other case'; Labels = @('factory:ready', 'size:s'); Want = 'Not known: the size label of the job ticket is not S, M or L.' }
+        # SF-JOB-FACTS-1: the scope and the complexity labels replace the
+        # size label. A missing, doubled or unknown label is Not known.
+        @{ What = 'no scope label'; Labels = @('factory:ready', 'complexity:simple'); Want = 'Not known: the job ticket has no scope label.' }
+        @{ What = 'two scope labels'; Labels = @('factory:ready', 'scope:one-job', 'scope:feature', 'complexity:simple'); Want = 'Not known: the job ticket has more than one scope label.' }
+        @{ What = 'two scope labels that differ only in case'; Labels = @('factory:ready', 'scope:one-job', 'Scope:one-job', 'complexity:simple'); Want = 'Not known: the job ticket has more than one scope label.' }
+        @{ What = 'a scope label the factory does not know'; Labels = @('factory:ready', 'scope:epic', 'complexity:simple'); Want = 'Not known: the scope label of the job ticket is not one job or a feature.' }
+        @{ What = 'a scope label in other case'; Labels = @('factory:ready', 'SCOPE:One-Job', 'complexity:simple'); Want = 'Not known: the scope label of the job ticket is not one job or a feature.' }
+        @{ What = 'no complexity label'; Labels = @('factory:ready', 'scope:one-job'); Want = 'Not known: the job ticket has no complexity label.' }
+        @{ What = 'two complexity labels'; Labels = @('factory:ready', 'scope:one-job', 'complexity:simple', 'complexity:complex'); Want = 'Not known: the job ticket has more than one complexity label.' }
+        @{ What = 'a complexity label the factory does not know'; Labels = @('factory:ready', 'scope:one-job', 'complexity:medium'); Want = 'Not known: the complexity label of the job ticket is not simple or complex.' }
+        @{ What = 'a complexity label in other case'; Labels = @('factory:ready', 'scope:one-job', 'Complexity:Simple'); Want = 'Not known: the complexity label of the job ticket is not simple or complex.' }
+        # The old size label is no job fact: a job with only a size label has
+        # no scope label.
+        @{ What = 'only an old size label'; Labels = @('factory:ready', 'size:S'); Want = 'Not known: the job ticket has no scope label.' }
     ) {
         $r = Get-SfRoute -Issue (New-SfIssue -Labels $Labels)
         $r.result | Should -Be 'not-known'
         $r.workType | Should -BeNullOrEmpty
         $r.needsOwner | Should -BeTrue
-        $r.reason | Should -BeLike $Want
+        $r.reason | Should -BeExactly $Want
     }
 
     It 'a job ticket text that names <What>: Not known' -ForEach @(
@@ -444,9 +627,9 @@ Describe 'routing a ready job: a fact that cannot be read is Not known' {
 Describe 'a job that only a not-built work type can take (SF-ROUTE-NOT-BUILT-1)' {
 
     It 'one not-built type: the factory cannot build it, and the job does not wait for the owner' {
-        # Only the Claude Code builder on the PC can take a size L job here.
+        # Only the Claude Code builder on the PC can take a complex job here.
         $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'not-built' }; $script:pcCopilot = @{ on = $false; proof = 'not-built' } }
-        $r = Select-SfType $reg @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false }
+        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }
         $r.Result | Should -Be 'waits'
         $r.WorkType | Should -BeNullOrEmpty
         $r.NeedsOwner | Should -BeFalse
@@ -456,34 +639,34 @@ Describe 'a job that only a not-built work type can take (SF-ROUTE-NOT-BUILT-1)'
 
     It 'the only capable type is not built: one sentence for it' {
         $doc = $script:registryText | ConvertFrom-Json -AsHashtable
-        # Remove the second PC builder, so one type alone can take a size L job.
+        # Remove the second PC builder, so one type alone can take a complex job.
         $doc.workTypes = @($doc.workTypes | Where-Object { $_.key -ne $script:pcCopilot })
         $pc = @($doc.workTypes | Where-Object { $_.key -eq $script:pcClaude })[0]
         $pc.proof = 'not-built'
         $read = InModuleScope SoftwareFactory -Parameters @{ j = ($doc | ConvertTo-Json -Depth 10) } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j }
         $read.Result | Should -Be 'ok'
-        $r = Select-SfType $read.Registry @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false }
+        $r = Select-SfType $read.Registry @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }
         $r.NeedsOwner | Should -BeFalse
         $r.Reason | Should -BeExactly 'The factory cannot build this job yet. Only the Claude Code builder on the PC can take it, and it is not built.'
     }
 
     It 'one not-built type and one to-prove type: the job waits for the owner, who can accept the second' {
         $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'not-built' } }
-        $r = Select-SfType $reg @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false }
+        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }
         $r.NeedsOwner | Should -BeTrue
         $r.Reason | Should -BeExactly 'The job waits for the owner. The work types that can take it are the Claude Code builder on the PC (not built), the GitHub Copilot CLI builder on the PC (on but not proven). To start the job, the factory builds the Claude Code builder on the PC; or the owner accepts the GitHub Copilot CLI builder on the PC, or its probe passes.'
     }
 
     It 'one not-built type and one type that is only off: the job waits, not for the owner' {
         $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'not-built' }; $script:pcCopilot = @{ on = $false; proof = 'proven' } }
-        $r = Select-SfType $reg @{ size = 'L'; riskyPath = $false; needsPcTool = $false; needsLocalSuite = $false }
+        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }
         $r.NeedsOwner | Should -BeFalse
         $r.Reason | Should -BeExactly 'The job waits. The work types that can take it are the Claude Code builder on the PC (not built), the GitHub Copilot CLI builder on the PC (off). To start the job, the factory builds the Claude Code builder on the PC; or set the GitHub Copilot CLI builder on the PC on.'
     }
 
     It 'routing passes the not-built answer on: a wait, not an owner wait' {
         $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'not-built' }; $script:pcCopilot = @{ on = $false; proof = 'not-built' } }
-        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'size:L')) -Registry $reg
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:complex')) -Registry $reg
         $r.result | Should -Be 'waits'
         $r.needsOwner | Should -BeFalse
         $r.reason | Should -BeLike 'The factory cannot build this job yet.*'

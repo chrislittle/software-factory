@@ -7,8 +7,8 @@
   "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources", "owners", "controlIssue", "versionInWork"],
   "properties": {
     "schemaVersion": {
-      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). The reader still reads versions 2 and 3: a version 2 document is a version 4 document with none of the three, and a version 3 document is a version 4 document with no gamingCheck.",
-      "const": 4
+      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). Version 5 added complexity (SF-JOB-FACTS-1). The reader still reads versions 2, 3 and 4: a version 2 document is a version 5 document with none of the four, a version 3 document is a version 5 document with no gamingCheck and no complexity, and a version 4 document is a version 5 document with no complexity.",
+      "const": 5
     },
     "risk": {
       "description": "The risky paths. Each entry is a path pattern from the root of the repository: ** is any number of folders, * is any characters in one folder or file name, ? is one character. Case is ignored.",
@@ -41,6 +41,31 @@
       "description": "The switch of the gaming check (design section 5, The gaming answer). true: the guard asks for the gaming answer of the review, and allows only solves the problem for the head commit. false, or no field: the check is off.",
       "type": "boolean",
       "default": false
+    },
+    "complexity": {
+      "description": "The job fact complexity (design section 4, The job facts; SF-JOB-FACTS-1): one entry for each answer, simple and complex. Each entry holds the definition that the decider reads, and the places where a builder of that complexity may run (design section 7, How the coordinator routes a job). Each value not given takes its default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "simple": {
+          "description": "A simple job.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "definition": { "description": "What makes a job simple. The decider reads it, and the app shows it.", "type": "string", "minLength": 1, "default": "The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round." },
+            "runsOn": { "description": "Where a builder of a simple job may run, in the words of the registry's runsOn: pc, github-hosted-runner or anthropic-cloud.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "^(pc|github-hosted-runner|anthropic-cloud)$" }, "default": ["pc", "github-hosted-runner", "anthropic-cloud"] }
+          }
+        },
+        "complex": {
+          "description": "A complex job.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "definition": { "description": "What makes a job complex. The decider reads it, and the app shows it.", "type": "string", "minLength": 1, "default": "The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test." },
+            "runsOn": { "description": "Where a builder of a complex job may run, in the words of the registry's runsOn: pc, github-hosted-runner or anthropic-cloud.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "^(pc|github-hosted-runner|anthropic-cloud)$" }, "default": ["pc"] }
+          }
+        }
+      }
     },
     "versionLimits": {
       "description": "The limits for each version (design section 8). Each limit not given takes the design's default.",

@@ -523,11 +523,32 @@ const VIEWS = [
   ['all', 'All jobs'], ['you', 'Waits for you'], ['problems', 'Problems'], ['back', 'Sent back'], ['risk', 'Risky paths']
 ];
 
-/* What a builder can take (canDo of the work-types schema), in words. */
+/* What a builder can take (canDo of the work-types schema), in words.
+ * SF-JOB-FACTS-1: version 3 of the registry has no size. An older registry
+ * may still list one: canDoWords leaves it out, as the module's reader does. */
 const CAN_DO_WORDS = {
-  'pc-tools': 'A tool only the PC has', 'local-suite': 'A local suite run', 'risky-path': 'A risky path',
-  'size-S': 'Size S', 'size-M': 'Size M', 'size-L': 'Size L'
+  'pc-tools': 'A tool only the PC has', 'local-suite': 'A local suite run', 'risky-path': 'A risky job'
 };
+
+/* The defaults of the setting complexity (schemas/target-settings.schema.json;
+ * design section 4, The job facts). tests/js/app-job-facts.test.js holds them
+ * to the schema's defaults. */
+const COMPLEXITY_DEFAULTS = {
+  simple: {
+    definition: 'The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round.',
+    runsOn: ['pc', 'github-hosted-runner', 'anthropic-cloud']
+  },
+  complex: {
+    definition: 'The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.',
+    runsOn: ['pc']
+  }
+};
+
+/* The places a builder of a job of one complexity may run. Only the places
+ * that the settings schema allows: any other value is Not known. */
+const COMPLEXITY_PLACES = [
+  'pc', 'github-hosted-runner', 'anthropic-cloud'
+];
 
 /* What the snapshot cannot fill yet, and why. Each one has its own backlog
  * item for the data it needs (SF-APP-MOCKUP-1 filed them). */
@@ -1129,7 +1150,7 @@ function workTypeRows(entry, board) {
     runsOn: RUNS_ON_WORDS[t.runsOn] || 'Not known', ci: Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'None',
     running: running(t.key), limit: limitWords(t.limit), limitReason: t.limit && t.limit.reason ? String(t.limit.reason) : null,
     state: t.on === true ? 'On' : t.on === false ? 'Off' : 'Not known', proof: proofWords[t.proof] || 'Not known',
-    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: (Array.isArray(t.canDo) ? t.canDo : []).map(c => CAN_DO_WORDS[c] || String(c)),
+    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder')),
     roles: Array.isArray(t.roles) ? t.roles.slice() : []
   });
   const groups = ROLE_GROUPS.map(g => ({
@@ -1138,6 +1159,44 @@ function workTypeRows(entry, board) {
       .sort((a, b) => ((a.order || 9999) - (b.order || 9999)) || String(a.name).localeCompare(String(b.name))).map(row)
   })).filter(g => g.rows.length);
   return { known: true, why: null, groups };
+}
+
+/* What a builder can take, in words. A size of an older registry is left out
+ * (SF-JOB-FACTS-1): routing no longer reads it. An empty list is a builder that
+ * takes every job with no special need; "None" beside "Gets jobs" read as
+ * "takes no job" (review round 2 of SF-JOB-FACTS-1). Only a builder gets a job
+ * from routing: a work type that is not a builder keeps an empty list, and
+ * the work type panel says why. */
+function canDoWords(list, builder) {
+  const words = (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c)).map(c => CAN_DO_WORDS[c] || String(c));
+  return words.length || builder !== true ? words : ['Any job with no special need'];
+}
+
+/* The complexities of a job (design section 4, The job facts): for simple and
+ * complex, the definition and where a builder of it may run, from the setting
+ * complexity of the settings file. A value the file does not give takes the
+ * schema's default, and says so (definitionSet, placesSet false). A value the
+ * app cannot read is null: Not known, never the default (hard rule 13). */
+function complexityRows(entry) {
+  const s = docOf(entry, 'settings');
+  if (!s.known) { return { known: false, why: s.why, rows: [] }; }
+  const all = s.doc.complexity;
+  const allBad = all !== undefined && (all === null || typeof all !== 'object' || Array.isArray(all));
+  const rows = ['simple', 'complex'].map(key => {
+    const name = key === 'simple' ? 'Simple' : 'Complex';
+    if (allBad) { return { key, name, definition: null, definitionSet: true, places: null, placesSet: true }; }
+    const rule = all === undefined ? undefined : all[key];
+    if (rule !== undefined && (rule === null || typeof rule !== 'object' || Array.isArray(rule))) {
+      return { key, name, definition: null, definitionSet: true, places: null, placesSet: true };
+    }
+    const def = rule === undefined ? undefined : rule.definition;
+    const run = rule === undefined ? undefined : rule.runsOn;
+    const definition = def === undefined ? COMPLEXITY_DEFAULTS[key].definition : (typeof def === 'string' && def.trim() ? def : null);
+    const runOk = Array.isArray(run) && run.length > 0 && run.every(p => COMPLEXITY_PLACES.includes(p));
+    const places = run === undefined ? COMPLEXITY_DEFAULTS[key].runsOn.map(p => RUNS_ON_WORDS[p]) : (runOk ? run.map(p => RUNS_ON_WORDS[p]) : null);
+    return { key, name, definition, definitionSet: def !== undefined, places, placesSet: run !== undefined };
+  });
+  return { known: true, why: null, rows };
 }
 
 /* The routing rules: each builder in its routing order. The lowest order that
@@ -1155,7 +1214,7 @@ function routingRows(entry) {
       else if (t.proof === 'to-prove' && t.ownerAcceptsUnproven !== true) { skipped = 'Routing skips it: no probe measured it, and the owner did not accept that.'; }
       return {
         key: String(t.key), order: Number.isInteger(t.order) ? t.order : null, name: String(t.name || t.key),
-        canDo: (Array.isArray(t.canDo) ? t.canDo : []).map(c => CAN_DO_WORDS[c] || String(c)),
+        canDo: canDoWords(t.canDo, true),
         state: t.on === true ? 'On' : 'Off', skipped
       };
     });
@@ -1690,13 +1749,23 @@ function sWorkTypes(m) {
 function sRouting(m) {
   const r = routingRows(m.entry);
   const s = docOf(m.entry, 'settings');
-  const head = '<div class="sh"><h1>Routing rules</h1><p>The builder with the lowest order that can take a job, and is on, gets it. A builder that routing skips gets no job.</p></div>';
+  const head = '<div class="sh"><h1>Routing rules</h1><p>The builder with the lowest order that can take a job, and is on, gets it. ' +
+    'The builder must also run where the settings file lets the job\'s complexity run. A builder that routing skips gets no job. A feature goes to no builder. It waits for you.</p></div>';
+  const c = complexityRows(m.entry);
+  const notSet = '<br><span class="note">Not set. The default applies.</span>';
+  const cBody = c.rows.map(x => '<tr><td><b>' + esc(x.name) + '</b></td>' +
+    '<td>' + (x.definition === null ? pill('unk', 'Not known') : esc(x.definition) + (x.definitionSet ? '' : notSet)) + '</td>' +
+    '<td>' + (x.places === null ? pill('unk', 'Not known') : x.places.map(p => '<span class="tag">' + esc(p) + '</span>').join(' ') + (x.placesSet ? '' : notSet)) + '</td></tr>').join('');
+  const complexity = '<h2 class="sec">The complexity of a job, from the settings file</h2>' +
+    (c.known ? tableHTML([['name', 'Complexity'], ['definition', 'Definition'], ['places', 'Where a builder may run']], cBody, {}, 'complexity') +
+      '<p class="note">The app cannot change a definition. The settings file .factory/settings.json holds them.</p>'
+      : nkYet('Not known', c.why));
   const risk = s.known ? '<h2 class="sec">Risky paths, from the settings file</h2><p class="note">' + ((s.doc.risk && Array.isArray(s.doc.risk.securityPassPaths) ? s.doc.risk.securityPassPaths : []).map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') || 'None') + '</p>'
     : '<h2 class="sec">Risky paths</h2>' + nkYet('Not known', s.why);
-  if (!r.known) { return head + nkYet('Not known', r.why) + risk; }
+  if (!r.known) { return head + nkYet('Not known', r.why) + complexity + risk; }
   const body = r.rows.map(x => '<tr><td class="num">' + (x.order === null ? 'Not known' : x.order) + '</td><td><b>' + esc(x.name) + '</b></td><td>' + (x.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || '<span class="note">None</span>') + '</td>' +
     '<td>' + (x.skipped ? pill('idle', x.state) + '<br><span class="note">' + esc(x.skipped) + '</span>' : pill('ok', 'Gets jobs')) + '</td></tr>').join('') || '<tr><td colspan="4"><span class="note">The registry names no builder.</span></td></tr>';
-  return head + '<h2 class="sec">Which builder gets a job</h2>' + tableHTML([['order', 'Order'], ['name', 'Builder'], ['canDo', 'Can take'], ['state', 'State']], body, {}, 'routing') + risk;
+  return head + '<h2 class="sec">Which builder gets a job</h2>' + tableHTML([['order', 'Order'], ['name', 'Builder'], ['canDo', 'Can take'], ['state', 'State']], body, {}, 'routing') + complexity + risk;
 }
 
 function sVersionRules(m) {
@@ -1834,7 +1903,7 @@ function jobDrawerBody(v, entry, tab, demo) {
 function typeDrawerBody(r) {
   return '<div class="scroll"><div class="blk"><h3>Facts</h3><dl class="kv"><dt>Key</dt><dd class="mono">' + esc(r.key) + '</dd><dt>Product</dt><dd>' + esc(r.product) + '</dd>' +
     '<dt>Model</dt><dd>' + esc(r.model) + '</dd><dt>Runs on</dt><dd>' + esc(r.runsOn) + '</dd><dt>CI runners</dt><dd>' + esc(r.ci) + '</dd>' +
-    '<dt>Can take</dt><dd>' + (r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'None') + '</dd><dt>Paid by</dt><dd>' + esc(r.paidBy) + '</dd>' +
+    '<dt>Can take</dt><dd>' + (r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'Not a builder. Routing gives it no job.') + '</dd><dt>Paid by</dt><dd>' + esc(r.paidBy) + '</dd>' +
     '<dt>State</dt><dd>' + esc(r.state) + ', ' + esc(r.proof) + '</dd><dt>Open jobs now</dt><dd>' + (r.running === null ? 'Not known' : r.running) + '</dd></dl></div>' +
     '<div class="blk"><h3>Limit</h3><p>' + esc(r.limit) + (r.limitReason ? '. ' + esc(r.limitReason) : '') + '</p></div></div>';
 }

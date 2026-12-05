@@ -349,7 +349,7 @@ test('the routing rules are the builders in their order, and say which ones rout
   eq(cli.skipped, 'Routing skips it: no probe measured it, and the owner did not accept that.', 'a to-prove builder');
   const pc = r.rows.find(x => x.key === 'claude-code-pc-builder');
   eq(pc.skipped, null, 'a proven builder that is on');
-  ok(pc.canDo.includes('A risky path'), 'what it can take, in words');
+  ok(pc.canDo.includes('A risky job'), 'what it can take, in words');
 });
 
 test('Settings and Version rules come from the settings file; a value not set says so', () => {

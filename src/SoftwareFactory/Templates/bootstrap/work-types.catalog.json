@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "workTypes": [
     {
       "key": "claude-code-pc-builder",
@@ -13,10 +13,7 @@
       "canDo": [
         "pc-tools",
         "local-suite",
-        "risky-path",
-        "size-S",
-        "size-M",
-        "size-L"
+        "risky-path"
       ],
       "ciRunners": [
         "ubuntu-latest"
@@ -55,10 +52,7 @@
       "canDo": [
         "pc-tools",
         "local-suite",
-        "risky-path",
-        "size-S",
-        "size-M",
-        "size-L"
+        "risky-path"
       ],
       "ciRunners": [
         "ubuntu-latest"
@@ -97,10 +91,7 @@
       "product": "GitHub Copilot coding agent, started by assigning the issue",
       "model": "GPT-6.1 Sol",
       "runsOn": "github-hosted-runner",
-      "canDo": [
-        "size-S",
-        "size-M"
-      ],
+      "canDo": [],
       "ciRunners": [
         "ubuntu-latest"
       ],
@@ -132,10 +123,7 @@
       "product": "A Claude Code routine or Claude Managed Agents",
       "model": "Claude Opus 5.5",
       "runsOn": "anthropic-cloud",
-      "canDo": [
-        "size-S",
-        "size-M"
-      ],
+      "canDo": [],
       "ciRunners": [
         "ubuntu-latest"
       ],

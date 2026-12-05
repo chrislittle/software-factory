@@ -37,6 +37,12 @@ BeforeDiscovery {
         @{ FieldPath = 'mergeCall';                              Value = 'owner-command' }
         # SF-GAMING-REVIEW-1: the switch of the gaming check, off by default.
         @{ FieldPath = 'gamingCheck';                            Value = $true }
+        # SF-JOB-FACTS-1: the definition of each complexity, and where a
+        # builder of each complexity may run.
+        @{ FieldPath = 'complexity.simple.definition';           Value = 'The change is one file and its test.' }
+        @{ FieldPath = 'complexity.simple.runsOn';               Value = @('pc', 'anthropic-cloud') }
+        @{ FieldPath = 'complexity.complex.definition';          Value = 'The change needs a design.' }
+        @{ FieldPath = 'complexity.complex.runsOn';              Value = @('pc', 'github-hosted-runner') }
     )
 
     $discRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -150,7 +156,12 @@ Describe 'target settings: the sample reads' {
 
     It 'reads the sample for the sandbox and gives back its values' {
         $s = Read-SfTargetSettings -Json $script:sampleText
-        $s.schemaVersion | Should -Be 4
+        $s.schemaVersion | Should -Be 5
+        # SF-JOB-FACTS-1: the sample writes the places of a complex job, and
+        # leaves the places of a simple job to the default.
+        @($s.complexity.complex.runsOn) | Should -Be @('pc')
+        @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
+        $s.complexity.simple.definition | Should -BeLike 'The item says exactly what to change.*'
         # SF-GAMING-REVIEW-1: the sample turns the gaming check on.
         $s.gamingCheck | Should -BeTrue
         Get-SfGamingSwitch -Settings $s | Should -BeTrue
@@ -295,9 +306,9 @@ Describe 'target settings: the reader and the schema say the same thing' {
         ($found -join '; ') | Should -BeLike '*.extra: in the reader, not in the schema*'
     }
 
-    It 'the schema version is const 4, and the reader names the same version' {
-        $script:schema['properties']['schemaVersion']['const'] | Should -Be 4
-        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 4
+    It 'the schema version is const 5, and the reader names the same version' {
+        $script:schema['properties']['schemaVersion']['const'] | Should -Be 5
+        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 5
     }
 
     It 'the schema refuses a field it does not know, at the top and inside' {
@@ -339,13 +350,14 @@ Describe 'target settings: the reader refuses what it cannot read' {
     }
 
     It 'refuses a file with schema version <Version>' -ForEach @(
-        @{ Version = 5;     Want = '*schema version 5. The factory reads only versions 2, 3 and 4.' }
-        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2, 3 and 4.' }
-        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2, 3 and 4.' }
-        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2, 3 and 4.' }
-        @{ Version = '4';   Want = '*schema version "4". The factory reads only versions 2, 3 and 4.' }
-        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2, 3 and 4.' }
-        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2, 3 and 4.' }
+        @{ Version = 6;     Want = '*schema version 6. The factory reads only versions 2, 3, 4 and 5.' }
+        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2, 3, 4 and 5.' }
+        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2, 3, 4 and 5.' }
+        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2, 3, 4 and 5.' }
+        @{ Version = '4';   Want = '*schema version "4". The factory reads only versions 2, 3, 4 and 5.' }
+        @{ Version = '5';   Want = '*schema version "5". The factory reads only versions 2, 3, 4 and 5.' }
+        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2, 3, 4 and 5.' }
+        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2, 3, 4 and 5.' }
     ) {
         # A text "1" is not the number 1: the schema refuses it too.
         $doc = Set-SfField -Doc (Get-SfSample) -FieldPath 'schemaVersion' -Value $Version
@@ -354,23 +366,23 @@ Describe 'target settings: the reader refuses what it cannot read' {
 
     It 'names nothing but the version when the version is unknown: it never guesses at the other fields' {
         $doc = Get-SfSample
-        $doc['schemaVersion'] = 5
+        $doc['schemaVersion'] = 6
         $doc.Remove('ciRunners')
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeLike '*schema version 5*'
+        $err | Should -BeLike '*schema version 6*'
         $err | Should -Not -BeLike '*ciRunners*'
     }
 
     # SF-FAIL-BEFORE-PASS-AFTER-1: version 3 added the testRecord field and
     # the trusted source kind testRecord. A version 2 file with neither is
     # still read; a version 2 file with one of them is refused by name.
-    It 'reads a version 2 file with no part of version 3, as version 4 with no test record source and no list' {
+    It 'reads a version 2 file with no part of version 3, as version 5 with no test record source and no list' {
         $doc = Get-SfSample -Text $script:minimalText
         $doc['schemaVersion'] = 2
         $doc['trustedSources'] = @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 4
+        $s.schemaVersion | Should -Be 5
         Get-SfGamingSwitch -Settings $s | Should -BeFalse
         @($s.trustedSources | ForEach-Object { $_.kind }) | Should -Be @('reviewer')
         # No testRecord section: the reader gives none, and the check is off.
@@ -402,12 +414,13 @@ Describe 'target settings: the reader refuses what it cannot read' {
     # SF-GAMING-REVIEW-1: version 4 added the gamingCheck field. A version 2
     # or 3 file with no gamingCheck is still read, with the check off; a
     # version 2 or 3 file with the field is refused by name.
-    It 'reads a version 3 file with no gamingCheck, as version 4 with the gaming check off' {
+    It 'reads a version 3 file with no gamingCheck, as version 5 with the gaming check off' {
         $doc = Get-SfSample
         $doc['schemaVersion'] = 3
         $doc.Remove('gamingCheck')
+        $doc.Remove('complexity')
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 4
+        $s.schemaVersion | Should -Be 5
         $s.gamingCheck | Should -BeFalse
         Get-SfGamingSwitch -Settings $s | Should -BeFalse
     }
@@ -427,6 +440,50 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $doc['schemaVersion'] = 4
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
         Get-SfGamingSwitch -Settings $s | Should -Be $Value
+    }
+
+    # SF-JOB-FACTS-1: version 5 added the complexity field. A version 2, 3
+    # or 4 file with no complexity is still read, with the defaults; a file
+    # of an older version with the field is refused by name.
+    It 'reads a version 4 file with no complexity, as version 5 with the defaults of each complexity' {
+        $doc = Get-SfSample
+        $doc['schemaVersion'] = 4
+        $doc.Remove('complexity')
+        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        $s.schemaVersion | Should -Be 5
+        @($s.complexity.complex.runsOn) | Should -Be @('pc')
+        @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
+    }
+
+    It 'refuses a version <Version> file with the complexity field of version 5, by name' -ForEach @(
+        @{ Version = 4 }
+        @{ Version = 3 }
+        @{ Version = 2 }
+    ) {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['schemaVersion'] = $Version
+        $doc['complexity'] = @{ complex = @{ runsOn = @('pc') } }
+        $err = $null
+        try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
+        $err | Should -BeExactly "The settings file is refused. The settings file has schema version $Version, and it has the field complexity of version 5. Set schemaVersion to 5."
+        $doc['schemaVersion'] = 5
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Not -Throw
+    }
+
+    It 'refuses a complexity that the factory cannot read: <What>' -ForEach @(
+        @{ What = 'a place that is not a builder place'; Value = @{ simple = @{ runsOn = @('pc', 'azure-functions') } }; Want = '*(complexity.simple.runsOn[[]1[]]) must be a text of the form pc, github-hosted-runner or anthropic-cloud.*' }
+        @{ What = 'a place in capitals'; Value = @{ complex = @{ runsOn = @('PC') } }; Want = '*(complexity.complex.runsOn[[]0[]])*' }
+        @{ What = 'no place'; Value = @{ complex = @{ runsOn = @() } }; Want = '*(complexity.complex.runsOn) must be a list of texts with at least 1 entry.*' }
+        @{ What = 'an empty definition'; Value = @{ simple = @{ definition = '' } }; Want = '*(complexity.simple.definition) must be a text.*' }
+        @{ What = 'a third answer'; Value = @{ medium = @{ runsOn = @('pc') } }; Want = '*field that the factory does not know (complexity.medium)*' }
+        @{ What = 'a list in place of the object'; Value = @('simple'); Want = '*(complexity) must be an object.*' }
+    ) {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['complexity'] = $Value
+        $err = $null
+        try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
+        $err | Should -BeLike $Want
+        Test-SfSchemaAccepts (ConvertTo-SfJsonText $doc) | Should -BeFalse
     }
 
     It 'a version 2 file with parts of version 3 and 4 names each part, and asks for version 4' {
@@ -460,7 +517,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         foreach ($name in 'owners', 'controlIssue', 'versionInWork') { $doc.Remove($name) }
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2, 3 and 4. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
+        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2, 3, 4 and 5. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
     }
 
     It 'refuses a file with no schema version' {
@@ -840,7 +897,7 @@ Describe 'target settings: defaults only where the design names one' {
 
     It 'the table of changes covers every default of the schema, and nothing else' -ForEach @(@{ Changes = $script:defaultCases }) {
         $schemaPaths = @(Get-SfSchemaDefaultPath -Node $script:schema -Prefix '' | Sort-Object)
-        $schemaPaths.Count | Should -Be 13
+        $schemaPaths.Count | Should -Be 17
         (@($Changes | ForEach-Object { $_.FieldPath } | Sort-Object) -join ',') | Should -Be ($schemaPaths -join ',')
     }
 
@@ -875,6 +932,27 @@ Describe 'target settings: defaults only where the design names one' {
         Get-SfGamingSwitch -Settings $s | Should -BeFalse
     }
 
+    It 'fills the definitions and the places of each complexity into a file that leaves them out (SF-JOB-FACTS-1)' {
+        # Design section 9: a simple job may go to the PC, a GitHub-hosted
+        # runner or Anthropic's cloud; a complex job goes only to the PC.
+        # The definitions are the text of the schema's defaults.
+        $s = Read-SfTargetSettings -Json $script:minimalText
+        @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
+        @($s.complexity.complex.runsOn) | Should -Be @('pc')
+        $s.complexity.simple.definition | Should -BeExactly $script:schema['properties']['complexity']['properties']['simple']['properties']['definition']['default']
+        $s.complexity.complex.definition | Should -BeExactly $script:schema['properties']['complexity']['properties']['complex']['properties']['definition']['default']
+        $s.complexity.simple.definition | Should -Not -Be $s.complexity.complex.definition
+    }
+
+    It 'fills the other values of complexity when the file gives only one' {
+        $doc = Get-SfSample -Text $script:minimalText
+        $doc['complexity'] = @{ complex = @{ runsOn = @('pc', 'anthropic-cloud') } }
+        $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
+        @($s.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud')
+        $s.complexity.complex.definition | Should -BeLike 'The change needs a design choice*'
+        @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
+    }
+
     It 'fills the other limits of a version when the file gives only one' {
         $doc = Get-SfSample -Text $script:minimalText
         $doc['versionLimits'] = @{ minor = @{ mustItems = 20 } }
@@ -888,7 +966,7 @@ Describe 'target settings: defaults only where the design names one' {
         # Each case starts from the minimal sample, where the field is left
         # out, and sets only this field (and what it needs).
         $doc = Get-SfSample -Text $script:minimalText
-        foreach ($objectPath in 'versionLimits', 'versionLimits.patch', 'versionLimits.minor') {
+        foreach ($objectPath in 'versionLimits', 'versionLimits.patch', 'versionLimits.minor', 'complexity', 'complexity.simple', 'complexity.complex') {
             if ($FieldPath -like "$objectPath.*" -and $null -eq (Get-SfSettingValue -Settings $doc -FieldPath $objectPath)) { Set-SfField -Doc $doc -FieldPath $objectPath -Value @{} | Out-Null }
         }
         Set-SfField -Doc $doc -FieldPath $FieldPath -Value $Value | Out-Null

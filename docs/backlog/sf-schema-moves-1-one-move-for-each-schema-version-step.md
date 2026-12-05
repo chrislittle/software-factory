@@ -59,3 +59,16 @@ the gate does not read `work-types`.
 - `docs/schema-changes.md` says, in its **Old documents.** paragraph form,
   that the move is the answer for a file of the old version. The
   schemas-and-contracts skill gets the rule.
+
+## Changed 2026-12-05 (SF-JOB-FACTS-1)
+
+- The settings file: `ConvertTo-SfSettingsVersion5`, the move of version 4
+  to version 5, is built in the plan code of the bootstrap, and
+  `ConvertTo-SfSettingsNewestVersion` runs it last. The move changes the
+  version number only: the new setting `complexity` has a default.
+- The registry: version 3 takes the sizes out of `canDo`. The reader does
+  that move at each read, for a version 1 or 2 file
+  (`ConvertFrom-SfWorkTypeRegistry`). Nothing writes version 3 into a
+  target's file yet. This item adds the registry moves 1 to 2 and 2 to 3
+  as functions that give text, and the gate holds `work-types` to its
+  `const` 3.

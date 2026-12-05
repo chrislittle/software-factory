@@ -840,7 +840,7 @@ Describe 'the step table: Ready with no work type label is routed (SF-ROUTE-1)' 
 
     It 'a chosen type: writes its worker label, then the status; the job stays at Ready and no worker starts' {
         $routing = [ordered]@{ result = 'chosen'; workType = 'copilot-coding-agent'; needsOwner = $false; reason = 'The GitHub Copilot cloud agent takes the job.' }
-        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'size:S'); routing = $routing })
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'scope:one-job', 'complexity:simple'); routing = $routing })
         $out.Step | Should -Be 'route'
         $out.Wait | Should -BeFalse
         $out.NeedsOwner | Should -BeFalse
@@ -856,7 +856,7 @@ Describe 'the step table: Ready with no work type label is routed (SF-ROUTE-1)' 
 
     It 'a chosen type while the factory is paused: the label is written; the pause stops only the worker start' {
         $routing = [ordered]@{ result = 'chosen'; workType = 'claude-code-pc-builder'; needsOwner = $false; reason = 'x takes the job.' }
-        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'size:L'); routing = $routing; paused = $true })
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'scope:one-job', 'complexity:complex'); routing = $routing; paused = $true })
         $out.Step | Should -Be 'route'
         @((Get-SfDo $out 'labels')[0].add) | Should -Be @('worker:claude-code-pc-builder')
     }
@@ -864,7 +864,7 @@ Describe 'the step table: Ready with no work type label is routed (SF-ROUTE-1)' 
     It 'a work type label on the job is never replaced: routing is not read, and the builder of that type starts' {
         # The owner's pin (SF-ROUTE-PIN-1): routing would choose another type.
         $routing = [ordered]@{ result = 'chosen'; workType = 'copilot-coding-agent'; needsOwner = $false; reason = 'x' }
-        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude', 'size:S'); routing = $routing })
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude', 'scope:one-job', 'complexity:simple'); routing = $routing })
         $out.Step | Should -Be 'start-builder'
         @((Get-SfDo $out 'labels') | ForEach-Object { @($_.add) + @($_.remove) } | Where-Object { $_ -like 'worker:*' }).Count | Should -Be 0
         $out.Status.workType | Should -Be 'pc-claude'
@@ -872,7 +872,7 @@ Describe 'the step table: Ready with no work type label is routed (SF-ROUTE-1)' 
 
     It 'routing waits for the owner (<What>): the job waits for the owner with that reason; no label' -ForEach @(
         @{ What = 'a type needs the owner''s acceptance'; Result = 'waits'; Reason = 'The job waits for the owner. Only a type can take it.' }
-        @{ What = 'a fact is not known'; Result = 'not-known'; Reason = 'Not known: the job ticket has no size label.' }
+        @{ What = 'a fact is not known'; Result = 'not-known'; Reason = 'Not known: the job ticket has no complexity label.' }
     ) {
         $routing = [ordered]@{ result = $Result; workType = $null; needsOwner = $true; reason = $Reason }
         $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready'); routing = $routing })
