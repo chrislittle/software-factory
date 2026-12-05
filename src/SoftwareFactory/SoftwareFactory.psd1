@@ -22,6 +22,8 @@
         'Invoke-SfJobMerge'
         'Invoke-SfPcWorkerRun'
         'Invoke-SfPcWorkerScript'
+        'Invoke-SfTestRecordRun'
+        'Publish-SfTestRecord'
         'Read-SfTargetSettings'
         'Start-SfApp'
         'Test-SfFactoryReady'

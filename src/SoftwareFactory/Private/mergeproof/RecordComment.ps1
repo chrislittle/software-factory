@@ -42,16 +42,27 @@ function New-SfRecordLine {
         <!-- software-factory:record kind=<kind> commit=<commit id> -->.
         The form that Get-SfJobRecord reads. The start record gives this
         line to the reviewer (New-SfWorkerStartRecord), and the reviewer
-        ends its record with it. A test record has a base commit too, and
-        its writer is SF-TEST-RECORD-WRITER-1.
+        ends its record with it.
+
+        A test record names its base commit too, and only a test record
+        does (SF-TEST-RECORD-WRITER-1; the reader reads any other case as Not
+        known): <!-- software-factory:record kind=testRecord commit=<head
+        commit id> base=<merge base commit id> -->. ConvertTo-SfTestRecordComment
+        ends the test record with it.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
-        [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer')][string]$Kind,
-        [Parameter(Mandatory)][string]$Commit
+        [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer', 'testRecord')][string]$Kind,
+        [Parameter(Mandatory)][string]$Commit,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$Base
     )
     if ($Commit -cnotmatch '^[0-9a-f]{40}$') { throw "A record line needs a full commit id, not '$Commit'." }
+    if ($Kind -ceq 'testRecord') {
+        if ($Base -cnotmatch '^[0-9a-f]{40}$') { throw "A test record line needs the full commit id of its base, not '$Base'." }
+        return "<!-- software-factory:record kind=testRecord commit=$Commit base=$Base -->"
+    }
+    if ($Base) { throw 'Only a test record line names a base commit.' }
     "<!-- software-factory:record kind=$Kind commit=$Commit -->"
 }
 
