@@ -229,13 +229,29 @@ Describe 'the worker process on this PC (real local processes)' {
         $folder = New-SfTestFolder -Clone
         $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; p = $script:pwsh } {
             # The tool starts one more process, writes its id, and sleeps.
-            $tool = '$c = Start-Process -FilePath ([System.Environment]::ProcessPath) -ArgumentList ''-NoProfile'', ''-NonInteractive'', ''-Command'', ''Start-Sleep -Seconds 120'' -PassThru; [System.IO.File]::WriteAllText((Join-Path (Get-Location).ProviderPath ''child.txt''), [string]$c.Id); Start-Sleep -Seconds 120'
+            # -NoNewWindow: the child shares the hidden console of the worker.
+            # Without it, Windows gives the child a console window of its own
+            # on the owner's screen.
+            $tool = '$c = Start-Process -FilePath ([System.Environment]::ProcessPath) -ArgumentList ''-NoProfile'', ''-NonInteractive'', ''-Command'', ''Start-Sleep -Seconds 120'' -NoNewWindow -PassThru; [System.IO.File]::WriteAllText((Join-Path (Get-Location).ProviderPath ''child.txt''), [string]$c.Id); Start-Sleep -Seconds 120'
             Start-SfPcWorkerProcess -Folder $f -FilePath $p -Arguments @('-NoProfile', '-NonInteractive', '-Command', $tool) -WorkingDirectory (Join-Path $f 'clone')
         }
         $childFile = Join-Path $folder 'clone/child.txt'
         try {
             Wait-SfTestFile -Path $childFile -Seconds 60 | Should -BeTrue
             $children = @([int][System.IO.File]::ReadAllText($childFile))
+            if ($IsWindows) {
+                # The worker shows no window on the owner's screen: no process
+                # of it (the wrapper, the tool, its child, their console host)
+                # has a visible main window. Get-CimInstance is in this test
+                # only, never in the module (the scan below).
+                $tree = @($proc.Id) + $children
+                $tree += @(Get-CimInstance Win32_Process | Where-Object { $tree -contains [int]$_.ParentProcessId } | ForEach-Object { [int]$_.ProcessId })
+                $tree.Count | Should -BeGreaterThan 2
+                foreach ($id in $tree) {
+                    $one = Get-Process -Id $id -ErrorAction SilentlyContinue
+                    if ($one) { $one.MainWindowHandle | Should -Be ([IntPtr]::Zero) -Because "process $id ($($one.ProcessName)) of the worker" }
+                }
+            }
             [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), (@{ id = $proc.Id; startTicks = $proc.StartTicks; tool = 'claude-code' } | ConvertTo-Json))
             (Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)).Doc.result | Should -BeExactly 'running'
 
