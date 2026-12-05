@@ -271,8 +271,11 @@ Describe 'the bootstrap plan: a new repository' {
             )) {
             $text | Should -Match ([regex]::Escape($sentence)) -Because $sentence
         }
-        # The verdict stays the first line: the factory reads only that line.
-        $text | Should -Match ([regex]::Escape('The first line is exactly `Verdict: SHIP` or `Verdict: FIX FIRST`.'))
+        # The verdict stays the first line. Its words are those of the kind
+        # (SF-RECORD-WRITE-1): the security reviewer says CLEAN, the word the
+        # guard needs. tests/unit/RecordWrite.Tests.ps1 holds them to the guard.
+        $pass = if ($_ -like '*security*') { 'CLEAN' } else { 'SHIP' }
+        $text | Should -Match ([regex]::Escape(('The first line is exactly `Verdict: {0}` or `Verdict: FIX FIRST`.' -f $pass)))
         $text.IndexOf('The second line says what "done" means', [StringComparison]::Ordinal) | Should -BeGreaterThan $text.IndexOf('The first line is exactly', [StringComparison]::Ordinal)
     }
 

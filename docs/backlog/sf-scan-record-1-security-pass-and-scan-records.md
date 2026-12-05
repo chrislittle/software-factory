@@ -27,3 +27,10 @@ signal").
   reviewer, is not read as CLEAN for the head.
 - In the sandbox: a security pass and a scan record are written and read back
   for one pull request.
+
+Changed by SF-RECORD-WRITE-1, 2026-12-05: the security pass now has its
+form. The security reviewer posts its own record comment, with
+`Verdict: CLEAN` or `Verdict: FIX FIRST` and the record line of its start
+record (design section 5, Who writes each record). The security-review
+skill gives the same first line. What is left here: the form and the writer
+of the layer-2 scan record, and the sandbox run for both records.

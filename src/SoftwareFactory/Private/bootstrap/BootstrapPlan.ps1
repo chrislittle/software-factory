@@ -653,7 +653,7 @@ function Get-SfAgentFilePlan {
     $descriptions = @{
         'builder'           = 'Builds one backlog item of the Software Factory to a pushed branch, tests first.'
         'reviewer'          = 'Reviews one finished branch for the Software Factory. Read-only. First line: Verdict: SHIP or Verdict: FIX FIRST.'
-        'security-reviewer' = 'Security pass over one branch that changes a risky path. Read-only. First line: Verdict: SHIP or Verdict: FIX FIRST.'
+        'security-reviewer' = 'Security pass over one branch that changes a risky path. Read-only. First line: Verdict: CLEAN or Verdict: FIX FIRST.'
     }
     $seen = @{}
     foreach ($entry in $Entries) {

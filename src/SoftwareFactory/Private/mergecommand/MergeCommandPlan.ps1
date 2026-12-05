@@ -49,7 +49,8 @@ function Get-SfMergeCommandRecordLink {
         [Parameter(Mandatory)][string]$Verdict
     )
     if ($Comments -isnot [System.Collections.IList]) { return $null }
-    $recordLine = "<!-- software-factory:record kind=$Kind commit=$Commit -->"
+    # The record line in the one form its writer gives (SF-RECORD-WRITE-1).
+    $recordLine = New-SfRecordLine -Kind $Kind -Commit $Commit
     $mine = @(foreach ($comment in $Comments) {
             if ($comment -isnot [System.Collections.IDictionary] -or $comment['body'] -isnot [string]) { continue }
             $lines = @($comment['body'] -split '\r?\n')
@@ -155,7 +156,7 @@ function New-SfMergeCommandStatus {
     $workType = if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $Existing['workType'] }
 
     $trusted = @($Settings.trustedSources)
-    $reviewLink = Get-SfMergeCommandRecordLink -Comments $Answers['comments'] -TrustedSources $trusted -Kind reviewer -Commit $Head -Verdict 'SHIP'
+    $reviewLink = Get-SfMergeCommandRecordLink -Comments $Answers['comments'] -TrustedSources $trusted -Kind reviewer -Commit $Head -Verdict (Get-SfRecordPassVerdict -Kind reviewer)
     if (-not $reviewLink) { return (& $fail 'no link to the review on the head commit.') }
     $ciLink = Get-SfMergeCommandCiLink -WorkflowRuns $Answers['headWorkflowRuns'] -WorkflowPath $Proof['ciWorkflowPath'] -Commit $Head
     if (-not $ciLink) { return (& $fail 'no link to the CI run on the head commit.') }
@@ -168,7 +169,7 @@ function New-SfMergeCommandStatus {
     $security = [ordered]@{ needed = $securityNeeded; verdict = 'none'; commit = $null; link = $null }
     $pass = $Proof['securityPass']
     if ($pass -is [System.Collections.IDictionary] -and $pass['found'] -eq $true -and $pass['commit'] -ceq $Head) {
-        $word = if ($pass['verdict'] -ceq 'CLEAN') { 'pass' } else { 'fix' }
+        $word = if ($pass['verdict'] -ceq (Get-SfRecordPassVerdict -Kind securityReviewer)) { 'pass' } else { 'fix' }
         $link = Get-SfMergeCommandRecordLink -Comments $Answers['comments'] -TrustedSources $trusted -Kind securityReviewer -Commit $Head -Verdict ([string]$pass['verdict'])
         if (-not $link) { return (& $fail 'no link to the security pass on the head commit.') }
         $security = [ordered]@{ needed = $securityNeeded; verdict = $word; commit = $Head; link = $link }
@@ -321,7 +322,7 @@ function Get-SfMergeCommandPlan {
         # the factory merges by itself, a SHIP from an account a builder or
         # the coordinator uses is no proof here either.
         $otherRoles = @(if ($settings.factoryMergesByItself -eq $true) { Get-SfOtherRoleLogin -Settings $settings })
-        $reviewProblem = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trusted -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict 'SHIP' -PassName 'SHIP verdict' `
+        $reviewProblem = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trusted -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict (Get-SfRecordPassVerdict -Kind reviewer) -PassName 'SHIP verdict' `
             -NotKnownText 'not known' -NoneText 'none' -NotPassText 'not SHIP' -NotTrustedText 'not trusted' `
             -OtherRoleLogins $otherRoles -SharedText 'shared'
         if ($ciProblem -or $reviewProblem) {
