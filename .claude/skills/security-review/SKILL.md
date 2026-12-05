@@ -14,7 +14,8 @@ range, ignore the rest and say so.
 ## Report
 
 ```
-Security: CLEAN | <n> to fix
+Verdict: CLEAN | FIX FIRST
+<n> to fix.
 
 MUST FIX
 - file:line - impact (High or Medium) - exploit: who does what, and what they
@@ -31,6 +32,10 @@ PERMISSIONS
   or widens, its scope, and whether it is the narrowest that works
 ```
 
+- The first line is `Verdict: CLEAN` when nothing is to fix, and
+  `Verdict: FIX FIRST` when a must-fix is open. These are the guard's words
+  for a security pass (design section 5, Who writes each record), the same
+  as the first line of the target's security reviewer agent.
 - The impact words are the review-rules skill's: High, Medium, Low. A must-fix
   is High or Medium only; a Low finding is a note.
 - A finding with no file:line is not a finding.
