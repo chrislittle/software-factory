@@ -8,11 +8,12 @@
 
 `tools/Invoke-SfTests.ps1` runs `Invoke-ScriptAnalyzer -Recurse` over
 `src` and `tools` before Pester. Measured 2026-12-05 on the owner's PC,
-while other agents ran test suites in other worktrees: two full suite runs
-of one branch stopped in that step. One said "Object reference not set to
-an instance of an object", the other "A parameter cannot be found that
-matches parameter name 'Function'". The next run of the same commit, and
-two runs of the analyzer alone, were clean (0 errors).
+while other agents ran test suites in other worktrees: three of six full
+suite runs of one branch stopped in that step. Two said "Object reference
+not set to an instance of an object", and one said "A parameter cannot be
+found that matches parameter name 'Function'". The next run of the same commit, and
+five runs of the analyzer alone (three with Pester loaded first, as the
+runner does), were clean (0 errors).
 
 So the runner reports a failure that no code caused, and no test ran. A
 builder then runs the suite again by hand. The cause is not known: the

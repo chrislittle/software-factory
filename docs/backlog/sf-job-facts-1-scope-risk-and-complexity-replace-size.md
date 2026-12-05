@@ -180,3 +180,9 @@ The independent review said FIX FIRST. Each finding, and what was done:
 definition removed; the note after the places removed; the note after
 every definition; the places filter removed (the corrected Route test
 fails).
+
+**Full suite of this round.** With main merged in (SF-RECORD-WRITE-1):
+the analyzer clean, 4000 Pester tests passed, 0 failed, and 9 node test
+files passed. Three earlier runs of the suite stopped in the analyzer step
+with a crash that no code caused, and the analyzer alone was clean each
+time: filed SF-ANALYZER-CRASH-1.
