@@ -8,8 +8,10 @@ function Test-SfFactoryReady {
         labels, the settings file, the work-type registry, the control issue,
         the CI result job, the branch protection of the default branch, the
         coordinator (chosen, built, and its settings), the start, status and
-        stop script of each work type that is on (SF-WORKTYPE-SCRIPTS-1), and
-        the reviewer identity.
+        stop script of each work type that is on (SF-WORKTYPE-SCRIPTS-1), the
+        reviewer identity, and the merge identity: whether GitHub lets only
+        the factory's merge GitHub App change the default branch
+        (SF-MERGE-IDENTITY-BYPASS-1).
 
         It only reads, through the boundary: the same reads as the bootstrap
         (Read-SfBootstrapTarget), the branch protection, and the control
