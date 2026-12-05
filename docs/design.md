@@ -1401,7 +1401,9 @@ The record comment:
   security reviewer gives it, after `Record line:`. It names the kind of the
   record and the start commit (`New-SfRecordLine`). The reviewer copies it
   exactly. A start record with no start commit has no record line. Then the
-  reviewer posts the end record with `failed`, and writes no verdict.
+  reviewer posts the end record with `failed`, and writes no verdict. The
+  record line is an HTML comment, so GitHub's page may hide it (not
+  verified). The reviewer reads the raw text of the start record.
 - No other line of the report starts with `<!-- software-factory:record`.
   A report with two record lines is Not known.
 - The reviewer posts the comment once, with the record line in it. It never
@@ -1414,10 +1416,23 @@ The record comment:
 A part that posts a report for a reviewer builds the comment with
 `ConvertTo-SfRecordComment`. It refuses a report with a verdict that is not
 one of the kind's two words, a review with no `Gaming:` line, a report with
-two, a `Gaming:` line with other words, or a report that has a record line
-already. A refused report gives no record.
-The part posts with the reviewer's identity, never with the coordinator's.
-Whose account posts a PC reviewer's report is SF-WORKER-START-PC-1.
+two, a `Gaming:` line with other words, a report that has a record line
+already, or a record line of another kind. A refused report gives no
+record. No part of the factory calls it yet. Whose account posts a PC
+reviewer's report is SF-WORKER-START-PC-1.
+
+A reviewer posts with the account that its own session runs as. Until
+SF-REVIEWER-APP-1, the install gives the coordinator and the reviewers one
+account (section 13). So the agent definitions do not tell a reviewer to
+avoid the coordinator's account: the rule is that the coordinator never
+posts a record for the reviewer.
+
+**A reviewer that reads only a pull request** (Copilot code review, the
+reviewer for an owner with only GitHub Copilot) has no path to a record.
+It writes a pull request review. It reads no start record, and it posts no
+job ticket comment with a record line. So its review never counts, and its
+job waits at Review. The path is SF-PR-REVIEW-RECORD-1, and it is not
+built.
 
 The bootstrap's reviewer agent definitions (section 13) and the factory's
 own review skills give these first lines. A contract test builds a record

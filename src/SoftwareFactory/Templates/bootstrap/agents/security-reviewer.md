@@ -86,7 +86,7 @@ For each candidate, argue against it. Drop it when your confidence is below
 ## Report
 
 Post the whole report as one comment on the job ticket. That comment is your record.
-Post it with the account of the security reviewer, never with the account of the coordinator.
+Post it yourself, with the account that your session runs as. The coordinator never posts a record for you.
 
 The first line is exactly `Verdict: CLEAN` or `Verdict: FIX FIRST`. The
 factory reads that line as your verdict. With no finding, the first line is
@@ -105,7 +105,8 @@ Then one line for each finding: file:line, the impact (High or Medium), who
 can do what, and the fix. A finding about a sentence starts with
 `Sentence <n>:`, with the number of the sentence in the start record.
 
-The last line is the line after `Record line:` in the start record. Copy it exactly.
+The last line is the text after `Record line:` on that line of the start record. Copy it exactly.
+Read the start record as raw text: a page can hide that text.
 It names the kind of your record and the start commit. The factory reads
 your verdict for that commit only.
 

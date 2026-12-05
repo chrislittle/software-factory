@@ -122,3 +122,41 @@ SF-WORKER-START-PC-1, with SF-REVIEWER-SOURCE-MATCH-1. The end record with
 Whether the Claude Code footer counts as an edit: SF-FOOTER-EDIT-PROBE-1.
 The layer-2 scan record: SF-SCAN-RECORD-1. A record in a real run:
 SF-FLOWS-1.
+
+**`ConvertTo-SfRecordComment` has no caller in `src` yet.** It is kept for
+the part that posts a PC reviewer's report (SF-WORKER-START-PC-1), so that
+part and the record reader share one form. The design says that no part
+calls it yet.
+
+**Review round 1 (FIX FIRST), and what was done:**
+
+- MUST FIX 1, a reviewer that reads only a pull request (Copilot code
+  review) has no path to a record. Design section 5, Who writes each
+  record, now says so: its review never counts, and its job waits at
+  Review. Filed SF-PR-REVIEW-RECORD-1 (open, with its board line and What
+  it must prove). The path is not built.
+- MUST FIX 2, the templates told a reviewer to avoid the coordinator's
+  account, while the default install gives both one account until
+  SF-REVIEWER-APP-1. Both templates now say: post it yourself, with the
+  account that your session runs as; the coordinator never posts a record
+  for you. The design says the same. A test asserts the new sentence and
+  that the old one is gone. The factory's own agents and skills have no
+  such sentence (searched `.claude/`, `AGENTS.md`, `CLAUDE.md`).
+- Note, "the line after `Record line:`": now "the text after
+  `Record line:` on that line of the start record", in both templates and
+  the test.
+- Note, the record line in the start record may be hidden on GitHub's page:
+  not verified. Kept as plain text (a code span would put backticks in the
+  text that the reviewer copies, and the reader takes a record line only as
+  the whole trimmed line). The code comment, the design and both templates
+  say that the reviewer reads the raw text of the start record.
+- Note, the design's list of the writer's refusals now names a record line
+  of another kind.
+- Note, `ConvertTo-SfRecordComment` has no caller: kept for the PC branch,
+  said above and in the design.
+- The two sentences in design section 4 stay: section 4 lists the lines of
+  the start record, and the record line is a new one. They are one small
+  change.
+
+Mutation check of the new test rule: the old sentence put back in
+`reviewer.md` makes the template test fail (1 applied, 1 caught).

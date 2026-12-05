@@ -325,7 +325,12 @@ function New-SfWorkerStartRecord {
         # The last line of the reviewer's record (SF-RECORD-WRITE-1; design
         # section 5, Who writes each record): the reviewer copies it, so the
         # record names the commit that it read. With no start commit there
-        # is no record line, and the reviewer writes no verdict.
+        # is no record line, and the reviewer writes no verdict. The line is
+        # an HTML comment, so GitHub's page may hide it and show
+        # "Record line:" with nothing after it (not verified). The reviewer
+        # reads the raw text of the comment (its agent definition says so).
+        # No code span: the reviewer copies the text exactly, and the reader
+        # takes a record line only as the whole trimmed line.
         if ($StartCommit -cmatch '^[0-9a-f]{40}$') {
             $recordKind = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'securityReviewer' }[$Kind]
             $lines.Add("Record line: $(New-SfRecordLine -Kind $recordKind -Commit $StartCommit)")

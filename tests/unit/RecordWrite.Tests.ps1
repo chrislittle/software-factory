@@ -264,7 +264,9 @@ Describe 'the templates and the factory''s own review skills: one first line' {
         $report = $text.Substring($text.IndexOf('## Report', [StringComparison]::Ordinal))
         foreach ($sentence in @(
                 'Post the whole report as one comment on the job ticket. That comment is your record.'
-                'The last line is the line after `Record line:` in the start record. Copy it exactly.'
+                'The last line is the text after `Record line:` on that line of the start record. Copy it exactly.'
+                'Read the start record as raw text: a page can hide that text.'
+                'Post it yourself, with the account that your session runs as. The coordinator never posts a record for you.'
                 'If the start record has no `Record line:`, or its record line does not name the start commit, stop.'
                 'No other line starts with `<!-- software-factory:record`.'
                 'Post the comment once. Never edit it, and never post a second record.'
@@ -273,7 +275,11 @@ Describe 'the templates and the factory''s own review skills: one first line' {
             $report | Should -Match ([regex]::Escape($sentence)) -Because $sentence
         }
         # The record line goes after the findings: the last line.
-        $report.IndexOf('Then one line for each finding', [StringComparison]::Ordinal) | Should -BeLessThan $report.IndexOf('The last line is the line after', [StringComparison]::Ordinal)
+        $report.IndexOf('Then one line for each finding', [StringComparison]::Ordinal) | Should -BeLessThan $report.IndexOf('The last line is the text after', [StringComparison]::Ordinal)
+        # Review round 1: the coordinator and the reviewers share one account
+        # in the default install (until SF-REVIEWER-APP-1), so an order to
+        # post with an account other than the session's cannot be obeyed.
+        $report | Should -Not -Match 'never with the account of the coordinator'
     }
 }
 
