@@ -272,6 +272,7 @@ Routing rules shows which builder gets a job.
 - The builder must also run where the settings file lets the job's complexity run.
 - A feature goes to no builder. It waits for you.
 - **Can take** lists what each builder can take: a risky job, a tool that only the PC has, or a local suite run.
+- "Any job with no special need" means that the builder can take a job that is not risky and needs no PC tool. The complexity of the job must still let it run there.
 - **The complexity of a job** shows the definition of simple and of complex, and where a builder of each may run. The settings file holds them. "Not set" means that the default applies.
 - **Gets jobs** means that routing gives jobs to this builder.
 - A builder that routing skips shows the reason, for example "no probe measured it, and the owner did not accept that".
