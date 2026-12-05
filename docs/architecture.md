@@ -231,7 +231,7 @@ It is tested code, never a model.
   - the registry, and the jobs that run for each builder.
 - **Writes.** One `worker:<type>` label. The job stays at Ready. Routing writes no `risk:` label, so the security reviewer starts only when a person sets one ([SF-ROUTE-RISK-LABEL-1](backlog/sf-route-risk-label-1-routing-writes-no-risk-label.md)).
 - **Rules.** A feature goes to no builder: it waits for the owner. For one job, the first builder in the routing order that is on, can take the job and runs where the settings let its complexity run gets it. A fact that routing cannot read is Not known, and the job waits for the owner.
-- **Tests.** [`Route.Tests.ps1`](../tests/unit/Route.Tests.ps1) (40).
+- **Tests.** [`Route.Tests.ps1`](../tests/unit/Route.Tests.ps1) (58).
 
 Today nothing writes the scope and complexity labels or the `Paths` and `Needs` lines for a new job ([SF-ROUTE-INPUTS-1](backlog/sf-route-inputs-1-nothing-writes-the-routing-facts.md)).
 
@@ -244,7 +244,7 @@ It is the one place that says which tool fills each role.
 - **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds 18 entries. The install copies it, with the entries of the owner's tools on.
 - **Proof values.** Each entry is `proven`, `to-prove` or `not-built`. No owner can accept a `not-built` entry, and routing never uses one.
 - **Writes.** Nothing. The owner changes the registry with a pull request.
-- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (53), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42) and [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (15).
+- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (57), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42) and [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (15).
 
 | Role | Catalogue entries (proof value) |
 |---|---|
@@ -277,7 +277,7 @@ It holds what is special to one target.
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
 - **Rules.** The reader reads versions 2, 3, 4 and 5. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
-- **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (83).
+- **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (88).
 
 ### 3.8 The install, or bootstrap
 

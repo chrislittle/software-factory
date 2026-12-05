@@ -138,3 +138,45 @@ new helper of the place words has a singular name, for the analyzer.
 **Full suite.** `./tools/Invoke-SfTests.ps1` on 2026-12-05, with main
 merged in: the analyzer clean, 3954 Pester tests passed, 0 failed, and 9
 node test files passed.
+
+## Review round 1 (2026-12-05)
+
+The independent review said FIX FIRST. Each finding, and what was done:
+
+- **Must fix: two pictures in the user guide still showed the sizes.**
+  `docs/images/guide/routing-rules.png` and `work-type-panel.png` showed
+  "Size S/M/L", and the Routing rules picture had no complexity table.
+  Both are made again from the app's demo mode (`index.html?demo`), with
+  headless Microsoft Edge over the Chrome DevTools Protocol, 1280 wide, in
+  the light theme. The work type panel is 1280 by 560, as before. The
+  Routing rules picture is 1280 by 949, so that it shows the new complexity
+  table and the risky paths under it. Each new picture was opened and
+  checked. The alt text of the Routing rules picture names the complexity
+  table. The other guide pictures show no screen or label that this branch
+  changed. The script is not in the repository: SF-GUIDE-IMAGES-1 holds
+  that tool.
+- **Note: the test counts of `docs/architecture.md`.** Counted again:
+  Route.Tests.ps1 58, Registry.Tests.ps1 57, Settings.Tests.ps1 88.
+- **Note: two items still said "size S or M".** SF-COPILOT-AGENT-1 and
+  SF-FEATURES-1 each have a section "Changed 2026-12-05".
+- **Note: a comment promised a rule that the code does not hold.** The
+  comment in `Select-SfWorkType` said the places never let a risky job off
+  the PC. In fact `canDo` keeps a risky job on the PC, and only while the
+  registry gives `risky-path` to PC builders alone. The comment and the
+  Route test name now say that. Filed SF-RISKY-PC-ONLY-1: a risky job must
+  never reach a cloud builder, whatever the registry says. It is not built
+  here.
+- **Note: the "Not set" note after a definition had no test.** A new node
+  test drives the note for a definition and for the places, each on its own
+  cell, and counts the notes.
+- **Note: a Route test comment named the wrong cause.** The test "builders
+  can take the job, but none runs on an allowed place" said the cloud
+  builder was out because it was off. In fact `canDo` takes out each cloud
+  builder, because the job is risky, and the places filter then takes out
+  the PC builders. The comment says that now, and the test no longer turns
+  the cloud builder off.
+
+**Mutation checks of this round.** 4 applied, 4 caught: the note after a
+definition removed; the note after the places removed; the note after
+every definition; the places filter removed (the corrected Route test
+fails).
