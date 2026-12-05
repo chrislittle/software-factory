@@ -125,3 +125,52 @@ SF-COORDINATOR-IDENTITY-1.
 owner's steps of action 14; then the sandbox probe in "What it must prove",
 with the dispatch on a tag named `main` and the re-run of an old run
 (SF-MERGE-WORKFLOW-1).
+
+## Review fix round (2026-12-05)
+
+The independent review found three must-fix points and five notes. Each
+one, and what changed:
+
+- **MUST FIX 1, a worker with admin rights can read the key.** A PC worker
+  with the owner's admin account can change the branch rule of the
+  environment `factory-merge`, or let admins bypass it, read
+  `FACTORY_MERGE_KEY` in a run of its own branch, and put the setting
+  back. The key stays valid, and the readiness line still says Passed.
+  Fixed in words: `docs/design.md` (a new first decision bullet, a key
+  rotation bullet, the "nobody reads" rule, What stays open), README.md
+  (the sentence after the guard sentence), docs/owner-actions.md action 14
+  (a bold "Do not start this action yet" bullet, the key rotation, the
+  "only until step 27" text), and the user guide. SF-WORKER-ADMIN-TOKEN-1
+  now covers the read of the key as well as the ruleset, and it comes
+  before action 14. The remaining proof of this item is in that order.
+- **MUST FIX 2, a re-run keeps its old commit.** A re-run of an old
+  merge run keeps its old `GITHUB_SHA` and gets the key. The design and
+  SF-MERGE-WORKFLOW-1 now say that the merge job refuses to run unless its
+  commit is the current head of the default branch or the factory pin,
+  with the quote from Re-running workflows and jobs. SF-MERGE-WORKFLOW-1
+  and this item have a re-run probe line.
+- **MUST FIX 3, out-of-date texts.** The board line, the What it is text
+  and a proof line of SF-READY-MERGE-BYPASS-1, and the comment of
+  `ConvertTo-SfRulesetBypass` in `BranchProtection.ps1`, no longer say
+  that every bypass is Missing.
+- **NOTE, "So no account can merge".** The Missing words for nobody now
+  say that no sandbox run has measured that the rule stops each merge.
+  Test changed in `FactoryReady.Tests.ps1`.
+- **NOTE, "Branch or tag".** The design uses the page's words, the probe
+  dispatches on a tag named `main`, and action 14 step 23 keeps the rule
+  type Branch.
+- **NOTE, the admin bypass quote.** The design and action 14 step 24 have
+  GitHub's exact sentence.
+- **NOTE, `update_allows_fetch_and_merge`.** The state reads the flag.
+  True gives others, with a sentence, beside the App and with nobody. A
+  rule with no boolean gives Not known. Four new cases in
+  `BranchRules.Tests.ps1`.
+- **NOTE, the agent guide.** The merge identity line is in the results that
+  an owner sees after the install (Missing, or Not known when GitHub
+  refuses the read). An agent never does action 14 on a real target. The
+  heading now says three results.
+
+**Mutation checks in this round: 7 applied, 7 caught.** The read of the
+true flag; the read of a flag that is not a boolean; the reason for that
+flag; the others sentence; the others answer with nobody; the others answer
+beside the App; the "not measured" words for nobody.
