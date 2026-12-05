@@ -272,7 +272,7 @@ Describe 'the bootstrap plan: a new repository' {
         # (SF-RECORD-WRITE-1): the security reviewer says CLEAN, the word the
         # guard needs. tests/unit/RecordWrite.Tests.ps1 holds them to the guard.
         $pass = if ($_ -like '*security*') { 'CLEAN' } else { 'SHIP' }
-        $text | Should -Match ([regex]::Escape("The first line is exactly ``Verdict: $pass`` or ``Verdict: FIX FIRST``."))
+        $text | Should -Match ([regex]::Escape(('The first line is exactly `Verdict: {0}` or `Verdict: FIX FIRST`.' -f $pass)))
         $text.IndexOf('The second line says what "done" means', [StringComparison]::Ordinal) | Should -BeGreaterThan $text.IndexOf('The first line is exactly', [StringComparison]::Ordinal)
     }
 
