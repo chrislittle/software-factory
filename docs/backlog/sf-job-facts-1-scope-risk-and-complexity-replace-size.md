@@ -1,8 +1,8 @@
 # SF-JOB-FACTS-1: the size S, M or L has no definition; scope, risk and complexity replace it
 
-**OPEN.** Filed 2026-11-30 from the app review of what the owner can set. Kind: design, schema and code.
+**DONE 2026-12-05.** PR: feat/sf-job-facts-1. Filed 2026-11-30 from the app review of what the owner can set. Kind: design, schema and code.
 
-> **Open board** | Stage 1: pieces | 17 | **SF-JOB-FACTS-1** | **Routing uses a size S, M or L that nothing defines; scope, risk and complexity with written rules replace it** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-JOB-FACTS-1** | 2026-12-05. **Routing reads scope, risk and complexity, not a size. The settings file holds the complexity definitions and where each may run.** |
 
 ## What is wrong
 
@@ -66,3 +66,68 @@ app outside a code span. The design writes the two answer words in code
 spans for now. This item chooses the word that the owner reads on screen,
 for example "simple", and asks the owner, because the owner decided the
 words on 2026-11-30.
+
+## The decision (owner, 2026-12-05)
+
+The two complexity answers that the owner reads are "Simple" and "Complex".
+"Simple" replaces the word routine, which is also the old name of a Claude
+product. The label values are `complexity:simple` and `complexity:complex`.
+
+## Done (2026-12-05)
+
+**What changed.**
+
+- The design first (sections 4, 4a, 6, 7 and 9). Section 4 has a block "The
+  job facts": the labels `scope:one-job` or `scope:feature`,
+  `complexity:simple` or `complexity:complex`, and `risk:risky`. The one
+  writer is the coordinator, at intake (SF-ROUTE-INPUTS-1). The decider
+  writes only its answers. Risk: the rules first, and the decider can only
+  raise it, so no label says normal and any `risk:` label is risky.
+- Routing (`JobRouting.ps1`, `Select-SfWorkType.ps1`) reads the three facts.
+  A feature goes to no builder: the job waits for the owner, and no other
+  fact is read. No scope or complexity label, two of one kind, or a value
+  outside the fixed words is Not known. A scope or complexity label name
+  compares with no case, its value with its case.
+- One setting, `complexity`, in the settings file (`target-settings` v5):
+  for simple and complex, a `definition` and `runsOn`, the places where a
+  builder of it may run. Defaults: a simple job anywhere, a complex job on
+  the PC. Routing takes only a builder whose `runsOn` is in those places.
+  The path rule 2 of SF-ROUTE-PATHS-1 goes into the same setting (design
+  section 7), so it is one setting, not two. The bootstrap writes version 5,
+  and `ConvertTo-SfSettingsVersion5` moves a version 4 file.
+- The registry (`work-types` v3): `canDo` lost `size-S`, `size-M` and
+  `size-L`. The reader reads a version 1 or 2 file with the sizes taken out.
+  The samples, the catalogue and the demo snapshot are version 3.
+- The bootstrap makes the five job fact labels in place of the three size
+  labels.
+- The app: the Routing rules screen shows each complexity, its definition
+  and its places, says "Not set. The default applies." for a default, and
+  "Not known" for a value it cannot read. It says a feature waits for the
+  owner. A size of an older registry is not shown.
+- The docs: `docs/schema-changes.md` (two entries), the user guide, the
+  architecture page, and the backlog README template. The items
+  SF-ROUTE-INPUTS-1, SF-ROUTE-PATHS-1, SF-DIFFICULTY-1, SF-SCHEMA-MOVES-1
+  and SF-ROUTE-RISK-LABEL-1 are changed to the new labels and setting.
+
+**Tests.** Route.Tests.ps1 (a case for each missing, doubled or wrong-case
+label; the feature; each complexity with the default places and with
+places of the settings; `risk:risky` and a hand-written `risk:normal`; the
+reasons that name the places; no settings). Registry.Tests.ps1 (the
+reader moves version 1 and 2, refuses a size in version 3, reads an empty
+`canDo`; routing with the job facts). Settings.Tests.ps1 (version 5, the
+defaults, each refusal of `complexity`, an older file with `complexity`).
+InstallNovice.Tests.ps1 and Bootstrap.Tests.ps1 (the move to version 5, the
+labels). Coordinator.Tests.ps1 (a complex job, a simple job, a feature, no
+complexity label, at the coordinator run). A new node test file,
+`tests/js/app-job-facts.test.js` (8 tests): the page's defaults equal the
+schema's defaults, values that disagree with the defaults, a version 4
+file, values the app cannot read, a failed read, the screen escaped, and
+no size word.
+
+**Mutation checks.** 37 applied, 37 caught: 11 in routing's label reads,
+9 in `Select-SfWorkType`, 2 in the registry reader, 5 in the settings
+reader and its fields, 2 in the bootstrap, 1 in the work-types schema and
+7 in the app.
+
+**Filed.** SF-RISK-LABEL-CASE-1: a `risk:` label in capitals is not read
+by routing, the step table or the app.
