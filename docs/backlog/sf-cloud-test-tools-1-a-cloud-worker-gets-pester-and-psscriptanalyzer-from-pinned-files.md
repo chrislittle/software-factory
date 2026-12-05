@@ -78,8 +78,10 @@ and `tools/Invoke-SfTests.ps1`).
 - If a command of the step fails, the worker runs no test that needs the
   two modules. Its end record says on its second line that the tests did
   not run. It never says that they passed.
-- No cloud environment and no cloud scheduled task changes in this item.
-  The owner pastes the new prompt into the task after the review.
+- No cloud environment changes in this item. The coordinating session
+  updated the prompt of the sandbox cloud worker task on 2026-12-04, with
+  the recipe of `src/routines/README.md`. The task stays disabled. This
+  sentence is the record of that update.
 
 ## What it must prove
 
@@ -107,8 +109,9 @@ and `tools/Invoke-SfTests.ps1`).
 
 Branch: `feat/sf-cloud-test-tools-1`. The item stays OPEN: the live cloud
 run of "What it must prove" is not done. A builder session changes no
-cloud scheduled task. The owner pastes the new prompt into the task after
-the review.
+cloud scheduled task. The coordinating session updated the prompt of the
+sandbox cloud worker task on 2026-12-04, after the review. The task stays
+disabled.
 
 **What is built** (design section 7, How a worker starts, changed first):
 

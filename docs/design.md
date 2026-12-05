@@ -7,7 +7,14 @@ review (section 14, SF-ARCH-REVIEW-1); revised 2026-12-03 with the three
 loops and the owner's role (section 3b, SF-LOOPS-DESIGN-1); revised
 2026-12-04 with how the factory changes (section 15, SF-FACTORY-EVOLVE-1),
 and with how an AI agent installs, updates and checks the factory (section
-16, SF-AGENT-INSTALL-1).
+16, SF-AGENT-INSTALL-1). Revised 2026-12-04 with the merges of pull
+requests 75 to 86: section 3a (new Claude features), section 3b (what
+"done" means, the test record, the gaming check), section 4 (what "done"
+means on the job ticket), section 4b and section 6 (the decider orders and
+routes the job queue), section 5 (the test record and the gaming answer in
+Merging), section 7 (the cloud worker start, its sandbox run and its test
+tools), section 11, section 14.9 (one picture of the factory), section 15
+and section 16.
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
 
@@ -463,7 +470,7 @@ branch: steps 3, 4 and 6 of "How a job moves". A fix verdict or a failed
 `CI result` sends the job back into the inner loop (section 5, the step
 table). The coordinator opens the pull request, not the builder.
 
-Two parts of the post's inner loop are not built:
+Two parts of the post's inner loop are partly built:
 
 - **What "done" means** (SF-DONE-MEANS-1). At intake, the decider writes two
   or three plain sentences on the job ticket that say what "done" means for
@@ -475,9 +482,11 @@ Two parts of the post's inner loop are not built:
   each worker (section 4, What "done" means). Not built: the step at intake
   that asks the decider (SF-DONE-MEANS-INTAKE-1).
 - **The test fails before and passes after** (SF-FAIL-BEFORE-PASS-AFTER-1).
-  The factory runs the builder's new test on the base commit and on the head
-  commit. The guard reads the two results as proof for the exact commit. The
-  builder's own word is not proof.
+  The factory will run the builder's new test on the base commit and on the
+  head commit. The guard reads the two results as proof for the exact
+  commit. The builder's own word is not proof. Built: the guard's check of
+  the test record (below). Not built: the part that runs the two test runs
+  and writes the test record (SF-TEST-RECORD-WRITER-1).
 
 **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). The proof of the second
 part is the test record. When main's settings file has a `testRecord`
@@ -666,8 +675,10 @@ of them asks him to read code.
 | Judgement questions with choices and a recommendation | not built | SF-JUDGEMENT-QUESTIONS-1 |
 
 Three of these items come before the first end-to-end run (section 14.10):
-SF-DONE-MEANS-1, SF-FAIL-BEFORE-PASS-AFTER-1 and SF-GAMING-REVIEW-1. The
-other items wait for the scope freeze to end.
+SF-DONE-MEANS-1, SF-FAIL-BEFORE-PASS-AFTER-1 and SF-GAMING-REVIEW-1. All
+three are done (2026-12-04). SF-TEST-RECORD-WRITER-1 is the second part of
+SF-FAIL-BEFORE-PASS-AFTER-1, and it is still open. It also comes before
+the first end-to-end run. The other items wait for the scope freeze to end.
 
 ## 4. A job ticket
 
@@ -2320,8 +2331,11 @@ The coordinator starts a worker with a start record on the job ticket
 cannot run a script on the owner's PC (section 5, How the coordinator reads
 a job). So each place where a work type runs needs a part that notices the
 start record and runs the start script there. This section says what that
-part is for each place. None of these parts is built yet. The contract, the
-check and the readiness line below are built.
+part is for each place. The part for Anthropic's cloud is built, and it ran
+once in `factory-sandbox` (SF-WORKER-START-CLOUD-1). It is not proven end
+to end (SF-FLOWS-1). The part for the owner's PC (SF-WORKER-START-PC-1) and
+the part for a GitHub-hosted runner (SF-WORKER-START-GITHUB-1) are not
+built. The contract, the check and the readiness line below are built.
 
 **The owner's decisions of 2026-11-30.** The owner said, on 2026-11-30:
 
@@ -2612,7 +2626,7 @@ GitHub trigger on issue events starts a cloud worker. It uses more runs and
 needs no secret. A cloud builder built one item this way, with a fixed
 prompt (SF-CLOUD-BUILDER-1).
 
-Built in SF-WORKER-START-CLOUD-1; the run in the sandbox is not done yet:
+Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
 
 - **The fixed prompt** is `src/routines/cloud-worker.prompt.md`. It holds
   no job detail. Only the target repository and the work type go into it
@@ -2678,10 +2692,20 @@ Built in SF-WORKER-START-CLOUD-1; the run in the sandbox is not done yet:
   worker ended. The stop script answers `failed`, and its reason tells the
   owner to archive the session on claude.ai. A cloud worker does not read
   the stop label before it pushes (SF-CLOUD-WORKER-STOP-1).
-- **Not verified yet:** one job through the task in `factory-sandbox`;
-  how many runs one job starts, against the hourly caps and the spend
-  limit; and the identity that posts a session's comments in a target
-  whose owner is not the account of the task.
+- **The sandbox run** in `factory-sandbox` (2026-12-04; recorded in pull
+  request 82 of this repository). One
+  coordinator run routed job ticket 46 to the cloud builder. It wrote the
+  start record, then the label `start:builder`. That one label event
+  started one cloud worker run. The run got `Start: yes`, built the item
+  on branch `factory/job-46`, pushed, and wrote its end record. From Ready
+  to a pushed branch, the job took one coordinator run and one cloud
+  worker run. The coordinator run was started by hand: the coordinator task
+  fired on no issue event (SF-SANDBOX-COORDINATOR-EVENTS-1).
+- **Not verified yet:** one job from Ready to Merged through the task
+  (SF-FLOWS-1); how many runs one job starts to Merged, against the hourly
+  caps and the spend limit; two label events at once in a real run; and
+  the identity that posts a session's comments in a target whose owner is
+  not the account of the task.
 
 **A GitHub-hosted runner.** The entries of this place are GitHub's own
 products: the Copilot cloud agent, and Copilot code review.
@@ -4271,6 +4295,11 @@ and SR-08); the owner can reverse it.
   (SF-FAIL-BEFORE-PASS-AFTER-1) and the gaming check (SF-GAMING-REVIEW-1).
   Why: no person reads code at the seam, so the first run must already have
   these proofs. Every other item of section 3b waits for the freeze to end.
+- On 2026-12-04, the three items are done. The freeze also lets through
+  SF-TEST-RECORD-WRITER-1, the second part of SF-FAIL-BEFORE-PASS-AFTER-1,
+  as its item file says (filed by SF-FAIL-BEFORE-PASS-AFTER-1). The owner
+  can reverse it. It is still open: no part runs the two test runs or writes the test
+  record.
 
 Order of work: first the High findings, then the end-to-end run.
 
@@ -4328,13 +4357,14 @@ says why.
   settings file does not name it.
 - When the owner runs the bootstrap again, it updates an unchanged older
   module copy (section 14.5). It also changes a version 1 settings file to
-  version 2 (`ConvertTo-SfSettingsVersion2`). It keeps the coordinator
+  version 4 (`ConvertTo-SfSettingsNewestVersion`: the moves to version 2,
+  3 and 4, in order). It keeps the coordinator
   workflow that the target has (SF-ACTIONS-WORKFLOW-UPDATE-1). The owner
   merges that pull request himself, and the guard does not check it.
 - Each reader refuses a schema version that it does not know. The settings
-  reader reads version 2 only (section 9). The registry reader and the
-  status comment reader each read version 1 and version 2
-  (`WorkTypeRegistry.ps1`, `JobStatusComment.ps1`).
+  reader reads versions 2, 3 and 4 (`Read-SfTargetSettings`). The registry
+  reader reads versions 1 and 2 (`WorkTypeRegistry.ps1`). The status
+  comment reader reads versions 1, 2 and 3 (`JobStatusComment.ps1`).
 - Nothing tells an owner that a newer factory commit exists.
 
 ### The version number

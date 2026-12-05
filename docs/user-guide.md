@@ -498,6 +498,7 @@ Test-SfFactoryReady -Repository <owner>/<repo>
 ```
 
 It says Passed, Missing or Not known for each part of the factory in the target.
+The Settings file line names the schema version of the file. It also says if the test record check and the gaming check are on or off.
 Branch protection is Passed only when the rules of the default branch require a pull request and the status check CI result, and block force pushes.
 Reviewer identity is Missing when the reviewer posts as an account that a builder or the coordinator also uses.
 Work-type scripts is Missing when a work type that is on has no start, status or stop script in the target.

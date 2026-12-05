@@ -16,9 +16,9 @@ and what waits for it.
    - Not known: why the rule did not apply. The documentation does not say
      whether a cloud scheduled task run reads permission rules from the repository.
    - The build session removes the allow rule again, because it does nothing.
-   - Meanwhile the build session builds choice C (SF-MERGE-COMMAND-1). It
-     costs nothing and changes no safety setting. Choose B if you want merges
-     with no step from you.
+   - Choice C is built (SF-MERGE-COMMAND-1, done 2026-11-29). It costs
+     nothing and changes no safety setting. Choose B if you want merges with
+     no step from you.
    - The text below is the decision as it was first asked.
 
    **Decide who makes the merge call.**
@@ -34,7 +34,7 @@ and what waits for it.
    - Choice B: the Azure Functions coordinator makes the merge with the
      factory's GitHub App (about $2.50 to $10 a month, design section 5).
    - Choice C: you run the factory's merge command on your PC for each merge
-     (not built yet: SF-MERGE-COMMAND-1).
+     (built: SF-MERGE-COMMAND-1, `./tools/Merge-SfJob.ps1`).
    - What waits: the factory's own merges in the sandbox. Until you choose, a
      job the guard allows waits at `factory:ci`. Everything else goes on.
 
@@ -75,6 +75,13 @@ and what waits for it.
    - Branch `feat/sf-fail-before-pass-after-1` (it adds the test record
      refusal of the guard, SF-FAIL-BEFORE-PASS-AFTER-1):
      `/claude-security scan branch feat/sf-fail-before-pass-after-1 at medium`.
+     **Done 2026-12-04:** the owner ran it on the merge commit of pull
+     request 81. It found 0 vulnerabilities.
+   - Branch `feat/sf-gaming-review-1` (it adds the gaming refusal of the
+     guard, SF-GAMING-REVIEW-1):
+     `/claude-security scan branch feat/sf-gaming-review-1 at medium`.
+     **Done 2026-12-04:** the owner ran it on the merge commit of pull
+     request 85 (50 changed files). It found 0 vulnerabilities.
    - What waits: nothing; a finding becomes its own work item.
 
 6. **Choose a licence** (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
