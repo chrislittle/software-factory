@@ -28,10 +28,12 @@ BeforeAll {
         }
     }
     function New-SfTestFolder {
-        param([switch]$Clone)
+        <# A worker folder. -Clone: with the clone and the start record file that the command writes (job 7, start record 5001). #>
+        param([switch]$Clone, [switch]$NoStartRecord)
         $folder = Join-Path $TestDrive ('w-' + [guid]::NewGuid().ToString('n'))
         $null = [System.IO.Directory]::CreateDirectory($folder)
         if ($Clone) { $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone')) }
+        if ($Clone -and -not $NoStartRecord) { InModuleScope SoftwareFactory -Parameters @{ f = $folder } { param($f) Write-SfPcStartRecordFile -Folder $f -Job 7 -StartRecordId 5001 } }
         $folder
     }
     function Invoke-SfTestScript {
@@ -71,7 +73,8 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         $r.Doc.result | Should -BeExactly 'started'
         $r.Doc.workerId | Should -BeExactly 'process 4242'
         Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter {
-            $FilePath -ceq 'claude' -and $WorkingDirectory -ceq (Join-Path $folder 'clone') -and $Folder -ceq $folder -and $Arguments[0] -ceq '-p'
+            $FilePath -ceq 'claude' -and $WorkingDirectory -ceq (Join-Path $folder 'clone') -and $Folder -ceq $folder -and $Arguments[0] -ceq '-p' -and
+            $Arguments[1].Contains('gh api repos/contoso/target/issues/comments/5001')
         }
         $saved = [System.IO.File]::ReadAllText((Join-Path $folder 'worker.json')) | ConvertFrom-Json -AsHashtable
         $saved.id | Should -Be 4242
@@ -108,6 +111,21 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         $folder = New-SfTestFolder -Clone
         Write-SfTestRecord -Folder $folder
         (Invoke-SfTestScript -Folder $folder -InputJson (New-SfTestInput)).Doc.result | Should -BeExactly 'refused'
+    }
+
+    It 'answers failed when the worker folder has no start record id from the command: <Name>' -ForEach @(
+        @{ Name = 'no file'; Write = $null }
+        @{ Name = 'the file of another job'; Write = @{ job = 8; startRecord = 5001 } }
+        @{ Name = 'an id that is not a whole number'; Write = @{ job = 7; startRecord = 'newest' } }
+        @{ Name = 'an id of 0'; Write = @{ job = 7; startRecord = 0 } }
+    ) {
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { throw 'must not start' }
+        $folder = New-SfTestFolder -Clone -NoStartRecord
+        if ($Write) { [System.IO.File]::WriteAllText((Join-Path $folder 'start-record.json'), ($Write | ConvertTo-Json)) }
+        $r = Invoke-SfTestScript -Folder $folder -InputJson (New-SfTestInput)
+        $r.Doc.result | Should -BeExactly 'failed'
+        $r.Doc.reason | Should -BeExactly 'The worker folder has no start record id from the command.'
+        Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 0 -Exactly
     }
 
     It 'answers failed with no clone, or when the process does not start' {
@@ -198,13 +216,33 @@ Describe 'the tool and the brief of a PC worker' {
 
     It 'the brief names the job, the branch, the agent file and both end record lines, and only fields of the input' {
         $in = (New-SfTestInput -Job 12) | ConvertFrom-Json -AsHashtable
-        $brief = InModuleScope SoftwareFactory -Parameters @{ i = $in } { param($i) Get-SfPcWorkerBrief -InputDocument $i -AgentFile '.claude/agents/factory-builder.md' }
+        $brief = InModuleScope SoftwareFactory -Parameters @{ i = $in } { param($i) Get-SfPcWorkerBrief -InputDocument $i -AgentFile '.claude/agents/factory-builder.md' -StartRecordId 5001 }
         $brief | Should -Match 'builder for job ticket issue 12 of contoso/target, round 1 of 3\.'
         $brief | Should -Match 'Read the file \.claude/agents/factory-builder\.md'
         $brief | Should -Match 'Work only on the branch factory/job-12\. Push only to that branch\.'
         $brief | Should -Match '"end worker builder round 1 commit none result finished"'
         $brief | Should -Match '"end worker builder round 1 commit none result failed"'
-        $brief | Should -Match '"start worker builder round 1 commit none type claude-code-pc-builder"'
+        # The start record by its comment id only, as the cloud worker reads
+        # it: a newer comment with the same first line is never the task.
+        $brief | Should -Match 'gh api repos/contoso/target/issues/comments/5001\.'
+        $brief | Should -Not -Match 'newest'
+        $brief | Should -Not -Match 'issues/12/comments'
+        $brief | Should -Not -Match 'start worker '
+    }
+
+    It 'the brief of a <Kind> asks for one record comment with the record line of its start record, and the end record failed only when it cannot finish' -ForEach @(
+        @{ Kind = 'reviewer'; Words = 'Verdict: SHIP|Verdict: FIX FIRST' }
+        @{ Kind = 'security-reviewer'; Words = 'Verdict: CLEAN|Verdict: FIX FIRST' }
+    ) {
+        $in = (New-SfTestInput -Kind $Kind -WorkType 'claude-reviewer') | ConvertFrom-Json -AsHashtable
+        $in['startCommit'] = 'a' * 40
+        $brief = InModuleScope SoftwareFactory -Parameters @{ i = $in } { param($i) Get-SfPcWorkerBrief -InputDocument $i -AgentFile '.claude/agents/factory-reviewer.md' -StartRecordId 5002 }
+        $brief | Should -Match 'gh api repos/contoso/target/issues/comments/5002\.'
+        foreach ($w in $Words.Split('|')) { $brief | Should -Match ([regex]::Escape($w)) }
+        $brief | Should -Match 'Record line:'
+        $brief | Should -Match 'Post no end record after it\.'
+        $brief | Should -Match ([regex]::Escape("end worker $Kind round 1 commit $('a' * 40) result failed"))
+        $brief | Should -Not -Match 'result finished'
     }
 }
 

@@ -2572,7 +2572,10 @@ owner chose this route because it changes no network setting.
 (decided 2026-11-30, above). The part that starts the PC workers uses
 nothing that only one of them has: no Windows Task Scheduler, no launchd,
 no registry key and no path of one system. It needs PowerShell 7 (`pwsh`),
-`gh`, the factory module and the Claude Desktop app. The scripts of a work
+`gh`, the factory module and the Claude Desktop app. git clones over https
+with the sign-in of `gh` (`gh auth setup-git`). The `claude` command and
+the `copilot` command must be on PATH and signed in, for the work types
+that run them. The scripts of a work
 type are `.ps1` files that `pwsh` runs. Every run on a PC so far was on
 Windows 11. No run on macOS is measured (SF-WORKER-START-PC-MAC-1).
 
@@ -2712,6 +2715,18 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   with the script contract above. The worker folders are under
   LocalApplicationData/SoftwareFactory/pc-workers, or under the full path
   in the environment variable `SF_PC_WORKER_ROOT`.
+- The worker reads its start record by its comment id only, as the cloud
+  worker does. Any account that can comment can post a newer comment with
+  the same first line. The command writes the id of the start record that
+  it checked into `start-record.json` in the worker folder, and the start
+  script puts the id in the worker's brief. A file, not a field of the
+  script input: only the module on the PC writes and reads it, and a new
+  version of the schema would stop the cloud scripts.
+- The command reads the labels again after the clone, just before the
+  start script. A job stopped meanwhile starts no worker.
+- A PC reviewer posts its own record comment (section 5, Who writes each
+  record), with the record line of its start record last. The scripts of
+  the PC reviewers are not built (SF-REVIEWER-RULES-CHECKOUT-1).
 - The script's answer: `started` or `already-running` writes nothing more.
   `refused` or `failed` writes the end record `failed` with the reason. A
   script that cannot answer is Not known, and the command writes nothing.

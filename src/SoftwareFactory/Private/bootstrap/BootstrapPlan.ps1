@@ -954,7 +954,8 @@ function New-SfBootstrapPlan {
         $actions.Add("Confirm the PC work types: $(Join-SfWorkTypeName -Entries $pcTypes -Word 'and'). The PC that ran the bootstrap is not always the builder PC. If it is not, set them off in $registryPath.")
         # The PC task starts the workers of every PC work type (design
         # section 7, the owner's PC; SF-WORKER-START-PC-1).
-        $actions.Add((Get-SfPcWorkerTaskAction -Repository $repo))
+        $pcNeeds = [string[]]@($pcTypes | ForEach-Object { $catalogNeed[[string]$_['key']] } | Where-Object { $_ })
+        $actions.Add((Get-SfPcWorkerTaskAction -Repository $repo -Needs $pcNeeds))
     }
     switch ($Tools['copilotCodingAgent']) {
         'found' { $notes.Add("The bootstrap found the Copilot coding agent in the assignees of $repo. This way to read it is to prove.") }

@@ -56,6 +56,46 @@ function Read-SfPcWorkerExit {
     catch { 'not-known' }
 }
 
+function Write-SfPcStartRecordFile {
+    <#
+        Writes start-record.json in a worker folder: the job and the comment
+        id of the start record that the command checked by its author
+        (SF-WORKER-START-PC-1, review finding of 2026-12-05). The start script
+        gives that id to the worker, and the worker reads only that comment.
+
+        Why a file in the worker folder, not a field of the worker-script-input
+        schema: the command and the start script are one part, the module on
+        this PC, and only they write and read the file. The schema is shared
+        with the cloud scripts, which refuse every version but 1; a version 2
+        would stop them until each target has new copies.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Folder,
+        [Parameter(Mandatory)][ValidateRange(1, 9999999999)][long]$Job,
+        [Parameter(Mandatory)][ValidateRange(1, [long]::MaxValue)][long]$StartRecordId
+    )
+    if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
+    $doc = [ordered]@{ job = $Job; startRecord = $StartRecordId }
+    [System.IO.File]::WriteAllText((Join-Path $Folder 'start-record.json'), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+}
+
+function Read-SfPcStartRecordFile {
+    <# The start record id in start-record.json of a worker folder, when the file is for -Job; else $null. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][long]$Job)
+    $file = Join-Path $Folder 'start-record.json'
+    if (-not [System.IO.File]::Exists($file)) { return $null }
+    try { $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { return $null }
+    if ($doc -isnot [System.Collections.IDictionary]) { return $null }
+    $fileJob = $doc['job']
+    $id = $doc['startRecord']
+    if ($fileJob -isnot [int] -and $fileJob -isnot [long]) { return $null }
+    if ($id -isnot [int] -and $id -isnot [long]) { return $null }
+    if ([long]$fileJob -ne $Job -or $id -lt 1) { return $null }
+    [long]$id
+}
+
 function Get-SfPcWorkerScriptAnswer {
     <#
         The result and the reason of one script of a PC work type, for an
@@ -88,7 +128,9 @@ function Get-SfPcWorkerScriptAnswer {
             }
             $clone = Join-Path $Folder 'clone'
             if (-not [System.IO.Directory]::Exists($clone)) { return (& $say 'failed' 'The worker folder has no clone of the default branch.') }
-            $brief = Get-SfPcWorkerBrief -InputDocument $InputDocument -AgentFile $AgentFile
+            $startRecordId = Read-SfPcStartRecordFile -Folder $Folder -Job ([long]$InputDocument['job'])
+            if ($null -eq $startRecordId) { return (& $say 'failed' 'The worker folder has no start record id from the command.') }
+            $brief = Get-SfPcWorkerBrief -InputDocument $InputDocument -AgentFile $AgentFile -StartRecordId $startRecordId
             $command = Get-SfPcWorkerCommand -Tool $Tool -Brief $brief
             try { $proc = Start-SfPcWorkerProcess -Folder $Folder -FilePath $command.FilePath -Arguments $command.Arguments -WorkingDirectory $clone }
             catch { return (& $say 'failed' 'The worker process did not start.') }

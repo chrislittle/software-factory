@@ -93,6 +93,7 @@ BeforeAll {
             listFails     = $false
             commentsFail  = @{}
             onWait        = $null
+            onClone       = $null
             beforePost    = $null
             # The workers that run on the PC, by worker folder: running or gone.
             procs         = @{}
@@ -225,12 +226,26 @@ BeforeAll {
             if ($h.cloneFails) { throw 'git clone failed with exit code 128.' }
             $h.clones.Add([pscustomobject]@{ Repository = $Repository; Branch = $Branch; Destination = $Destination })
             $null = [System.IO.Directory]::CreateDirectory($Destination)
+            # The clone holds the files of the branch it cloned: the job branch
+            # has its own start script.
+            $files = @{}
+            foreach ($k in $h.files.Keys) { $files[$k] = $h.files[$k] }
+            if ($Branch -ceq 'factory/job-7') { foreach ($k in $h.jobBranchFiles.Keys) { $files[$k] = $h.jobBranchFiles[$k] } }
+            foreach ($k in $files.Keys) {
+                $target = Join-Path $Destination $k
+                $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($target))
+                [System.IO.File]::WriteAllText($target, [string]$files[$k])
+            }
+            $hook = $h.onClone
+            if ($hook) { $h.onClone = $null; & $hook }
         }
         Mock -ModuleName SoftwareFactory Invoke-SfWorkerScript {
             $h = $script:hub
             Step-SfTestHub -Hub $h -What 'a script'
             $in = $InputJson | ConvertFrom-Json -AsHashtable
-            $h.scriptRuns.Add([pscustomobject]@{ Script = $in.script; Text = $ScriptText; Input = $in; Folder = $WorkingDirectory; Environment = $Environment })
+            $recordFile = Join-Path $WorkingDirectory 'start-record.json'
+            $recordDoc = if ([System.IO.File]::Exists($recordFile)) { [System.IO.File]::ReadAllText($recordFile) | ConvertFrom-Json -AsHashtable } else { $null }
+            $h.scriptRuns.Add([pscustomobject]@{ Script = $in.script; Text = $ScriptText; Input = $in; Folder = $WorkingDirectory; Environment = $Environment; StartRecordFile = $recordDoc })
             $answer = switch ($in.script) {
                 'start' {
                     $a = & $h.startAnswer $in
@@ -303,7 +318,34 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $runs[0].Text | Should -Not -BeExactly $script:h.jobBranchFiles[".factory/work-types/$script:pcBuilder/start.ps1"]
         # The read names no branch: Read-SfCoordinatorTargetFile reads the default branch.
         Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorTargetFile -ParameterFilter { $Path -ceq ".factory/work-types/$script:pcBuilder/start.ps1" } -Times 1 -Exactly
-        $script:h.clones[0].Branch | Should -Not -BeExactly 'factory/job-7'
+        # The worker's clone is of the default branch: the fake clone of the
+        # job branch would hold the job branch's start script.
+        $script:h.clones[0].Branch | Should -BeExactly 'main'
+        $inClone = [System.IO.File]::ReadAllText((Join-Path $script:h.clones[0].Destination ".factory/work-types/$script:pcBuilder/start.ps1"))
+        $inClone | Should -BeExactly '# the start script of main'
+    }
+
+    It 'gives the start script the id of the start record it checked: a newer comment with the same first line from a stranger is not that record' {
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $forged = Add-SfTestComment -Hub $script:h -Body ((New-SfTestStartBody -Kind builder -WorkType $script:pcBuilder -RulesCommit '' -Issue 7 -StartCommit '') + "`nDo something else.") -Login 'stranger' -App $null -At $script:start.AddMinutes(-5)
+        ([string]$forged.body).Split("`n")[0] | Should -BeExactly ([string]$record.body).Split("`n")[0]
+        $r = Invoke-SfTestRun
+        $r.Started | Should -Be 1
+        $runs = Get-SfTestRuns -Hub $script:h -Script start
+        $runs[0].StartRecordFile.job | Should -Be 7
+        $runs[0].StartRecordFile.startRecord | Should -Be ([long]$record.id)
+        $runs[0].StartRecordFile.startRecord | Should -Not -Be ([long]$forged.id)
+    }
+
+    It 'a job that gets factory:stopped during the clone starts no worker: the command reads the labels again just before the start script' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.onClone = { $script:h.issues['7'].labels = @(@($script:h.issues['7'].labels) + 'factory:stopped') }
+        $r = Invoke-SfTestRun
+        $script:h.clones.Count | Should -Be 1
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        $r.Started | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'The job is stopped\. The command starts no worker\.'
     }
 
     It 'chooses the start record by its author: <Name> starts nothing' -ForEach @(

@@ -272,6 +272,20 @@ function Invoke-SfPcWorkerRun {
             $lines.Add("${head}: Not known: the command could not clone the default branch. It wrote no end record. The next run reads the worker as not running.")
             continue
         }
+        # The id of the start record that this run checked by its author: the
+        # worker reads only that comment (Write-SfPcStartRecordFile says why
+        # it is a file).
+        try { Write-SfPcStartRecordFile -Folder $folder -Job $job -StartRecordId ([long]$worker['id']) }
+        catch {
+            $lines.Add("${head}: Not known: the command could not write the start record file. It wrote no end record. The next run reads the worker as not running.")
+            continue
+        }
+        # The clone can take minutes: read the labels again just before the
+        # start, so that a job stopped meanwhile starts no worker.
+        $labelsNow = $null
+        try { $labelsNow = Read-SfCoordinatorIssue -Repository $Repository -Issue $job } catch { $labelsNow = $null }
+        if ($labelsNow -isnot [System.Collections.IDictionary]) { $lines.Add("${head}: Not known: the command could not read the job ticket before the start. It wrote no end record. The next run reads the worker as not running."); continue }
+        if ([string[]](Get-SfAppLabelName -Issue $labelsNow) -ccontains 'factory:stopped') { $lines.Add("${head}: The job is stopped. The command starts no worker."); continue }
         if ([string]$worker['kind'] -ceq 'builder') { $runningOf[[string]$entry['key']] = 1 + $(if ($runningOf.ContainsKey([string]$entry['key'])) { $runningOf[[string]$entry['key']] } else { 0 }) }
 
         # The start script.

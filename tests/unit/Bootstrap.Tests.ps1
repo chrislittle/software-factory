@@ -469,6 +469,13 @@ Describe 'the bootstrap plan: a new repository' {
         $line = @($script:plan.YourActions | Where-Object { $_ -match 'Claude Code Desktop' })
         $line.Count | Should -Be 1
         $line[0] | Should -Match '1\.1\.5368 or later'
+        # What the PC needs: git's sign-in for the https clone, and each tool
+        # of the PC work types that are on (here Claude Code only).
+        $line[0] | Should -Match 'Run gh auth setup-git once on that PC\.'
+        $line[0] | Should -Match 'The claude command must run on that PC from PATH, signed in'
+        $line[0] | Should -Not -Match 'The copilot command'
+        $both = InModuleScope SoftwareFactory { Get-SfPcWorkerTaskAction -Repository 'contoso/app' -Needs @('claude', 'copilot-cli') }
+        $both | Should -Match 'The copilot command must run on that PC from PATH, signed in to your GitHub account\.'
         $line[0] | Should -Match 'Scheduled'
         $line[0] | Should -Match 'Hourly'
         $line[0] | Should -Match 'Run now'
