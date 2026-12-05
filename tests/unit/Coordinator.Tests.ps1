@@ -4572,3 +4572,162 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
         }
     }
 }
+
+# SF-TEST-RECORD-WRITER-1 (design section 5, The test record step): the
+# coordinator's part of the step. ask-test-run finds the run of the test
+# record workflow for the job ticket and the head commit by its name, or
+# sends one dispatch. The job reader gives the step table the trusted test
+# record of the job.
+Describe 'the coordinator: the test record run (SF-TEST-RECORD-WRITER-1)' {
+
+    BeforeAll {
+        $script:trHead = '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'
+        $script:trBase = 'c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7'
+        $script:trSource = [ordered]@{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
+        function New-SfTrComment {
+            <# A test record comment as GitHub gives it. #>
+            param([string]$Verdict = 'FAILS ON HEAD', [string]$Commit = $script:trHead, [long]$Id = 801, [string]$Updated = '2026-12-05T10:00:00Z')
+            $body = InModuleScope SoftwareFactory -Parameters @{ v = $Verdict; c = $Commit; b = $script:trBase } { param($v, $c, $b) "Verdict: $v`n`n" + (New-SfRecordLine -Kind testRecord -Commit $c -Base $b) }
+            @{ id = $Id; body = $body; user = @{ login = 'contoso-test-runner[bot]' }; performed_via_github_app = @{ slug = 'contoso-test-runner' }
+                created_at = '2026-12-05T10:00:00Z'; updated_at = $Updated; html_url = "https://github.com/contoso/target/issues/7#issuecomment-$Id" }
+        }
+        function Invoke-SfAskTestRun {
+            <#
+                Runs the ask-test-run action alone, with the boundary mocked:
+                -Runs is the list GitHub gives, -Comments the job ticket's
+                comments on the read again. Returns Threw (the message, or
+                $null) and the calls.
+            #>
+            param([object[]]$Runs = @(), [object[]]$Comments = @(), [switch]$ListFails, [switch]$DispatchFails, [switch]$BranchFails)
+            InModuleScope SoftwareFactory -Parameters @{ runs = $Runs; cm = $Comments; lf = [bool]$ListFails; df = [bool]$DispatchFails; bf = [bool]$BranchFails; h = $script:trHead; src = $script:trSource } {
+                param($runs, $cm, $lf, $df, $bf, $h, $src)
+                # A mock's body does not see this scope's variables: the
+                # answers go through the module's script scope.
+                $script:trCalls = [System.Collections.Generic.List[string]]::new()
+                $script:trAnswer = @{ runs = @($runs); comments = @($cm); lf = $lf; df = $df; bf = $bf }
+                Mock Read-SfCoordinatorDefaultBranch { $script:trCalls.Add('branch'); if ($script:trAnswer.bf) { throw 'GitHub answered HTTP 500 for GET repos/contoso/target.' }; 'trunk' }
+                Mock Read-SfTestRecordRuns { $script:trCalls.Add("list $Branch"); if ($script:trAnswer.lf) { throw 'GitHub answered HTTP 502.' }; , @($script:trAnswer.runs) }
+                Mock Send-SfTestRecordDispatch { $script:trCalls.Add("dispatch $Branch $Job $HeadCommit"); if ($script:trAnswer.df) { throw 'GitHub answered HTTP 500.' } }
+                Mock Read-SfCoordinatorComments { $script:trCalls.Add('comments'); , @($script:trAnswer.comments) }
+                $ctx = @{ Repository = 'contoso/target'; TrustedSources = @($src) }
+                $read = [pscustomobject]@{ Job = [ordered]@{ issue = 7 } }
+                $threw = $null
+                try { Invoke-SfCoordinatorAction -Context $ctx -Job 7 -Read $read -Action ([ordered]@{ do = 'ask-test-run'; commit = $h }) }
+                catch { $threw = $_.Exception.Message }
+                [pscustomobject]@{ Threw = $threw; Calls = @($script:trCalls) }
+            }
+        }
+        function New-SfTrRun {
+            param([string]$Status = 'queued', [long]$Job = 7, [string]$Head = $script:trHead)
+            $name = InModuleScope SoftwareFactory -Parameters @{ j = $Job; h = $Head } { param($j, $h) Get-SfTestRecordRunName -Job $j -HeadCommit $h }
+            @{ id = 99; display_title = $name; status = $Status; conclusion = $(if ($Status -eq 'completed') { 'success' } else { $null }); html_url = 'https://github.com/contoso/target/actions/runs/99' }
+        }
+    }
+
+    It 'no run for the job ticket and the head commit: one dispatch on the default branch that GitHub names' {
+        $out = Invoke-SfAskTestRun
+        $out.Threw | Should -BeNullOrEmpty
+        @($out.Calls) | Should -Be @('branch', 'list trunk', "dispatch trunk 7 $script:trHead")
+    }
+
+    It 'runs for another head commit or another job ticket only: one dispatch' {
+        $out = Invoke-SfAskTestRun -Runs @((New-SfTrRun -Head ('e' * 40)), (New-SfTrRun -Job 8 -Status 'completed'))
+        $out.Threw | Should -BeNullOrEmpty
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 1
+    }
+
+    It 'a run for the head commit that is <Status>: the job waits, and no dispatch goes' -ForEach @(@{ Status = 'queued' }, @{ Status = 'in_progress' }, @{ Status = 'waiting' }) {
+        $out = Invoke-SfAskTestRun -Runs @((New-SfTrRun -Status $Status))
+        $out.Threw | Should -BeNullOrEmpty
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+    }
+
+    It 'a finished run and no test record for the head commit on a fresh read: the step stops, and no dispatch goes' {
+        $out = Invoke-SfAskTestRun -Runs @((New-SfTrRun -Status 'completed')) -Comments @((New-SfTrComment -Commit ('e' * 40)))
+        $out.Threw | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit.'
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+        @($out.Calls) | Should -Contain 'comments'
+    }
+
+    It 'a finished run whose record came after the job read: no stop, and no dispatch' {
+        $out = Invoke-SfAskTestRun -Runs @((New-SfTrRun -Status 'completed')) -Comments @((New-SfTrComment))
+        $out.Threw | Should -BeNullOrEmpty
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+    }
+
+    It 'a finished run and a record on the head that is not readable on the fresh read: the step stops' {
+        $out = Invoke-SfAskTestRun -Runs @((New-SfTrRun -Status 'completed')) -Comments @((New-SfTrComment -Updated '2026-12-05T11:00:00Z'))
+        $out.Threw | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit.'
+    }
+
+    It 'a read that fails (<What>): the step stops, and no dispatch goes' -ForEach @(@{ What = 'the default branch'; Branch = $true; List = $false }, @{ What = 'the run list'; Branch = $false; List = $true }) {
+        $out = Invoke-SfAskTestRun -BranchFails:$Branch -ListFails:$List
+        $out.Threw | Should -Not -BeNullOrEmpty
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+    }
+
+    It 'a dispatch that fails is sent once, never again in the step, and the step stops' {
+        $out = Invoke-SfAskTestRun -DispatchFails
+        $out.Threw | Should -Not -BeNullOrEmpty
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 1
+    }
+
+    It 'the words of a failed ask: the Not known sentence stays, and any other failure names the ask' {
+        $words = InModuleScope SoftwareFactory {
+            @(
+                (Get-SfCoordinatorActionWords -Action @{ do = 'ask-test-run' } -Failure 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit.')
+                (Get-SfCoordinatorActionWords -Action @{ do = 'ask-test-run' } -Failure 'GitHub answered HTTP 500.')
+            )
+        }
+        $words[0] | Should -BeExactly 'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit. The step stopped.'
+        $words[1] | Should -BeExactly 'The coordinator could not ask for the test record run. The step stopped.'
+    }
+
+    It 'the job reader gives the step table the trusted test record of the job, or $null when it is not readable' {
+        $got = InModuleScope SoftwareFactory -Parameters @{ src = $script:trSource; good = (New-SfTrComment); edited = (New-SfTrComment -Updated '2026-12-05T11:00:00Z'); h = $script:trHead } {
+            param($src, $good, $edited, $h)
+            $coord = [ordered]@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+            $make = {
+                param($comments, $head)
+                $rd = @{ number = 7; sources = @($coord); trustedSources = @($coord, $src); owners = @('contoso-owner'); mergeCall = 'not-allowed'
+                    issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = 'factory:ci' }, @{ name = 'worker:pc-claude' }, @{ name = 'round:2' }) }
+                    comments = @($comments); branchHead = $head; branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false
+                    pulls = @(); checkRuns = @() }
+                (ConvertTo-SfCoordinatorJob -Read $rd).Job
+            }
+            @{
+                Good   = (& $make @($good) $h)
+                Edited = (& $make @($edited) $h)
+                None   = (& $make @() $h)
+                NoHead = (& $make @($good) $null)
+            }
+        }
+        $got.Good.Contains('testRecord') | Should -BeTrue
+        $got.Good.testRecord.found | Should -BeTrue
+        $got.Good.testRecord.verdict | Should -BeExactly 'FAILS ON HEAD'
+        $got.Good.testRecord.commit | Should -BeExactly $script:trHead
+        $got.Good.testRecord.link | Should -BeExactly 'https://github.com/contoso/target/issues/7#issuecomment-801'
+        $got.Edited.testRecord | Should -BeNullOrEmpty -Because 'an edited record is not readable'
+        $got.None.testRecord.found | Should -BeFalse
+        $got.NoHead.testRecord | Should -BeNullOrEmpty -Because 'with no head commit no record counts'
+    }
+
+    Context 'in a run' {
+        AfterEach { Complete-SfFakeGitHubTest }
+
+        It 'after the ask the run does no more steps for the job: one dispatch, even when GitHub lists the run late' {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } {
+                [pscustomobject]@{ Step = 'ask-test-run'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'ask-test-run'; commit = ('3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c') }); Status = $null }
+            }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { 'main' }
+            Mock -ModuleName SoftwareFactory Read-SfTestRecordRuns { , @() }
+            Mock -ModuleName SoftwareFactory Send-SfTestRecordDispatch { }
+            $r = Invoke-SfRun
+            Should -Invoke -ModuleName SoftwareFactory Send-SfTestRecordDispatch -Times 1 -Exactly
+            [string]$r.Jobs[0] | Should -BeLike '*The next run reads the test record run.*'
+            (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+        }
+    }
+}

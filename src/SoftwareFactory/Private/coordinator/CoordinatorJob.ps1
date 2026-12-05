@@ -976,6 +976,16 @@ function ConvertTo-SfCoordinatorJob {
         if ($v.Known) { $verdicts = @($v.Verdicts) } else { $readErrors.Add('the review verdicts') }
     }
 
+    # The trusted test record of the job (SF-TEST-RECORD-WRITER-1; design
+    # section 5, The test record step), from the merge proof's one reader of
+    # record comments. $null when it is not readable or not read (no head
+    # commit, no comment list, or no trusted sources): the step table reads
+    # it as Not known when the test record step needs it.
+    $testRecord = $null
+    if ($head -and $null -ne $verdictComments) {
+        $testRecord = Get-SfJobRecord -Comments @($verdictComments) -TrustedSources @($Read['trustedSources']) -Kind testRecord -HeadCommit $head
+    }
+
     $workerLabels = @($labels | Where-Object { $_ -clike 'worker:*' })
     $builderRoom = $null
     if ($state -eq 'ready' -and $workerLabels.Count -eq 1) {
@@ -1013,6 +1023,7 @@ function ConvertTo-SfCoordinatorJob {
         paused        = $Read['paused']
         failedReads   = @($failedReads)
         routing       = $routing
+        testRecord    = $testRecord
     }
     # The repository, for the merge command that the status comment names
     # at CI (SF-COORDINATOR-GUARD-1). The step table makes that answer Not

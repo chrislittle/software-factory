@@ -86,13 +86,15 @@ function Get-SfFindingsOnCommit {
     <#
         The findings a builder starts with, from the state of one commit: the
         link of each fix verdict on it (the reviewer first, then the security
-        reviewer), then the link of a failed CI result on it. One rule for
+        reviewer), then the link of a failed CI result on it, then the link of
+        a test record on it that says PASSES ON BASE, FAILS ON HEAD or NO TEST
+        (-TestRecord, as Get-SfJobRecord gives it; SF-TEST-RECORD-WRITER-1). One rule for
         every path, so a run that stopped after the label write gives the
         builder the same findings as the run that did not stop (found by
         review: the resumed run took the CI link and dropped the review's).
     #>
     [CmdletBinding()]
-    param([AllowNull()][object[]]$Verdicts, [AllowNull()][object[]]$Runs, [string[]]$Kinds, [AllowNull()][string]$Commit)
+    param([AllowNull()][object[]]$Verdicts, [AllowNull()][object[]]$Runs, [string[]]$Kinds, [AllowNull()][string]$Commit, [AllowNull()][object]$TestRecord = $null)
     $links = [System.Collections.Generic.List[string]]::new()
     foreach ($k in $Kinds) {
         $v = Get-SfVerdictOnCommit -Verdicts $Verdicts -Kind $k -Commit $Commit
@@ -100,7 +102,26 @@ function Get-SfFindingsOnCommit {
     }
     $ci = Get-SfCiResultOnCommit -Runs $Runs -Commit $Commit
     if ($ci.Result -eq 'failed' -and $ci.Link) { $links.Add($ci.Link) }
+    if ((Test-SfTestRecordSendsBack -TestRecord $TestRecord -Commit $Commit) -and $TestRecord['link'] -is [string] -and $TestRecord['link']) { $links.Add($TestRecord['link']) }
     , @($links)
+}
+
+function Test-SfTestRecordSendsBack {
+    <#
+        True when a test record (as Get-SfJobRecord gives it) is found, is on
+        -Commit, and says PASSES ON BASE, FAILS ON HEAD or NO TEST: the job
+        goes back to the builder with it (design section 5, The test record
+        step; SF-TEST-RECORD-WRITER-1). A record on another commit is old
+        evidence and never sends the job back. The words are the writer's
+        and the guard's (Get-SfTestRecordVerdictText).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()][object]$TestRecord, [AllowNull()][string]$Commit)
+    if ($TestRecord -isnot [System.Collections.IDictionary] -or $TestRecord['found'] -ne $true -or -not $Commit) { return $false }
+    if ($TestRecord['commit'] -cne $Commit) { return $false }
+    $words = Get-SfTestRecordVerdictText
+    ([string]$TestRecord['verdict']) -cin @($words.PassesOnBase, $words.FailsOnHead, $words.NoTest)
 }
 
 function Test-SfGuardDecisionShape {
@@ -207,12 +228,17 @@ function Build-SfNextStepResult {
         [switch]$OwnerFlag,
         [AllowNull()][System.Collections.IDictionary]$BaseStatus = $null
     )
-    if (@($Actions | Where-Object { $_['do'] -ceq 'start-worker' }).Count -and -not ($Context['paused'] -is [bool] -and $Context['paused'] -eq $false)) {
+    # The ask for a test record run stops in the same way
+    # (SF-TEST-RECORD-WRITER-1): it starts a workflow run on the target.
+    $starts = @($Actions | Where-Object { $_['do'] -ceq 'start-worker' }).Count
+    $asks = @($Actions | Where-Object { $_['do'] -ceq 'ask-test-run' }).Count
+    if (($starts -or $asks) -and -not ($Context['paused'] -is [bool] -and $Context['paused'] -eq $false)) {
+        $none = if ($starts) { 'The coordinator starts no worker.' } else { 'The coordinator asks for no test record run.' }
         if ($Context['paused'] -is [bool] -and $Context['paused']) {
-            return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason 'The factory is paused. The coordinator starts no worker.')
+            return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason "The factory is paused. $none")
         }
         return (Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' `
-                -Reason 'Pause: Not known. The pause counts only from a label change by an owner, on the control issue that the settings file names. The coordinator starts no worker.')
+                -Reason "Pause: Not known. The pause counts only from a label change by an owner, on the control issue that the settings file names. $none")
     }
     $readWait = ($Step -ceq 'read-wait')
     $owner = ($Step -eq 'wait-for-owner') -or $OwnerFlag
@@ -401,6 +427,11 @@ function Get-SfNextStep {
         Claude, GitHub Copilot or $null (Get-SfJobModelFamily;
         SF-GAMING-REVIEW-1). At Review and at CI the status reason then says
         when the two are of one family, or that it is Not known.
+        One more optional key: testRecord, the test record of the job as
+        Get-SfJobRecord gives it, or $null when the coordinator could not
+        read it (SF-TEST-RECORD-WRITER-1). The test record step reads it at
+        CI; missing there, it is Not known. A builder start adds its link
+        when it says PASSES ON BASE, FAILS ON HEAD or NO TEST on the head.
         One more key is read only at Ready with no work type label: routing,
         the answer of Get-SfJobRouting (result = chosen|waits|not-known;
         workType; needsOwner; reason; SF-ROUTE-1). Missing there, it is Not
@@ -412,8 +443,9 @@ function Get-SfNextStep {
         The actions: labels (add, remove); start-worker (kind, round,
         startCommit, findings: a list of links, empty for a reviewer); open-pull-request; ask-guard (commit: the
         coordinator runs the guard for that commit and runs this step again
-        with its decision); merge (commit: the merge call carries it);
-        write-status (status).
+        with its decision); ask-test-run (commit: the coordinator finds or
+        asks for the test record run on that commit; SF-TEST-RECORD-WRITER-1);
+        merge (commit: the merge call carries it); write-status (status).
 
         The step read-wait (a failed read) writes the status comment first,
         and then, at the third run in a row, the needs-owner label. If its
@@ -600,10 +632,14 @@ function Get-SfNextStep {
     $running = @($workers | Where-Object { $_['state'] -ceq 'running' })
     $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
     $neededKinds = @('reviewer') + @(if ($ctx.securityNeeded) { 'security-reviewer' })
+    # The test record of the job, an optional key (SF-TEST-RECORD-WRITER-1):
+    # missing is the same as $null, which the test record step reads as Not
+    # known.
+    $jobTestRecord = if ($Job.Contains('testRecord')) { $Job['testRecord'] } else { $null }
     # Every builder start takes its findings from one rule (Get-SfFindingsOnCommit).
     $startBuilder = {
         param($forRound)
-        $found = Get-SfFindingsOnCommit -Verdicts $ctx.verdicts -Runs $ctx.ciRuns -Kinds $neededKinds -Commit $branchHead
+        $found = Get-SfFindingsOnCommit -Verdicts $ctx.verdicts -Runs $ctx.ciRuns -Kinds $neededKinds -Commit $branchHead -TestRecord $jobTestRecord
         [ordered]@{ do = 'start-worker'; kind = 'builder'; round = $forRound; startCommit = $branchHead; findings = $found }
     }
 
@@ -794,6 +830,41 @@ function Get-SfNextStep {
                 # clear by themselves; SF-SECURITY-PASS-STALL-1, finding SR-06:
                 # a missing security pass was a quiet wait forever).
                 $ownerReasons = @($guard['reasons'] | Where-Object { Test-SfGuardRefusalNeedsOwner -Reason $_ -SecurityReviewerRuns:$securityRuns })
+                # The test record step (design section 5;
+                # SF-TEST-RECORD-WRITER-1): with no reason that needs the
+                # owner, a reason of the class test-record-step makes the step
+                # table act on the test record.
+                if (-not $ownerReasons.Count -and @($guard['reasons'] | Where-Object { Test-SfGuardRefusalIsTestRecordStep -Reason $_ }).Count) {
+                    if ($jobTestRecord -isnot [System.Collections.IDictionary] -or $jobTestRecord['found'] -isnot [bool]) {
+                        return (& $notKnown 'Not known: the coordinator could not read the test record of the job ticket.')
+                    }
+                    $recordWord = [string]$jobTestRecord['verdict']
+                    if (Test-SfTestRecordSendsBack -TestRecord $jobTestRecord -Commit $branchHead) {
+                        if ($round -ge 3) {
+                            return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The test record on the head commit says $recordWord in round 3 of 3. Round 4 does not start.")
+                        }
+                        if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
+                        $next = $round + 1
+                        return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' -Round $next `
+                                -Reason "The test record on the head commit says $recordWord. The coordinator started the builder for round $next of 3." `
+                                -Actions @([ordered]@{ do = 'labels'; add = @('factory:building', "round:$next"); remove = @('factory:ci', "round:$round") }, (& $startBuilder $next)))
+                    }
+                    if ($jobTestRecord['found'] -and $jobTestRecord['commit'] -ceq $branchHead) {
+                        # A record on the head that the guard did not read:
+                        # it came after the guard's read. PROVEN waits for the
+                        # next run, which asks the guard again.
+                        if ($recordWord -ceq (Get-SfTestRecordVerdictText).Proven) {
+                            return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'The test record on the head commit says PROVEN. The next run asks the guard again.')
+                        }
+                        return (& $notKnown 'Not known: the test record on the head commit gives a verdict that the step table does not know.')
+                    }
+                    # No record, or a record on an older commit: ask for the
+                    # run on the head. The status reason holds 1000
+                    # characters, so the guard's words are cut to leave room.
+                    $askWords = ' The coordinator asks for the test record run on the head commit.'
+                    $askReason = (Get-SfGuardRefusalWords -Reasons @($guard['reasons']) -SecurityReviewerRuns:$securityRuns -Limit (1000 - $askWords.Length)) + $askWords
+                    return (Build-SfNextStepResult -Context $ctx -Step 'ask-test-run' -Reason $askReason -Actions @([ordered]@{ do = 'ask-test-run'; commit = $branchHead }))
+                }
                 # A refuse with no reason names nothing that could clear.
                 $refuseStep = if ($ownerReasons.Count -or -not @($guard['reasons']).Count) { 'wait-for-owner' } else { 'wait' }
                 return (Build-SfNextStepResult -Context $ctx -Step $refuseStep -Reason $refusedWords)

@@ -1995,7 +1995,7 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
         $rows.Count | Should -BeGreaterThan 10
         foreach ($r in $rows) {
             $r.check | Should -BeIn $checks -Because 'a row names a check of the guard'
-            $r.clears | Should -BeIn @('always', 'never', 'while-security-reviewer-runs', 'while-item-version-is-later')
+            $r.clears | Should -BeIn @('always', 'never', 'while-security-reviewer-runs', 'while-item-version-is-later', 'test-record-step')
             $r.why | Should -Not -BeNullOrEmpty
         }
         foreach ($c in $checks) { @($rows | Where-Object { $_.check -ceq $c }).Count | Should -BeGreaterThan 0 -Because "the check $c has its class" }
@@ -2100,6 +2100,294 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
             }
             ($st | ConvertTo-Json -Depth 5 -Compress) | Should -BeExactly ($clean | ConvertTo-Json -Depth 5 -Compress)
             $w.last.Step | Should -BeExactly 'wait'
+        }
+    }
+}
+
+# SF-TEST-RECORD-WRITER-1 (design section 5, The test record step): when the
+# guard refuses only for reasons that clear, and one reason is of the class
+# "the test record step", the step table asks for the test record run on the
+# head commit, or sends the job back to the builder with the test record.
+# The guard decisions come from the real guard on the merge-proof sample, so
+# a change of a guard text that the table reads makes these tests fail.
+Describe 'the step table: the test record step (SF-TEST-RECORD-WRITER-1)' {
+
+    BeforeAll {
+        $script:trProof = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/merge-proof.json'))
+        $script:TH = (ConvertFrom-Json -InputObject $script:trProof -AsHashtable).headCommit
+        $script:TBase = (ConvertFrom-Json -InputObject $script:trProof -AsHashtable).mergeBaseCommit
+        $script:TOld = '9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a'
+        $script:trLink = 'https://github.com/contoso/target/issues/7#issuecomment-901'
+
+        function New-SfTrGuard {
+            <# The real guard's decision on the merge-proof sample after -Change, with the job's labels in the proof. #>
+            param([scriptblock]$Change = $null, [string[]]$Labels = @('factory:ci', 'worker:pc-claude', 'round:2'))
+            $proof = ConvertFrom-Json -InputObject $script:trProof -AsHashtable
+            $proof.labels = @($Labels)
+            if ($Change) { & $Change $proof }
+            Test-SfMergeAllowed -ProofJson (ConvertTo-Json -InputObject $proof -Depth 30) | ConvertFrom-Json -AsHashtable
+        }
+        function New-SfTrRecord {
+            <# A test record as Get-SfJobRecord gives it. #>
+            param([string]$Verdict, [string]$Commit = $script:TH)
+            [ordered]@{ found = $true; verdict = $Verdict; commit = $Commit; base = $script:TBase; login = 'contoso-test-runner[bot]'; app = 'contoso-test-runner'; id = 901; link = $script:trLink }
+        }
+        function New-SfTrJob {
+            <# A job at CI with every proof the step table reads for the sample's head commit. #>
+            param([hashtable]$Change = @{})
+            $base = @{
+                labels      = @('factory:ci', 'worker:pc-claude', 'round:2')
+                branch      = @{ head = $script:TH }
+                pullRequest = @{ number = 42; state = 'open'; head = $script:TH; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/42' }
+                ciRuns      = @((New-SfRun -Commit $script:TH -RunEvent 'push' -Id 41), (New-SfRun -Commit $script:TH -RunEvent 'pull_request' -Id 42))
+                verdicts    = @((New-SfVerdict -Commit $script:TH -Id 51))
+                workers     = @((New-SfWorker -Round 2 -StartCommit $script:B), (New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:TH))
+                testRecord  = [ordered]@{ found = $false }
+            }
+            foreach ($k in $Change.Keys) { $base[$k] = $Change[$k] }
+            New-SfJob $base
+        }
+        # The guard's proof with a test record of -Verdict on -Commit.
+        function Get-SfTrChange {
+            param([string]$Verdict, [string]$Commit = $script:TH)
+            { param($pr) $pr.testRecord.verdict = $Verdict; $pr.testRecord.commit = $Commit }.GetNewClosure()
+        }
+        $script:trNone = { param($pr) $pr.testRecord = @{ found = $false } }
+        $script:askTail = ' The coordinator asks for the test record run on the head commit.'
+        function Test-SfNeedsOwnerFromTrTest {
+            param($Reason)
+            InModuleScope SoftwareFactory -Parameters @{ r = $Reason } { param($r) Test-SfGuardRefusalNeedsOwner -Reason $r }
+        }
+        function Test-SfTrStepFromTest {
+            param($Reason)
+            InModuleScope SoftwareFactory -Parameters @{ r = $Reason } { param($r) Test-SfGuardRefusalIsTestRecordStep -Reason $r }
+        }
+    }
+
+    It 'no test record: asks for the test record run on the head commit, once, and the job stays at CI with no label change' {
+        $guard = New-SfTrGuard -Change $script:trNone
+        @($guard.reasons | ForEach-Object { "$($_.check):$($_.outcome)" }) | Should -Be @('testRecord:refused') -Because 'the real guard makes exactly this one refusal'
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard })
+        $out.Step | Should -BeExactly 'ask-test-run'
+        $out.Wait | Should -BeFalse
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -BeExactly 'ask-test-run,write-status'
+        (Get-SfDo $out 'ask-test-run')[0].commit | Should -BeExactly $script:TH
+        $out.Reason | Should -BeExactly ("The guard refused the merge. $($guard.reasons[0].text)" + $script:askTail)
+        $out.Status.state | Should -BeExactly 'ci'
+        $out.Status.round | Should -Be 2
+        $out.Status.needsOwner | Should -BeFalse
+    }
+
+    It 'a test record on an older commit never sends the job back, it asks for the run on the head: <Verdict>' -ForEach @(
+        @{ Verdict = 'PROVEN' }, @{ Verdict = 'PASSES ON BASE' }, @{ Verdict = 'FAILS ON HEAD' }, @{ Verdict = 'NO TEST' }
+    ) {
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict $Verdict -Commit $script:TOld)
+        $guard.decision | Should -BeExactly 'refuse'
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict $Verdict -Commit $script:TOld) })
+        $out.Step | Should -BeExactly 'ask-test-run' -Because 'old evidence never moves the job'
+        (Get-SfDo $out 'ask-test-run')[0].commit | Should -BeExactly $script:TH
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    It 'a test record on the head commit that says <Verdict>: back to the builder with the record, round + 1' -ForEach @(
+        @{ Verdict = 'PASSES ON BASE' }, @{ Verdict = 'FAILS ON HEAD' }, @{ Verdict = 'NO TEST' }
+    ) {
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict $Verdict)
+        @($guard.reasons | ForEach-Object { "$($_.check):$($_.outcome)" }) | Should -Be @('testRecord:refused')
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict $Verdict) })
+        $out.Step | Should -BeExactly 'back-to-builder'
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -BeExactly 'labels,start-worker,write-status' -Because 'the labels first, then the worker, then the status (hard rule 3)'
+        $lab = (Get-SfDo $out 'labels')[0]
+        @($lab.add) | Should -Be @('factory:building', 'round:3')
+        @($lab.remove) | Should -Be @('factory:ci', 'round:2')
+        $start = (Get-SfDo $out 'start-worker')[0]
+        $start.kind | Should -BeExactly 'builder'
+        $start.round | Should -Be 3
+        $start.startCommit | Should -BeExactly $script:TH
+        @($start.findings) | Should -Be @($script:trLink)
+        $out.Reason | Should -BeExactly "The test record on the head commit says $Verdict. The coordinator started the builder for round 3 of 3."
+        $out.Status.state | Should -BeExactly 'building'
+        $out.Status.round | Should -Be 3
+    }
+
+    It 'the builder starts with every finding on the head commit: each fix verdict first, then the test record' {
+        $findings = InModuleScope SoftwareFactory -Parameters @{ h = $script:TH; rec = (New-SfTrRecord -Verdict 'FAILS ON HEAD'); l = $script:link } {
+            param($h, $rec, $l)
+            Get-SfFindingsOnCommit -Verdicts @(@{ kind = 'reviewer'; verdict = 'fix'; commit = $h; link = "${l}5"; trusted = $true }) -Runs @() -Kinds @('reviewer') -Commit $h -TestRecord $rec
+        }
+        @($findings) | Should -Be @("$($script:link)5", $script:trLink)
+        $none = InModuleScope SoftwareFactory -Parameters @{ h = $script:TH; rec = (New-SfTrRecord -Verdict 'PROVEN') } { param($h, $rec) Get-SfFindingsOnCommit -Verdicts @() -Runs @() -Kinds @('reviewer') -Commit $h -TestRecord $rec }
+        @($none).Count | Should -Be 0 -Because 'a PROVEN record is no finding'
+        $old = InModuleScope SoftwareFactory -Parameters @{ h = $script:TH; rec = (New-SfTrRecord -Verdict 'NO TEST' -Commit $script:TOld) } { param($h, $rec) Get-SfFindingsOnCommit -Verdicts @() -Runs @() -Kinds @('reviewer') -Commit $h -TestRecord $rec }
+        @($old).Count | Should -Be 0 -Because 'a record on another commit is no finding for this commit'
+    }
+
+    It 'a test record that is not PROVEN in round 3: the job waits for the owner, and round 4 does not start' {
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict 'FAILS ON HEAD') -Labels @('factory:ci', 'worker:pc-claude', 'round:3')
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'FAILS ON HEAD'); labels = @('factory:ci', 'worker:pc-claude', 'round:3') })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'The test record on the head commit says FAILS ON HEAD in round 3 of 3. Round 4 does not start.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+    }
+
+    It 'a worker that runs for the job: the job waits, and no builder starts' {
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict 'NO TEST')
+        $workers = @((New-SfWorker -Round 2 -StartCommit $script:B), (New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:TH -State 'running'))
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'NO TEST'); workers = $workers })
+        $out.Step | Should -BeExactly 'wait'
+        $out.Reason | Should -BeExactly 'A worker runs for this job.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a test record the coordinator could not read: the job waits for the owner: <What>' -ForEach @(
+        @{ What = 'the reader gave $null'; Record = $null; Drop = $false }
+        @{ What = 'the job has no testRecord key'; Record = $null; Drop = $true }
+        @{ What = 'found is text'; Record = @{ found = 'true' }; Drop = $false }
+        @{ What = 'the record is a list'; Record = @(1, 2); Drop = $false }
+    ) {
+        $guard = New-SfTrGuard -Change $script:trNone
+        $job = New-SfTrJob @{ guardDecision = $guard; testRecord = $Record }
+        if ($Drop) { $job.Remove('testRecord') }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the test record of the job ticket.'
+        (Get-SfDo $out 'ask-test-run').Count | Should -Be 0
+    }
+
+    It 'a record on the head commit that came after the guard read: <What>' -ForEach @(
+        @{ What = 'PROVEN waits, and the next run asks the guard again'; Verdict = 'PROVEN'; Step = 'wait'; Reason = 'The test record on the head commit says PROVEN. The next run asks the guard again.' }
+        @{ What = 'a verdict outside the four is Not known'; Verdict = 'proven'; Step = 'wait-for-owner'; Reason = 'Not known: the test record on the head commit gives a verdict that the step table does not know.' }
+    ) {
+        $guard = New-SfTrGuard -Change $script:trNone
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict $Verdict) })
+        $out.Step | Should -BeExactly $Step
+        $out.Reason | Should -BeExactly $Reason
+        (Get-SfDo $out 'ask-test-run').Count | Should -Be 0
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a reason that needs the owner beside a test record reason: the job waits for the owner, and asks for no run' {
+        $guard = New-SfTrGuard -Change { param($pr) $pr.testRecord = @{ found = $false }; $pr.review.verdict = 'FIX FIRST' }
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        (Get-SfDo $out 'ask-test-run').Count | Should -Be 0
+    }
+
+    It 'a reason that clears by itself beside a test record reason: the step table still asks for the run' {
+        $guard = New-SfTrGuard -Change { param($pr) $pr.testRecord = @{ found = $false }; $pr.mergingStoppedForRelease = $true }
+        @($guard.reasons).Count | Should -Be 2
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard })
+        $out.Step | Should -BeExactly 'ask-test-run'
+    }
+
+    It 'the pause stops the ask for the run as it stops a worker start: <What>' -ForEach @(
+        @{ What = 'paused'; Paused = $true; Step = 'wait'; Reason = 'The factory is paused. The coordinator asks for no test record run.' }
+        @{ What = 'pause Not known'; Paused = $null; Step = 'wait-for-owner'; Reason = 'Pause: Not known. The pause counts only from a label change by an owner, on the control issue that the settings file names. The coordinator asks for no test record run.' }
+    ) {
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = (New-SfTrGuard -Change $script:trNone); paused = $Paused })
+        $out.Step | Should -BeExactly $Step
+        $out.Reason | Should -BeExactly $Reason
+        (Get-SfDo $out 'ask-test-run').Count | Should -Be 0
+    }
+
+    It 'the classes of the test record reasons: <What>' -ForEach @(
+        @{ What = 'no record'; Text = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'; Step = $true }
+        @{ What = 'PROVEN for another commit'; Text = 'Test record: the PROVEN verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Step = $true }
+        @{ What = 'PASSES ON BASE'; Text = 'Test record: each new or changed test passed on the base commit c7d2e8f. At least one must fail on that commit.'; Step = $true }
+        @{ What = 'FAILS ON HEAD'; Text = 'Test record: a new or changed test failed on commit 3f6c1a9.'; Step = $true }
+        @{ What = 'NO TEST'; Text = 'Test record: commit 3f6c1a9 adds or changes no test, and the branch changes a path that needs a test record.'; Step = $true }
+        @{ What = 'another base commit'; Text = 'Test record: the record is for the base commit 5e8b2d4, not for the merge base c7d2e8f of the pull request.'; Step = $false }
+        @{ What = 'a verdict outside the four'; Text = 'Test record: the verdict is not PROVEN.'; Step = $false }
+        @{ What = 'a source that is not trusted'; Text = 'Test record: the record is not from a trusted test record source.'; Step = $false }
+        @{ What = 'the start of PROVEN for another commit with another start'; Text = 'Text record: the PROVEN verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Step = $false }
+        @{ What = 'the start of FAILS ON HEAD with text after it'; Text = 'Test record: a new or changed test failed on commit 3f6c1a9. More.'; Step = $false }
+        @{ What = 'the end of PASSES ON BASE with another start'; Text = 'Other: each new or changed test passed. At least one must fail on that commit.'; Step = $false }
+    ) {
+        $reason = [ordered]@{ check = 'testRecord'; outcome = 'refused'; text = $Text }
+        Test-SfTrStepFromTest -Reason $reason | Should -Be $Step
+        Test-SfNeedsOwnerFromTrTest -Reason $reason | Should -Be (-not $Step)
+    }
+
+    It 'a test record text under another check, or a Not known outcome, is not the test record step' {
+        Test-SfTrStepFromTest -Reason ([ordered]@{ check = 'review'; outcome = 'refused'; text = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.' }) | Should -BeFalse
+        Test-SfTrStepFromTest -Reason ([ordered]@{ check = 'testRecord'; outcome = 'notKnown'; text = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.' }) | Should -BeFalse
+        Test-SfTrStepFromTest -Reason $null | Should -BeFalse
+    }
+
+    Context 'kill and resume (hard rule 3)' {
+        BeforeAll {
+            function Invoke-SfTrLife {
+                <#
+                    Runs the job at CI as the coordinator does. Each run reads
+                    the job fresh, asks the real guard when the step table asks
+                    for it, and does the actions in order. ask-test-run sends a
+                    dispatch only when no run for the head commit is in the
+                    list. After each run the test record run ends and posts its
+                    record (-Verdict on the head) if it was asked for. The
+                    action numbered -KillAt (over the whole life) is not done,
+                    and the run stops there. Ends when a run has no action
+                    other than a status write; at most 8 runs.
+                #>
+                param([int]$KillAt = 0, [string]$Verdict = 'PASSES ON BASE')
+                $world = @{ labels = [System.Collections.Generic.List[string]]::new(); statusComment = $null; actions = 0; dispatches = 0; starts = 0; runs = 0; record = $null; builders = [System.Collections.Generic.List[object]]::new() }
+                foreach ($l in @('factory:ci', 'worker:pc-claude', 'round:2')) { $world.labels.Add($l) }
+                $killed = $false
+                for ($run = 0; $run -lt 8; $run++) {
+                    $rec = if ($world.record) { $world.record } else { [ordered]@{ found = $false } }
+                    $workers = @((New-SfWorker -Round 2 -StartCommit $script:B), (New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:TH)) + @($world.builders)
+                    $job = New-SfTrJob @{ labels = @($world.labels); statusComment = $world.statusComment; testRecord = $rec; workers = $workers }
+                    $out = Get-SfStep $job
+                    if (@($out.Actions | Where-Object { $_.do -eq 'ask-guard' }).Count) {
+                        $change = if ($world.record) { Get-SfTrChange -Verdict $Verdict } else { $script:trNone }
+                        $job.guardDecision = New-SfTrGuard -Change $change -Labels @($world.labels)
+                        $out = Get-SfStep $job
+                    }
+                    $todo = @($out.Actions | Where-Object { $_.do -ne 'ask-guard' })
+                    if (-not @($todo | Where-Object { $_.do -ne 'write-status' }).Count -and $out.Wait) {
+                        foreach ($a in $todo) { $world.statusComment = Write-SfBody $a.status }
+                        $world['last'] = $out
+                        return $world
+                    }
+                    foreach ($a in $todo) {
+                        $world.actions++
+                        if (-not $killed -and $world.actions -eq $KillAt) { $killed = $true; break }
+                        switch ($a.do) {
+                            'labels' { foreach ($r in @($a.remove)) { [void]$world.labels.Remove($r) }; foreach ($n in @($a.add)) { if (-not $world.labels.Contains($n)) { $world.labels.Add($n) } } }
+                            'write-status' { $world.statusComment = Write-SfBody $a.status }
+                            'ask-test-run' { if ($world.runs -eq 0) { $world.runs++; $world.dispatches++ } }
+                            'start-worker' { $world.starts++; $world.builders.Add((New-SfWorker -Round ([int]$a.round) -StartCommit $a.startCommit -State 'running')) }
+                            default { throw "the job must not $($a.do)" }
+                        }
+                    }
+                    if ($world.runs -gt 0 -and -not $world.record) { $world.record = New-SfTrRecord -Verdict $Verdict }
+                }
+                throw "the job did not settle after the stop at action $KillAt"
+            }
+            $script:trClean = Invoke-SfTrLife
+        }
+
+        It 'the clean life: one dispatch, then the record, then one builder start in round 3' {
+            $w = $script:trClean
+            $w.dispatches | Should -Be 1
+            $w.starts | Should -Be 1
+            (@($w.labels | Sort-Object) -join ',') | Should -BeExactly 'factory:building,round:3,worker:pc-claude'
+            $st = (Read-SfBody $w.statusComment).Status
+            $st.state | Should -BeExactly 'building'
+            $st.round | Should -Be 3
+            $w.last.Step | Should -BeExactly 'wait'
+        }
+
+        It 'a life stopped before action <K> ends in the same state, with one dispatch and one builder start' -ForEach @(1..5 | ForEach-Object { @{ K = $_ } }) {
+            $w = Invoke-SfTrLife -KillAt $K
+            (@($w.labels | Sort-Object) -join ',') | Should -BeExactly (@($script:trClean.labels | Sort-Object) -join ',')
+            $w.dispatches | Should -Be 1
+            $w.starts | Should -Be 1
+            @($w.builders | ForEach-Object { $_.round }) | Should -Be @(3)
+            (Read-SfBody $w.statusComment).Status.state | Should -BeExactly 'building'
         }
     }
 }
