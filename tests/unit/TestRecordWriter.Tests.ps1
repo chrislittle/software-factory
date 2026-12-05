@@ -386,6 +386,10 @@ Describe 'the test run result and the record comment' {
 
     It 'writes no comment for a result that <What>' -ForEach @(
         @{ What = 'is not-known'; Doc = { New-SfResultDoc -Result 'not-known' -Reason 'Not known: the command did not start.' } }
+        # The schema gives a not-known result no tests. The comment builder
+        # holds the rule itself too: a not-known result with a list of tests
+        # that would give PROVEN still gives no comment.
+        @{ What = 'is not-known, with a list of tests'; Doc = { $d = New-SfResultDoc -Result 'not-known' -Reason 'Not known: a test did not end in 1800 seconds.'; $d['tests'] = @((New-SfTestRun)); $d } }
         @{ What = 'has a result that is not pass or fail'; Doc = { New-SfResultDoc -Tests @(@{ path = 'tests/a.ps1'; base = 'error'; head = 'pass' }) } }
     ) {
         $made = InModuleScope SoftwareFactory -Parameters @{ d = (& $Doc) } { param($d) ConvertTo-SfTestRecordComment -Result $d }
