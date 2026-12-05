@@ -32,3 +32,10 @@ This item builds the scripts on the contract of SF-WORKTYPE-SCRIPTS-1:
   bake-off (design section 5).
 - A mutation check for each rule.
 - One sandbox run: a job from Ready to Review with the Copilot cloud agent.
+
+## Note from SF-WORKER-START-PC-1 (2026-12-05)
+
+SF-WORKER-START-PC-1 listed the call that starts the Copilot cloud agent
+with `gh` as the owner. It did not build it: the call needs the map from a
+job to the agent's branch and pull request, and an end record from those
+events, which this item builds. So that call stays in this item.

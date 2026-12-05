@@ -37,3 +37,13 @@ today disagree.
   with a verdict comment of the shape the chosen place posts, and the record
   counts.
 - The design says where each reviewer posts from, and with which identity.
+
+## Note from SF-WORKER-START-PC-1 (2026-12-05)
+
+The PC command now checks the source before it starts a PC reviewer. It
+posts a claim and starts the reviewer only when `Test-SfWorkerEndAuthor`
+accepts its own login for that kind of worker. With the settings that the
+bootstrap writes, it does not, so the command starts no PC reviewer and
+its report says why. The scripts of the PC reviewers are not built
+(SF-REVIEWER-RULES-CHECKOUT-1). The record line that a reviewer posts is
+the form on main today; feat/sf-record-write-1 changes that form.

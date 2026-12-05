@@ -116,6 +116,48 @@ function ConvertFrom-SfWorkerClaimLine {
     }
 }
 
+function Get-SfWorkerClaims {
+    <#
+        The claims of each worker, one reader for the cloud start and the PC
+        start (SF-WORKER-START-PC-1). -Workers: running workers from
+        Get-SfJobWorkers (kind, round, startCommit, workType, id).
+
+        A claim is for the newest worker before it that has its kind, its
+        round, its start commit and its work type: a claim from before the
+        start record is for an earlier worker. A claim counts only from an
+        account that may end that kind of worker (Test-SfWorkerEndAuthor), so
+        a stranger's claim blocks nothing.
+
+        Returns a hashtable: the start record's comment id -> the claim
+        comments of that worker, in the order of their ids. Every worker has
+        an entry, empty when it has no claim.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object[]]$Comments,
+        [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Workers,
+        [Parameter()][AllowNull()][object[]]$TrustedSources,
+        [Parameter()][AllowNull()][string[]]$Owners
+    )
+    $claimsOf = @{}
+    foreach ($w in @($Workers)) { $claimsOf[[long]$w['id']] = [System.Collections.Generic.List[System.Collections.IDictionary]]::new() }
+    foreach ($c in @($Comments | Where-Object { $_ -is [System.Collections.IDictionary] } | Sort-Object { [long]$_['id'] })) {
+        $line = ConvertFrom-SfWorkerClaimLine -Body ([string]$c['body'])
+        if ($null -eq $line) { continue }
+        $owner = $null
+        foreach ($w in @($Workers)) {
+            if ([long]$c['id'] -le [long]$w['id']) { continue }
+            $same = ($line['workType'] -ceq [string]$w['workType']) -and ($line['kind'] -ceq [string]$w['kind']) -and ($line['round'] -eq $w['round']) -and
+                (Test-SfWorkerScriptSameCommit -Left $line['startCommit'] -Right $w['startCommit'])
+            if ($same -and ($null -eq $owner -or [long]$w['id'] -gt [long]$owner['id'])) { $owner = $w }
+        }
+        if ($null -eq $owner) { continue }
+        if (-not (Test-SfWorkerEndAuthor -Comment $c -Kind ([string]$owner['kind']) -TrustedSources $TrustedSources -Owners $Owners)) { continue }
+        $claimsOf[[long]$owner['id']].Add($c)
+    }
+    $claimsOf
+}
+
 function Get-SfCloudWorkerStartDecision {
     <#
     .SYNOPSIS
@@ -195,23 +237,13 @@ function Get-SfCloudWorkerStartDecision {
 
     # ---- the claims, each for one start record ----
     # A claim is for the newest candidate before it that has its kind, its
-    # round, its start commit and this work type.
+    # round, its start commit and this work type. One reader of the claims
+    # for the cloud and the PC (Get-SfWorkerClaims).
     $claimsOf = @{}
-    foreach ($w in $candidates) { $claimsOf[[long]$w['id']] = [System.Collections.Generic.List[long]]::new() }
-    foreach ($c in @($Comments | Where-Object { $_ -is [System.Collections.IDictionary] })) {
-        $line = ConvertFrom-SfWorkerClaimLine -Body ([string]$c['body'])
-        if ($null -eq $line -or $line['workType'] -cne $WorkType) { continue }
-        $owner = $null
-        foreach ($w in $candidates) {
-            # A claim from before the start record is for an earlier worker.
-            if ([long]$c['id'] -le [long]$w['id']) { continue }
-            $same = ($line['kind'] -ceq [string]$w['kind']) -and ($line['round'] -eq $w['round']) -and
-                (Test-SfWorkerScriptSameCommit -Left $line['startCommit'] -Right $w['startCommit'])
-            if ($same) { $owner = $w }
-        }
-        if ($null -eq $owner) { continue }
-        if (-not (Test-SfWorkerEndAuthor -Comment $c -Kind ([string]$owner['kind']) -TrustedSources $TrustedSources -Owners $Owners)) { continue }
-        $claimsOf[[long]$owner['id']].Add([long]$c['id'])
+    $claimComments = Get-SfWorkerClaims -Comments $Comments -Workers $candidates -TrustedSources $TrustedSources -Owners $Owners
+    foreach ($w in $candidates) {
+        $claimsOf[[long]$w['id']] = [System.Collections.Generic.List[long]]::new()
+        foreach ($c in $claimComments[[long]$w['id']]) { $claimsOf[[long]$w['id']].Add([long]$c['id']) }
     }
     if ($ClaimId -le 0) {
         foreach ($w in $candidates) {
