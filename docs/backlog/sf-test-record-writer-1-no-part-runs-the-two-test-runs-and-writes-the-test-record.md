@@ -154,7 +154,29 @@ not weakened.
 6 changes in the Settings, Bootstrap, InstallNovice, FactoryReady and Guard
 tests.
 
-**Mutation checks:** MUTATION_LINE
+**Mutation checks:** 27 applied, 26 caught, 1 equivalent. Caught:
+
+- the writer: the verdict order (PASSES ON BASE before FAILS ON HEAD); no
+  copy of the head test file into the base; the settings read from the head,
+  not main; the testCommand `{testFile}` rule removed; `{testFile}` as the
+  first item; a settings file before version 6 with a testCommand; the move
+  to version 6 from any version; a `..` folder in a changed path; the post
+  job ignores the head commit of the result; a removed file counts as a
+  test; a not-known result gives a record comment.
+- the step table: the test-record-step class needs the owner; the row
+  pattern is not checked; a record on an older commit sends the job back;
+  round 4 starts; the pause does not stop the ask; an unreadable record asks
+  anyway; the findings drop the record link; a running worker does not stop
+  the send-back; the guard's testRecord owner flags.
+- the coordinator: a queued run gets a second dispatch; a finished run with
+  no record does not stop; a finished run ignores a late record; the run
+  steps on after the ask; the job reader gives no test record; the dispatch
+  names a fixed branch.
+
+Equivalent: the post job's own check that the result is `ran` (the result
+reader gives a document only for a `ran` result). The comment builder's own
+not-known refusal first survived; a new test (a not-known result with a list
+of tests) now catches it.
 
 **Found on the way:** an `if` expression turns a list of one trusted
 source into the source itself, and the record reader then gives nothing
