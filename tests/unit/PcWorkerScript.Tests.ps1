@@ -303,6 +303,37 @@ exit 0
             if ([System.IO.File]::Exists($pidFile)) { try { (Get-Process -Id ([int][System.IO.File]::ReadAllText($pidFile)) -ErrorAction Stop).Kill($true) } catch { $null = $_ } }
         }
     }
+
+    It 'the script runner reads the answer when the script ends, also while a process that the script started holds its output open' {
+        # The child inherits the output of the script (Start-Process with
+        # -NoNewWindow, so it also shares the script's console and opens no
+        # window). A wait for the end of that output would last 45 seconds.
+        $folder = New-SfTestFolder -Clone
+        $script = @'
+param([string]$InputPath, [string]$ResultPath)
+$folder = (Get-Location).ProviderPath
+$c = Start-Process -FilePath ([System.Environment]::ProcessPath) -ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 45' -NoNewWindow -PassThru
+[System.IO.File]::WriteAllText((Join-Path $folder 'pid.txt'), "$($c.Id)")
+$in = [System.IO.File]::ReadAllText($InputPath) | ConvertFrom-Json -AsHashtable
+$doc = [ordered]@{ schemaVersion = 1; script = 'start'; workType = $in.workType; job = $in.job; kind = $in.kind; round = $in.round; startCommit = $in.startCommit; result = 'started' }
+[System.IO.File]::WriteAllText($ResultPath, ($doc | ConvertTo-Json))
+exit 0
+'@
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        try {
+            $ran = InModuleScope SoftwareFactory -Parameters @{ s = $script; i = (New-SfTestInput); f = $folder } {
+                param($s, $i, $f) Invoke-SfWorkerScript -ScriptText $s -InputJson $i -TimeoutSeconds 60 -WorkingDirectory $f
+            }
+            $watch.Stop()
+            $ran.ExitCode | Should -Be 0
+            $ran.Json | Should -Match '"started"'
+            $watch.Elapsed.TotalSeconds | Should -BeLessThan 30
+        }
+        finally {
+            $pidFile = Join-Path $folder 'pid.txt'
+            if ([System.IO.File]::Exists($pidFile)) { try { (Get-Process -Id ([int][System.IO.File]::ReadAllText($pidFile)) -ErrorAction Stop).Kill($true) } catch { $null = $_ } }
+        }
+    }
 }
 
 Describe 'the script templates of the PC builders' {

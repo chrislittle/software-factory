@@ -423,6 +423,31 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $r.Started | Should -Be 0
         ($r.Report -join "`n") | Should -Match 'Another run claimed this worker first\.'
     }
+
+    It 'a job that gets factory:stopped while the command waits after its claim starts no worker' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.onWait = { $script:h.issues['7'].labels = @(@($script:h.issues['7'].labels) + 'factory:stopped') }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        $r.Started | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'The job is stopped\. The command starts no worker\.'
+    }
+
+    It 'a start record whose kind the PC work type does not have starts nothing, even when the PC''s account counts for that kind' {
+        # The settings trust the owner with no GitHub App for a reviewer, so
+        # only the roles of the work type can refuse this start record.
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        foreach ($s in $doc.trustedSources) { if ($s.kind -ceq 'reviewer') { $s.performedViaGitHubApp = $null } }
+        $script:h.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 20
+        $script:h.issues['7'].labels = @('factory:review', 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -Kind reviewer -WorkType $script:pcBuilder -RulesCommit ('c' * 40)
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        $r.Started | Should -Be 0
+    }
 }
 
 Describe 'a PC worker that ended, or a stopped job' {
@@ -647,6 +672,37 @@ Describe 'what stops a start' {
         $r = Invoke-SfTestRun
         (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
         ($r.Report -join "`n") | Should -Match 'time limit'
+    }
+
+    It 'posts at most 8 claims in one run: the ninth start record waits for the next run' {
+        # A limit of 20 PC builders, so only the cap on claims can stop a start.
+        $reg = $script:registryText | ConvertFrom-Json -AsHashtable
+        foreach ($e in $reg.workTypes) { if ($e.limit.group -ceq 'pc') { $e.limit.max = 20 } }
+        $script:h.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 20
+        for ($n = 11; $n -le 19; $n++) {
+            Add-SfTestIssue -Hub $script:h -Number $n
+            $null = Add-SfTestStartRecord -Hub $script:h -Issue $n
+        }
+        $r = Invoke-SfTestRun
+        $claims = 0
+        for ($n = 11; $n -le 19; $n++) { $claims += (Get-SfTestFirstLines -Hub $script:h -Issue $n -Prefix 'claim worker ').Count }
+        $claims | Should -Be 8
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 8
+        ($r.Report -join "`n") | Should -Match 'The run posted 8 claims, its limit\.'
+    }
+
+    It 'runs no status script after the time for a script: the second worker waits for the next run' {
+        Add-SfTestIssue -Hub $script:h -Number 8
+        foreach ($n in 7, 8) {
+            $null = Add-SfTestStartRecord -Hub $script:h -Issue $n
+            $null = Add-SfTestComment -Hub $script:h -Issue $n -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        }
+        # The first status script takes 8 minutes on this clock.
+        $script:h.statusAnswer = { param($in) $script:h.now = $script:h.now.AddMinutes(8); 'running' }
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script status).Count | Should -Be 1
+        $r.Running | Should -Be 2
+        ($r.Report -join "`n") | Should -Match 'The run reached its time limit\. The next run reads the worker\.'
     }
 }
 

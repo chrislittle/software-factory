@@ -211,8 +211,12 @@ function Invoke-SfPcWorkerRun {
         $head = & $lineOf $job $worker
         if ($item.Action -cne 'start') { $lines.Add("${head}: $($item.Reason)"); continue }
         if ($pauseWords) { $lines.Add("${head}: $pauseWords"); continue }
-        if (-not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $began).TotalSeconds -Step start) -or $claims -ge $limits.MaxClaims) {
+        if (-not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $began).TotalSeconds -Step start)) {
             $lines.Add("${head}: The run reached its time limit. The worker waits for the next run.")
+            continue
+        }
+        if ($claims -ge $limits.MaxClaims) {
+            $lines.Add("${head}: The run posted $($limits.MaxClaims) claims, its limit. The worker waits for the next run.")
             continue
         }
         if ([string]$worker['kind'] -ceq 'builder') {
