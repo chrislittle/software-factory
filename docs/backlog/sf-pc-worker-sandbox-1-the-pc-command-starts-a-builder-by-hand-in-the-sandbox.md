@@ -121,3 +121,15 @@ start record of `claude-code-pc-builder`: job ticket 41 has the end record
 `failed` for round 1, so the next coordinator run can start round 2, or a
 new job at Ready gets its first start record. Then the same command runs
 again.
+
+## The second try (2026-12-05)
+
+The owner signed in the `claude` command again (`claude auth status`
+said loggedIn true). The maintainer started the factory-sandbox
+coordinator task once by hand at 22:36 UTC, to get a start record for
+round 2 of job ticket 41. The run printed: "Job 41: The job waits: The
+builder stopped with an error. Job 46: The coordinator started the
+reviewer." So a builder that ends with `failed` makes the job wait for the
+owner. The coordinator does not start round 2 by itself. No new start
+record came, so the PC command did not run again. The next try uses a new
+sandbox job, or the owner's answer on job 41.
