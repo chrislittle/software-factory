@@ -79,3 +79,25 @@ flexible, and an issue from any account is feedback too.
 - A mutation check on each rule, the security pass (this item writes to
   GitHub), and one run in `factory-sandbox` for each feedback kind and each
   answer.
+
+## Added 2026-12-05: a report of outside changes
+
+Design section 3b, A report of outside changes. A target can keep one issue
+that a scheduled workflow writes, with a list of changes outside the
+target: a newer version of a part that the target pins, or a changed page
+that the target cites. The owner decided on 2026-12-05 that a change the
+decider sorts as "no effect" becomes a job that changes only the pin, with
+no yes from the owner. The guard checks that job as it checks every job.
+
+This item also designs and proves:
+
+- One issue that lists many changes: the decider sorts each change on its
+  own, and the factory keeps one answer for each change.
+- The "no effect" answer: how it fits the four answers, and that its job
+  changes only the pin.
+- A change with an effect (a changed fact, a security fix, a major version
+  or a code change) becomes a backlog item with the reason.
+- The issue closes when each change in it is handled, and not before.
+- A sandbox run with two kinds of change: a page whose only change is its
+  title gets a new pin and no backlog item, and a page with a changed fact
+  gets a backlog item.
