@@ -160,3 +160,5 @@ calls it yet.
 
 Mutation check of the new test rule: the old sentence put back in
 `reviewer.md` makes the template test fail (1 applied, 1 caught).
+
+Full suite after review round 1: 3941 passed, 0 failed.
