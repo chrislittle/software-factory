@@ -17,10 +17,15 @@ only to the PC builders, so today a risky job goes to the PC.
 The registry is data that the owner changes. If an entry whose `runsOn` is
 `github-hosted-runner` or `anthropic-cloud` gets `risky-path` in its
 `canDo`, a risky job goes to that cloud builder. The setting `complexity`
-does not stop it either: its places can allow the cloud. The guard still
-asks for the security pass before a merge, so no merge is unproven. But
-the builder of a risky job then runs in the cloud, which the design rules
-out.
+does not stop it either: its places can allow the cloud. The builder of a
+risky job then runs in the cloud, which the design rules out.
+
+The guard does not close this gap. It asks for the security pass only when
+a changed path matches a risky path of the settings file
+(`Get-SfGuardDecision`, check 3). A job that only the decider made risky
+(the label `risk:risky`) changes no risky path, so the guard asks for no
+security pass. Such a job can then be built in the cloud and merged with a
+review only.
 
 ## What it must prove
 

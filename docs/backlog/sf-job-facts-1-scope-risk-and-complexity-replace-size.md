@@ -185,4 +185,37 @@ fails).
 the analyzer clean, 4000 Pester tests passed, 0 failed, and 9 node test
 files passed. Three earlier runs of the suite stopped in the analyzer step
 with a crash that no code caused, and the analyzer alone was clean each
-time: filed SF-ANALYZER-CRASH-1.
+time: added to SF-RUNNER-STOP-1 as Found again 2026-12-05.
+
+## Review round 2 (2026-12-05)
+
+The re-review said FIX FIRST: two findings to fix and two notes.
+
+- **MUST FIX: "Can take: None" beside "Gets jobs".** A cloud builder's
+  `canDo` is empty now, and the Routing rules screen and the work type
+  panel said "None". An owner reads that as "takes no job". Fixed: the
+  app's `canDoWords` gives "Any job with no special need" for a builder
+  with an empty list. Routing gives no job to a work type that is not a
+  builder, so a reviewer, a coordinator or a decider keeps an empty list.
+  Its panel says "Not a builder. Routing gives it no job." The routing
+  rules and work type panel pictures of the user guide were made again.
+  Test: a new node test in `tests/js/app-job-facts.test.js` drives an
+  empty `canDo` through the routing rows, the Routing rules screen, the
+  work type rows and the work type panel. It checks a reviewer's panel,
+  and an old registry whose list held only sizes. Mutation checks (5
+  applied, 5 caught): an empty list stays empty; the words for every work
+  type, builder or not; the routing rows not told that they are builders;
+  the work type rows not told the role; the panel says "None" again.
+- **MUST FIX: SF-ANALYZER-CRASH-1 repeated SF-RUNNER-STOP-1.** The
+  measurement is now the section "Found again 2026-12-05" of
+  SF-RUNNER-STOP-1, and the SF-ANALYZER-CRASH-1 file is deleted. The full
+  suite paragraph of round 1 names SF-RUNNER-STOP-1.
+- **Note: test counts.** `docs/architecture.md` now gives 246 tests for
+  `Coordinator.Tests.ps1` and 73 for `InstallNovice.Tests.ps1`. Every
+  other test file that this branch changed was counted again: Bootstrap
+  86, FactoryReady 28, Guard 61, Registry 57, Route 58, Settings 88 and
+  StepTable 167 match the page.
+- **Note: the security pass in SF-RISKY-PC-ONLY-1.** The item said the
+  guard still asks for the security pass. The guard asks for it only when
+  a changed path is risky (`Get-SfGuardDecision`, check 3). The item now
+  says that a job that only the decider made risky gets no security pass.

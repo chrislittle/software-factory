@@ -19,3 +19,23 @@ breaks hard rule 13 if anything reads its silence as a pass.
   and an analyzer stage that ends without a result fails the run with a
   message).
 - A test that a stopped or empty analyzer stage fails the run and says why.
+## Found again 2026-12-05
+
+SF-JOB-FACTS-1 measured it again on the owner's PC. Other agents ran test
+suites in other worktrees at the same time.
+
+- Three of six full suite runs of one branch stopped in the analyzer step,
+  before any Pester test ran.
+- Two runs said "Object reference not set to an instance of an object".
+  One run said "A parameter cannot be found that matches parameter name
+  'Function'".
+- The next run of the same commit was clean each time.
+- Five runs of the analyzer alone were clean (0 errors). Three of them
+  loaded Pester first, as the runner does.
+
+So the runner reports a failure that no code caused, and a builder runs the
+suite again by hand. The cause is still not known: the analyzer's own state,
+or a run beside another session. When the analyzer throws, the runner must
+say that the analyzer crashed, by name, and not that the code has an
+analyzer error. A Pester test with a stand-in that throws proves it, with a
+mutation check for each new rule.
