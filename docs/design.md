@@ -1418,8 +1418,10 @@ A part that posts a report for a reviewer builds the comment with
 one of the kind's two words, a review with no `Gaming:` line, a report with
 two, a `Gaming:` line with other words, a report that has a record line
 already, or a record line of another kind. A refused report gives no
-record. No part of the factory calls it yet. Whose account posts a PC
-reviewer's report is SF-WORKER-START-PC-1.
+record. No part of the factory calls it yet. A PC reviewer posts its own
+record with `gh` as the owner, with no GitHub App. With the trusted sources
+that the bootstrap writes, that record does not count, so the PC command
+starts no PC reviewer (section 7, SF-REVIEWER-SOURCE-MATCH-1).
 
 A reviewer posts with the account that its own session runs as. Until
 SF-REVIEWER-APP-1, the install gives the coordinator and the reviewers one
