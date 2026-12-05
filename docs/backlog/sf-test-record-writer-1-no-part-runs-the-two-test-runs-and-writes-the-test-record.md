@@ -148,8 +148,8 @@ not weakened.
   the four still need the owner. The guard's code did not change; its
   refusal classes did (`Guard.Tests.ps1` Owner flags).
 
-**Tests:** `TestRecordWriter.Tests.ps1` (76, new), a new Describe in
-`StepTable.Tests.ps1` (38, with a kill-resume life stopped at each of its
+**Tests:** `TestRecordWriter.Tests.ps1` (77, new), a new Describe in
+`StepTable.Tests.ps1` (39, with a kill-resume life stopped at each of its
 5 actions), a new Describe in `Coordinator.Tests.ps1` (14), and the version
 6 changes in the Settings, Bootstrap, InstallNovice, FactoryReady and Guard
 tests.
