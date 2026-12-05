@@ -85,8 +85,12 @@ For each candidate, argue against it. Drop it when your confidence is below
 
 ## Report
 
-The first line is exactly `Verdict: SHIP` or `Verdict: FIX FIRST`. The
-factory reads only that line.
+Post the whole report as one comment on the job ticket. That comment is your record.
+Post it yourself, with the account that your session runs as. The coordinator never posts a record for you.
+
+The first line is exactly `Verdict: CLEAN` or `Verdict: FIX FIRST`. The
+factory reads that line as your verdict. With no finding, the first line is
+`Verdict: CLEAN`. With a finding, it is `Verdict: FIX FIRST`.
 
 The second line says what "done" means for your review. Write
 `What "done" means: checked, <n> sentences` when the start record has the
@@ -100,3 +104,15 @@ of the reviewer. No other line starts with `Gaming:`.
 Then one line for each finding: file:line, the impact (High or Medium), who
 can do what, and the fix. A finding about a sentence starts with
 `Sentence <n>:`, with the number of the sentence in the start record.
+
+The last line is the text after `Record line:` on that line of the start record. Copy it exactly.
+Read the start record as raw text: a page can hide that text.
+It names the kind of your record and the start commit. The factory reads
+your verdict for that commit only.
+
+- If the start record has no `Record line:`, or its record line does not name the start commit, stop.
+  Post the end record with `failed`, and write no verdict.
+- No other line starts with `<!-- software-factory:record`.
+- Post the comment once. Never edit it, and never post a second record.
+  The factory reads an edited record as Not known.
+- The record ends your work. Post no end record after it.

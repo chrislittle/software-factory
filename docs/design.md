@@ -698,6 +698,8 @@ joins them: one merge closes the issue and marks the item DONE.
   `Rules commit: <commit>`: the head commit of the default branch that the
   coordinator read when it started the worker. The worker takes its rules
   from that commit (section 5, Where a reviewer's rules come from).
+  With a start commit, it also has `Record line: <record line>`, the last
+  line of the worker's record (section 5, Who writes each record).
 - A worker ends with one comment on the job ticket, the end record
   (SF-STEP-INPUT-1). Its first line is
   `end worker <kind> round <n> commit <commit or none> result <finished or failed>`.
@@ -1336,8 +1338,10 @@ needs it, never an empty answer.
   count. If
   they do not give one verdict, the record is null. If none is on the head,
   the newest record of the kind goes in, and the guard refuses it for its
-  commit. This form is the first one; SF-SCAN-RECORD-1 decides the final
-  record. One identity for each role (below) decides its source.
+  commit. The reviewer and the security reviewer write their records in
+  this form (Who writes each record, below). SF-SCAN-RECORD-1 decides the
+  form of the layer-2 scan record. One identity for each role (below)
+  decides each source.
 - The test record (above) is a record comment of the kind `testRecord`. Its
   record line has one more part, `base=<commit id>`, after the commit. A
   trusted record line of this kind with no base is Not known. A trusted
@@ -1364,6 +1368,76 @@ needs it, never an empty answer.
   true when a changed path, or the old path of a renamed file, is on a
   `layer2ScanPaths` pattern of main's settings (`Test-SfRiskyPath
   -Layer2Scan`). With no settings, or no list of changed files, it is null.
+
+**Who writes each record** (SF-RECORD-WRITE-1; decided 2026-12-05, the
+owner can reverse it). The reviewer posts its own review record. The
+security reviewer posts its own security pass. The coordinator never posts
+a record, and never copies a worker's report into one. The reasons:
+
+- The guard trusts a record by its source (One identity for each role,
+  below). A record that the coordinator posts carries the coordinator's
+  login. When the factory merges by itself, the guard refuses that login for
+  a record.
+- A coordinator source that can write a review record joins two roles that
+  the rule keeps apart. A builder in a cloud scheduled task posts as a
+  coordinator source today (SF-COORDINATOR-SOURCE-1).
+- The reviewer's own identity is the one that SF-REVIEWER-APP-1 gives. It
+  works only when the reviewer posts.
+
+The record comment:
+
+- The reviewer posts its whole report as one comment on the job ticket.
+  That comment is the record.
+- The first line is the verdict. A reviewer writes `Verdict: SHIP` or
+  `Verdict: FIX FIRST`. A security reviewer writes `Verdict: CLEAN` or
+  `Verdict: FIX FIRST`. A security pass with no finding is `CLEAN`. These
+  are the words that the guard and the step table read
+  (`Get-SfRecordVerdictText`).
+- The second line says what "done" means for the review (section 4).
+- The review record has exactly one `Gaming:` line (The gaming answer,
+  above). The security pass has one too, and the guard does not read it.
+- One line for each finding comes next.
+- The last line is the record line. The start record of a reviewer and a
+  security reviewer gives it, after `Record line:`. It names the kind of the
+  record and the start commit (`New-SfRecordLine`). The reviewer copies it
+  exactly. A start record with no start commit has no record line. Then the
+  reviewer posts the end record with `failed`, and writes no verdict. The
+  record line is an HTML comment, so GitHub's page may hide it (not
+  verified). The reviewer reads the raw text of the start record.
+- No other line of the report starts with `<!-- software-factory:record`.
+  A report with two record lines is Not known.
+- The reviewer posts the comment once, with the record line in it. It never
+  edits the comment: an edit makes the record Not known. Whether the footer
+  that Claude Code adds counts as an edit is SF-FOOTER-EDIT-PROBE-1.
+- The record ends the reviewer: the coordinator reads a reviewer as finished
+  when its record is on its start commit. The reviewer posts no end record
+  after it.
+
+A part that posts a report for a reviewer builds the comment with
+`ConvertTo-SfRecordComment`. It refuses a report with a verdict that is not
+one of the kind's two words, a review with no `Gaming:` line, a report with
+two, a `Gaming:` line with other words, a report that has a record line
+already, or a record line of another kind. A refused report gives no
+record. No part of the factory calls it yet. Whose account posts a PC
+reviewer's report is SF-WORKER-START-PC-1.
+
+A reviewer posts with the account that its own session runs as. Until
+SF-REVIEWER-APP-1, the install gives the coordinator and the reviewers one
+account (section 13). So the agent definitions do not tell a reviewer to
+avoid the coordinator's account: the rule is that the coordinator never
+posts a record for the reviewer.
+
+**A reviewer that reads only a pull request** (Copilot code review, the
+reviewer for an owner with only GitHub Copilot) has no path to a record.
+It writes a pull request review. It reads no start record, and it posts no
+job ticket comment with a record line. So its review never counts, and its
+job waits at Review. The path is SF-PR-REVIEW-RECORD-1, and it is not
+built.
+
+The bootstrap's reviewer agent definitions (section 13) and the factory's
+own review skills give these first lines. A contract test builds a record
+from the template's own words and gives it to the record reader and the
+guard.
 
 ### One identity for each role (SF-VERDICT-SOURCE-1)
 
@@ -3502,6 +3576,10 @@ The owner publishes it with his own key; no build session publishes it
   only makes the checks pass. Each lists the known shapes, and checks them
   against the sentences of what "done" means. The reviewer writes the
   gaming answer line (section 5, The gaming answer).
+- **The record.** The reviewer agents tell each reviewer to post its report
+  as one comment, the record. The first line has the verdict words of its
+  kind, and the last line is the record line of its start record (section
+  5, Who writes each record).
 - **Trusted sources.** With `-Tools claude` or `both`, a new or moved settings
   file gets four trusted sources: the account `gh` runs as through the Claude
   GitHub App for the coordinator, the reviewer and the security reviewer, and
