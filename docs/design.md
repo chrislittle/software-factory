@@ -2832,6 +2832,19 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   `--deny-tool shell(curl)`. A builder must push, so this call allows
   `git push` and `gh`, which SF-COPILOT-CLI-1 denied. A live run of both
   is to prove (SF-PC-WORKER-SANDBOX-1).
+- Measured on Windows 11 in `factory-sandbox` on 2026-12-05
+  (SF-PC-WORKER-SANDBOX-1, job ticket 41). The command claimed a start
+  record, cloned, and started the Claude Code builder. A second run read it
+  as starting, and started no second worker. The `claude` command was not
+  signed in, so the worker ended in seconds with exit code 1. Nothing checks
+  the sign-in before the start (SF-PC-TOOL-SIGNIN-1). A worker folder with
+  a long path stopped the clone, and the report gave no reason
+  (SF-PC-WORKER-PATH-1). No builder has pushed a branch from the PC yet.
+- The fixed prompt imports the module by its name. That works only with
+  the module in a folder of `PSModulePath`. The module is not on the
+  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A copy of the module folder
+  alone cannot read the registry, because the readers read `schemas/` next
+  to `src/` (SF-MODULE-PACKAGE-1; measured 2026-12-05).
 - One PC for each target. The status script reads the processes of this PC
   only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
   folder (SF-PC-WORKER-FOLDERS-1).
