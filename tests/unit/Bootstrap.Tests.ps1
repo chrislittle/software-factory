@@ -363,17 +363,18 @@ Describe 'the bootstrap plan: a new repository' {
     }
 
     # SF-FAIL-BEFORE-PASS-AFTER-1: a new settings file is version 3.
-    # SF-GAMING-REVIEW-1: version 4. SF-JOB-FACTS-1: version 5 now, with no
-    # complexity. The version is read from the text, because the reader's
-    # result always says 5.
-    It 'writes settings version 5: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
+    # SF-GAMING-REVIEW-1: version 4. SF-JOB-FACTS-1: version 5, with no
+    # complexity. SF-TEST-RECORD-WRITER-1: version 6 now, still with no
+    # testRecord section. The version is read from the text, because the
+    # reader's result always says 6.
+    It 'writes settings version 6: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
         $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
         $settings = Read-SfTargetSettings -Json $text
-        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 5
+        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 6
         ($text | ConvertFrom-Json -AsHashtable).Contains('complexity') | Should -BeFalse -Because 'the bootstrap writes no complexity: the defaults of design section 9 apply'
         ($text | ConvertFrom-Json -AsHashtable).Contains('gamingCheck') | Should -BeFalse -Because 'the bootstrap writes no gamingCheck: the owner switches the gaming check on when the reviewers write the line'
         $settings.gamingCheck | Should -BeFalse
-        ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no testRecord section, so the test record check is off (SF-TEST-RECORD-WRITER-1 writes it)'
+        ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no testRecord section, so the test record check is off until the test record workflow and its GitHub App are in the install (SF-TEST-RECORD-APP-1)'
         @($settings.trustedSources | Where-Object { $_.kind -ceq 'testRecord' }).Count | Should -Be 0 -Because 'no part writes the test record yet (SF-TEST-RECORD-WRITER-1)'
         @($settings.owners) | Should -BeExactly @('contoso-owner')
         $settings.controlIssue | Should -BeNullOrEmpty
@@ -1044,7 +1045,7 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
         $plan.Stop | Should -BeTrue
         ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
-        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 5, but the reader refuses the result'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 6, but the reader refuses the result'
     }
 }
 

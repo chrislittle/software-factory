@@ -18,15 +18,18 @@ function Get-SfGuardRefusalRows {
         - textEnd: $null when the row is for every refused reason of the check;
           otherwise the exact end of the one reason's text, as the guard
           writes it (Get-SfGuardDecision, GuardHelpers).
+        - textPattern (only some rows): a regular expression the whole text
+          must match, case counts. For a reason that names a commit.
         - clears: always (a later run clears it with no step from the owner),
           never (the owner must act), while-security-reviewer-runs (it
           clears only while a security reviewer runs on the head commit), or
           while-item-version-is-later (it clears only when the reason names
           an item version later than the version in work:
-          Test-SfItemVersionIsLater).
+          Test-SfItemVersionIsLater), or test-record-step (the step table
+          acts on the test record: Get-SfNextStep; SF-TEST-RECORD-WRITER-1).
         - why: the reason for the class, in design section 5.
-        Rows with a textEnd come before the row of the same check without
-        one: the first row that matches decides. A refused reason that no row
+        Rows with a textEnd or a textPattern come before the row of the same
+        check without one: the first row that matches decides. A refused reason that no row
         matches needs the owner (Test-SfGuardRefusalNeedsOwner).
     #>
     [CmdletBinding()]
@@ -46,7 +49,18 @@ function Get-SfGuardRefusalRows {
         [ordered]@{ check = 'mainGreen'; textEnd = $null; clears = 'never'; why = 'Nothing in the factory makes main green while the guard refuses every merge.' }
         [ordered]@{ check = 'version'; textEnd = $null; clears = 'while-item-version-is-later'; why = 'An item for a later version waits until the version in work moves up to it. An item for an earlier version never clears: nothing moves the version in work back.' }
         [ordered]@{ check = 'releaseStop'; textEnd = $null; clears = 'always'; why = 'Merging starts again after the Release press.' }
-        [ordered]@{ check = 'testRecord'; textEnd = $null; clears = 'never'; why = 'No part of the factory writes a test record, and no step sends the job back to the builder for it (SF-TEST-RECORD-WRITER-1).' }
+        # The test record step (SF-TEST-RECORD-WRITER-1): the step table asks
+        # for the test record run on the head commit, or sends the job back
+        # to the builder (Get-SfNextStep). The texts are the guard's
+        # (Get-SfTestRecordFinding, Get-SfRecordFinding). A reason that names
+        # a commit changes with it, so these rows match the whole text with a
+        # pattern (textPattern, case counts), and the commit with its form.
+        [ordered]@{ check = 'testRecord'; textPattern = '^Test record: the branch changes a path that needs a test record, and the job ticket has none\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table asks for the test record run on the head commit.' }
+        [ordered]@{ check = 'testRecord'; textPattern = '^Test record: the PROVEN verdict is for commit [0-9a-f]{7,40}, not for the head commit [0-9a-f]{7,40}\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The record is old evidence. The step table asks for the test record run on the head commit.' }
+        [ordered]@{ check = 'testRecord'; textPattern = '^Test record: each new or changed test passed on the base commit [0-9a-f]{7,40}\. At least one must fail on that commit\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
+        [ordered]@{ check = 'testRecord'; textPattern = '^Test record: a new or changed test failed on commit [0-9a-f]{7,40}\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
+        [ordered]@{ check = 'testRecord'; textPattern = '^Test record: commit [0-9a-f]{7,40} adds or changes no test, and the branch changes a path that needs a test record\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
+        [ordered]@{ check = 'testRecord'; textEnd = $null; clears = 'never'; why = 'A source that is not trusted, an account that a builder can also use, another base commit, or a verdict outside the four: no step of the factory clears it.' }
         [ordered]@{ check = 'gaming'; textEnd = $null; clears = 'never'; why = 'No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1).' }
         [ordered]@{ check = 'proof'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
         [ordered]@{ check = 'pullRequest'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
@@ -62,8 +76,9 @@ function Test-SfGuardRefusalNeedsOwner {
           (notKnown, or a word outside the fixed set), needs the owner: unknown
           is its own answer (hard rule 13).
         - A refused reason takes the class of the first row of
-          Get-SfGuardRefusalRows whose check is the same (case counts) and
-          whose textEnd is $null or ends the reason's text exactly.
+          Get-SfGuardRefusalRows that matches it (Find-SfGuardRefusalRow).
+        - The class test-record-step does not need the owner: the step
+          table acts on it (SF-TEST-RECORD-WRITER-1).
         - No row: it needs the owner, so a new refusal of the guard never
           makes a quiet wait.
         -SecurityReviewerRuns: a security reviewer runs on the head commit.
@@ -71,22 +86,57 @@ function Test-SfGuardRefusalNeedsOwner {
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter()][AllowNull()][object]$Reason, [switch]$SecurityReviewerRuns)
-    if ($Reason -isnot [System.Collections.IDictionary]) { return $true }
-    if ($Reason['outcome'] -cne 'refused') { return $true }
+    $row = Find-SfGuardRefusalRow -Reason $Reason
+    if ($null -eq $row) { return $true }
+    switch -CaseSensitive ($row.clears) {
+        'always' { return $false }
+        'test-record-step' { return $false }
+        'while-security-reviewer-runs' { return (-not $SecurityReviewerRuns) }
+        'while-item-version-is-later' { return (-not (Test-SfItemVersionIsLater -Text ([string]$Reason['text']))) }
+        default { return $true }
+    }
+}
+
+function Find-SfGuardRefusalRow {
+    <#
+        The first row of Get-SfGuardRefusalRows that matches one reason of
+        the guard, or $null:
+        - $null for a reason that is not an object, whose outcome is not
+          refused (notKnown, or a word outside the fixed set), or whose
+          check or text is not a text: unknown is its own answer;
+        - a row matches when its check is the same (case counts), its
+          textEnd is $null or ends the text exactly, and its textPattern, if
+          it has one, matches the whole text (case counts).
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Reason)
+    if ($Reason -isnot [System.Collections.IDictionary]) { return $null }
+    if ($Reason['outcome'] -cne 'refused') { return $null }
     $check = $Reason['check']
     $text = $Reason['text']
-    if ($check -isnot [string] -or $text -isnot [string]) { return $true }
+    if ($check -isnot [string] -or $text -isnot [string]) { return $null }
     foreach ($row in (Get-SfGuardRefusalRows)) {
         if ($row.check -cne $check) { continue }
         if ($null -ne $row.textEnd -and -not $text.EndsWith($row.textEnd, [System.StringComparison]::Ordinal)) { continue }
-        switch -CaseSensitive ($row.clears) {
-            'always' { return $false }
-            'while-security-reviewer-runs' { return (-not $SecurityReviewerRuns) }
-            'while-item-version-is-later' { return (-not (Test-SfItemVersionIsLater -Text $text)) }
-            default { return $true }
-        }
+        if ($row.Contains('textPattern') -and $text -cnotmatch $row.textPattern) { continue }
+        return $row
     }
-    $true
+    $null
+}
+
+function Test-SfGuardRefusalIsTestRecordStep {
+    <#
+        True when one reason of a guard refusal is of the class
+        test-record-step: the step table asks for the test record run on
+        the head commit, or sends the job back to the builder with the test
+        record (design section 5, The test record step;
+        SF-TEST-RECORD-WRITER-1).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Reason)
+    $row = Find-SfGuardRefusalRow -Reason $Reason
+    ($null -ne $row -and $row.clears -ceq 'test-record-step')
 }
 
 function Test-SfItemVersionIsLater {

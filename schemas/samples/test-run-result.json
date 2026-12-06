@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "job": 7,
+  "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
+  "baseCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
+  "mainCommit": "c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7",
+  "result": "ran",
+  "tests": [
+    { "path": "tests/unit/Guard.Tests.ps1", "base": "fail", "head": "pass" }
+  ]
+}

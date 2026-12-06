@@ -485,15 +485,19 @@ Two parts of the post's inner loop are partly built:
   The factory will run the builder's new test on the base commit and on the
   head commit. The guard reads the two results as proof for the exact
   commit. The builder's own word is not proof. Built: the guard's check of
-  the test record (below). Not built: the part that runs the two test runs
-  and writes the test record (SF-TEST-RECORD-WRITER-1).
+  the test record (below), and the logic of the part that runs the two test
+  runs and writes the test record (SF-TEST-RECORD-WRITER-1). Not built: the
+  workflow file, its GitHub App and the sandbox run
+  (SF-TEST-RECORD-WORKFLOW-1, SF-TEST-RECORD-APP-1,
+  SF-TEST-RECORD-SANDBOX-1).
 
 **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). The proof of the second
 part is the test record. When main's settings file has a `testRecord`
 section, the guard reads the test record and refuses a merge without it
 (section 5, Merging, The test record). With no section, the check is off.
-The part that runs the tests and writes the test record is not built. The
-item that builds it writes the section (SF-TEST-RECORD-WRITER-1).
+The test record workflow writes the record (section 5, What writes it). It
+needs a GitHub App that no install makes yet, so the bootstrap writes no
+section, and the check is off on each target (SF-TEST-RECORD-APP-1).
 
 ### The seam: the reviewers, CI and the guard
 
@@ -680,7 +684,7 @@ of them asks him to read code.
 |---|---|---|
 | The inner loop: builder, rounds, a failed `CI result` goes back | in the step table (section 5) | SF-FLOWS-1 proves it end to end |
 | What "done" means | the status comment holds the sentences, and each start record gives them to its worker (section 4); the step at intake is not built | SF-DONE-MEANS-1, SF-DONE-MEANS-INTAKE-1 |
-| The test fails before and passes after | the guard reads the test record and refuses a merge without it, when main's settings file has a `testRecord` section (section 5); no part writes the test record, so no settings file has the section and the check is off | SF-TEST-RECORD-WRITER-1 |
+| The test fails before and passes after | the guard reads the test record and refuses a merge without it, when main's settings file has a `testRecord` section (section 5); the step table asks for the test record run and sends a record that is not `PROVEN` back to the builder; the workflow file and its GitHub App are not built, so the bootstrap writes no section and the check is off | SF-TEST-RECORD-WORKFLOW-1, SF-TEST-RECORD-APP-1, SF-TEST-RECORD-SANDBOX-1 |
 | The seam: reviewer, security reviewer, `CI result`, guard | built, with the open items of the board | SF-FLOWS-1 |
 | The gaming check | the reviewer writes the gaming answer, and the guard reads it and refuses a merge without `solves the problem` for the head commit, when main's settings file has `gamingCheck` true (section 5); the bootstrap writes no `gamingCheck`, so the check is off until the owner switches it on; the routing to another model family and the sandbox run are not built | SF-GAMING-ROUTE-1, SF-GAMING-SANDBOX-1 |
 | The weak test check | not built | SF-WEAK-TEST-CHECK-1 |
@@ -692,9 +696,10 @@ of them asks him to read code.
 
 Three of these items come before the first end-to-end run (section 14.10):
 SF-DONE-MEANS-1, SF-FAIL-BEFORE-PASS-AFTER-1 and SF-GAMING-REVIEW-1. All
-three are done (2026-12-04). SF-TEST-RECORD-WRITER-1 is the second part of
-SF-FAIL-BEFORE-PASS-AFTER-1, and it is still open. It also comes before
-the first end-to-end run. The other items wait for the scope freeze to end.
+three are done (2026-12-04). SF-TEST-RECORD-WRITER-1, the second part of
+SF-FAIL-BEFORE-PASS-AFTER-1, is done (2026-12-05). Its workflow file, its
+GitHub App and its sandbox run are still open (SF-TEST-RECORD-WORKFLOW-1,
+SF-TEST-RECORD-APP-1, SF-TEST-RECORD-SANDBOX-1). The other items wait for the scope freeze to end.
 
 ## 4. A job ticket
 
@@ -1028,6 +1033,8 @@ with its reason, or the owner.
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
 | CI | `CI result` passed on the head, main merged in | the coordinator builds the merge proof and asks the guard; on its allow, the part that makes the merge call merges → Merged (SF-COORDINATOR-GUARD-1, below) |
 | CI | `CI result` failed | back to the builder with the failing test |
+| CI | the guard refuses only for reasons that clear, and the test record is missing or on an older commit | asks for the test record run on the head commit, once; the job stays at CI (The test record step, below; SF-TEST-RECORD-WRITER-1) |
+| CI | the guard refuses only for reasons that clear, and the test record on the head commit says `PASSES ON BASE`, `FAILS ON HEAD` or `NO TEST` | back to the builder with the test record, round + 1; after round 3 → Waits for the owner |
 | CI | no `CI result` on the head, and main is not merged in | the same answer as for a passed `CI result` with main not merged in: Waits for the owner (SF-CONFLICT-NO-CI-1, section 14.3) |
 
 Every step is safe to run again: the coordinator reads the state fresh each
@@ -1055,10 +1062,11 @@ time, and does not start a worker that is already running for a job.
   (section 14.2). A run with a failed read writes the count of failed reads
   first, and nothing else when that write fails (section 14.1).
 
-**Rounds.** A review fix adds a round. A CI failure keeps the round. A fix in
-round 3 makes the job wait for the owner, and round 4 never starts. The
-builder starts with every finding on the head commit: each fix verdict, then
-the failed CI result.
+**Rounds.** A review fix adds a round. A test record that is not `PROVEN`
+adds a round too. A CI failure keeps the round. A fix in round 3 makes the
+job wait for the owner, and round 4 never starts. The builder starts with
+every finding on the head commit: each fix verdict, then the failed CI
+result, then a test record that is not `PROVEN`.
 
 **Waits for the owner.** `factory:needs-owner` is a flag beside the state
 label, not a state. The job keeps its state. While the flag is set, the step
@@ -1104,9 +1112,61 @@ the guard tests make to its class.
 | version | the item is for a later version than the version in work, compared by numbers | clears by itself | The version in work moves up at the Release press (section 9). |
 | version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
 | releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
-| testRecord | every refusal | needs the owner | The guard gives these only when main's settings file has a `testRecord` section. No part of the factory writes a test record, and no step sends the job back to the builder for it (SF-TEST-RECORD-WRITER-1). |
+| testRecord | no record; a `PROVEN` record for another head commit; a `PASSES ON BASE`, `FAILS ON HEAD` or `NO TEST` record | the test record step | The step table asks for the test record run, or sends the job back to the builder (The test record step, below). |
+| testRecord | every other refusal | needs the owner | A source that is not trusted, an account that a builder can also use, another base commit, or a verdict outside the four: no step of the factory clears it. |
 | gaming | every refusal | needs the owner | The guard gives these only when main's settings file has `gamingCheck` true. No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
+
+A row matches a reason by the end of its text (`textEnd`), or by a pattern
+of the whole text (`textPattern`, `Find-SfGuardRefusalRow`). A test record
+reason names a commit, so its text changes with the commit: its row holds
+the commit to the form of a commit id, and any other text to the guard's
+exact words.
+
+**The test record step** (SF-TEST-RECORD-WRITER-1). When no reason of a
+refusal needs the owner, and one reason is of the class "the test record
+step", the step table acts on the test record:
+
+- The coordinator gives the step table the trusted test record of the job
+  (`testRecord`, from the merge proof's reader `Get-SfJobRecord`). If the
+  record is on the head commit and says `PASSES ON BASE`, `FAILS ON HEAD`
+  or `NO TEST`, the job goes back to the builder with the link of the
+  record as its finding, round + 1. In round 3 the job waits for the owner,
+  and round 4 never starts.
+- A record on an older commit never sends the job back: it is old evidence.
+  The guard names the verdict of the newest record, also for an older
+  commit, so the step table reads the commit of the record itself.
+- Else the step table gives the action `ask-test-run` for the head commit.
+  The coordinator reads the runs of the test record workflow, and finds
+  the run whose name holds the head commit (the workflow's `run-name`). A
+  run that is queued or in progress: the job waits. A finished run, with no
+  record for the head commit: the step stops, and the job waits for the
+  owner. No run: the coordinator sends one dispatch. The dispatch is a POST
+  that the boundary never retries (section 14.1).
+- A finished run: the coordinator reads the job ticket's comments again,
+  because the record can come after its read of the job. A trusted,
+  readable record for the head commit ends the step, and the next run reads
+  it.
+- After the ask, the run does no more steps for the job, as after a worker
+  start. While the run is queued or in progress, each coordinator run
+  claims the lock for the job and reads the list again. It writes nothing
+  more until the record comes.
+- **Limits not built yet.** The wait for a queued or running run has no
+  time limit (SF-TEST-RECORD-RUN-LIMIT-1). The run list, filtered by event
+  and branch, gives "up to 1,000 results"
+  (https://docs.github.com/en/rest/actions/workflow-runs, read
+  2026-12-05). The list reader throws when it reads fewer items than the
+  total. Whether GitHub then caps `total_count` at 1,000 is not verified.
+  So past 1,000 runs each ask can stop, or the list can leave out the run
+  of the job (SF-TEST-RECORD-RUN-LIST-1).
+- A coordinator run that stops after the dispatch finds the run in the
+  list in its next run. If GitHub lists a run late, a second run can start.
+  Two records for one head commit that do not give one verdict are Not
+  known (How the coordinator builds the merge proof, below).
+- A pause that is on, or Not known, stops the ask, as it stops a worker
+  start (section 14.2).
+- A test record that the coordinator cannot read makes the job wait for
+  the owner, when the step needs it.
 
 A stop between the needs-owner label and the status write keeps the label,
 and the next run writes "The job waits for the owner." in place of the
@@ -1235,8 +1295,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     check and the merge command say that the check is off. A section with
     nothing in it switches the check on. The switch reads main's settings,
     never the settings of the job's branch. A version 2 settings file has
-    no section. SF-TEST-RECORD-WRITER-1 writes the section when a part
-    writes the test record.
+    no section. Settings version 6 adds `testCommand` and `testPaths` to
+    the section (What writes it, below).
   - **Where it comes from.** The test record is a record comment on the job
     ticket, in the form of a review record (How the coordinator builds the
     merge proof, below). It counts only from a trusted source of the kind
@@ -1244,12 +1304,125 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     is not a test record. When the factory merges by itself, a test record
     from an account that a builder or the coordinator can also use does not
     count (One identity for each role, below).
-  - **What writes it.** Not built (SF-TEST-RECORD-WRITER-1). The rule for
-    that part: it takes its script and its test command from `main`, never
-    from the job's branch, and it posts with an identity that no builder can
-    use. A job of the target's CI on the job's branch does not meet this
-    rule by itself: the builder writes that branch, and a push runs the
-    workflows of the pushed branch (One identity for each role, below).
+  - **What writes it** (SF-TEST-RECORD-WRITER-1; decided 2026-12-05, the
+    owner can reverse it). The test record workflow of the target,
+    `.github/workflows/factory-test-record.yml`, writes it. The coordinator
+    asks for its run (The test record step, above). The rule: the part takes
+    its script, its test command and its test patterns from `main`, never
+    from the job's branch, and it posts with an identity that no builder and
+    no coordinator can use. A job of the target's CI on the job's branch
+    does not meet this rule: the builder writes that branch, and a push runs
+    the workflows of the pushed branch (One identity for each role, below).
+    - **The trigger: `workflow_dispatch`**, with the default branch as
+      `ref`, and the job ticket and the head commit as inputs. Each job
+      works out the merge base of the head commit and the run's commit of
+      `main` with git. GitHub starts this event only when the workflow file is on
+      the default branch. Its `GITHUB_REF` is the branch that got the
+      dispatch, and its `GITHUB_SHA` is the last commit on that branch
+      (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
+      read 2026-12-05). The page does not say which workflow file a
+      dispatch to another branch runs: not verified. The dispatch answer
+      holds the id of the run
+      (https://docs.github.com/en/rest/actions/workflows, Create a workflow
+      dispatch event, read 2026-12-05). The list of a workflow's runs gives
+      `display_title`, `status` and `conclusion`, and anyone with read
+      access can read it
+      (https://docs.github.com/en/rest/actions/workflow-runs, read
+      2026-12-05). An event that a workflow makes with `GITHUB_TOKEN` starts
+      no run, except `workflow_dispatch` (section 14.5), so the GitHub
+      Actions coordinator can ask too.
+    - **Why not another trigger.** `pull_request_target` and `workflow_run`
+      run with write access and secrets. GitHub says that workflows with
+      these triggers "must not explicitly check out untrusted code"
+      (https://docs.github.com/en/actions/reference/security/secure-use,
+      read 2026-12-05). A test run must run the job branch's code. An
+      `issues` label event that the GitHub Actions coordinator writes with
+      `GITHUB_TOKEN` starts no run. A `push` or `pull_request` run takes
+      workflows from the job branch (One identity for each role, below).
+    - **Two jobs.** The run job has no secret, and its token has `contents:
+      read` only. It checks out `main` at the run's commit, the merge base
+      and the head commit, in three folders. It runs the two runs and
+      writes the test run result (`schemas/test-run-result.schema.json`).
+      The post job runs no code of the job branch. It reads the result,
+      gives the verdict with the module copy of `main` (`.factory/module/`,
+      section 14.5), and posts the record. It holds the result to its own
+      inputs and its own merge base: a result for another job ticket, head
+      commit or merge base posts nothing (`Publish-SfTestRecord`).
+    - **From `main` only** (`Get-SfTestRunPlan`,
+      `Invoke-SfTestRecordRun`). The script is the module copy at the run's
+      commit of `main`. The test command (`testRecord.testCommand`) and the
+      test patterns (`testRecord.testPaths`) come from main's settings file
+      at that commit. The job branch's settings file, workflow file and
+      module copy count for nothing. The code under test is the job
+      branch's code: a test run runs it. So that code can write a false
+      result for its own run. The record proves what the runs answered;
+      the gaming answer of the review covers a test that cannot fail.
+    - **The two runs.** The new or changed tests are the files that the
+      pull request adds, changes or renames, and that match a pattern of
+      `testPaths`. A removed file is not a test. For the base run, the run
+      job copies each of those files from the head commit into the
+      checkout of the merge base. Each file runs alone, with `testCommand`.
+      Each item of that list is one argument, and the item `{testFile}`
+      becomes the path of the file. No shell reads the command, so a file
+      name cannot add a command. Exit code 0 is a pass, and each other
+      exit code is a fail.
+    - **The verdict** (`Get-SfTestRecordVerdict`). No file: `NO TEST`. A
+      file failed on the head commit: `FAILS ON HEAD`. Each file passed on
+      the merge base: `PASSES ON BASE`. Else: `PROVEN`. A failure on the
+      head comes first, because the builder must fix it first.
+    - **Unknown is its own answer.** If the settings file has no
+      `testCommand`, a command could not start, or the post job cannot
+      read the result, the run posts no record and no verdict. The run then
+      ends with no record, and the coordinator makes the job wait for the
+      owner.
+    - **The record comment** (`ConvertTo-SfTestRecordComment`). The first
+      line is the verdict. One line for each test file follows, with its
+      result on each commit. The last line is the record line
+      (`New-SfRecordLine -Kind testRecord -Base`). The post job posts the
+      comment once, and never edits it.
+    - **The identity.** The post job posts with an installation token of a
+      GitHub App of its own, the test record GitHub App. Its key is a
+      secret of a GitHub Actions environment that only the default branch
+      can use: "Only branches and tags that match your specified name
+      patterns can deploy to the environment"
+      (https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments,
+      read 2026-12-05). A builder can dispatch the workflow to its own
+      branch, or push a workflow of its own. That the environment keeps
+      the key from those runs is not measured. The App is not the reviewer
+      GitHub App, and no builder and no coordinator holds its key. The
+      settings file names it as a trusted source of the kind `testRecord`.
+    - **An administrator can bypass the environment.** The same page
+      says: "By default, administrators can bypass the protection rules
+      and force deployments to specific environments" (read 2026-12-05).
+      The setting that stops the bypass is limited by plan. A PC worker
+      runs `gh` with the rights of the owner, who is an administrator. So
+      a PC worker can bypass or change the environment, and post a
+      `PROVEN` record that counts. The test record check is not safe until
+      no worker holds administrator rights (SF-WORKER-ADMIN-TOKEN-1) and a
+      measurement shows the bypass is off (SF-TEST-RECORD-APP-1).
+    - **The script of the test command.** The command comes from main's
+      settings file, but a file that it runs (for example
+      `tools/Invoke-Tests.ps1` in the sample) comes from the checkout of
+      the commit under test. So the job branch can change that script. The
+      record then proves what the job branch's script answered, the same
+      as for the code under test above.
+    - **A re-run of an old run.** A run that somebody re-runs keeps the
+      commit of `main` of its first run: a re-run uses "the same
+      `GITHUB_SHA` (commit SHA) and `GITHUB_REF` (git ref)"
+      (https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs,
+      read 2026-12-05). It then uses the settings file and the module copy
+      of that older commit.
+    - **Not in the install today.** No install makes the test record
+      GitHub App or its environment. On GitHub Free, environment secrets
+      work only in a public repository (the same page), and every sandbox
+      repository is private (section 14.5). So the bootstrap writes no
+      `testRecord` section and no `testRecord` source, and the check stays
+      off. The GitHub Actions coordinator's workflow has `actions: read`
+      only. Whether that lets it send a dispatch is not verified. The
+      workflow file, the bootstrap's part and that permission are
+      SF-TEST-RECORD-WORKFLOW-1. The App and its environment are
+      SF-TEST-RECORD-APP-1. The run in `factory-sandbox` is
+      SF-TEST-RECORD-SANDBOX-1.
   - **The verdicts.** The first line of the record is one of these four:
     - `Verdict: PROVEN`: at least one new or changed test failed on the
       merge base, and each one passed on the head commit;
@@ -1281,7 +1454,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     list has no default. The rule reads main's settings, never the
     settings of the job's branch. Nothing else passes without a record: a
     `NO TEST` record for a job that needs a test record refuses.
-  - **Today.** No part writes the test record. The bootstrap writes no
+  - **Today.** No install runs the test record workflow
+    (SF-TEST-RECORD-WORKFLOW-1, SF-TEST-RECORD-APP-1). The bootstrap writes no
     `testRecord` section and names no `testRecord` source, so the check is
     off on each target. That is not a quiet pass: the readiness check says
     on its Settings file line that the check is off, and the merge command
@@ -1576,6 +1750,7 @@ itself needs proof from rules alone.
 | Reviewer | the owner's login, GitHub App `claude` | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
 | Security reviewer | as the reviewer | as the reviewer | the reviewer GitHub App | none more |
 | Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | an identity of its own, with a token on the coordinator's host; never the merge GitHub App (The merge identity, below) | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
+| Test record writer | none: no install runs it (SF-TEST-RECORD-APP-1) | the login and GitHub App of the record comment, a trusted source of the kind `testRecord` | the test record GitHub App, with its key in an environment secret that only the default branch can use; an administrator can bypass that rule by default, so it is safe only after SF-WORKER-ADMIN-TOKEN-1 (The test record, What writes it) | make the App, its key, its installation and the environment (SF-TEST-RECORD-APP-1) |
 | Merger | the owner, with the merge command | the merge call carries the guard's commit id; GitHub's merge event names the account | the merge GitHub App, only in the merge job of the merge workflow, the one bypass actor of a ruleset on the default branch (The merge identity, below) | SF-MERGE-IDENTITY-BYPASS-1, SF-MERGE-WORKFLOW-1 and SF-ACTIONS-HOST-MERGE-1 |
 
 The login form `<slug>[bot]` is measured for `github-actions[bot]` only
@@ -3279,7 +3454,10 @@ holds:
   the guard asks for a test record; with no section, the check is off. The
   section holds the paths that need no test record,
   `testRecord.notNeededPaths`. With the section and no list, each job needs
-  a test record;
+  a test record. The section also holds the test command
+  (`testRecord.testCommand`) and the patterns of the test files
+  (`testRecord.testPaths`), which the test record workflow reads from main
+  (settings version 6; section 5, What writes it);
 - `gamingCheck` (section 5, The gaming answer): true switches the gaming
   check on. With no field, or with false, the check is off;
 - `complexity` (section 4, The job facts; SF-JOB-FACTS-1): one entry for
@@ -4758,8 +4936,9 @@ and SR-08); the owner can reverse it.
 - On 2026-12-04, the three items are done. The freeze also lets through
   SF-TEST-RECORD-WRITER-1, the second part of SF-FAIL-BEFORE-PASS-AFTER-1,
   as its item file says (filed by SF-FAIL-BEFORE-PASS-AFTER-1). The owner
-  can reverse it. It is still open: no part runs the two test runs or writes the test
-  record.
+  can reverse it. It is done (2026-12-05). The test record workflow file,
+  its GitHub App and the sandbox run are open (SF-TEST-RECORD-WORKFLOW-1,
+  SF-TEST-RECORD-APP-1, SF-TEST-RECORD-SANDBOX-1).
 
 Order of work: first the High findings, then the end-to-end run.
 

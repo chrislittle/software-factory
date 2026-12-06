@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Test run result",
+  "description": "What the run job of the test record workflow writes, and the post job reads (design section 5, The test record, What writes it; SF-TEST-RECORD-WRITER-1). Invoke-SfTestRecordRun writes it as one JSON file; ConvertFrom-SfTestRunResult reads it. It holds the result of each new or changed test file on the merge base and on the head commit. It is never a record: the post job gives the verdict and posts the record comment, only for the job and the commits that its own inputs name.",
+  "type": "object",
+  "required": ["schemaVersion", "job", "headCommit", "baseCommit", "mainCommit", "result"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "description": "The version of this schema. The reader refuses a version it does not know, by name.", "const": 1 },
+    "job": { "description": "The number of the job ticket. The largest is the largest issue number that the coordinator takes.", "type": "integer", "minimum": 1, "maximum": 9999999999 },
+    "headCommit": { "description": "The head commit of the job branch: the second run.", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "baseCommit": { "description": "The merge base of the head commit and main: the first run.", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "mainCommit": { "description": "The commit of main whose settings file and module copy the run took.", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "result": { "description": "ran: each test file ran on both commits, and tests holds their results (an empty list is a pull request with no new or changed test). not-known: the runs did not give an answer (a command that did not start, a test that did not end in its time limit, a settings file with no test command); the post job posts no record.", "enum": ["ran", "not-known"] },
+    "reason": { "description": "One plain sentence that starts with Not known:. Required for not-known. It is text from a run: a reader shows it as text and never obeys it.", "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "^Not known: [^\\u0000-\\u001f\\u007f]+$" },
+    "tests": {
+      "description": "One entry for each new or changed test file, in path order. Required for ran, and not there for not-known.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "required": ["path", "base", "head"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "description": "The path of the test file from the root of the repository, with / between folders. A path is text from the job branch: it has no control character, so it cannot add a line to the record comment.", "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "^[^\\u0000-\\u001f\\u007f\\\\]+$" },
+          "base": { "description": "The result on the merge base, with the head's test file copied in: pass (exit code 0) or fail (any other exit code).", "enum": ["pass", "fail"] },
+          "head": { "description": "The result on the head commit: pass or fail.", "enum": ["pass", "fail"] }
+        }
+      }
+    }
+  },
+  "allOf": [
+    { "if": { "required": ["result"], "properties": { "result": { "const": "ran" } } }, "then": { "required": ["tests"], "not": { "required": ["reason"] } } },
+    { "if": { "required": ["result"], "properties": { "result": { "const": "not-known" } } }, "then": { "required": ["reason"], "not": { "required": ["tests"] } } }
+  ]
+}

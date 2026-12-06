@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "gamingCheck": true,
   "complexity": {
     "simple": {
@@ -15,6 +15,17 @@
   "testRecord": {
     "notNeededPaths": [
       "docs/**"
+    ],
+    "testCommand": [
+      "pwsh",
+      "-NoProfile",
+      "-File",
+      "tools/Invoke-Tests.ps1",
+      "-Path",
+      "{testFile}"
+    ],
+    "testPaths": [
+      "tests/**/*.Tests.ps1"
     ]
   },
   "risk": {

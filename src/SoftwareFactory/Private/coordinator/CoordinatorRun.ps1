@@ -55,6 +55,12 @@ function Get-SfCoordinatorActionWords {
             if ($Failure.StartsWith($sentence)) { return "$sentence The step stopped." }
         }
     }
+    # The test record run finished with no record for the head commit
+    # (SF-TEST-RECORD-WRITER-1): the owner reads that sentence.
+    if ([string]$Action['do'] -ceq 'ask-test-run' -and $Failure) {
+        $finishedWords = Get-SfTestRecordRunFinishedWords
+        if ($Failure.StartsWith($finishedWords)) { return "$finishedWords The step stopped." }
+    }
     # The start record is written and the start label is not (design section
     # 7; SF-WORKER-START-CLOUD-1): "could not start" would be false.
     if ([string]$Action['do'] -ceq 'start-worker' -and $Failure) {
@@ -68,10 +74,22 @@ function Get-SfCoordinatorActionWords {
         'write-status' { 'write the status comment' }
         'open-pull-request' { 'open the pull request' }
         'ask-guard' { 'ask the guard' }
+        'ask-test-run' { 'ask for the test record run' }
         'merge' { 'make the merge call' }
         default { 'do a step' }
     }
     "The coordinator could not $what. The step stopped."
+}
+
+function Get-SfTestRecordRunFinishedWords {
+    <# The sentence for a test record run that finished with no record for the head commit (SF-TEST-RECORD-WRITER-1). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    # The second and third sentences tell the owner what to do (review
+    # finding of SF-TEST-RECORD-WRITER-1): the job waits for the owner on
+    # each later run until a record comes, or a new head commit does.
+    'Not known: the test record run on the head commit finished, and the job ticket has no test record for that commit. Read the log of the run on GitHub. Then run the workflow again, or push a new commit to the pull request.'
 }
 
 function Get-SfStartLabelFailedWords {
@@ -387,6 +405,41 @@ function Invoke-SfCoordinatorAction {
             }
             Add-SfOpenedPullRequest -Context $Context -Job $Job -Number ([long]$opened['number'])
         }
+        'ask-test-run' {
+            # SF-TEST-RECORD-WRITER-1 (design section 5, The test record
+            # step): the run of the test record workflow for this job ticket
+            # and this head commit is found by its name (the workflow's
+            # run-name), on the default branch that GitHub names, read now.
+            # - a run that is not completed: the job waits for it;
+            # - a completed run: its record is read again from the job
+            #   ticket (it can come after this run's job read). No trusted,
+            #   readable record for the head commit stops the step, and the
+            #   job waits for the owner (hard rule 13);
+            # - no run: one dispatch. The POST is never retried (design
+            #   section 14.1), and the run does no more steps for the job
+            #   after it, so a run that GitHub lists late is not asked for
+            #   twice in one run.
+            # A failed read throws before the dispatch.
+            $commit = [string]$Action['commit']
+            $mainName = Read-SfCoordinatorDefaultBranch -Repository $repo
+            $runName = Get-SfTestRecordRunName -Job $Job -HeadCommit $commit
+            # The list comes as one object: a plain assignment keeps it a list
+            # (as Read-SfCoordinatorPause reads Get-SfMergeProofList).
+            $allRuns = Read-SfTestRecordRuns -Repository $repo -Branch $mainName
+            $mine = @(@($allRuns) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['display_title'] -ceq $runName })
+            if (@($mine | Where-Object { $_['status'] -cne 'completed' }).Count) { return }
+            if ($mine.Count) {
+                # A plain assignment: an if expression turns a list of one
+                # source into the source itself, which the reader refuses.
+                $trusted = $null
+                if ($Context.Contains('TrustedSources') -and $null -ne $Context.TrustedSources) { $trusted = @($Context.TrustedSources) }
+                $fresh = Read-SfCoordinatorComments -Repository $repo -Issue $Job
+                $record = Get-SfJobRecord -Comments @($fresh) -TrustedSources $trusted -Kind testRecord -HeadCommit $commit
+                if ($record -is [System.Collections.IDictionary] -and $record['found'] -eq $true -and $record['commit'] -ceq $commit) { return }
+                throw (Get-SfTestRecordRunFinishedWords)
+            }
+            Send-SfTestRecordDispatch -Repository $repo -Branch $mainName -Job $Job -HeadCommit $commit
+        }
         # The coordinator never makes the merge call (SF-COORDINATOR-GUARD-1;
         # design section 5, How the coordinator asks the guard): no setting
         # gives the step table mergeCall allowed (Get-SfCoordinatorMergeCall).
@@ -641,12 +694,14 @@ function Invoke-SfCoordinatorJobRound {
 
         $failed = $null
         $started = $false
+        $asked = $false
         $wroteStatus = $false
         foreach ($a in @($next.Actions)) {
             if ($a.do -eq 'ask-guard') { continue }
             try { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read }
             catch { $failed = Get-SfCoordinatorActionWords -Action $a -Failure $_.Exception.Message; break }
             if ($a.do -eq 'start-worker') { $started = $true }
+            if ($a.do -eq 'ask-test-run') { $asked = $true }
             # A status write is skipped when the status comment is not known.
             if ($a.do -eq 'write-status' -and $read.StatusKnown) { $wroteStatus = $true }
         }
@@ -673,6 +728,13 @@ function Invoke-SfCoordinatorJobRound {
             # (GitHub may list it late), and the worker's own events wake the
             # next run.
             $outcome = "$($next.Reason) The next run reads the worker."
+            break
+        }
+        if ($asked) {
+            # After the ask for a test record run the run does no more steps
+            # for this job: GitHub may list a new run late, and a second ask
+            # in this run would send a second dispatch (SF-TEST-RECORD-WRITER-1).
+            $outcome = "$($next.Reason) The next run reads the test record run."
             break
         }
       }

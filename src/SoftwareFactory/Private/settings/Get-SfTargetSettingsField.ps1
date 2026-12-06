@@ -60,6 +60,13 @@ function Get-SfTargetSettingsField {
         # Test-SfTestRecordNeeded is the one reader of the list.
         @{ Name = 'testRecord'; Kind = 'object'; Required = $false; Words = 'the test record rule'; Fields = @(
                 @{ Name = 'notNeededPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $false; Words = 'the paths that need no test record' }
+                # SF-TEST-RECORD-WRITER-1 (design section 5, The test record,
+                # What writes it; version 6): the test command and the test
+                # files, which the test record workflow reads from main only
+                # (Get-SfTestRunPlan). The reader holds testCommand to one
+                # {testFile} item that is not the first.
+                @{ Name = 'testCommand'; Kind = 'strings'; MinItems = 2; Pattern = '^[^\u0000-\u001f\u007f]+$'; Form = 'a text with no control character'; Required = $false; Words = 'the test command' }
+                @{ Name = 'testPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $false; Words = 'the patterns of the test files' }
             )
         }
         # SF-GAMING-REVIEW-1 (design section 5, The gaming answer, The

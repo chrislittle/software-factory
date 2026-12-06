@@ -9,6 +9,51 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## test-run-result v1 new (2026-12-05, SF-TEST-RECORD-WRITER-1)
+
+**Change.** A new schema, `schemas/test-run-result.schema.json`, with a
+sample. The run job of the test record workflow writes one document, and
+the post job reads it (design section 5, The test record, What writes it).
+It names the job ticket, the head commit, the merge base and the commit of
+main whose settings gave the test command. `result` is `ran`, with each
+new or changed test file and its result on the merge base and on the head
+commit (`pass` or `fail`), or `not-known`, with a reason that starts with
+"Not known:" and no tests.
+
+**Why.** The two jobs of the workflow run apart: the run job runs the job
+branch's code with no secret, and the post job posts the record with the
+test record GitHub App's token and runs no code of the job branch. The
+document is the one thing that crosses between them, so it has a schema
+(hard rule 1). The post job checks the job ticket, the head commit and the
+merge base against its own inputs, and posts nothing for a document that
+does not match or a `not-known` result.
+
+**Old documents.** None: the schema is new.
+
+## target-settings v5 -> v6 (2026-12-05, SF-TEST-RECORD-WRITER-1)
+
+**Change.** The `testRecord` section has two new optional fields.
+`testCommand` is the command that runs one test file: a list of at least
+two texts, with no control character, that holds the item `{testFile}`
+exactly once and not as its first item. The first item is the program.
+`testPaths` is the list of glob patterns that name a test file. The
+bootstrap writes version 6 for a new settings file, still with no
+`testRecord` section. The move from version 5 to version 6
+(`ConvertTo-SfSettingsVersion6`) changes the version number only, and the
+bootstrap runs the moves in order for an older file.
+
+**Why.** The test record workflow runs the new or changed tests on the
+merge base and on the head commit. It takes the command and the patterns
+from main's settings file only, never from the job branch (design section
+5, The test record, What writes it). A command as a list runs with no
+shell, so a file name never becomes part of a command line.
+
+**Old documents.** The reader still reads versions 2 to 5: such a file is
+a version 6 file whose `testRecord` section, if any, has no test command
+and no test patterns. The test record workflow then posts no record, and
+says Not known. A version 2 to 5 file that has `testRecord.testCommand` or
+`testRecord.testPaths` is refused by name (`tests/unit/TestRecordWriter.Tests.ps1`).
+
 ## target-settings v4 -> v5 (2026-12-05, SF-JOB-FACTS-1)
 
 **Change.** One new optional field, `complexity`: the job fact complexity

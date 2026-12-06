@@ -7,8 +7,8 @@
   "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources", "owners", "controlIssue", "versionInWork"],
   "properties": {
     "schemaVersion": {
-      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). Version 5 added complexity (SF-JOB-FACTS-1). The reader still reads versions 2, 3 and 4: a version 2 document is a version 5 document with none of the four, a version 3 document is a version 5 document with no gamingCheck and no complexity, and a version 4 document is a version 5 document with no complexity.",
-      "const": 5
+      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). Version 5 added complexity (SF-JOB-FACTS-1). Version 6 added testRecord.testCommand and testRecord.testPaths (SF-TEST-RECORD-WRITER-1). The reader still reads versions 2, 3, 4 and 5: a version 2 document is a version 6 document with none of these parts, a version 3 document is a version 6 document with no gamingCheck, no complexity and neither testRecord field of version 6, a version 4 document is a version 6 document with no complexity and neither field, and a version 5 document is a version 6 document with neither field.",
+      "const": 6
     },
     "risk": {
       "description": "The risky paths. Each entry is a path pattern from the root of the repository: ** is any number of folders, * is any characters in one folder or file name, ? is one character. Case is ignored.",
@@ -33,6 +33,20 @@
       "properties": {
         "notNeededPaths": {
           "description": "A job needs no test record when every path it changes, and the old path of every renamed file, matches a pattern here (for example docs/**). The object with no list, or with an empty list: every job needs a test record.",
+          "$ref": "#/$defs/globs"
+        },
+        "testCommand": {
+          "description": "The test command of the target, which the test record workflow runs on each new or changed test file, read from main (design section 5, The test record, What writes it; version 6). Each item is one argument, and no shell reads them. Exactly one item is {testFile}: the workflow puts the path of the test file there. The first item is the program, never {testFile}. With no list, the workflow writes no test record.",
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string", "minLength": 1, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" },
+          "prefixItems": [ { "not": { "const": "{testFile}" } } ],
+          "contains": { "const": "{testFile}" },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        "testPaths": {
+          "description": "The test files of the target (version 6): a file that a pull request adds or changes, and that matches a pattern here, is a new or changed test. The test record workflow reads the list from main. Case counts. With no list, or an empty list, the workflow writes no test record.",
           "$ref": "#/$defs/globs"
         }
       }

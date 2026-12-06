@@ -302,8 +302,9 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.settings = $null } }
         @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.Remove('settings') } }
-        @{ What = 'the settings reader refuses settings version 6, one past the newest'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
-           Change = { param($pr) $pr.settings.schemaVersion = 6 } }
+        # SF-TEST-RECORD-WRITER-1: version 6 is the newest.
+        @{ What = 'the settings reader refuses settings version 7, one past the newest'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
+           Change = { param($pr) $pr.settings.schemaVersion = 7 } }
         # SF-GAMING-REVIEW-1: a version 3 file cannot switch the gaming check on.
         @{ What = 'the settings reader refuses settings version 3 with gamingCheck of version 4'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings.schemaVersion = 3 } }
@@ -388,21 +389,25 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.version.itemVersion = '1.1.2 <b>now</b>' } }
 
         # ---- the test record (SF-FAIL-BEFORE-PASS-AFTER-1) ----
-        # No part writes a test record yet, and no step sends the job back
-        # to the builder, so each refusal needs the owner.
-        @{ What = 'the job ticket has no test record'; Want = 'testRecord:refused'; Text = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'; Owner = $true
+        # The test record step (SF-TEST-RECORD-WRITER-1; design section 5):
+        # no record, a PROVEN record for another head commit, and the three
+        # other verdicts are acted on by the step table (it asks for the test
+        # record run, or sends the job back to the builder), so they do not
+        # need the owner. Another base commit, a source that is not trusted
+        # and a verdict outside the four still need the owner.
+        @{ What = 'the job ticket has no test record'; Want = 'testRecord:refused'; Text = 'Test record: the branch changes a path that needs a test record, and the job ticket has none.'; Owner = $false
            Change = { param($pr) $pr.testRecord = @{ found = $false } } }
-        @{ What = 'the PROVEN test record is for an older head commit'; Want = 'testRecord:refused'; Text = 'Test record: the PROVEN verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Owner = $true
+        @{ What = 'the PROVEN test record is for an older head commit'; Want = 'testRecord:refused'; Text = 'Test record: the PROVEN verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9.'; Owner = $false
            Change = { param($pr) $pr.testRecord.commit = $script:older } }
         @{ What = 'the PROVEN test record is for a base commit that is not the merge base'; Want = 'testRecord:refused'; Text = 'Test record: the record is for the base commit 5e8b2d4, not for the merge base c7d2e8f of the pull request.'; Owner = $true
            Change = { param($pr) $pr.testRecord.baseCommit = $script:oldBase } }
         @{ What = 'the base commit of the test record is the head commit'; Want = 'testRecord:refused'; Text = 'Test record: the record is for the base commit 3f6c1a9, not for the merge base c7d2e8f of the pull request.'; Owner = $true
            Change = { param($pr) $pr.testRecord.baseCommit = $script:head } }
-        @{ What = 'each new test passed on the base commit'; Want = 'testRecord:refused'; Text = 'Test record: each new or changed test passed on the base commit c7d2e8f. At least one must fail on that commit.'; Owner = $true
+        @{ What = 'each new test passed on the base commit'; Want = 'testRecord:refused'; Text = 'Test record: each new or changed test passed on the base commit c7d2e8f. At least one must fail on that commit.'; Owner = $false
            Change = { param($pr) $pr.testRecord.verdict = 'PASSES ON BASE' } }
-        @{ What = 'a new test failed on the head commit'; Want = 'testRecord:refused'; Text = 'Test record: a new or changed test failed on commit 3f6c1a9.'; Owner = $true
+        @{ What = 'a new test failed on the head commit'; Want = 'testRecord:refused'; Text = 'Test record: a new or changed test failed on commit 3f6c1a9.'; Owner = $false
            Change = { param($pr) $pr.testRecord.verdict = 'FAILS ON HEAD' } }
-        @{ What = 'the pull request adds or changes no test, and a changed path needs one'; Want = 'testRecord:refused'; Text = 'Test record: commit 3f6c1a9 adds or changes no test, and the branch changes a path that needs a test record.'; Owner = $true
+        @{ What = 'the pull request adds or changes no test, and a changed path needs one'; Want = 'testRecord:refused'; Text = 'Test record: commit 3f6c1a9 adds or changes no test, and the branch changes a path that needs a test record.'; Owner = $false
            Change = { param($pr) $pr.testRecord.verdict = 'NO TEST' } }
         @{ What = 'the test record verdict is PROVEN in another case'; Want = 'testRecord:refused'; Text = 'Test record: the verdict is not PROVEN.'; Owner = $true
            Change = { param($pr) $pr.testRecord.verdict = 'Proven' } }

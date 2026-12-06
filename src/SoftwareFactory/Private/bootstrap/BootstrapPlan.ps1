@@ -12,8 +12,8 @@
 #
 # SF-INSTALL-NOVICE-1 added: the -Tools choice, the proof not-built, the
 # control issue (found here, made by the pull request step), the move of a
-# version 1 settings file to the newest version (version 5 since
-# SF-JOB-FACTS-1), default trusted sources, and one Your
+# version 1 settings file to the newest version (version 6 since
+# SF-TEST-RECORD-WRITER-1), default trusted sources, and one Your
 # actions line about branch protection. The catalogue entry's needs and
 # agentFile replace the fixed lists this file held.
 #
@@ -259,10 +259,13 @@ function New-SfBootstrapSettingsText {
         [object[]]$TrustedSources = @()
     )
     $doc = [ordered]@{
-        # Version 5 (SF-JOB-FACTS-1), with no gamingCheck: the gaming
-        # check stays off until the owner switches it on. No complexity:
-        # the defaults of design section 9 apply until the owner writes one.
-        schemaVersion         = 5
+        # Version 6 (SF-TEST-RECORD-WRITER-1), with no gamingCheck: the
+        # gaming check stays off until the owner switches it on. No
+        # complexity: the defaults of design section 9 apply until the owner
+        # writes one. No testRecord section: no install runs the test record
+        # workflow yet, so the check stays off (design section 5, The test
+        # record, Not in the install today; SF-TEST-RECORD-APP-1).
+        schemaVersion         = 6
         risk                  = [ordered]@{ securityPassPaths = @('.github/**', '.factory/**'); layer2ScanPaths = @() }
         paidTests             = @()
         ciRunners             = @($CiRunners)
@@ -496,15 +499,48 @@ function ConvertTo-SfSettingsVersion5 {
     (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
 }
 
+function ConvertTo-SfSettingsVersion6 {
+    <#
+        A version 5 settings file moved to version 6 (SF-TEST-RECORD-WRITER-1;
+        design section 15, one move for each schema version step). Version 6
+        added two optional fields to the testRecord section, testCommand and
+        testPaths. A version 5 file has neither (Read-SfTargetSettings
+        refuses one that has), and no rule gives a value for them: the test
+        command is the owner's. So the move changes the version number only,
+        and a section that the file has stays as the owner wrote it.
+
+        Every field stays as the owner wrote it, in the order he wrote it,
+        and two runs give the same text, as ConvertTo-SfSettingsVersion5. A
+        text that is not of version 5 is refused: the move never guesses.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Text)
+    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
+    $version = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
+    if ($null -eq $version -or ($version.Value -isnot [long] -and $version.Value -isnot [int]) -or $version.Value -ne 5) {
+        throw 'The settings text is not of schema version 5. The move to version 6 does not change it.'
+    }
+    $doc = [ordered]@{}
+    # Two plain assignments, not an if expression: an if expression unrolls
+    # a list, so an empty list would become null and a list of one a text.
+    foreach ($prop in @($read.PSObject.Properties)) {
+        $doc[$prop.Name] = $prop.Value
+        if ($prop.Name -ceq 'schemaVersion') { $doc[$prop.Name] = 6 }
+    }
+    (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+}
+
 function ConvertTo-SfSettingsNewestVersion {
     <#
         Runs the moves of the settings file in order, from the version of
-        the text to version 5, the version this factory writes (design
+        the text to version 6, the version this factory writes (design
         section 15): version 1 to 2 (ConvertTo-SfSettingsVersion2, with the
         values its rules give), then 2 to 3 (ConvertTo-SfSettingsVersion3),
         then 3 to 4 (ConvertTo-SfSettingsVersion4, SF-GAMING-REVIEW-1),
-        then 4 to 5 (ConvertTo-SfSettingsVersion5, SF-JOB-FACTS-1).
-        A text of version 5 comes back as it is. A text of any other
+        then 4 to 5 (ConvertTo-SfSettingsVersion5, SF-JOB-FACTS-1), then 5
+        to 6 (ConvertTo-SfSettingsVersion6, SF-TEST-RECORD-WRITER-1).
+        A text of version 6 comes back as it is. A text of any other
         version, or of none, has no move: the function stops and names it.
         The caller reads the result with Read-SfTargetSettings.
     #>
@@ -519,8 +555,8 @@ function ConvertTo-SfSettingsNewestVersion {
     $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
     $field = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
     $version = if ($null -ne $field -and ($field.Value -is [long] -or $field.Value -is [int])) { $field.Value } else { $null }
-    if ($null -eq $version -or $version -lt 1 -or $version -gt 5) {
-        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 5.'
+    if ($null -eq $version -or $version -lt 1 -or $version -gt 6) {
+        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 6.'
     }
     $moved = $Text
     if ($version -eq 1) {
@@ -535,7 +571,11 @@ function ConvertTo-SfSettingsNewestVersion {
         $moved = ConvertTo-SfSettingsVersion4 -Text $moved
         $version = 4
     }
-    if ($version -eq 4) { $moved = ConvertTo-SfSettingsVersion5 -Text $moved }
+    if ($version -eq 4) {
+        $moved = ConvertTo-SfSettingsVersion5 -Text $moved
+        $version = 5
+    }
+    if ($version -eq 5) { $moved = ConvertTo-SfSettingsVersion6 -Text $moved }
     $moved
 }
 
@@ -880,12 +920,12 @@ function New-SfBootstrapPlan {
     }
 
     # The settings file: the target's own when it has one, else a new one.
-    # A version 1 file is moved to version 5 in the pull request, through
-    # versions 2, 3 and 4 (SF-INSTALL-NOVICE-1; the moves run in order,
+    # A version 1 file is moved to version 6 in the pull request, through
+    # versions 2, 3, 4 and 5 (SF-INSTALL-NOVICE-1; the moves run in order,
     # ConvertTo-SfSettingsNewestVersion): every reader refuses version 1,
     # and the three new fields of version 2 have values the bootstrap knows.
-    # A version 2, 3, 4 or 5 file is the owner's, and the bootstrap never
-    # changes it: the reader reads versions 2, 3 and 4, and the update job of
+    # A version 2, 3, 4, 5 or 6 file is the owner's, and the bootstrap never
+    # changes it: the reader reads versions 2 to 6, and the update job of
     # design section 15 runs the moves (SF-FACTORY-UPDATE-JOB-1).
     $settingsPath = '.factory/settings.json'
     $newSettings = $paths -notcontains $settingsPath
@@ -926,7 +966,7 @@ function New-SfBootstrapPlan {
     catch {
         if ($newSettings) { throw "The bootstrap made a settings file its reader refuses: $($_.Exception.Message)" }
         if ($isVersion1) {
-            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 5, but the reader refuses the result. $($_.Exception.Message)")
+            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 6, but the reader refuses the result. $($_.Exception.Message)")
         }
         else { $stopReasons.Add("The settings file $settingsPath of $repo cannot be read. $($_.Exception.Message)") }
         return (& $stopped $roleCheck)
@@ -1131,7 +1171,7 @@ function New-SfBootstrapPlan {
     if ($isVersion1) {
         # Say which pull request moves it: none while the branch is in the way.
         $mover = if ($open) { "The bootstrap pull request #$($open['number'])" } elseif ($branchInTheWay) { 'The next bootstrap pull request' } else { 'The pull request' }
-        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 5. The owner is $ownerLogin, and no version is in work.")
+        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 6. The owner is $ownerLogin, and no version is in work.")
     }
 
     # The control issue (SF-INSTALL-NOVICE-1): the pull request step makes
