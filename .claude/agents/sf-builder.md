@@ -76,6 +76,9 @@ item.
 - No backslash escapes through Bash. Edit files with the Edit tool, or
   PowerShell and single-quoted here-strings.
 - .NET file APIs need ABSOLUTE paths inside your worktree.
+- Git on the owner's PC opens a code editor window for a message: give
+  every commit `-m` or `-F`, every merge `--no-edit`, and set `GIT_EDITOR`
+  to `true`. A process that a test starts has no window.
 - A test that reads a whole file matches its own comments: use
   `Get-SfCodeOnly` (tests/unit/_CodeOnly.ps1).
 - `git stash` is shared by every worktree: do not use it.

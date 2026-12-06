@@ -3,6 +3,34 @@
 What the build session did, newest first. The owner reads this in the
 morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
+## 2026-12-05
+
+Pull requests 88 to 93 merged. Each item file holds what was built and how
+it was checked.
+
+- SF-RECORD-WRITE-1 (88): the reviewer and the security reviewer post their
+  own records on the job ticket. The coordinator never posts a record.
+- SF-WORKER-START-PC-1 (89): the PC command starts a builder on the PC from
+  a fresh clone. The worker reads its task only from the start record that
+  the coordinator wrote.
+- The owner decided (90): a "no effect" change in a report of outside
+  changes becomes a job that changes only the pin. The guard still checks it.
+- SF-JOB-FACTS-1 (91): the labels for scope, complexity ("simple" or
+  "complex", the owner's choice) and risk. Settings version 5.
+- SF-PC-WORKER-SANDBOX-1 (92): two runs by hand in `factory-sandbox`. The
+  first clone failed on a long path (SF-PC-WORKER-PATH-1). In the second, the
+  claude sign-in on the PC had ended (SF-PC-TOOL-SIGNIN-1). The run is not
+  done. No scheduled task was made.
+- SF-MERGE-IDENTITY-BYPASS-1 (93): the design of a merge GitHub App that is
+  the one bypass actor of the default branch. It protects nothing while a PC
+  worker has the owner's admin rights, so SF-WORKER-ADMIN-TOKEN-1 comes
+  first.
+- SF-TEST-RECORD-WRITER-1: built and reviewed. The review found that the
+  same admin rights problem applies, and a limit of 1000 in a GitHub list.
+  The fix round is in its branch.
+- New rules for agents: never let git open an editor, and never let a test
+  open a window. Both happened today on the owner's PC.
+
 ## 2026-12-04
 
 Pull requests 61 to 86 merged, from 2026-11-30 to 2026-12-04. Each item

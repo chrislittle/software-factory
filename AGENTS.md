@@ -336,6 +336,14 @@ All are run by `./tools/Invoke-SfTests.ps1`:
 - **Run `git <command> --help` or `git help <command>`.** On Windows, Git
   opens that help page in the owner's browser. Use `git <command> -h`, which
   prints short help in the terminal.
+- **Run a git command that asks for a message in an editor.** On the
+  owner's PC, Git opens a code editor window on the owner's screen and
+  waits. Give every `git commit` a message with `-m` or `-F`, and every
+  `git merge` the option `--no-edit`. Set the environment variable
+  `GIT_EDITOR` to `true` in each shell that runs git. Never rebase.
+- **Open a window on the owner's screen** from a test or a tool. A test
+  that starts a process starts it with no window (`-NoNewWindow`, or
+  `CreateNoWindow`).
 - **Leave a background process running** (a watch loop, a dev server, a
   `tail -f`) after its task ends. Every wait loop has a fixed limit, and it
   ends before you report.
