@@ -1156,7 +1156,9 @@ step", the step table acts on the test record:
   and branch, gives "up to 1,000 results"
   (https://docs.github.com/en/rest/actions/workflow-runs, read
   2026-12-05). The list reader throws when it reads fewer items than the
-  total, so past 1,000 runs each ask stops (SF-TEST-RECORD-RUN-LIST-1).
+  total. Whether GitHub then caps `total_count` at 1,000 is not verified.
+  So past 1,000 runs each ask can stop, or the list can leave out the run
+  of the job (SF-TEST-RECORD-RUN-LIST-1).
 - A coordinator run that stops after the dispatch finds the run in the
   list in its next run. If GitHub lists a run late, a second run can start.
   Two records for one head commit that do not give one verdict are Not
@@ -1748,7 +1750,7 @@ itself needs proof from rules alone.
 | Reviewer | the owner's login, GitHub App `claude` | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
 | Security reviewer | as the reviewer | as the reviewer | the reviewer GitHub App | none more |
 | Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | an identity of its own, with a token on the coordinator's host; never the merge GitHub App (The merge identity, below) | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
-| Test record writer | none: no install runs it (SF-TEST-RECORD-APP-1) | the login and GitHub App of the record comment, a trusted source of the kind `testRecord` | the test record GitHub App, with its key in an environment secret that only the default branch can use (The test record, What writes it) | make the App, its key, its installation and the environment (SF-TEST-RECORD-APP-1) |
+| Test record writer | none: no install runs it (SF-TEST-RECORD-APP-1) | the login and GitHub App of the record comment, a trusted source of the kind `testRecord` | the test record GitHub App, with its key in an environment secret that only the default branch can use; an administrator can bypass that rule by default, so it is safe only after SF-WORKER-ADMIN-TOKEN-1 (The test record, What writes it) | make the App, its key, its installation and the environment (SF-TEST-RECORD-APP-1) |
 | Merger | the owner, with the merge command | the merge call carries the guard's commit id; GitHub's merge event names the account | the merge GitHub App, only in the merge job of the merge workflow, the one bypass actor of a ruleset on the default branch (The merge identity, below) | SF-MERGE-IDENTITY-BYPASS-1, SF-MERGE-WORKFLOW-1 and SF-ACTIONS-HOST-MERGE-1 |
 
 The login form `<slug>[bot]` is measured for `github-actions[bot]` only

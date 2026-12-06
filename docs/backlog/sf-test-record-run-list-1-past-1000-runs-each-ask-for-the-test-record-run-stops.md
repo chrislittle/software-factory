@@ -12,15 +12,18 @@ filtered by event and branch (`TestRecordGitHub.ps1`). GitHub gives "up to
 1,000 results" for a list with those filters
 (https://docs.github.com/en/rest/actions/workflow-runs, read 2026-12-05).
 The list reader (`Get-SfMergeProofList`) throws when the count of items is
-not `total_count`. So when the workflow has more than 1,000 runs, each
-`ask-test-run` throws, and each job at that step waits for the owner.
+not `total_count`. Whether GitHub caps `total_count` at 1,000 is not
+verified. If it does not, each `ask-test-run` throws past 1,000 runs, and
+each job at that step waits for the owner. If it does, the list can leave
+out the run of the job.
 
 ## What to build
 
 - Find the run for one job ticket and head commit without the list of all
-  runs. The review proposed the run id from the answer to the dispatch.
-  Whether the dispatch answer holds a run id is not verified: read the
-  documentation page first, with its date.
+  runs. The review proposed the run id (`workflow_run_id`) from the answer
+  to the dispatch, and reported that GitHub's dispatch page shows it
+  (read 2026-12-05). Read the page again, with its date, before you build
+  on it.
 - If no such answer exists, a narrower filter that stays below the limit
   (for example `head_sha` of the default branch commit, or `created`), with
   its source.
