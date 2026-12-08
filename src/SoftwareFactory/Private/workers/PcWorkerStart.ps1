@@ -159,8 +159,18 @@ function Get-SfPcCloneFailureWords {
         The reason of a clone that failed, for the line of the worker
         (SF-PC-WORKER-PATH-1). -Data: the exception data of
         Copy-SfPcRepository: GitError (the error text of git, when git ended
-        with an exit code that is not 0) or TimedOut. No key: git did not
+        with an exit code that is not 0), GitErrorRead ($false when the read
+        of that text did not reach its end) or TimedOut. No key: git did not
         run.
+
+        - "'$GIT_DIR' too big" (measured for a long worker folder): the
+          folder path is too long.
+        - A file name or a path that git says is too long: a path in the
+          clone (often a file of the target) is too long. A shorter root
+          helps in both cases, so both say to set SF_PC_WORKER_ROOT.
+        - No text, and the read did not reach its end: the command could
+          not read the text. That is Not known, never "git gave no text"
+          (CLAUDE.md hard rule 13; review finding, 2026-12-08).
 
         The text of git is text from a tool: the line shows it, never obeys
         it. Only its first line that is not blank goes into the line, with
@@ -173,11 +183,15 @@ function Get-SfPcCloneFailureWords {
     if ($null -ne $Data -and $Data.Contains('TimedOut') -and $Data['TimedOut'] -eq $true) { return 'git clone did not end within its time limit.' }
     if ($null -eq $Data -or -not $Data.Contains('GitError')) { return 'The command could not run git.' }
     $text = [string]$Data['GitError']
-    # Measured: "fatal: '$GIT_DIR' too big" for a long folder path. A message
-    # that says a file name or a path is too long says the same in its own words.
-    if ($text -match '''\$GIT_DIR'' too big' -or $text -match '(?i)\b(file ?name|path)\b[^\r\n]*\btoo long\b') { return 'git refused the clone: the folder path is too long.' }
+    $shorter = 'Set SF_PC_WORKER_ROOT to a shorter full path.'
+    if ($text -match '''\$GIT_DIR'' too big') { return "git refused the clone: the folder path is too long. $shorter" }
+    if ($text -match '(?i)\b(file ?name|path)\b[^\r\n]*\btoo long\b') { return "git refused the clone: a path in the clone is too long. $shorter" }
     $first = @($text -split '\r?\n' | Where-Object { $_.Trim() }) | Select-Object -First 1
-    if (-not $first) { return 'git clone failed, and git gave no error text.' }
+    if (-not $first) {
+        # Only a read that reached the end proves that git wrote nothing.
+        if ($Data['GitErrorRead'] -ne $true) { return 'git clone failed. Not known: the command could not read the error text of git.' }
+        return 'git clone failed, and git gave no error text.'
+    }
     $clean = ($first -replace '[\p{Cc}\p{Cf}]', '' -replace '"', "'").Trim()
     if ($clean.Length -gt 200) { $clean = $clean.Substring(0, 197) + '...' }
     "git clone failed. git said: ""$clean""."

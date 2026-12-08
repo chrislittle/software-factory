@@ -3146,10 +3146,15 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   files of the target.
 - A clone that fails gives its reason in the line of the worker. When git
   says that a path is too long ("'$GIT_DIR' too big", measured), the line
-  says "git refused the clone: the folder path is too long". Otherwise the
-  line keeps the first line of the git error, in quotes, with no control
-  characters and at most 200 characters. It is text from a tool: it is
-  shown, never obeyed.
+  says "git refused the clone: the folder path is too long". When git says
+  that a file name or a path is too long, the line says that a path in the
+  clone is too long. Both say to set a shorter `SF_PC_WORKER_ROOT`.
+  Otherwise the line keeps the first line of the git error, in quotes, with
+  no control characters and at most 200 characters. It is text from a tool:
+  it is shown, never obeyed. The command reads the error text line by line,
+  and waits at most 5 seconds after git ends, also after a clone that
+  works. A process that git started can hold the pipe open. Then the
+  command keeps the lines it read, and with no line the reason is Not known.
 - The worker reads its start record by its comment id only, as the cloud
   worker does. Any account that can comment can post a newer comment with
   the same first line. The command writes the id of the start record that

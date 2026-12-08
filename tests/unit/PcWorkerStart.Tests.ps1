@@ -105,7 +105,7 @@ BeforeAll {
             scriptRuns    = [System.Collections.Generic.List[object]]::new()
             clones        = [System.Collections.Generic.List[object]]::new()
             cloneFails    = $false
-            cloneData     = @{ GitError = "fatal: Remote branch main not found in upstream origin`n" }
+            cloneData     = @{ GitError = "fatal: Remote branch main not found in upstream origin`n"; GitErrorRead = $true }
             namesAtClone  = $null
         }
     }
@@ -458,8 +458,8 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
 
     It 'a clone that fails gives the reason of git in the line of the worker: <Name>' -ForEach @(
         # Measured on Windows 11 on 2026-12-05 (SF-PC-WORKER-SANDBOX-1).
-        @{ Name = 'a path that is too long'; Data = @{ GitError = "fatal: '`$GIT_DIR' too big`nfatal: remote helper 'https' aborted session`n" }; Words = 'git refused the clone: the folder path is too long.' }
-        @{ Name = 'another git error'; Data = @{ GitError = "fatal: Remote branch main not found in upstream origin`n" }; Words = 'git clone failed. git said: "fatal: Remote branch main not found in upstream origin".' }
+        @{ Name = 'a path that is too long'; Data = @{ GitError = "fatal: '`$GIT_DIR' too big`nfatal: remote helper 'https' aborted session`n"; GitErrorRead = $true }; Words = 'git refused the clone: the folder path is too long. Set SF_PC_WORKER_ROOT to a shorter full path.' }
+        @{ Name = 'another git error'; Data = @{ GitError = "fatal: Remote branch main not found in upstream origin`n"; GitErrorRead = $true }; Words = 'git clone failed. git said: "fatal: Remote branch main not found in upstream origin".' }
         @{ Name = 'the time limit'; Data = @{ TimedOut = $true }; Words = 'git clone did not end within its time limit.' }
     ) {
         $null = Add-SfTestStartRecord -Hub $script:h
@@ -507,6 +507,10 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $start.Count | Should -Be 1
         $status.Count | Should -Be 1
         $status[0].Folder | Should -BeExactly $start[0].Folder
+        # The short folder of SF-PC-WORKER-PATH-1, not the old folder with the
+        # full names: <job folder>/<kind>-<round>-<worker>.
+        $rest = $start[0].Folder.Substring($env:SF_PC_WORKER_ROOT.Length)
+        $rest | Should -Match '^[/\\][0-9a-f]{12}[/\\]builder-1-[0-9a-f]{8}$'
         $r.Running | Should -Be 1
     }
 

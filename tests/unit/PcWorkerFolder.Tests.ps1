@@ -22,9 +22,9 @@ BeforeAll {
     function Get-SfTestFolder {
         param([string]$Repository = 'contoso/target', [long]$Job = 7, [string]$WorkType = 'claude-code-pc-builder', [string]$Kind = 'builder', [int]$Round = 1, [AllowNull()][string]$StartCommit = $null, [string]$Root = $script:root)
         $worker = [ordered]@{ workType = $WorkType; kind = $Kind; round = $Round; startCommit = $(if ($StartCommit) { $StartCommit } else { $null }) }
-        InModuleScope SoftwareFactory -Parameters @{ r = $Root; p = $Repository; j = $Job; w = $worker } {
-            param($r, $p, $j, $w)
-            Get-SfPcWorkerFolder -Root $r -Repository $p -Job $j -Worker $w
+        InModuleScope SoftwareFactory -Parameters @{ r = $Root; repoName = $Repository; j = $Job; w = $worker } {
+            param($r, $repoName, $j, $w)
+            Get-SfPcWorkerFolder -Root $r -Repository $repoName -Job $j -Worker $w
         }
     }
     function Get-SfTestWords {
@@ -141,13 +141,17 @@ Describe 'the path limit before the claim (Get-SfPcWorkerPathProblem)' {
 }
 
 Describe 'the words of a clone that failed (Get-SfPcCloneFailureWords)' {
-    It 'git that says <Name> gives: the folder path is too long' -ForEach @(
+    It 'git that says GIT_DIR too big gives: the folder path is too long' {
         # Measured on Windows 11 on 2026-12-05 (SF-PC-WORKER-SANDBOX-1).
-        @{ Name = 'GIT_DIR too big'; Text = "fatal: '`$GIT_DIR' too big`nfatal: remote helper 'https' aborted session`n" }
+        $text = "fatal: '`$GIT_DIR' too big`nfatal: remote helper 'https' aborted session`n"
+        Get-SfTestWords -Data @{ GitError = $text; GitErrorRead = $true } | Should -BeExactly 'git refused the clone: the folder path is too long. Set SF_PC_WORKER_ROOT to a shorter full path.'
+    }
+
+    It 'git that says <Name> gives: a path in the clone is too long, not the folder' -ForEach @(
         @{ Name = 'a file name that is too long'; Text = "error: unable to create file src/a.txt: Filename too long`n" }
         @{ Name = 'a path that is too long'; Text = "fatal: could not create work tree dir 'x': Path too long`n" }
     ) {
-        Get-SfTestWords -Data @{ GitError = $Text } | Should -BeExactly 'git refused the clone: the folder path is too long.'
+        Get-SfTestWords -Data @{ GitError = $Text; GitErrorRead = $true } | Should -BeExactly 'git refused the clone: a path in the clone is too long. Set SF_PC_WORKER_ROOT to a shorter full path.'
     }
 
     It 'another failure keeps the first line of the git error, as data in quotes' {
@@ -168,7 +172,20 @@ Describe 'the words of a clone that failed (Get-SfPcCloneFailureWords)' {
     }
 
     It 'git that gave no error text says so' {
-        Get-SfTestWords -Data @{ GitError = "  `n " } | Should -BeExactly 'git clone failed, and git gave no error text.'
+        Get-SfTestWords -Data @{ GitError = "  `n "; GitErrorRead = $true } | Should -BeExactly 'git clone failed, and git gave no error text.'
+    }
+
+    It 'no text from a read that did not reach its end is Not known, never "no error text": <Name>' -ForEach @(
+        @{ Name = 'the read did not end'; Read = $false }
+        @{ Name = 'no word on the read'; Read = $null }
+    ) {
+        $data = @{ GitError = '' }
+        if ($null -ne $Read) { $data['GitErrorRead'] = $Read }
+        Get-SfTestWords -Data $data | Should -BeExactly 'git clone failed. Not known: the command could not read the error text of git.'
+    }
+
+    It 'lines that git wrote count, also when the read did not reach its end' {
+        Get-SfTestWords -Data @{ GitError = "fatal: the reason`n"; GitErrorRead = $false } | Should -BeExactly 'git clone failed. git said: "fatal: the reason".'
     }
 
     It 'a clone that ran out of time says so' {
@@ -185,13 +202,14 @@ Describe 'the words of a clone that failed (Get-SfPcCloneFailureWords)' {
 
 Describe 'the clone keeps the error text of git (Copy-SfPcRepository, Invoke-SfPcCloneProcess)' {
     It 'a clone that fails throws with the error text of git in the exception data' {
-        Mock -ModuleName SoftwareFactory Invoke-SfPcCloneProcess { [pscustomobject]@{ ExitCode = 128; ErrorText = "fatal: '`$GIT_DIR' too big`n" } }
+        Mock -ModuleName SoftwareFactory Invoke-SfPcCloneProcess { [pscustomobject]@{ ExitCode = 128; ErrorText = "fatal: '`$GIT_DIR' too big`n"; ErrorRead = $true } }
         $caught = $null
         try { InModuleScope SoftwareFactory -Parameters @{ d = (Join-Path $TestDrive 'c1') } { param($d) Copy-SfPcRepository -Repository 'contoso/target' -Branch main -Destination $d -TimeoutSeconds 10 } }
         catch { $caught = $_ }
         $caught | Should -Not -BeNullOrEmpty
         $caught.Exception.Data['GitError'] | Should -BeExactly "fatal: '`$GIT_DIR' too big`n"
         $caught.Exception.Message | Should -BeExactly 'git clone failed with exit code 128.'
+        $caught.Exception.Data['GitErrorRead'] | Should -BeTrue
         Should -Invoke -ModuleName SoftwareFactory Invoke-SfPcCloneProcess -Times 1 -Exactly -ParameterFilter {
             ($ArgumentList -join ' ') -ceq "clone --quiet --branch main -- https://github.com/contoso/target.git $(Join-Path $TestDrive 'c1')" -and $TimeoutSeconds -eq 10
         }
@@ -217,6 +235,7 @@ Describe 'the clone keeps the error text of git (Copy-SfPcRepository, Invoke-SfP
         $ran = InModuleScope SoftwareFactory -Parameters @{ f = $pwsh; c = $code } { param($f, $c) Invoke-SfPcCloneProcess -FilePath $f -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', $c) -TimeoutSeconds 60 }
         $ran.ExitCode | Should -Be 7
         $ran.TimedOut | Should -BeFalse
+        $ran.ErrorRead | Should -BeTrue
         ($ran.ErrorText -split "`r?`n")[0] | Should -BeExactly 'fatal: the first line'
         $ran.ErrorText | Should -Match 'the second line'
         $ran.ErrorText | Should -Not -Match '\bout\b'
@@ -227,6 +246,49 @@ Describe 'the clone keeps the error text of git (Copy-SfPcRepository, Invoke-SfP
         $ran = InModuleScope SoftwareFactory -Parameters @{ f = $pwsh } { param($f) Invoke-SfPcCloneProcess -FilePath $f -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', '[Console]::Error.Write(''e'' * 20000); exit 1') -TimeoutSeconds 60 }
         $ran.ExitCode | Should -Be 1
         $ran.ErrorText.Length | Should -Be 8000
+    }
+
+    It 'a read of the error text that did not reach its end gives GitErrorRead false in the exception data' {
+        Mock -ModuleName SoftwareFactory Invoke-SfPcCloneProcess { [pscustomobject]@{ ExitCode = 3; ErrorText = ''; ErrorRead = $false; TimedOut = $false } }
+        $caught = $null
+        try { InModuleScope SoftwareFactory -Parameters @{ d = (Join-Path $TestDrive 'c4') } { param($d) Copy-SfPcRepository -Repository 'contoso/target' -Branch main -Destination $d -TimeoutSeconds 10 } }
+        catch { $caught = $_ }
+        $caught.Exception.Data['GitErrorRead'] | Should -BeFalse
+        $caught.Exception.Data['GitError'] | Should -BeExactly ''
+    }
+
+    It 'the process runner keeps the lines that git wrote when a child of git holds the error pipe open, and says the read did not end' {
+        # The review of 2026-12-08 measured this: a read to the end gave
+        # nothing, and the words said git gave no error text.
+        $pwsh = (Get-Process -Id $PID).Path
+        $pidFile = Join-Path $TestDrive 'held-open.pid'
+        $code = @'
+[Console]::Error.WriteLine("fatal: the real reason")
+$s = [System.Diagnostics.ProcessStartInfo]::new($args[0])
+foreach ($w in '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 40') { $s.ArgumentList.Add($w) }
+$s.UseShellExecute = $false
+$s.CreateNoWindow = $true
+$held = [System.Diagnostics.Process]::Start($s)
+[System.IO.File]::WriteAllText($args[1], [string]$held.Id)
+exit 3
+'@
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        try {
+            $ran = InModuleScope SoftwareFactory -Parameters @{ f = $pwsh; c = $code; a = $pwsh; b = $pidFile } { param($f, $c, $a, $b) Invoke-SfPcCloneProcess -FilePath $f -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', "& { $c } '$a' '$b'") -TimeoutSeconds 60 }
+            $clock.Stop()
+            $ran.ExitCode | Should -Be 3
+            $ran.TimedOut | Should -BeFalse
+            $ran.ErrorRead | Should -BeFalse
+            ($ran.ErrorText -split "`r?`n")[0] | Should -BeExactly 'fatal: the real reason'
+            # It waits 5 seconds after the exit, not for the 40 of the child.
+            $clock.Elapsed.TotalSeconds | Should -BeLessThan 30
+        }
+        finally {
+            if ([System.IO.File]::Exists($pidFile)) {
+                $heldId = [int][System.IO.File]::ReadAllText($pidFile)
+                Get-Process -Id $heldId -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 
     It 'the process runner ends a child that runs past the time limit, and says TimedOut' {

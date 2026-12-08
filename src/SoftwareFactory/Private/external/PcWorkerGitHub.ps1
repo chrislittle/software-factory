@@ -49,6 +49,8 @@ function Copy-SfPcRepository {
         data says why (SF-PC-WORKER-PATH-1), for Get-SfPcCloneFailureWords:
           GitError  the error text of git, when git ended with an exit code
                     that is not 0;
+          GitErrorRead  $true when that text is the whole error text, $false
+                    when the read did not reach its end;
           TimedOut  $true, when git did not end in time.
         No key: git did not run. Before SF-PC-WORKER-PATH-1 the clone dropped
         the error text, and the owner could not see why a clone failed.
@@ -73,6 +75,7 @@ function Copy-SfPcRepository {
     if ($ran.ExitCode -ne 0) {
         $failed = [System.InvalidOperationException]::new("git clone failed with exit code $($ran.ExitCode).")
         $failed.Data['GitError'] = [string]$ran.ErrorText
+        $failed.Data['GitErrorRead'] = ($ran.ErrorRead -eq $true)
         throw $failed
     }
 }
@@ -80,8 +83,11 @@ function Copy-SfPcRepository {
 function Invoke-SfPcCloneProcess {
     <#
         Runs one git process for Copy-SfPcRepository, with no window and no
-        prompt, and a time limit. Returns ExitCode, ErrorText (the standard
-        error of the process, at most 8000 characters) and TimedOut. The
+        prompt, and a time limit. Returns ExitCode, ErrorText (the lines of
+        the standard error that it read, at most 8000 characters), ErrorRead
+        ($true when it read to the end of the standard error) and TimedOut.
+        A clone that ends well can also wait up to 5 seconds for the end of
+        the standard error. The
         standard output is read and dropped, so a full pipe never stops the
         process. -FilePath is the git that Copy-SfPcRepository found; a test
         gives pwsh, so the real process code runs in the test.
@@ -109,20 +115,45 @@ function Invoke-SfPcCloneProcess {
         $null = $process.Start()
         $process.StandardInput.Close()
         $process.BeginOutputReadLine()
-        $errorRead = $process.StandardError.ReadToEndAsync()
-        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
-            try { $process.Kill($true) } catch { $null = $_ }
-            return [pscustomobject]@{ ExitCode = $null; ErrorText = ''; TimedOut = $true }
+        # The error text is read line by line, while the process runs. A
+        # process that git started can hold the pipe open after git ends
+        # (measured on Windows 11 on 2026-12-05 for a child of a child; design
+        # section 7, The owner's PC): a read to the end would then give
+        # nothing, and the lines that git wrote would be lost (review finding,
+        # 2026-12-08). After the exit, the read waits 5 seconds at most for
+        # the end of the pipe. ErrorRead says whether it came: a read that
+        # did not end is never the same as "git wrote nothing".
+        $kept = [System.Text.StringBuilder]::new()
+        $ended = $false
+        $exitClock = $null
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $next = $process.StandardError.ReadLineAsync()
+        while (-not $ended) {
+            if ($null -eq $exitClock) {
+                if ($process.HasExited) { $exitClock = [System.Diagnostics.Stopwatch]::StartNew() }
+                elseif ($clock.Elapsed.TotalSeconds -ge $TimeoutSeconds) {
+                    try { $process.Kill($true) } catch { $null = $_ }
+                    return [pscustomobject]@{ ExitCode = $null; ErrorText = $kept.ToString(); ErrorRead = $false; TimedOut = $true }
+                }
+            }
+            elseif ($exitClock.Elapsed.TotalSeconds -ge 5) { break }
+            $got = $false
+            try { $got = $next.Wait(200) } catch { break }
+            if (-not $got) { continue }
+            $line = $next.Result
+            if ($null -eq $line) { $ended = $true; break }
+            if ($kept.Length -lt 8000) { $null = $kept.Append($line).Append("`n") }
+            $next = $process.StandardError.ReadLineAsync()
         }
-        # No second WaitForExit() with no limit: it waits for the end of the
-        # output, and a process that git started can hold it open (measured
-        # on Windows 11 on 2026-12-05 for a child of a child; design section
-        # 7, The owner's PC). The read of the error text waits 5 seconds at
-        # most for the same reason: a pipe held open gives no text.
-        $text = ''
-        try { if ($errorRead.Wait(5000)) { $text = [string]$errorRead.Result } } catch { $text = '' }
+        # The end of the pipe can come before the exit.
+        $left = [int][Math]::Max(0, ($TimeoutSeconds - $clock.Elapsed.TotalSeconds) * 1000)
+        if (-not $process.HasExited -and -not $process.WaitForExit($left)) {
+            try { $process.Kill($true) } catch { $null = $_ }
+            return [pscustomobject]@{ ExitCode = $null; ErrorText = $kept.ToString(); ErrorRead = $ended; TimedOut = $true }
+        }
+        $text = $kept.ToString()
         if ($text.Length -gt 8000) { $text = $text.Substring(0, 8000) }
-        [pscustomobject]@{ ExitCode = $process.ExitCode; ErrorText = $text; TimedOut = $false }
+        [pscustomobject]@{ ExitCode = $process.ExitCode; ErrorText = $text; ErrorRead = $ended; TimedOut = $false }
     }
     finally { $process.Dispose() }
 }
