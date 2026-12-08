@@ -3246,7 +3246,9 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   record, cloned, and started the Claude Code builder. A second run read it
   as starting, and started no second worker. The `claude` command was not
   signed in, so the worker ended in seconds with exit code 1. Nothing checked
-  the sign-in before the start (SF-PC-TOOL-SIGNIN-1). A worker folder with
+  the sign-in before the start. The sign-in read before the claim fixes it
+  (SF-PC-TOOL-SIGNIN-1); a sandbox run is to measure
+  (SF-PC-TOOL-SIGNIN-SANDBOX-1). A worker folder with
   a long path stopped the clone, and the report gave no reason. The short
   worker folder, the path check and the reason fix it (SF-PC-WORKER-PATH-1);
   a run with the default root is to measure. No builder has pushed a branch from the PC yet.

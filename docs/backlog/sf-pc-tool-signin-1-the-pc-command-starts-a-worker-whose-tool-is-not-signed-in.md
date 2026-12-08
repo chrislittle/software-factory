@@ -294,6 +294,16 @@ The re-check of ac4e561 found one must-fix point, impact Medium.
      first. A new test (`other`, `Program`, an empty kind) now catches it
      3 times.
 
+**Merge of main with SF-PC-WORKER-PATH-1 (PR 96).** Git merged it with no
+conflict. Before the claim, the command now does these checks in this order:
+1. the program and the sign-in of the tool, and the time;
+2. the start script and the default branch;
+3. the short worker folder and the length of its path.
+
+The start script keeps the batch refusal, and the clone failure keeps the
+reason that git gives. The measured paragraph in design section 7 now names
+the sign-in fix and its sandbox item.
+
 **First run on CI.** Two checks have not run on this PC, which has
 Windows. The Linux CI runner gives them their first run:
 - the test that reads a program file (it runs off Windows only);
