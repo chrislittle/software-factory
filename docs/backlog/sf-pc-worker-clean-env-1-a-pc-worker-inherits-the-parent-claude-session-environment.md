@@ -89,3 +89,34 @@ run of a PC builder with the clean environment (SF-PC-WORKER-SANDBOX-1).
 SF-PC-WORKER-CLEAN-ENV-2 tracks it, with the other variables of the
 Desktop session that the rule keeps, and the owner's own `CLAUDE_CODE_`
 settings that the rule removes.
+
+**Review round 1 (2026-12-08), on 97c250c: NOT SHIP, 1 must-fix.**
+
+1. Must-fix: Claude Code sets two more session variables whose names are
+   outside the prefixes. `CLAUDE_EFFORT` is the effort level of the session.
+   `CLAUDE_JOB_DIR` is the job folder of a background session, where Write
+   and Edit do not ask for permission (env-vars page, read 2026-12-08).
+   Fixed: the rule removes both, by exact name, with tests in any case and
+   in the real child processes. The env-vars page lists no other name
+   outside the prefixes that Claude Code sets in its processes (checked
+   2026-12-08). SF-PC-WORKER-CLEAN-ENV-2 now says what is left: two names
+   that the page does not list (`AI_AGENT`, `CLAUDE_PREVIEW_CLASSIFIER_FLOOR`).
+   The two `MCP_*` names are settings on the page, so the rule keeps them on
+   purpose.
+2. `CLAUDE_CODE_GIT_BASH_PATH` is the owner's path of Git Bash on Windows,
+   and the rule removed it. Fixed: the rule keeps it, so it keeps 21 names
+   (the list is now `$script:SfPcKeptVariableNames`). A test checks it in
+   any case and in the real child processes.
+3. Note: the names can be removed inside `run-worker.ps1` instead, so that
+   no process environment changes. Considered, and not done. The brief
+   asks for a clean environment in the wrapper too. Removal in the wrapper
+   leaves the session's messaging token in the wrapper process for the life
+   of the worker. It also needs the rule a second time in the wrapper text,
+   or a list of names in `worker-command.json`. The review confirmed the
+   current way is safe: the start runs in a short-lived child pwsh, nothing
+   runs beside it, and the `finally` also runs on a pipeline stop.
+
+Mutation checks of round 1: 4 applied, 4 caught (R1 `CLAUDE_EFFORT` not
+removed, R2 `CLAUDE_JOB_DIR` not removed, R3 `CLAUDE_CODE_GIT_BASH_PATH` not
+kept, R4 the exact names as prefixes). The 14 of the first build were run
+again on the new code: 14 caught.

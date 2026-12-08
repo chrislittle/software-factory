@@ -3240,20 +3240,29 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
 - The worker gets no variable of the Claude Code session that runs the PC
   command (SF-PC-WORKER-CLEAN-ENV-1). Claude Code puts variables of its
   session into each process that it starts: `CLAUDECODE`,
-  `CLAUDE_CODE_SESSION_ID`, `CLAUDE_PID`, and the session's messaging socket
-  and token. With that token, a script proves that it belongs to the session
+  `CLAUDE_CODE_SESSION_ID`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_JOB_DIR`,
+  and the session's messaging socket and token. With that token, a script proves that it belongs to the session
   (https://code.claude.com/docs/en/env-vars.md, read 2026-12-08). A builder
   is a separate worker, so it must not hold them.
   - The rule (`Test-SfPcSessionVariableName`): a name that starts with
-    `CLAUDECODE`, `CLAUDE_CODE_` or `CLAUDE_AGENT_SDK_`, and `CLAUDE_PID`.
-    Case is ignored, as Windows ignores it. The rest of the environment
-    stays: `claude`, `gh` and `git` need PATH and the profile folders.
-  - The rule keeps 20 names of the `CLAUDE_CODE_` family that sign the tool
-    in, choose the provider, or give the certificates of the connection.
-    Examples are `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` and
-    `CLAUDE_CODE_CLIENT_CERT` (the same page). The owner can set them for
-    his own `claude`. None was set in the Claude Code Desktop session that
-    the maintainer read on 2026-12-08.
+    `CLAUDECODE`, `CLAUDE_CODE_` or `CLAUDE_AGENT_SDK_`, and the names
+    `CLAUDE_PID`, `CLAUDE_EFFORT` and `CLAUDE_JOB_DIR`. Case is ignored, as
+    Windows ignores it. The rest of the environment stays: `claude`, `gh`
+    and `git` need PATH and the profile folders.
+  - `CLAUDE_EFFORT` is the effort level of the session. `CLAUDE_JOB_DIR` is
+    the job folder of a background session. Write and Edit there do not ask
+    for permission, and Claude Code deletes the folder with the session (the
+    same page). The env-vars page lists no other name outside the prefixes
+    that Claude Code sets in its processes.
+  - The rule keeps 21 names of the `CLAUDE_CODE_` family. 20 of them sign
+    the tool in, choose the provider, or give the certificates of the
+    connection, for example `CLAUDE_CODE_OAUTH_TOKEN`,
+    `CLAUDE_CODE_USE_BEDROCK` and `CLAUDE_CODE_CLIENT_CERT`. The last is
+    `CLAUDE_CODE_GIT_BASH_PATH`, the path of Git Bash on Windows when it is
+    not on PATH. Without it, a builder on such a PC can lose its Bash tool
+    (the same page). The owner sets these names for his own `claude`. None
+    was set in the Claude Code Desktop session that the maintainer read on
+    2026-12-08.
   - The rule keeps every `ANTHROPIC_*` name. The page lists
     `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` as
     the API key, the token and the endpoint of the tool. A builder that
@@ -3273,7 +3282,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     reads no OAuth token and no keychain credential (the same page). The read
     changes only the copy of the environment of its own start.
   - The other variables of the Desktop session, and a `CLAUDE_CODE_` setting
-    of the owner outside the 20 names, are to decide
+    of the owner outside the 21 names, are to decide
     (SF-PC-WORKER-CLEAN-ENV-2).
 - The tools: `claude -p` with `--permission-mode acceptEdits`,
   `--allowedTools Bash` and `--permission-prompts none` (headless page, read

@@ -22,13 +22,13 @@ BeforeAll {
     # The planted session variables: one of each kind of the rule.
     $script:plantedGone = [string[]]@(
         'CLAUDECODE', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_CODE_SESSION_ID',
-        'CLAUDE_CODE_SIMPLE', 'CLAUDE_AGENT_SDK_VERSION', 'CLAUDE_PID'
+        'CLAUDE_CODE_SIMPLE', 'CLAUDE_AGENT_SDK_VERSION', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'CLAUDE_JOB_DIR'
     )
     # Planted variables that the rule keeps: a sign-in name of the
     # CLAUDE_CODE_ family, the endpoint of the tool, a CLAUDE_ name outside
     # the rule, a name that only starts with CLAUDE_PID, and a plain one.
     $script:plantedKept = [string[]]@(
-        'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'ANTHROPIC_BASE_URL', 'CLAUDE_PREVIEW_EXAMPLE', 'CLAUDE_PIDFILE', 'SF_TEST_KEEP_EXAMPLE'
+        'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_GIT_BASH_PATH', 'ANTHROPIC_BASE_URL', 'CLAUDE_PREVIEW_EXAMPLE', 'CLAUDE_PIDFILE', 'SF_TEST_KEEP_EXAMPLE'
     )
 
     function Save-SfTestVariable {
@@ -84,6 +84,10 @@ Describe 'the rule: which names are variables of the Claude Code session' {
         @{ Name = 'CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH' }
         @{ Name = 'CLAUDE_AGENT_SDK_VERSION' }
         @{ Name = 'CLAUDE_PID' }
+        @{ Name = 'CLAUDE_EFFORT' }
+        @{ Name = 'CLAUDE_JOB_DIR' }
+        @{ Name = 'claude_effort' }
+        @{ Name = 'claude_job_dir' }
         @{ Name = 'claudecode' }
         @{ Name = 'Claude_Code_Session_Id' }
         @{ Name = 'claude_pid' }
@@ -99,6 +103,10 @@ Describe 'the rule: which names are variables of the Claude Code session' {
         @{ Name = 'ANTHROPIC_AUTH_TOKEN' }
         @{ Name = 'ANTHROPIC_BASE_URL' }
         @{ Name = 'CLAUDE_PIDFILE' }
+        @{ Name = 'CLAUDE_EFFORT_EXAMPLE' }
+        @{ Name = 'CLAUDE_JOB_DIRS' }
+        @{ Name = 'CLAUDE_CODE_GIT_BASH_PATH' }
+        @{ Name = 'claude_code_git_bash_path' }
         @{ Name = 'CLAUDE_PREVIEW_EXAMPLE' }
         @{ Name = 'CLAUDE_CODEX' }
         @{ Name = 'XCLAUDECODE' }
@@ -108,17 +116,18 @@ Describe 'the rule: which names are variables of the Claude Code session' {
         InModuleScope SoftwareFactory -Parameters @{ n = $Name } { param($n) Test-SfPcSessionVariableName -Name $n } | Should -BeFalse
     }
 
-    It 'keeps each sign-in name of the CLAUDE_CODE_ family, in any case' {
-        $names = InModuleScope SoftwareFactory { $script:SfPcSignInVariableNames }
-        $names.Count | Should -Be 20
+    It 'keeps each kept name of the CLAUDE_CODE_ family (20 sign-in names and the Git Bash path), in any case' {
+        $names = InModuleScope SoftwareFactory { $script:SfPcKeptVariableNames }
+        $names.Count | Should -Be 21
         foreach ($name in $names) {
             $name.StartsWith('CLAUDE_CODE_') | Should -BeTrue
-            InModuleScope SoftwareFactory -Parameters @{ n = $name } { param($n) Test-SfPcSessionVariableName -Name $n } | Should -BeFalse -Because "$name signs the tool in"
+            InModuleScope SoftwareFactory -Parameters @{ n = $name } { param($n) Test-SfPcSessionVariableName -Name $n } | Should -BeFalse -Because "the owner sets $name for his own claude"
             InModuleScope SoftwareFactory -Parameters @{ n = $name.ToLowerInvariant() } { param($n) Test-SfPcSessionVariableName -Name $n } | Should -BeFalse -Because "$name in lower case is the same variable on Windows"
         }
         $names | Should -Contain 'CLAUDE_CODE_OAUTH_TOKEN'
         $names | Should -Contain 'CLAUDE_CODE_USE_BEDROCK'
         $names | Should -Contain 'CLAUDE_CODE_CLIENT_CERT'
+        $names | Should -Contain 'CLAUDE_CODE_GIT_BASH_PATH'
     }
 
     It 'selects the session names of a list, in their order, and an empty list for none' {
