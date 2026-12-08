@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-WORKER-SANDBOX-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **Claude Code refused the PC builder's gh command once, six probes could not repeat it, and the builder's report does not name a denied command** |
+> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **Claude Code refused the PC builder's gh command once, and six probes could not repeat it. The report now names a denied command; the fourth sandbox run is to do** |
 
 ## What is wrong
 
@@ -73,6 +73,78 @@ the only record of that command.
    the page and the date.
 3. Check the Copilot CLI call the same way (SF-COPILOT-CLI-1 measured a call
    that denied `git push` and `gh`).
+
+## Built on branch fix/sf-pc-builder-gh-denied-1-denial-report (2026-12-08)
+
+Points 1 and 3 of "What to build". Point 2, the fourth sandbox run, is
+still to do, so this item stays OPEN.
+
+**Point 1: a denial names itself.**
+
+- The Claude Code builder's call (`Get-SfPcWorkerCommand`) adds
+  `--output-format json`. The headless page
+  (https://code.claude.com/docs/en/headless.md, read 2026-12-08) says that
+  `json` gives the result with the session id and metadata, and that the
+  result message lists the denials in `permission_denials`. The Agent SDK
+  TypeScript page (https://code.claude.com/docs/en/agent-sdk/typescript.md,
+  read 2026-12-08) gives each denial `tool_name`, `tool_use_id` and
+  `tool_input`. Measured only (probe A): the `json` output has the field,
+  and a Bash denial has `tool_input.command`.
+- When a Claude Code builder ended (finished, failed, or gone with no exit
+  code), the status script reads `worker.log`
+  (`Read-SfPcWorkerDenials`, `ConvertFrom-SfPcWorkerDenials`). Its reason
+  names the count, then at most 3 denials with the tool and the command
+  (`Get-SfPcWorkerDenialWords`).
+- A denied command is text from a tool (`ConvertTo-SfPcToolText`, the rule
+  that the git error of a clone already used): line breaks become spaces,
+  control and format characters go, double quotes become single quotes. A
+  tool name is cut at 60 characters, a command at 200. The longest reason
+  fits the 1000 characters of the worker-script-result schema (a test).
+- `Invoke-SfPcWorkerRun` puts the status reason into the report line of the
+  worker, cleaned, and never into the end record. So a denied command never
+  goes to GitHub (a test reads the end record).
+- A `worker.log` that is missing, larger than 8 MB, not the JSON result, or
+  not in the measured shape is Not known for the denials, never "no
+  denials".
+- The readers of `worker.log` and of the builder's output: before this
+  branch, no code read `worker.log` (only a test, which still passes). The
+  wrapper (`run-worker.ps1`) sends stdout and stderr to the file, so the
+  reader finds a one-line result with a line from stderr before or after
+  it (a test with the real wrapper). The JSON output changes only what
+  Claude Code prints: the builder still posts its own end record with `gh`,
+  as its brief says. The sign-in read (`claude auth status`) is a separate
+  call and did not change. `PcWorkerProcess.ps1` did not change.
+
+**Point 3: Copilot CLI.** Copilot CLI 1.0.117 has `--output-format json`,
+but its help names no field or event for a denied tool call (`copilot
+--help` and `copilot help permissions`, read 2026-12-08). So the Copilot
+CLI call did not change, and its status script says nothing about denials.
+SF-PC-COPILOT-DENIALS-1 holds the probe that decides it.
+
+**Tests.** `tests/unit/PcWorkerScript.Tests.ps1`: the read of `worker.log`
+(the measured shape, an empty list, a file tool, lines from stderr before
+and after the result, a result on many lines, and 17 shapes that are Not
+known), the words (count, at most 3, cleaning, the cuts), the status answers
+(finished, failed, gone, missing or plain-text log, a log over 8 MB, a
+worker that runs, the Copilot CLI builder, the longest reason against the
+schema), one run of the real wrapper, and the new call words.
+`tests/unit/PcWorkerStart.Tests.ps1`: the reason in the report line for
+finished, failed and not-running, and never in the end record; the reason
+when the worker wrote its own end record; the cleaning of a reason in the
+line.
+
+**Mutation checks: 31 applied, 30 caught.** Each rule was broken once:
+the call words, each cleaning step and cut, each check of the JSON shape,
+the size limit, the Not known words, the 3-denial limit and the count of the
+rest, the tool check for Copilot CLI, the reason of each status answer, the
+report line in both paths, the end record body, and the cleaning in the run.
+The survivor: removing the check that a denial is an object. It is
+equivalent: PowerShell gives no value for a text key on a text, a number or
+a list, so the tool_name check then says Not known.
+
+**Still to do: point 2.** The fourth sandbox run (SF-PC-WORKER-SANDBOX-1).
+If Claude Code denies the call again, the report line names the command.
+Then this item changes the call to the form that a probe proves.
 
 ## What it must prove
 
