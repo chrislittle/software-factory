@@ -73,7 +73,10 @@ function Start-SfPcWorkerProcess {
         the clone that the tool works in.
 
         Writes worker-command.json and run-worker.ps1 into -Folder, and
-        starts run-worker.ps1 with the pwsh of this process. Returns Id (the
+        starts run-worker.ps1 with the pwsh of this process, without the
+        variables of the Claude Code session (Invoke-SfPcWithoutSessionVariable).
+        The wrapper changes no variable, so the tool gets the same
+        environment. Returns Id (the
         process id of the wrapper) and StartTicks (its start time in UTC, in
         ticks). Test-SfPcWorkerProcess needs both: a process id alone can
         belong to another process later.
@@ -97,12 +100,55 @@ function Start-SfPcWorkerProcess {
     $start.UseShellExecute = $true
     $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
     $start.WorkingDirectory = $Folder
-    $process = [System.Diagnostics.Process]::Start($start)
+    # The wrapper and the tool get no variable of the Claude Code session
+    # that runs the PC command (SF-PC-WORKER-CLEAN-ENV-1). With
+    # UseShellExecute set to true, .NET refuses a change to
+    # ProcessStartInfo.Environment ("The Process object must have the
+    # UseShellExecute property set to false in order to use environment
+    # variables", measured with PowerShell 7.6 on .NET 10 on 2026-12-08), and
+    # the new process gets the environment of this process. So this process
+    # removes them for the start only, and puts them back.
+    $process = Invoke-SfPcWithoutSessionVariable -Action { [System.Diagnostics.Process]::Start($start) }
     if ($null -eq $process) { throw 'The worker process did not start.' }
     try {
         [pscustomobject]@{ Id = [int]$process.Id; StartTicks = [long]$process.StartTime.ToUniversalTime().Ticks }
     }
     finally { $process.Dispose() }
+}
+
+function Invoke-SfPcWithoutSessionVariable {
+    <#
+    .SYNOPSIS
+        Runs -Action while this process has no variable of the Claude Code
+        session (Test-SfPcSessionVariableName), and puts each one back with
+        its value after the action, also when the action throws.
+    .DESCRIPTION
+        Gives the output of -Action. A process that the action starts gets
+        the environment without those variables.
+
+        The variables are gone from this whole process while the action
+        runs. The PC command runs one start at a time in the child pwsh of a
+        start script, and nothing else in that process reads them then.
+        The variables of this function start with $sfSession: the action
+        runs in a child scope of this function, so a shorter name could hide
+        a variable of the caller.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][scriptblock]$Action)
+    $sfSessionSaved = [System.Collections.Generic.List[object]]::new()
+    try {
+        foreach ($sfSessionName in (Select-SfPcSessionVariableName -Name @([System.Environment]::GetEnvironmentVariables().Keys))) {
+            $sfSessionSaved.Add([pscustomobject]@{ Name = $sfSessionName; Value = [System.Environment]::GetEnvironmentVariable($sfSessionName) })
+            # [NullString]::Value, never $null: PowerShell gives a .NET string
+            # parameter an empty string for $null, and Windows then keeps the
+            # variable with an empty value (measured on 2026-12-08).
+            [System.Environment]::SetEnvironmentVariable($sfSessionName, [NullString]::Value)
+        }
+        & $Action
+    }
+    finally {
+        foreach ($sfSessionOne in $sfSessionSaved) { [System.Environment]::SetEnvironmentVariable($sfSessionOne.Name, $sfSessionOne.Value) }
+    }
 }
 
 function Get-SfPcWorkerProcessHandle {

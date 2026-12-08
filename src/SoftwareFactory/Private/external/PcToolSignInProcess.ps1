@@ -22,7 +22,9 @@ function Invoke-SfPcToolCommand {
     .DESCRIPTION
         -FilePath: the program file of the tool. -Arguments: its arguments,
         as a list; no shell reads them. The tool gets an empty standard
-        input, so it never waits for a keyboard (CLAUDE.md hard rule 6).
+        input, so it never waits for a keyboard (CLAUDE.md hard rule 6). It
+        runs without the variables of the Claude Code session that runs the
+        PC command (Test-SfPcSessionVariableName), as a worker does.
 
         Returns ExitCode and Output. Throws when the process does not start,
         or does not end within -TimeoutSeconds: then it ends the process and
@@ -41,6 +43,12 @@ function Invoke-SfPcToolCommand {
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $start.RedirectStandardInput = $true
+    # The tool runs without the variables of the Claude Code session that
+    # runs the PC command, as the worker does (SF-PC-WORKER-CLEAN-ENV-1): the
+    # read answers for the environment that the worker gets. With
+    # UseShellExecute false, the change is to the copy in $start only, never
+    # to this process.
+    foreach ($name in (Select-SfPcSessionVariableName -Name @($start.Environment.Keys))) { $null = $start.Environment.Remove($name) }
     $process = [System.Diagnostics.Process]::new()
     $process.StartInfo = $start
     try {
