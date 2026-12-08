@@ -269,11 +269,30 @@ The re-check of ac4e561 found one must-fix point, impact Medium.
    - a resolve that throws gives Not known and no claim, for each tool;
    - a program and a script each start as before, for each tool;
    - one resolve for three jobs;
+   - a kind that the command does not know is Not known, with no claim;
+   - a resolve that uses the time of the run posts no claim, for the
+     Copilot CLI builder, which has no sign-in read;
    - a batch-only `claude` does not stop a Copilot CLI start;
    - the words and the program names, as pure functions.
 
    Against ac4e561 the new command tests failed: a batch-only tool got a
    claim.
+
+   **Mutation checks (round 3): 9 applied, 9 caught.**
+   - P1: the stop for a batch file or Not known removed. Caught by 6 tests.
+   - P2: the program resolved again for each job. Caught by the
+     one-resolve test.
+   - P3: a resolve that throws read as a program. Caught for `claude` and
+     `copilot`.
+   - P4: `copilot-cli` gives no program name. Caught by the pure test, and
+     by 3 command tests.
+   - P5: a batch file allowed to start. Caught by 4 tests.
+   - P6: the batch words changed. Caught by 2 tests.
+   - P7: the resolve not counted for the time check. Caught by the
+     Copilot CLI time test.
+   - P8: a kind the command does not know kept as it is. It survived at
+     first. A new test (`other`, `Program`, an empty kind) now catches it
+     3 times.
 
 **First run on CI.** Two checks have not run on this PC, which has
 Windows. The Linux CI runner gives them their first run:
