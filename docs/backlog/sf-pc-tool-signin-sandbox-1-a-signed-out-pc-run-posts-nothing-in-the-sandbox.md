@@ -13,6 +13,10 @@ met a signed-out `claude` command since the check was built. The exit code of
 a signed-out answer is not measured; the command does not need it, but the
 design says so.
 
+The signed-in path was measured on 2026-12-08 (SF-PC-WORKER-SANDBOX-1, the
+third run): the check passed, and the command claimed and started the
+builder. The signed-out path is still not measured.
+
 ## What to build
 
 Nothing in the code. A run of the command in `factory-sandbox`, on the PC:
