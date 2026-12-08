@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: sandbox run, on the PC. Waits for SF-WORKER-START-PC-1 on main.
 
-> **Open board** | Stage 1: pieces | 102 | **SF-PC-WORKER-SANDBOX-1** | **One run of the PC command by hand started a builder in factory-sandbox, but its claude command was not signed in, so no branch was pushed** |
+> **Open board** | Stage 1: pieces | 102 | **SF-PC-WORKER-SANDBOX-1** | **A PC builder in factory-sandbox started from a scheduled task, but Claude Code refused its gh command, so no branch was pushed** |
 
 ## What it is
 
@@ -136,3 +136,77 @@ reviewer." So a builder that ends with `failed` makes the job wait for the
 owner. The coordinator does not start round 2 by itself. No new start
 record came, so the PC command did not run again. The next try uses a new
 sandbox job, or the owner's answer on job 41.
+
+## The third run (2026-12-08)
+
+The maintainer ran this with the owner's go-ahead, against `factory-sandbox`
+only, on the owner's PC (Windows 11, Claude Code signed in). The module was
+factory main c203552, with SF-PC-WORKER-PATH-1 (PR 96) and
+SF-PC-TOOL-SIGNIN-1 (PR 97). Nothing was installed. No Azure. Times UTC.
+
+1. **The job.** Job ticket 11 (SB-SEMVER-BUILD-1) had never started. The
+   maintainer added the labels `factory:ready`,
+   `worker:claude-code-pc-builder`, `scope:one-job` and `complexity:simple`.
+   A work type label set by hand wins over routing (design section 7).
+2. **The coordinator.** The sandbox coordinator task stays off. The
+   maintainer fired it once by hand at 18:38. At 18:39 it posted the start
+   record `start worker builder round 1 commit none type
+   claude-code-pc-builder` through the Claude GitHub App, so the PC command
+   trusts it. The item file has no Paths or Needs line. That did not stop
+   the start, because the label was already set.
+3. **The module.** `src/` and `schemas/` of c203552 were extracted to a
+   temporary folder and imported by the full path of the manifest.
+4. **The scheduled task.** One Claude Code Desktop scheduled task with no
+   schedule ran the fixed prompt of `pc-worker-task.prompt.md`, with the
+   import changed to that full path. It ran once at 18:39. The task paused
+   once for the owner's approval of the `pwsh` command, because a task made
+   from an agent session starts in the default permission mode. The owner
+   approved that one command. The task was deleted after its run.
+5. **The claim and the clone.** At 18:41 the command posted its claim. With
+   no `SF_PC_WORKER_ROOT`, the worker folder was
+   `%LOCALAPPDATA%\SoftwareFactory\pc-workers\b3eb3b9ca7f3\builder-1-fa607c90`.
+   The clone into it worked (SF-PC-WORKER-PATH-1, measured). The sign-in
+   check passed, and the builder process started (SF-PC-TOOL-SIGNIN-1, the
+   signed-in path).
+6. **The builder.** It ended after about 2 minutes, with nothing built,
+   committed or pushed, and with no end record. Its first command,
+   `gh api repos/<owner>/factory-sandbox/issues/comments/<id>`, which
+   reads its start record, needed approval. With
+   `--permission-prompts none`, Claude Code denied it. The builder then
+   stopped and did not guess its task from another comment or item file.
+   That is the right behaviour. The call had
+   `--permission-mode acceptEdits` and `--allowedTools Bash`. The headless
+   page (https://code.claude.com/docs/en/headless.md, read 2026-12-08) says
+   that listing `Bash` allows shell commands, except in a run that starts in
+   auto mode. So the denial does not match the documentation, and its cause
+   is not verified (SF-PC-BUILDER-GH-DENIED-1).
+7. **The run after the grace time.** At 18:58 the maintainer ran the PC
+   command once by hand. Report: "0 started, 0 running, 1 ended, 0
+   stopped." For job ticket 11, the worker ended with no end record, and
+   the command wrote the end record with failed. For job ticket 46, the
+   command started no reviewer, because the settings file does not trust
+   the owner's account without the GitHub App for the reviewer.
+8. **Clean up.** The task, the worker folder, the temporary module and the
+   task file were deleted. Nothing stays installed or scheduled on the PC.
+
+**What is measured now of What it must prove:**
+
+- The default root: the clone into the short worker folder works, and the
+  worker starts. Measured.
+- One run starts one worker: measured again, from a scheduled task.
+- A run after the worker ended with no end record writes the end record
+  `failed`: measured again.
+- The pushed branch and the builder's end record: not measured. Claude Code
+  denied the builder's `gh` command (SF-PC-BUILDER-GH-DENIED-1).
+- `factory:stopped`, the Copilot CLI builder and the use of the owner's plan:
+  not measured.
+- No window: measured by the owner, who watched the screen. Only the
+  approval card of the scheduled task showed. No console window opened for
+  the PC command or the builder. The builder ran for about 2 minutes only,
+  so a longer builder run is not yet covered.
+- The owner chose "always approve" on that card. The approval was stored on
+  the test task, and the task was deleted, so no standing approval is left.
+- Never a real target repository: held.
+
+Job ticket 11 has the end record `failed` for round 1. The next coordinator
+run makes it wait for the owner, as for job ticket 41.

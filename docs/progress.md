@@ -3,6 +3,28 @@
 What the build session did, newest first. The owner reads this in the
 morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
+## 2026-12-08
+
+Pull requests 96 and 97 merged. Main is green after each merge.
+
+- SF-TEST-RECORD-WRITER-1 merged on 2026-12-05 as PR 95, after the line
+  below was written. The owner's Claude Security branch scans of the merge
+  identity branch and the test record writer branch found 0 findings each.
+- SF-PC-WORKER-PATH-1 (96): each PC worker folder has a short name of fixed
+  length. A path that is too long posts no claim. When git refuses a clone,
+  the report gives git's reason. Filed SF-PC-WORKER-FOLDER-MOVE-1.
+- SF-PC-TOOL-SIGNIN-1 (97): before the claim, the PC command finds the
+  tool's program and asks `claude` if it is signed in. A batch file, a
+  missing program, signed out or Not known: no claim, so no lost round. The
+  review took four rounds. Filed SF-PC-COPILOT-SIGNIN-1,
+  SF-PC-TOOL-SIGNIN-SANDBOX-1 and SF-BOUNDARY-PROCESS-SCAN-1.
+- SF-PC-WORKER-SANDBOX-1, the third run: one scheduled task on the PC,
+  deleted after its run, started the builder on job ticket 11. The clone
+  into the short folder worked. Claude Code then refused the builder's `gh`
+  command, so nothing was pushed (SF-PC-BUILDER-GH-DENIED-1). The next run
+  wrote the end record `failed`, as the design says. Nothing stays installed
+  on the PC.
+
 ## 2026-12-05
 
 Pull requests 88 to 93 merged. Each item file holds what was built and how
