@@ -36,6 +36,9 @@ read 2026-12-05). Neither call is measured with the brief of the factory.
   process that Claude Code or Copilot CLI starts. SF-WORKER-START-PC-1
   measured only the wrapper, a pwsh tool, its child and their console host.
 - What one run uses of the owner's plan.
+- With no `SF_PC_WORKER_ROOT` (the default root), the clone into the short
+  worker folder works, and the worker starts (SF-PC-WORKER-PATH-1 left
+  this run to measure here).
 - Never a real target repository.
 
 ## The first run by hand (2026-12-05, branch feat/sf-pc-desktop-task-run-1)
