@@ -192,9 +192,38 @@ function Get-SfPcCloneFailureWords {
         if ($Data['GitErrorRead'] -ne $true) { return 'git clone failed. Not known: the command could not read the error text of git.' }
         return 'git clone failed, and git gave no error text.'
     }
-    $clean = ($first -replace '[\p{Cc}\p{Cf}]', '' -replace '"', "'").Trim()
-    if ($clean.Length -gt 200) { $clean = $clean.Substring(0, 197) + '...' }
+    $clean = ConvertTo-SfPcToolText -Text $first -MaxChars 200
     "git clone failed. git said: ""$clean""."
+}
+
+function ConvertTo-SfPcToolText {
+    <#
+        Text from a tool (git, Claude Code, a script), made safe to show in a
+        line: the line shows it, never obeys it. The one rule for the error
+        text of git (Get-SfPcCloneFailureWords), a denied command of Claude
+        Code (Get-SfPcWorkerDenialWords) and a status reason in the report
+        (Invoke-SfPcWorkerRun).
+
+        - Line breaks and tabs become one space, so the text stays one line.
+        - Every other control or format character goes: an escape sequence
+          or a direction mark (U+202E) cannot change what the line shows.
+        - Double quotes become single quotes, so text in double quotes stays
+          inside them. -KeepQuotes keeps them, for text that this module
+          already cleaned and put in quotes (a status reason).
+        - At most -MaxChars characters: a longer text ends with "...".
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$Text,
+        [Parameter(Mandatory)][ValidateRange(4, 100000)][int]$MaxChars,
+        [Parameter()][switch]$KeepQuotes
+    )
+    $clean = $Text -replace '[\r\n\t]+', ' ' -replace '[\p{Cc}\p{Cf}]', ''
+    if (-not $KeepQuotes) { $clean = $clean -replace '"', "'" }
+    $clean = $clean.Trim()
+    if ($clean.Length -gt $MaxChars) { $clean = $clean.Substring(0, $MaxChars - 3) + '...' }
+    $clean
 }
 
 function Get-SfPcWorkerKindWord {
@@ -372,13 +401,24 @@ function Get-SfPcWorkerCommand {
         waits for a person (CLAUDE.md hard rule 6).
 
         claude-code: claude -p with the brief, --permission-mode acceptEdits,
-        --allowedTools Bash and --permission-prompts none. The headless page
-        (https://code.claude.com/docs/en/headless.md, read 2026-12-05) says:
-        -p runs Claude Code with no prompt; acceptEdits writes files with no
-        prompt; a listed tool runs with no prompt; with --permission-prompts
-        none, "Anything that would prompt is denied", and the run goes on.
-        Without --bare, Claude Code loads CLAUDE.md, the skills and the agents
-        of the clone it runs in.
+        --allowedTools Bash, --permission-prompts none and --output-format
+        json. The headless page (https://code.claude.com/docs/en/headless.md,
+        read 2026-12-05) says: -p runs Claude Code with no prompt; acceptEdits
+        writes files with no prompt; a listed tool runs with no prompt; with
+        --permission-prompts none, "Anything that would prompt is denied", and
+        the run goes on. Without --bare, Claude Code loads CLAUDE.md, the
+        skills and the agents of the clone it runs in.
+
+        --output-format json (SF-PC-BUILDER-GH-DENIED-1): the same page (read
+        2026-12-08) says that json gives the result, the session id and
+        metadata, and that a run with background work prints the last turn's
+        result. The result message lists each denial in permission_denials
+        (the stream-json part of that page, and SDKPermissionDenial on
+        https://code.claude.com/docs/en/agent-sdk/typescript.md, read
+        2026-12-08). That the json output has the field is measured: probe A
+        of 2026-12-08 saw it. The status script reads it from worker.log
+        (Read-SfPcWorkerDenials). The format changes only what Claude Code
+        prints: the builder still posts its own end record with gh.
 
         copilot-cli: copilot -p with the brief, --allow-all-tools and
         --deny-tool for curl. SF-COPILOT-CLI-1 measured -p with
@@ -392,7 +432,7 @@ function Get-SfPcWorkerCommand {
         [Parameter(Mandatory)][string]$Brief
     )
     switch -CaseSensitive ($Tool) {
-        'claude-code' { return [pscustomobject]@{ FilePath = 'claude'; Arguments = [string[]]@('-p', $Brief, '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', '--permission-prompts', 'none') } }
+        'claude-code' { return [pscustomobject]@{ FilePath = 'claude'; Arguments = [string[]]@('-p', $Brief, '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', '--permission-prompts', 'none', '--output-format', 'json') } }
         'copilot-cli' { return [pscustomobject]@{ FilePath = 'copilot'; Arguments = [string[]]@('-p', $Brief, '--allow-all-tools', '--deny-tool', 'shell(curl)') } }
     }
 }

@@ -30,7 +30,10 @@ function Invoke-SfPcWorkerScript {
                   did not start);
           status  running; finished or failed (exit.json, by exit code);
                   not-running (no worker started here, or it ended with no
-                  exit.json); not-known (worker.json cannot be read);
+                  exit.json); not-known (worker.json cannot be read). When
+                  a Claude Code worker ended, the reason also names the tool
+                  calls that Claude Code denied, from worker.log, or says
+                  that they are Not known (SF-PC-BUILDER-GH-DENIED-1);
           stop    stopped; not-running; failed (the process did not end).
     .OUTPUTS
         The exit code for the script: 0 when the result is written, 2 when

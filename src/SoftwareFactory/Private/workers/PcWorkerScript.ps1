@@ -126,6 +126,148 @@ function Read-SfPcStartRecordFile {
     [long]$id
 }
 
+function Get-SfPcWorkerLogLimit {
+    <# The largest worker.log, in bytes, that the status script reads for the permission denials (8 MB). #>
+    [CmdletBinding()]
+    [OutputType([long])]
+    param()
+    [long]8388608
+}
+
+function ConvertFrom-SfPcWorkerDenials {
+    <#
+    .SYNOPSIS
+        The permission denials in the output of a Claude Code builder
+        (SF-PC-BUILDER-GH-DENIED-1).
+    .DESCRIPTION
+        -Text: worker.log, the output of claude -p --output-format json. The
+        wrapper sends stdout and stderr to that one file, so a line from
+        stderr can come before the result.
+
+        Returns Known, Denials (each with Tool and Command, or Command $null
+        for a tool with no command) and Why (when Known is $false).
+
+        The sources (read 2026-12-08):
+        - https://code.claude.com/docs/en/headless.md: json output is the
+          result with the session id and metadata; the result message lists
+          the denials in permission_denials.
+        - https://code.claude.com/docs/en/agent-sdk/typescript.md: a result
+          message has type "result", and SDKPermissionDenial has tool_name,
+          tool_use_id and tool_input.
+        - Measured only (probe A, 2026-12-08): the json output has the field
+          permission_denials, and the input of a Bash denial has command.
+
+        The rules:
+        - The result is the whole text, or its last line that is not blank,
+          or the text from its first line that starts with "{". It is one
+          JSON object with type "result".
+        - permission_denials must be a list. Each denial has a tool_name that
+          is a text that is not empty, and a tool_input that is an object; a
+          command, when there is one, is a text.
+        - Anything else is Not known: never "no denials" (CLAUDE.md hard
+          rule 13). Only a list that was read, and is empty, is no denial.
+
+        The tool name and the command are text from a tool. This function
+        only reads them. Get-SfPcWorkerDenialWords makes them safe to show.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$Text)
+    $notKnown = { param($why) [pscustomobject]@{ Known = $false; Denials = @(); Why = $why } }
+    $notJson = 'worker.log does not hold the JSON result of Claude Code.'
+    $badShape = 'The JSON result of Claude Code has no list of permission denials in the measured shape.'
+    if (-not $Text -or -not $Text.Trim()) { return (& $notKnown $notJson) }
+
+    $lines = @($Text -split '\r?\n')
+    $lastLine = @($lines | Where-Object { $_.Trim() }) | Select-Object -Last 1
+    $fromBrace = $null
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i].TrimStart().StartsWith('{')) { $fromBrace = ($lines[$i..($lines.Count - 1)] -join "`n"); break }
+    }
+    $doc = $null
+    foreach ($candidate in @($Text, $lastLine, $fromBrace)) {
+        if (-not $candidate) { continue }
+        $parsed = $null
+        try { $parsed = ConvertFrom-Json -InputObject $candidate -AsHashtable -NoEnumerate -ErrorAction Stop } catch { continue }
+        if ($parsed -is [System.Collections.IDictionary] -and $parsed['type'] -is [string] -and $parsed['type'] -ceq 'result') { $doc = $parsed; break }
+    }
+    if ($null -eq $doc) { return (& $notKnown $notJson) }
+
+    $list = $doc['permission_denials']
+    if ($list -isnot [System.Collections.IList]) { return (& $notKnown $badShape) }
+    $denials = [System.Collections.Generic.List[object]]::new()
+    foreach ($one in $list) {
+        if ($one -isnot [System.Collections.IDictionary]) { return (& $notKnown $badShape) }
+        $tool = $one['tool_name']
+        $toolInput = $one['tool_input']
+        if ($tool -isnot [string] -or -not $tool) { return (& $notKnown $badShape) }
+        if ($toolInput -isnot [System.Collections.IDictionary]) { return (& $notKnown $badShape) }
+        $command = $null
+        if ($toolInput.Contains('command')) {
+            if ($toolInput['command'] -isnot [string]) { return (& $notKnown $badShape) }
+            $command = [string]$toolInput['command']
+        }
+        $denials.Add([pscustomobject]@{ Tool = $tool; Command = $command })
+    }
+    [pscustomobject]@{ Known = $true; Denials = $denials.ToArray(); Why = $null }
+}
+
+function Read-SfPcWorkerDenials {
+    <#
+        The permission denials in worker.log of a worker folder
+        (ConvertFrom-SfPcWorkerDenials). A folder with no worker.log, a file
+        that cannot be read, or a file over Get-SfPcWorkerLogLimit is Not
+        known. worker.log is a file of the worker folder on this PC, never a
+        call that leaves the process.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Folder)
+    $notKnown = { param($why) [pscustomobject]@{ Known = $false; Denials = @(); Why = $why } }
+    $file = Join-Path $Folder 'worker.log'
+    if (-not [System.IO.File]::Exists($file)) { return (& $notKnown 'The worker folder has no worker.log.') }
+    $limit = Get-SfPcWorkerLogLimit
+    $text = $null
+    try {
+        if ([System.IO.FileInfo]::new($file).Length -gt $limit) { return (& $notKnown "worker.log is larger than the read limit of $($limit / 1MB) MB.") }
+        $text = [System.IO.File]::ReadAllText($file)
+    }
+    catch { return (& $notKnown 'The script could not read worker.log.') }
+    ConvertFrom-SfPcWorkerDenials -Text $text
+}
+
+function Get-SfPcWorkerDenialWords {
+    <#
+        One or two sentences for the permission denials of a Claude Code
+        builder (SF-PC-BUILDER-GH-DENIED-1), for the reason of the status
+        script. The command reads that reason into the report line of the
+        run (Invoke-SfPcWorkerRun), and never posts it on GitHub.
+
+        - Not known: "Permission denials of Claude Code: Not known." and why.
+        - No denial: "Claude Code denied no tool call."
+        - Denials: the count, then at most 3, each as the tool and the
+          command in double quotes, then how many more.
+
+        A tool name and a command are text from a tool: shown, never obeyed.
+        ConvertTo-SfPcToolText cleans each one. A tool name is at most 60
+        characters and a command at most 200, so the longest reason of the
+        status script fits the 1000 characters of the worker-script-result
+        schema.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object]$Read)
+    if (-not $Read.Known) { return "Permission denials of Claude Code: Not known. $($Read.Why)" }
+    $list = @($Read.Denials)
+    if ($list.Count -eq 0) { return 'Claude Code denied no tool call.' }
+    $shown = foreach ($d in ($list | Select-Object -First 3)) {
+        $tool = ConvertTo-SfPcToolText -Text $d.Tool -MaxChars 60
+        if ($null -ne $d.Command) { "$tool ""$(ConvertTo-SfPcToolText -Text $d.Command -MaxChars 200)""" } else { $tool }
+    }
+    $count = if ($list.Count -eq 1) { '1 tool call' } else { "$($list.Count) tool calls" }
+    $words = "Claude Code denied ${count}: " + (@($shown) -join '; ')
+    if ($list.Count -gt 3) { $words += "; and $($list.Count - 3) more" }
+    $words + '.'
+}
+
 function Get-SfPcWorkerScriptAnswer {
     <#
         The result and the reason of one script of a PC work type, for an
@@ -188,11 +330,17 @@ function Get-SfPcWorkerScriptAnswer {
             $alive = $null
             try { $alive = Test-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks } catch { return (& $say 'not-known' 'The script could not read the worker process.') }
             if ($alive) { return (& $say 'running' $null) }
+            # The worker ended: a Claude Code builder names each tool call that
+            # Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Copilot CLI 1.0.117
+            # documents no output that names a denied call (copilot --help,
+            # read 2026-12-08), so its status says nothing about denials.
+            $denials = if ($Tool -ceq 'claude-code') { Get-SfPcWorkerDenialWords -Read (Read-SfPcWorkerDenials -Folder $Folder) } else { $null }
+            $join = { param($first) (@($first, $denials) | Where-Object { $_ }) -join ' ' }
             $exit = Read-SfPcWorkerExit -Folder $Folder
-            if ($exit -is [string] -and $exit -ceq 'none') { return (& $say 'not-running' 'The worker process ended, and it wrote no exit code.') }
-            if ($exit -is [string]) { return (& $say 'not-known' 'The script could not read exit.json in the worker folder.') }
-            if ($exit -eq 0) { return (& $say 'finished' $null) }
-            return (& $say 'failed' "The worker ended with exit code $exit.")
+            if ($exit -is [string] -and $exit -ceq 'none') { return (& $say 'not-running' (& $join 'The worker process ended, and it wrote no exit code.')) }
+            if ($exit -is [string]) { return (& $say 'not-known' (& $join 'The script could not read exit.json in the worker folder.')) }
+            if ($exit -eq 0) { return (& $say 'finished' $(if ($denials) { $denials } else { $null })) }
+            return (& $say 'failed' (& $join "The worker ended with exit code $exit."))
         }
         'stop' {
             if ($record -is [string] -and $record -ceq 'none') { return (& $say 'not-running' 'No worker started in this folder on this PC.') }

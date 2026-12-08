@@ -3238,11 +3238,36 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   time. The stop script ends the process and every process that it
   started.
 - The tools: `claude -p` with `--permission-mode acceptEdits`,
-  `--allowedTools Bash` and `--permission-prompts none` (headless page, read
-  2026-12-05). `copilot -p` with `--allow-all-tools` and
-  `--deny-tool shell(curl)`. A builder must push, so this call allows
-  `git push` and `gh`, which SF-COPILOT-CLI-1 denied. A live run of both
-  is to prove (SF-PC-WORKER-SANDBOX-1).
+  `--allowedTools Bash`, `--permission-prompts none` and `--output-format
+  json` (headless page, read 2026-12-05 and 2026-12-08). `copilot -p` with
+  `--allow-all-tools` and `--deny-tool shell(curl)`. A builder must push, so
+  this call allows `git push` and `gh`, which SF-COPILOT-CLI-1 denied. A
+  live run of both is to prove (SF-PC-WORKER-SANDBOX-1).
+- A denied tool call names itself (SF-PC-BUILDER-GH-DENIED-1). In the third
+  sandbox run, Claude Code denied the builder's `gh api` command, and only
+  the builder's own words recorded it.
+  - The JSON result of Claude Code lists each denial in
+    `permission_denials`, with `tool_name` and `tool_input` (headless page
+    and the Agent SDK TypeScript page, read 2026-12-08). That the `json`
+    output has the field, and that a Bash denial has `tool_input.command`,
+    is measured only (probe A, 2026-12-08).
+  - When a Claude Code builder ended, its status script reads `worker.log`.
+    The reason of the status script names the count, then at most 3
+    denials, each with the tool and the command.
+  - A denied command is text from a tool. Line breaks become spaces, and
+    control and format characters go. A tool name is cut at 60 characters,
+    and a command at 200. The report line shows it, and nothing obeys it.
+  - The reason goes into the report line of the worker, never into the end
+    record. So a denied command never goes to GitHub.
+  - A `worker.log` that is missing, too large (over 8 MB), not the JSON
+    result, or not in the measured shape is Not known for the denials. It
+    never reads as "no denials".
+  - The JSON output changes only what Claude Code prints. The builder still
+    posts its end record with `gh`.
+  - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
+    field or event for a denied tool call (`copilot --help`, `copilot help
+    permissions`, read 2026-12-08). So the call of Copilot CLI does not
+    change, and its status says nothing about denials.
 - Measured on Windows 11 in `factory-sandbox` on 2026-12-05
   (SF-PC-WORKER-SANDBOX-1, job ticket 41). The command claimed a start
   record, cloned, and started the Claude Code builder. A second run read it

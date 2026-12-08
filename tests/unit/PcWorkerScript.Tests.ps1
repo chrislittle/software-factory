@@ -253,11 +253,280 @@ Describe 'the status and stop script answers' {
     }
 }
 
+Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENIED-1)' {
+    BeforeAll {
+        # The JSON result of claude -p --output-format json. The field
+        # permission_denials and the shape of each denial (tool_name,
+        # tool_input.command) were seen in probe A on 2026-12-08; the
+        # Agent SDK page gives SDKPermissionDenial the same fields.
+        function New-SfTestResultJson {
+            param([object[]]$Denials = @(), [string]$Type = 'result', [switch]$NoField)
+            $doc = [ordered]@{ type = $Type; subtype = 'success'; is_error = $false; result = 'I could not read my start record.'; session_id = '00000000-0000-0000-0000-000000000001' }
+            if (-not $NoField) { $doc['permission_denials'] = @($Denials) }
+            ConvertTo-Json -InputObject $doc -Depth 10 -Compress
+        }
+        function New-SfTestDenial {
+            param([string]$Tool = 'Bash', [object]$Command = 'gh api repos/contoso/target/issues/comments/5001')
+            $toolInput = [ordered]@{}
+            if ($null -ne $Command) { $toolInput['command'] = $Command }
+            [ordered]@{ tool_name = $Tool; tool_use_id = 'toolu_01'; tool_input = $toolInput }
+        }
+        function Read-SfTestDenials {
+            param([AllowEmptyString()][AllowNull()][string]$Text)
+            InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) ConvertFrom-SfPcWorkerDenials -Text $t }
+        }
+        function Get-SfTestDenialWords {
+            param($Read)
+            InModuleScope SoftwareFactory -Parameters @{ r = $Read } { param($r) Get-SfPcWorkerDenialWords -Read $r }
+        }
+        function Write-SfTestLog {
+            param([string]$Folder, [string]$Text)
+            [System.IO.File]::WriteAllText((Join-Path $Folder 'worker.log'), $Text)
+        }
+        function Write-SfTestExit {
+            param([string]$Folder, [int]$Code)
+            [System.IO.File]::WriteAllText((Join-Path $Folder 'exit.json'), (@{ exitCode = $Code } | ConvertTo-Json))
+        }
+    }
+
+    Context 'the read of worker.log (ConvertFrom-SfPcWorkerDenials)' {
+        It 'one denial in the measured shape gives the tool and the command' {
+            $read = Read-SfTestDenials -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))
+            $read.Known | Should -BeTrue
+            @($read.Denials).Count | Should -Be 1
+            $read.Denials[0].Tool | Should -BeExactly 'Bash'
+            $read.Denials[0].Command | Should -BeExactly 'gh api repos/contoso/target/issues/comments/5001'
+        }
+
+        It 'an empty list is known, with no denial' {
+            $read = Read-SfTestDenials -Text (New-SfTestResultJson)
+            $read.Known | Should -BeTrue
+            @($read.Denials).Count | Should -Be 0
+        }
+
+        It 'a denial with no command (a file tool) gives the tool only' {
+            $read = Read-SfTestDenials -Text (New-SfTestResultJson -Denials @(New-SfTestDenial -Tool 'Write' -Command $null))
+            $read.Known | Should -BeTrue
+            $read.Denials[0].Tool | Should -BeExactly 'Write'
+            $read.Denials[0].Command | Should -BeNullOrEmpty
+        }
+
+        It 'a line on stderr before the result still finds the result: the wrapper sends both streams to worker.log' {
+            $text = "Warning: a message on stderr`n" + (New-SfTestResultJson -Denials @(New-SfTestDenial)) + "`n"
+            $read = Read-SfTestDenials -Text $text
+            $read.Known | Should -BeTrue
+            $read.Denials[0].Command | Should -BeExactly 'gh api repos/contoso/target/issues/comments/5001'
+        }
+
+        It 'a result printed on many lines, after a line on stderr, still finds the result' {
+            $doc = (New-SfTestResultJson -Denials @(New-SfTestDenial)) | ConvertFrom-Json
+            $text = "Warning: a message on stderr`n" + ($doc | ConvertTo-Json -Depth 10) + "`n"
+            $read = Read-SfTestDenials -Text $text
+            $read.Known | Should -BeTrue
+            @($read.Denials).Count | Should -Be 1
+        }
+
+        It 'is Not known, never "no denials", for <Name>' -ForEach @(
+            @{ Name = 'no text'; Text = '' }
+            @{ Name = 'blank text'; Text = "  `n " }
+            @{ Name = 'plain text output'; Text = 'I could not run gh: permission denied.' }
+            @{ Name = 'broken JSON'; Text = '{"type":"result","permission_denials":[' }
+            @{ Name = 'a JSON list'; Text = '[{"type":"result","permission_denials":[]}]' }
+            @{ Name = 'a JSON object that is not the result'; Text = 'other-type' }
+            @{ Name = 'a result with no permission_denials'; Text = 'no-field' }
+            @{ Name = 'permission_denials that is a text'; Text = '{"type":"result","permission_denials":"none"}' }
+            @{ Name = 'permission_denials that is an object'; Text = '{"type":"result","permission_denials":{}}' }
+            @{ Name = 'permission_denials that is null'; Text = '{"type":"result","permission_denials":null}' }
+            @{ Name = 'a denial that is a text'; Text = '{"type":"result","permission_denials":["Bash"]}' }
+            @{ Name = 'a denial with no tool_name'; Text = '{"type":"result","permission_denials":[{"tool_input":{"command":"gh api x"}}]}' }
+            @{ Name = 'a denial with an empty tool_name'; Text = '{"type":"result","permission_denials":[{"tool_name":"","tool_input":{}}]}' }
+            @{ Name = 'a denial with a tool_name that is a number'; Text = '{"type":"result","permission_denials":[{"tool_name":7,"tool_input":{}}]}' }
+            @{ Name = 'a denial with no tool_input'; Text = '{"type":"result","permission_denials":[{"tool_name":"Bash"}]}' }
+            @{ Name = 'a denial with a tool_input that is a text'; Text = '{"type":"result","permission_denials":[{"tool_name":"Bash","tool_input":"gh api x"}]}' }
+            @{ Name = 'a command that is not a text'; Text = '{"type":"result","permission_denials":[{"tool_name":"Bash","tool_input":{"command":["gh","api"]}}]}' }
+        ) {
+            $t = switch ($Text) {
+                'other-type' { New-SfTestResultJson -Type 'assistant' }
+                'no-field' { New-SfTestResultJson -NoField }
+                default { $Text }
+            }
+            $read = Read-SfTestDenials -Text $t
+            $read.Known | Should -BeFalse
+            $read.Why | Should -Not -BeNullOrEmpty
+        }
+    }
+
+    Context 'the words (Get-SfPcWorkerDenialWords)' {
+        It 'one denial names the tool and the command, in double quotes' {
+            Get-SfTestDenialWords -Read (Read-SfTestDenials -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))) |
+                Should -BeExactly 'Claude Code denied 1 tool call: Bash "gh api repos/contoso/target/issues/comments/5001".'
+        }
+
+        It 'no denial says so, only from a result that was read' {
+            Get-SfTestDenialWords -Read (Read-SfTestDenials -Text (New-SfTestResultJson)) | Should -BeExactly 'Claude Code denied no tool call.'
+        }
+
+        It 'a result that was not read is Not known, with the reason' {
+            $words = Get-SfTestDenialWords -Read (Read-SfTestDenials -Text 'plain text')
+            $words | Should -BeExactly 'Permission denials of Claude Code: Not known. worker.log does not hold the JSON result of Claude Code.'
+        }
+
+        It 'a denial with no command names the tool only' {
+            Get-SfTestDenialWords -Read (Read-SfTestDenials -Text (New-SfTestResultJson -Denials @(New-SfTestDenial -Tool 'Write' -Command $null))) |
+                Should -BeExactly 'Claude Code denied 1 tool call: Write.'
+        }
+
+        It 'names at most 3 denials, and counts the rest' {
+            $list = @(1..5 | ForEach-Object { New-SfTestDenial -Command "gh api call-$_" })
+            Get-SfTestDenialWords -Read (Read-SfTestDenials -Text (New-SfTestResultJson -Denials $list)) |
+                Should -BeExactly 'Claude Code denied 5 tool calls: Bash "gh api call-1"; Bash "gh api call-2"; Bash "gh api call-3"; and 2 more.'
+        }
+
+        It 'a command is data: no control or format characters, no double quotes, line breaks as spaces, and at most 200 characters' {
+            $esc = [string][char]27
+            $command = 'gh api "x"' + $esc + '[31m red' + [string][char]0x202E + "`nrm -rf next-line`t" + ('z' * 400)
+            $words = Get-SfTestDenialWords -Read (Read-SfTestDenials -Text (New-SfTestResultJson -Denials @(New-SfTestDenial -Tool ('Bash' + [string][char]0x200B) -Command $command)))
+            $words | Should -Not -Match '[\p{Cc}\p{Cf}]'
+            $words.StartsWith('Claude Code denied 1 tool call: Bash "gh api ''x''[31m red rm -rf next-line zzz') | Should -BeTrue
+            $inner = $words.Substring('Claude Code denied 1 tool call: Bash "'.Length)
+            $inner = $inner.Substring(0, $inner.Length - 2)
+            $inner.Length | Should -Be 200
+            $inner.EndsWith('...') | Should -BeTrue
+        }
+
+        It 'a tool name is cut at 60 characters' {
+            $words = Get-SfTestDenialWords -Read (Read-SfTestDenials -Text (New-SfTestResultJson -Denials @(New-SfTestDenial -Tool ('T' * 500) -Command $null)))
+            $words | Should -BeExactly ('Claude Code denied 1 tool call: ' + ('T' * 57) + '....')
+        }
+    }
+
+    Context 'the status script reads the denials when the worker ended' {
+        It 'a worker that ended with exit code 0: finished, and the reason names the denied command' {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            $folder = New-SfTestFolder -Clone
+            Write-SfTestRecord -Folder $folder
+            Write-SfTestExit -Folder $folder -Code 0
+            Write-SfTestLog -Folder $folder -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)
+            $r.Doc.result | Should -BeExactly 'finished'
+            $r.Doc.reason | Should -BeExactly 'Claude Code denied 1 tool call: Bash "gh api repos/contoso/target/issues/comments/5001".'
+            $read = InModuleScope SoftwareFactory -Parameters @{ j = $r.Json; i = (New-SfTestInput -Script status) } { param($j, $i) ConvertFrom-SfWorkerScriptResult -Json $j -ExitCode 0 -InputJson $i }
+            $read.Result | Should -BeExactly 'ok'
+        }
+
+        It 'a worker that ended with exit code 3: failed, with the exit code and the denials' {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            $folder = New-SfTestFolder -Clone
+            Write-SfTestRecord -Folder $folder
+            Write-SfTestExit -Folder $folder -Code 3
+            Write-SfTestLog -Folder $folder -Text (New-SfTestResultJson)
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)
+            $r.Doc.result | Should -BeExactly 'failed'
+            $r.Doc.reason | Should -BeExactly 'The worker ended with exit code 3. Claude Code denied no tool call.'
+        }
+
+        It 'a worker gone with no exit.json: not-running, with the denials' {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            $folder = New-SfTestFolder -Clone
+            Write-SfTestRecord -Folder $folder
+            Write-SfTestLog -Folder $folder -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)
+            $r.Doc.result | Should -BeExactly 'not-running'
+            $r.Doc.reason | Should -BeExactly 'The worker process ended, and it wrote no exit code. Claude Code denied 1 tool call: Bash "gh api repos/contoso/target/issues/comments/5001".'
+        }
+
+        It 'a worker.log that is <Name> is Not known for the denials, never "no denials"' -ForEach @(
+            @{ Name = 'missing'; Text = $null; Why = 'The worker folder has no worker.log.' }
+            @{ Name = 'plain text'; Text = 'The command was denied.'; Why = 'worker.log does not hold the JSON result of Claude Code.' }
+        ) {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            $folder = New-SfTestFolder -Clone
+            Write-SfTestRecord -Folder $folder
+            Write-SfTestExit -Folder $folder -Code 0
+            if ($null -ne $Text) { Write-SfTestLog -Folder $folder -Text $Text }
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)
+            $r.Doc.result | Should -BeExactly 'finished'
+            $r.Doc.reason | Should -BeExactly "Permission denials of Claude Code: Not known. $Why"
+            $r.Doc.reason | Should -Not -Match 'denied no tool call'
+        }
+
+        It 'a worker.log over the read limit is Not known' {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            $folder = New-SfTestFolder -Clone
+            Write-SfTestRecord -Folder $folder
+            Write-SfTestExit -Folder $folder -Code 0
+            $limit = InModuleScope SoftwareFactory { Get-SfPcWorkerLogLimit }
+            $limit | Should -Be 8388608
+            $fs = [System.IO.File]::Create((Join-Path $folder 'worker.log'))
+            try { $fs.SetLength($limit + 1) } finally { $fs.Dispose() }
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)
+            $r.Doc.reason | Should -BeExactly 'Permission denials of Claude Code: Not known. worker.log is larger than the read limit of 8 MB.'
+        }
+
+        It 'a worker that runs: no read of worker.log, and no reason' {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $true }
+            $folder = New-SfTestFolder -Clone
+            Write-SfTestRecord -Folder $folder
+            Write-SfTestLog -Folder $folder -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)
+            $r.Doc.result | Should -BeExactly 'running'
+            $r.Doc.ContainsKey('reason') | Should -BeFalse
+        }
+
+        It 'the Copilot CLI builder says nothing about denials: its output names none that the factory can read' {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            $folder = New-SfTestFolder -Clone
+            Write-SfTestRecord -Folder $folder
+            Write-SfTestExit -Folder $folder -Code 0
+            Write-SfTestLog -Folder $folder -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status -WorkType 'copilot-cli-pc-builder') -WorkType 'copilot-cli-pc-builder' -Tool copilot-cli
+            $r.Doc.result | Should -BeExactly 'finished'
+            $r.Doc.ContainsKey('reason') | Should -BeFalse
+        }
+
+        It 'the longest reason fits the schema: 9 denials with long tool names and commands, and the longest exit code' {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            $folder = New-SfTestFolder -Clone
+            Write-SfTestRecord -Folder $folder
+            Write-SfTestExit -Folder $folder -Code ([int]::MinValue)
+            $list = @(1..9 | ForEach-Object { New-SfTestDenial -Tool ('T' * 5000) -Command ('"' * 5000) })
+            Write-SfTestLog -Folder $folder -Text (New-SfTestResultJson -Denials $list)
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)
+            $r.Doc.result | Should -BeExactly 'failed'
+            $r.Doc.reason.Length | Should -BeLessOrEqual 1000
+            $r.Doc.reason | Should -Match 'and 6 more\.$'
+            $read = InModuleScope SoftwareFactory -Parameters @{ j = $r.Json; i = (New-SfTestInput -Script status) } { param($j, $i) ConvertFrom-SfWorkerScriptResult -Json $j -ExitCode 0 -InputJson $i }
+            $read.Result | Should -BeExactly 'ok' -Because $read.Reason
+        }
+
+        It 'the real wrapper: a tool that writes a line on stderr and the JSON result on stdout gives the denied command' {
+            $folder = New-SfTestFolder -Clone
+            $json = New-SfTestResultJson -Denials @(New-SfTestDenial)
+            $jsonFile = Join-Path $folder 'result-to-print.json'
+            [System.IO.File]::WriteAllText($jsonFile, $json)
+            $tool = "[Console]::Error.WriteLine('Warning: a message on stderr'); [Console]::Out.WriteLine([System.IO.File]::ReadAllText('$jsonFile')); exit 0"
+            $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; x = $script:pwsh; t = $tool } {
+                param($f, $x, $t) Start-SfPcWorkerProcess -Folder $f -FilePath $x -Arguments @('-NoProfile', '-NonInteractive', '-Command', $t) -WorkingDirectory (Join-Path $f 'clone')
+            }
+            Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+            $until = [DateTime]::UtcNow.AddSeconds(30)
+            while ((InModuleScope SoftwareFactory -Parameters @{ i = $proc.Id; s = $proc.StartTicks } { param($i, $s) Test-SfPcWorkerProcess -Id $i -StartTicks $s }) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
+            [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), (@{ id = $proc.Id; startTicks = $proc.StartTicks; tool = 'claude-code' } | ConvertTo-Json))
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)
+            $r.Doc.result | Should -BeExactly 'finished'
+            $r.Doc.reason | Should -BeExactly 'Claude Code denied 1 tool call: Bash "gh api repos/contoso/target/issues/comments/5001".'
+        }
+    }
+}
+
 Describe 'the tool and the brief of a PC worker' {
     It 'Claude Code runs with -p and no prompt that waits for a person' {
         $c = InModuleScope SoftwareFactory { Get-SfPcWorkerCommand -Tool claude-code -Brief 'the brief' }
         $c.FilePath | Should -BeExactly 'claude'
-        $c.Arguments | Should -Be @('-p', 'the brief', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', '--permission-prompts', 'none')
+        # --output-format json (SF-PC-BUILDER-GH-DENIED-1): the result in
+        # worker.log names each permission denial, so the status script can
+        # say which command Claude Code refused.
+        $c.Arguments | Should -Be @('-p', 'the brief', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', '--permission-prompts', 'none', '--output-format', 'json')
     }
 
     It 'GitHub Copilot CLI runs with -p, every tool, and no curl' {
