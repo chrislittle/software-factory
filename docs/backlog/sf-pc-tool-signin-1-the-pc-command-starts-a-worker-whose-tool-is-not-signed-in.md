@@ -129,8 +129,8 @@ SF-PC-TOOL-SIGNIN-SANDBOX-1. The exit code of a signed-out
 `claude auth status` is not measured; the rule does not need it.
 
 **Not verified.** A real npm install of Claude Code was not measured: the PC
-had `claude.exe`. A test plants `claude.ps1` beside `claude.cmd` on a PATH
-of its own, and runs the `.cmd` file for real on Windows (review round 1).
+had `claude.exe`. Tests plant `claude.ps1` beside `claude.cmd` on a PATH of
+their own, and run them for real (review round 2).
 
 ### Review round 1 (2026-12-08)
 
@@ -147,22 +147,16 @@ notes.
    check and the worker could find two different programs. The first Done
    section named only the `.cmd` case. It said nothing of the script case or
    the missing limit.
-   **Fix:** the new boundary function `Resolve-SfPcToolProgram` gives the
-   full path of a program file:
-   - a program file: its path;
-   - a script: the first program file of that name on PATH, and the script
-     never runs;
-   - a function, an alias or a cmdlet, or a script with no program file:
-     it throws, and the command says Not known.
-
-   The read always goes through `Invoke-SfPcToolCommand`. The worker start
-   (`Get-SfPcWorkerScriptAnswer`) runs the same path, and answers `failed`
-   with no worker when there is no program file.
-   **Tests:** real files on a planted PATH: a program file, a script beside
-   a program file (the script never runs, and the read ends in under 30
-   seconds), a script alone, and no file. A function, an alias and a cmdlet
-   each throw, and nothing runs. Both builders' workers run the resolved
-   path, and a missing program answers `failed`.
+   **Fix (round 1, corrected in round 2):** the new boundary function
+   `Resolve-SfPcToolProgram` says what runs for the name. The read always
+   goes through `Invoke-SfPcToolCommand`, and the worker start
+   (`Get-SfPcWorkerScriptAnswer`) runs the same path. Round 1 chose "the
+   first program file of that name on PATH" when a script came first. That
+   was wrong for the worker: on an npm install it is `claude.cmd`, which
+   cuts the brief. Round 2 below has the rule that stands.
+   **Tests of round 1:** a function, an alias and a cmdlet each throw, and
+   nothing runs. A missing program answers `failed`. Round 2 replaced the
+   tests of the script case.
 2. **MUST FIX: the `Invoke-Expression` pattern of the boundary scan did not
    name `claude` or `copilot`.** The review planted
    `Invoke-Expression 'claude auth status'`, and the scan found nothing, so
@@ -195,3 +189,45 @@ One rule has no mutation of its own: `$readNow`, so the time is checked
 again only after a read in that pass. With it always true, the check runs
 seconds after the same check before the sign-in block, so no test can tell
 the difference. That mutation is equivalent.
+
+### Review round 2 (2026-12-08)
+
+The re-review of 9e0949d found one must-fix point, impact High.
+
+1. **MUST FIX: the worker ran the batch file, which cuts the brief.** The
+   first review was wrong about the worker start: its wrapper runs
+   `& $command['filePath']`, so before round 1 the worker ran what
+   PowerShell finds first. On an npm install that is `claude.ps1`, which
+   gets the brief whole. Round 1 made the worker run `claude.cmd` or
+   `copilot.cmd` in its place. A batch file cuts its arguments at the first
+   line break. So the builder would start with only the first line of its
+   brief: no start record, no branch rule and no end record. The re-review
+   measured it with planted files.
+   **Fix:** `Resolve-SfPcToolProgram` gives a path and a kind:
+   - `program`: a program file. The read and the worker run it.
+   - `script`: the script that PowerShell finds first, by its own path,
+     never a program file of that name later on PATH. The read runs it
+     with `pwsh -NoProfile -NonInteractive -File`, through the time limit.
+     The worker's wrapper runs it by its path.
+   - `batch`: a `.cmd` or `.bat` program file. The read runs it: its three
+     words fit on one line. The worker start answers `failed` with a plain
+     reason, and starts no worker.
+   - a function, an alias, a cmdlet or no command: the read is Not known,
+     and the worker start answers `failed`.
+
+   **Tests:** with real files on a PATH of their own and the real wrapper,
+   a start through `Invoke-SfPcWorkerScript` runs the `claude.ps1` found
+   first. The tool gets every argument of the real brief, and the `.cmd`
+   beside it never runs. A brief with line breaks, quotes and `&` reaches
+   the resolved path whole. A `.cmd` alone answers `failed` (Windows). For
+   the read:
+   - a script found first is read as its own process;
+   - a script found first keeps its own path when a program file of the
+     same name comes later on PATH;
+   - a script that hangs is stopped at 30 seconds, and its process ends;
+   - a `.cmd` file alone is read;
+   - a program file is read (runs off Windows only, so CI runs it);
+   - the arguments of a script read are checked with a mock.
+
+   Against 9e0949d, the new worker tests failed: the worker did not run
+   `claude.ps1`, and a `.cmd` alone started a worker.

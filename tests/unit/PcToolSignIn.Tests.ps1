@@ -200,28 +200,32 @@ Describe 'the program of a tool on this PC (Resolve-SfPcToolProgram, real files 
     BeforeAll {
         function New-SfTestToolFolder {
             <#
-                A folder that is the whole PATH, with planted files for claude:
-                -Script: claude.ps1, which writes ps1-ran.txt and sleeps, as the
-                review planted it. -Program: a program file that prints the
-                JSON of a signed-out answer (claude.cmd on Windows; an
-                executable file claude elsewhere).
+                A folder with planted files for claude. Each prints the JSON of
+                an answer, so a test can tell which file ran:
+                -Script signed-out: claude.ps1 prints loggedIn false.
+                -Script sleep: claude.ps1 writes ps1-ran.txt and sleeps 40
+                seconds, as the review planted it.
+                -Batch: claude.cmd prints loggedIn true and writes cmd-ran.txt
+                (Windows).
+                -Program: an executable file claude that prints loggedIn true
+                (not Windows: a test cannot plant a program file there).
             #>
-            param([switch]$Script, [switch]$Program)
+            param([string]$Script = '', [switch]$Batch, [switch]$Program)
             $dir = Join-Path $TestDrive ('path-' + [guid]::NewGuid().ToString('n'))
             $null = [System.IO.Directory]::CreateDirectory($dir)
-            if ($Script) {
-                $marker = Join-Path $dir 'ps1-ran.txt'
-                [System.IO.File]::WriteAllText((Join-Path $dir 'claude.ps1'), "[System.IO.File]::WriteAllText('$marker', 'ran'); Start-Sleep -Seconds 40")
+            $marker = Join-Path $dir 'ps1-ran.txt'
+            switch ($Script) {
+                'signed-out' { [System.IO.File]::WriteAllText((Join-Path $dir 'claude.ps1'), "[System.IO.File]::WriteAllText('$marker', 'ran'); Write-Output '{`"loggedIn`": false}'") }
+                'sleep' { [System.IO.File]::WriteAllText((Join-Path $dir 'claude.ps1'), "[System.IO.File]::WriteAllText('$marker', [string]`$PID); Start-Sleep -Seconds 40") }
+            }
+            if ($Batch) {
+                $cmdMarker = Join-Path $dir 'cmd-ran.txt'
+                [System.IO.File]::WriteAllText((Join-Path $dir 'claude.cmd'), "@echo ran> `"$cmdMarker`"`r`n@echo {`"loggedIn`": true}`r`n")
             }
             if ($Program) {
-                if ($IsWindows) {
-                    [System.IO.File]::WriteAllText((Join-Path $dir 'claude.cmd'), "@echo {`"loggedIn`": false}`r`n")
-                }
-                else {
-                    $file = Join-Path $dir 'claude'
-                    [System.IO.File]::WriteAllText($file, "#!/bin/sh`necho '{`"loggedIn`": false}'`n")
-                    & chmod +x $file
-                }
+                $file = Join-Path $dir 'claude'
+                [System.IO.File]::WriteAllText($file, "#!/bin/sh`necho '{`"loggedIn`": true}'`n")
+                & chmod +x $file
             }
             $dir
         }
@@ -239,33 +243,80 @@ Describe 'the program of a tool on this PC (Resolve-SfPcToolProgram, real files 
                 Block-SfExternalCalls
             }
         }
+        function Get-SfTestState {
+            param($Read)
+            InModuleScope SoftwareFactory -Parameters @{ r = $Read } { param($r) ConvertFrom-SfPcToolSignIn -Read $r }
+        }
     }
 
-    It 'a program file gives its full path' {
+    It 'a program file gives its full path, as a program' -Skip:$IsWindows {
         $dir = New-SfTestToolFolder -Program
         $got = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
-        [System.IO.Path]::GetDirectoryName($got) | Should -BeExactly $dir
-        [System.IO.Path]::IsPathRooted($got) | Should -BeTrue
+        $got.Kind | Should -BeExactly 'program'
+        $got.Path | Should -BeExactly (Join-Path $dir 'claude')
+        $read = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } }
+        Get-SfTestState -Read $read | Should -BeExactly 'signed-in'
     }
 
-    It 'a claude.ps1 beside the program (an npm install) gives the program, and the read never runs the script' {
-        $dir = New-SfTestToolFolder -Script -Program
-        $began = [DateTime]::UtcNow
-        $read = Invoke-SfTestOnPath -Dir $dir -Action {
-            $first = Get-Command -Name claude | Select-Object -First 1
-            if ($IsWindows) { $first.CommandType | Should -Be 'ExternalScript' -Because 'PowerShell finds the script first, as the review measured' }
-            InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude }
+    It 'a <Ext> file gives its full path, as a batch file, and the read of one line runs it' -Skip:(-not $IsWindows) -ForEach @(@{ Ext = '.cmd' }, @{ Ext = '.bat' }) {
+        $dir = New-SfTestToolFolder -Batch
+        if ($Ext -ceq '.bat') { Move-Item -LiteralPath (Join-Path $dir 'claude.cmd') -Destination (Join-Path $dir 'claude.bat') }
+        $got = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
+        $got.Kind | Should -BeExactly 'batch'
+        $got.Path | Should -BeExactly (Join-Path $dir "claude$Ext")
+        $read = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } }
+        Get-SfTestState -Read $read | Should -BeExactly 'signed-in'
+    }
+
+    It 'a claude.ps1 found first (an npm install) gives the script itself, and the read runs the script as its own process, never the .cmd' {
+        # Re-review finding of 2026-12-08: the .cmd file cuts a brief at its
+        # first line break, so the script that PowerShell finds first is the
+        # one both the read and the worker run.
+        $dir = New-SfTestToolFolder -Script signed-out -Batch:$IsWindows
+        $got = Invoke-SfTestOnPath -Dir $dir -Action {
+            (Get-Command -Name claude | Select-Object -First 1).CommandType | Should -Be 'ExternalScript' -Because 'PowerShell finds the script first, as the review measured'
+            InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude }
         }
-        ([DateTime]::UtcNow - $began).TotalSeconds | Should -BeLessThan 30
-        [System.IO.File]::Exists((Join-Path $dir 'ps1-ran.txt')) | Should -BeFalse
-        InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertFrom-SfPcToolSignIn -Read $r } | Should -BeExactly 'signed-out'
+        $got.Kind | Should -BeExactly 'script'
+        $got.Path | Should -BeExactly (Join-Path $dir 'claude.ps1')
+        $read = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } }
+        Get-SfTestState -Read $read | Should -BeExactly 'signed-out'
+        [System.IO.File]::Exists((Join-Path $dir 'ps1-ran.txt')) | Should -BeTrue
+        [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse
     }
 
-    It 'a claude.ps1 with no program file throws: Not known, and the script never runs' {
-        $dir = New-SfTestToolFolder -Script
-        { Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } } } | Should -Throw -ExpectedMessage '*no program file*'
-        { Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } } } | Should -Throw
-        [System.IO.File]::Exists((Join-Path $dir 'ps1-ran.txt')) | Should -BeFalse
+    It 'a script found first keeps its own path: a program file of the same name later on PATH is another install, and never runs' {
+        $first = New-SfTestToolFolder -Script signed-out
+        $later = if ($IsWindows) { New-SfTestToolFolder -Batch } else { New-SfTestToolFolder -Program }
+        $both = $first + [System.IO.Path]::PathSeparator + $later
+        $got = Invoke-SfTestOnPath -Dir $both -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
+        $got.Kind | Should -BeExactly 'script'
+        $got.Path | Should -BeExactly (Join-Path $first 'claude.ps1')
+        $read = Invoke-SfTestOnPath -Dir $both -Action { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } }
+        Get-SfTestState -Read $read | Should -BeExactly 'signed-out'
+    }
+
+    It 'the read of a script runs pwsh -NoProfile -NonInteractive -File with the script, through the time limit' {
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { [pscustomobject]@{ Path = '/example/bin/claude.ps1'; Kind = 'script' } }
+        Mock -ModuleName SoftwareFactory Invoke-SfPcToolCommand { [pscustomobject]@{ ExitCode = 0; Output = '{ "loggedIn": true }' } }
+        $null = InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude }
+        $script:wantPwsh = [System.Environment]::ProcessPath
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfPcToolCommand -Times 1 -Exactly -ParameterFilter {
+            $FilePath -ceq $script:wantPwsh -and (@($Arguments) -join ' ') -ceq '-NoProfile -NonInteractive -File /example/bin/claude.ps1 auth status --json' -and $TimeoutSeconds -eq 30
+        }
+    }
+
+    It 'a script that hangs is stopped at the time limit: the read throws, and the script process ends' {
+        $dir = New-SfTestToolFolder -Script sleep
+        $began = [DateTime]::UtcNow
+        { Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } } } | Should -Throw -ExpectedMessage '*did not end within 30 seconds*'
+        ([DateTime]::UtcNow - $began).TotalSeconds | Should -BeLessThan 39
+        $marker = Join-Path $dir 'ps1-ran.txt'
+        [System.IO.File]::Exists($marker) | Should -BeTrue
+        $id = [int][System.IO.File]::ReadAllText($marker)
+        $until = [DateTime]::UtcNow.AddSeconds(15)
+        while ((Get-Process -Id $id -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
+        Get-Process -Id $id -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
     }
 
     It 'no claude on PATH throws' {

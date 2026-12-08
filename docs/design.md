@@ -3138,14 +3138,25 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - The read runs with no window and an empty standard input. Its output
     also holds the account's email and organization. The command reads only
     `loggedIn`, and keeps and shows nothing else.
-  - The read and the worker run one program file: its full path, from
-    `Resolve-SfPcToolProgram`. If PowerShell finds a script first (an npm
-    install puts `claude.ps1` beside `claude.cmd`), the path is the first
-    program file of that name on PATH, and the script never runs. A
-    function, an alias or a cmdlet of that name, or a script with no program
-    file, is Not known. The read never runs a PowerShell command in the
-    process of the run: a script that waits would hold the whole run
-    (review of 2026-12-08, measured with a script that slept 40 seconds).
+  - The read and the worker run one path: what PowerShell finds first for
+    the name, from `Resolve-SfPcToolProgram`. That is also what the wrapper
+    of a worker ran before this check.
+    - A program file: the read and the worker run it.
+    - A PowerShell script (an npm install puts `claude.ps1` beside
+      `claude.cmd`, and PowerShell finds the script first): its own path,
+      never a program file of that name later on PATH, which can be another
+      install. The read runs `pwsh -NoProfile -NonInteractive -File` with
+      the script. The worker's wrapper runs the script by its path.
+    - A batch file (`.cmd` or `.bat`): the read runs it, because its three
+      words fit on one line. The worker start answers `failed` and starts
+      no worker. A batch file cuts its arguments at the first line break,
+      and the brief has many lines (measured by the re-review of
+      2026-12-08 with planted files: a `.cmd` file got only the first line).
+    - A function, an alias or a cmdlet of that name, or no command: the read
+      is Not known, and the worker start answers `failed`.
+  - The read never runs a PowerShell command in the process of the run: a
+    script that waits would hold the whole run (review of 2026-12-08,
+    measured with a script that slept 40 seconds).
   - The read can take up to 35 seconds. After a read, the command checks
     the time of the run again before the claim.
   - `copilot-cli`: Copilot CLI 1.0.117 has `copilot login` and no command

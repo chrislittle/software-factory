@@ -73,49 +73,63 @@ function Read-SfPcToolSignIn {
         has the field loggedIn (measured, design section 7).
 
         Returns ExitCode and Output for ConvertFrom-SfPcToolSignIn. Throws
-        when the tool has no program file (Resolve-SfPcToolProgram), does not
-        start or does not end within 30 seconds: the command reads that as
-        Not known.
+        when the tool has nothing that it can run (Resolve-SfPcToolProgram),
+        does not start or does not end within 30 seconds: the command reads
+        that as Not known.
 
-        The read always runs the program file as its own process, with the
-        time limit, no window and an empty standard input. It never runs a
-        PowerShell command in this process: review finding of 2026-12-08, a
-        claude.ps1 that slept held the read, and so the whole PC run.
+        The read always runs as its own process, through
+        Invoke-SfPcToolCommand: the time limit, no window and an empty
+        standard input. It never runs a PowerShell command in this process
+        (review finding of 2026-12-08: a claude.ps1 that slept held the read,
+        and so the whole PC run).
+          - a program file or a batch file: the read runs it. A batch file
+            gets the three words of this read on one line, which it keeps;
+          - a script: the read runs pwsh -NoProfile -NonInteractive -File
+            with the script, the pwsh of this run.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][ValidateSet('claude', IgnoreCase = $false)][string]$Tool)
-    $program = Resolve-SfPcToolProgram -Name $Tool
-    Invoke-SfPcToolCommand -FilePath $program -Arguments ([string[]]@('auth', 'status', '--json')) -TimeoutSeconds 30
+    $found = Resolve-SfPcToolProgram -Name $Tool
+    $words = [string[]]@('auth', 'status', '--json')
+    if ($found.Kind -ceq 'script') {
+        $words = [string[]](@('-NoProfile', '-NonInteractive', '-File', $found.Path) + $words)
+        return (Invoke-SfPcToolCommand -FilePath ([System.Environment]::ProcessPath) -Arguments $words -TimeoutSeconds 30)
+    }
+    Invoke-SfPcToolCommand -FilePath $found.Path -Arguments $words -TimeoutSeconds 30
 }
 
 function Resolve-SfPcToolProgram {
     <#
     .SYNOPSIS
-        The full path of the program file of a PC worker's tool. The sign-in
-        read and the worker start both run this path, so they run one
-        program.
+        What runs for the name of a PC worker's tool: its full path and its
+        kind. The sign-in read and the worker start both use this answer, so
+        they run one program.
     .DESCRIPTION
-        Get-Command finds what PowerShell runs for the name:
-          - a program file (Application): its path;
-          - a PowerShell script (ExternalScript), as an npm install puts
-            claude.ps1 beside claude.cmd (measured by the review of
-            2026-12-08): the first program file of that name on PATH. The
-            script is never run;
-          - a function, an alias or a cmdlet: it throws. The external-call
-            guard of the tests is such a function, so an unmocked read in a
-            test stops here and runs nothing.
-        A name that is not on PATH, or a script with no program file, throws.
-        The caller says Not known.
+        Get-Command finds what PowerShell runs for the name, which is what
+        the wrapper of a worker ran before (re-review of 2026-12-08). Kind is:
+          - program: a program file (Application);
+          - batch: a program file that is a .cmd or .bat file. A batch file
+            cuts its arguments at the first line break (measured by the
+            re-review of 2026-12-08), so the worker start refuses it: the
+            brief has many lines;
+          - script: a PowerShell script (ExternalScript), as an npm install
+            puts claude.ps1 beside claude.cmd. The path is the script's own
+            path, never a program file of the same name later on PATH: that
+            can be another install.
+        A function, an alias or a cmdlet throws: it would run in the
+        process of the run. The external-call guard of the tests is such a
+        function, so an unmocked read in a test stops here and runs nothing.
+        A name that is not on PATH throws. The caller says Not known.
     #>
     [CmdletBinding()]
-    [OutputType([string])]
     param([Parameter(Mandatory)][ValidateSet('claude', 'copilot', IgnoreCase = $false)][string]$Name)
     $first = Get-Command -Name $Name -ErrorAction Stop | Select-Object -First 1
     if ($null -eq $first) { throw "Not known: the $Name command is not on PATH." }
     $type = [System.Management.Automation.CommandTypes]$first.CommandType
-    if ($type -eq [System.Management.Automation.CommandTypes]::Application) { return [string]$first.Source }
-    if ($type -ne [System.Management.Automation.CommandTypes]::ExternalScript) { throw "Not known: the $Name command on this PC is a PowerShell $type, not a program file." }
-    $program = Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -eq $program) { throw "Not known: the $Name command on this PC is a PowerShell script with no program file beside it." }
-    [string]$program.Source
+    $path = [string]$first.Source
+    if ($type -eq [System.Management.Automation.CommandTypes]::ExternalScript) { return [pscustomobject]@{ Path = $path; Kind = 'script' } }
+    if ($type -ne [System.Management.Automation.CommandTypes]::Application) { throw "Not known: the $Name command on this PC is a PowerShell $type, not a program file." }
+    $extension = [System.IO.Path]::GetExtension($path)
+    if ($extension -eq '.cmd' -or $extension -eq '.bat') { return [pscustomobject]@{ Path = $path; Kind = 'batch' } }
+    [pscustomobject]@{ Path = $path; Kind = 'program' }
 }

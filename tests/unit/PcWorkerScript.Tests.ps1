@@ -68,7 +68,7 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
     BeforeEach {
         # The program of the tool, as the sign-in read finds it
         # (SF-PC-TOOL-SIGNIN-1): the worker runs that full path.
-        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { "/example/bin/$Name" }
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { [pscustomobject]@{ Path = "/example/bin/$Name"; Kind = 'program' } }
     }
 
     It 'starts the worker in the clone, writes worker.json and answers started' {
@@ -101,6 +101,30 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         $r.Doc.result | Should -BeExactly 'started'
         Should -Invoke -ModuleName SoftwareFactory Resolve-SfPcToolProgram -Times 1 -Exactly -ParameterFilter { $Name -ceq $script:wantProgram }
         Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter { $FilePath -ceq "/example/bin/$script:wantProgram" }
+    }
+
+    It 'a script found first runs by its own path: <Tool> runs /example/bin/<Program>.ps1' -ForEach @(
+        @{ Tool = 'claude-code'; WorkType = 'claude-code-pc-builder'; Program = 'claude' }
+        @{ Tool = 'copilot-cli'; WorkType = 'copilot-cli-pc-builder'; Program = 'copilot' }
+    ) {
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { [pscustomobject]@{ Path = "/example/bin/$Name.ps1"; Kind = 'script' } }
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { [pscustomobject]@{ Id = 4242; StartTicks = [long]639003000000000000 } }
+        $script:wantProgram = $Program
+        $r = Invoke-SfTestScript -Folder (New-SfTestFolder -Clone) -InputJson (New-SfTestInput -WorkType $WorkType) -WorkType $WorkType -Tool $Tool
+        $r.Doc.result | Should -BeExactly 'started'
+        Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter { $FilePath -ceq "/example/bin/$script:wantProgram.ps1" }
+    }
+
+    It 'a batch file answers failed, and starts nothing: <Tool>' -ForEach @(
+        @{ Tool = 'claude-code'; WorkType = 'claude-code-pc-builder'; Program = 'claude' }
+        @{ Tool = 'copilot-cli'; WorkType = 'copilot-cli-pc-builder'; Program = 'copilot' }
+    ) {
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { [pscustomobject]@{ Path = "/example/bin/$Name.cmd"; Kind = 'batch' } }
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { throw 'must not start' }
+        $r = Invoke-SfTestScript -Folder (New-SfTestFolder -Clone) -InputJson (New-SfTestInput -WorkType $WorkType) -WorkType $WorkType -Tool $Tool
+        $r.Doc.result | Should -BeExactly 'failed'
+        $r.Doc.reason | Should -BeExactly "The $Program command on this PC is a batch file (.cmd or .bat). A batch file cuts the brief at its first line break, so the script started no worker."
+        Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 0 -Exactly
     }
 
     It 'answers failed, and starts nothing, when the tool has no program file on PATH' {
@@ -399,6 +423,97 @@ exit 0
             $pidFile = Join-Path $folder 'pid.txt'
             if ([System.IO.File]::Exists($pidFile)) { try { (Get-Process -Id ([int][System.IO.File]::ReadAllText($pidFile)) -ErrorAction Stop).Kill($true) } catch { $null = $_ } }
         }
+    }
+}
+
+Describe 'the brief reaches the tool whole (real files on a planted PATH, the real wrapper)' {
+    # Re-review finding of 2026-12-08 (SF-PC-TOOL-SIGNIN-1): a batch file
+    # (.cmd) cuts its arguments at the first line break, so a worker started
+    # through claude.cmd got only the first line of its brief. An npm install
+    # puts claude.ps1 beside claude.cmd, and PowerShell finds the script
+    # first. The worker must run that script, and never the batch file.
+    BeforeAll {
+        function New-SfTestNpmFolder {
+            <#
+                A folder that is the whole PATH. claude.ps1 writes the
+                arguments it got to ps1-args.json. -Batch: claude.cmd beside
+                it writes cmd-ran.txt (Windows). -BatchOnly: claude.cmd and
+                no script.
+            #>
+            param([switch]$Batch, [switch]$BatchOnly)
+            $dir = Join-Path $TestDrive ('npm-' + [guid]::NewGuid().ToString('n'))
+            $null = [System.IO.Directory]::CreateDirectory($dir)
+            if (-not $BatchOnly) {
+                $argsFile = Join-Path $dir 'ps1-args.json'
+                [System.IO.File]::WriteAllText((Join-Path $dir 'claude.ps1'), "[System.IO.File]::WriteAllText('$argsFile', (ConvertTo-Json -InputObject @(`$args) -Compress)); exit 0")
+            }
+            if ($Batch -or $BatchOnly) {
+                $cmdMarker = Join-Path $dir 'cmd-ran.txt'
+                [System.IO.File]::WriteAllText((Join-Path $dir 'claude.cmd'), "@echo %*> `"$cmdMarker`"`r`n")
+            }
+            $dir
+        }
+        function Invoke-SfTestOnPath {
+            <# Runs -Action with PATH set to -Dir only, and the guard's claude function out of the way; puts both back. #>
+            param([string]$Dir, [scriptblock]$Action)
+            $oldPath = $env:PATH
+            Remove-Item -LiteralPath 'function:claude' -ErrorAction SilentlyContinue
+            try {
+                $env:PATH = $Dir
+                & $Action
+            }
+            finally {
+                $env:PATH = $oldPath
+                Block-SfExternalCalls
+            }
+        }
+    }
+
+    It 'the start script runs the claude.ps1 that PowerShell finds first, and the tool gets every line of the brief' {
+        $dir = New-SfTestNpmFolder -Batch:$IsWindows
+        $folder = New-SfTestFolder -Clone
+        $inputJson = New-SfTestInput
+        $r = Invoke-SfTestOnPath -Dir $dir -Action { Invoke-SfTestScript -Folder $folder -InputJson $inputJson }
+        $r.Doc.result | Should -BeExactly 'started'
+        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse -Because 'the batch file must never get the brief'
+        $argsFile = Join-Path $dir 'ps1-args.json'
+        [System.IO.File]::Exists($argsFile) | Should -BeTrue -Because 'the worker runs claude.ps1'
+        $got = [string[]]([System.IO.File]::ReadAllText($argsFile) | ConvertFrom-Json)
+        $want = InModuleScope SoftwareFactory -Parameters @{ j = $inputJson } {
+            param($j)
+            $in = ConvertFrom-Json -InputObject $j -AsHashtable
+            (Get-SfPcWorkerCommand -Tool claude-code -Brief (Get-SfPcWorkerBrief -InputDocument $in -AgentFile '.claude/agents/factory-builder.md' -StartRecordId 5001)).Arguments
+        }
+        $want[1].Contains("`n") | Should -BeTrue -Because 'the brief has more than one line'
+        $got.Count | Should -Be $want.Count
+        for ($i = 0; $i -lt $want.Count; $i++) { $got[$i] | Should -BeExactly $want[$i] }
+    }
+
+    It 'a brief with line breaks, quotes and an ampersand reaches the resolved program whole, as the wrapper runs it' {
+        $dir = New-SfTestNpmFolder -Batch:$IsWindows
+        $folder = New-SfTestFolder -Clone
+        $brief = "line one`nline two with `"double`" and 'single' quotes & an ampersand`nline three: the end"
+        $resolved = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
+        $resolved.Kind | Should -BeExactly 'script'
+        $null = InModuleScope SoftwareFactory -Parameters @{ f = $folder; p = $resolved.Path; b = $brief } {
+            param($f, $p, $b) Start-SfPcWorkerProcess -Folder $f -FilePath $p -Arguments @('-p', $b, '--permission-mode', 'acceptEdits') -WorkingDirectory (Join-Path $f 'clone')
+        }
+        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        $got = [string[]]([System.IO.File]::ReadAllText((Join-Path $dir 'ps1-args.json')) | ConvertFrom-Json)
+        $got | Should -Be @('-p', $brief, '--permission-mode', 'acceptEdits')
+        [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse
+    }
+
+    It 'a claude.cmd with no script beside it starts no worker: the start answers failed, and says why' -Skip:(-not $IsWindows) {
+        $dir = New-SfTestNpmFolder -BatchOnly
+        $folder = New-SfTestFolder -Clone
+        $inputJson = New-SfTestInput
+        $r = Invoke-SfTestOnPath -Dir $dir -Action { Invoke-SfTestScript -Folder $folder -InputJson $inputJson }
+        $r.Doc.result | Should -BeExactly 'failed'
+        $r.Doc.reason | Should -BeExactly 'The claude command on this PC is a batch file (.cmd or .bat). A batch file cuts the brief at its first line break, so the script started no worker.'
+        [System.IO.File]::Exists((Join-Path $folder 'worker.json')) | Should -BeFalse
+        [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse
     }
 }
 
