@@ -45,7 +45,13 @@ function Copy-SfPcRepository {
         terminal").
 
         A clone that fails, or that does not end within -TimeoutSeconds,
-        throws. The caller says Not known and starts nothing.
+        throws. The caller says Not known and starts nothing. The exception
+        data says why (SF-PC-WORKER-PATH-1), for Get-SfPcCloneFailureWords:
+          GitError  the error text of git, when git ended with an exit code
+                    that is not 0;
+          TimedOut  $true, when git did not end in time.
+        No key: git did not run. Before SF-PC-WORKER-PATH-1 the clone dropped
+        the error text, and the owner could not see why a clone failed.
     #>
     [CmdletBinding()]
     param(
@@ -57,9 +63,40 @@ function Copy-SfPcRepository {
     if (-not [System.IO.Path]::IsPathRooted($Destination)) { throw 'The clone needs a full path.' }
     $git = Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $url = 'https://github.com/{0}.git' -f $Repository
-    $start = [System.Diagnostics.ProcessStartInfo]::new($git.Source)
     # "--" ends the options: the URL and the folder are never read as one.
-    foreach ($word in 'clone', '--quiet', '--branch', $Branch, '--', $url, $Destination) { $start.ArgumentList.Add($word) }
+    $ran = Invoke-SfPcCloneProcess -FilePath $git.Source -ArgumentList @('clone', '--quiet', '--branch', $Branch, '--', $url, $Destination) -TimeoutSeconds $TimeoutSeconds
+    if ($ran.TimedOut) {
+        $late = [System.InvalidOperationException]::new("git clone did not end within $TimeoutSeconds seconds.")
+        $late.Data['TimedOut'] = $true
+        throw $late
+    }
+    if ($ran.ExitCode -ne 0) {
+        $failed = [System.InvalidOperationException]::new("git clone failed with exit code $($ran.ExitCode).")
+        $failed.Data['GitError'] = [string]$ran.ErrorText
+        throw $failed
+    }
+}
+
+function Invoke-SfPcCloneProcess {
+    <#
+        Runs one git process for Copy-SfPcRepository, with no window and no
+        prompt, and a time limit. Returns ExitCode, ErrorText (the standard
+        error of the process, at most 8000 characters) and TimedOut. The
+        standard output is read and dropped, so a full pipe never stops the
+        process. -FilePath is the git that Copy-SfPcRepository found; a test
+        gives pwsh, so the real process code runs in the test.
+
+        GIT_TERMINAL_PROMPT=0 makes git fail where it would ask for a user
+        name or a password (see Copy-SfPcRepository).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [Parameter(Mandatory)][string[]]$ArgumentList,
+        [Parameter(Mandatory)][ValidateRange(1, 1800)][int]$TimeoutSeconds
+    )
+    $start = [System.Diagnostics.ProcessStartInfo]::new($FilePath)
+    foreach ($word in $ArgumentList) { $start.ArgumentList.Add($word) }
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true
@@ -72,16 +109,20 @@ function Copy-SfPcRepository {
         $null = $process.Start()
         $process.StandardInput.Close()
         $process.BeginOutputReadLine()
-        $process.BeginErrorReadLine()
+        $errorRead = $process.StandardError.ReadToEndAsync()
         if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
             try { $process.Kill($true) } catch { $null = $_ }
-            throw "git clone did not end within $TimeoutSeconds seconds."
+            return [pscustomobject]@{ ExitCode = $null; ErrorText = ''; TimedOut = $true }
         }
         # No second WaitForExit() with no limit: it waits for the end of the
         # output, and a process that git started can hold it open (measured
         # on Windows 11 on 2026-12-05 for a child of a child; design section
-        # 7, The owner's PC).
-        if ($process.ExitCode -ne 0) { throw "git clone failed with exit code $($process.ExitCode)." }
+        # 7, The owner's PC). The read of the error text waits 5 seconds at
+        # most for the same reason: a pipe held open gives no text.
+        $text = ''
+        try { if ($errorRead.Wait(5000)) { $text = [string]$errorRead.Result } } catch { $text = '' }
+        if ($text.Length -gt 8000) { $text = $text.Substring(0, 8000) }
+        [pscustomobject]@{ ExitCode = $process.ExitCode; ErrorText = $text; TimedOut = $false }
     }
     finally { $process.Dispose() }
 }

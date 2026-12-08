@@ -42,10 +42,12 @@ function Get-SfPcWorkerLimits {
           still be starting. It is longer than one whole run, so a run never
           reads the status of a worker that another run is still starting.
         - MaxClaims: the claims that one run posts. Each start posts one.
+        - ClonePathChars: the longest path of a clone that the command
+          claims a worker for (Get-SfPcWorkerPathProblem).
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ TaskSeconds = 600; MarginSeconds = 30; ScriptSeconds = 120; CloneSeconds = 180; ClaimGraceSeconds = 900; MaxClaims = 8 }
+    [pscustomobject]@{ TaskSeconds = 600; MarginSeconds = 30; ScriptSeconds = 120; CloneSeconds = 180; ClaimGraceSeconds = 900; MaxClaims = 8; ClonePathChars = 160 }
 }
 
 function Test-SfPcRunHasTime {
@@ -84,13 +86,33 @@ function Get-SfPcWorkerRoot {
     Join-Path $base 'SoftwareFactory' 'pc-workers'
 }
 
+function Get-SfPcHashWord {
+    <# The first -Length lower-case hex characters of the SHA-256 hash of -Text (UTF-8). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Text, [Parameter(Mandatory)][ValidateRange(1, 64)][int]$Length)
+    $hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Text))
+    ([System.Convert]::ToHexString($hash)).ToLowerInvariant().Substring(0, $Length)
+}
+
 function Get-SfPcWorkerFolder {
     <#
-        The folder of one worker: <root>/<owner>/<repository>/job-<n>/<work
-        type>-<kind>-round-<r>-<commit>. The commit is the first 12
-        characters of the start commit, or none. The start script, the status
-        script and the stop script of one worker all run in this folder, so
-        the three find the same worker.
+        The folder of one worker: <root>/<job folder>/<kind>-<round>-<worker>
+        (SF-PC-WORKER-PATH-1).
+        - The job folder: 12 characters of the hash of the repository (lower
+          case: GitHub gives one repository for both spellings) and the job.
+        - The worker: 8 characters of the hash of the work type, the kind,
+          the round and the start commit.
+        So the part after the root is at most 42 characters, for any owner,
+        repository or work type name. The folder with the full names in it
+        was 215 characters long on Windows, and git refused the clone
+        (SF-PC-WORKER-SANDBOX-1). worker-folder.json in the folder holds the
+        full names (Write-SfPcWorkerFolderFile).
+
+        The start script, the status script and the stop script of one worker
+        all run in this folder, so the three find the same worker. The kind
+        and the round must be those of a start record: the fixed length holds
+        only for them.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -100,10 +122,65 @@ function Get-SfPcWorkerFolder {
         [Parameter(Mandatory)][long]$Job,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Worker
     )
-    $commitWord = if ($Worker['startCommit']) { ([string]$Worker['startCommit']).Substring(0, 12) } else { 'none' }
-    $parts = $Repository.Split('/')
-    $name = '{0}-{1}-round-{2}-{3}' -f $Worker['workType'], $Worker['kind'], $Worker['round'], $commitWord
-    Join-Path $Root $parts[0] $parts[1] "job-$Job" $name
+    $kind = [string]$Worker['kind']
+    if ($kind -cnotin 'builder', 'reviewer', 'security-reviewer') { throw "The worker folder needs the kind of a start record, not $kind." }
+    $round = $Worker['round']
+    if (($round -isnot [int] -and $round -isnot [long]) -or $round -lt 1 -or $round -gt 3) { throw 'The worker folder needs a round from 1 to 3.' }
+    $commit = if ($Worker['startCommit']) { [string]$Worker['startCommit'] } else { 'none' }
+    $jobWord = Get-SfPcHashWord -Text ('{0}#{1}' -f $Repository.ToLowerInvariant(), $Job) -Length 12
+    $workerWord = Get-SfPcHashWord -Text ('{0}#{1}#{2}#{3}' -f $Worker['workType'], $kind, $round, $commit) -Length 8
+    Join-Path $Root $jobWord ('{0}-{1}-{2}' -f $kind, $round, $workerWord)
+}
+
+function Get-SfPcWorkerPathProblem {
+    <#
+        The reason that the command posts no claim for a worker, from the
+        length of the path of its clone (<folder>/clone), or $null when the
+        path is short enough (SF-PC-WORKER-PATH-1).
+
+        On Windows 11, git refused a clone into a path of 221 characters
+        ("'$GIT_DIR' too big", SF-PC-WORKER-SANDBOX-1, 2026-12-05). The limit
+        of git is not measured. Get-SfPcWorkerLimits ClonePathChars (160)
+        leaves room for the files of the target in the clone. One limit for
+        every system: the check is cheap, and a root that is too long is
+        changed with one environment variable.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Folder)
+    $limit = (Get-SfPcWorkerLimits).ClonePathChars
+    $length = (Join-Path $Folder 'clone').Length
+    if ($length -le $limit) { return $null }
+    "The path of the clone is $length characters long, and the limit is $limit. Set SF_PC_WORKER_ROOT to a shorter full path. The command posted no claim."
+}
+
+function Get-SfPcCloneFailureWords {
+    <#
+        The reason of a clone that failed, for the line of the worker
+        (SF-PC-WORKER-PATH-1). -Data: the exception data of
+        Copy-SfPcRepository: GitError (the error text of git, when git ended
+        with an exit code that is not 0) or TimedOut. No key: git did not
+        run.
+
+        The text of git is text from a tool: the line shows it, never obeys
+        it. Only its first line that is not blank goes into the line, with
+        no control or format characters (an escape sequence or a direction
+        mark), no double quotes, and at most 200 characters.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][System.Collections.IDictionary]$Data)
+    if ($null -ne $Data -and $Data.Contains('TimedOut') -and $Data['TimedOut'] -eq $true) { return 'git clone did not end within its time limit.' }
+    if ($null -eq $Data -or -not $Data.Contains('GitError')) { return 'The command could not run git.' }
+    $text = [string]$Data['GitError']
+    # Measured: "fatal: '$GIT_DIR' too big" for a long folder path. A message
+    # that says a file name or a path is too long says the same in its own words.
+    if ($text -match '''\$GIT_DIR'' too big' -or $text -match '(?i)\b(file ?name|path)\b[^\r\n]*\btoo long\b') { return 'git refused the clone: the folder path is too long.' }
+    $first = @($text -split '\r?\n' | Where-Object { $_.Trim() }) | Select-Object -First 1
+    if (-not $first) { return 'git clone failed, and git gave no error text.' }
+    $clean = ($first -replace '[\p{Cc}\p{Cf}]', '' -replace '"', "'").Trim()
+    if ($clean.Length -gt 200) { $clean = $clean.Substring(0, 197) + '...' }
+    "git clone failed. git said: ""$clean""."
 }
 
 function Get-SfPcWorkerKindWord {

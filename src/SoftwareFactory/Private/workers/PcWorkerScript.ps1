@@ -3,7 +3,8 @@
 #
 # Invoke-SfPcWorkerScript calls these functions. The process calls go to the
 # boundary folder (PcWorkerProcess.ps1); the files here are the worker
-# folder's own files on this PC: worker.json, exit.json and clone/.
+# folder's own files on this PC: worker.json, exit.json, start-record.json,
+# worker-folder.json and clone/.
 
 function Test-SfPcWorkerScriptInput {
     <#
@@ -78,6 +79,35 @@ function Write-SfPcStartRecordFile {
     if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
     $doc = [ordered]@{ job = $Job; startRecord = $StartRecordId }
     [System.IO.File]::WriteAllText((Join-Path $Folder 'start-record.json'), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+}
+
+function Write-SfPcWorkerFolderFile {
+    <#
+        Writes worker-folder.json in a worker folder: the full names of the
+        worker that the short folder name leaves out (SF-PC-WORKER-PATH-1).
+        The command writes it before the clone, so a folder whose clone
+        failed also says whose it is. No code reads it: it is for a person
+        who looks at the folders on the PC. The folder name alone finds the
+        worker (Get-SfPcWorkerFolder).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Folder,
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][long]$Job,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Worker
+    )
+    if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
+    $doc = [ordered]@{
+        repository  = $Repository
+        job         = $Job
+        workType    = [string]$Worker['workType']
+        kind        = [string]$Worker['kind']
+        round       = [int]$Worker['round']
+        startCommit = $(if ($Worker['startCommit']) { [string]$Worker['startCommit'] } else { $null })
+        startRecord = [long]$Worker['id']
+    }
+    [System.IO.File]::WriteAllText((Join-Path $Folder 'worker-folder.json'), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
 }
 
 function Read-SfPcStartRecordFile {
