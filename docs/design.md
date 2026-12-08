@@ -3154,6 +3154,13 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
       2026-12-08 with planted files: a `.cmd` file got only the first line).
     - A function, an alias or a cmdlet of that name, or no command: the read
       is Not known, and the worker start answers `failed`.
+  - Before the claim, the command finds what runs for the tool, once in a
+    run for each tool, for both `claude` and `copilot` (review round 3). A
+    batch file, or a function, an alias, a cmdlet or no command, posts no
+    claim, makes no clone and writes no end record. The report line says
+    why; a find that fails is Not known. The start script still refuses a
+    batch file, as a second check: without the first, the job lost a round
+    on every run.
   - The read never runs a PowerShell command in the process of the run: a
     script that waits would hold the whole run (review of 2026-12-08,
     measured with a script that slept 40 seconds).

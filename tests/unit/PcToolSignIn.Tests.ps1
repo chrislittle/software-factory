@@ -68,6 +68,52 @@ Describe 'the tool of a PC work type (Get-SfPcWorkerTool)' {
     }
 }
 
+Describe 'the program name of a PC work type (Get-SfPcWorkerProgramName)' {
+
+    It 'needs <Needs> gives <Program>' -ForEach @(
+        @{ Needs = 'claude'; Program = 'claude' }
+        @{ Needs = 'copilot-cli'; Program = 'copilot' }
+    ) {
+        $entry = Get-SfTestEntry -Key 'claude-code-pc-builder'
+        $entry.needs = $Needs
+        InModuleScope SoftwareFactory -Parameters @{ e = $entry } { param($e) Get-SfPcWorkerProgramName -Entry $e } | Should -BeExactly $Program
+    }
+
+    It 'needs <Needs> names no program on the PC' -ForEach @(
+        @{ Needs = 'copilot-plan' }, @{ Needs = 'copilot-coding-agent' }, @{ Needs = 'azure' }, @{ Needs = 'none' }, @{ Needs = 'Claude' }, @{ Needs = 'Copilot-CLI' }
+    ) {
+        $entry = Get-SfTestEntry -Key 'claude-code-pc-builder'
+        $entry.needs = $Needs
+        InModuleScope SoftwareFactory -Parameters @{ e = $entry } { param($e) Get-SfPcWorkerProgramName -Entry $e } | Should -BeNullOrEmpty
+    }
+
+    It 'an entry with no needs names no program' {
+        $entry = Get-SfTestEntry -Key 'claude-code-pc-builder'
+        $entry.Remove('needs')
+        InModuleScope SoftwareFactory -Parameters @{ e = $entry } { param($e) Get-SfPcWorkerProgramName -Entry $e } | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'the report line of the program (Get-SfPcToolProgramLine)' {
+
+    It 'a batch file: <Name>, <Kind>' -ForEach @(
+        @{ Name = 'claude'; Kind = 'builder' }
+        @{ Name = 'copilot'; Kind = 'reviewer' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ n = $Name; k = $Kind } { param($n, $k) Get-SfPcToolProgramLine -Name $n -State batch -Kind $k } |
+            Should -BeExactly "The $Name command on this PC is a batch file (.cmd or .bat). A batch file cuts the brief at its first line break, so the command starts no $Kind."
+    }
+
+    It 'Not known' {
+        InModuleScope SoftwareFactory { Get-SfPcToolProgramLine -Name copilot -State not-known -Kind builder } |
+            Should -BeExactly 'Not known: the command found no program file and no PowerShell script for the copilot command on this PC. It starts no builder.'
+    }
+
+    It 'a program or a script gives no line: <State>' -ForEach @(@{ State = 'program' }, @{ State = 'script' }) {
+        InModuleScope SoftwareFactory -Parameters @{ s = $State } { param($s) Get-SfPcToolProgramLine -Name claude -State $s -Kind builder } | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'the answer of claude auth status (ConvertFrom-SfPcToolSignIn)' {
 
     It 'loggedIn true with exit code 0 is signed in (the shape measured with Claude Code 2.1.319)' {

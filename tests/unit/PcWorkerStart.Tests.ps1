@@ -239,6 +239,16 @@ BeforeAll {
             $hook = $h.onClone
             if ($hook) { $h.onClone = $null; & $hook }
         }
+        # What runs for the tool (SF-PC-TOOL-SIGNIN-1, review round 3): a
+        # program file, unless a test sets programs on the model (a kind, or
+        # 'throw', for each name).
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram {
+            $h = $script:hub
+            Test-SfTestCall -Hub $h -What 'the program of a tool'
+            $kindOf = if ($h.ContainsKey('programs') -and $h['programs'].ContainsKey($Name)) { $h['programs'][$Name] } else { 'program' }
+            if ($kindOf -ceq 'throw') { throw "Not known: the $Name command is not on PATH." }
+            [pscustomobject]@{ Path = "/example/bin/$Name"; Kind = $kindOf }
+        }
         # The sign-in of the tool (SF-PC-TOOL-SIGNIN-1): signed in, unless a
         # test sets signIn on the model.
         Mock -ModuleName SoftwareFactory Read-SfPcToolSignIn {
@@ -862,6 +872,75 @@ Describe 'the sign-in of the tool stops a start before the claim (SF-PC-TOOL-SIG
         $null = Add-SfTestStartRecord -Hub $script:h
         $script:h['signInSeconds'] = 5
         (Invoke-SfTestRun).Started | Should -Be 1
+    }
+
+    It 'a tool that is only a batch file posts no claim, clones nothing and runs no start script: <Program>' -ForEach @(
+        @{ Program = 'claude'; WorkType = 'claude-code-pc-builder' }
+        @{ Program = 'copilot'; WorkType = 'copilot-cli-pc-builder' }
+    ) {
+        # Review round 3: the start script refused a batch file only after the
+        # claim and the clone, so the job lost a round on every run.
+        $script:h.issues['7'].labels = @('factory:building', "worker:$WorkType", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -WorkType $WorkType
+        $script:h['programs'] = @{ $Program = 'batch' }
+        $before = $script:h.comments['7'].Count
+        $r = Invoke-SfTestRun
+        $script:h.comments['7'].Count | Should -Be $before -Because 'the command posts nothing on the job ticket'
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        $r.Started | Should -Be 0
+        $r.Report | Should -Contain "Issue 7, builder, round 1: The $Program command on this PC is a batch file (.cmd or .bat). A batch file cuts the brief at its first line break, so the command starts no builder."
+    }
+
+    It 'a resolve that throws is Not known, and posts no claim: <Program>' -ForEach @(
+        @{ Program = 'claude'; WorkType = 'claude-code-pc-builder' }
+        @{ Program = 'copilot'; WorkType = 'copilot-cli-pc-builder' }
+    ) {
+        $script:h.issues['7'].labels = @('factory:building', "worker:$WorkType", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -WorkType $WorkType
+        $script:h['programs'] = @{ $Program = 'throw' }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        $r.Report | Should -Contain "Issue 7, builder, round 1: Not known: the command found no program file and no PowerShell script for the $Program command on this PC. It starts no builder."
+    }
+
+    It 'a program or a script starts as before: <Program> is a <Kind>' -ForEach @(
+        @{ Program = 'claude'; WorkType = 'claude-code-pc-builder'; Kind = 'program' }
+        @{ Program = 'claude'; WorkType = 'claude-code-pc-builder'; Kind = 'script' }
+        @{ Program = 'copilot'; WorkType = 'copilot-cli-pc-builder'; Kind = 'program' }
+        @{ Program = 'copilot'; WorkType = 'copilot-cli-pc-builder'; Kind = 'script' }
+    ) {
+        $script:h.issues['7'].labels = @('factory:building', "worker:$WorkType", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -WorkType $WorkType
+        $script:h['programs'] = @{ $Program = $Kind }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
+        $r.Started | Should -Be 1
+    }
+
+    It 'finds the program of each tool once in a run: three claude jobs, one resolve of claude' {
+        Add-SfTestIssue -Hub $script:h -Number 8
+        Add-SfTestIssue -Hub $script:h -Number 9
+        foreach ($n in 7, 8, 9) { $null = Add-SfTestStartRecord -Hub $script:h -Issue $n }
+        $script:h['programs'] = @{ claude = 'batch' }
+        $null = Invoke-SfTestRun
+        Should -Invoke -ModuleName SoftwareFactory Resolve-SfPcToolProgram -Times 1 -Exactly -ParameterFilter { $Name -ceq 'claude' }
+        foreach ($n in 7, 8, 9) { (Get-SfTestFirstLines -Hub $script:h -Issue $n -Prefix 'claim worker ').Count | Should -Be 0 }
+    }
+
+    It 'a batch-only claude does not stop a Copilot CLI start, and reads no sign-in' {
+        Add-SfTestIssue -Hub $script:h -Number 8 -Labels @('factory:building', "worker:$script:copilotBuilder", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 8 -WorkType $script:copilotBuilder
+        $script:h['programs'] = @{ claude = 'batch' }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Issue 7 -Prefix 'claim worker ').Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Issue 8 -Prefix 'claim worker ').Count | Should -Be 1
+        $r.Started | Should -Be 1
+        Should -Invoke -ModuleName SoftwareFactory Read-SfPcToolSignIn -Times 0 -Exactly
     }
 
     It 'a claude reviewer is stopped by the sign-in as well' {

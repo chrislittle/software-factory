@@ -26,9 +26,10 @@ function Invoke-SfPcWorkerRun {
              job. A worker that ended with no end record gets the end record
              failed. The command reads the job ticket again before it writes;
           4. for a new start record: check the pause, the time limit of the
-             run and the shared PC limit; ask the tool of the work type if
-             it is signed in, once in a run for each tool (signed out or Not
-             known: no claim, SF-PC-TOOL-SIGNIN-1); read the start script from the
+             run and the shared PC limit; find what runs for the tool of the
+             work type, and ask it if it is signed in, once in a run for each
+             tool (a batch file, signed out or Not known: no claim,
+             SF-PC-TOOL-SIGNIN-1); read the start script from the
              default branch; post a claim, wait, and read again (only the
              lowest claim starts); clone the default branch into the worker
              folder; run the start script there and read its answer:
@@ -206,6 +207,7 @@ function Invoke-SfPcWorkerRun {
     # ---- 4. the new start records ----
     $claims = 0
     $toolSignIn = @{}
+    $toolProgram = @{}
     foreach ($p2 in @($plans | Where-Object { $_.Item.Action -cin 'start', 'untrusted', 'nothing' })) {
         $job = $p2.Job
         $item = $p2.Item
@@ -233,10 +235,26 @@ function Invoke-SfPcWorkerRun {
                 continue
             }
         }
+        # What runs for the work type's tool, before any write: found once in
+        # a run for each tool. A batch file cuts the brief, and a function,
+        # an alias or nothing found cannot start a worker (SF-PC-TOOL-SIGNIN-1,
+        # review round 3). The start script refuses them too, but only after
+        # the claim and the clone.
+        $readNow = $false
+        $programName = Get-SfPcWorkerProgramName -Entry $entry
+        if ($programName) {
+            if (-not $toolProgram.ContainsKey($programName)) {
+                $programKind = 'not-known'
+                try { $programKind = [string](Resolve-SfPcToolProgram -Name $programName).Kind } catch { $programKind = 'not-known' }
+                if ($programKind -cnotin 'program', 'script', 'batch') { $programKind = 'not-known' }
+                $toolProgram[$programName] = $programKind
+                $readNow = $true
+            }
+            if ($toolProgram[$programName] -cnotin 'program', 'script') { $lines.Add("${head}: $(Get-SfPcToolProgramLine -Name $programName -State $toolProgram[$programName] -Kind (Get-SfPcWorkerKindWord -Kind ([string]$worker['kind'])))"); continue }
+        }
         # The sign-in of the work type's tool, before any write: asked once in
         # a run for each tool (SF-PC-TOOL-SIGNIN-1).
         $tool = Get-SfPcWorkerTool -Entry $entry
-        $readNow = $false
         if ($tool) {
             if (-not $toolSignIn.ContainsKey($tool)) {
                 $signInRead = $null
@@ -245,11 +263,11 @@ function Invoke-SfPcWorkerRun {
                 $readNow = $true
             }
             if ($toolSignIn[$tool] -cne 'signed-in') { $lines.Add("${head}: $(Get-SfPcToolSignInLine -Tool $tool -State $toolSignIn[$tool] -Kind (Get-SfPcWorkerKindWord -Kind ([string]$worker['kind'])))"); continue }
-            # The read can take up to 35 seconds: check the time of the run again.
-            if ($readNow -and -not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $began).TotalSeconds -Step start)) {
-                $lines.Add("${head}: The run reached its time limit. The worker waits for the next run.")
-                continue
-            }
+        }
+        # The read can take up to 35 seconds: check the time of the run again.
+        if ($readNow -and -not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $began).TotalSeconds -Step start)) {
+            $lines.Add("${head}: The run reached its time limit. The worker waits for the next run.")
+            continue
         }
         # Everything the start needs, before any write.
         try { $inputJson = New-SfWorkerScriptInput -ScriptName start -Repository $Repository -Job $job -StartRecord $worker }

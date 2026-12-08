@@ -27,6 +27,49 @@ function Get-SfPcWorkerTool {
     $null
 }
 
+function Get-SfPcWorkerProgramName {
+    <#
+        The name of the program that a worker of one registry entry runs on
+        the PC, or $null for none: needs claude gives claude, and needs
+        copilot-cli gives copilot (the names of Get-SfPcWorkerCommand). The
+        command finds what runs for that name before the claim, for both
+        tools (review round 3, SF-PC-TOOL-SIGNIN-1). Every other value, and an
+        entry with no needs, names no program on the PC.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Entry)
+    $needs = $Entry['needs']
+    if ($needs -isnot [string]) { return $null }
+    if ($needs -ceq 'claude') { return 'claude' }
+    if ($needs -ceq 'copilot-cli') { return 'copilot' }
+    $null
+}
+
+function Get-SfPcToolProgramLine {
+    <#
+        The words of the report line when what runs for the tool stops a
+        start, or $null for a program file or a script. -State is the Kind
+        of Resolve-SfPcToolProgram, or not-known when it threw. -Kind is the
+        kind word of the worker (Get-SfPcWorkerKindWord).
+
+        A batch file cuts its arguments at the first line break, and the brief
+        has many lines: the start script refuses it too, but only after the
+        claim and the clone, so the command stops it first.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][ValidateSet('claude', 'copilot', IgnoreCase = $false)][string]$Name,
+        [Parameter(Mandatory)][ValidateSet('program', 'script', 'batch', 'not-known', IgnoreCase = $false)][string]$State,
+        [Parameter(Mandatory)][string]$Kind
+    )
+    switch -CaseSensitive ($State) {
+        'batch' { return "The $Name command on this PC is a batch file (.cmd or .bat). A batch file cuts the brief at its first line break, so the command starts no $Kind." }
+        'not-known' { return "Not known: the command found no program file and no PowerShell script for the $Name command on this PC. It starts no $Kind." }
+    }
+    $null
+}
+
 function ConvertFrom-SfPcToolSignIn {
     <#
         What one answer of claude auth status --json means: 'signed-in',

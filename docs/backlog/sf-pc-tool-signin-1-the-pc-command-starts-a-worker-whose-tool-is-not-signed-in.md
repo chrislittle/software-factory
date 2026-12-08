@@ -241,3 +241,44 @@ The re-review of 9e0949d found one must-fix point, impact High.
 - the read runs a script path as a program;
 - the read of a script without `-NoProfile`;
 - the worker runs the name, not the resolved path.
+
+### Review round 3 (2026-12-08)
+
+The re-check of ac4e561 found one must-fix point, impact Medium.
+
+1. **MUST FIX: a tool that is only a batch file still lost a round on every
+   run.** On a PC where `claude` is only a `.cmd` or `.bat` file, the
+   sign-in read runs the batch file and can read signed in. The command then
+   posted its claim and cloned. Only then did the start script answer
+   `failed`, and the job lost a round, on every run. The same was true for
+   `copilot`, which has no sign-in read.
+   **Fix:** before the claim, `Invoke-SfPcWorkerRun` calls
+   `Resolve-SfPcToolProgram` once in a run for each tool, for both `claude`
+   and `copilot`. The new pure function `Get-SfPcWorkerProgramName` names
+   the program, and `Get-SfPcToolProgramLine` gives the line. A batch file,
+   or a function, an alias, a cmdlet or no command, posts no claim, makes
+   no clone and writes no end record. A resolve that throws is Not known.
+   The start script keeps its own refusal as a second check. The time check
+   after a read now also counts a resolve, for both tools.
+   The run's line ends "so the command starts no builder", because no
+   script ran yet. The start script's line ends "so the script started no
+   worker". The reason is the same.
+   **Tests:**
+   - a batch-only `claude` and a batch-only `copilot` each post nothing,
+     clone nothing and run no start script;
+   - a resolve that throws gives Not known and no claim, for each tool;
+   - a program and a script each start as before, for each tool;
+   - one resolve for three jobs;
+   - a batch-only `claude` does not stop a Copilot CLI start;
+   - the words and the program names, as pure functions.
+
+   Against ac4e561 the new command tests failed: a batch-only tool got a
+   claim.
+
+**First run on CI.** Two checks have not run on this PC, which has
+Windows. The Linux CI runner gives them their first run:
+- the test that reads a program file (it runs off Windows only);
+- the assertion that PowerShell finds `claude.ps1` first, in the
+  script-first test. On Windows it is measured. Off Windows, PowerShell
+  finds no other file of that name in the planted folder, so the test
+  expects the script there too.
