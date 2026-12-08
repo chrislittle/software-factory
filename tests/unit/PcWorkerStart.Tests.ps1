@@ -907,6 +907,20 @@ Describe 'the sign-in of the tool stops a start before the claim (SF-PC-TOOL-SIG
         $r.Report | Should -Contain "Issue 7, builder, round 1: Not known: the command found no program file and no PowerShell script for the $Program command on this PC. It starts no builder."
     }
 
+    It 'a kind the command does not know is Not known, and posts no claim: <Kind>' -ForEach @(
+        @{ Kind = 'other' }
+        @{ Kind = 'Program' }
+        @{ Kind = '' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h['programs'] = @{ claude = $Kind }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        $r.Report | Should -Contain 'Issue 7, builder, round 1: Not known: the command found no program file and no PowerShell script for the claude command on this PC. It starts no builder.'
+    }
+
     It 'a program or a script starts as before: <Program> is a <Kind>' -ForEach @(
         @{ Program = 'claude'; WorkType = 'claude-code-pc-builder'; Kind = 'program' }
         @{ Program = 'claude'; WorkType = 'claude-code-pc-builder'; Kind = 'script' }
