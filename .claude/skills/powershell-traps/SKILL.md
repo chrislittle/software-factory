@@ -41,6 +41,11 @@ character.
   the name of a built-in alias (rd, rm, del, ri, sc, mv): the alias runs.
 - A script that uses pwsh-only syntax (4-argument `Join-Path`,
   `ConvertFrom-Json -AsHashtable`) starts with `#Requires -Version 7`.
+- **`$null` to a .NET string parameter arrives as an empty string.**
+  `[Environment]::SetEnvironmentVariable($name, $null)` set the variable to
+  empty on Windows, and `GetEnvironmentVariables()` still listed it
+  (SF-PC-WORKER-CLEAN-ENV-1, measured 2026-12-08). Pass
+  `[NullString]::Value` to remove a variable.
 - A `[string]` parameter turns `$null` into an empty string, so a compare with
   `$null` inside the function never matches. Use a null-safe check.
 - `@(Get-Something).Count` counts one summary object as 1. When a function

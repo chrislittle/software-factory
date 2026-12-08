@@ -3237,6 +3237,53 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   exit code. The status script knows the process by its id and its start
   time. The stop script ends the process and every process that it
   started.
+- The worker gets no variable of the Claude Code session that runs the PC
+  command (SF-PC-WORKER-CLEAN-ENV-1). Claude Code puts variables of its
+  session into each process that it starts: `CLAUDECODE`,
+  `CLAUDE_CODE_SESSION_ID`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_JOB_DIR`,
+  and the session's messaging socket and token. With that token, a script proves that it belongs to the session
+  (https://code.claude.com/docs/en/env-vars.md, read 2026-12-08). A builder
+  is a separate worker, so it must not hold them.
+  - The rule (`Test-SfPcSessionVariableName`): a name that starts with
+    `CLAUDECODE`, `CLAUDE_CODE_` or `CLAUDE_AGENT_SDK_`, and the names
+    `CLAUDE_PID`, `CLAUDE_EFFORT` and `CLAUDE_JOB_DIR`. Case is ignored, as
+    Windows ignores it. The rest of the environment stays: `claude`, `gh`
+    and `git` need PATH and the profile folders.
+  - `CLAUDE_EFFORT` is the effort level of the session. `CLAUDE_JOB_DIR` is
+    the job folder of a background session. Write and Edit there do not ask
+    for permission, and Claude Code deletes the folder with the session (the
+    same page). The env-vars page lists no other name outside the prefixes
+    that Claude Code sets in its processes.
+  - The rule keeps 21 names of the `CLAUDE_CODE_` family. 20 of them sign
+    the tool in, choose the provider, or give the certificates of the
+    connection, for example `CLAUDE_CODE_OAUTH_TOKEN`,
+    `CLAUDE_CODE_USE_BEDROCK` and `CLAUDE_CODE_CLIENT_CERT`. The last is
+    `CLAUDE_CODE_GIT_BASH_PATH`, the path of Git Bash on Windows when it is
+    not on PATH. Without it, a builder on such a PC can lose its Bash tool
+    (the same page). The owner sets these names for his own `claude`. None
+    was set in the Claude Code Desktop session that the maintainer read on
+    2026-12-08.
+  - The rule keeps every `ANTHROPIC_*` name. The page lists
+    `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` as
+    the API key, the token and the endpoint of the tool. A builder that
+    loses one of them can fail to sign in. The Desktop session of
+    2026-12-08 set only `ANTHROPIC_BASE_URL`, to the public endpoint of the
+    Claude API. So the builder sends its requests to the same endpoint.
+  - The start: the wrapper starts with UseShellExecute set to true, and
+    .NET then refuses a change to the environment of the start (measured on
+    2026-12-08). So the command removes the variables from its own process
+    for the start only, and puts each one back with its value, also after a
+    failure (`Invoke-SfPcWithoutSessionVariable`). The wrapper changes no
+    variable, so the tool gets the same environment. A test with real
+    processes reads the names in the tool's environment.
+  - The sign-in read uses the same rule. It answers whether the builder can
+    sign in, so it reads with the builder's environment. A session variable
+    can change the sign-in: with `CLAUDE_CODE_SIMPLE` set to 1, Claude Code
+    reads no OAuth token and no keychain credential (the same page). The read
+    changes only the copy of the environment of its own start.
+  - The other variables of the Desktop session, and a `CLAUDE_CODE_` setting
+    of the owner outside the 21 names, are to decide
+    (SF-PC-WORKER-CLEAN-ENV-2).
 - The tools: `claude -p` with `--permission-mode acceptEdits`,
   `--allowedTools Bash`, `--permission-prompts none` and `--output-format
   json` (headless page, read 2026-12-05 and 2026-12-08). `copilot -p` with
