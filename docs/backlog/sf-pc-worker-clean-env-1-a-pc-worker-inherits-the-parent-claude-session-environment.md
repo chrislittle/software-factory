@@ -1,8 +1,8 @@
 # SF-PC-WORKER-CLEAN-ENV-1: a PC worker inherits the environment of the Claude Code session that started the PC command
 
-**OPEN.** Filed 2026-12-08 by SF-PC-BUILDER-GH-DENIED-1. Kind: code.
+**DONE 2026-12-08.** PR: fix/sf-pc-worker-clean-env-1-clean-environment. Filed 2026-12-08 by SF-PC-BUILDER-GH-DENIED-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 108 | **SF-PC-WORKER-CLEAN-ENV-1** | **A PC builder gets the environment of the Claude Code session that ran the PC command, including that session's connection details** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-PC-WORKER-CLEAN-ENV-1** | 2026-12-08. **A PC builder and the sign-in read now start without the variables of the Claude Code session that ran the PC command** |
 
 ## What is wrong
 
