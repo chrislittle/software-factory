@@ -178,3 +178,20 @@ notes.
    `[System.Diagnostics.Process]::Start('gh', ...)`, a `ProcessStartInfo`
    or `& $variable`, for any blocked name. It is not fixed here; filed as
    SF-BOUNDARY-PROCESS-SCAN-1.
+
+**Mutation checks of round 1.** 9 applied, 9 caught:
+
+- a function or an alias is not refused;
+- the script path is used in place of the program;
+- a script with no program file is not refused;
+- the read runs in the process of the run;
+- the worker runs the name, not the resolved path;
+- the worker starts with no program file;
+- no time check after the read;
+- the `Invoke-Expression` pattern without `claude` and `copilot`;
+- the guard without `claude.cmd`.
+
+One rule has no mutation of its own: `$readNow`, so the time is checked
+again only after a read in that pass. With it always true, the check runs
+seconds after the same check before the sign-in block, so no test can tell
+the difference. That mutation is equivalent.
