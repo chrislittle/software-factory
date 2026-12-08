@@ -162,7 +162,15 @@ function Get-SfPcWorkerScriptAnswer {
             if ($null -eq $startRecordId) { return (& $say 'failed' 'The worker folder has no start record id from the command.') }
             $brief = Get-SfPcWorkerBrief -InputDocument $InputDocument -AgentFile $AgentFile -StartRecordId $startRecordId
             $command = Get-SfPcWorkerCommand -Tool $Tool -Brief $brief
-            try { $proc = Start-SfPcWorkerProcess -Folder $Folder -FilePath $command.FilePath -Arguments $command.Arguments -WorkingDirectory $clone }
+            # What runs for the tool, found as the sign-in read finds it
+            # (SF-PC-TOOL-SIGNIN-1, re-review of 2026-12-08): the check and
+            # the worker run one path. The wrapper runs a script or a program
+            # file by its path and gives it the brief whole. A batch file
+            # cuts the brief at its first line break, so it starts no worker.
+            try { $found = Resolve-SfPcToolProgram -Name $command.FilePath }
+            catch { return (& $say 'failed' "The $($command.FilePath) command has no program file on PATH. The script started no worker.") }
+            if ($found.Kind -cnotin 'program', 'script') { return (& $say 'failed' "The $($command.FilePath) command on this PC is a batch file (.cmd or .bat). A batch file cuts the brief at its first line break, so the script started no worker.") }
+            try { $proc = Start-SfPcWorkerProcess -Folder $Folder -FilePath $found.Path -Arguments $command.Arguments -WorkingDirectory $clone }
             catch { return (& $say 'failed' 'The worker process did not start.') }
             $doc = [ordered]@{ id = $proc.Id; startTicks = $proc.StartTicks; tool = $Tool }
             try { [System.IO.File]::WriteAllText((Join-Path $Folder 'worker.json'), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false)) }

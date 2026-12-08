@@ -29,7 +29,9 @@ BeforeAll {
         $src = Join-Path $Root 'src'
         if (-not (Test-Path -LiteralPath $src)) { return @() }
         $commandNames = @('gh', 'az', 'curl', 'wget', 'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr',
-                          'invoke-azrestmethod', 'start-bitstransfer')
+                          'invoke-azrestmethod', 'start-bitstransfer',
+                          # The tools of the PC workers talk to Claude or GitHub (SF-PC-TOOL-SIGNIN-1).
+                          'claude', 'copilot')
         $gitNetworkVerbs = @('push', 'fetch', 'pull', 'clone', 'ls-remote')
         # git options whose value is the next word (git help git).
         $gitValueOptions = @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env')
@@ -87,7 +89,7 @@ BeforeAll {
                     elseif ($bare -in 'invoke-expression', 'iex') {
                         # A command built as text: any blocked name in the
                         # text counts, because the gate cannot run it to see.
-                        if ($cmd.Extent.Text -match '(?i)\b(gh|az|curl|wget|invoke-restmethod|irm|invoke-webrequest|iwr)\b|\bgit\b.*\b(push|fetch|pull|clone|ls-remote)\b') {
+                        if ($cmd.Extent.Text -match '(?i)\b(gh|az|curl|wget|invoke-restmethod|irm|invoke-webrequest|iwr|claude|copilot)\b|\bgit\b.*\b(push|fetch|pull|clone|ls-remote)\b') {
                             "${rel}:$line runs a blocked command through $name"
                         }
                     }
@@ -154,6 +156,11 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'HttpListener';      Code = "function Move-SfJob { [System.Net.HttpListener]::new() }" }
         @{ What = 'TcpListener';       Code = "function Move-SfJob { [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0) }" }
         @{ What = 'New-Object HttpListener'; Code = "function Move-SfJob { New-Object System.Net.HttpListener }" }
+        @{ What = 'claude';            Code = "function Move-SfJob { claude auth status --json }" }
+        @{ What = 'copilot.exe';       Code = "function Move-SfJob { & 'copilot.exe' -p 'build' }" }
+        @{ What = 'Start-Process claude'; Code = "function Move-SfJob { Start-Process claude -ArgumentList '-p' }" }
+        @{ What = 'Invoke-Expression claude'; Code = "function Move-SfJob { Invoke-Expression 'claude auth status' }" }
+        @{ What = 'iex copilot';       Code = "function Move-SfJob { iex 'copilot -p build' }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Move-SfJob.ps1' = $Code }
         @(Find-SfBoundaryViolation -Root $root).Count | Should -Be 1 -Because "$What outside the boundary is a defect"

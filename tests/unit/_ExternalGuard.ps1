@@ -26,11 +26,16 @@
 # Not named *.Tests.ps1 on purpose: Pester discovers only test files.
 
 function Get-SfBlockedCommand {
-    <# The names the guard blocks. git is blocked only for its network verbs. #>
+    <#
+        The names the guard blocks. git is blocked only for its network verbs.
+        claude and copilot are the tools of the PC workers: the PC command
+        reads the sign-in of claude (SF-PC-TOOL-SIGNIN-1), and its boundary
+        function finds the tool through Get-Command, so it meets these too.
+    #>
     @(
         'gh', 'gh.exe', 'az', 'az.cmd', 'curl', 'curl.exe', 'wget',
         'Invoke-RestMethod', 'Invoke-WebRequest', 'Invoke-AzRestMethod',
-        'git'
+        'git', 'claude', 'claude.exe', 'claude.cmd', 'copilot', 'copilot.exe', 'copilot.cmd'
     )
 }
 
