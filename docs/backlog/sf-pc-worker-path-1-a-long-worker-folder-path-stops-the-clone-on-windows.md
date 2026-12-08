@@ -1,8 +1,8 @@
 # SF-PC-WORKER-PATH-1: a long worker folder path stops the clone on Windows, and the report does not say why
 
-**OPEN.** Filed 2026-12-05 by SF-PC-WORKER-SANDBOX-1. Kind: code.
+**DONE 2026-12-08.** PR: fix/sf-pc-worker-path-1-short-worker-folder. Filed 2026-12-05 by SF-PC-WORKER-SANDBOX-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 104 | **SF-PC-WORKER-PATH-1** | **On Windows, git cannot clone into a worker folder with a long path, and the PC command says only that the clone failed** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-PC-WORKER-PATH-1** | 2026-12-08. **Each PC worker folder has a short name of fixed length, a path that is too long posts no claim, and a failed clone gives the reason of git** |
 
 ## What is wrong
 
@@ -62,3 +62,72 @@ so the job loses a round.
 - A mutation check for each rule.
 - In `factory-sandbox` on Windows: a run with the default root clones and
   starts the worker.
+
+## Done (2026-12-08)
+
+What changed:
+
+- `Get-SfPcWorkerFolder` gives `<root>/<job folder>/<kind>-<round>-<worker>`.
+  The job folder is 12 hex characters of the SHA-256 hash of the repository
+  (lower case) and the job. The worker part is 8 hex characters of the hash
+  of the work type, the kind, the round and the start commit. The part after
+  the root is at most 42 characters, for any owner, repository or work type
+  name. It refuses a kind or a round that a start record cannot have, so the
+  fixed length holds.
+- The command computes the folder before the claim. The status and the stop
+  script get the same folder, because the name comes from the same fields.
+- `Write-SfPcWorkerFolderFile` writes `worker-folder.json` (repository, job,
+  work type, kind, round, start commit, start record id) into the folder
+  before the clone. No code reads it: it is for a person.
+- `Get-SfPcWorkerPathProblem`: before the claim, a clone path over 160
+  characters (`Get-SfPcWorkerLimits` ClonePathChars) posts no claim. The line
+  of the worker gives both lengths and says to set `SF_PC_WORKER_ROOT` to a
+  shorter full path. The limit of git is not measured: 221 failed, and 160
+  leaves room for the files of the target.
+- `Copy-SfPcRepository` keeps the error text of git: a new boundary function
+  `Invoke-SfPcCloneProcess` reads the standard error (at most 8000
+  characters, a read of at most 5 seconds after the exit). The exception
+  data holds `GitError` or `TimedOut`.
+- `Get-SfPcCloneFailureWords` gives the reason in the line of the worker:
+  "git refused the clone: the folder path is too long." when git says
+  "'$GIT_DIR' too big" (measured) or that a file name or a path is too long;
+  else the first line of the git error in quotes, with no control or format
+  characters, no double quotes, and at most 200 characters; a time limit;
+  or that git did not run. The text is shown, never obeyed.
+- A folder that the command cannot make has its own line, apart from a
+  clone that fails.
+- `docs/design.md` section 7 describes the folder, the path check and the
+  reason.
+
+Tests: `tests/unit/PcWorkerFolder.Tests.ps1` (new, 36 tests: the fixed
+length for long names, a different folder for each field, the path limit at
+160 and 161, the words, the boundary with a mocked runner, and the runner
+with a real child pwsh for the error text, the cap and the time limit).
+`tests/unit/PcWorkerStart.Tests.ps1`: 6 new tests (the reason of git in the
+line for three failures, a long root that posts no claim and clones nothing,
+the names file before the clone, the status script in the folder of the
+start).
+
+Mutation checks: 30 applied, 30 caught. Each was one change, run against its
+test file, and restored: the work type, the job, the commit or the lower case
+left out of the hashes; the full names in the path; no kind check; no round
+check (upper and lower); the limit off by one; the folder length in place of
+the clone length; the limit at 260; no '$GIT_DIR' match; no file name or path
+match; no control character strip; no quote replace; no cut at 200; no time
+limit words; no empty text words; no "git did not run" words; the boundary
+drops GitError; the boundary drops TimedOut; the boundary does not throw on a
+failed exit; the runner drops the error text; the runner says not timed out;
+the runner has no cap; the run has no path check before the claim; the run
+drops the clone words; the run writes no names file; the names file has a
+wrong repository; the names file has no start record id.
+
+Found on the way: a worker that an older module started is in a folder with
+the old name. After the update, its status script finds no worker in the new
+folder, and the command writes the end record failed. The PC command has run
+only in `factory-sandbox`, and that worker ended (SF-PC-WORKER-SANDBOX-1).
+A worker that runs while the module changes its folder names is filed as
+SF-PC-WORKER-FOLDER-MOVE-1.
+
+Still to measure: a run in `factory-sandbox` on Windows with the default
+root that clones and starts the worker. It is not done in this branch. It is
+now a line of "What it must prove" of SF-PC-WORKER-SANDBOX-1.
