@@ -231,3 +231,13 @@ The re-review of 9e0949d found one must-fix point, impact High.
 
    Against 9e0949d, the new worker tests failed: the worker did not run
    `claude.ps1`, and a `.cmd` alone started a worker.
+
+**Mutation checks of round 2.** 7 applied, 7 caught:
+
+- a script found first is not kept;
+- a batch file is read as a program;
+- `.bat` is not a batch file;
+- the worker starts a batch file;
+- the read runs a script path as a program;
+- the read of a script without `-NoProfile`;
+- the worker runs the name, not the resolved path.
