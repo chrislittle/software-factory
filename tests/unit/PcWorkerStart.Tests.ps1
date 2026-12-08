@@ -245,6 +245,7 @@ BeforeAll {
         Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram {
             $h = $script:hub
             Test-SfTestCall -Hub $h -What 'the program of a tool'
+            if ($h.ContainsKey('programSeconds')) { $h.now = $h.now.AddSeconds($h['programSeconds']) }
             $kindOf = if ($h.ContainsKey('programs') -and $h['programs'].ContainsKey($Name)) { $h['programs'][$Name] } else { 'program' }
             if ($kindOf -ceq 'throw') { throw "Not known: the $Name command is not on PATH." }
             [pscustomobject]@{ Path = "/example/bin/$Name"; Kind = $kindOf }
@@ -919,6 +920,15 @@ Describe 'the sign-in of the tool stops a start before the claim (SF-PC-TOOL-SIG
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
         (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
         $r.Started | Should -Be 1
+    }
+
+    It 'a resolve that uses the time for a start posts no claim: the Copilot CLI builder, which has no sign-in read' {
+        $script:h.issues['7'].labels = @('factory:building', "worker:$script:copilotBuilder", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -WorkType $script:copilotBuilder
+        $script:h['programSeconds'] = 300
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $r.Report | Should -Contain 'Issue 7, builder, round 1: The run reached its time limit. The worker waits for the next run.'
     }
 
     It 'finds the program of each tool once in a run: three claude jobs, one resolve of claude' {
