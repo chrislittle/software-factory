@@ -90,8 +90,9 @@ What changed:
   data holds `GitError` or `TimedOut`.
 - `Get-SfPcCloneFailureWords` gives the reason in the line of the worker:
   "git refused the clone: the folder path is too long." when git says
-  "'$GIT_DIR' too big" (measured) or that a file name or a path is too long;
-  else the first line of the git error in quotes, with no control or format
+  "'$GIT_DIR' too big" (measured); "a path in the clone is too long" when
+  git says that a file name or a path is too long (changed after the
+  review, below); else the first line of the git error in quotes, with no control or format
   characters, no double quotes, and at most 200 characters; a time limit;
   or that git did not run. The text is shown, never obeyed.
 - A folder that the command cannot make has its own line, apart from a
@@ -128,6 +129,38 @@ only in `factory-sandbox`, and that worker ended (SF-PC-WORKER-SANDBOX-1).
 A worker that runs while the module changes its folder names is filed as
 SF-PC-WORKER-FOLDER-MOVE-1.
 
+Independent review of 0bb1483 (2026-12-08), and what was done with each
+point:
+
+- Must fix: when a process that git started held the error pipe open, the
+  runner gave an empty error text, and the line said "git gave no error
+  text". That was false: git had written its reason. The runner now reads
+  the error text line by line while git runs. It keeps the lines it read,
+  and waits at most 5 seconds after the exit for the end of the pipe.
+  `ErrorRead` (`GitErrorRead` in the exception data) says whether the read
+  reached the end. No text from a read that did not end, or with no word on
+  the read, says "Not known: the command could not read the error text of
+  git." A new test runs a real child pwsh that writes its reason, starts a
+  process that holds the pipe open, and ends with exit code 3. The runner
+  gives the reason and `ErrorRead` false in about 5 seconds.
+- "Filename too long" or "Path too long" is about a path in the clone, not
+  the worker folder. The line now says "a path in the clone is too long".
+  The folder sentence stays for the measured "'$GIT_DIR' too big". Both
+  say to set `SF_PC_WORKER_ROOT` to a shorter full path.
+- The test parameter `p` in `PcWorkerFolder.Tests.ps1` is now `repoName`.
+- The test "the status script of a started worker runs in the folder of
+  its start" now checks the short folder shape. Against the old folder
+  function (with the path check off, so the claim is posted) it fails.
+- Note: a clone that works can also wait up to 5 seconds for the end of the
+  error pipe, when a process that git started holds it open. The help of
+  `Invoke-SfPcCloneProcess` and design section 7 say so.
+
+Mutation checks of the review fixes: 8 applied, 8 caught. The old runner
+(read to the end) and a runner that always says the read ended are caught
+by the held-open test. The boundary dropping `GitErrorRead`, a missing read
+word counted as read, no Not known for an unread text, a path in the clone
+said as the folder, and no advice for '$GIT_DIR' are each caught by the
+word or boundary tests. The old folder name is caught by the status test.
 Still to measure: a run in `factory-sandbox` on Windows with the default
 root that clones and starts the worker. It is not done in this branch. It is
 now a line of "What it must prove" of SF-PC-WORKER-SANDBOX-1.
