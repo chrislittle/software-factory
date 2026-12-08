@@ -261,7 +261,7 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
         # Agent SDK page gives SDKPermissionDenial the same fields.
         function New-SfTestResultJson {
             param([object[]]$Denials = @(), [string]$Type = 'result', [switch]$NoField)
-            $doc = [ordered]@{ type = $Type; subtype = 'success'; is_error = $false; result = 'I could not read my start record.'; session_id = '00000000-0000-0000-0000-000000000001' }
+            $doc = [ordered]@{ type = $Type; subtype = 'success'; is_error = $false; result = 'I could not read my start record.'; session_id = '<placeholder>' }
             if (-not $NoField) { $doc['permission_denials'] = @($Denials) }
             ConvertTo-Json -InputObject $doc -Depth 10 -Compress
         }
