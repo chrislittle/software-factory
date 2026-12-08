@@ -65,6 +65,12 @@ AfterAll {
 }
 
 Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
+    BeforeEach {
+        # The program of the tool, as the sign-in read finds it
+        # (SF-PC-TOOL-SIGNIN-1): the worker runs that full path.
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { "/example/bin/$Name" }
+    }
+
     It 'starts the worker in the clone, writes worker.json and answers started' {
         Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { [pscustomobject]@{ Id = 4242; StartTicks = [long]639003000000000000 } }
         $folder = New-SfTestFolder -Clone
@@ -73,7 +79,7 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         $r.Doc.result | Should -BeExactly 'started'
         $r.Doc.workerId | Should -BeExactly 'process 4242'
         Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter {
-            $FilePath -ceq 'claude' -and $WorkingDirectory -ceq (Join-Path $folder 'clone') -and $Folder -ceq $folder -and $Arguments[0] -ceq '-p' -and
+            $FilePath -ceq '/example/bin/claude' -and $WorkingDirectory -ceq (Join-Path $folder 'clone') -and $Folder -ceq $folder -and $Arguments[0] -ceq '-p' -and
             $Arguments[1].Contains('gh api repos/contoso/target/issues/comments/5001')
         }
         $saved = [System.IO.File]::ReadAllText((Join-Path $folder 'worker.json')) | ConvertFrom-Json -AsHashtable
@@ -82,6 +88,28 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         # The result is an answer for its input.
         $read = InModuleScope SoftwareFactory -Parameters @{ j = $r.Json; i = (New-SfTestInput) } { param($j, $i) ConvertFrom-SfWorkerScriptResult -Json $j -ExitCode 0 -InputJson $i }
         $read.Result | Should -BeExactly 'ok'
+    }
+
+    It 'the worker runs the program that the sign-in read finds: <Tool> runs /example/bin/<Program>' -ForEach @(
+        @{ Tool = 'claude-code'; WorkType = 'claude-code-pc-builder'; Program = 'claude' }
+        @{ Tool = 'copilot-cli'; WorkType = 'copilot-cli-pc-builder'; Program = 'copilot' }
+    ) {
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { [pscustomobject]@{ Id = 4242; StartTicks = [long]639003000000000000 } }
+        $folder = New-SfTestFolder -Clone
+        $script:wantProgram = $Program
+        $r = Invoke-SfTestScript -Folder $folder -InputJson (New-SfTestInput -WorkType $WorkType) -WorkType $WorkType -Tool $Tool
+        $r.Doc.result | Should -BeExactly 'started'
+        Should -Invoke -ModuleName SoftwareFactory Resolve-SfPcToolProgram -Times 1 -Exactly -ParameterFilter { $Name -ceq $script:wantProgram }
+        Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter { $FilePath -ceq "/example/bin/$script:wantProgram" }
+    }
+
+    It 'answers failed, and starts nothing, when the tool has no program file on PATH' {
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { throw 'Not known: the claude command on this PC is a PowerShell script with no program file beside it.' }
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { throw 'must not start' }
+        $r = Invoke-SfTestScript -Folder (New-SfTestFolder -Clone) -InputJson (New-SfTestInput)
+        $r.Doc.result | Should -BeExactly 'failed'
+        $r.Doc.reason | Should -BeExactly 'The claude command has no program file on PATH. The script started no worker.'
+        Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 0 -Exactly
     }
 
     It 'refuses a start for <Name>, and starts nothing' -ForEach @(

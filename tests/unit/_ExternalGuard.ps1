@@ -35,7 +35,7 @@ function Get-SfBlockedCommand {
     @(
         'gh', 'gh.exe', 'az', 'az.cmd', 'curl', 'curl.exe', 'wget',
         'Invoke-RestMethod', 'Invoke-WebRequest', 'Invoke-AzRestMethod',
-        'git', 'claude', 'claude.exe', 'copilot', 'copilot.exe'
+        'git', 'claude', 'claude.exe', 'claude.cmd', 'copilot', 'copilot.exe', 'copilot.cmd'
     )
 }
 

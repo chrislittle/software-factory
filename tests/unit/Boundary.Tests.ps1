@@ -89,7 +89,7 @@ BeforeAll {
                     elseif ($bare -in 'invoke-expression', 'iex') {
                         # A command built as text: any blocked name in the
                         # text counts, because the gate cannot run it to see.
-                        if ($cmd.Extent.Text -match '(?i)\b(gh|az|curl|wget|invoke-restmethod|irm|invoke-webrequest|iwr)\b|\bgit\b.*\b(push|fetch|pull|clone|ls-remote)\b') {
+                        if ($cmd.Extent.Text -match '(?i)\b(gh|az|curl|wget|invoke-restmethod|irm|invoke-webrequest|iwr|claude|copilot)\b|\bgit\b.*\b(push|fetch|pull|clone|ls-remote)\b') {
                             "${rel}:$line runs a blocked command through $name"
                         }
                     }
@@ -159,6 +159,8 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'claude';            Code = "function Move-SfJob { claude auth status --json }" }
         @{ What = 'copilot.exe';       Code = "function Move-SfJob { & 'copilot.exe' -p 'build' }" }
         @{ What = 'Start-Process claude'; Code = "function Move-SfJob { Start-Process claude -ArgumentList '-p' }" }
+        @{ What = 'Invoke-Expression claude'; Code = "function Move-SfJob { Invoke-Expression 'claude auth status' }" }
+        @{ What = 'iex copilot';       Code = "function Move-SfJob { iex 'copilot -p build' }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Move-SfJob.ps1' = $Code }
         @(Find-SfBoundaryViolation -Root $root).Count | Should -Be 1 -Because "$What outside the boundary is a defect"

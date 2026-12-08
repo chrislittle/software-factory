@@ -3138,6 +3138,16 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - The read runs with no window and an empty standard input. Its output
     also holds the account's email and organization. The command reads only
     `loggedIn`, and keeps and shows nothing else.
+  - The read and the worker run one program file: its full path, from
+    `Resolve-SfPcToolProgram`. If PowerShell finds a script first (an npm
+    install puts `claude.ps1` beside `claude.cmd`), the path is the first
+    program file of that name on PATH, and the script never runs. A
+    function, an alias or a cmdlet of that name, or a script with no program
+    file, is Not known. The read never runs a PowerShell command in the
+    process of the run: a script that waits would hold the whole run
+    (review of 2026-12-08, measured with a script that slept 40 seconds).
+  - The read can take up to 35 seconds. After a read, the command checks
+    the time of the run again before the claim.
   - `copilot-cli`: Copilot CLI 1.0.117 has `copilot login` and no command
     that reads the sign-in (`copilot --help` and `copilot login --help`,
     read 2026-12-08). A Not known for it would stop the Copilot CLI builder

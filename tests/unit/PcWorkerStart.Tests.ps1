@@ -244,6 +244,7 @@ BeforeAll {
         Mock -ModuleName SoftwareFactory Read-SfPcToolSignIn {
             $h = $script:hub
             Test-SfTestCall -Hub $h -What 'the read of the sign-in'
+            if ($h.ContainsKey('signInSeconds')) { $h.now = $h.now.AddSeconds($h['signInSeconds']) }
             $state = if ($h.ContainsKey('signIn')) { $h['signIn'] } else { 'signed-in' }
             switch -CaseSensitive ($state) {
                 'signed-in' { [pscustomobject]@{ ExitCode = 0; Output = '{ "loggedIn": true, "authMethod": "claude.ai" }' } }
@@ -843,6 +844,24 @@ Describe 'the sign-in of the tool stops a start before the claim (SF-PC-TOOL-SIG
         $script:h.statusAnswer = { param($in) 'running' }
         $null = Invoke-SfTestRun
         Should -Invoke -ModuleName SoftwareFactory Read-SfPcToolSignIn -Times 0 -Exactly
+    }
+
+    It 'a read of the sign-in that uses the time for a start posts no claim: the command checks the time again after the read' {
+        # Review note of 2026-12-08: the read can take up to 35 seconds, and
+        # the time check before it did not count it.
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h['signInSeconds'] = 300
+        $r = Invoke-SfTestRun
+        Should -Invoke -ModuleName SoftwareFactory Read-SfPcToolSignIn -Times 1 -Exactly
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        $r.Report | Should -Contain 'Issue 7, builder, round 1: The run reached its time limit. The worker waits for the next run.'
+    }
+
+    It 'a quick read of the sign-in still starts the worker' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h['signInSeconds'] = 5
+        (Invoke-SfTestRun).Started | Should -Be 1
     }
 
     It 'a claude reviewer is stopped by the sign-in as well' {

@@ -183,6 +183,96 @@ Describe 'the read of the sign-in on this PC (the boundary, real local processes
         Should -Invoke -ModuleName SoftwareFactory Invoke-SfPcToolCommand -Times 0 -Exactly
     }
 
+    It 'never runs the tool in this process: a PowerShell <Type> named claude throws, and nothing runs' -ForEach @(
+        @{ Type = 'Function' }, @{ Type = 'Alias' }, @{ Type = 'Cmdlet' }
+    ) {
+        # Review finding of 2026-12-08: a claude that is not a program file ran
+        # in this process, with no time limit and no closed standard input.
+        $script:mockKind = [System.Management.Automation.CommandTypes]$Type
+        Mock -ModuleName SoftwareFactory Get-Command { [pscustomobject]@{ CommandType = $script:mockKind; Source = ''; Name = 'claude' } } -ParameterFilter { $Name -ceq 'claude' -and -not $CommandType }
+        Mock -ModuleName SoftwareFactory Invoke-SfPcToolCommand { throw 'must not run' }
+        { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } } | Should -Throw -ExpectedMessage "*is a PowerShell $Type, not a program file*"
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfPcToolCommand -Times 0 -Exactly
+    }
+}
+
+Describe 'the program of a tool on this PC (Resolve-SfPcToolProgram, real files on a planted PATH)' {
+    BeforeAll {
+        function New-SfTestToolFolder {
+            <#
+                A folder that is the whole PATH, with planted files for claude:
+                -Script: claude.ps1, which writes ps1-ran.txt and sleeps, as the
+                review planted it. -Program: a program file that prints the
+                JSON of a signed-out answer (claude.cmd on Windows; an
+                executable file claude elsewhere).
+            #>
+            param([switch]$Script, [switch]$Program)
+            $dir = Join-Path $TestDrive ('path-' + [guid]::NewGuid().ToString('n'))
+            $null = [System.IO.Directory]::CreateDirectory($dir)
+            if ($Script) {
+                $marker = Join-Path $dir 'ps1-ran.txt'
+                [System.IO.File]::WriteAllText((Join-Path $dir 'claude.ps1'), "[System.IO.File]::WriteAllText('$marker', 'ran'); Start-Sleep -Seconds 40")
+            }
+            if ($Program) {
+                if ($IsWindows) {
+                    [System.IO.File]::WriteAllText((Join-Path $dir 'claude.cmd'), "@echo {`"loggedIn`": false}`r`n")
+                }
+                else {
+                    $file = Join-Path $dir 'claude'
+                    [System.IO.File]::WriteAllText($file, "#!/bin/sh`necho '{`"loggedIn`": false}'`n")
+                    & chmod +x $file
+                }
+            }
+            $dir
+        }
+        function Invoke-SfTestOnPath {
+            <# Runs -Action with PATH set to -Dir only, and the guard's claude function out of the way; puts both back. #>
+            param([string]$Dir, [scriptblock]$Action)
+            $oldPath = $env:PATH
+            Remove-Item -LiteralPath 'function:claude' -ErrorAction SilentlyContinue
+            try {
+                $env:PATH = $Dir
+                & $Action
+            }
+            finally {
+                $env:PATH = $oldPath
+                Block-SfExternalCalls
+            }
+        }
+    }
+
+    It 'a program file gives its full path' {
+        $dir = New-SfTestToolFolder -Program
+        $got = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
+        [System.IO.Path]::GetDirectoryName($got) | Should -BeExactly $dir
+        [System.IO.Path]::IsPathRooted($got) | Should -BeTrue
+    }
+
+    It 'a claude.ps1 beside the program (an npm install) gives the program, and the read never runs the script' {
+        $dir = New-SfTestToolFolder -Script -Program
+        $began = [DateTime]::UtcNow
+        $read = Invoke-SfTestOnPath -Dir $dir -Action {
+            $first = Get-Command -Name claude | Select-Object -First 1
+            if ($IsWindows) { $first.CommandType | Should -Be 'ExternalScript' -Because 'PowerShell finds the script first, as the review measured' }
+            InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude }
+        }
+        ([DateTime]::UtcNow - $began).TotalSeconds | Should -BeLessThan 30
+        [System.IO.File]::Exists((Join-Path $dir 'ps1-ran.txt')) | Should -BeFalse
+        InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertFrom-SfPcToolSignIn -Read $r } | Should -BeExactly 'signed-out'
+    }
+
+    It 'a claude.ps1 with no program file throws: Not known, and the script never runs' {
+        $dir = New-SfTestToolFolder -Script
+        { Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } } } | Should -Throw -ExpectedMessage '*no program file*'
+        { Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } } } | Should -Throw
+        [System.IO.File]::Exists((Join-Path $dir 'ps1-ran.txt')) | Should -BeFalse
+    }
+
+    It 'no claude on PATH throws' {
+        $dir = New-SfTestToolFolder
+        { Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } } } | Should -Throw
+    }
+
     It 'refuses a tool it has no read for' {
         { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool copilot } } | Should -Throw
     }
@@ -190,11 +280,17 @@ Describe 'the read of the sign-in on this PC (the boundary, real local processes
 
 Describe 'the external-call guard covers the read of the sign-in' {
 
-    It 'an unmocked read meets the guard, and names claude' {
-        { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'claude' reached the real service*"
+    It 'an unmocked read meets the guard: the guard''s claude function is no program file, so nothing runs' {
+        # The read never runs a PowerShell command in this process (review
+        # finding of 2026-12-08), so the guard's function is not called: the
+        # resolver finds it first and refuses it. With no guard, the read
+        # would find the real program, or none: both fail this test.
+        Mock -ModuleName SoftwareFactory Invoke-SfPcToolCommand { throw 'must not run' }
+        { InModuleScope SoftwareFactory { Read-SfPcToolSignIn -Tool claude } } | Should -Throw -ExpectedMessage '*claude command on this PC is a PowerShell Function, not a program file*'
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfPcToolCommand -Times 0 -Exactly
     }
 
-    It 'the guard blocks <_>' -ForEach @('claude', 'claude.exe', 'copilot', 'copilot.exe') {
+    It 'the guard blocks <_>' -ForEach @('claude', 'claude.exe', 'claude.cmd', 'copilot', 'copilot.exe', 'copilot.cmd') {
         $name = $_
         { & $name 'auth' 'status' } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: '$name' reached the real service*"
     }

@@ -236,13 +236,20 @@ function Invoke-SfPcWorkerRun {
         # The sign-in of the work type's tool, before any write: asked once in
         # a run for each tool (SF-PC-TOOL-SIGNIN-1).
         $tool = Get-SfPcWorkerTool -Entry $entry
+        $readNow = $false
         if ($tool) {
             if (-not $toolSignIn.ContainsKey($tool)) {
                 $signInRead = $null
                 try { $signInRead = Read-SfPcToolSignIn -Tool $tool } catch { $signInRead = $null }
                 $toolSignIn[$tool] = ConvertFrom-SfPcToolSignIn -Read $signInRead
+                $readNow = $true
             }
             if ($toolSignIn[$tool] -cne 'signed-in') { $lines.Add("${head}: $(Get-SfPcToolSignInLine -Tool $tool -State $toolSignIn[$tool] -Kind (Get-SfPcWorkerKindWord -Kind ([string]$worker['kind'])))"); continue }
+            # The read can take up to 35 seconds: check the time of the run again.
+            if ($readNow -and -not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $began).TotalSeconds -Step start)) {
+                $lines.Add("${head}: The run reached its time limit. The worker waits for the next run.")
+                continue
+            }
         }
         # Everything the start needs, before any write.
         try { $inputJson = New-SfWorkerScriptInput -ScriptName start -Repository $Repository -Job $job -StartRecord $worker }

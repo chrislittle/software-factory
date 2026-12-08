@@ -132,7 +132,12 @@ function Get-SfPcWorkerScriptAnswer {
             if ($null -eq $startRecordId) { return (& $say 'failed' 'The worker folder has no start record id from the command.') }
             $brief = Get-SfPcWorkerBrief -InputDocument $InputDocument -AgentFile $AgentFile -StartRecordId $startRecordId
             $command = Get-SfPcWorkerCommand -Tool $Tool -Brief $brief
-            try { $proc = Start-SfPcWorkerProcess -Folder $Folder -FilePath $command.FilePath -Arguments $command.Arguments -WorkingDirectory $clone }
+            # The full path of the program, found as the sign-in read finds it
+            # (SF-PC-TOOL-SIGNIN-1, review finding of 2026-12-08): the check
+            # and the worker run one program, never a PowerShell script.
+            try { $program = Resolve-SfPcToolProgram -Name $command.FilePath }
+            catch { return (& $say 'failed' "The $($command.FilePath) command has no program file on PATH. The script started no worker.") }
+            try { $proc = Start-SfPcWorkerProcess -Folder $Folder -FilePath $program -Arguments $command.Arguments -WorkingDirectory $clone }
             catch { return (& $say 'failed' 'The worker process did not start.') }
             $doc = [ordered]@{ id = $proc.Id; startTicks = $proc.StartTicks; tool = $Tool }
             try { [System.IO.File]::WriteAllText((Join-Path $Folder 'worker.json'), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false)) }

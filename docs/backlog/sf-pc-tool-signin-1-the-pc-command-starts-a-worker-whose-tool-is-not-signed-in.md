@@ -75,12 +75,16 @@ on 2026-12-08). A Not known for it would stop the Copilot CLI builder on
 every run, so the command does not check it. Filed as SF-PC-COPILOT-SIGNIN-1.
 
 **The guard of the tests and the boundary scan.** `Block-SfExternalCalls`
-now blocks `claude`, `claude.exe`, `copilot` and `copilot.exe`. The boundary
-function finds the tool with `Get-Command`, so an unmocked read in a test
-meets the guard and fails with its error. The first red run of the new tests
-proved the gap: with no guard, an unmocked test ran the real `claude` and
-`copilot`. `tests/unit/Boundary.Tests.ps1` now also refuses a call of
-`claude` or `copilot` outside the boundary folders, with three planted cases.
+now blocks `claude`, `claude.exe`, `claude.cmd`, `copilot`, `copilot.exe` and
+`copilot.cmd`. The boundary function finds the tool with `Get-Command`. It
+refuses a PowerShell function, so an unmocked read in a test meets the
+guard's function and runs nothing (review round 1 changed this; see below).
+The first red run of the new tests proved the gap: with no guard, an
+unmocked test ran the real `claude` and `copilot`.
+`tests/unit/Boundary.Tests.ps1` now also refuses a call of `claude` or
+`copilot` outside the boundary folders: by name, through `Start-Process`,
+and through `Invoke-Expression` (the last one since review round 1). Five
+planted cases cover it.
 
 **Tests.** New: `tests/unit/PcToolSignIn.Tests.ps1` (41 tests). It covers
 the tool of each `needs` value, each answer of `claude auth status`, the
@@ -124,6 +128,53 @@ run posts nothing on the job ticket) is not done. It is
 SF-PC-TOOL-SIGNIN-SANDBOX-1. The exit code of a signed-out
 `claude auth status` is not measured; the rule does not need it.
 
-**Not verified.** The read through a `claude.cmd` file (an npm install) is
-not measured: the PC had `claude.exe`. A `claude` function or alias in the
-session runs in place of the program, with no window setting of its own.
+**Not verified.** A real npm install of Claude Code was not measured: the PC
+had `claude.exe`. A test plants `claude.ps1` beside `claude.cmd` on a PATH
+of its own, and runs the `.cmd` file for real on Windows (review round 1).
+
+### Review round 1 (2026-12-08)
+
+The independent review of 3704f8a found two must-fix points and three
+notes.
+
+1. **MUST FIX: the read could run in the process of the run, with no time
+   limit.** `Read-SfPcToolSignIn` ran any command that was not a program
+   file with `& $found`: no time limit, no closed standard input, no window
+   setting. The review measured it. An npm install puts `claude.ps1` beside
+   `claude.cmd`, and PowerShell finds the script first. A planted script
+   that slept 40 seconds held the read for 40 seconds, and so the whole PC
+   run. Also, the worker start ran `claude` by name in its wrapper, so the
+   check and the worker could find two different programs. The first Done
+   section named only the `.cmd` case. It said nothing of the script case or
+   the missing limit.
+   **Fix:** the new boundary function `Resolve-SfPcToolProgram` gives the
+   full path of a program file:
+   - a program file: its path;
+   - a script: the first program file of that name on PATH, and the script
+     never runs;
+   - a function, an alias or a cmdlet, or a script with no program file:
+     it throws, and the command says Not known.
+
+   The read always goes through `Invoke-SfPcToolCommand`. The worker start
+   (`Get-SfPcWorkerScriptAnswer`) runs the same path, and answers `failed`
+   with no worker when there is no program file.
+   **Tests:** real files on a planted PATH: a program file, a script beside
+   a program file (the script never runs, and the read ends in under 30
+   seconds), a script alone, and no file. A function, an alias and a cmdlet
+   each throw, and nothing runs. Both builders' workers run the resolved
+   path, and a missing program answers `failed`.
+2. **MUST FIX: the `Invoke-Expression` pattern of the boundary scan did not
+   name `claude` or `copilot`.** The review planted
+   `Invoke-Expression 'claude auth status'`, and the scan found nothing, so
+   the first Done section claimed too much. **Fix:** the pattern names both,
+   with a planted case for each (`Invoke-Expression` and `iex`).
+3. **Note: the time check for a start did not count the sign-in read.**
+   **Fix:** after a read, the command checks the time of the run again
+   before the claim. **Tests:** a read that takes 300 seconds posts no claim
+   and reports the time limit; a read of 5 seconds still starts the worker.
+4. **Note: the guard did not block `claude.cmd` and `copilot.cmd`.**
+   **Fix:** both are blocked, with tests.
+5. **Note: an older gap of the boundary scan.** It does not find
+   `[System.Diagnostics.Process]::Start('gh', ...)`, a `ProcessStartInfo`
+   or `& $variable`, for any blocked name. It is not fixed here; filed as
+   SF-BOUNDARY-PROCESS-SCAN-1.
