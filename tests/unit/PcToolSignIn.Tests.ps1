@@ -86,7 +86,10 @@ Describe 'the answer of claude auth status (ConvertFrom-SfPcToolSignIn)' {
         @{ Name = 'loggedIn true with exit code 1'; Read = [pscustomobject]@{ ExitCode = 1; Output = '{ "loggedIn": true }' } }
         @{ Name = 'no output'; Read = [pscustomobject]@{ ExitCode = 0; Output = '' } }
         @{ Name = 'output that is not JSON'; Read = [pscustomobject]@{ ExitCode = 0; Output = 'You are signed in.' } }
+        @{ Name = 'output of spaces only'; Read = [pscustomobject]@{ ExitCode = 0; Output = '   ' } }
+        @{ Name = 'no output field'; Read = [pscustomobject]@{ ExitCode = 0 } }
         @{ Name = 'a JSON list'; Read = [pscustomobject]@{ ExitCode = 0; Output = '[ true ]' } }
+        @{ Name = 'a JSON list of one answer'; Read = [pscustomobject]@{ ExitCode = 0; Output = '[ { "loggedIn": true } ]' } }
         @{ Name = 'no loggedIn field'; Read = [pscustomobject]@{ ExitCode = 0; Output = '{ "authMethod": "claude.ai" }' } }
         @{ Name = 'loggedIn as the text true'; Read = [pscustomobject]@{ ExitCode = 0; Output = '{ "loggedIn": "true" }' } }
         @{ Name = 'loggedIn as the number 1'; Read = [pscustomobject]@{ ExitCode = 0; Output = '{ "loggedIn": 1 }' } }

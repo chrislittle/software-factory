@@ -50,10 +50,10 @@ function ConvertFrom-SfPcToolSignIn {
     $text = [string]$Read.ExitCode
     $code = 0
     if (-not [int]::TryParse($text, [ref]$code)) { return 'not-known' }
-    $out = [string]$Read.Output
-    if (-not $out.Trim()) { return 'not-known' }
     $doc = $null
-    try { $doc = ConvertFrom-Json -InputObject $out -AsHashtable -NoEnumerate -ErrorAction Stop } catch { return 'not-known' }
+    try { $doc = ConvertFrom-Json -InputObject ([string]$Read.Output) -AsHashtable -NoEnumerate -ErrorAction Stop } catch { return 'not-known' }
+    # Empty output parses to $null, and a list or a plain value is no map:
+    # each is Not known. Without this check, $null would throw at the index.
     if ($doc -isnot [System.Collections.IDictionary]) { return 'not-known' }
     $loggedIn = $doc['loggedIn']
     if ($loggedIn -isnot [bool]) { return 'not-known' }
