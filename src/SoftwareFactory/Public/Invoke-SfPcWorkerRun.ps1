@@ -186,13 +186,17 @@ function Invoke-SfPcWorkerRun {
         }
         $ran = & $runScript $job $item $item.Action
         if ($null -eq $ran.Answer) { $count.Running++; $lines.Add("${head}: $($ran.Reason)"); continue }
+        # Every reason that a status or stop script wrote is text from a
+        # script: each line below cleans it (ConvertTo-SfPcToolText), so it
+        # stays one line of data (review finding of 2026-12-08). The reason
+        # above, with no answer, is the factory's own words.
         if ($item.Action -ceq 'status') {
             if ($ran.Answer -ceq 'running') { $count.Running++; $lines.Add("${head}: the worker runs."); continue }
-            if ($ran.Answer -cnotin 'finished', 'failed', 'not-running') { $count.Running++; $lines.Add("${head}: Not known: the status script answered $($ran.Answer). $($ran.Reason)"); continue }
+            if ($ran.Answer -cnotin 'finished', 'failed', 'not-running') { $count.Running++; $lines.Add("${head}: Not known: the status script answered $($ran.Answer). $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)"); continue }
             $done = & $endFailed $job $item "The $kindWord on the PC ended with no end record. Its status script answered $($ran.Answer)."
         }
         else {
-            if ($ran.Answer -cnotin 'stopped', 'not-running') { $count.Running++; $lines.Add("${head}: the job is stopped. The stop script answered $($ran.Answer). $($ran.Reason)"); continue }
+            if ($ran.Answer -cnotin 'stopped', 'not-running') { $count.Running++; $lines.Add("${head}: the job is stopped. The stop script answered $($ran.Answer). $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)"); continue }
             $done = & $endFailed $job $item "The job is stopped. The stop script of the $kindWord answered $($ran.Answer)."
         }
         # The reason of the status script goes into the report line only, never

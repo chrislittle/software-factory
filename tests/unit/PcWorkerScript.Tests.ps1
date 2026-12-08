@@ -255,10 +255,12 @@ Describe 'the status and stop script answers' {
 
 Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENIED-1)' {
     BeforeAll {
-        # The JSON result of claude -p --output-format json. The field
-        # permission_denials and the shape of each denial (tool_name,
-        # tool_input.command) were seen in probe A on 2026-12-08; the
-        # Agent SDK page gives SDKPermissionDenial the same fields.
+        # The JSON result of claude -p --output-format json. Probe A
+        # (2026-12-08) saw the field permission_denials, with an empty list.
+        # The shape of one denial (tool_name, tool_use_id, tool_input) is
+        # SDKPermissionDenial of the Agent SDK TypeScript page (read
+        # 2026-12-08). The key command in tool_input of a Bash denial is not
+        # verified: the fourth sandbox run is to measure it.
         function New-SfTestResultJson {
             param([object[]]$Denials = @(), [string]$Type = 'result', [switch]$NoField)
             $doc = [ordered]@{ type = $Type; subtype = 'success'; is_error = $false; result = 'I could not read my start record.'; session_id = '<placeholder>' }
@@ -290,7 +292,7 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
     }
 
     Context 'the read of worker.log (ConvertFrom-SfPcWorkerDenials)' {
-        It 'one denial in the measured shape gives the tool and the command' {
+        It 'one denial in the documented shape gives the tool and the command' {
             $read = Read-SfTestDenials -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))
             $read.Known | Should -BeTrue
             @($read.Denials).Count | Should -Be 1

@@ -154,8 +154,12 @@ function ConvertFrom-SfPcWorkerDenials {
         - https://code.claude.com/docs/en/agent-sdk/typescript.md: a result
           message has type "result", and SDKPermissionDenial has tool_name,
           tool_use_id and tool_input.
-        - Measured only (probe A, 2026-12-08): the json output has the field
-          permission_denials, and the input of a Bash denial has command.
+        - Measured (probe A, 2026-12-08): the json output has the field
+          permission_denials. Its list was empty, so probe A saw no denial.
+        - Not verified: that the tool_input of a Bash denial has the key
+          command. The Agent SDK page gives tool_input no fields. A denial
+          with no command shows its tool only. The fourth sandbox run
+          (SF-PC-BUILDER-GH-DENIED-1, point 2) is to measure it.
 
         The rules:
         - The result is the whole text, or one line that starts with "{"
@@ -174,7 +178,7 @@ function ConvertFrom-SfPcWorkerDenials {
     param([Parameter()][AllowNull()][AllowEmptyString()][string]$Text)
     $notKnown = { param($why) [pscustomobject]@{ Known = $false; Denials = @(); Why = $why } }
     $notJson = 'worker.log does not hold the JSON result of Claude Code.'
-    $badShape = 'The JSON result of Claude Code has no list of permission denials in the measured shape.'
+    $badShape = 'The JSON result of Claude Code has no list of permission denials in the documented shape.'
     if (-not $Text -or -not $Text.Trim()) { return (& $notKnown $notJson) }
 
     $lines = @($Text -split '\r?\n')

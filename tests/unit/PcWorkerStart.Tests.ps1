@@ -301,6 +301,7 @@ BeforeAll {
             # A status reason that a test sets (SF-PC-BUILDER-GH-DENIED-1: the
             # permission denials of a Claude Code builder).
             if ($in.script -ceq 'status' -and $h.ContainsKey('statusReason') -and $h['statusReason']) { $doc['reason'] = $h['statusReason'] }
+            if ($in.script -ceq 'stop' -and $h.ContainsKey('stopReason') -and $h['stopReason']) { $doc['reason'] = $h['stopReason'] }
             [pscustomobject]@{ ExitCode = 0; Json = ($doc | ConvertTo-Json -Depth 5) }
         }
     }
@@ -653,6 +654,29 @@ Describe 'a PC worker that ended, or a stopped job' {
         $line = @($r.Report | Where-Object { $_ -like 'Issue 7, builder, round 1: *' })[0]
         $line | Should -Not -Match '[\p{Cc}\p{Cf}]'
         $line | Should -BeExactly 'Issue 7, builder, round 1: the worker ended with no end record. The command wrote the end record with failed. The status script said: Denied "x"[2J next line end'
+    }
+
+    It 'the reason of a status answer that is Not known is data in the report line: one line, no control or format characters' {
+        # Review finding of 2026-12-08: this reason went into the line as the
+        # script wrote it. A status script is a file of the target.
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $script:h.statusAnswer = { param($in) 'not-known' }
+        $script:h['statusReason'] = 'Cannot read "x"' + [string][char]27 + '[2J' + [string][char]0x202E + "`nFAKE LINE: Issue 8 merged`tend"
+        $r = Invoke-SfTestRun
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: Not known: the status script answered not-known. Cannot read "x"[2J FAKE LINE: Issue 8 merged end'
+        @($r.Report | Where-Object { $_ -match '[\p{Cc}\p{Cf}]' }).Count | Should -Be 0
+    }
+
+    It 'the reason of a stop answer that failed is data in the report line: one line, no control or format characters' {
+        $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-2)
+        $script:h.stopAnswer = { param($in) 'failed' }
+        $script:h['stopReason'] = 'Did not end "x"' + [string][char]0x200B + "`r`nFAKE LINE`tend"
+        $r = Invoke-SfTestRun
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The stop script answered failed. Did not end "x" FAKE LINE end'
+        @($r.Report | Where-Object { $_ -match '[\p{Cc}\p{Cf}]' }).Count | Should -Be 0
     }
 
     It 'a worker that runs gets nothing: status running' {

@@ -3248,9 +3248,12 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   the builder's own words recorded it.
   - The JSON result of Claude Code lists each denial in
     `permission_denials`, with `tool_name` and `tool_input` (headless page
-    and the Agent SDK TypeScript page, read 2026-12-08). That the `json`
-    output has the field, and that a Bash denial has `tool_input.command`,
-    is measured only (probe A, 2026-12-08).
+    and the Agent SDK TypeScript page, read 2026-12-08). Probe A
+    (2026-12-08) measured only that the `json` output has the field: its
+    list was empty. The shape of one denial comes from the Agent SDK page
+    alone. That page gives `tool_input` no fields, so the key `command` of
+    a Bash denial is not verified. The fourth sandbox run
+    (SF-PC-BUILDER-GH-DENIED-1, point 2) is to measure it.
   - When a Claude Code builder ended, its status script reads `worker.log`.
     The reason of the status script names the count, then at most 3
     denials, each with the tool and the command.
@@ -3260,7 +3263,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - The reason goes into the report line of the worker, never into the end
     record. So a denied command never goes to GitHub.
   - A `worker.log` that is missing, too large (over 8 MB), not the JSON
-    result, or not in the measured shape is Not known for the denials. It
+    result, or not in the documented shape is Not known for the denials. It
     never reads as "no denials".
   - The JSON output changes only what Claude Code prints. The builder still
     posts its end record with `gh`.
