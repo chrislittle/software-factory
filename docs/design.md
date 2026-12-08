@@ -3129,6 +3129,32 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   with the script contract above. The worker folders are under
   LocalApplicationData/SoftwareFactory/pc-workers, or under the full path
   in the environment variable `SF_PC_WORKER_ROOT`.
+- The worker folder has a short name of a fixed length
+  (SF-PC-WORKER-PATH-1): `<root>/<job folder>/<kind>-<round>-<worker>`.
+  The job folder is 12 characters of the SHA-256 hash of the repository
+  and the job. The last 8 characters are of the hash of the work type, the
+  kind, the round and the start commit. So the part after the root is at
+  most 42 characters, for any owner, repository or work type name. The
+  command computes the same folder for the start, the status and the stop
+  script of one worker. It writes the full names into `worker-folder.json`
+  in the folder, before the clone, for a person who reads the folder.
+- Before the claim, the command checks the length of the path of the clone.
+  Over 160 characters, it posts no claim, and the line of the worker says
+  to set `SF_PC_WORKER_ROOT` to a shorter full path. On Windows 11, git
+  refused a clone into a path of 221 characters (SF-PC-WORKER-SANDBOX-1,
+  2026-12-05). The limit of git is not measured: 160 leaves room for the
+  files of the target.
+- A clone that fails gives its reason in the line of the worker. When git
+  says that a path is too long ("'$GIT_DIR' too big", measured), the line
+  says "git refused the clone: the folder path is too long". When git says
+  that a file name or a path is too long, the line says that a path in the
+  clone is too long. Both say to set a shorter `SF_PC_WORKER_ROOT`.
+  Otherwise the line keeps the first line of the git error, in quotes, with
+  no control characters and at most 200 characters. It is text from a tool:
+  it is shown, never obeyed. The command reads the error text line by line,
+  and waits at most 5 seconds after git ends, also after a clone that
+  works. A process that git started can hold the pipe open. Then the
+  command keeps the lines it read, and with no line the reason is Not known.
 - The worker reads its start record by its comment id only, as the cloud
   worker does. Any account that can comment can post a newer comment with
   the same first line. The command writes the id of the start record that
@@ -3168,8 +3194,9 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   as starting, and started no second worker. The `claude` command was not
   signed in, so the worker ended in seconds with exit code 1. Nothing checks
   the sign-in before the start (SF-PC-TOOL-SIGNIN-1). A worker folder with
-  a long path stopped the clone, and the report gave no reason
-  (SF-PC-WORKER-PATH-1). No builder has pushed a branch from the PC yet.
+  a long path stopped the clone, and the report gave no reason. The short
+  worker folder, the path check and the reason fix it (SF-PC-WORKER-PATH-1);
+  a run with the default root is to measure. No builder has pushed a branch from the PC yet.
 - The fixed prompt imports the module by its name. That works only with
   the module in a folder of `PSModulePath`. The module is not on the
   PowerShell Gallery (SF-GALLERY-PUBLISH-1). A copy of the module folder

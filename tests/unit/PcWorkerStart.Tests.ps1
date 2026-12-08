@@ -105,6 +105,8 @@ BeforeAll {
             scriptRuns    = [System.Collections.Generic.List[object]]::new()
             clones        = [System.Collections.Generic.List[object]]::new()
             cloneFails    = $false
+            cloneData     = @{ GitError = "fatal: Remote branch main not found in upstream origin`n"; GitErrorRead = $true }
+            namesAtClone  = $null
         }
     }
     function Add-SfTestIssue {
@@ -223,7 +225,14 @@ BeforeAll {
         Mock -ModuleName SoftwareFactory Copy-SfPcRepository {
             $h = $script:hub
             Step-SfTestHub -Hub $h -What 'the clone'
-            if ($h.cloneFails) { throw 'git clone failed with exit code 128.' }
+            if ($h.cloneFails) {
+                # The boundary's own shape: the exception data holds what git said.
+                $ex = [System.InvalidOperationException]::new('git clone failed with exit code 128.')
+                foreach ($k in $h.cloneData.Keys) { $ex.Data[$k] = $h.cloneData[$k] }
+                throw $ex
+            }
+            $namesFile = Join-Path ([System.IO.Path]::GetDirectoryName($Destination)) 'worker-folder.json'
+            $h.namesAtClone = if ([System.IO.File]::Exists($namesFile)) { [System.IO.File]::ReadAllText($namesFile) | ConvertFrom-Json -AsHashtable } else { $null }
             $h.clones.Add([pscustomobject]@{ Repository = $Repository; Branch = $Branch; Destination = $Destination })
             $null = [System.IO.Directory]::CreateDirectory($Destination)
             # The clone holds the files of the branch it cloned: the job branch
@@ -445,6 +454,64 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $script:h.scriptRuns.Count | Should -Be 0
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
         ($r.Report -join "`n") | Should -Match 'Not known: the command could not clone'
+    }
+
+    It 'a clone that fails gives the reason of git in the line of the worker: <Name>' -ForEach @(
+        # Measured on Windows 11 on 2026-12-05 (SF-PC-WORKER-SANDBOX-1).
+        @{ Name = 'a path that is too long'; Data = @{ GitError = "fatal: '`$GIT_DIR' too big`nfatal: remote helper 'https' aborted session`n"; GitErrorRead = $true }; Words = 'git refused the clone: the folder path is too long. Set SF_PC_WORKER_ROOT to a shorter full path.' }
+        @{ Name = 'another git error'; Data = @{ GitError = "fatal: Remote branch main not found in upstream origin`n"; GitErrorRead = $true }; Words = 'git clone failed. git said: "fatal: Remote branch main not found in upstream origin".' }
+        @{ Name = 'the time limit'; Data = @{ TimedOut = $true }; Words = 'git clone did not end within its time limit.' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.cloneFails = $true
+        $script:h.cloneData = $Data
+        $r = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: Not known: the command could not clone the default branch. $Words It wrote no end record. The next run reads the worker as not running."
+    }
+
+    It 'a worker folder path over the limit posts no claim, clones nothing and runs no script' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $env:SF_PC_WORKER_ROOT = Join-Path $TestDrive ('r' * 160)
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        $r.Started | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'Issue 7, builder, round 1: The path of the clone is \d+ characters long, and the limit is 160\. Set SF_PC_WORKER_ROOT to a shorter full path\. The command posted no claim\.'
+    }
+
+    It 'the worker folder holds the full names of the worker before the clone' {
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $null = Invoke-SfTestRun
+        $names = $script:h.namesAtClone
+        $names | Should -Not -BeNullOrEmpty
+        $names.repository | Should -BeExactly $script:repo
+        $names.job | Should -Be 7
+        $names.workType | Should -BeExactly $script:pcBuilder
+        $names.kind | Should -BeExactly 'builder'
+        $names.round | Should -Be 1
+        $names.ContainsKey('startCommit') | Should -BeTrue
+        $names.startCommit | Should -BeNullOrEmpty
+        $names.startRecord | Should -Be ([long]$record.id)
+    }
+
+    It 'the status script of a started worker runs in the folder of its start' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Invoke-SfTestRun
+        $script:h.now = $script:h.now.AddMinutes(30)
+        $r = Invoke-SfTestRun
+        $start = @(Get-SfTestRuns -Hub $script:h -Script start)
+        $status = @(Get-SfTestRuns -Hub $script:h -Script status)
+        $start.Count | Should -Be 1
+        $status.Count | Should -Be 1
+        $status[0].Folder | Should -BeExactly $start[0].Folder
+        # The short folder of SF-PC-WORKER-PATH-1, not the old folder with the
+        # full names: <job folder>/<kind>-<round>-<worker>.
+        $rest = $start[0].Folder.Substring($env:SF_PC_WORKER_ROOT.Length)
+        $rest | Should -Match '^[/\\][0-9a-f]{12}[/\\]builder-1-[0-9a-f]{8}$'
+        $r.Running | Should -Be 1
     }
 
     It 'a start script that is not on the default branch starts nothing, and posts no claim' {

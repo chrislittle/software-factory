@@ -34,6 +34,9 @@ function Invoke-SfPcWorkerRun {
              refused, failed  the command writes the end record with failed;
              already-running  nothing more;
              Not known        the command writes nothing.
+        The worker folder (SF-PC-WORKER-PATH-1): a path of the clone that is
+        too long posts no claim (Get-SfPcWorkerPathProblem), and a clone that
+        fails gives git's reason in the line of the worker.
     .OUTPUTS
         An object with Report (the lines for the session of the task), and
         Started, Running, Ended and Stopped (the counts of the run).
@@ -239,6 +242,11 @@ function Invoke-SfPcWorkerRun {
         catch { $lines.Add("${head}: Not known: the command could not read the start script ($scriptPath) from the default branch."); continue }
         try { $branch = Read-SfCoordinatorDefaultBranch -Repository $Repository }
         catch { $lines.Add("${head}: Not known: the command could not read the default branch."); continue }
+        # A worker folder that git cannot clone into posts no claim (SF-PC-WORKER-PATH-1).
+        try { $folder = Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $job -Worker $worker }
+        catch { $lines.Add("${head}: Not known: $($_.Exception.Message)"); continue }
+        $pathProblem = Get-SfPcWorkerPathProblem -Folder $folder
+        if ($pathProblem) { $lines.Add("${head}: $pathProblem"); continue }
 
         # The claim: two runs at once start one worker.
         $claims++
@@ -261,15 +269,21 @@ function Invoke-SfPcWorkerRun {
         if ([long]$same[0].Claim['id'] -ne $claimId) { $lines.Add("${head}: Another run claimed this worker first."); continue }
         if ($same[0].Action -ceq 'stop') { $lines.Add("${head}: The job is stopped. The command starts no worker."); continue }
 
-        # The worker folder, with a new clone of the default branch.
-        $folder = Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $job -Worker $worker
+        # The worker folder (computed before the claim), with the full names
+        # of the worker and a new clone of the default branch.
         try {
             if ([System.IO.Directory]::Exists($folder)) { [System.IO.Directory]::Delete($folder, $true) }
             $null = [System.IO.Directory]::CreateDirectory($folder)
-            Copy-SfPcRepository -Repository $Repository -Branch $branch -Destination (Join-Path $folder 'clone') -TimeoutSeconds $limits.CloneSeconds
+            Write-SfPcWorkerFolderFile -Folder $folder -Repository $Repository -Job $job -Worker $worker
         }
         catch {
-            $lines.Add("${head}: Not known: the command could not clone the default branch. It wrote no end record. The next run reads the worker as not running.")
+            $lines.Add("${head}: Not known: the command could not make the worker folder. It wrote no end record. The next run reads the worker as not running.")
+            continue
+        }
+        try { Copy-SfPcRepository -Repository $Repository -Branch $branch -Destination (Join-Path $folder 'clone') -TimeoutSeconds $limits.CloneSeconds }
+        catch {
+            # The text of git is shown, never obeyed (Get-SfPcCloneFailureWords).
+            $lines.Add("${head}: Not known: the command could not clone the default branch. $(Get-SfPcCloneFailureWords -Data $_.Exception.Data) It wrote no end record. The next run reads the worker as not running.")
             continue
         }
         # The id of the start record that this run checked by its author: the
