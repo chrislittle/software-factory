@@ -200,8 +200,12 @@ SF-PC-TOOL-SIGNIN-1 (PR 97). Nothing was installed. No Azure. Times UTC.
   denied the builder's `gh` command (SF-PC-BUILDER-GH-DENIED-1).
 - `factory:stopped`, the Copilot CLI builder and the use of the owner's plan:
   not measured.
-- No window: not measured. The maintainer cannot see the screen. The owner
-  was asked.
+- No window: measured by the owner, who watched the screen. Only the
+  approval card of the scheduled task showed. No console window opened for
+  the PC command or the builder. The builder ran for about 2 minutes only,
+  so a longer builder run is not yet covered.
+- The owner chose "always approve" on that card. The approval was stored on
+  the test task, and the task was deleted, so no standing approval is left.
 - Never a real target repository: held.
 
 Job ticket 11 has the end record `failed` for round 1. The next coordinator
