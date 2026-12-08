@@ -37,3 +37,55 @@ child is not verified from the documentation.
 - A mutation check for the rule.
 - The next sandbox run of a PC builder works with the clean environment
   (SF-PC-WORKER-SANDBOX-1).
+
+## Done (2026-12-08)
+
+**What changed.**
+
+- A new rule, `Test-SfPcSessionVariableName`
+  (`src/SoftwareFactory/Private/workers/PcSessionVariable.ps1`, pure logic).
+  It removes each name that starts with `CLAUDECODE`, `CLAUDE_CODE_` or
+  `CLAUDE_AGENT_SDK_`, and `CLAUDE_PID`, and ignores case. It keeps 20
+  sign-in names of the `CLAUDE_CODE_` family (OAuth token, provider choice,
+  client certificates) and every `ANTHROPIC_*` name. The tool needs those to
+  sign in (https://code.claude.com/docs/en/env-vars.md, read 2026-12-08).
+  The design gives the reasons (section 7, How the PC command works).
+- `Start-SfPcWorkerProcess` starts the wrapper through
+  `Invoke-SfPcWithoutSessionVariable`. With UseShellExecute set to true,
+  .NET refuses a changed environment for the start (measured). So the start
+  removes the variables from its own process for the start only, and puts
+  each one back in a `finally`. The wrapper changes no variable, so the tool
+  gets the same environment. The worker still starts with a hidden window
+  and outlives the PC command: the tests of PcWorkerScript.Tests.ps1 pass
+  unchanged.
+- The sign-in read (`Invoke-SfPcToolCommand`) uses the same rule on the
+  copy of the environment of its own start (UseShellExecute false). It
+  answers whether the builder can sign in, so it reads with the builder's
+  environment. One example: `CLAUDE_CODE_SIMPLE=1` makes Claude Code read
+  no OAuth token and no keychain credential.
+- Found on the way, and measured: PowerShell gives a .NET string parameter
+  an empty string for `$null`. So `SetEnvironmentVariable($name, $null)`
+  left the variable on Windows with an empty value. The removal uses
+  `[NullString]::Value`. The trap is now in the powershell-traps skill.
+
+**Tests.** `tests/unit/PcSessionVariable.Tests.ps1`, 33 tests. They cover
+the rule, names to remove and names to keep (lower case too, and each of
+the 20 sign-in names). Real local pwsh processes write the names of their
+environment, never the values: the worker's tool and the sign-in read have
+no session name, and keep PATH, the sign-in names and `ANTHROPIC_BASE_URL`.
+The PC command keeps its own variables and values after the start, also
+when the start throws. The new tests failed before the code for the right
+reason: the child process listed the session names.
+
+**Mutation checks: 14 applied, 14 caught.** M1-M3 each prefix removed;
+M4 `CLAUDE_PID` removed; M5 `CLAUDE_PID` as a prefix; M6 sign-in names not
+kept; M7 compare with case; M8 the selection gives every name; M9 the
+selection gives one list object; M10 the worker starts without the removal;
+M11 nothing put back; M12 put back only on success; M13 removal with
+`$null`; M14 the sign-in read keeps the session variables.
+
+**Left to measure.** The item's sandbox line stays open: the next sandbox
+run of a PC builder with the clean environment (SF-PC-WORKER-SANDBOX-1).
+SF-PC-WORKER-CLEAN-ENV-2 tracks it, with the other variables of the
+Desktop session that the rule keeps, and the owner's own `CLAUDE_CODE_`
+settings that the rule removes.
