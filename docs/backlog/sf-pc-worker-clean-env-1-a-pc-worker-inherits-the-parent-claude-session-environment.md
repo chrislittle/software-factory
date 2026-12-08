@@ -119,4 +119,5 @@ settings that the rule removes.
 Mutation checks of round 1: 4 applied, 4 caught (R1 `CLAUDE_EFFORT` not
 removed, R2 `CLAUDE_JOB_DIR` not removed, R3 `CLAUDE_CODE_GIT_BASH_PATH` not
 kept, R4 the exact names as prefixes). The 14 of the first build were run
-again on the new code: 14 caught.
+again on the new code: 14 caught. R4 is M5 on the new code, so the run had
+17 distinct mutations, and each one was caught.
