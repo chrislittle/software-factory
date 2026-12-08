@@ -222,6 +222,13 @@ Describe 'the clone keeps the error text of git (Copy-SfPcRepository, Invoke-SfP
         $ran.ErrorText | Should -Not -Match '\bout\b'
     }
 
+    It 'the process runner keeps at most 8000 characters of the error text' {
+        $pwsh = (Get-Process -Id $PID).Path
+        $ran = InModuleScope SoftwareFactory -Parameters @{ f = $pwsh } { param($f) Invoke-SfPcCloneProcess -FilePath $f -ArgumentList @('-NoProfile', '-NonInteractive', '-Command', '[Console]::Error.Write(''e'' * 20000); exit 1') -TimeoutSeconds 60 }
+        $ran.ExitCode | Should -Be 1
+        $ran.ErrorText.Length | Should -Be 8000
+    }
+
     It 'the process runner ends a child that runs past the time limit, and says TimedOut' {
         $pwsh = (Get-Process -Id $PID).Path
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
