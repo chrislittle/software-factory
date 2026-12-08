@@ -421,6 +421,8 @@ Describe 'no call that only one operating system has' {
             'src/SoftwareFactory/Private/workers/PcWorkerScript.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerProcess.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerGitHub.ps1'
+            'src/SoftwareFactory/Private/external/PcToolSignInProcess.ps1'
+            'src/SoftwareFactory/Private/workers/PcToolSignIn.ps1'
             'src/SoftwareFactory/Templates/pc-worker-task.prompt.md'
         ) + @(foreach ($k in 'claude-code-pc-builder', 'copilot-cli-pc-builder') { foreach ($n in 'start', 'status', 'stop') { "src/SoftwareFactory/Templates/bootstrap/work-types/$k/$n.ps1" } })
         $script:osPatterns = @(
@@ -441,7 +443,7 @@ Describe 'no call that only one operating system has' {
     }
 
     It 'the command, the scripts, the boundary and the prompt hold none' {
-        $script:osFiles.Count | Should -Be 13
+        $script:osFiles.Count | Should -Be 15
         foreach ($rel in $script:osFiles) {
             $path = Join-Path $script:repoRoot $rel
             [System.IO.File]::Exists($path) | Should -BeTrue -Because "$rel must exist"

@@ -3120,6 +3120,31 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   For 15 minutes after a claim, the command does not read the status of
   that worker: the start can still go on.
 - No start while the factory is paused. Status and stop still run.
+- The sign-in of the tool (built, SF-PC-TOOL-SIGNIN-1). Before the claim,
+  the command asks the tool of the work type if it is signed in. The field
+  `needs` of the registry entry names the tool. The command asks each tool
+  once in a run, and only when a start comes to that point.
+  - `claude`: the command runs `claude auth status --json` and reads the
+    field `loggedIn`. Measured with Claude Code 2.1.319: the job ticket 41
+    run on 2026-12-05 read `false`, and a run on 2026-12-08 read `true` with
+    exit code 0. `claude auth status --help` says that JSON is the default
+    output (read 2026-12-08).
+  - `loggedIn` false: the command posts no claim, makes no clone and runs
+    no start script. The line for a builder says "The claude command on this PC is not
+    signed in. Sign in, and the next run starts the builder."
+  - A read that fails, that does not end in 30 seconds, or that gives no
+    `loggedIn` true or false is Not known. `loggedIn` true with an exit code
+    that is not 0 is Not known too. Not known starts nothing (hard rule 13).
+  - The read runs with no window and an empty standard input. Its output
+    also holds the account's email and organization. The command reads only
+    `loggedIn`, and keeps and shows nothing else.
+  - `copilot-cli`: Copilot CLI 1.0.117 has `copilot login` and no command
+    that reads the sign-in (`copilot --help` and `copilot login --help`,
+    read 2026-12-08). A Not known for it would stop the Copilot CLI builder
+    on every run. So the command does not check it, and that builder starts
+    as before (SF-PC-COPILOT-SIGNIN-1).
+  - Any other value of `needs`, or an entry with no `needs`, names no tool on
+    the PC: the command checks nothing for it.
 - At most 4 PC workers run at one time, from the shared group `pc` of the
   registry (`Get-SfWorkTypeInUse`). The command counts the workers it
   starts in the same run.
@@ -3166,7 +3191,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   (SF-PC-WORKER-SANDBOX-1, job ticket 41). The command claimed a start
   record, cloned, and started the Claude Code builder. A second run read it
   as starting, and started no second worker. The `claude` command was not
-  signed in, so the worker ended in seconds with exit code 1. Nothing checks
+  signed in, so the worker ended in seconds with exit code 1. Nothing checked
   the sign-in before the start (SF-PC-TOOL-SIGNIN-1). A worker folder with
   a long path stopped the clone, and the report gave no reason
   (SF-PC-WORKER-PATH-1). No builder has pushed a branch from the PC yet.

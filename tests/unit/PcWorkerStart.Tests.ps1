@@ -239,6 +239,19 @@ BeforeAll {
             $hook = $h.onClone
             if ($hook) { $h.onClone = $null; & $hook }
         }
+        # The sign-in of the tool (SF-PC-TOOL-SIGNIN-1): signed in, unless a
+        # test sets signIn on the model.
+        Mock -ModuleName SoftwareFactory Read-SfPcToolSignIn {
+            $h = $script:hub
+            Test-SfTestCall -Hub $h -What 'the read of the sign-in'
+            $state = if ($h.ContainsKey('signIn')) { $h['signIn'] } else { 'signed-in' }
+            switch -CaseSensitive ($state) {
+                'signed-in' { [pscustomobject]@{ ExitCode = 0; Output = '{ "loggedIn": true, "authMethod": "claude.ai" }' } }
+                'signed-out' { [pscustomobject]@{ ExitCode = 1; Output = '{ "loggedIn": false, "authMethod": "none" }' } }
+                'garbage' { [pscustomobject]@{ ExitCode = 0; Output = 'not JSON' } }
+                default { throw 'The claude command did not answer.' }
+            }
+        }
         Mock -ModuleName SoftwareFactory Invoke-SfWorkerScript {
             $h = $script:hub
             Step-SfTestHub -Hub $h -What 'a script'
@@ -745,6 +758,103 @@ Describe 'what stops a start' {
         (Get-SfTestRuns -Hub $script:h -Script status).Count | Should -Be 1
         $r.Running | Should -Be 2
         ($r.Report -join "`n") | Should -Match 'The run reached its time limit\. The next run reads the worker\.'
+    }
+}
+
+Describe 'the sign-in of the tool stops a start before the claim (SF-PC-TOOL-SIGNIN-1)' {
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+    }
+
+    It 'the claude command is <State>: no claim, no clone, no start script, no end record, and one line' -ForEach @(
+        @{ State = 'signed-out'; Words = 'Issue 7, builder, round 1: The claude command on this PC is not signed in. Sign in, and the next run starts the builder.' }
+        @{ State = 'fail'; Words = 'Issue 7, builder, round 1: Not known: the command could not read the sign-in of the claude command on this PC. It starts no builder.' }
+        @{ State = 'garbage'; Words = 'Issue 7, builder, round 1: Not known: the command could not read the sign-in of the claude command on this PC. It starts no builder.' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h['signIn'] = $State
+        $before = $script:h.comments['7'].Count
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.comments['7'].Count | Should -Be $before -Because 'the command posts nothing on the job ticket'
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        $script:h.steps | Should -Be 0
+        Should -Invoke -ModuleName SoftwareFactory Add-SfCoordinatorComment -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Copy-SfPcRepository -Times 0 -Exactly
+        $r.Started | Should -Be 0
+        $r.Report | Should -Contain $Words
+    }
+
+    It 'signed in, the command starts the worker as before, and asks the sign-in once' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h['signIn'] = 'signed-in'
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
+        $r.Started | Should -Be 1
+        Should -Invoke -ModuleName SoftwareFactory Read-SfPcToolSignIn -Times 1 -Exactly -ParameterFilter { $Tool -ceq 'claude' }
+    }
+
+    It 'asks each tool once in a run, not once for each job: three start records, one read, and none starts when signed out' {
+        Add-SfTestIssue -Hub $script:h -Number 8
+        Add-SfTestIssue -Hub $script:h -Number 9
+        foreach ($n in 7, 8, 9) { $null = Add-SfTestStartRecord -Hub $script:h -Issue $n }
+        $script:h['signIn'] = 'signed-out'
+        $r = Invoke-SfTestRun
+        Should -Invoke -ModuleName SoftwareFactory Read-SfPcToolSignIn -Times 1 -Exactly
+        foreach ($n in 7, 8, 9) { (Get-SfTestFirstLines -Hub $script:h -Issue $n -Prefix 'claim worker ').Count | Should -Be 0 }
+        @($r.Report | Where-Object { $_ -match 'is not signed in' }).Count | Should -Be 3
+    }
+
+    It 'a signed-in read is asked once too: two start records, one read, two starts' {
+        Add-SfTestIssue -Hub $script:h -Number 8
+        foreach ($n in 7, 8) { $null = Add-SfTestStartRecord -Hub $script:h -Issue $n }
+        $r = Invoke-SfTestRun
+        Should -Invoke -ModuleName SoftwareFactory Read-SfPcToolSignIn -Times 1 -Exactly
+        $r.Started | Should -Be 2
+    }
+
+    It 'the Copilot CLI builder starts with no read of a sign-in: Copilot CLI has no command that reads it' {
+        $null = Add-SfTestStartRecord -Hub $script:h -WorkType $script:copilotBuilder
+        $script:h['signIn'] = 'fail'
+        $r = Invoke-SfTestRun
+        Should -Invoke -ModuleName SoftwareFactory Read-SfPcToolSignIn -Times 0 -Exactly
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
+        $r.Started | Should -Be 1
+    }
+
+    It 'a claude command that is signed out stops only its own work types: the Copilot CLI builder of another job starts' {
+        Add-SfTestIssue -Hub $script:h -Number 8 -Labels @('factory:building', "worker:$script:copilotBuilder", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 8 -WorkType $script:copilotBuilder
+        $script:h['signIn'] = 'signed-out'
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Issue 7 -Prefix 'claim worker ').Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Issue 8 -Prefix 'claim worker ').Count | Should -Be 1
+        $r.Started | Should -Be 1
+    }
+
+    It 'no start record, no read: a run with only a worker that runs asks nothing' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $script:h.statusAnswer = { param($in) 'running' }
+        $null = Invoke-SfTestRun
+        Should -Invoke -ModuleName SoftwareFactory Read-SfPcToolSignIn -Times 0 -Exactly
+    }
+
+    It 'a claude reviewer is stopped by the sign-in as well' {
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        foreach ($s in $doc.trustedSources) { if ($s.kind -ceq 'reviewer') { $s.performedViaGitHubApp = $null } }
+        $script:h.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 20
+        $script:h.issues['7'].labels = @('factory:review', 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -Kind reviewer -WorkType 'claude-reviewer' -RulesCommit ('c' * 40)
+        $script:h['signIn'] = 'signed-out'
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'Sign in, and the next run starts the reviewer\.'
     }
 }
 

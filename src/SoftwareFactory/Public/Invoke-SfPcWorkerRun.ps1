@@ -26,7 +26,9 @@ function Invoke-SfPcWorkerRun {
              job. A worker that ended with no end record gets the end record
              failed. The command reads the job ticket again before it writes;
           4. for a new start record: check the pause, the time limit of the
-             run and the shared PC limit; read the start script from the
+             run and the shared PC limit; ask the tool of the work type if
+             it is signed in, once in a run for each tool (signed out or Not
+             known: no claim, SF-PC-TOOL-SIGNIN-1); read the start script from the
              default branch; post a claim, wait, and read again (only the
              lowest claim starts); clone the default branch into the worker
              folder; run the start script there and read its answer:
@@ -203,6 +205,7 @@ function Invoke-SfPcWorkerRun {
 
     # ---- 4. the new start records ----
     $claims = 0
+    $toolSignIn = @{}
     foreach ($p2 in @($plans | Where-Object { $_.Item.Action -cin 'start', 'untrusted', 'nothing' })) {
         $job = $p2.Job
         $item = $p2.Item
@@ -229,6 +232,17 @@ function Invoke-SfPcWorkerRun {
                 $lines.Add("${head}: The limit is $($entry['limit']['max']) PC builders, and $inUse run. The worker waits for the next run.")
                 continue
             }
+        }
+        # The sign-in of the work type's tool, before any write: asked once in
+        # a run for each tool (SF-PC-TOOL-SIGNIN-1).
+        $tool = Get-SfPcWorkerTool -Entry $entry
+        if ($tool) {
+            if (-not $toolSignIn.ContainsKey($tool)) {
+                $signInRead = $null
+                try { $signInRead = Read-SfPcToolSignIn -Tool $tool } catch { $signInRead = $null }
+                $toolSignIn[$tool] = ConvertFrom-SfPcToolSignIn -Read $signInRead
+            }
+            if ($toolSignIn[$tool] -cne 'signed-in') { $lines.Add("${head}: $(Get-SfPcToolSignInLine -Tool $tool -State $toolSignIn[$tool] -Kind (Get-SfPcWorkerKindWord -Kind ([string]$worker['kind'])))"); continue }
         }
         # Everything the start needs, before any write.
         try { $inputJson = New-SfWorkerScriptInput -ScriptName start -Repository $Repository -Job $job -StartRecord $worker }
