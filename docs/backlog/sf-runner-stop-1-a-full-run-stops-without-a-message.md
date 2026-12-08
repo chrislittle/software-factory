@@ -39,3 +39,19 @@ or a run beside another session. When the analyzer throws, the runner must
 say that the analyzer crashed, by name, and not that the code has an
 analyzer error. A Pester test with a stand-in that throws proves it, with a
 mutation check for each new rule.
+
+## Found again 2026-12-08
+
+Two branches saw it on the owner's PC on 2026-12-08: the branch of
+SF-PC-BUILDER-GH-DENIED-1 (`fix/sf-pc-builder-gh-denied-1-denial-report`)
+and the branch of SF-PC-WORKER-CLEAN-ENV-1. Other agents ran test suites in
+other worktrees at the same time.
+
+- The full suite stopped in the analyzer step, before any Pester test ran.
+- The error was "Invoke-ScriptAnalyzer: A parameter cannot be found that
+  matches parameter name 'Function'", at the `Invoke-ScriptAnalyzer` call
+  of `tools/Invoke-SfTests.ps1`.
+- The next full run of the same commit was green.
+- Two reviewers ran the suite again and could not repeat it.
+
+The cause is still not known.

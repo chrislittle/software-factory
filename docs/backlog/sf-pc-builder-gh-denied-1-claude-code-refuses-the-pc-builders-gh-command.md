@@ -88,8 +88,10 @@ still to do, so this item stays OPEN.
   result message lists the denials in `permission_denials`. The Agent SDK
   TypeScript page (https://code.claude.com/docs/en/agent-sdk/typescript.md,
   read 2026-12-08) gives each denial `tool_name`, `tool_use_id` and
-  `tool_input`. Measured only (probe A): the `json` output has the field,
-  and a Bash denial has `tool_input.command`.
+  `tool_input`, with no fields for `tool_input`. Probe A measured only
+  that the `json` output has the field: its list was empty. So the key
+  `command` of a Bash denial is not verified. A denial with no `command`
+  shows its tool only. The fourth sandbox run is to measure it.
 - When a Claude Code builder ended (finished, failed, or gone with no exit
   code), the status script reads `worker.log`
   (`Read-SfPcWorkerDenials`, `ConvertFrom-SfPcWorkerDenials`). Its reason
@@ -98,13 +100,16 @@ still to do, so this item stays OPEN.
 - A denied command is text from a tool (`ConvertTo-SfPcToolText`, the rule
   that the git error of a clone already used): line breaks become spaces,
   control and format characters go, double quotes become single quotes. A
-  tool name is cut at 60 characters, a command at 200. The longest reason
+  tool name is cut at 60 characters, a command at 200. The clone error text
+  now uses the same function, with one change: a tab or a lone carriage
+  return becomes a space, where before it was removed (`fatal:<tab>bad` gave
+  `fatal:bad`, and now gives `fatal: bad`). The longest reason
   fits the 1000 characters of the worker-script-result schema (a test).
 - `Invoke-SfPcWorkerRun` puts the status reason into the report line of the
   worker, cleaned, and never into the end record. So a denied command never
   goes to GitHub (a test reads the end record).
 - A `worker.log` that is missing, larger than 8 MB, not the JSON result, or
-  not in the measured shape is Not known for the denials, never "no
+  not in the documented shape is Not known for the denials, never "no
   denials".
 - The readers of `worker.log` and of the builder's output: before this
   branch, no code read `worker.log` (only a test, which still passes). The
@@ -122,7 +127,7 @@ CLI call did not change, and its status script says nothing about denials.
 SF-PC-COPILOT-DENIALS-1 holds the probe that decides it.
 
 **Tests.** `tests/unit/PcWorkerScript.Tests.ps1`: the read of `worker.log`
-(the measured shape, an empty list, a file tool, lines from stderr before
+(the documented shape, an empty list, a file tool, lines from stderr before
 and after the result, a result on many lines, and 17 shapes that are Not
 known), the words (count, at most 3, cleaning, the cuts), the status answers
 (finished, failed, gone, missing or plain-text log, a log over 8 MB, a
@@ -142,6 +147,34 @@ The survivor: removing the check that a denial is an object. It is
 equivalent: PowerShell gives no value for a text key on a text, a number or
 a list, so the tool_name check then says Not known.
 
+**Notes, no change.**
+
+- A cut at 60 or 200 characters can split a character that is two UTF-16
+  units in two. The clone error text had the same cut before this branch.
+- A forged `worker.log` on the PC can change only the report line of the
+  Desktop task. The reason never goes to GitHub, and nothing acts on it.
+
+**Review of 2026-12-08 (FIX FIRST, 1 must-fix), and what was done.**
+
+1. Must fix: three places said that probe A measured the shape of a Bash
+   denial. Probe A had 0 denials. Fixed in docs/design.md, the help of
+   `ConvertFrom-SfPcWorkerDenials` and the test comment: the shape comes from
+   the Agent SDK page only, and the fourth sandbox run is to measure it
+   (What it must prove). "Measured shape" became "documented shape".
+2. The clone error text: a tab or a lone carriage return is now a space.
+   Recorded above.
+3. a. A reason of a status answer that is Not known, and of a stop answer
+   that failed, went into the report line as the script wrote it. That was
+   there before this branch. Fixed here: `Invoke-SfPcWorkerRun` cleans both
+   with `ConvertTo-SfPcToolText`. Two new tests in
+   `tests/unit/PcWorkerStart.Tests.ps1`; mutation checks 2 applied, 2
+   caught.
+   b. The analyzer stop of the full suite ("A parameter cannot be found that
+   matches parameter name 'Function'"): SF-RUNNER-STOP-1 already tracks
+   this defect. This branch adds a section "Found again 2026-12-08" to it,
+   not a second item.
+4. Two notes, recorded above.
+
 **Still to do: point 2.** The fourth sandbox run (SF-PC-WORKER-SANDBOX-1).
 If Claude Code denies the call again, the report line names the command.
 Then this item changes the call to the form that a probe proves.
@@ -151,6 +184,11 @@ Then this item changes the call to the form that a probe proves.
 - A test with the boundary mocked: a builder result with a permission denial
   gives a report line that names the denied command.
 - A mutation check for each rule.
+- In the fourth sandbox run: if Claude Code denies a call, the report line
+  names the tool, and a Bash denial names its command. That measures the
+  key `command` in `tool_input`, which no source verifies yet. If the
+  report line shows the tool with no command, the reader changes to the
+  key that the run shows.
 - In `factory-sandbox`: a Claude Code builder on the PC reads its start
   record, pushes its branch and posts its end record
   (SF-PC-WORKER-SANDBOX-1).
