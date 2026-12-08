@@ -318,6 +318,13 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             $read.Denials[0].Command | Should -BeExactly 'gh api repos/contoso/target/issues/comments/5001'
         }
 
+        It 'a line on stderr after the result still finds the result' {
+            $text = "{ a line on stderr that looks like JSON`n" + (New-SfTestResultJson -Denials @(New-SfTestDenial)) + "`nWarning: a message on stderr`n"
+            $read = Read-SfTestDenials -Text $text
+            $read.Known | Should -BeTrue
+            $read.Denials[0].Command | Should -BeExactly 'gh api repos/contoso/target/issues/comments/5001'
+        }
+
         It 'a result printed on many lines, after a line on stderr, still finds the result' {
             $doc = (New-SfTestResultJson -Denials @(New-SfTestDenial)) | ConvertFrom-Json
             $text = "Warning: a message on stderr`n" + ($doc | ConvertTo-Json -Depth 10) + "`n"

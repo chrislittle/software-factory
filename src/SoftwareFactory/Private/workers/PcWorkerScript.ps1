@@ -158,9 +158,9 @@ function ConvertFrom-SfPcWorkerDenials {
           permission_denials, and the input of a Bash denial has command.
 
         The rules:
-        - The result is the whole text, or its last line that is not blank,
-          or the text from its first line that starts with "{". It is one
-          JSON object with type "result".
+        - The result is the whole text, or one line that starts with "{"
+          (the last first), or the text from the first line that starts
+          with "{" to the end. It is one JSON object with type "result".
         - permission_denials must be a list. Each denial has a tool_name that
           is a text that is not empty, and a tool_input that is an object; a
           command, when there is one, is a text.
@@ -178,13 +178,15 @@ function ConvertFrom-SfPcWorkerDenials {
     if (-not $Text -or -not $Text.Trim()) { return (& $notKnown $notJson) }
 
     $lines = @($Text -split '\r?\n')
-    $lastLine = @($lines | Where-Object { $_.Trim() }) | Select-Object -Last 1
+    # One line that starts with "{", from the last line back: the result on
+    # one line, with lines from stderr before or after it.
+    $oneLine = @(for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i].TrimStart().StartsWith('{')) { $lines[$i] } })
     $fromBrace = $null
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i].TrimStart().StartsWith('{')) { $fromBrace = ($lines[$i..($lines.Count - 1)] -join "`n"); break }
     }
     $doc = $null
-    foreach ($candidate in @($Text, $lastLine, $fromBrace)) {
+    foreach ($candidate in @(@($Text) + $oneLine + @($fromBrace))) {
         if (-not $candidate) { continue }
         $parsed = $null
         try { $parsed = ConvertFrom-Json -InputObject $candidate -AsHashtable -NoEnumerate -ErrorAction Stop } catch { continue }
