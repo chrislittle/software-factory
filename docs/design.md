@@ -3147,13 +3147,15 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
       never a program file of that name later on PATH, which can be another
       install. The read runs `pwsh -NoProfile -NonInteractive -File` with
       the script. The worker's wrapper runs the script by its path.
-    - A batch file (`.cmd` or `.bat`): the read runs it, because its three
-      words fit on one line. The worker start answers `failed` and starts
-      no worker. A batch file cuts its arguments at the first line break,
-      and the brief has many lines (measured by the re-review of
-      2026-12-08 with planted files: a `.cmd` file got only the first line).
-    - A function, an alias or a cmdlet of that name, or no command: the read
-      is Not known, and the worker start answers `failed`.
+    - A batch file (`.cmd` or `.bat`): the command stops the start before
+      the claim (see the next bullet). A batch file cuts its arguments at
+      the first line break, and the brief has many lines (measured by the
+      re-review of 2026-12-08 with planted files: a `.cmd` file got only the
+      first line). The worker start also answers `failed` for a batch file,
+      as a second check.
+    - A function, an alias or a cmdlet of that name, or no command: the
+      command stops the start before the claim (see the next bullet). The
+      worker start also answers `failed`, as a second check.
   - Before the claim, the command finds what runs for the tool, once in a
     run for each tool, for both `claude` and `copilot` (review round 3). A
     batch file, or a function, an alias, a cmdlet or no command, posts no
