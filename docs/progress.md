@@ -5,7 +5,7 @@ morning. Each line: the item, and what happened. Each heading is a date in UTC.
 
 ## 2026-12-08
 
-Pull requests 96 and 97 merged. Main is green after each merge.
+Pull requests 96 to 101 merged. Main is green after each merge.
 
 - SF-TEST-RECORD-WRITER-1 merged on 2026-12-05 as PR 95, after the line
   below was written. The owner's Claude Security branch scans of the merge
@@ -23,7 +23,23 @@ Pull requests 96 and 97 merged. Main is green after each merge.
   into the short folder worked. Claude Code then refused the builder's `gh`
   command, so nothing was pushed (SF-PC-BUILDER-GH-DENIED-1). The next run
   wrote the end record `failed`, as the design says. Nothing stays installed
-  on the PC.
+  on the PC. PR 98 records the run.
+- SF-PC-BUILDER-GH-DENIED-1, the probes (99): six probes ran the builder's
+  `gh` read, also from a scheduled task on the PC. Each read ran. The cause
+  of the refusal is not known. Filed SF-PC-WORKER-CLEAN-ENV-1.
+- SF-PC-WORKER-CLEAN-ENV-1 (100): a PC worker and the sign-in read start
+  without the variables of the Claude Code session that runs the PC command.
+  The variables that sign the tool in stay. The review found two more
+  session variables, and the branch removes them too. Filed
+  SF-PC-WORKER-CLEAN-ENV-2.
+- SF-PC-BUILDER-GH-DENIED-1, the report (101): the Claude Code builder
+  writes its result as JSON. The PC command's report line names each
+  command that Claude Code denied, and sends none to GitHub. A log that
+  cannot be read gives Not known. The item stays open for the fourth
+  sandbox run. Filed SF-PC-COPILOT-DENIALS-1. The analyzer stop happened
+  twice more, and SF-RUNNER-STOP-1 records it.
+- Next: the fourth sandbox run (SF-PC-BUILDER-GH-DENIED-1). It also
+  measures the shape of a denial and SF-PC-WORKER-CLEAN-ENV-2.
 
 ## 2026-12-05
 
