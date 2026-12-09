@@ -37,6 +37,9 @@ function Invoke-SfPcWorkerRun {
              refused, failed  the command writes the end record with failed;
              already-running  nothing more;
              Not known        the command writes nothing.
+        The status script of a Claude Code builder names the tool calls that
+        Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Its reason goes into
+        the report line of the worker, cleaned, and never into an end record.
         The worker folder (SF-PC-WORKER-PATH-1): a path of the clone that is
         too long posts no claim (Get-SfPcWorkerPathProblem), and a clone that
         fails gives git's reason in the line of the worker.
@@ -183,24 +186,35 @@ function Invoke-SfPcWorkerRun {
         }
         $ran = & $runScript $job $item $item.Action
         if ($null -eq $ran.Answer) { $count.Running++; $lines.Add("${head}: $($ran.Reason)"); continue }
+        # Every reason that a status or stop script wrote is text from a
+        # script: each line below cleans it (ConvertTo-SfPcToolText), so it
+        # stays one line of data (review finding of 2026-12-08). The reason
+        # above, with no answer, is the factory's own words.
         if ($item.Action -ceq 'status') {
             if ($ran.Answer -ceq 'running') { $count.Running++; $lines.Add("${head}: the worker runs."); continue }
-            if ($ran.Answer -cnotin 'finished', 'failed', 'not-running') { $count.Running++; $lines.Add("${head}: Not known: the status script answered $($ran.Answer). $($ran.Reason)"); continue }
+            if ($ran.Answer -cnotin 'finished', 'failed', 'not-running') { $count.Running++; $lines.Add("${head}: Not known: the status script answered $($ran.Answer). $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)"); continue }
             $done = & $endFailed $job $item "The $kindWord on the PC ended with no end record. Its status script answered $($ran.Answer)."
         }
         else {
-            if ($ran.Answer -cnotin 'stopped', 'not-running') { $count.Running++; $lines.Add("${head}: the job is stopped. The stop script answered $($ran.Answer). $($ran.Reason)"); continue }
+            if ($ran.Answer -cnotin 'stopped', 'not-running') { $count.Running++; $lines.Add("${head}: the job is stopped. The stop script answered $($ran.Answer). $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)"); continue }
             $done = & $endFailed $job $item "The job is stopped. The stop script of the $kindWord answered $($ran.Answer)."
         }
+        # The reason of the status script goes into the report line only, never
+        # into the end record: it can name a command that Claude Code denied
+        # (SF-PC-BUILDER-GH-DENIED-1). It is text from a script on the default
+        # branch: the line shows it, cleaned, and never obeys it. The schema
+        # holds a reason to 1000 characters.
+        $said = ''
+        if ($item.Action -ceq 'status' -and $ran.Reason) { $said = " The status script said: $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)" }
         switch ($done) {
             'written' {
                 if ($item.Action -ceq 'stop') { $count.Stopped++; $lines.Add("${head}: the job is stopped. The command stopped the worker and wrote the end record with failed.") }
-                else { $count.Ended++; $lines.Add("${head}: the worker ended with no end record. The command wrote the end record with failed.") }
+                else { $count.Ended++; $lines.Add("${head}: the worker ended with no end record. The command wrote the end record with failed.$said") }
                 if ($isBuilder -and $runningOf.ContainsKey($key)) { $runningOf[$key]-- }
             }
             'ended' {
                 $count.Ended++
-                $lines.Add("${head}: the worker wrote its end record.")
+                $lines.Add("${head}: the worker wrote its end record.$said")
                 if ($isBuilder -and $runningOf.ContainsKey($key)) { $runningOf[$key]-- }
             }
             default { $count.Running++; $lines.Add("${head}: Not known: the command could not write the end record.") }
