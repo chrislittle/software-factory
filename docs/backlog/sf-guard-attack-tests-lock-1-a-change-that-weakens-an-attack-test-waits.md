@@ -1,0 +1,26 @@
+# SF-GUARD-ATTACK-TESTS-LOCK-1: a pull request that removes or weakens an attack test waits for the second model family
+
+**OPEN.** Filed 2026-12-10 by SF-OWNER-DECISIONS-1. Kind: CI and rules.
+
+> **Open board** | Stage 1: pieces | 13 | **SF-GUARD-ATTACK-TESTS-LOCK-1** | **A pull request can make an attack test easier, and its own reviewer can let it through** |
+
+## What it is
+
+The second of the four checks of SF-TRUST-PATH-APPROVAL-1. An AI builder
+whose change breaks an attack test (SF-GUARD-ATTACK-TESTS-1) can "fix" the
+failure by a change to the attack case. This item stops that.
+
+A pull request that removes an attack case, or changes what an attack case
+expects, is a change to a trust path. It merges only after the review of
+the second model family (SF-TRUST-CROSS-FAMILY-REVIEW-1) says SHIP on its
+head commit. A pull request that only adds attack cases needs nothing more.
+
+## What it must prove
+
+- A test reads a planted diff that removes an attack case, and a planted
+  diff that changes an expected check. Each is marked as a trust path
+  change.
+- A planted diff that only adds a case is not marked.
+- Mutation checks: each rule is broken once, and its test fails.
+- The rule is written in AGENTS.md section 5 and in the review-rules skill,
+  and `tools/Update-SfCopilotInstructions.ps1` is run.
