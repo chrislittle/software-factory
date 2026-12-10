@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: sandbox run, on the PC. Waits for SF-WORKER-START-PC-1 on main.
 
-> **Open board** | Stage 1: pieces | 102 | **SF-PC-WORKER-SANDBOX-1** | **A PC builder in factory-sandbox read its task, built and posted its end record, but Claude Code refused its PowerShell test runs, so no branch was pushed** |
+> **Open board** | Stage 1: pieces | 102 | **SF-PC-WORKER-SANDBOX-1** | **A Claude Code builder on the PC pushed a branch in factory-sandbox; the stop and the Copilot CLI builder are still to prove** |
 
 ## What it is
 
@@ -282,3 +282,69 @@ Nothing was installed. No Azure. Times UTC.
 
 Job ticket 48 has the end record `failed` for round 1. The next coordinator
 run makes it wait for the owner, as for job tickets 11 and 41.
+
+## The fifth run (2026-12-10)
+
+The maintainer ran this with the owner's go-ahead ("Yes, start it"),
+against `factory-sandbox` only, on the owner's PC (Windows 11, Claude Code
+signed in). The module was factory main 4961cd6, with the builder call
+`--allowedTools Bash,PowerShell` (SF-PC-BUILDER-GH-DENIED-1, PR 105).
+Nothing was installed. No Azure. Times UTC.
+
+1. **The job.** A new job ticket, 49, for the sandbox item SB-SEMVER-SORT-1,
+   opened by hand with the labels `factory:ready`,
+   `worker:claude-code-pc-builder`, `scope:one-job`, `complexity:simple`.
+   The fourth run's item, SB-TEXT-LIMIT-1, has a conflict in its spec, so
+   this run took another item.
+2. **The coordinator.** The maintainer fired the sandbox coordinator task
+   once by hand at 20:40. At 20:41 it posted the start record `start worker
+   builder round 1 commit none type claude-code-pc-builder` and the status
+   comment "State: Building. Round 1 of 3."
+3. **The module.** `src/` and `schemas/` of 4961cd6 were extracted to a
+   temporary folder and imported by the full path of the manifest.
+4. **The scheduled task.** One Claude Code Desktop scheduled task with no
+   schedule ran the fixed prompt of `pc-worker-task.prompt.md`, with the
+   import changed to that full path. It was saved in Auto mode, so it asked
+   for no approval. It ran once, from 20:42:09 to 20:43:02.
+5. **The claim, the clone and the start.** The command posted its claim at
+   20:42:33, cloned into the default worker root, and started the builder.
+6. **The builder.** It ran 435 seconds, in 19 turns, with no error.
+   - Claude Code denied none of its calls: `permission_denials` was empty.
+   - It wrote `tests/unit/Get-SbSortedVersion.Tests.ps1` first (10 cases),
+     then `src/Sandbox/Public/Get-SbSortedVersion.ps1`, and added the
+     function to `FunctionsToExport`.
+   - Its run of `./tools/Invoke-SbTests.ps1`: the analyzer was clean, 132
+     tests passed, 0 failed. It reported three mutation checks, each caught.
+   - It closed the sandbox item in the same commit.
+   - It pushed one commit, 6c552d0, to the branch `factory/job-49`.
+   - At 20:50 it posted the end record `end worker builder round 1 commit
+     none result finished`, with the branch, the commit, what changed and
+     its test results.
+   - The JSON result reports a cost of 0.72 USD at list price, on the
+     owner's plan.
+7. **CI.** The sandbox CI ran on 6c552d0: `Lint`, `Pester tests` and `CI
+   result` passed.
+8. **The app.** The owner opened the app with `Start-SfApp` during the run.
+   For about 15 seconds the page showed "Not known. The app reads the
+   snapshot." and nothing else, while it read GitHub (SF-APP-FIRST-LOAD-1).
+   Then it showed the jobs.
+9. **Clean up.** The task, the task file, the worker folder and the
+   temporary module were deleted. No builder process was left. Nothing
+   stays installed or scheduled on the PC.
+
+**What is measured now of What it must prove:**
+
+- One run starts one worker, and the job gets a pushed branch and the
+  builder's end record: measured, for `claude-code-pc-builder`.
+- With no `SF_PC_WORKER_ROOT`, the clone into the short worker folder works:
+  measured again.
+- What one run uses of the owner's plan: one builder run of 435 seconds
+  reports 0.72 USD at list price.
+- No window: not watched in this run. The fourth run measured it with the
+  same start code.
+- A second run while the worker runs, a run after a worker ended with no
+  end record, `factory:stopped`, the Copilot CLI builder: not measured.
+- Never a real target repository: held.
+
+Job ticket 49 has the end record `finished` and the branch `factory/job-49`.
+No pull request is open. No coordinator run has read the end record yet.

@@ -3295,8 +3295,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   `Bash,PowerShell` allows a script run through the PowerShell tool
   (SF-PC-BUILDER-GH-DENIED-1).
   `copilot -p` with `--allow-all-tools` and `--deny-tool shell(curl)`. A builder must push, so
-  this call allows `git push` and `gh`, which SF-COPILOT-CLI-1 denied. A
-  live run of both is to prove (SF-PC-WORKER-SANDBOX-1).
+  this call allows `git push` and `gh`, which SF-COPILOT-CLI-1 denied. The
+  fifth sandbox run (2026-12-10) measured the `claude -p` call: the builder
+  pushed its branch, with no denial. A live run of the `copilot -p` call is
+  to prove (SF-PC-WORKER-SANDBOX-1).
 - A denied tool call names itself (SF-PC-BUILDER-GH-DENIED-1). In the third
   sandbox run, Claude Code denied the builder's `gh api` command, and only
   the builder's own words recorded it.
