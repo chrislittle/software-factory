@@ -1,8 +1,18 @@
 # SF-SHARING-FILES-1: the factory has a licence, a SECURITY.md and a CONTRIBUTING.md
 
-**OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: documents. Waits for the owner's decision.
+**OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: documents. The owner decided the licence on 2026-12-10 (SF-OWNER-DECISIONS-1): MIT.
 
-> **Open board** | Waiting on the owner | 11 | **SF-SHARING-FILES-1** | **The factory has no licence, no security policy and no guide for contributors, so nobody else can use it** |
+> **Open board** | Open work | 12 | **SF-SHARING-FILES-1** | **The factory has no licence file, no security policy and no guide for contributors: the owner chose the MIT licence** |
+
+## The owner's decision (2026-12-10, SF-OWNER-DECISIONS-1)
+
+- The licence is MIT. The owner answered "agree" to the MIT recommendation.
+- The repository is already public: `gh repo view --json visibility` gave
+  `PUBLIC` on 2026-12-10. The text below that says "private" is from
+  2026-11-29.
+- The `LICENSE` file is the standard MIT text. Its copyright line names no
+  person (CLAUDE.md hard rule 11): it says "the Software Factory
+  contributors".
 
 ## What it is
 
