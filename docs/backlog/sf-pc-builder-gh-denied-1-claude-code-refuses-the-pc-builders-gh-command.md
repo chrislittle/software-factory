@@ -227,4 +227,9 @@ that the one `--allowedTools` value holds exactly `Bash` and `PowerShell`;
 the read of a PowerShell denial in the shape that the fourth sandbox run
 measured (`tool_input` with `command` and `description`).
 
+**Mutation checks: 4 applied, 4 caught.** Each changed the one value in
+`Get-SfPcWorkerCommand`, and each made both call tests fail: `Bash` only,
+`PowerShell` only, `Bash PowerShell` with a space, and `Bash,PowerShell,Edit`.
+The file was restored after each, and `git status` was clean.
+
 This item stays OPEN until a sandbox run shows a pushed branch.
