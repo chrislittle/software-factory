@@ -401,8 +401,20 @@ function Get-SfPcWorkerCommand {
         waits for a person (CLAUDE.md hard rule 6).
 
         claude-code: claude -p with the brief, --permission-mode acceptEdits,
-        --allowedTools Bash, --permission-prompts none and --output-format
-        json. The headless page (https://code.claude.com/docs/en/headless.md,
+        --allowedTools Bash,PowerShell, --permission-prompts none and
+        --output-format json.
+
+        Bash,PowerShell (SF-PC-BUILDER-GH-DENIED-1): on Windows Claude Code
+        has a PowerShell tool beside Bash, and a bare PowerShell rule allows
+        every PowerShell command (https://code.claude.com/docs/en/permissions.md,
+        read 2026-12-10). The fourth sandbox run (2026-12-10) measured that
+        Bash alone denied the builder's PowerShell test runs. A probe on the
+        PC the same day: a script run through the PowerShell tool was denied
+        with Bash alone and ran with Bash,PowerShell. claude --help (2.1.319)
+        says the flag takes a comma or space-separated list. Both rules reach
+        every shell command, as the bare Bash rule did before.
+
+        The headless page (https://code.claude.com/docs/en/headless.md,
         read 2026-12-05) says: -p runs Claude Code with no prompt; acceptEdits
         writes files with no prompt; a listed tool runs with no prompt; with
         --permission-prompts none, "Anything that would prompt is denied", and
@@ -432,7 +444,7 @@ function Get-SfPcWorkerCommand {
         [Parameter(Mandatory)][string]$Brief
     )
     switch -CaseSensitive ($Tool) {
-        'claude-code' { return [pscustomobject]@{ FilePath = 'claude'; Arguments = [string[]]@('-p', $Brief, '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', '--permission-prompts', 'none', '--output-format', 'json') } }
+        'claude-code' { return [pscustomobject]@{ FilePath = 'claude'; Arguments = [string[]]@('-p', $Brief, '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash,PowerShell', '--permission-prompts', 'none', '--output-format', 'json') } }
         'copilot-cli' { return [pscustomobject]@{ FilePath = 'copilot'; Arguments = [string[]]@('-p', $Brief, '--allow-all-tools', '--deny-tool', 'shell(curl)') } }
     }
 }

@@ -300,6 +300,18 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             $read.Denials[0].Command | Should -BeExactly 'gh api repos/contoso/target/issues/comments/5001'
         }
 
+        It 'a PowerShell denial in the shape that the fourth sandbox run measured gives the tool and the command' {
+            # SF-PC-BUILDER-GH-DENIED-1, the fourth sandbox run (2026-12-10):
+            # worker.log held this shape. tool_input had command and
+            # description. Only the identifiers are changed here.
+            $measured = '{"type":"result","subtype":"success","is_error":false,"result":"I could not run the tests.","permission_denials":[{"tool_name":"PowerShell","tool_use_id":"toolu_01","tool_input":{"command":"./tools/Invoke-SbTests.ps1 -TestsOnly -TestPath tests/unit/Limit-SbText.Tests.ps1","description":"Run new test file, expect failure"}}]}'
+            $read = Read-SfTestDenials -Text $measured
+            $read.Known | Should -BeTrue
+            @($read.Denials).Count | Should -Be 1
+            $read.Denials[0].Tool | Should -BeExactly 'PowerShell'
+            $read.Denials[0].Command | Should -BeExactly './tools/Invoke-SbTests.ps1 -TestsOnly -TestPath tests/unit/Limit-SbText.Tests.ps1'
+        }
+
         It 'an empty list is known, with no denial' {
             $read = Read-SfTestDenials -Text (New-SfTestResultJson)
             $read.Known | Should -BeTrue
@@ -535,7 +547,20 @@ Describe 'the tool and the brief of a PC worker' {
         # --output-format json (SF-PC-BUILDER-GH-DENIED-1): the result in
         # worker.log names each permission denial, so the status script can
         # say which command Claude Code refused.
-        $c.Arguments | Should -Be @('-p', 'the brief', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', '--permission-prompts', 'none', '--output-format', 'json')
+        # --allowedTools Bash,PowerShell (SF-PC-BUILDER-GH-DENIED-1): on
+        # Windows Claude Code has a PowerShell tool beside Bash. The fourth
+        # sandbox run (2026-12-10) measured that Bash alone denied the
+        # builder's PowerShell test runs.
+        $c.Arguments | Should -Be @('-p', 'the brief', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash,PowerShell', '--permission-prompts', 'none', '--output-format', 'json')
+    }
+
+    It 'Claude Code allows both shell tools, Bash and PowerShell, and no other tool by name' {
+        $c = InModuleScope SoftwareFactory { Get-SfPcWorkerCommand -Tool claude-code -Brief 'the brief' }
+        $i = [array]::IndexOf($c.Arguments, '--allowedTools')
+        $i | Should -BeGreaterThan 0
+        @($c.Arguments | Where-Object { $_ -eq '--allowedTools' }).Count | Should -Be 1
+        $tools = @($c.Arguments[$i + 1] -split ',')
+        $tools | Should -Be @('Bash', 'PowerShell')
     }
 
     It 'GitHub Copilot CLI runs with -p, every tool, and no curl' {
