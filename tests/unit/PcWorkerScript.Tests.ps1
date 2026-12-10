@@ -259,8 +259,9 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
         # (2026-12-08) saw the field permission_denials, with an empty list.
         # The shape of one denial (tool_name, tool_use_id, tool_input) is
         # SDKPermissionDenial of the Agent SDK TypeScript page (read
-        # 2026-12-08). The key command in tool_input of a Bash denial is not
-        # verified: the fourth sandbox run is to measure it.
+        # 2026-12-08). The fourth sandbox run (2026-12-10) measured the key
+        # command in tool_input of a PowerShell denial; for a Bash denial it
+        # is still not measured.
         function New-SfTestResultJson {
             param([object[]]$Denials = @(), [string]$Type = 'result', [switch]$NoField)
             $doc = [ordered]@{ type = $Type; subtype = 'success'; is_error = $false; result = 'I could not read my start record.'; session_id = '<placeholder>' }

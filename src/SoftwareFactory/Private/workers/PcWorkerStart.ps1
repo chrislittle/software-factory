@@ -411,8 +411,12 @@ function Get-SfPcWorkerCommand {
         Bash alone denied the builder's PowerShell test runs. A probe on the
         PC the same day: a script run through the PowerShell tool was denied
         with Bash alone and ran with Bash,PowerShell. claude --help (2.1.319)
-        says the flag takes a comma or space-separated list. Both rules reach
-        every shell command, as the bare Bash rule did before.
+        says the flag takes a comma or space-separated list. The reasoning,
+        not a measurement: a bare Bash rule already allowed every shell
+        command, and Bash on the PC can start pwsh, so the PowerShell rule
+        adds a second way to the same commands. That both tools have the same
+        checks is not verified. On macOS, how Claude Code treats a tool name
+        that it does not have is not verified (SF-WORKER-START-PC-MAC-1).
 
         The headless page (https://code.claude.com/docs/en/headless.md,
         read 2026-12-05) says: -p runs Claude Code with no prompt; acceptEdits

@@ -220,7 +220,11 @@ space-separated list of tool names". The permissions page
 (https://code.claude.com/docs/en/permissions.md, read 2026-12-10) says a
 bare `PowerShell` rule matches every command. So the builder can run every
 shell command through either tool, as the bare `Bash` rule allowed before.
-The reach does not grow: Bash on the PC already runs `pwsh`.
+This is reasoning, not a measurement: Bash on the PC can start `pwsh`, so
+the PowerShell rule adds a second way to the same commands. That both
+tools have the same checks is not verified. On macOS, how Claude Code
+treats a tool name that it does not have is not verified
+(SF-WORKER-START-PC-MAC-1).
 
 **Tests.** `tests/unit/PcWorkerScript.Tests.ps1`: the call words; a test
 that the one `--allowedTools` value holds exactly `Bash` and `PowerShell`;

@@ -156,10 +156,11 @@ function ConvertFrom-SfPcWorkerDenials {
           tool_use_id and tool_input.
         - Measured (probe A, 2026-12-08): the json output has the field
           permission_denials. Its list was empty, so probe A saw no denial.
-        - Not verified: that the tool_input of a Bash denial has the key
-          command. The Agent SDK page gives tool_input no fields. A denial
-          with no command shows its tool only. The fourth sandbox run
-          (SF-PC-BUILDER-GH-DENIED-1, point 2) is to measure it.
+        - Measured (the fourth sandbox run, 2026-12-10): the tool_input of a
+          PowerShell denial has the keys command and description. The key
+          command of a Bash denial is still not measured; the Agent SDK page
+          gives tool_input no fields. A denial with no command shows its
+          tool only.
 
         The rules:
         - The result is the whole text, or one line that starts with "{"
