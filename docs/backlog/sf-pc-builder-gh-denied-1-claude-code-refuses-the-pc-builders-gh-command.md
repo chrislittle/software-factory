@@ -1,8 +1,8 @@
 # SF-PC-BUILDER-GH-DENIED-1: Claude Code refuses the PC builder's gh command, so the builder cannot read its start record
 
-**OPEN.** Filed 2026-12-08 by SF-PC-WORKER-SANDBOX-1. Kind: probe and code.
+**DONE 2026-12-10.** PR: docs/sf-pc-worker-sandbox-1-fifth-run. Filed 2026-12-08 by SF-PC-WORKER-SANDBOX-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **The PC builder's call now allows the PowerShell tool beside Bash; no sandbox run has shown a pushed branch yet** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-PC-BUILDER-GH-DENIED-1** | 2026-12-10. **The PC builder's call allows the PowerShell tool, and the fifth sandbox run pushed a branch with no denial.** |
 
 ## The fourth sandbox run (2026-12-10)
 
@@ -264,3 +264,18 @@ measured (`tool_input` with `command` and `description`).
 The file was restored after each, and `git status` was clean.
 
 This item stays OPEN until a sandbox run shows a pushed branch.
+
+## Done (2026-12-10)
+
+- Built: the denial report (PR 101) and the builder call
+  `--allowedTools Bash,PowerShell` (PR 105). The sections above have the
+  code, the tests and the mutation checks of each branch.
+- Measured: the fifth sandbox run (SF-PC-WORKER-SANDBOX-1, job ticket 49)
+  ran the builder with that call. It read its start record, ran the sandbox
+  tests, pushed its branch and posted its end record. Claude Code denied
+  none of its calls.
+- Left out, each as its own item:
+  - A report line that names a denied command is not yet seen in a run
+    (SF-PC-OWN-END-DENIALS-1).
+  - The key `command` of a `Bash` denial is not measured
+    (SF-PC-BASH-DENIAL-KEY-1).
