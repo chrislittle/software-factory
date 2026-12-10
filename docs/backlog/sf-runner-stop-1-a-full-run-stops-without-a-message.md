@@ -58,7 +58,7 @@ The cause is still not known.
 
 ## Found again 2026-12-10
 
-Three full runs on the owner's PC stopped in the analyzer step on
+Four full runs on the owner's PC stopped in the analyzer step on
 2026-12-10, before any Pester test ran. Each said "Object reference not set
 to an instance of an object" at the `Invoke-ScriptAnalyzer` call of
 `tools/Invoke-SfTests.ps1`.
@@ -66,15 +66,14 @@ to an instance of an object" at the `Invoke-ScriptAnalyzer` call of
 - The branch of SF-OWNER-DECISIONS-1: one stop. The next run was green.
   No other suite ran at that time.
 - The branch of SF-PC-BUILDER-GH-DENIED-1: two stops in a row. A reviewer
-  agent read the same worktree at that time, and may have run tests.
-
-- The same branch: a third stop, with no other suite and no agent at that
-  time. `Invoke-ScriptAnalyzer` on `src` and on `tools`, twice each in the
+  agent ran test files in the same worktree at that time.
+- The same branch: a third stop on that branch, with no other suite and no
+  agent at that time. `Invoke-ScriptAnalyzer` on `src` and on `tools`, twice each in the
   same PowerShell, then gave 0 errors and no stop.
 - The same commit then passed the full suite in a new process
   (`pwsh -NoProfile -NonInteractive -File ./tools/Invoke-SfTests.ps1`).
   Each run that stopped was started with `./tools/Invoke-SfTests.ps1` in a
   PowerShell that had already run other commands.
 
-So a stop also came with no other suite at the same time. A run in a new
-process passed each time it was tried. The cause is still not known.
+So a stop also came with no other suite at the same time. The one run in a
+new process on 2026-12-10 passed. The cause is still not known.
