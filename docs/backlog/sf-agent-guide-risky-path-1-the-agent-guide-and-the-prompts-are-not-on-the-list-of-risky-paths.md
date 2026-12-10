@@ -1,8 +1,14 @@
 # SF-AGENT-GUIDE-RISKY-PATH-1: the agent guide and the prompts are not on the list of risky paths
 
-**OPEN.** Filed 2026-12-04 by SF-AGENT-INSTALL-1. Kind: rules. The decision is the owner's.
+**OPEN.** Filed 2026-12-04 by SF-AGENT-INSTALL-1. Kind: rules. The owner decided on 2026-12-10 (SF-OWNER-DECISIONS-1): add the three places to the list.
 
-> **Open board** | Waiting on the owner | 12 | **SF-AGENT-GUIDE-RISKY-PATH-1** | **A change to the agent guide or to a prompt in the README gets no security pass, and an agent with the owner's sign-in follows that text** |
+> **Open board** | Open work | 11 | **SF-AGENT-GUIDE-RISKY-PATH-1** | **A change to the agent guide or to a prompt in the README gets no security pass: the owner decided that it gets one** |
+
+## The owner's decision (2026-12-10, SF-OWNER-DECISIONS-1)
+
+The owner chose the first choice below: add the agent guide and the prompts
+to the list of risky paths. The owner answered "agree" to that
+recommendation.
 
 ## What is wrong
 

@@ -27,6 +27,19 @@ read in the review, so each needs its page before a decision.
 
 The delivery route is the owner's decision (design section 12).
 
+## The owner's view and a signing measurement (2026-12-10, SF-OWNER-DECISIONS-1)
+
+The route is not decided. The owner's words: "we need to figure this out
+for sure. most people will use AI prompts IMO." The agent guide and its
+prompts (design section 16) are the front door for that. The open question
+is what the agent installs.
+
+The owner also said: "we can't have unsigned things right? that will be
+blocked by some places & orgs." Signing was measured, then put off until a
+job goes through the sandbox (SF-SIGNING-1). Routes 1 and 2 both need a
+code signing certificate. SF-SIGNING-1 records the one route that was
+measured to work for the owner.
+
 ## What it must prove
 
 - The owner's decision, written in `docs/design.md` section 14.

@@ -1,8 +1,21 @@
 # SF-HUMAN-SECURITY-READ-1: no person who reads code has read the code that carries the factory's trust
 
-**OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-08, the human read). Kind: owner decision and spend.
+**DECIDED.** Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no paid read by a person; one full read by a model of another family takes its place. Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-08, the human read). Kind: owner decision and spend.
 
-> **Open board** | Waiting on the owner | 17 | **SF-HUMAN-SECURITY-READ-1** | **Every line was written and reviewed by AI agents of one model family, and no person has read the trust code** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-HUMAN-SECURITY-READ-1** | 2026-12-10. **Decided by the owner: no paid read by a person; a GitHub Copilot model of another family reads all the trust code once** |
+
+## The owner's decision (2026-12-10, SF-OWNER-DECISIONS-1)
+
+The answer is no: the factory pays no person to read the trust code. The
+owner's words: "again I have no funding to pay anyone. we have GHCP models
+& Claude models in bulk we cannot build confidence?"
+
+In place of the paid read, a GitHub Copilot model of another family than
+the factory's builder reads every trust file listed below once, from start
+to end (SF-TRUST-CROSS-FAMILY-READ-1). Its report goes in `docs/reviews/`,
+and each finding is fixed with a test or filed as its own item. The other
+three checks of SF-TRUST-PATH-APPROVAL-1 also cover this item's blind spot.
+The owner answered "yes this is good" to this plan.
 
 ## What it is
 
