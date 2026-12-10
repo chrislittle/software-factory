@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: sandbox run, on the PC. Waits for SF-WORKER-START-PC-1 on main.
 
-> **Open board** | Stage 1: pieces | 102 | **SF-PC-WORKER-SANDBOX-1** | **A PC builder in factory-sandbox started from a scheduled task, but Claude Code refused its gh command, so no branch was pushed** |
+> **Open board** | Stage 1: pieces | 102 | **SF-PC-WORKER-SANDBOX-1** | **A PC builder in factory-sandbox read its task, built and posted its end record, but Claude Code refused its PowerShell test runs, so no branch was pushed** |
 
 ## What it is
 
@@ -210,3 +210,72 @@ SF-PC-TOOL-SIGNIN-1 (PR 97). Nothing was installed. No Azure. Times UTC.
 
 Job ticket 11 has the end record `failed` for round 1. The next coordinator
 run makes it wait for the owner, as for job ticket 41.
+
+## The fourth run (2026-12-10)
+
+The maintainer ran this with the owner's go-ahead ("Yes, start it"),
+against `factory-sandbox` only, on the owner's PC (Windows 11, Claude Code
+signed in). The module was factory main aa345a8, with SF-PC-WORKER-CLEAN-ENV-1
+(PR 100) and the denial report of SF-PC-BUILDER-GH-DENIED-1 (PR 101).
+Nothing was installed. No Azure. Times UTC.
+
+1. **The job.** A new job ticket, 48, for the sandbox item SB-TEXT-LIMIT-1,
+   opened by hand (SF-INTAKE-1 is not built). Its labels: `factory:ready`,
+   `worker:claude-code-pc-builder`, `scope:one-job`, `complexity:simple`.
+2. **The coordinator.** The maintainer fired the sandbox coordinator task
+   once by hand at 18:42. It posted the start record `start worker builder
+   round 1 commit none type claude-code-pc-builder` and the status
+   comment "State: Building. Round 1 of 3."
+3. **The module.** `src/` and `schemas/` of aa345a8 were extracted to a
+   temporary folder and imported by the full path of the manifest.
+4. **The scheduled task.** One Claude Code Desktop scheduled task with no
+   schedule ran the fixed prompt of `pc-worker-task.prompt.md`, with the
+   import changed to that full path. It ran once at 18:44. It paused once
+   for the owner's approval of the `pwsh` command, and the owner approved
+   it. The task was deleted after its run.
+5. **The claim, the clone and the start.** The command posted its claim,
+   cloned into the default worker root, and started the builder. The
+   call: `claude -p <brief> --permission-mode acceptEdits --allowedTools
+   Bash --permission-prompts none --output-format json`.
+6. **The builder.** It ran 77 seconds, in 14 turns, and exited with code 0.
+   - It read its start record with `gh api`, with no denial. That is the
+     command that the third run denied.
+   - It wrote `tests/unit/Limit-SbText.Tests.ps1` and
+     `src/Sandbox/Public/Limit-SbText.ps1`, and committed them in its local
+     clone only.
+   - Claude Code denied both of its runs of `./tools/Invoke-SbTests.ps1`,
+     through the `PowerShell` tool (SF-PC-BUILDER-GH-DENIED-1).
+   - With no test run, it pushed nothing, as the sandbox CLAUDE.md asks.
+   - It posted the end record `end worker builder round 1 commit none
+     result failed` on job ticket 48 with `gh`, and its reason in its
+     result.
+   - It found a conflict in the sandbox item: "exactly MaxLength
+     characters" and "cuts at the last space" cannot both hold when the
+     space comes early. That is a defect of the sandbox item, not of the
+     factory.
+   - The JSON result reports a cost of 0.52 USD at list price, on the
+     owner's plan.
+7. **The run after.** At 18:47 the maintainer ran the PC command once by
+   hand. Report: "0 started, 0 running, 0 ended, 0 stopped." The builder
+   had written its own end record, so the command did not read the worker
+   again, and the report did not name the two denials
+   (SF-PC-OWN-END-DENIALS-1). Job ticket 46 got no reviewer, as in the
+   third run.
+8. **Clean up.** The task, the task file, the worker folder with its local
+   commit, and the temporary module were deleted. No builder process was
+   left. Nothing stays installed or scheduled on the PC.
+
+**What is measured now of What it must prove:**
+
+- One run starts one worker: measured again.
+- The builder reads its start record and posts its own end record: measured.
+- The pushed branch: not measured. Claude Code denied the builder's
+  PowerShell tool (SF-PC-BUILDER-GH-DENIED-1).
+- No window: Not known for this run. The maintainer cannot see the screen.
+- `factory:stopped`, the Copilot CLI builder: not measured.
+- The use of the owner's plan: one builder run of 77 seconds reports 0.52
+  USD at list price.
+- Never a real target repository: held.
+
+Job ticket 48 has the end record `failed` for round 1. The next coordinator
+run makes it wait for the owner, as for job tickets 11 and 41.

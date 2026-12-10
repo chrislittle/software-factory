@@ -3299,8 +3299,14 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     (2026-12-08) measured only that the `json` output has the field: its
     list was empty. The shape of one denial comes from the Agent SDK page
     alone. That page gives `tool_input` no fields, so the key `command` of
-    a Bash denial is not verified. The fourth sandbox run
-    (SF-PC-BUILDER-GH-DENIED-1, point 2) is to measure it.
+    a Bash denial is not verified. The fourth sandbox run (2026-12-10,
+    SF-PC-BUILDER-GH-DENIED-1) measured a denial of the `PowerShell` tool:
+    its `tool_input` has the key `command`, and the key `description`.
+  - On Windows, Claude Code has a `PowerShell` tool beside `Bash`. A bare
+    `PowerShell` rule allows every PowerShell command
+    (https://code.claude.com/docs/en/permissions.md, read 2026-12-10). The
+    fourth sandbox run measured that `--allowedTools Bash` does not allow
+    it: Claude Code denied the builder's two PowerShell test runs.
   - When a Claude Code builder ended, its status script reads `worker.log`.
     The reason of the status script names the count, then at most 3
     denials, each with the tool and the command.
