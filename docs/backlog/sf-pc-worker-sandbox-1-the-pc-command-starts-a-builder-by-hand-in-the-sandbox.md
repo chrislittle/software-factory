@@ -14,9 +14,10 @@ made in that branch: the scripts must first be on the default branch of
 
 The Copilot CLI call allows `git push` and `gh`, because a builder pushes.
 SF-COPILOT-CLI-1 measured a call that denied both. The Claude Code call
-uses `--permission-mode acceptEdits`, `--allowedTools Bash` and
+used `--permission-mode acceptEdits`, `--allowedTools Bash` and
 `--permission-prompts none` (https://code.claude.com/docs/en/headless.md,
-read 2026-12-05). Neither call is measured with the brief of the factory.
+read 2026-12-05) in the first four runs. Since 2026-12-10 it allows
+`Bash,PowerShell` (SF-PC-BUILDER-GH-DENIED-1).
 
 ## What it must prove
 

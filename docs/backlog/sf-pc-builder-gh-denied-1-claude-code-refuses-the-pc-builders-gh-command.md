@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-WORKER-SANDBOX-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **The PC builder's call allows the Bash tool only, and Claude Code on Windows denied its PowerShell tool in the fourth sandbox run** |
+> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **The PC builder's call now allows the PowerShell tool beside Bash; no sandbox run has shown a pushed branch yet** |
 
 ## The fourth sandbox run (2026-12-10)
 
@@ -27,11 +27,9 @@ SF-PC-WORKER-SANDBOX-1 has the run. What it measured for this item:
   `PowerShell` tool. The builder's words were the only record, so this is
   not verified. The six probes asked for one `gh api` read, and each ran it.
 
-**The fix, still to build (point 2 of What to build):** add `PowerShell` to
-the builder's `--allowedTools`, with a test of the call words and a
-mutation check. Then a fifth sandbox run proves a pushed branch. Allowing
-every PowerShell command is the same reach as the bare `Bash` entry that
-the call has today.
+**The fix (point 2 of What to build)** is built: the section "Built on
+branch fix/sf-pc-builder-gh-denied-1-powershell-tool" below. A fifth
+sandbox run is still to show a pushed branch.
 
 ## What is wrong
 
@@ -213,11 +211,56 @@ Then this item changes the call to the form that a probe proves.
 - A test with the boundary mocked: a builder result with a permission denial
   gives a report line that names the denied command.
 - A mutation check for each rule.
-- In the fourth sandbox run: if Claude Code denies a call, the report line
-  names the tool, and a Bash denial names its command. That measures the
-  key `command` in `tool_input`, which no source verifies yet. If the
-  report line shows the tool with no command, the reader changes to the
-  key that the run shows.
+- The key `command` in `tool_input`: the fourth sandbox run (2026-12-10)
+  measured it for a `PowerShell` denial. For a `Bash` denial it is still
+  not measured. A report line that names a denied command is not yet seen
+  in a run: the builder posted its own end record, and the next report did
+  not read it (SF-PC-OWN-END-DENIALS-1).
 - In `factory-sandbox`: a Claude Code builder on the PC reads its start
   record, pushes its branch and posts its end record
   (SF-PC-WORKER-SANDBOX-1).
+
+## Built on branch fix/sf-pc-builder-gh-denied-1-powershell-tool (2026-12-10)
+
+Point 2 of What to build: the call changes to the form that a probe proved.
+The owner said: "lets fix as you stated to support bash & powershell".
+
+**The probe (2026-12-10, on the owner's PC, Claude Code 2.1.319).** An
+empty temporary folder held one script, `run.ps1`, that prints one line.
+The brief asked Claude Code to run `./run.ps1` with the PowerShell tool.
+The call words were the factory's, with `--output-format stream-json
+--verbose` so that the tool name of each call shows. Nothing reached
+GitHub, and the folder was deleted after.
+
+| `--allowedTools` | Tool used | Denials | Result |
+|---|---|---|---|
+| `Bash` | PowerShell | 1: `PowerShell` `./run.ps1` | the script did not run |
+| `Bash,PowerShell` | PowerShell | 0 | the script ran and printed its line |
+
+A first probe with `Get-Date` had no denial with either list. Claude Code
+allows a read-only command with no rule, so that probe proved nothing and
+is not counted.
+
+**The change.** `Get-SfPcWorkerCommand` gives `--allowedTools
+Bash,PowerShell`. `claude --help` (2.1.319) says the flag takes a "Comma or
+space-separated list of tool names". The permissions page
+(https://code.claude.com/docs/en/permissions.md, read 2026-12-10) says a
+bare `PowerShell` rule matches every command. So the builder can run every
+shell command through either tool, as the bare `Bash` rule allowed before.
+This is reasoning, not a measurement: Bash on the PC can start `pwsh`, so
+the PowerShell rule adds a second way to the same commands. That both
+tools have the same checks is not verified. On macOS, how Claude Code
+treats a tool name that it does not have is not verified
+(SF-WORKER-START-PC-MAC-1).
+
+**Tests.** `tests/unit/PcWorkerScript.Tests.ps1`: the call words; a test
+that the one `--allowedTools` value holds exactly `Bash` and `PowerShell`;
+the read of a PowerShell denial in the shape that the fourth sandbox run
+measured (`tool_input` with `command` and `description`).
+
+**Mutation checks: 4 applied, 4 caught.** Each changed the one value in
+`Get-SfPcWorkerCommand`, and each made both call tests fail: `Bash` only,
+`PowerShell` only, `Bash PowerShell` with a space, and `Bash,PowerShell,Edit`.
+The file was restored after each, and `git status` was clean.
+
+This item stays OPEN until a sandbox run shows a pushed branch.

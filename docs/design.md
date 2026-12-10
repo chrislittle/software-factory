@@ -3285,9 +3285,16 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     of the owner outside the 21 names, are to decide
     (SF-PC-WORKER-CLEAN-ENV-2).
 - The tools: `claude -p` with `--permission-mode acceptEdits`,
-  `--allowedTools Bash`, `--permission-prompts none` and `--output-format
-  json` (headless page, read 2026-12-05 and 2026-12-08). `copilot -p` with
-  `--allow-all-tools` and `--deny-tool shell(curl)`. A builder must push, so
+  `--allowedTools Bash,PowerShell`, `--permission-prompts none` and
+  `--output-format json` (headless page, read 2026-12-05 and 2026-12-08).
+  On Windows, Claude Code has a `PowerShell` tool beside `Bash`, and a bare
+  `PowerShell` rule allows every PowerShell command
+  (https://code.claude.com/docs/en/permissions.md, read 2026-12-10). The
+  fourth sandbox run (2026-12-10) measured that `Bash` alone denied the
+  builder's two PowerShell test runs. A probe the same day measured that
+  `Bash,PowerShell` allows a script run through the PowerShell tool
+  (SF-PC-BUILDER-GH-DENIED-1).
+  `copilot -p` with `--allow-all-tools` and `--deny-tool shell(curl)`. A builder must push, so
   this call allows `git push` and `gh`, which SF-COPILOT-CLI-1 denied. A
   live run of both is to prove (SF-PC-WORKER-SANDBOX-1).
 - A denied tool call names itself (SF-PC-BUILDER-GH-DENIED-1). In the third
@@ -3302,11 +3309,6 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     a Bash denial is not verified. The fourth sandbox run (2026-12-10,
     SF-PC-BUILDER-GH-DENIED-1) measured a denial of the `PowerShell` tool:
     its `tool_input` has the key `command`, and the key `description`.
-  - On Windows, Claude Code has a `PowerShell` tool beside `Bash`. A bare
-    `PowerShell` rule allows every PowerShell command
-    (https://code.claude.com/docs/en/permissions.md, read 2026-12-10). The
-    fourth sandbox run measured that `--allowedTools Bash` does not allow
-    it: Claude Code denied the builder's two PowerShell test runs.
   - When a Claude Code builder ended, its status script reads `worker.log`.
     The reason of the status script names the count, then at most 3
     denials, each with the tool and the command.
