@@ -55,3 +55,18 @@ other worktrees at the same time.
 - Two reviewers ran the suite again and could not repeat it.
 
 The cause is still not known.
+
+## Found again 2026-12-10
+
+Three full runs on the owner's PC stopped in the analyzer step on
+2026-12-10, before any Pester test ran. Each said "Object reference not set
+to an instance of an object" at the `Invoke-ScriptAnalyzer` call of
+`tools/Invoke-SfTests.ps1`.
+
+- The branch of SF-OWNER-DECISIONS-1: one stop. The next run was green.
+  No other suite ran at that time.
+- The branch of SF-PC-BUILDER-GH-DENIED-1: two stops in a row. A reviewer
+  agent read the same worktree at that time, and may have run tests.
+
+So a stop also came with no other suite at the same time. The cause is
+still not known.

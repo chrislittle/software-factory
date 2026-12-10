@@ -211,11 +211,11 @@ Then this item changes the call to the form that a probe proves.
 - A test with the boundary mocked: a builder result with a permission denial
   gives a report line that names the denied command.
 - A mutation check for each rule.
-- In the fourth sandbox run: if Claude Code denies a call, the report line
-  names the tool, and a Bash denial names its command. That measures the
-  key `command` in `tool_input`, which no source verifies yet. If the
-  report line shows the tool with no command, the reader changes to the
-  key that the run shows.
+- The key `command` in `tool_input`: the fourth sandbox run (2026-12-10)
+  measured it for a `PowerShell` denial. For a `Bash` denial it is still
+  not measured. A report line that names a denied command is not yet seen
+  in a run: the builder posted its own end record, and the next report did
+  not read it (SF-PC-OWN-END-DENIALS-1).
 - In `factory-sandbox`: a Claude Code builder on the PC reads its start
   record, pushes its branch and posts its end record
   (SF-PC-WORKER-SANDBOX-1).
