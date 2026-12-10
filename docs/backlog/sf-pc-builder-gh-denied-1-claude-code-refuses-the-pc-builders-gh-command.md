@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-WORKER-SANDBOX-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **The PC builder's call allows the Bash tool only, and Claude Code on Windows denied its PowerShell tool in the fourth sandbox run** |
+> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **The PC builder's call now allows the PowerShell tool beside Bash; no sandbox run has shown a pushed branch yet** |
 
 ## The fourth sandbox run (2026-12-10)
 
@@ -27,11 +27,9 @@ SF-PC-WORKER-SANDBOX-1 has the run. What it measured for this item:
   `PowerShell` tool. The builder's words were the only record, so this is
   not verified. The six probes asked for one `gh api` read, and each ran it.
 
-**The fix, still to build (point 2 of What to build):** add `PowerShell` to
-the builder's `--allowedTools`, with a test of the call words and a
-mutation check. Then a fifth sandbox run proves a pushed branch. Allowing
-every PowerShell command is the same reach as the bare `Bash` entry that
-the call has today.
+**The fix (point 2 of What to build)** is built: the section "Built on
+branch fix/sf-pc-builder-gh-denied-1-powershell-tool" below. A fifth
+sandbox run is still to show a pushed branch.
 
 ## What is wrong
 
