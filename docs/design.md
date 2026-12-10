@@ -3304,8 +3304,14 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     (2026-12-08) measured only that the `json` output has the field: its
     list was empty. The shape of one denial comes from the Agent SDK page
     alone. That page gives `tool_input` no fields, so the key `command` of
-    a Bash denial is not verified. The fourth sandbox run
-    (SF-PC-BUILDER-GH-DENIED-1, point 2) is to measure it.
+    a Bash denial is not verified. The fourth sandbox run (2026-12-10,
+    SF-PC-BUILDER-GH-DENIED-1) measured a denial of the `PowerShell` tool:
+    its `tool_input` has the key `command`, and the key `description`.
+  - On Windows, Claude Code has a `PowerShell` tool beside `Bash`. A bare
+    `PowerShell` rule allows every PowerShell command
+    (https://code.claude.com/docs/en/permissions.md, read 2026-12-10). The
+    fourth sandbox run measured that `--allowedTools Bash` does not allow
+    it: Claude Code denied the builder's two PowerShell test runs.
   - When a Claude Code builder ended, its status script reads `worker.log`.
     The reason of the status script names the count, then at most 3
     denials, each with the tool and the command.
@@ -3990,9 +3996,13 @@ Content-Security-Policy. These things are different:
 | The identity of the reviewer and the security reviewer (section 5, One identity for each role) | a reviewer GitHub App of the owner for an owner with Claude; Copilot code review for an owner with only Copilot, after the review bake-off |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
-| A licence, and whether the factory's repository goes public (section 14.6) | the owner's choice; a public repository also gets branch protection with no paid plan |
+| A licence, and whether the factory's repository goes public (section 14.6) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1, SF-SHARING-FILES-1): the MIT licence. The repository is already public (read 2026-12-10). |
+| Whether a change to the agent guide or to a prompt gets a security pass (section 16; SF-AGENT-GUIDE-RISKY-PATH-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): yes. The agent guide and the prompts go on the list of risky paths in AGENTS.md section 5. |
+| Who approves a change to a trust path of the factory (SF-TRUST-PATH-APPROVAL-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no person. The owner cannot read code, and no money pays a person who can. Four checks take the place of the approval: attack tests that the guard must refuse (SF-GUARD-ATTACK-TESTS-1), a lock on those tests (SF-GUARD-ATTACK-TESTS-LOCK-1), targets that run releases only (SF-FACTORY-PIN-1), and SHIP from reviewers of two model families (SF-TRUST-CROSS-FAMILY-REVIEW-1). These checks are weaker than a person who reads code. The owner's words: "yes this is good". |
+| A paid read of the trust code by a person (SF-HUMAN-SECURITY-READ-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no. A GitHub Copilot model of another family reads all the trust code once (SF-TRUST-CROSS-FAMILY-READ-1). The owner's words: "I have no funding to pay anyone". |
+| Code signing of the factory's releases (SF-SIGNING-1) | not decided. Put off by the owner on 2026-12-10 until a job goes through the sandbox (SF-FLOWS-1). Azure Artifact Signing was measured to accept the owner's credit subscription; the account was then deleted. |
 | A PowerShell Gallery account and its API key (section 14.6) | the owner makes them and publishes from his own PC, with the key in his own keeping, never in a repository secret; the build session never holds it |
-| A Windows CI job for the factory (SF-CI-WINDOWS-1) | one `windows-latest` job that `CI result` needs |
+| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | Decided by the owner, choice A (recorded 2026-11-30): the command on the PC makes the call, with `gh` as the owner. It is the one measured way, and it needs no secret. The two sandbox probes are optional (SF-COPILOT-AGENT-START-PROBE-1): they can find a way for a target with no PC work type. |

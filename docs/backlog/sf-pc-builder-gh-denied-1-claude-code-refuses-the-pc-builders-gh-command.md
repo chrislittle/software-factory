@@ -2,7 +2,36 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-WORKER-SANDBOX-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **Claude Code refused the PC builder's gh command once, and six probes could not repeat it. The report now names a denied command; the fourth sandbox run is to do** |
+> **Open board** | Stage 1: pieces | 101 | **SF-PC-BUILDER-GH-DENIED-1** | **The PC builder's call allows the Bash tool only, and Claude Code on Windows denied its PowerShell tool in the fourth sandbox run** |
+
+## The fourth sandbox run (2026-12-10)
+
+SF-PC-WORKER-SANDBOX-1 has the run. What it measured for this item:
+
+- The builder's `gh api` read of its start record ran with no denial. Its
+  `gh` post of the end record ran too.
+- Claude Code denied two calls of the `PowerShell` tool, both runs of
+  `./tools/Invoke-SbTests.ps1`. The call allows `Bash` only.
+- `worker.log` held one JSON result. Each entry of `permission_denials` had
+  `tool_name`, `tool_use_id` and `tool_input`, and `tool_input` had the
+  keys `command` and `description`. So the key `command` is measured, for
+  the `PowerShell` tool.
+- The permissions page (https://code.claude.com/docs/en/permissions.md,
+  read 2026-12-10) says: "PowerShell permission rules use the same shape
+  as Bash rules, and a bare `PowerShell` or `PowerShell(*)` matches every
+  command." The setup page (https://code.claude.com/docs/en/setup.md, read
+  2026-12-10) says that Claude Code uses Git Bash for the Bash tool when Git
+  for Windows is installed. Neither page says when a session picks the
+  PowerShell tool over Bash.
+- The third run's denied `gh api` command may also have gone through the
+  `PowerShell` tool. The builder's words were the only record, so this is
+  not verified. The six probes asked for one `gh api` read, and each ran it.
+
+**The fix, still to build (point 2 of What to build):** add `PowerShell` to
+the builder's `--allowedTools`, with a test of the call words and a
+mutation check. Then a fifth sandbox run proves a pushed branch. Allowing
+every PowerShell command is the same reach as the bare `Bash` entry that
+the call has today.
 
 ## What is wrong
 

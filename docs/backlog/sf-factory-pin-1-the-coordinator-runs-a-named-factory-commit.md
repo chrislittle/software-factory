@@ -4,6 +4,11 @@
 
 > **Open board** | Stage 1: pieces | 51 | **SF-FACTORY-PIN-1** | **One bad merge in the factory reaches every target's coordinator within the hour, with the owner's GitHub identity** |
 
+Added 2026-12-10 (SF-OWNER-DECISIONS-1): this item is one of the four
+checks that take the place of a person's approval of a trust path change
+(SF-TRUST-PATH-APPROVAL-1). A target runs a release, never the newest
+commit of `main`.
+
 ## What it is
 
 Each coordinator run on a cloud scheduled task imports the module from the

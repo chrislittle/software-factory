@@ -1,8 +1,18 @@
 # SF-CI-WINDOWS-1: the factory's CI runs the tests on Windows too
 
-**OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: CI. Waits for the owner's spend decision.
+**OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: CI. The owner decided on 2026-12-10 (SF-OWNER-DECISIONS-1): add the Windows job.
 
-> **Open board** | Waiting on the owner | 10 | **SF-CI-WINDOWS-1** | **The factory's CI tests on Linux only, and the owner and most builders use Windows** |
+> **Open board** | Open work | 10 | **SF-CI-WINDOWS-1** | **The factory's CI tests on Linux only, and the owner and most builders use Windows: the owner decided to add a Windows job** |
+
+## The owner's decision (2026-12-10, SF-OWNER-DECISIONS-1)
+
+- The owner answered "agree" to one Windows job that `CI result` needs.
+- The job costs no money. The repository is public (`gh repo view --json
+  visibility` gave `PUBLIC` on 2026-12-10). GitHub's billing page says:
+  "The use of standard GitHub-hosted runners is free: In public
+  repositories."
+  (https://docs.github.com/en/billing/concepts/product-billing/github-actions,
+  read 2026-12-10). The prices below apply only to a private repository.
 
 ## What it is
 
