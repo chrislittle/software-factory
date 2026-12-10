@@ -271,7 +271,9 @@ Nothing was installed. No Azure. Times UTC.
 - The builder reads its start record and posts its own end record: measured.
 - The pushed branch: not measured. Claude Code denied the builder's
   PowerShell tool (SF-PC-BUILDER-GH-DENIED-1).
-- No window: Not known for this run. The maintainer cannot see the screen.
+- No window: measured by the owner, who watched the screen. The owner
+  said: "no black console opened." Only the approval card of the scheduled
+  task showed.
 - `factory:stopped`, the Copilot CLI builder: not measured.
 - The use of the owner's plan: one builder run of 77 seconds reports 0.52
   USD at list price.
