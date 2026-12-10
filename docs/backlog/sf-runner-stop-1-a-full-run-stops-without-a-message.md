@@ -68,5 +68,13 @@ to an instance of an object" at the `Invoke-ScriptAnalyzer` call of
 - The branch of SF-PC-BUILDER-GH-DENIED-1: two stops in a row. A reviewer
   agent read the same worktree at that time, and may have run tests.
 
-So a stop also came with no other suite at the same time. The cause is
-still not known.
+- The same branch: a third stop, with no other suite and no agent at that
+  time. `Invoke-ScriptAnalyzer` on `src` and on `tools`, twice each in the
+  same PowerShell, then gave 0 errors and no stop.
+- The same commit then passed the full suite in a new process
+  (`pwsh -NoProfile -NonInteractive -File ./tools/Invoke-SfTests.ps1`).
+  Each run that stopped was started with `./tools/Invoke-SfTests.ps1` in a
+  PowerShell that had already run other commands.
+
+So a stop also came with no other suite at the same time. A run in a new
+process passed each time it was tried. The cause is still not known.
