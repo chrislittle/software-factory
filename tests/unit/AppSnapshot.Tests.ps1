@@ -272,6 +272,19 @@ Describe 'app snapshot: one repository from the reads' {
         Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
     }
 
+    It 'a workflow run whose CI result job is not listed yet gives no CI result run, and the read is ok' {
+        # SF-CI-RESULT-READ-1: an empty list is an answer, never Not known
+        # (an if statement that gives @() gives $null).
+        $reads = New-SfReads
+        $runRead = $reads.ciResultRuns.bySha['2222222222222222222222222222222222222222']
+        $runRead['runJobs']['11'] = @($runRead['runJobs']['11'][1])
+        $entry = ConvertTo-SfEntry $reads
+        $null -eq $entry.pullRequests[0].ciResultRuns | Should -BeFalse
+        @($entry.pullRequests[0].ciResultRuns).Count | Should -Be 0
+        $entry.reads.ciResultRuns.result | Should -Be 'ok'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
     It 'a failed pull requests read is null, and the runs were not read' {
         $reads = New-SfReads
         $reads.pulls = @{ result = 'failed'; readAt = '2026-11-28T12:00:02Z'; reason = 'GitHub refused the read: HTTP 502.'; items = $null }

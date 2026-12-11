@@ -348,7 +348,10 @@ function ConvertTo-SfAppSnapshotEntry {
                 # the jobs named CI result of the workflow runs of the head.
                 # A read it cannot read, or a job with no link, is Not known.
                 $list = Get-SfCiResultJobList -WorkflowRuns $runsRead['workflowRuns'] -RunJobs $runsRead['runJobs']
-                $mine = if ($null -ne $list) { @($list.runs | Where-Object { $_.commit -ceq $sha }) } else { $null }
+                # Not an if expression: it gives $null for an empty list, and
+                # no CI result job yet is an answer, not Not known.
+                $mine = $null
+                if ($null -ne $list) { $mine = @($list.runs | Where-Object { $_.commit -ceq $sha }) }
                 if ($null -eq $mine -or @($mine | Where-Object { -not $_.link }).Count) { $runsUnreadable.Add([int]$pull['number']) }
                 else {
                     $runs = @($mine | ForEach-Object { [ordered]@{ status = [string]$_.status; conclusion = $_.conclusion; commit = [string]$_.commit; link = [string]$_.link } })
