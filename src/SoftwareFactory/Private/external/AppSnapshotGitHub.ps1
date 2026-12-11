@@ -52,7 +52,7 @@ function Invoke-SfAppSnapshotRead {
     catch { return [pscustomobject]@{ Ok = $false; NotFound = $false; Reason = 'GitHub gave an answer that is not JSON.'; Data = $null } }
     if ($Paginate) {
         # Each page is an array of items, or an object that holds them in one
-        # field (check runs: check_runs).
+        # field (workflow runs: workflow_runs; jobs: jobs).
         $items = [System.Collections.Generic.List[object]]::new()
         foreach ($page in @($data)) {
             $pageItems = if ($PageField) { $page[$PageField] } else { $page }
@@ -105,6 +105,36 @@ function Read-SfAppFactoryFile {
     @{ result = 'ok'; readAt = $readAt; reason = $null; text = $text }
 }
 
+function Read-SfAppCiResultRuns {
+    <#
+        The CI result read of one commit for the app snapshot
+        (SF-CI-RESULT-READ-1): @{ result; reason; workflowRuns; runJobs }.
+        workflowRuns is every workflow run of the commit (GET actions/runs
+        with head_sha); runJobs holds the jobs of the newest attempt of each
+        run (GET actions/runs/{id}/jobs with filter=latest), by the run id
+        as text. One failed read makes the whole read failed: a part is
+        never the whole. ConvertTo-SfAppSnapshotEntry reads it with the
+        factory's one reader of CI result (Get-SfCiResultJobList).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Commit)
+    $runsAnswer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}/actions/runs?head_sha=${Commit}&per_page=100" -Paginate -PageField 'workflow_runs'
+    if (-not $runsAnswer.Ok) { return @{ result = 'failed'; reason = $runsAnswer.Reason; workflowRuns = $null; runJobs = $null } }
+    $runJobs = @{}
+    foreach ($run in @($runsAnswer.Data)) {
+        $runId = if ($run -is [System.Collections.IDictionary]) { $run['id'] } else { $null }
+        # A number only: the id goes into the path of the call.
+        if (($runId -isnot [int] -and $runId -isnot [long]) -or $runId -lt 1) {
+            return @{ result = 'failed'; reason = 'GitHub gave a workflow run with no id.'; workflowRuns = $null; runJobs = $null }
+        }
+        if ($runJobs.ContainsKey([string]$runId)) { continue }
+        $jobsAnswer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100" -Paginate -PageField 'jobs'
+        if (-not $jobsAnswer.Ok) { return @{ result = 'failed'; reason = $jobsAnswer.Reason; workflowRuns = $null; runJobs = $null } }
+        $runJobs[[string]$runId] = @($jobsAnswer.Data)
+    }
+    @{ result = 'ok'; reason = $null; workflowRuns = @($runsAnswer.Data); runJobs = $runJobs }
+}
+
 function Read-SfAppSnapshotReads {
     <#
     .SYNOPSIS
@@ -115,8 +145,12 @@ function Read-SfAppSnapshotReads {
         - the repository, for the name of its default branch;
         - .factory/settings.json and .factory/work-types.json from that branch;
         - every issue (all pages), and the comments of each job ticket;
-        - every pull request (all pages), and the CI result check runs on the
-          head commit of each one that says "Closes #<issue>" for a job ticket.
+        - every pull request (all pages), and the CI result runs on the head
+          commit of each one that says "Closes #<issue>" for a job ticket:
+          the workflow runs of that commit, and the jobs of each run, all
+          pages (SF-CI-RESULT-READ-1; design section 5, How the factory
+          reads CI result). GitHub refuses the check runs of a commit to a
+          fine-grained personal access token, so they are not read.
         A read that fails is a failed read with GitHub's answer as the
         reason; the other reads go on.
     #>
@@ -150,7 +184,7 @@ function Read-SfAppSnapshotReads {
 
     $readAt = Get-SfAppNowText
     $reads.pulls = ConvertTo-SfAppListRead -Answer (Invoke-SfAppSnapshotRead -Path "repos/${Repository}/pulls?state=all&per_page=100" -Paginate) -ReadAt $readAt
-    $reads.checkRuns = @{ readAt = (Get-SfAppNowText); bySha = @{} }
+    $reads.ciResultRuns = @{ readAt = (Get-SfAppNowText); bySha = @{} }
     if ($reads.pulls.result -eq 'ok') {
         $jobNumbers = @($reads.comments.Keys)
         foreach ($pull in @($reads.pulls.items)) {
@@ -158,9 +192,8 @@ function Read-SfAppSnapshotReads {
             if ($reads.issues.result -eq 'ok') { $closes = @($closes | Where-Object { $jobNumbers -contains $_ }) }
             if (-not $closes.Count) { continue }
             $sha = [string]$pull['head']['sha']
-            if ($sha -notmatch '^[0-9a-f]{40}$' -or $reads.checkRuns.bySha.ContainsKey($sha)) { continue }
-            $answer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}/commits/${sha}/check-runs?check_name=CI%20result&per_page=100" -Paginate -PageField 'check_runs'
-            $reads.checkRuns.bySha[$sha] = @{ result = if ($answer.Ok) { 'ok' } else { 'failed' }; reason = $answer.Reason; items = $answer.Data }
+            if ($sha -notmatch '^[0-9a-f]{40}$' -or $reads.ciResultRuns.bySha.ContainsKey($sha)) { continue }
+            $reads.ciResultRuns.bySha[$sha] = Read-SfAppCiResultRuns -Repository $Repository -Commit $sha
         }
     }
     $reads

@@ -1,5 +1,5 @@
 {
-  "description": "Recorded GitHub REST answers (gh api, 2026-11-29) for pull request 16 of the sandbox repository factory-sandbox, merged before this was recorded, and the head of its main branch at that time. Each key is the path and the query of one GET; a paged answer is the list of pages that gh api --paginate --slurp gives. Fields the merge proof does not read are left out; the owner's GitHub handle is replaced (CLAUDE.md hard rule 11). Read by tests/unit/MergeProof.Tests.ps1 (SF-MERGE-PROOF-1).",
+  "description": "Recorded GitHub REST answers (gh api, 2026-11-29) for pull request 16 of the sandbox repository factory-sandbox, merged before this was recorded, and the head of its main branch at that time. Each key is the path and the query of one GET; a paged answer is the list of pages that gh api --paginate --slurp gives. Fields the merge proof does not read are left out; the owner's GitHub handle is replaced (CLAUDE.md hard rule 11). The jobs of each workflow run (actions/runs/<id>/jobs) were recorded on 2026-12-11 for the same runs, and they replace the check runs of the commits (SF-CI-RESULT-READ-1). Read by tests/unit/MergeProof.Tests.ps1 (SF-MERGE-PROOF-1).",
   "repository": "contoso/factory-sandbox",
   "pullRequest": 16,
   "jobIssue": 16,
@@ -68,45 +68,6 @@
         "sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8"
       }
     },
-    "repos/contoso/factory-sandbox/commits/c2f35dbde76b8d73c810bb0040af2304945d6cb8/check-runs?check_name=CI result&per_page=100": [
-      {
-        "total_count": 2,
-        "check_runs": [
-          {
-            "id": 141215224242,
-            "name": "CI result",
-            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
-            "status": "completed",
-            "conclusion": "success",
-            "started_at": "2026-11-29T03:33:52Z",
-            "completed_at": "2026-11-29T03:33:56Z",
-            "check_suite": {
-              "id": 125032798124
-            },
-            "app": {
-              "slug": "github-actions",
-              "name": "GitHub Actions"
-            }
-          },
-          {
-            "id": 141215198871,
-            "name": "CI result",
-            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
-            "status": "completed",
-            "conclusion": "success",
-            "started_at": "2026-11-29T03:33:46Z",
-            "completed_at": "2026-11-29T03:33:50Z",
-            "check_suite": {
-              "id": 125032786160
-            },
-            "app": {
-              "slug": "github-actions",
-              "name": "GitHub Actions"
-            }
-          }
-        ]
-      }
-    ],
     "repos/contoso/factory-sandbox/actions/runs?head_sha=c2f35dbde76b8d73c810bb0040af2304945d6cb8&per_page=100": [
       {
         "total_count": 2,
@@ -138,25 +99,88 @@
         ]
       }
     ],
-    "repos/contoso/factory-sandbox/commits/0e5057e5c7a3304dbd888fc23cd5e1b049712e53/check-runs?check_name=CI result&per_page=100": [
+    "repos/contoso/factory-sandbox/actions/runs/46220881008/jobs?filter=latest&per_page=100": [
       {
-        "total_count": 1,
-        "check_runs": [
+        "total_count": 3,
+        "jobs": [
           {
-            "id": 141254982271,
-            "name": "CI result",
-            "head_sha": "0e5057e5c7a3304dbd888fc23cd5e1b049712e53",
+            "id": 141215064109,
+            "run_id": 46220881008,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "name": "Pester tests",
             "status": "completed",
             "conclusion": "success",
-            "started_at": "2026-11-29T06:29:41Z",
-            "completed_at": "2026-11-29T06:29:49Z",
-            "check_suite": {
-              "id": 125066997440
-            },
-            "app": {
-              "slug": "github-actions",
-              "name": "GitHub Actions"
-            }
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46220881008/job/141215064109",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141215064109"
+          },
+          {
+            "id": 141215064285,
+            "run_id": 46220881008,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "name": "Lint",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46220881008/job/141215064285",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141215064285"
+          },
+          {
+            "id": 141215224242,
+            "run_id": 46220881008,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "name": "CI result",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46220881008/job/141215224242",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141215224242"
+          }
+        ]
+      }
+    ],
+    "repos/contoso/factory-sandbox/actions/runs/46220876406/jobs?filter=latest&per_page=100": [
+      {
+        "total_count": 3,
+        "jobs": [
+          {
+            "id": 141215049407,
+            "run_id": 46220876406,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "name": "Lint",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46220876406/job/141215049407",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141215049407"
+          },
+          {
+            "id": 141215049571,
+            "run_id": 46220876406,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "name": "Pester tests",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46220876406/job/141215049571",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141215049571"
+          },
+          {
+            "id": 141215198871,
+            "run_id": 46220876406,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "c2f35dbde76b8d73c810bb0040af2304945d6cb8",
+            "name": "CI result",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46220876406/job/141215198871",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141215198871"
           }
         ]
       }
@@ -176,6 +200,49 @@
             "status": "completed",
             "conclusion": "success",
             "run_attempt": 1
+          }
+        ]
+      }
+    ],
+    "repos/contoso/factory-sandbox/actions/runs/46233650999/jobs?filter=latest&per_page=100": [
+      {
+        "total_count": 3,
+        "jobs": [
+          {
+            "id": 141254789651,
+            "run_id": 46233650999,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "0e5057e5c7a3304dbd888fc23cd5e1b049712e53",
+            "name": "Pester tests",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46233650999/job/141254789651",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141254789651"
+          },
+          {
+            "id": 141254789902,
+            "run_id": 46233650999,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "0e5057e5c7a3304dbd888fc23cd5e1b049712e53",
+            "name": "Lint",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46233650999/job/141254789902",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141254789902"
+          },
+          {
+            "id": 141254982271,
+            "run_id": 46233650999,
+            "run_attempt": 1,
+            "workflow_name": "CI",
+            "head_sha": "0e5057e5c7a3304dbd888fc23cd5e1b049712e53",
+            "name": "CI result",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/contoso/factory-sandbox/actions/runs/46233650999/job/141254982271",
+            "check_run_url": "https://api.github.com/repos/contoso/factory-sandbox/check-runs/141254982271"
           }
         ]
       }

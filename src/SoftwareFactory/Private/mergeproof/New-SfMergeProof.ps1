@@ -1,7 +1,7 @@
 # The merge proof writer (SF-MERGE-PROOF-1; design section 5, How the
 # coordinator builds the merge proof). Pure: it takes the answers the boundary
 # read (Read-SfMergeProofAnswer) and gives the document in the shape of
-# schemas/merge-proof.schema.json (version 3). No external call (CLAUDE.md
+# schemas/merge-proof.schema.json (version 5). No external call (CLAUDE.md
 # hard rule 2).
 #
 # It writes facts, never decisions: which CI result runs count, and whether a
@@ -35,65 +35,99 @@ function Get-SfMergeProofValue {
     , $node
 }
 
-function ConvertTo-SfMergeProofCiRun {
+function Test-SfMergeProofWholeNumber {
+    <# True when the value is a whole number as GitHub's JSON gives it ([int] or [long]) and at least -Minimum. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Value, [long]$Minimum = 1)
+    (($Value -is [int]) -or ($Value -is [long])) -and $Value -ge $Minimum
+}
+
+function Get-SfCiResultJobList {
     <#
-        Every check run named CI result, as the proof's ciRuns: each with its
-        commit, status, conclusion, GitHub App (app.slug) and workflow file,
-        and every workflow run of the commit (workflowRuns).
-        The workflow file is the path of the one workflow run whose check
-        suite holds the check run; none, or two runs that give two paths, is
-        null. Gives $null when either list is not readable or a check run is
-        not in GitHub's shape.
+        The one reader of CI result (SF-CI-RESULT-READ-1; design section 5,
+        How the factory reads CI result), which the merge proof
+        (ConvertTo-SfMergeProofCiRun) and the coordinator's job reader
+        (ConvertTo-SfJobCiRun) both read through.
+
+        -WorkflowRuns is GitHub's list of the workflow runs of one commit.
+        -RunJobs holds, for the id of each run (as text), GitHub's list of the
+        jobs of the newest attempt of that run (Get-SfMergeProofRunJobs).
+
+        Gives workflowRuns (every workflow run: commit, workflowPath, status,
+        conclusion) and runs (every job named CI result of those runs:
+        commit, status, conclusion, the workflow file (path) of its run, the
+        event of its run, and the job's html_url as link, or $null).
+
+        Gives $null when either is not readable: a run or a job not in
+        GitHub's shape, a run with no jobs list, or a job that does not agree
+        with its run (another run id, another commit or another attempt: a
+        re-run that started between the two reads). A list that does not
+        belong to its run is not readable, so every job is checked, not only
+        the CI result job.
     #>
     [CmdletBinding()]
-    param([Parameter()][AllowNull()][object]$CheckRuns, [Parameter()][AllowNull()][object]$WorkflowRuns)
-    if ($CheckRuns -isnot [System.Collections.IList] -or $WorkflowRuns -isnot [System.Collections.IList]) { return $null }
+    param([Parameter()][AllowNull()][object]$WorkflowRuns, [Parameter()][AllowNull()][object]$RunJobs)
+    if ($WorkflowRuns -isnot [System.Collections.IList] -or $RunJobs -isnot [System.Collections.IDictionary]) { return $null }
 
-    $pathsBySuite = @{}
     $workflowRunList = [System.Collections.Generic.List[object]]::new()
+    $runs = [System.Collections.Generic.List[object]]::new()
     foreach ($run in $WorkflowRuns) {
         if ($run -isnot [System.Collections.IDictionary]) { return $null }
         # Every workflow run of the commit, with its file and its result: the
         # guard needs each run of the CI workflow to pass, not only its CI
-        # result check run (SF-MERGE-PROOF-1 review).
+        # result job (SF-MERGE-PROOF-1 review).
         $runCommit = $run['head_sha']; $runStatus = $run['status']; $runConclusion = $run['conclusion']
         if (-not (Test-SfMergeProofCommit $runCommit)) { return $null }
         if ($runStatus -isnot [string] -or -not $runStatus) { return $null }
         if ($null -ne $runConclusion -and $runConclusion -isnot [string]) { return $null }
-        $workflowRunList.Add([ordered]@{ commit = $runCommit; workflowPath = $(if ($run['path'] -is [string] -and $run['path']) { $run['path'] } else { $null }); status = $runStatus; conclusion = $runConclusion })
-        $suite = $run['check_suite_id']
-        if ($suite -isnot [int] -and $suite -isnot [long]) { continue }
         $path = if ($run['path'] -is [string] -and $run['path']) { $run['path'] } else { $null }
-        $key = [string]$suite
-        if (-not $pathsBySuite.ContainsKey($key)) { $pathsBySuite[$key] = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal) }
-        $null = $pathsBySuite[$key].Add([string]$path)
-    }
+        $workflowRunList.Add([ordered]@{ commit = $runCommit; workflowPath = $path; status = $runStatus; conclusion = $runConclusion })
+        $runEvent = if ($run['event'] -is [string] -and $run['event']) { $run['event'] } else { $null }
 
-    $runs = [System.Collections.Generic.List[object]]::new()
-    foreach ($check in $CheckRuns) {
-        if ($check -isnot [System.Collections.IDictionary]) { return $null }
-        # The read asks GitHub for check_name CI result; a run with another
-        # name is left out, never read as CI result.
-        if ($check['name'] -cne 'CI result') { continue }
-        $commit = $check['head_sha']
-        $status = $check['status']
-        $conclusion = $check['conclusion']
-        if (-not (Test-SfMergeProofCommit $commit)) { return $null }
-        if ($status -isnot [string] -or -not $status) { return $null }
-        if ($null -ne $conclusion -and $conclusion -isnot [string]) { return $null }
-        $slug = Get-SfMergeProofValue -Object $check -Keys 'app', 'slug'
-        $app = if ($slug -is [string] -and $slug) { $slug } else { $null }
-        $suite = Get-SfMergeProofValue -Object $check -Keys 'check_suite', 'id'
-        $workflowPath = $null
-        if (($suite -is [int] -or $suite -is [long]) -and $pathsBySuite.ContainsKey([string]$suite)) {
-            $paths = @($pathsBySuite[[string]$suite])
-            if ($paths.Count -eq 1 -and $paths[0]) { $workflowPath = $paths[0] }
+        # The jobs of this run: its id names the list, and its attempt binds
+        # each job to the run's newest attempt.
+        $runId = $run['id']
+        $attempt = $run['run_attempt']
+        if (-not (Test-SfMergeProofWholeNumber $runId) -or -not (Test-SfMergeProofWholeNumber $attempt)) { return $null }
+        $key = [string]$runId
+        if (-not $RunJobs.Contains($key) -or $RunJobs[$key] -isnot [System.Collections.IList]) { return $null }
+        foreach ($job in $RunJobs[$key]) {
+            if ($job -isnot [System.Collections.IDictionary]) { return $null }
+            $jobRun = $job['run_id']; $jobAttempt = $job['run_attempt']
+            if (-not (Test-SfMergeProofWholeNumber $jobRun) -or $jobRun -ne $runId) { return $null }
+            if ($job['head_sha'] -isnot [string] -or $job['head_sha'] -cne $runCommit) { return $null }
+            if (-not (Test-SfMergeProofWholeNumber $jobAttempt) -or $jobAttempt -ne $attempt) { return $null }
+            # A job with another name is left out, never read as CI result.
+            if ($job['name'] -cne 'CI result') { continue }
+            $status = $job['status']
+            $conclusion = $job['conclusion']
+            if ($status -isnot [string] -or -not $status) { return $null }
+            if ($null -ne $conclusion -and $conclusion -isnot [string]) { return $null }
+            $link = if ($job['html_url'] -is [string] -and $job['html_url']) { $job['html_url'] } else { $null }
+            $runs.Add([ordered]@{ commit = $runCommit; status = $status; conclusion = $conclusion; workflowPath = $path; event = $runEvent; link = $link })
         }
-        $runs.Add([ordered]@{ commit = $commit; status = $status; conclusion = $conclusion; app = $app; workflowPath = $workflowPath })
     }
     [ordered]@{ runs = $runs.ToArray(); workflowRuns = $workflowRunList.ToArray() }
 }
 
+function ConvertTo-SfMergeProofCiRun {
+    <#
+        The CI result runs of one commit as the proof's ciRuns, from
+        Get-SfCiResultJobList: every workflow run of the commit
+        (workflowRuns), and every job named CI result of those runs (runs),
+        each with its commit, status, conclusion and the workflow file of
+        its run. $null when the reader gives $null. Only GitHub Actions
+        makes a workflow job, so a run has no GitHub App field (merge proof
+        version 5, SF-CI-RESULT-READ-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$WorkflowRuns, [Parameter()][AllowNull()][object]$RunJobs)
+    $read = Get-SfCiResultJobList -WorkflowRuns $WorkflowRuns -RunJobs $RunJobs
+    if ($null -eq $read) { return $null }
+    $runs = @(foreach ($run in $read.runs) { [ordered]@{ commit = $run.commit; status = $run.status; conclusion = $run.conclusion; workflowPath = $run.workflowPath } })
+    [ordered]@{ runs = $runs; workflowRuns = $read.workflowRuns }
+}
 function Get-SfMergeProofCiResultJobInFile {
     <#
         The jobs named CI result in one workflow text: Readable (false when
@@ -370,7 +404,7 @@ function Get-SfJobRecord {
 function New-SfMergeProof {
     <#
     .SYNOPSIS
-        The merge proof (schemas/merge-proof.schema.json, version 4) from the
+        The merge proof (schemas/merge-proof.schema.json, version 5) from the
         answers Read-SfMergeProofAnswer read, as an ordered hashtable.
     .DESCRIPTION
         Each field is a fact GitHub gave, or null when the read it needs
@@ -479,10 +513,10 @@ function New-SfMergeProof {
     if ($null -ne $changedFiles) { $pullFiles = $Answers['files'] }
 
     [ordered]@{
-        schemaVersion            = 4
+        schemaVersion            = 5
         pullRequest              = $pullRequest
         headCommit               = $head
-        ciResult                 = $(if ($head) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['headCheckRuns'] -WorkflowRuns $Answers['headWorkflowRuns'] } else { $null })
+        ciResult                 = $(if ($head) { ConvertTo-SfMergeProofCiRun -WorkflowRuns $Answers['headWorkflowRuns'] -RunJobs $Answers['headRunJobs'] } else { $null })
         review                   = $records['reviewer']
         changedFiles             = $changedFiles
         securityPass             = $records['securityReviewer']
@@ -492,7 +526,7 @@ function New-SfMergeProof {
         gaming                   = $gaming
         mainHeadCommit           = $mainHead
         mergeBaseCommit          = $mergeBase
-        mainCiResult             = $(if ($mainHead) { ConvertTo-SfMergeProofCiRun -CheckRuns $Answers['mainCheckRuns'] -WorkflowRuns $Answers['mainWorkflowRuns'] } else { $null })
+        mainCiResult             = $(if ($mainHead) { ConvertTo-SfMergeProofCiRun -WorkflowRuns $Answers['mainWorkflowRuns'] -RunJobs $Answers['mainRunJobs'] } else { $null })
         ciWorkflowPath           = $ciWorkflowPath
         ciResultJob              = $ciResultJob
         labels                   = $labels

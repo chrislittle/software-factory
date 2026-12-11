@@ -1269,16 +1269,18 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   from, below). Not proven yet: no start script makes the reviewer start in
   that checkout (SF-REVIEWER-RULES-CHECKOUT-1). Until then, the floor and
   the security pass are the only defence.
-- The guard counts a `CI result` run only when GitHub Actions made it (the
-  check run's GitHub App is `github-actions`) in the CI workflow. The CI
+- The guard counts a `CI result` run only when it is the job named
+  `CI result` of a GitHub Actions workflow run of the CI workflow on the
+  commit (How the factory reads CI result, below). The CI
   workflow is the one workflow file on main, at `mainHeadCommit`, that has a
   job named `CI result`. A branch that adds a workflow with its own `CI result`
-  job does not add a run that counts. A `CI result` run from any other GitHub
-  App does not count. Every workflow run of the CI workflow on the commit must
+  job does not add a run that counts. A check run named `CI result` from a
+  GitHub App is not a job of a workflow run, so the jobs list does not hold
+  it. Every workflow run of the CI workflow on the commit must
   also be completed with success: a step can make a check run named
-  `CI result` through the Checks API with the workflow's own token, so the
-  check run alone is not proof. Whether such a check run joins the workflow
-  run's check suite is not measured (SF-CI-CHECKRUN-PROBE-1).
+  `CI result` through the Checks API with the workflow's own token. Whether
+  the jobs list of a workflow run can show such a check run is not measured
+  (SF-CI-CHECKRUN-PROBE-1).
 - The guard also reads the `CI result` job of the CI workflow as the head
   commit holds it. It refuses the merge when that job does not need every
   other job of the workflow, or has no `if: always()`. A job added to the CI
@@ -1538,6 +1540,55 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 - Still the owner's decision: the factory merges by itself, or the owner presses
   merge for the first batch and it switches later.
 
+**How the factory reads CI result** (SF-CI-RESULT-READ-1). The guard's
+proof, the coordinator and the app read `CI result` the same way, with two
+GET calls of the REST interface:
+
+1. The workflow runs of the commit: `actions/runs?head_sha=<commit>`, every
+   page. Each run gives its id, its workflow file (`path`), its commit
+   (`head_sha`), its status, its conclusion and its attempt (`run_attempt`).
+2. The jobs of each of those runs: `actions/runs/<id>/jobs`, every page.
+   The jobs named `CI result` are the `CI result` runs.
+
+The rules of the read (`ConvertTo-SfMergeProofCiRun`, `ConvertTo-SfJobCiRun`):
+
+- The read asks for the jobs of the newest attempt only (`filter=latest`).
+  GitHub's page says that `latest` "returns jobs from the most recent
+  execution of the workflow run", and it is the default.
+- A job counts for its run only when its run id, its commit and its attempt
+  are those of the run. A job that does not agree with its run makes the
+  whole list Not known: a re-run that starts between the two reads is
+  such a case.
+- A list of runs or of jobs that the factory could not read whole is Not
+  known, never a part (CLAUDE.md hard rule 13). A run with no jobs list is
+  Not known too.
+- The workflow file of a `CI result` run is the `path` of its workflow run.
+  The guard counts only the runs of the CI workflow (Merging, above).
+- Only GitHub Actions makes a workflow job, so a check run of another
+  GitHub App is never in the list. The proof has no GitHub App field for a
+  run (merge proof version 5).
+
+Why (SF-WORKER-ADMIN-TOKEN-1, measured 2026-12-11 on the sandbox): GitHub
+refuses `commits/{sha}/check-runs` to a fine-grained personal access token
+with HTTP 403. The answer names Checks, read, and a fine-grained token cannot
+have it. The two calls above need Actions, read, which that token has. The
+GitHub Actions coordinator's workflow has `actions: read` and no
+`checks: read` (section 14.5), so these calls fit its permissions too. That
+the workflow's token reads them is not measured yet.
+
+The sources:
+
+- REST, Workflow jobs, "List jobs for a workflow run" (read 2026-12-11,
+  https://docs.github.com/en/rest/actions/workflow-jobs): the `filter`
+  parameter, `latest` or `all`, default `latest`; at most 100 for each page;
+  each job has `run_id`, `run_attempt`, `head_sha`, `status`, `conclusion`,
+  `name`, `check_run_url` and `html_url`, which can be null.
+- Measured 2026-12-11 on the sandbox with the owner's OAuth token: each job
+  `CI result` has the same id as the check run `CI result` of its run, so a
+  job is the check run of that job. A commit with two runs at attempt 2 gave
+  three jobs for each run, each at attempt 2, with `filter=latest` and with
+  `filter=all`.
+
 **How the coordinator builds the merge proof** (SF-MERGE-PROOF-1). The
 reads are GET calls to the GitHub REST interface, in
 `src/SoftwareFactory/Private/external/MergeProofGitHub.ps1`. Every list is
@@ -1551,9 +1602,10 @@ needs it, never an empty answer.
 - The settings file is read from the default branch at `mainHeadCommit`,
   never from the pull request's branch. A pull request that changes
   `.factory/settings.json` is judged by the settings on main.
-- Every check run named `CI result` on the head commit, and on
-  `mainHeadCommit`, goes into the proof with its GitHub App and the workflow
-  file of its run. The guard counts them (above). The workflow files on main
+- Every job named `CI result` of the workflow runs of the head commit, and
+  of `mainHeadCommit`, goes into the proof with the workflow file of its
+  run (How the factory reads CI result, below). Every workflow run of each
+  commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
   job.
 - Each changed file of the pull request gives its path, and for a renamed
@@ -2344,9 +2396,9 @@ job wait for the owner at once.
 - If the branch has no commit and the pull request is open or merged, the
   branch head is the pull request's head commit. A merged job whose branch
   was deleted does not read as "no commit".
-- With a head commit, every check run named `CI result` on it that GitHub
-  Actions made (the check run's GitHub App is `github-actions`), as the
-  guard counts them. The guard still checks the CI workflow at the merge.
+- With a head commit, every job named `CI result` of the workflow runs of
+  that commit (How the factory reads CI result, section 5). The guard still
+  checks the CI workflow at the merge.
 - At CI, with an open pull request: main merged in. It is true when GitHub's
   compare of main's head commit and the head commit gives main's head as the
   merge base, the rule the guard uses.
@@ -2544,8 +2596,8 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   no test record, it prints that. It prints the base commit of a test
   record. For each record it prints
   the account and the GitHub App of the comment, and its link. For the CI
-  result it prints the GitHub App of the check run and the link of the run
-  (a check run has no account). When a record's account is one that a
+  result it prints that GitHub Actions ran the `CI result` job, and the link
+  of the run (a job has no account). When a record's account is one that a
   builder or the coordinator can also use (`Get-SfOtherRoleLogin`), it adds
   one line that says so. These lines change no refusal of the guard.
 - It reads the job fresh from GitHub with the merge proof reads, and runs the
@@ -4525,7 +4577,8 @@ with a failed read for the job, from 0 to 3.
 - A failed read is a read of the job that GitHub did not answer after the
   retries: the job ticket, its comments, its branch, the open job tickets
   (the count of running builders), the pause on the control issue, the pull
-  requests of the branch, the `CI result` check runs of the head commit, and
+  requests of the branch, the `CI result` runs of the head commit (its
+  workflow runs and their jobs), and
   main's head commit with the compare (SF-STEP-INPUT-1).
 - A document that the coordinator cannot read is not a failed read: two
   status comments, a status block that the reader refuses, a verdict record

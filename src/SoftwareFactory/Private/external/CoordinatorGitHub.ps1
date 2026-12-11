@@ -109,15 +109,22 @@ function Read-SfCoordinatorBranchPullRequests {
 
 function Read-SfCoordinatorCiResultRuns {
     <#
-        Every check run named CI result on one commit, every page, with the
-        count checked against GitHub's total_count (Get-SfMergeProofList, the
-        merge proof's own paged read; SF-STEP-INPUT-1). GET
-        /repos/{owner}/{repo}/commits/{ref}/check-runs with check_name
-        (docs.github.com/en/rest/checks/runs, read 2026-11-29).
+        The CI result read of one commit, by the merge proof's own reads
+        (SF-CI-RESULT-READ-1; design section 5, How the factory reads CI
+        result): @{ workflowRuns; runJobs }. workflowRuns is every workflow
+        run of the commit, GET /repos/{owner}/{repo}/actions/runs with
+        head_sha; runJobs is the jobs of the newest attempt of each run, by
+        run id (Get-SfMergeProofRunJobs). Every list is read to its last
+        page, with the count checked against GitHub's total_count
+        (Get-SfMergeProofList; SF-STEP-INPUT-1). A failed read throws: a
+        part is never the whole. The check runs of a commit are not read:
+        GitHub refuses them to a fine-grained personal access token.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Commit)
-    , (Get-SfMergeProofList -Path "repos/$Repository/commits/$Commit/check-runs" -Query @{ check_name = 'CI result'; per_page = 100 } -ItemField check_runs)
+    $workflowRuns = Get-SfMergeProofList -Path "repos/$Repository/actions/runs" -Query @{ head_sha = $Commit; per_page = 100 } -ItemField workflow_runs
+    $runJobs = Get-SfMergeProofRunJobs -Repository $Repository -WorkflowRuns $workflowRuns
+    @{ workflowRuns = $workflowRuns; runJobs = $runJobs }
 }
 
 function Read-SfCoordinatorMainCompare {

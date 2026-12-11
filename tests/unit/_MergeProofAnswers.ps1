@@ -20,15 +20,21 @@ $script:base = 'c2f35dbde76b8d73c810bb0040af2304945d6cb8'   # the merge base Git
 $script:older = '9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a'
 $script:oldest = '5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b'
 $script:ciPath = '.github/workflows/ci.yml'
-$script:q = 'check_name=CI result&per_page=100'
+# SF-CI-RESULT-READ-1: CI result is read from the jobs of each workflow run
+# of the commit (the newest attempt), recorded 2026-12-11 for the same runs.
+$script:q = 'filter=latest&per_page=100'
+$script:headRunPull = 46220881008   # the pull_request run on the head
+$script:headRunPush = 46220876406   # the push run on the head
+$script:mainRun = 46233650999       # the push run on main
 $script:keys = @{
     pull         = "$script:repo/pulls/16"
     files        = "$script:repo/pulls/16/files?per_page=100"
     branch       = "$script:repo/branches/main"
     compare      = "$script:repo/compare/$script:mainHead...$script:head"
-    headChecks   = "$script:repo/commits/$script:head/check-runs?$script:q"
+    headJobsPull = "$script:repo/actions/runs/$script:headRunPull/jobs?$script:q"
+    headJobsPush = "$script:repo/actions/runs/$script:headRunPush/jobs?$script:q"
     headRuns     = "$script:repo/actions/runs?head_sha=$script:head&per_page=100"
-    mainChecks   = "$script:repo/commits/$script:mainHead/check-runs?$script:q"
+    mainJobs     = "$script:repo/actions/runs/$script:mainRun/jobs?$script:q"
     mainRuns     = "$script:repo/actions/runs?head_sha=$script:mainHead&per_page=100"
     comments     = "$script:repo/issues/16/comments?per_page=100"
     labels       = "$script:repo/issues/16/labels?per_page=100"

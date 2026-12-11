@@ -369,7 +369,8 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
                 "Test record: PROVEN. Base commit $mainShort. Account contoso-test-runner[bot], GitHub App contoso-test-runner. Link: $script:testRecordLink"
                 # SF-GAMING-REVIEW-1: a check that is off is said.
                 'Gaming answer: the check is off. The settings file on main does not set gamingCheck to true.'
-                "CI result: passed. GitHub App github-actions. A check run has no account. Link: $script:prRunLink"
+                # SF-CI-RESULT-READ-1: the CI result is a job of a workflow run, which only GitHub Actions makes.
+                "CI result: passed. GitHub Actions ran the CI result job. A job has no account. Link: $script:prRunLink"
                 'GitHub merged pull request #16 at commit c2f35db.'
                 "The merge commit aaaaaaa is on commit $mainShort of main. The guard checked main at that commit."
                 'The job ticket is at Merged.'
@@ -814,7 +815,7 @@ Describe 'the merge command: safe to run again (kill-resume, CLAUDE.md hard rule
 
     It 'a pull request merged by another hand, with a failed CI result on its head, is Not known: no label moves' {
         $world = New-SfMcAnswers
-        foreach ($page in $world[$script:keys.headChecks]) { foreach ($run in $page.check_runs) { $run.conclusion = 'failure' } }
+        foreach ($key in 'headJobsPull', 'headJobsPush') { foreach ($page in $world[$script:keys[$key]]) { foreach ($job in @($page.jobs | Where-Object name -EQ 'CI result')) { $job.conclusion = 'failure' } } }
         $world[$script:keys.pull].merged = $true
         $world[$script:keys.pull].state = 'closed'
         Use-SfMcWorld -World $world

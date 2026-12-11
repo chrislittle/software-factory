@@ -75,13 +75,11 @@ Describe 'the guard: allow' {
 
     It 'allows when <What>' -ForEach @(
         @{ What = 'a failed CI result run is on an older commit only'
-           Change = { param($pr) $pr.ciResult.runs += @{ commit = $script:older; status = 'completed'; conclusion = 'failure'; app = 'github-actions'; workflowPath = $script:ciPath } } }
+           Change = { param($pr) $pr.ciResult.runs += @{ commit = $script:older; status = 'completed'; conclusion = 'failure'; workflowPath = $script:ciPath } } }
         @{ What = 'one CI result run is on the head'
            Change = { param($pr) $pr.ciResult.runs = @($pr.ciResult.runs[0]) } }
-        @{ What = 'a failed CI result run on the head comes from another GitHub App, and the GitHub Actions runs pass'
-           Change = { param($pr) $pr.ciResult.runs += @{ commit = $script:head; status = 'completed'; conclusion = 'failure'; app = 'contoso-checks'; workflowPath = $null } } }
         @{ What = 'a failed CI result run on the head is of another workflow, and the CI workflow runs pass'
-           Change = { param($pr) $pr.ciResult.runs += @{ commit = $script:head; status = 'completed'; conclusion = 'failure'; app = 'github-actions'; workflowPath = '.github/workflows/nightly.yml' } } }
+           Change = { param($pr) $pr.ciResult.runs += @{ commit = $script:head; status = 'completed'; conclusion = 'failure'; workflowPath = '.github/workflows/nightly.yml' } } }
         @{ What = 'the CI workflow is another file, and the runs are of that file'
            Change = { param($pr)
                       $pr.ciWorkflowPath = '.github/workflows/build.yaml'
@@ -144,15 +142,12 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.ciResult.runs = 'success' } }
 
         # ---- which CI result runs count (SF-MERGE-PROOF-1) ----
-        # Only runs that GitHub Actions made in the CI workflow on main count.
-        # A run that another GitHub App made, or a run of a workflow the branch
-        # added, says success for nothing.
-        @{ What = 'every passing CI result run on the head comes from another GitHub App'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
-           Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.app = 'contoso-checks' } } }
-        @{ What = 'every passing CI result run on the head says no GitHub App'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
-           Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.app = $null } } }
-        @{ What = 'the GitHub App name differs in case only'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
-           Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.app = 'GitHub-Actions' } } }
+        # Only the CI result jobs of the CI workflow on main count. A job of a
+        # workflow the branch added says success for nothing. Merge proof
+        # version 5 (SF-CI-RESULT-READ-1) reads the jobs of the workflow runs,
+        # which only GitHub Actions makes, so a run has no GitHub App field.
+        @{ What = 'the CI workflow path differs in case only'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
+           Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.workflowPath = '.github/workflows/CI.yml' } } }
         @{ What = 'every passing CI result run on the head is of a workflow the branch added'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
            Change = { param($pr) foreach ($run in $pr.ciResult.runs) { $run.workflowPath = '.github/workflows/always-pass.yml' } } }
         @{ What = 'every passing CI result run on the head has no workflow file'; Want = 'ciResult:refused'; Text = 'CI result: no run of the CI workflow by GitHub Actions is on commit 3f6c1a9.'; Owner = $true
@@ -161,8 +156,10 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.ciWorkflowPath = $null } }
         @{ What = 'the CI workflow path is empty'; Want = 'ciResult:notKnown, mainGreen:notKnown'; Text = 'CI result: Not known. The guard could not read which workflow on main has the CI result job.'; Owner = $true
            Change = { param($pr) $pr.ciWorkflowPath = '' } }
-        @{ What = 'a CI result run does not say its GitHub App'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
-           Change = { param($pr) $pr.ciResult.runs[0].Remove('app') } }
+        @{ What = 'a CI result run does not say its workflow file'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
+           Change = { param($pr) $pr.ciResult.runs[0].Remove('workflowPath') } }
+        @{ What = 'a CI result run gives its workflow file as a number'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result runs.'; Owner = $true
+           Change = { param($pr) $pr.ciResult.runs[0].workflowPath = 7 } }
         # ---- every workflow run of the CI workflow passed (SF-MERGE-PROOF-1 review) ----
         # A step can make a check run named CI result through the Checks API,
         # so a passing check run is not proof while its workflow run failed.
@@ -362,8 +359,6 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.mainCiResult.runs[0].commit = $script:oldBase } }
         @{ What = 'CI result on main is not readable'; Want = 'mainGreen:notKnown'; Text = 'CI result on main: Not known. The guard could not read the CI result runs on main.'; Owner = $true
            Change = { param($pr) $pr.mainCiResult = $null } }
-        @{ What = 'the only passing CI result run on main comes from another GitHub App'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'; Owner = $true
-           Change = { param($pr) $pr.mainCiResult.runs[0].app = 'contoso-checks' } }
         @{ What = 'the run of the CI workflow on main failed, while its CI result check run passed'; Want = 'mainGreen:refused'; Text = 'CI result on main: 1 of 1 workflow runs of the CI workflow on commit c7d2e8f did not pass.'; Owner = $true
            Change = { param($pr) $pr.mainCiResult.workflowRuns[0].conclusion = 'cancelled' } }
         @{ What = 'the only passing CI result run on main is of another workflow'; Want = 'mainGreen:refused'; Text = 'CI result on main: no run of the CI workflow by GitHub Actions is on commit c7d2e8f.'; Owner = $true
@@ -667,18 +662,20 @@ Describe 'the guard: unknown is its own answer' {
            Change = { param($pr) $pr.headCommit = $script:head.ToUpperInvariant() } }
         @{ What = 'with a short head commit'; Text = 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'
            Change = { param($pr) $pr.headCommit = '3f6c1a9' } }
-        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
+        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
            Change = { param($pr) $pr.schemaVersion = 1 } }
-        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
+        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
            Change = { param($pr) $pr.schemaVersion = 2; $pr.Remove('testRecord'); $pr.Remove('gaming') } }
-        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
+        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
            Change = { param($pr) $pr.schemaVersion = 3; $pr.Remove('gaming') } }
-        @{ What = 'with merge proof version 5'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
-           Change = { param($pr) $pr.schemaVersion = 5 } }
-        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
+        @{ What = 'with merge proof version 4, whose CI result runs are check runs with a GitHub App'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
+           Change = { param($pr) $pr.schemaVersion = 4; foreach ($run in $pr.ciResult.runs) { $run.app = 'github-actions' } } }
+        @{ What = 'with merge proof version 6'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
+           Change = { param($pr) $pr.schemaVersion = 6 } }
+        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
            Change = { param($pr) $pr.Remove('schemaVersion') } }
-        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 4.'
-           Change = { param($pr) $pr.schemaVersion = '4' } }
+        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
+           Change = { param($pr) $pr.schemaVersion = '5' } }
     ) {
         $proof = New-SfTestProof
         $proof.factoryPaused = $true   # a refusal that must NOT be reported: nothing else is checked
@@ -794,7 +791,6 @@ Describe 'the guard: it never throws' {
         @{ What = 'a CI result conclusion that is a number'; Change = { param($pr) $pr.ciResult.runs[0].conclusion = 5 } }
         @{ What = 'a hasVersion that is a number'; Change = { param($pr) $pr.version = @{ hasVersion = 0 } } }
         @{ What = 'settings that are a list'; Change = { param($pr) $pr.settings = @(1, 2) } }
-        @{ What = 'a CI result GitHub App that is a number'; Change = { param($pr) $pr.ciResult.runs[0].app = 7 } }
         @{ What = 'a CI result workflow file that is a list'; Change = { param($pr) $pr.ciResult.runs[0].workflowPath = @('ci.yml') } }
         @{ What = 'a CI workflow path that is a number'; Change = { param($pr) $pr.ciWorkflowPath = 3 } }
         @{ What = 'jobs not needed that are one text, not a list'; Change = { param($pr) $pr.ciResultJob.missingNeeds = 'lint' } }
@@ -862,12 +858,16 @@ Describe 'the guard: the contract' {
         $proof = New-SfTestProof
         $proof.Remove('mainCiResult')
         Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
-        # Version 2 (SF-MERGE-PROOF-1): each CI result run says its GitHub App and workflow file.
-        foreach ($field in 'app', 'workflowPath') {
+        # Version 2 (SF-MERGE-PROOF-1): each CI result run says its workflow file.
+        # Version 5 (SF-CI-RESULT-READ-1): a run has no GitHub App field.
+        foreach ($field in 'workflowPath', 'commit', 'status', 'conclusion') {
             $proof = New-SfTestProof
             $proof.ciResult.runs[0].Remove($field)
             Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse -Because "a run with no $field"
         }
+        $proof = New-SfTestProof
+        $proof.ciResult.runs[0].app = 'github-actions'
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse -Because 'a version 5 run has no GitHub App field'
         $proof = New-SfTestProof
         $proof.ciResultJob.missingNeeds = @('lint <b>now</b>')
         Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse

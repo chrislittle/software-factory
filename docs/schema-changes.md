@@ -9,6 +9,30 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## merge-proof v4 -> v5 (2026-12-11, SF-CI-RESULT-READ-1)
+
+**Change.** `schemaVersion` is 5. Each item of `ciResult.runs` and
+`mainCiResult.runs` is now a job named `CI result` of a workflow run of the
+commit, with `commit`, `status`, `conclusion` and `workflowPath` (the `path`
+of its workflow run). The `app` field is gone. The descriptions of
+`ciResult`, `mainCiResult`, `runs` and `workflowRuns` say so. The writer is
+`New-SfMergeProof` (`ConvertTo-SfMergeProofCiRun`), and its reads are
+`actions/runs?head_sha=` and `actions/runs/<id>/jobs` (design section 5, How
+the factory reads CI result).
+
+**Why.** GitHub refuses `commits/{sha}/check-runs` to the PC's fine-grained
+personal access token (measured 2026-12-11, SF-WORKER-ADMIN-TOKEN-1), so no
+proof could show a `CI result` run from the PC. The jobs of a workflow run
+need Actions, read, which that token has. Only GitHub Actions makes a
+workflow job, so the GitHub App of a run is no longer a fact to write.
+
+**Old documents.** The guard refuses a version 4 proof as Not known ("The
+guard knows only merge proof version 5."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/Guard.Tests.ps1` (versions 1 to 4 and 6 are Not known),
+`tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
+samples).
+
 ## test-run-result v1 new (2026-12-05, SF-TEST-RECORD-WRITER-1)
 
 **Change.** A new schema, `schemas/test-run-result.schema.json`, with a

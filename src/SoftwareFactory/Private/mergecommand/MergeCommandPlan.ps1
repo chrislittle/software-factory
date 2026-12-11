@@ -397,8 +397,8 @@ function Get-SfMergeCommandProofLines {
         command): the review, the security pass and the layer-2 scan record,
         each with its verdict, the account and the GitHub App of its comment
         and its link, read by the one record reader (Get-SfJobRecord); then
-        the CI result, with the GitHub App of its check runs and the link of
-        its run. A check run has no account: the GitHub App writes it.
+        the CI result, with the link of its run. A CI result job has no
+        account, and only GitHub Actions makes it (SF-CI-RESULT-READ-1).
 
         The test record is the fourth record (SF-FAIL-BEFORE-PASS-AFTER-1).
         When the test record check is off (Test-SfTestRecordOn), its line
@@ -477,15 +477,13 @@ function Get-SfMergeCommandProofLines {
         else { "Gaming answer: the review on commit $short does not say ""$($words.Solves)""." }
     }
 
+    # The CI result runs are the CI result jobs of the workflow runs
+    # (SF-CI-RESULT-READ-1), and only GitHub Actions makes a workflow job.
+    # These lines come only after the guard allowed, so the jobs passed.
     $ciPath = $Proof['ciWorkflowPath']
-    $runs = Get-SfMergeProofValue -Object $Proof -Keys 'ciResult', 'runs'
-    $apps = @(@($runs) | Where-Object {
-            $_ -is [System.Collections.IDictionary] -and $_['commit'] -ceq $Head -and $ciPath -and $_['workflowPath'] -ceq $ciPath -and $_['app'] -is [string] -and $_['app']
-        } | ForEach-Object { $_['app'] } | Sort-Object -Unique)
-    $appWords = if ($apps.Count) { "GitHub App $($apps -join ' and ')" } else { 'GitHub App: Not known' }
     $ciLink = Get-SfMergeCommandCiLink -WorkflowRuns $Answers['headWorkflowRuns'] -WorkflowPath $ciPath -Commit $Head
     $linkWords = if ($ciLink) { "Link: $ciLink" } else { 'No link.' }
-    "CI result: passed. $appWords. A check run has no account. $linkWords"
+    "CI result: passed. GitHub Actions ran the CI result job. A job has no account. $linkWords"
 }
 
 function Get-SfMergeParentLines {

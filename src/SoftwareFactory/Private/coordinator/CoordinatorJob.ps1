@@ -589,29 +589,20 @@ function Select-SfJobPullRequest {
 function ConvertTo-SfJobCiRun {
     <#
         The CI result runs of the head commit in the step table's shape, from
-        GitHub's check runs of that commit: each check run named CI result
-        that GitHub Actions made (its GitHub App is github-actions, the
-        guard's first rule; design section 5), as @{ name; event; commit;
-        status; conclusion; link }. The check run gives no event, so event is
-        $null. $null when the list, or a check run of that name and GitHub
-        App, is not in GitHub's shape.
+        the merge proof's one reader of CI result (Get-SfCiResultJobList;
+        SF-CI-RESULT-READ-1, design section 5, How the factory reads CI
+        result): each job named CI result of the workflow runs of the
+        commit, as @{ name; event; commit; status; conclusion; link }. The
+        event is the event of its workflow run (push, pull_request), and the
+        link is the job's. Only GitHub Actions makes a workflow job. $null
+        when the reader gives $null: a list that is not in GitHub's shape, or
+        a job that does not agree with its run.
     #>
     [CmdletBinding()]
-    param([Parameter()][AllowNull()][object]$CheckRuns)
-    if ($CheckRuns -isnot [System.Collections.IList]) { return $null }
-    $runs = [System.Collections.Generic.List[object]]::new()
-    foreach ($check in $CheckRuns) {
-        if ($check -isnot [System.Collections.IDictionary]) { return $null }
-        if ($check['name'] -cne 'CI result') { continue }
-        if ((Get-SfMergeProofValue -Object $check -Keys 'app', 'slug') -cne 'github-actions') { continue }
-        $commit = $check['head_sha']
-        if (-not (Test-SfMergeProofCommit $commit)) { return $null }
-        if ($check['status'] -isnot [string] -or -not $check['status']) { return $null }
-        if ($null -ne $check['conclusion'] -and $check['conclusion'] -isnot [string]) { return $null }
-        $link = if ($check['html_url'] -is [string] -and $check['html_url']) { $check['html_url'] } else { $null }
-        $runs.Add([ordered]@{ name = 'CI result'; event = $null; commit = $commit; status = $check['status']; conclusion = $check['conclusion']; link = $link })
-    }
-    , $runs.ToArray()
+    param([Parameter()][AllowNull()][object]$WorkflowRuns, [Parameter()][AllowNull()][object]$RunJobs)
+    $read = Get-SfCiResultJobList -WorkflowRuns $WorkflowRuns -RunJobs $RunJobs
+    if ($null -eq $read) { return $null }
+    , @(foreach ($run in $read.runs) { [ordered]@{ name = 'CI result'; event = $run.event; commit = $run.commit; status = $run.status; conclusion = $run.conclusion; link = $run.link } })
 }
 
 function Get-SfMainMergedIn {
@@ -861,8 +852,8 @@ function ConvertTo-SfCoordinatorJob {
         Get-SfRunningBuilderCount) and runningError, paused and pauseError
         (the pause on the control issue, Read-SfCoordinatorPause), pulls
         (GitHub's list of the branch's pull requests) and pullsError,
-        checkRuns (the check runs named CI result of the head commit) and
-        ciError, mainBranch and compare (main's head and GitHub's compare)
+        ciResultRuns (the workflow runs of the head commit and the jobs of
+        each run, Read-SfCoordinatorCiResultRuns) and ciError, mainBranch and compare (main's head and GitHub's compare)
         and mergedInError, and the context: sources (the coordinator's),
         trustedSources (every trusted source of the settings file), owners,
         registry, mergeCall and repository (the merge command that the status
@@ -965,9 +956,9 @@ function ConvertTo-SfCoordinatorJob {
     $verdicts = @()
     if ($head -and $need.CiResult) {
         if ($Read['ciError']) { $failedReads.Add('the CI result') }
-        elseif (-not $Read.Contains('checkRuns')) { $readErrors.Add('the CI result') }
+        elseif (-not $Read.Contains('ciResultRuns') -or $Read['ciResultRuns'] -isnot [System.Collections.IDictionary]) { $readErrors.Add('the CI result') }
         else {
-            $runs = ConvertTo-SfJobCiRun -CheckRuns $Read['checkRuns']
+            $runs = ConvertTo-SfJobCiRun -WorkflowRuns $Read['ciResultRuns']['workflowRuns'] -RunJobs $Read['ciResultRuns']['runJobs']
             if ($null -eq $runs) { $readErrors.Add('the CI result') } else { $ciRuns = @($runs) }
         }
     }

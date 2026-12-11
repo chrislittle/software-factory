@@ -19,7 +19,8 @@
 #   issues    = @{ result = 'ok' | 'failed'; readAt; reason; items = <GitHub issues> }
 #   comments  = @{ <issue number> = @{ result; reason; items = <GitHub issue comments> } }
 #   pulls     = @{ result; readAt; reason; items = <GitHub pull requests> }
-#   checkRuns = @{ readAt; bySha = @{ <commit> = @{ result; reason; items = <GitHub check runs> } } }
+#   ciResultRuns = @{ readAt; bySha = @{ <commit> = @{ result; reason; workflowRuns = <GitHub workflow runs>;
+#                  runJobs = @{ <run id> = <GitHub jobs of the run> } } } }  (SF-CI-RESULT-READ-1)
 #   settings  = @{ result = 'ok' | 'none' | 'failed'; readAt; reason; text }
 #   registry  = the same, for the work-type registry
 
@@ -332,6 +333,7 @@ function ConvertTo-SfAppSnapshotEntry {
     $pullsRead = $Reads['pulls']
     $pulls = $null
     $runsFailed = [System.Collections.Generic.List[int]]::new()
+    $runsUnreadable = [System.Collections.Generic.List[int]]::new()
     if ($pullsRead['result'] -eq 'ok') {
         $pulls = [System.Collections.Generic.List[object]]::new()
         foreach ($pull in @($pullsRead['items'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
@@ -339,12 +341,18 @@ function ConvertTo-SfAppSnapshotEntry {
             if ($null -ne $jobNumbers) { $closes = @($closes | Where-Object { $jobNumbers.Contains($_) }) }
             if (-not $closes.Count) { continue }
             $sha = [string]$pull['head']['sha']
-            $runsRead = $Reads['checkRuns']['bySha'][$sha]
+            $runsRead = $Reads['ciResultRuns']['bySha'][$sha]
             $runs = $null
             if ($runsRead -is [System.Collections.IDictionary] -and $runsRead['result'] -eq 'ok') {
-                $runs = @(@($runsRead['items']) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['name'] -ceq 'CI result' -and $_['head_sha'] -ceq $sha } | ForEach-Object {
-                        [ordered]@{ status = [string]$_['status']; conclusion = $_['conclusion']; commit = [string]$_['head_sha']; link = [string]$_['html_url'] }
-                    })
+                # The factory's one reader of CI result (SF-CI-RESULT-READ-1):
+                # the jobs named CI result of the workflow runs of the head.
+                # A read it cannot read, or a job with no link, is Not known.
+                $list = Get-SfCiResultJobList -WorkflowRuns $runsRead['workflowRuns'] -RunJobs $runsRead['runJobs']
+                $mine = if ($null -ne $list) { @($list.runs | Where-Object { $_.commit -ceq $sha }) } else { $null }
+                if ($null -eq $mine -or @($mine | Where-Object { -not $_.link }).Count) { $runsUnreadable.Add([int]$pull['number']) }
+                else {
+                    $runs = @($mine | ForEach-Object { [ordered]@{ status = [string]$_.status; conclusion = $_.conclusion; commit = [string]$_.commit; link = [string]$_.link } })
+                }
             }
             else { $runsFailed.Add([int]$pull['number']) }
             $state = if ($pull['merged_at']) { 'merged' } elseif ([string]$pull['state'] -eq 'closed') { 'closed' } else { 'open' }
@@ -362,8 +370,13 @@ function ConvertTo-SfAppSnapshotEntry {
         }
     }
     $runsReason = if ($pullsRead['result'] -ne 'ok') { 'The app did not read the CI result runs, because GitHub did not give the pull requests.' }
-    elseif ($runsFailed.Count) { 'GitHub did not give the CI result runs of pull request ' + (($runsFailed | ForEach-Object { "#$_" }) -join ', ') + '.' }
-    else { $null }
+    else {
+        $parts = @(
+            if ($runsFailed.Count) { 'GitHub did not give the CI result runs of pull request ' + (($runsFailed | ForEach-Object { "#$_" }) -join ', ') + '.' }
+            if ($runsUnreadable.Count) { 'GitHub gave the CI result runs of pull request ' + (($runsUnreadable | ForEach-Object { "#$_" }) -join ', ') + ' in a form that the app cannot read.' }
+        )
+        if ($parts.Count) { $parts -join ' ' } else { $null }
+    }
 
     [ordered]@{
         repository   = [string]$Reads['repository']
@@ -371,7 +384,7 @@ function ConvertTo-SfAppSnapshotEntry {
         reads        = [ordered]@{
             issues       = ConvertTo-SfAppRead -ReadAt $issuesRead['readAt'] -Ok ($issuesRead['result'] -eq 'ok') -Reason $issuesRead['reason']
             pullRequests = ConvertTo-SfAppRead -ReadAt $pullsRead['readAt'] -Ok ($pullsRead['result'] -eq 'ok') -Reason $pullsRead['reason']
-            ciResultRuns = ConvertTo-SfAppRead -ReadAt ($Reads['checkRuns']['readAt'] ?? $pullsRead['readAt']) -Ok ($null -eq $runsReason) -Reason $runsReason
+            ciResultRuns = ConvertTo-SfAppRead -ReadAt ($Reads['ciResultRuns']['readAt'] ?? $pullsRead['readAt']) -Ok ($null -eq $runsReason) -Reason $runsReason
             settings     = ConvertTo-SfAppRead -ReadAt $Reads['settings']['readAt'] -Ok ($Reads['settings']['result'] -in 'ok', 'none') -Reason $Reads['settings']['reason']
             registry     = ConvertTo-SfAppRead -ReadAt $Reads['registry']['readAt'] -Ok ($Reads['registry']['result'] -in 'ok', 'none') -Reason $Reads['registry']['reason']
         }

@@ -10,11 +10,15 @@
 #
 # Facts about the REST interface, from the factory's own recorded answers
 # (tests/fixtures/merge-proof/sandbox-pr16.json, factory-sandbox, 2026-11-29):
-# - GET commits/{sha}/check-runs gives { total_count, check_runs }; a commit
-#   had two CI result check runs (push and pull_request), each in its own
-#   check suite, each with app.slug github-actions.
 # - GET actions/runs?head_sha= gives { total_count, workflow_runs }; each run
-#   has check_suite_id and path (.github/workflows/ci.yml).
+#   has id, run_attempt, check_suite_id and path (.github/workflows/ci.yml).
+#   A commit had two runs of the CI workflow (push and pull_request).
+# - GET actions/runs/{run_id}/jobs gives { total_count, jobs }; each job has
+#   id, run_id, run_attempt, head_sha, name, status and conclusion. The job
+#   CI result has the id of the CI result check run of its run (recorded
+#   2026-12-11, SF-CI-RESULT-READ-1). The factory no longer reads
+#   commits/{sha}/check-runs: GitHub refuses it to a fine-grained personal
+#   access token (design section 5, How the factory reads CI result).
 # - GET contents/{path}?ref= gives { type, encoding = base64, content } for a
 #   file, a list for a folder, and HTTP 404 for a path that is not there.
 # REST only: GraphQL is refused from Claude Code routines (design section 5).
@@ -23,7 +27,7 @@ function Get-SfMergeProofList {
     <#
         Every item of a paged list, all pages (gh api --paginate). -ItemField
         names the list inside each page for an answer that is an object
-        (check_runs, workflow_runs); each page must have it, and the count of
+        (workflow_runs, jobs); each page must have it, and the count of
         items must be the total_count GitHub gave, or the read throws: a
         partial read is never a complete list.
     #>
@@ -102,14 +106,41 @@ function Get-SfMergeProofWorkflowFile {
     , $files.ToArray()
 }
 
+function Get-SfMergeProofRunJobs {
+    <#
+        The jobs of each workflow run in -WorkflowRuns (SF-CI-RESULT-READ-1;
+        design section 5, How the factory reads CI result), as a hashtable:
+        the run id as text, and every job of the newest attempt of that run,
+        all pages, the count checked against total_count
+        (Get-SfMergeProofList). GET actions/runs/{run_id}/jobs with
+        filter=latest (docs.github.com/en/rest/actions/workflow-jobs, read
+        2026-12-11: latest "returns jobs from the most recent execution of
+        the workflow run"). Throws when a run has no id in GitHub's shape, or
+        when one read fails: a part of the runs is never the whole.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter()][AllowNull()][object]$WorkflowRuns)
+    if ($WorkflowRuns -isnot [System.Collections.IList]) { throw 'GitHub gave no list of workflow runs.' }
+    $byRun = @{}
+    foreach ($run in $WorkflowRuns) {
+        $runId = if ($run -is [System.Collections.IDictionary]) { $run['id'] } else { $null }
+        # A number only: the id goes into the path of the call.
+        if (($runId -isnot [int] -and $runId -isnot [long]) -or $runId -lt 1) { throw 'GitHub gave a workflow run with no id.' }
+        $key = [string]$runId
+        if ($byRun.ContainsKey($key)) { continue }
+        $byRun[$key] = Get-SfMergeProofList -Path "repos/$Repository/actions/runs/$runId/jobs" -Query @{ filter = 'latest'; per_page = 100 } -ItemField jobs
+    }
+    , $byRun
+}
+
 function Read-SfMergeProofAnswer {
     <#
     .SYNOPSIS
         Reads from GitHub every answer New-SfMergeProof needs, for one pull
         request and its job ticket.
     .DESCRIPTION
-        Gives a hashtable: pull, files, mainBranch, compare, headCheckRuns,
-        headWorkflowRuns, mainCheckRuns, mainWorkflowRuns, comments, labels,
+        Gives a hashtable: pull, files, mainBranch, compare, headWorkflowRuns,
+        headRunJobs, mainWorkflowRuns, mainRunJobs, comments, labels,
         settingsFile, mainWorkflowFiles, headWorkflowFiles, jobIssue,
         itemFile, controlIssue, controlLabels and controlEvents. Each is the
         answer, or $null when its read failed or a read it needs failed.
@@ -132,7 +163,7 @@ function Read-SfMergeProofAnswer {
     )
     $answers = [ordered]@{
         pull = $null; files = $null; mainBranch = $null; compare = $null
-        headCheckRuns = $null; headWorkflowRuns = $null; mainCheckRuns = $null; mainWorkflowRuns = $null
+        headWorkflowRuns = $null; headRunJobs = $null; mainWorkflowRuns = $null; mainRunJobs = $null
         comments = $null; labels = $null; settingsFile = $null; mainWorkflowFiles = $null; headWorkflowFiles = $null
         jobIssue = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
     }
@@ -159,8 +190,12 @@ function Read-SfMergeProofAnswer {
     }
 
     if ($headSha) {
-        $answers.headCheckRuns = & $try { Get-SfMergeProofList -Path "$repoPath/commits/$headSha/check-runs" -Query @{ check_name = 'CI result'; per_page = 100 } -ItemField check_runs }
+        # CI result: the jobs of the workflow runs of the commit
+        # (SF-CI-RESULT-READ-1). No runs read, no jobs read.
         $answers.headWorkflowRuns = & $try { Get-SfMergeProofList -Path "$repoPath/actions/runs" -Query @{ head_sha = $headSha; per_page = 100 } -ItemField workflow_runs }
+        if ($null -ne $answers.headWorkflowRuns) {
+            $answers.headRunJobs = & $try { Get-SfMergeProofRunJobs -Repository $Repository -WorkflowRuns $answers.headWorkflowRuns }
+        }
     }
 
     $mainSha = $null
@@ -173,8 +208,10 @@ function Read-SfMergeProofAnswer {
     }
 
     if ($mainSha) {
-        $answers.mainCheckRuns = & $try { Get-SfMergeProofList -Path "$repoPath/commits/$mainSha/check-runs" -Query @{ check_name = 'CI result'; per_page = 100 } -ItemField check_runs }
         $answers.mainWorkflowRuns = & $try { Get-SfMergeProofList -Path "$repoPath/actions/runs" -Query @{ head_sha = $mainSha; per_page = 100 } -ItemField workflow_runs }
+        if ($null -ne $answers.mainWorkflowRuns) {
+            $answers.mainRunJobs = & $try { Get-SfMergeProofRunJobs -Repository $Repository -WorkflowRuns $answers.mainWorkflowRuns }
+        }
         $answers.settingsFile = & $try { Get-SfMergeProofFile -Repository $Repository -FilePath '.factory/settings.json' -Ref $mainSha }
         $answers.mainWorkflowFiles = & $try { Get-SfMergeProofWorkflowFile -Repository $Repository -Ref $mainSha }
         if ($headSha) {

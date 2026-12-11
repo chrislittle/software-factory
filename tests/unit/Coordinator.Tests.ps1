@@ -64,16 +64,18 @@ BeforeAll {
             # workflow's has github-actions[bot] (SF-ACTIONS-HOST-1).
             poster   = @{ login = 'contoso-owner'; app = 'claude' }
             # SF-STEP-INPUT-1: the pull requests of the target (items of
-            # GET pulls, in GitHub's shape), the check runs of each commit
-            # (GET commits/{sha}/check-runs), main's head, and whether a
-            # head commit holds main (the compare's merge base).
+            # GET pulls, in GitHub's shape), the workflow runs of each commit
+            # (GET actions/runs?head_sha=) and the jobs of each run (GET
+            # actions/runs/{id}/jobs; SF-CI-RESULT-READ-1), main's head, and
+            # whether a head commit holds main (the compare's merge base).
             pulls    = [System.Collections.Generic.List[object]]::new()
-            checkRuns = @{}
+            ciRuns   = @{}
+            ciJobs   = @{}
             mainSha  = 'c' * 40
             mainMerged = $true
-            # A check-runs page whose total_count is more than its items:
+            # A workflow runs page whose total_count is more than its items:
             # a read cut short (Get-SfMergeProofList throws).
-            checkRunsShort = $false
+            ciRunsShort = $false
             # SF-COORDINATOR-2: the body of each POST of a new pull request;
             # how many list reads a new pull request stays out of; and the
             # write whose answer is lost after GitHub took it (the write is
@@ -155,12 +157,26 @@ BeforeAll {
         $Gh.pulls.Add($pr)
         $pr
     }
-    function Add-SfFakeCheckRun {
-        <# One check run named CI result on a commit, made by GitHub Actions unless another app is given. #>
-        param($Gh, [string]$Commit = ('b' * 40), [string]$Status = 'completed', [AllowNull()][string]$Conclusion = 'success', [string]$App = 'github-actions')
-        if (-not $Gh.checkRuns.ContainsKey($Commit)) { $Gh.checkRuns[$Commit] = [System.Collections.Generic.List[object]]::new() }
+    function Add-SfFakeCiResult {
+        <#
+            One workflow run of the CI workflow on a commit, with one job
+            (named CI result unless -Name says otherwise), in the shape GitHub
+            gives them (SF-CI-RESULT-READ-1; recorded in
+            tests/fixtures/merge-proof/sandbox-pr16.json).
+        #>
+        param($Gh, [string]$Commit = ('b' * 40), [string]$Status = 'completed', [AllowNull()][string]$Conclusion = 'success', [string]$Name = 'CI result', [string]$RunEvent = 'push')
+        if (-not $Gh.ciRuns.ContainsKey($Commit)) { $Gh.ciRuns[$Commit] = [System.Collections.Generic.List[object]]::new() }
         $Gh.nextId++
-        $Gh.checkRuns[$Commit].Add([ordered]@{ id = $Gh.nextId; name = 'CI result'; head_sha = $Commit; status = $Status; conclusion = $Conclusion; html_url = "https://github.com/contoso/target/actions/runs/$($Gh.nextId)/job/$($Gh.nextId)"; app = [ordered]@{ slug = $App } })
+        $runId = $Gh.nextId
+        $Gh.ciRuns[$Commit].Add([ordered]@{ id = $runId; path = '.github/workflows/ci.yml'; event = $RunEvent; head_sha = $Commit; status = $Status; conclusion = $Conclusion; run_attempt = [long]1 })
+        $Gh.nextId++
+        $Gh.ciJobs[[string]$runId] = @([ordered]@{ id = $Gh.nextId; run_id = $runId; run_attempt = [long]1; head_sha = $Commit; name = $Name; status = $Status; conclusion = $Conclusion; html_url = "https://github.com/contoso/target/actions/runs/$runId/job/$($Gh.nextId)" })
+    }
+    function Get-SfFakeCiLink {
+        <# The link of the first CI result job on a commit. #>
+        param($Gh, [string]$Commit)
+        $run = @($Gh.ciRuns[$Commit])[0]
+        @($Gh.ciJobs[[string]$run.id])[0].html_url
     }
     function ConvertTo-SfFakeIssue {
         param($Issue)
@@ -272,10 +288,18 @@ BeforeAll {
                 foreach ($k in @($Gh.pullLag.Keys)) { if ($Gh.pullLag[$k] -gt 0) { $Gh.pullLag[$k]-- } }
                 break
             }
-            "^$base/commits/([0-9a-f]{40})/check-runs$" {
-                $mine = @(if ($Gh.checkRuns.ContainsKey($Matches[1])) { $Gh.checkRuns[$Matches[1]] | Where-Object { $_.name -ceq [string]$Query.check_name } })
-                $total = $mine.Count + $(if ($Gh.checkRunsShort) { 1 } else { 0 })
-                $result = @(, [ordered]@{ total_count = $total; check_runs = $mine })
+            "^$base/actions/runs$" {
+                $sha = [string]$Query.head_sha
+                $mine = @(if ($Gh.ciRuns.ContainsKey($sha)) { $Gh.ciRuns[$sha] })
+                $total = $mine.Count + $(if ($Gh.ciRunsShort) { 1 } else { 0 })
+                $result = @(, [ordered]@{ total_count = $total; workflow_runs = $mine })
+                break
+            }
+            "^$base/actions/runs/(\d+)/jobs$" {
+                if ([string]$Query.filter -cne 'latest') { throw "The model gives the jobs of the newest attempt only: GET $Path." }
+                if (-not $Gh.ciJobs.ContainsKey($Matches[1])) { throw "GitHub answered HTTP 404 for GET $Path." }
+                $mine = @($Gh.ciJobs[$Matches[1]])
+                $result = @(, [ordered]@{ total_count = $mine.Count; jobs = $mine })
                 break
             }
             "^$base/branches/(.+)$" {
@@ -903,14 +927,15 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         $gh = New-SfFakeGitHub
         $gh.refs['refs/heads/factory/job-7'] = 'b' * 40
         $gh.refs['refs/heads/factory/job-70'] = 'c' * 40
-        Add-SfFakeCheckRun -Gh $gh -Commit ('b' * 40) -Conclusion 'failure'
+        Add-SfFakeCiResult -Gh $gh -Commit ('b' * 40) -Conclusion 'failure'
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         @(Get-SfStarts $gh).Count | Should -Be 1
         $start = @(Get-SfStarts $gh)[0].body
         $start.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit $('b' * 40) type $script:pcBuilder"
-        $start | Should -Match ([regex]::Escape(@($gh.checkRuns['b' * 40])[0].html_url)) -Because 'the builder starts with the failed CI result of the head'
-        @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/commits/$('b' * 40)/check-runs (every page)" }).Count | Should -BeGreaterThan 0
+        $start | Should -Match ([regex]::Escape((Get-SfFakeCiLink $gh ('b' * 40)))) -Because 'the builder starts with the failed CI result of the head'
+        @($gh.calls | Where-Object { $_ -eq 'GET repos/contoso/target/actions/runs (every page)' }).Count | Should -BeGreaterThan 0
+        @($gh.calls | Where-Object { $_ -like '*check-runs*' }).Count | Should -Be 0 -Because 'GitHub refuses check runs to a fine-grained token (SF-CI-RESULT-READ-1)'
     }
 
     It 'a branch whose name only starts the same (factory/job-70 for job 7) is not the job''s branch' {
@@ -3649,14 +3674,14 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $gh.refs['refs/heads/factory/job-7'] = $script:head1
         $null = Add-SfVerdict $gh
         $null = Add-SfFakePull -Gh $gh
-        Add-SfFakeCheckRun -Gh $gh
+        Add-SfFakeCiResult -Gh $gh
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubRest -ParameterFilter { $Path -eq "repos/contoso/target/compare/$('c' * 40)...$script:head1" }
         $doc = Get-SfStatusDoc $gh
         $doc.reason | Should -BeLike 'The guard refused the merge.*'
         $doc.ciResult.result | Should -BeExactly 'passed'
-        $doc.ciResult.link | Should -BeExactly @($gh.checkRuns[$script:head1])[0].html_url
+        $doc.ciResult.link | Should -BeExactly (Get-SfFakeCiLink $gh $script:head1)
         $doc.review.verdict | Should -BeExactly 'ship'
     }
 
@@ -3679,22 +3704,25 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $gh.refs['refs/heads/factory/job-7'] = $script:head1
         $null = Add-SfVerdict $gh
         $null = Add-SfFakePull -Gh $gh
-        Add-SfFakeCheckRun -Gh $gh -Conclusion 'failure'
+        Add-SfFakeCiResult -Gh $gh -Conclusion 'failure'
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,round:1,worker:$script:pcBuilder"
         $b = @(Get-SfStarts $gh)[-1].body
         $b.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit $script:head1 type $script:pcBuilder"
-        $b | Should -Match ([regex]::Escape(@($gh.checkRuns[$script:head1])[0].html_url))
+        $b | Should -Match ([regex]::Escape((Get-SfFakeCiLink $gh $script:head1)))
     }
 
-    It 'CI: a failed CI result from another GitHub App does not count: the job waits for the CI result' {
+    It 'CI: a failed job of another name does not count: the job waits for the CI result' {
+        # SF-CI-RESULT-READ-1: the CI result runs are the jobs named CI
+        # result; a check run of another GitHub App is not a job, so it is
+        # never read.
         $gh = New-SfFakeGitHub
         Set-SfJobState $gh 'ci'
         $gh.refs['refs/heads/factory/job-7'] = $script:head1
         $null = Add-SfVerdict $gh
         $null = Add-SfFakePull -Gh $gh
-        Add-SfFakeCheckRun -Gh $gh -Conclusion 'failure' -App 'contoso-checks'
+        Add-SfFakeCiResult -Gh $gh -Conclusion 'failure' -Name 'CI result (old)'
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
@@ -3706,7 +3734,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Set-SfJobState $gh 'ci'
         $null = Add-SfVerdict $gh
         $null = Add-SfFakePull -Gh $gh -State 'closed' -MergedAt '2026-11-29T11:00:00Z'
-        Add-SfFakeCheckRun -Gh $gh
+        Add-SfFakeCiResult -Gh $gh
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:merged,round:1,worker:$script:pcBuilder"
@@ -3735,14 +3763,14 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Set-SfJobState $gh 'ci'
         $null = Add-SfVerdict $gh
         $null = Add-SfFakePull -Gh $gh -State 'closed' -MergedAt '2026-11-29T11:00:00Z'
-        Add-SfFakeCheckRun -Gh $gh
+        Add-SfFakeCiResult -Gh $gh
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         (Get-SfStatusDoc $gh).state | Should -BeExactly 'merged'
         $gh.calls.Clear()
         $null = Invoke-SfRun
         @($gh.calls | Where-Object { $_ -like '* repos/contoso/target/issues/7' }).Count | Should -BeGreaterThan 0 -Because 'the run read the job'
-        @($gh.calls | Where-Object { $_ -like '*/pulls*' -or $_ -like '*/check-runs*' }).Count | Should -Be 0
+        @($gh.calls | Where-Object { $_ -like '*/pulls*' -or $_ -like '*/actions/runs*' -or $_ -like '*/check-runs*' }).Count | Should -Be 0
     }
 
     It 'a job at Merged whose status comment does not show the merge reads the pull request, so the merge is recorded' {
@@ -3750,7 +3778,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Set-SfJobState $gh 'merged'
         $null = Add-SfVerdict $gh
         $null = Add-SfFakePull -Gh $gh -State 'closed' -MergedAt '2026-11-29T11:00:00Z'
-        Add-SfFakeCheckRun -Gh $gh
+        Add-SfFakeCiResult -Gh $gh
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         $doc = Get-SfStatusDoc $gh
@@ -3760,7 +3788,8 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
 
     It 'a failed read of <What> is a failed read: no label moves, no worker starts, and the count is 1' -ForEach @(
         @{ What = 'the pull requests'; State = 'review'; Fail = '*/pulls'; Want = 'the pull request' }
-        @{ What = 'the CI result runs'; State = 'building'; Fail = '*/check-runs'; Want = 'the CI result' }
+        @{ What = 'the CI result runs'; State = 'building'; Fail = '*/actions/runs'; Want = 'the CI result' }
+        @{ What = 'the jobs of a CI run'; State = 'building'; Fail = '*/actions/runs/*/jobs'; Want = 'the CI result'; CiRun = $true }
         @{ What = 'main''s head'; State = 'ci'; Fail = '*/branches/*'; Want = 'whether main is merged into the branch' }
         @{ What = 'the compare'; State = 'ci'; Fail = '*/compare/*'; Want = 'whether main is merged into the branch' }
     ) {
@@ -3769,6 +3798,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Add-SfBuilderDone $gh
         $null = Add-SfVerdict $gh
         $null = Add-SfFakePull -Gh $gh
+        if ($CiRun) { Add-SfFakeCiResult -Gh $gh -Commit $script:head1 }
         $script:failGlob = $Fail
         $gh.failOn = { param($m, $pa) $m -eq 'GET' -and $pa -like $script:failGlob }
         $before = Get-SfLabelsSorted $gh
@@ -3788,7 +3818,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $gh = New-SfFakeGitHub
         Set-SfJobState $gh 'building'
         Add-SfBuilderDone $gh
-        $gh.checkRunsShort = $true
+        $gh.ciRunsShort = $true
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,round:1,worker:$script:pcBuilder"
@@ -3846,7 +3876,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                     $bodies = @($g.issues['7'].comments | ForEach-Object { [string]$_.body })
                     if (@($bodies | Where-Object { $_.StartsWith("start worker builder round 1 commit none ") }).Count -and -not @($bodies | Where-Object { $_.StartsWith('end worker builder ') }).Count) {
                         $g.refs['refs/heads/factory/job-7'] = $script:head1
-                        Add-SfFakeCheckRun -Gh $g
+                        Add-SfFakeCiResult -Gh $g
                         $null = Add-SfFakeComment -Gh $g -Issue 7 -Body 'end worker builder round 1 commit none result finished' -Login 'contoso-owner' -App $null
                     }
                     if (@($bodies | Where-Object { $_.StartsWith("start worker reviewer round 1 commit $script:head1 ") }).Count -and -not @($bodies | Where-Object { $_.StartsWith('Verdict: ') }).Count) {
@@ -4692,7 +4722,7 @@ Describe 'the coordinator: the test record run (SF-TEST-RECORD-WRITER-1)' {
                 $rd = @{ number = 7; sources = @($coord); trustedSources = @($coord, $src); owners = @('contoso-owner'); mergeCall = 'not-allowed'
                     issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = 'factory:ci' }, @{ name = 'worker:pc-claude' }, @{ name = 'round:2' }) }
                     comments = @($comments); branchHead = $head; branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false
-                    pulls = @(); checkRuns = @() }
+                    pulls = @(); ciResultRuns = @{ workflowRuns = @(); runJobs = @{} } }
                 (ConvertTo-SfCoordinatorJob -Read $rd).Job
             }
             @{
