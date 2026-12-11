@@ -351,6 +351,52 @@ and what waits for it.
     - What waits: SF-MERGE-IDENTITY-BYPASS-1 (the probe), SF-MERGE-WORKFLOW-1,
       and every merge that the factory makes by itself.
 
+15. **Sign `gh` on your PC in with a token that has no admin rights**
+    (SF-WORKER-ADMIN-TOKEN-1, design section 5, The worker's token on the PC).
+    - What was found: `gh` on your PC uses your full account. Every worker on
+      the PC can use it, so every worker is an admin of the repository.
+    - The plan: a fine-grained personal access token that can push, comment,
+      label and open pull requests, but cannot change settings, rules or
+      secrets. You make admin changes in the browser.
+    - The build session never sees the token. You copy it, and one command
+      gives it to `gh` from the clipboard.
+    - After the sign-in, the build session runs the sandbox probe. If a part
+      of the factory fails with the token, sign in again with
+      `gh auth login --web`, and the build session tells you.
+
+    Part A. Make the token (GitHub, Managing your personal access tokens,
+    read 2026-12-11):
+
+    1. On GitHub, click your profile picture. Then click **Settings**.
+    2. In the left sidebar, click **Developer settings**. Then click
+       **Personal access tokens**, then **Fine-grained tokens**.
+    3. Click **Generate new token**.
+    4. In **Token name**, type `factory PC worker`.
+    5. In **Expiration**, select 90 days.
+    6. In **Resource owner**, keep your account.
+    7. Under **Repository access**, select **Only select repositories**.
+       Select the factory repository and the two sandbox repositories.
+    8. Under **Permissions**, add these repository permissions, each with the
+       access shown: **Contents**: Read and write; **Pull requests**: Read
+       and write; **Issues**: Read and write; **Actions**: Read and write;
+       **Workflows**: Read and write; **Commit statuses**: Read-only.
+       **Metadata** is Read-only by itself.
+    9. Do not add **Administration**, **Environments**, **Secrets** or
+       **Variables**.
+    10. Click **Generate token**. Then click the copy button next to the token.
+
+    Part B. Give it to `gh`. In PowerShell, run this line. It reads the
+    token from the clipboard, so the token is not shown:
+
+    ```powershell
+    Get-Clipboard | gh auth login --hostname github.com --git-protocol https --with-token
+    ```
+
+    11. Then run `Set-Clipboard -Value ' '` to clear the clipboard.
+    12. Tell the build session that it is done.
+
+    - What waits: the probe of SF-WORKER-ADMIN-TOKEN-1, then action 14.
+
 ## Done
 
 - 2026-11-29: the owner made software-factory public. Measured after: the

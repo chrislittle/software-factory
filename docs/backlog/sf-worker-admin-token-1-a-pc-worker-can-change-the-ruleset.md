@@ -58,3 +58,21 @@ Ways to look at, to choose from a probe:
   item: the bootstrap's Your actions step for the merge GitHub App
   (`BootstrapPlan.ps1`, the words it prints) and design section 13. Found by
   the review of SF-MERGE-IDENTITY-BYPASS-1 on 2026-12-05.
+- The reads of `CI result` work with the chosen token, or they move to a
+  read that does (design section 5, The worker's token on the PC).
+
+## Progress (2026-12-11)
+
+- The way is chosen, with the owner's go-ahead: `gh` on the PC is signed
+  in with a fine-grained personal access token with no Administration,
+  Environments, Secrets or Variables permission. Design section 5, The
+  worker's token on the PC, has the permissions, the sources and the probe.
+- Measured: `gh` on the PC uses an OAuth token in the Windows keyring with
+  the scopes `repo`, `workflow`, `gist` and `read:org`.
+- Found: GitHub lists the Checks API as a thing that a fine-grained token
+  cannot call. The factory reads `CI result` through check runs. The probe
+  measures that read before the PC changes its token.
+- Left: a worker runs as the owner's Windows account and can reach what
+  that account reaches. Filed as SF-WORKER-OS-ACCOUNT-1.
+- Next: the owner makes the token for the sandbox repositories, then the
+  probe.
