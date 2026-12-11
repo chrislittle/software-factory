@@ -80,6 +80,12 @@ Ways to look at, to choose from a probe:
   The read of the Actions settings tells the two tokens apart.
 - Found: `CI result` through check runs is refused. Filed as
   SF-CI-RESULT-READ-1.
+- Found: the sign-in of `gh` is for the whole PC. Every Claude Code
+  session of the owner used the limited token too, and work in other
+  repositories was refused. So after the probe the owner signed in again
+  with the full account and deleted the token. The switch waits for
+  SF-CI-RESULT-READ-1, and the owner is told first that it changes every
+  session on the PC.
 - Left for this item: the readiness check line with its test and mutation
   check, the words that send the owner to action 14, and the change of a
   ruleset on a public repository.
