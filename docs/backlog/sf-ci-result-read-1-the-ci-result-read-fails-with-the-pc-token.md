@@ -77,7 +77,7 @@ named CI result is refused; a re-run at attempt 2 is allowed; two runs that
 disagree; a failed workflow run with a passed job; every binding mismatch;
 filter=latest on every jobs read; no check-runs call anywhere; a failed jobs
 read is a failed read in the app; no CI result job yet is an empty list.
-Full suite: 4559 passed, 0 failed, 1 skipped. Node tests: 9 files passed.
+Full suite after main was merged in: 4563 passed, 0 failed, 1 skipped (one earlier run stopped in PSScriptAnalyzer with a null reference, the known stop of SF-PC-BUILDER-GH-DENIED-1; a new process passed). Node tests: 9 files passed.
 
 **Mutation checks.** 21 applied, 18 caught, 3 equivalent.
 
