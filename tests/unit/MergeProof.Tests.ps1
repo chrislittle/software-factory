@@ -425,6 +425,15 @@ Describe 'the merge proof: which CI result runs the guard counts' {
         (Invoke-SfTestProof $answers).ciResult | Should -BeNullOrEmpty
     }
 
+    It 'reads no jobs for a run id that is text, so the id never goes into a path' {
+        # SF-CI-RESULT-READ-1: the run id goes into actions/runs/<id>/jobs.
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.headRuns][0].workflow_runs[0].id = '1/../../pulls'
+        (Invoke-SfTestProof $answers).ciResult | Should -BeNullOrEmpty
+        @($script:calls | Where-Object { $_.Key -like '*../*' }).Count | Should -Be 0
+        @($script:calls | Where-Object { $_.Key -like '*/jobs*' }).Count | Should -Be 1 -Because 'one bad run id stops every jobs read of the head; main has one run'
+    }
+
     It 'gives null CI result runs when a workflow run has no readable commit' {
         $answers = New-SfTestAnswers
         $answers[$script:keys.headRuns][0].workflow_runs[0].head_sha = 'abc'
