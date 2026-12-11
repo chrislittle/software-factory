@@ -28,3 +28,11 @@ is the only thing that stops it, or one of two.
 - The answers are recorded into `tests/fixtures/merge-proof/`, and a test
   shows the guard's answer on that real shape.
 - `docs/design.md` section 5 states the measured fact, with its date.
+
+## Added 2026-12-11 (SF-CI-RESULT-READ-1)
+
+The factory now reads the `CI result` runs from the jobs of the workflow
+runs (`actions/runs/<id>/jobs`), not from the check runs of the commit.
+The question of this probe is now: does a check run that a step makes
+through the Checks API show in the jobs list of a workflow run? Record the
+jobs list of each run on that commit too.

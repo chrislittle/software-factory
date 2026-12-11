@@ -54,3 +54,14 @@ coordinator's job never holds a token of the merge GitHub App. It asks the
 merge workflow with `workflow_dispatch` (SF-MERGE-WORKFLOW-1), and only the
 merge job references the environment `factory-merge`. Probe 4 runs in the
 merge job.
+
+## Added 2026-12-11 (SF-CI-RESULT-READ-1)
+
+The merge proof and the coordinator no longer read
+`commits/<sha>/check-runs`. They read `actions/runs?head_sha=` and
+`actions/runs/<id>/jobs` (design section 5, How the factory reads CI
+result). The probe of SF-WORKER-ADMIN-TOKEN-1 measured that these calls
+need Actions, read (2026-12-11, design section 5), and the coordinator
+workflow has `actions: read`, so it needs no `checks: read`.
+That the workflow's token reads them is not measured: this item's flow in
+the sandbox measures it.

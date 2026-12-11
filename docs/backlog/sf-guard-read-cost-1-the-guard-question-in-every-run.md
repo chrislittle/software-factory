@@ -46,3 +46,11 @@ Ways to close it, to choose by measurement:
 - A Pester test of the rule chosen: a run asks the guard only when the rule
   says, and a change to each input the rule names makes it ask again.
 - A mutation for each rule.
+
+## Added 2026-12-11 (SF-CI-RESULT-READ-1)
+
+The `CI result` read is now one read of jobs for each workflow run of the
+head and of main, where it was one read of check runs for each commit. With
+one workflow file and three workflow runs, one merge proof is 19 GitHub
+reads, not 18 (`tests/unit/MergeProof.Tests.ps1`). Each more workflow run on
+the head or on main adds one read.

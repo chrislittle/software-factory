@@ -473,6 +473,18 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $doc.repositories[0].settings.result | Should -Be 'not-known'
     }
 
+    It 'a failed read of the jobs of one workflow run makes the CI result runs of that pull request a failed read, never a part (SF-CI-RESULT-READ-1)' {
+        $global:SfFakeGhAnswers = $script:answers.Clone()
+        $global:SfFakeGhAnswers['repos/contoso/target/actions/runs/5/jobs?filter=latest&per_page=100'] = @{ code = 1; err = 'gh: Resource not accessible by integration (HTTP 403)' }
+        $other = Join-Path $TestDrive 'no-jobs.json'
+        try { & $script:tool -Repository 'contoso/target' -OutFile $other }
+        finally { $global:SfFakeGhAnswers = $script:answers }
+        $doc = [System.IO.File]::ReadAllText($other) | ConvertFrom-Json -AsHashtable
+        $null -eq $doc.repositories[0].pullRequests[0].ciResultRuns | Should -BeTrue
+        $doc.repositories[0].reads.ciResultRuns.result | Should -Be 'failed'
+        $doc.repositories[0].reads.ciResultRuns.reason | Should -Be 'GitHub did not give the CI result runs of pull request #50.'
+    }
+
     It 'turns a failed gh call into Not known with its reason' {
         $job43 = $script:doc.repositories[0].jobs | Where-Object issue -eq 43
         $job43.status.result | Should -Be 'not-known'

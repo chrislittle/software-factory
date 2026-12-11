@@ -36,3 +36,11 @@ has not been measured.
   table reads "no run on the head of main" as a plain wait for a fixed time
   after the head of `main` moved, and as an owner wait after it. Tests for
   both sides of the limit, and a mutation of each.
+
+## Added 2026-12-11 (SF-CI-RESULT-READ-1)
+
+The guard's check on `main` now reads the `CI result` job of each workflow
+run of the head of `main` (`actions/runs?head_sha=` and
+`actions/runs/<id>/jobs`), not the check runs. When the jobs list of a run
+first shows the `CI result` job, and with what status, is not measured.
+Measure it with the jobs list in this item's probe.

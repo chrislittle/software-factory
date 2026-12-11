@@ -588,12 +588,14 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         @{ What = 'an edited end record'; Want = 'the state of the workers' }
         @{ What = 'an edited verdict record'; Want = 'the review verdicts' }
         @{ What = 'CI result jobs not in GitHub''s shape'; Want = 'the CI result' }
+        @{ What = 'CI result read that is not a hashtable'; Want = 'the CI result' }
     ) {
         $rd = New-SfRead -State 'review' -Comments @(New-SfStart -Id 10)
         switch ($What) {
             'two open pull requests' { $rd.pulls = @((New-SfPull -Number 11), (New-SfPull -Number 12)) }
             'an edited end record' { $rd.comments = @((New-SfStart -Id 10), (New-SfComment -Id 11 -Body 'end worker builder round 1 commit none result finished' -Edited)) }
             'an edited verdict record' { $rd.comments = @(New-SfRecord -Id 30 -Kind 'reviewer' -Verdict 'SHIP' -Commit $script:headA -Login 'contoso-reviewer' -App 'claude' -Edited) }
+            'CI result read that is not a hashtable' { $rd.ciResultRuns = @('x') }
             default { $rd.ciResultRuns = @{ workflowRuns = @('x'); runJobs = @{} } }
         }
         $built = ConvertTo-SfJobOf $rd
