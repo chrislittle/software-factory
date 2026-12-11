@@ -150,8 +150,8 @@ function Read-SfCoordinatorJob {
         SF-STEP-INPUT-1): the job ticket and its comments (the status
         comment, the start and end records of the workers, the verdict
         records), the branch head, and by the state (Get-SfJobReadNeed) the
-        pull requests of the branch, the CI result check runs of the head
-        commit, and main's head with the compare. The head is the branch's,
+        pull requests of the branch, the CI result runs of the head commit
+        (its workflow runs and their jobs, SF-CI-RESULT-READ-1), and main's head with the compare. The head is the branch's,
         or, when the branch has no commit, the head of its open or merged
         pull request. Context.TrustedSources (every trusted source of the
         settings file) and Context.Owners decide whose records count.
@@ -200,7 +200,7 @@ function Read-SfCoordinatorJob {
         # the head of its open or merged pull request.
         if (-not $read['branchError'] -and -not $head -and $null -ne $pull -and $pull['state'] -in 'open', 'merged') { $head = $pull['head'] }
         if ($head -and $need.CiResult) {
-            try { $read['checkRuns'] = Read-SfCoordinatorCiResultRuns -Repository $repo -Commit $head }
+            try { $read['ciResultRuns'] = Read-SfCoordinatorCiResultRuns -Repository $repo -Commit $head }
             catch { $read['ciError'] = $true }
         }
         if ($head -and $need.MainMergedIn -and $null -ne $pull -and $pull['state'] -ceq 'open') {

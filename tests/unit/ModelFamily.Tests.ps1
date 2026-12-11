@@ -49,7 +49,7 @@ BeforeAll {
             $rd = @{ number = $n; sources = $src; trustedSources = $src; owners = @('contoso-owner'); mergeCall = 'allowed'
                 issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = 'factory:review' }, @{ name = "worker:$w" }, @{ name = 'round:1' }) }
                 comments = @(); branchHead = ('b' * 40); branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false
-                pulls = @(); pullsError = $false; checkRuns = @(); ciError = $false
+                pulls = @(); pullsError = $false; ciResultRuns = @{ workflowRuns = @(); runJobs = @{} }; ciError = $false
             }
             if (-not $nk) { $rd['registry'] = $(if ($nr) { $null } else { (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }) }
             ConvertTo-SfCoordinatorJob -Read $rd

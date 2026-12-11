@@ -134,6 +134,11 @@ function Get-SfCiRunFinding {
         from a pull request: measured in factory-sandbox). Every run on the
         commit must pass; a run on another commit is not proof for this one
         and is left out. No run on the commit refuses.
+
+        Merge proof version 5 (SF-CI-RESULT-READ-1): each run is a job named
+        CI result of a GitHub Actions workflow run, with the workflow file of
+        its run. Only GitHub Actions makes a workflow job, so a run has no
+        GitHub App field.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -154,12 +159,10 @@ function Get-SfCiRunFinding {
         if (-not (Test-SfCommitId $run['commit'])) { return $notKnown }
         if ($run['status'] -isnot [string]) { return $notKnown }
         if ($null -ne $run['conclusion'] -and $run['conclusion'] -isnot [string]) { return $notKnown }
-        # The GitHub App and the workflow file must be said, as text or as
-        # null: "no GitHub App" and "not said" are two answers.
-        foreach ($field in 'app', 'workflowPath') {
-            if (-not $run.Contains($field)) { return $notKnown }
-            if ($null -ne $run[$field] -and $run[$field] -isnot [string]) { return $notKnown }
-        }
+        # The workflow file must be said, as text or as null: "no workflow
+        # file" and "not said" are two answers.
+        if (-not $run.Contains('workflowPath')) { return $notKnown }
+        if ($null -ne $run['workflowPath'] -and $run['workflowPath'] -isnot [string]) { return $notKnown }
     }
     $workflowRuns = $CiResult['workflowRuns']
     if (-not (Test-SfGuardList $workflowRuns)) { return $notKnown }
@@ -172,12 +175,11 @@ function Get-SfCiRunFinding {
         if ($null -ne $run['workflowPath'] -and $run['workflowPath'] -isnot [string]) { return $notKnown }
     }
 
-    # Only a run that GitHub Actions made in the CI workflow counts
-    # (SF-MERGE-PROOF-1). Any other run with the name CI result is left out,
-    # whatever it says: anybody with a GitHub App, or a branch with a new
-    # workflow, can make one.
+    # Only a CI result job of the CI workflow counts (SF-MERGE-PROOF-1,
+    # SF-CI-RESULT-READ-1). A CI result job of any other workflow is left
+    # out, whatever it says: a branch with a new workflow can make one.
     $short = Get-SfShortCommit $Commit
-    $onCommit = @($runs | Where-Object { $_['commit'] -ceq $Commit -and $_['app'] -ceq 'github-actions' -and $_['workflowPath'] -ceq $WorkflowPath })
+    $onCommit = @($runs | Where-Object { $_['commit'] -ceq $Commit -and $_['workflowPath'] -ceq $WorkflowPath })
     if ($onCommit.Count -eq 0) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no run of the CI workflow by GitHub Actions is on commit $short."
     }
@@ -194,10 +196,9 @@ function Get-SfCiRunFinding {
 
     # Every workflow run of the CI workflow on the commit passed too. A step
     # can make a check run named CI result through the Checks API with the
-    # workflow's own token (its app is then github-actions), so a passing
-    # check run alone is not proof (SF-MERGE-PROOF-1 review). Whether such a
-    # check run joins the workflow run's check suite is not measured yet
-    # (SF-CI-CHECKRUN-PROBE-1).
+    # workflow's own token, so a passing CI result run alone is not proof
+    # (SF-MERGE-PROOF-1 review). Whether the jobs list of a workflow run can
+    # show such a check run is not measured yet (SF-CI-CHECKRUN-PROBE-1).
     $ciRuns = @($workflowRuns | Where-Object { $_['commit'] -ceq $Commit -and $_['workflowPath'] -ceq $WorkflowPath })
     if ($ciRuns.Count -eq 0) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no workflow run of the CI workflow is on commit $short."

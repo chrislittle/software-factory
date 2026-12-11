@@ -5,9 +5,11 @@
 # Each function here turns what GitHub gave into one part of the step
 # table's input. No call leaves the process: the boundary reads are proven
 # with the model of GitHub in Coordinator.Tests.ps1. The comments, pull
-# requests and check runs below have GitHub's field names (REST interface,
+# requests below have GitHub's field names (REST interface,
 # docs.github.com/en/rest, read 2026-11-29), and the sandbox run of this item
-# read the same fields from factory-sandbox-new.
+# read the same fields from factory-sandbox-new. The workflow runs and jobs
+# have the fields recorded in tests/fixtures/merge-proof/sandbox-pr16.json
+# (SF-CI-RESULT-READ-1, 2026-12-11).
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -57,10 +59,27 @@ BeforeAll {
             base      = [ordered]@{ ref = $Base; repo = [ordered]@{ full_name = 'contoso/target'; default_branch = 'main' } }
         }
     }
-    function New-SfCheckRun {
-        <# One item of check_runs from GET commits/{sha}/check-runs, in GitHub's shape. #>
-        param([string]$Commit = ('a' * 40), [string]$Status = 'completed', [AllowNull()][string]$Conclusion = 'success', [string]$App = 'github-actions', [string]$Name = 'CI result', [long]$Id = 1)
-        [ordered]@{ id = $Id; name = $Name; head_sha = $Commit; status = $Status; conclusion = $Conclusion; html_url = "https://github.com/contoso/target/actions/runs/$Id/job/$Id"; app = [ordered]@{ slug = $App } }
+    function New-SfCiJob {
+        <#
+            One item of jobs from GET actions/runs/{run_id}/jobs, in GitHub's
+            shape (SF-CI-RESULT-READ-1; recorded in
+            tests/fixtures/merge-proof/sandbox-pr16.json).
+        #>
+        param([long]$Run = 100, [string]$Commit = ('a' * 40), [string]$Status = 'completed', [AllowNull()][string]$Conclusion = 'success', [string]$Name = 'CI result', [long]$Id = 1, [long]$Attempt = 1)
+        [ordered]@{ id = $Id; run_id = $Run; run_attempt = $Attempt; head_sha = $Commit; name = $Name; status = $Status; conclusion = $Conclusion; html_url = "https://github.com/contoso/target/actions/runs/$Run/job/$Id" }
+    }
+    function New-SfCiRead {
+        <#
+            The CI result read of one commit, as Read-SfCoordinatorCiResultRuns
+            gives it: GitHub's workflow runs of the commit (each in GitHub's
+            shape) and the jobs of each run, by run id as text. -Runs: one
+            hashtable for each run, with Id and Event. -Jobs: New-SfCiJob items.
+        #>
+        param([object[]]$Jobs = @(), [object[]]$Runs = @(@{ Id = 100; Event = 'push' }), [string]$Commit = ('a' * 40))
+        $workflowRuns = @(foreach ($r in $Runs) { [ordered]@{ id = [long]$r.Id; path = '.github/workflows/ci.yml'; event = $r.Event; head_sha = $Commit; status = 'completed'; conclusion = 'success'; run_attempt = [long]1 } })
+        $runJobs = @{}
+        foreach ($r in $Runs) { $runJobs[[string]$r.Id] = @($Jobs | Where-Object { $_.run_id -eq $r.Id }) }
+        @{ workflowRuns = $workflowRuns; runJobs = $runJobs }
     }
 }
 
@@ -411,40 +430,61 @@ Describe 'the pull request of the job branch (design section 5)' {
 }
 
 Describe 'the CI result runs of the head commit (design section 5)' {
-    It 'each CI result check run that GitHub Actions made, in the step table''s shape' {
-        $runs = InModuleScope SoftwareFactory -Parameters @{ l = @((New-SfCheckRun -Id 1), (New-SfCheckRun -Id 2 -Conclusion 'failure')) } { param($l) ConvertTo-SfJobCiRun -CheckRuns $l }
+    # SF-CI-RESULT-READ-1: the CI result runs are the jobs named CI result of
+    # the workflow runs of the head commit, read through the merge proof's
+    # one reader (Get-SfCiResultJobList).
+    It 'each CI result job of the runs of the commit, in the step table''s shape, with the event of its run' {
+        $read = New-SfCiRead -Runs @(@{ Id = 100; Event = 'push' }, @{ Id = 200; Event = 'pull_request' }) -Jobs @((New-SfCiJob -Run 100 -Id 1), (New-SfCiJob -Run 200 -Id 2 -Conclusion 'failure'))
+        $runs = InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertTo-SfJobCiRun -WorkflowRuns $r.workflowRuns -RunJobs $r.runJobs }
         @($runs).Count | Should -Be 2
         $runs[0].name | Should -BeExactly 'CI result'
         $runs[0].commit | Should -BeExactly $script:headA
         $runs[0].status | Should -BeExactly 'completed'
         $runs[0].conclusion | Should -BeExactly 'success'
-        $runs[0].link | Should -BeExactly 'https://github.com/contoso/target/actions/runs/1/job/1'
+        $runs[0].event | Should -BeExactly 'push'
+        $runs[0].link | Should -BeExactly 'https://github.com/contoso/target/actions/runs/100/job/1'
         $runs[1].conclusion | Should -BeExactly 'failure'
+        $runs[1].event | Should -BeExactly 'pull_request'
     }
 
-    It 'a check run from another GitHub App, or of another name, does not count' {
-        $runs = InModuleScope SoftwareFactory -Parameters @{ l = @((New-SfCheckRun -Id 1 -App 'contoso-checks' -Conclusion 'failure'), (New-SfCheckRun -Id 2 -Name 'lint' -Conclusion 'failure')) } { param($l) ConvertTo-SfJobCiRun -CheckRuns $l }
+    It 'the link of a passed CI result is the pull request run''s, from the event of its run' {
+        $read = New-SfCiRead -Runs @(@{ Id = 100; Event = 'push' }, @{ Id = 200; Event = 'pull_request' }) -Jobs @((New-SfCiJob -Run 100 -Id 1), (New-SfCiJob -Run 200 -Id 2))
+        $runs = InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertTo-SfJobCiRun -WorkflowRuns $r.workflowRuns -RunJobs $r.runJobs }
+        $answer = InModuleScope SoftwareFactory -Parameters @{ r = @($runs); h = $script:headA } { param($r, $h) Get-SfCiResultOnCommit -Runs $r -Commit $h }
+        $answer.Result | Should -BeExactly 'passed'
+        $answer.Link | Should -BeExactly 'https://github.com/contoso/target/actions/runs/200/job/2'
+    }
+
+    It 'a job of another name does not count' {
+        $read = New-SfCiRead -Jobs @((New-SfCiJob -Id 1 -Name 'lint' -Conclusion 'failure'), (New-SfCiJob -Id 2 -Name 'CI result (old)' -Conclusion 'failure'))
+        $runs = InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertTo-SfJobCiRun -WorkflowRuns $r.workflowRuns -RunJobs $r.runJobs }
         @($runs).Count | Should -Be 0
         $answer = InModuleScope SoftwareFactory -Parameters @{ r = @($runs); h = $script:headA } { param($r, $h) Get-SfCiResultOnCommit -Runs $r -Commit $h }
-        $answer.Result | Should -BeExactly 'none' -Because 'a failed check run from another app never sends the job back to the builder'
+        $answer.Result | Should -BeExactly 'none' -Because 'a failed job of another name never sends the job back to the builder'
     }
 
-    It 'a running check run has no conclusion yet' {
-        $runs = InModuleScope SoftwareFactory -Parameters @{ l = @(New-SfCheckRun -Status 'in_progress' -Conclusion $null) } { param($l) ConvertTo-SfJobCiRun -CheckRuns $l }
+    It 'a running job has no conclusion yet' {
+        $read = New-SfCiRead -Jobs @(New-SfCiJob -Status 'in_progress' -Conclusion $null)
+        $runs = InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertTo-SfJobCiRun -WorkflowRuns $r.workflowRuns -RunJobs $r.runJobs }
         $runs[0].status | Should -BeExactly 'in_progress'
         $runs[0].conclusion | Should -BeNullOrEmpty
     }
 
-    It 'a list or a check run not in GitHub''s shape gives no list: <What>' -ForEach @(
-        @{ What = 'no list'; List = $null }
-        @{ What = 'a short commit'; List = @(@{ name = 'CI result'; head_sha = 'abc'; status = 'completed'; conclusion = 'success'; app = @{ slug = 'github-actions' } }) }
-        @{ What = 'no status'; List = @(@{ name = 'CI result'; head_sha = ('a' * 40); status = $null; conclusion = 'success'; app = @{ slug = 'github-actions' } }) }
-        @{ What = 'not an object'; List = @('CI result') }
+    It 'a read not in GitHub''s shape gives no list: <What>' -ForEach @(
+        @{ What = 'no runs list'; Change = { param($r) $r.workflowRuns = $null } }
+        @{ What = 'no jobs'; Change = { param($r) $r.runJobs = $null } }
+        @{ What = 'a run with no jobs list'; Change = { param($r) $r.runJobs.Remove('100') } }
+        @{ What = 'a job with a short commit'; Change = { param($r) $r.runJobs['100'][0].head_sha = 'abc' } }
+        @{ What = 'a job with no status'; Change = { param($r) $r.runJobs['100'][0].status = $null } }
+        @{ What = 'a job that is not an object'; Change = { param($r) $r.runJobs['100'] = @('CI result') } }
+        @{ What = 'a job of an older attempt than its run'; Change = { param($r) $r.workflowRuns[0].run_attempt = [long]2 } }
+        @{ What = 'a job of another run'; Change = { param($r) $r.runJobs['100'][0].run_id = [long]7 } }
     ) {
-        InModuleScope SoftwareFactory -Parameters @{ l = $List } { param($l) ConvertTo-SfJobCiRun -CheckRuns $l } | Should -BeNullOrEmpty
+        $read = New-SfCiRead -Jobs @(New-SfCiJob)
+        & $Change $read
+        InModuleScope SoftwareFactory -Parameters @{ r = $read } { param($r) ConvertTo-SfJobCiRun -WorkflowRuns $r.workflowRuns -RunJobs $r.runJobs } | Should -BeNullOrEmpty
     }
 }
-
 Describe 'main merged in: the guard''s rule (design section 5)' {
     It 'true when the merge base is main''s head, false when it is another commit, Not known otherwise' {
         InModuleScope SoftwareFactory -Parameters @{ m = ('c' * 40); o = ('e' * 40) } {
@@ -498,7 +538,7 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
                 registry = $null; mergeCall = 'not-allowed'
                 issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = "factory:$State" }, @{ name = 'worker:claude-code-pc-builder' }, @{ name = 'round:1' }) }
                 comments = $Comments; branchHead = $Head; branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false
-                pulls = @(); pullsError = $false; checkRuns = @(); ciError = $false; mainBranch = $null; compare = $null; mergedInError = $false
+                pulls = @(); pullsError = $false; ciResultRuns = @{ workflowRuns = @(); runJobs = @{} }; ciError = $false; mainBranch = $null; compare = $null; mergedInError = $false
             }
         }
         function ConvertTo-SfJobOf { param($Read) InModuleScope SoftwareFactory -Parameters @{ r = $Read } { param($r) ConvertTo-SfCoordinatorJob -Read $r } }
@@ -535,7 +575,7 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
 
     It 'a part the reader was not given is Not known, never "none": <What>' -ForEach @(
         @{ What = 'the pull requests at Review'; Key = 'pulls'; State = 'review'; Want = 'the pull request' }
-        @{ What = 'the CI result runs with a head'; Key = 'checkRuns'; State = 'building'; Want = 'the CI result' }
+        @{ What = 'the CI result runs with a head'; Key = 'ciResultRuns'; State = 'building'; Want = 'the CI result' }
     ) {
         $rd = New-SfRead -State $State
         $rd.Remove($Key)
@@ -547,14 +587,16 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         @{ What = 'two open pull requests'; Want = 'the pull request' }
         @{ What = 'an edited end record'; Want = 'the state of the workers' }
         @{ What = 'an edited verdict record'; Want = 'the review verdicts' }
-        @{ What = 'check runs not in GitHub''s shape'; Want = 'the CI result' }
+        @{ What = 'CI result jobs not in GitHub''s shape'; Want = 'the CI result' }
+        @{ What = 'CI result read that is not a hashtable'; Want = 'the CI result' }
     ) {
         $rd = New-SfRead -State 'review' -Comments @(New-SfStart -Id 10)
         switch ($What) {
             'two open pull requests' { $rd.pulls = @((New-SfPull -Number 11), (New-SfPull -Number 12)) }
             'an edited end record' { $rd.comments = @((New-SfStart -Id 10), (New-SfComment -Id 11 -Body 'end worker builder round 1 commit none result finished' -Edited)) }
             'an edited verdict record' { $rd.comments = @(New-SfRecord -Id 30 -Kind 'reviewer' -Verdict 'SHIP' -Commit $script:headA -Login 'contoso-reviewer' -App 'claude' -Edited) }
-            default { $rd.checkRuns = @('x') }
+            'CI result read that is not a hashtable' { $rd.ciResultRuns = @('x') }
+            default { $rd.ciResultRuns = @{ workflowRuns = @('x'); runJobs = @{} } }
         }
         $built = ConvertTo-SfJobOf $rd
         @($built.Job.readErrors) | Should -Contain $Want
@@ -617,7 +659,7 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
     It 'the verdicts and the CI runs reach the step table on the head commit' {
         $rd = New-SfRead -State 'review' -Comments @(New-SfRecord -Id 30 -Kind 'reviewer' -Verdict 'SHIP' -Commit $script:headA -Login 'contoso-reviewer' -App 'claude')
         $rd.pulls = @(New-SfPull -Number 11)
-        $rd.checkRuns = @(New-SfCheckRun -Id 5)
+        $rd.ciResultRuns = New-SfCiRead -Jobs @(New-SfCiJob -Id 5)
         $built = ConvertTo-SfJobOf $rd
         $built.Job.verdicts[0].verdict | Should -BeExactly 'ship'
         $built.Job.ciRuns[0].conclusion | Should -BeExactly 'success'

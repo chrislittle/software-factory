@@ -157,7 +157,7 @@ The guard is tested code that decides every merge by rules ([design section 5, M
 No model output can open it.
 
 - **Code.** [`Public/Test-SfMergeAllowed.ps1`](../src/SoftwareFactory/Public/Test-SfMergeAllowed.ps1) is the entry point. [`Private/guard/`](../src/SoftwareFactory/Private/guard/) holds `Get-SfGuardDecision` and its helpers. [`Private/mergeproof/New-SfMergeProof.ps1`](../src/SoftwareFactory/Private/mergeproof/New-SfMergeProof.ps1) builds the proof.
-- **Reads.** One merge proof as JSON (schema `merge-proof` v4). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page.
+- **Reads.** One merge proof as JSON (schema `merge-proof` v5). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page.
 - **Writes.** One guard decision as JSON (schema `guard-decision` v3): allow or refuse, the head commit, and one reason for each check that refuses or is Not known. An allow has no reasons.
 - **The checks, each for the exact head commit:**
   - `CI result` passed, from GitHub Actions in the CI workflow of main;
@@ -190,7 +190,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
   - the settings file and the registry, from the default branch;
   - the job ticket and every comment on it;
   - the branch `factory/job-<n>` and its pull requests;
-  - the `CI result` check runs of the head commit, and the compare of main and the head;
+  - the `CI result` runs of the head commit (the jobs of its workflow runs, SF-CI-RESULT-READ-1), and the compare of main and the head;
   - the pause on the Factory control issue;
   - for routing, the item file;
   - at CI, the merge proof for the guard.

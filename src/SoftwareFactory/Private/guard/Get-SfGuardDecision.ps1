@@ -55,9 +55,11 @@ function Get-SfGuardDecision {
         # run, so the guard could not tell a run that counts from one that
         # does not (SF-MERGE-PROOF-1). Version 2 had no test record
         # (SF-FAIL-BEFORE-PASS-AFTER-1). Version 3 had no gaming answer
-        # (SF-GAMING-REVIEW-1).
-        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 4)) {
-            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 4.'))
+        # (SF-GAMING-REVIEW-1). Version 4 read its CI result runs as check
+        # runs with a GitHub App; version 5 reads them as the jobs of the
+        # workflow runs (SF-CI-RESULT-READ-1).
+        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 5)) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 5.'))
             return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
         }
 
@@ -89,11 +91,12 @@ function Get-SfGuardDecision {
         }
 
         # ---- 1. CI result passed on the head commit, every run of it ----
-        # A run counts only when GitHub Actions made it in the CI workflow:
+        # A run counts only when it is a CI result job of the CI workflow:
         # the one workflow file on main that has the CI result job. A branch
-        # that adds a workflow with its own "CI result" job, or a GitHub App
-        # that writes a check run with that name, adds nothing that counts
-        # (SF-MERGE-PROOF-1; design section 5, Merging).
+        # that adds a workflow with its own "CI result" job adds nothing that
+        # counts. A GitHub App that writes a check run with that name makes
+        # no workflow job, so the proof does not hold it (SF-MERGE-PROOF-1,
+        # SF-CI-RESULT-READ-1; design section 5, Merging).
         $ciPath = $Proof['ciWorkflowPath']
         $ciPathKnown = ($ciPath -is [string]) -and $ciPath.Length -gt 0
         $noCiPathText = 'Not known. The guard could not read which workflow on main has the CI result job.'

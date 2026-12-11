@@ -14,7 +14,9 @@
     - the comments of each job ticket, to find its status comment;
     - every pull request (all pages), and keeps each one that says
       "Closes #<issue>" for a job ticket;
-    - the CI result check runs on the head commit of each such pull request;
+    - the CI result runs on the head commit of each such pull request: the
+      jobs named CI result of the workflow runs of that commit
+      (SF-CI-RESULT-READ-1);
     - .factory/settings.json and .factory/work-types.json, from the default
       branch that the repository names.
 

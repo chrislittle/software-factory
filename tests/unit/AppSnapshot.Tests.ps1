@@ -70,9 +70,13 @@ BeforeAll {
             pulls      = @{ result = 'ok'; readAt = '2026-11-28T12:00:02Z'; reason = $null; items = @(
                     @{ number = 50; title = 'SF-DEMO-1: one line'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $false; merged_at = $null; body = "The fix.`n`nCloses #42"; head = @{ sha = $sha } },
                     @{ number = 60; title = 'Not a job'; html_url = 'https://github.com/contoso/target/pull/60'; state = 'open'; draft = $false; merged_at = $null; body = 'Closes #7'; head = @{ sha = '6666666666666666666666666666666666666666' } }) }
-            checkRuns  = @{ readAt = '2026-11-28T12:00:03Z'; bySha = @{ $sha = @{ result = 'ok'; reason = $null; items = @(
-                            @{ name = 'CI result'; head_sha = $sha; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/contoso/target/runs/1' },
-                            @{ name = 'unit tests'; head_sha = $sha; status = 'completed'; conclusion = 'failure'; html_url = 'https://github.com/contoso/target/runs/2' }) } } }
+            # SF-CI-RESULT-READ-1: the workflow runs of the head commit and
+            # the jobs of each run, in GitHub's shape.
+            ciResultRuns = @{ readAt = '2026-11-28T12:00:03Z'; bySha = @{ $sha = @{ result = 'ok'; reason = $null
+                        workflowRuns = @(@{ id = [long]11; path = '.github/workflows/ci.yml'; event = 'pull_request'; head_sha = $sha; status = 'completed'; conclusion = 'failure'; run_attempt = [long]1 })
+                        runJobs = @{ '11' = @(
+                                @{ id = [long]1; run_id = [long]11; run_attempt = [long]1; head_sha = $sha; name = 'CI result'; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/contoso/target/actions/runs/11/job/1' },
+                                @{ id = [long]2; run_id = [long]11; run_attempt = [long]1; head_sha = $sha; name = 'unit tests'; status = 'completed'; conclusion = 'failure'; html_url = 'https://github.com/contoso/target/actions/runs/11/job/2' }) } } } }
             settings   = @{ result = 'ok'; readAt = '2026-11-28T12:00:04Z'; reason = $null; text = $script:settingsText }
             registry   = @{ result = 'ok'; readAt = '2026-11-28T12:00:05Z'; reason = $null; text = $script:registryText }
         }
@@ -246,11 +250,38 @@ Describe 'app snapshot: one repository from the reads' {
 
     It 'a failed CI result runs read is null, and the read says which pull request' {
         $reads = New-SfReads
-        $reads.checkRuns.bySha['2222222222222222222222222222222222222222'] = @{ result = 'failed'; reason = 'GitHub refused the read: HTTP 502.'; items = $null }
+        $reads.ciResultRuns.bySha['2222222222222222222222222222222222222222'] = @{ result = 'failed'; reason = 'GitHub refused the read: HTTP 502.'; workflowRuns = $null; runJobs = $null }
         $entry = ConvertTo-SfEntry $reads
         $null -eq $entry.pullRequests[0].ciResultRuns | Should -BeTrue
         $entry.reads.ciResultRuns.result | Should -Be 'failed'
         $entry.reads.ciResultRuns.reason | Should -Be 'GitHub did not give the CI result runs of pull request #50.'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'a CI result read that the reader cannot read is null, and the read says which pull request: <What>' -ForEach @(
+        @{ What = 'a job of another attempt than its run (SF-CI-RESULT-READ-1)'; Change = { param($r) $r['runJobs']['11'][0].run_attempt = [long]2 } }
+        @{ What = 'a run with no jobs list'; Change = { param($r) $r['runJobs'].Remove('11') } }
+        @{ What = 'a CI result job with no link'; Change = { param($r) $r['runJobs']['11'][0].html_url = $null } }
+    ) {
+        $reads = New-SfReads
+        & $Change $reads.ciResultRuns.bySha['2222222222222222222222222222222222222222']
+        $entry = ConvertTo-SfEntry $reads
+        $null -eq $entry.pullRequests[0].ciResultRuns | Should -BeTrue
+        $entry.reads.ciResultRuns.result | Should -Be 'failed'
+        $entry.reads.ciResultRuns.reason | Should -Be 'GitHub gave the CI result runs of pull request #50 in a form that the app cannot read.'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'a workflow run whose CI result job is not listed yet gives no CI result run, and the read is ok' {
+        # SF-CI-RESULT-READ-1: an empty list is an answer, never Not known
+        # (an if statement that gives @() gives $null).
+        $reads = New-SfReads
+        $runRead = $reads.ciResultRuns.bySha['2222222222222222222222222222222222222222']
+        $runRead['runJobs']['11'] = @($runRead['runJobs']['11'][1])
+        $entry = ConvertTo-SfEntry $reads
+        $null -eq $entry.pullRequests[0].ciResultRuns | Should -BeFalse
+        @($entry.pullRequests[0].ciResultRuns).Count | Should -Be 0
+        $entry.reads.ciResultRuns.result | Should -Be 'ok'
         Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
     }
 
@@ -380,7 +411,9 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
             'repos/contoso/target/issues/42/comments?per_page=100'         = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @((New-SfComment -Body (New-SfStatusBody))))) }
             'repos/contoso/target/issues/43/comments?per_page=100'         = @{ code = 1; err = 'gh: Resource not accessible by integration (HTTP 403)' }
             'repos/contoso/target/pulls?state=all&per_page=100'            = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @(@{ number = 50; title = 't'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $true; merged_at = $null; body = 'Closes #42'; head = @{ sha = $sha } }))) }
-            "repos/contoso/target/commits/$sha/check-runs?check_name=CI%20result&per_page=100" = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@{ total_count = 1; check_runs = @(@{ name = 'CI result'; head_sha = $sha; status = 'in_progress'; conclusion = $null; html_url = 'https://github.com/contoso/target/runs/5' }) })) }
+            # SF-CI-RESULT-READ-1: the workflow runs of the head, then the jobs of each run.
+            "repos/contoso/target/actions/runs?head_sha=$sha&per_page=100" = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@{ total_count = 1; workflow_runs = @(@{ id = 5; path = '.github/workflows/ci.yml'; event = 'pull_request'; head_sha = $sha; status = 'in_progress'; conclusion = $null; run_attempt = 1 }) })) }
+            'repos/contoso/target/actions/runs/5/jobs?filter=latest&per_page=100' = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@{ total_count = 1; jobs = @(@{ id = 9; run_id = 5; run_attempt = 1; head_sha = $sha; name = 'CI result'; status = 'in_progress'; conclusion = $null; html_url = 'https://github.com/contoso/target/actions/runs/5/job/9' }) })) }
             # The default branch is not named main here, so a tool that reads
             # another branch, or none, finds no answer.
             'repos/contoso/target'                                         = @{ code = 0; out = (@{ full_name = 'contoso/target'; default_branch = 'trunk' } | ConvertTo-Json) }
@@ -453,6 +486,18 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $doc.repositories[0].settings.result | Should -Be 'not-known'
     }
 
+    It 'a failed read of the jobs of one workflow run makes the CI result runs of that pull request a failed read, never a part (SF-CI-RESULT-READ-1)' {
+        $global:SfFakeGhAnswers = $script:answers.Clone()
+        $global:SfFakeGhAnswers['repos/contoso/target/actions/runs/5/jobs?filter=latest&per_page=100'] = @{ code = 1; err = 'gh: Resource not accessible by integration (HTTP 403)' }
+        $other = Join-Path $TestDrive 'no-jobs.json'
+        try { & $script:tool -Repository 'contoso/target' -OutFile $other }
+        finally { $global:SfFakeGhAnswers = $script:answers }
+        $doc = [System.IO.File]::ReadAllText($other) | ConvertFrom-Json -AsHashtable
+        $null -eq $doc.repositories[0].pullRequests[0].ciResultRuns | Should -BeTrue
+        $doc.repositories[0].reads.ciResultRuns.result | Should -Be 'failed'
+        $doc.repositories[0].reads.ciResultRuns.reason | Should -Be 'GitHub did not give the CI result runs of pull request #50.'
+    }
+
     It 'turns a failed gh call into Not known with its reason' {
         $job43 = $script:doc.repositories[0].jobs | Where-Object issue -eq 43
         $job43.status.result | Should -Be 'not-known'
@@ -465,8 +510,11 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         ($script:doc.repositories[0].jobs | Where-Object issue -eq 42).status.result | Should -Be 'ok'
     }
 
-    It 'reads the CI result runs of each pull request' {
+    It 'reads the CI result runs of each pull request, from the jobs of the workflow runs of its head, and no check runs' {
         $script:doc.repositories[0].pullRequests[0].ciResultRuns[0].status | Should -Be 'in_progress'
+        $script:doc.repositories[0].pullRequests[0].ciResultRuns[0].link | Should -BeExactly 'https://github.com/contoso/target/actions/runs/5/job/9'
+        @($global:SfFakeGhAsked | Where-Object { $_ -like '*check-runs*' }) | Should -BeNullOrEmpty
+        @($global:SfFakeGhAsked | Where-Object { $_ -like '*actions/runs/5/jobs?filter=latest*' }) | Should -BeLike '*--paginate --slurp*'
         $script:doc.repositories[0].pullRequests[0].draft | Should -BeTrue
     }
 }

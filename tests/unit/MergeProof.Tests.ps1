@@ -36,22 +36,23 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives the head commit, the pull request, the head of main and the merge base GitHub gave' {
-        $script:baseline.schemaVersion | Should -Be 4
+        $script:baseline.schemaVersion | Should -Be 5
         $script:baseline.pullRequest | Should -Be 16
         $script:baseline.headCommit | Should -BeExactly $script:head
         $script:baseline.mainHeadCommit | Should -BeExactly $script:mainHead
         $script:baseline.mergeBaseCommit | Should -BeExactly $script:base
     }
 
-    It 'gives both CI result runs on the head (push and pull request), each with its GitHub App and its workflow file' {
+    It 'gives both CI result runs on the head (push and pull request), each a CI result job with the workflow file of its run' {
         $runs = @($script:baseline.ciResult.runs)
         $runs.Count | Should -Be 2
         foreach ($run in $runs) {
             $run.commit | Should -BeExactly $script:head
             $run.status | Should -BeExactly 'completed'
             $run.conclusion | Should -BeExactly 'success'
-            $run.app | Should -BeExactly 'github-actions'
             $run.workflowPath | Should -BeExactly $script:ciPath
+            # Version 5 (SF-CI-RESULT-READ-1): a job has no GitHub App field.
+            @($run.Keys | Sort-Object) -join ', ' | Should -BeExactly 'commit, conclusion, status, workflowPath'
         }
         @($script:baseline.mainCiResult.runs).Count | Should -Be 1
         $script:baseline.mainCiResult.runs[0].commit | Should -BeExactly $script:mainHead
@@ -92,7 +93,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         $null = Invoke-SfTestProof (New-SfTestAnswers)
         $script:calls.Count | Should -BeGreaterThan 10
         @($script:calls | Where-Object Method -NE 'GET').Count | Should -Be 0
-        foreach ($listKey in 'files', 'headChecks', 'headRuns', 'mainChecks', 'mainRuns', 'comments', 'labels', 'controlLabels', 'controlEvents') {
+        foreach ($listKey in 'files', 'headJobsPull', 'headJobsPush', 'headRuns', 'mainJobs', 'mainRuns', 'comments', 'labels', 'controlLabels', 'controlEvents') {
             $call = @($script:calls | Where-Object Key -EQ $script:keys[$listKey])
             $call.Count | Should -Be 1 -Because "$listKey is read once"
             $call[0].Paginate | Should -BeTrue -Because "$listKey is a list with pages"
@@ -113,11 +114,16 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     # SF-COORDINATOR-GUARD-1 review: the coordinator asks the guard for each
     # job at CI with a passed CI result and a SHIP, in each run, so the cost
     # of one question is counted here. With one workflow file the writer makes
-    # 18 calls; each workflow file more adds 2 (one at main's head, one at the
-    # pull request's head). SF-GUARD-READ-COST-1 holds what this costs a run.
-    It 'one merge proof is 18 GitHub calls with one workflow file: the cost of one guard question' {
+    # 19 calls; each workflow file more adds 2 (one at main's head, one at the
+    # pull request's head). SF-CI-RESULT-READ-1: the CI result is one read of
+    # jobs for each workflow run of the head and of main (here 2 and 1), where
+    # it was one read of check runs for each commit, so 18 became 19.
+    # SF-GUARD-READ-COST-1 holds what this costs a run.
+    It 'one merge proof is 19 GitHub calls with one workflow file and three workflow runs: the cost of one guard question' {
         $null = Invoke-SfTestProof (New-SfTestPassingAnswers)
-        $script:calls.Count | Should -Be 18
+        $script:calls.Count | Should -Be 19
+        @($script:calls | Where-Object { $_.Key -like '*/jobs?*' }).Count | Should -Be 3
+        @($script:calls | Where-Object { $_.Key -like '*check-runs*' }).Count | Should -Be 0 -Because 'GitHub refuses check runs to a fine-grained token'
         @($script:calls | Where-Object { $_.Key -like '*/contents/.github/workflows/*' }).Count | Should -Be 2
     }
 
@@ -138,9 +144,10 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
         @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
         @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
-        @{ What = 'check runs on the head'; Key = 'headChecks'; Want = 'ciResult' }
+        @{ What = 'jobs of the pull request run on the head'; Key = 'headJobsPull'; Want = 'ciResult' }
+        @{ What = 'jobs of the push run on the head'; Key = 'headJobsPush'; Want = 'ciResult' }
         @{ What = 'workflow runs on the head'; Key = 'headRuns'; Want = 'ciResult' }
-        @{ What = 'check runs on main'; Key = 'mainChecks'; Want = 'mainCiResult' }
+        @{ What = 'jobs of the run on main'; Key = 'mainJobs'; Want = 'mainCiResult' }
         @{ What = 'workflow runs on main'; Key = 'mainRuns'; Want = 'mainCiResult' }
         @{ What = 'job ticket comments'; Key = 'comments'; Want = 'gaming, layer2Scan, review, securityPass, testRecord' }
         @{ What = 'job ticket labels'; Key = 'labels'; Want = 'labels' }
@@ -164,9 +171,9 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
         foreach ($field in $diff) { $proof[$field] | Should -BeNullOrEmpty -Because "$field must be null, never a guess" }
     }
 
-    It 'when a check run page has an item that is not a check run, the CI result runs are null' {
+    It 'when a jobs page has an item that is not a job, the CI result runs are null' {
         $answers = New-SfTestAnswers
-        $answers[$script:keys.headChecks][0].check_runs[0].head_sha = 'not-a-commit'
+        $answers[$script:keys.headJobsPush][0].jobs[2].head_sha = 'not-a-commit'
         (Invoke-SfTestProof $answers).ciResult | Should -BeNullOrEmpty
     }
 
@@ -176,7 +183,8 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
         $proof = Invoke-SfTestProof $answers
         $proof.headCommit | Should -BeNullOrEmpty
         $proof.ciResult | Should -BeNullOrEmpty
-        @($script:calls | Where-Object { $_.Key -like '*check-runs*' -and $_.Key -notlike "*$script:mainHead*" }).Count | Should -Be 0
+        @($script:calls | Where-Object { $_.Key -like "*head_sha=$script:head*" -or $_.Key -like "*/runs/$script:headRunPush/*" -or $_.Key -like "*/runs/$script:headRunPull/*" }).Count | Should -Be 0
+        @($script:calls | Where-Object { $_.Key -eq $script:keys.mainJobs }).Count | Should -Be 1 -Because 'main is still read'
     }
 }
 
@@ -193,15 +201,16 @@ Describe 'the merge proof: every page of a list' {
         (Invoke-SfTestProof $answers).changedFiles | Should -BeNullOrEmpty
     }
 
-    It 'reads check runs from two pages, and a dropped second page gives null, not one run' {
+    It 'reads the jobs of a run from two pages, and a dropped second page gives null, not one run' {
         $answers = New-SfTestAnswers
-        $page = $answers[$script:keys.headChecks][0]
-        $first = @{ total_count = 2; check_runs = @($page.check_runs[0]) }
-        $second = @{ total_count = 2; check_runs = @($page.check_runs[1]) }
-        $answers[$script:keys.headChecks] = @($first, $second)
+        $page = $answers[$script:keys.headJobsPush][0]
+        $page.jobs[2].name | Should -BeExactly 'CI result' -Because 'the CI result job must be on the second page'
+        $first = @{ total_count = 3; jobs = @($page.jobs[0], $page.jobs[1]) }
+        $second = @{ total_count = 3; jobs = @($page.jobs[2]) }
+        $answers[$script:keys.headJobsPush] = @($first, $second)
         @((Invoke-SfTestProof $answers).ciResult.runs).Count | Should -Be 2
 
-        $answers[$script:keys.headChecks] = @($first)
+        $answers[$script:keys.headJobsPush] = @($first)
         (Invoke-SfTestProof $answers).ciResult | Should -BeNullOrEmpty
     }
 
@@ -298,52 +307,47 @@ Describe 'the merge proof: the settings come from main, never from the pull requ
 
 Describe 'the merge proof: which CI result runs the guard counts' {
 
-    It 'keeps a CI result run from another GitHub App, with its GitHub App, and the guard does not count it' {
-        $answers = New-SfTestPassingAnswers
-        $page = $answers[$script:keys.headChecks][0]
-        $other = ConvertFrom-Json (ConvertTo-Json $page.check_runs[0] -Depth 10) -AsHashtable
-        $other.id = 1; $other.conclusion = 'success'; $other.app.slug = 'contoso-checks'; $other.check_suite.id = 77
-        $page.check_runs = @($page.check_runs) + @($other)
-        $page.total_count = 3
-        # Both GitHub Actions runs fail: the other GitHub App's success must not help.
-        foreach ($run in @($page.check_runs | Where-Object { $_.app.slug -eq 'github-actions' })) { $run.conclusion = 'failure' }
-        $proof = Invoke-SfTestProof $answers
-        $mine = @($proof.ciResult.runs | Where-Object app -EQ 'contoso-checks')
-        $mine.Count | Should -Be 1
-        $mine[0].workflowPath | Should -BeNullOrEmpty
-        $decision = Invoke-SfTestGuardOn $proof
-        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: 2 of 2 runs on commit c2f35db did not pass.'
+    # SF-CI-RESULT-READ-1: the CI result runs are the jobs named CI result of
+    # the workflow runs of the commit (design section 5, How the factory
+    # reads CI result). A check run of another GitHub App is not a job, so no
+    # read can give one.
+    It 'reads no check run, and a CI result run has no GitHub App field' {
+        $proof = Invoke-SfTestProof (New-SfTestPassingAnswers)
+        @($script:calls | Where-Object { $_.Key -like '*check-runs*' }).Count | Should -Be 0
+        foreach ($run in @($proof.ciResult.runs) + @($proof.mainCiResult.runs)) { $run.Contains('app') | Should -BeFalse }
     }
 
-    It 'gives a run of a workflow the branch added its own workflow file, so the guard does not count it' {
+    It 'reads the jobs of each run of the commit, the newest attempt only, every page' {
+        $null = Invoke-SfTestProof (New-SfTestAnswers)
+        foreach ($listKey in 'headJobsPull', 'headJobsPush', 'mainJobs') {
+            $call = @($script:calls | Where-Object Key -EQ $script:keys[$listKey])
+            $call.Count | Should -Be 1 -Because "$listKey is read once"
+            $call[0].Paginate | Should -BeTrue
+            $call[0].Key | Should -BeLike '*filter=latest*'
+        }
+    }
+
+    It 'gives a CI result job of a workflow the branch added its own workflow file, so the guard does not count it' {
         $answers = New-SfTestPassingAnswers
-        $checks = $answers[$script:keys.headChecks][0]
         $runs = $answers[$script:keys.headRuns][0]
-        $fakeCheck = ConvertFrom-Json (ConvertTo-Json $checks.check_runs[0] -Depth 10) -AsHashtable
-        $fakeCheck.id = 2; $fakeCheck.check_suite.id = 88
         $fakeRun = ConvertFrom-Json (ConvertTo-Json $runs.workflow_runs[0] -Depth 10) -AsHashtable
         $fakeRun.id = 3; $fakeRun.check_suite_id = 88; $fakeRun.path = '.github/workflows/always-pass.yml'
-        # The branch deletes ci.yml: no run of the CI workflow is on the head.
-        $checks.check_runs = @($fakeCheck); $checks.total_count = 1
+        # The branch deletes ci.yml and adds a workflow with its own CI result
+        # job: no run of the CI workflow is on the head.
+        $fakeJobs = ConvertFrom-Json (ConvertTo-Json $answers[$script:keys.headJobsPush] -Depth 10 -AsArray) -AsHashtable
+        foreach ($job in $fakeJobs[0].jobs) { $job.run_id = 3 }
+        $answers["$script:repo/actions/runs/3/jobs?$script:q"] = $fakeJobs
         $runs.workflow_runs = @($fakeRun); $runs.total_count = 1
         $proof = Invoke-SfTestProof $answers
+        @($proof.ciResult.runs).Count | Should -Be 1
         $proof.ciResult.runs[0].workflowPath | Should -BeExactly '.github/workflows/always-pass.yml'
+        $proof.ciResult.runs[0].conclusion | Should -BeExactly 'success'
         $proof.ciWorkflowPath | Should -BeExactly $script:ciPath -Because 'the CI workflow comes from main'
         $decision = Invoke-SfTestGuardOn $proof
         @($decision.reasons | Where-Object check -EQ 'ciResult' | ForEach-Object text) | Should -Contain 'CI result: no run of the CI workflow by GitHub Actions is on commit c2f35db.'
     }
 
-    It 'gives a null workflow file when two workflow runs claim one check suite' {
-        $answers = New-SfTestAnswers
-        $runs = $answers[$script:keys.headRuns][0]
-        $twin = ConvertFrom-Json (ConvertTo-Json $runs.workflow_runs[0] -Depth 10) -AsHashtable
-        $twin.id = 4; $twin.path = '.github/workflows/other.yml'
-        $runs.workflow_runs = @($runs.workflow_runs) + @($twin); $runs.total_count = 3
-        $proof = Invoke-SfTestProof $answers
-        @($proof.ciResult.runs | Where-Object { $null -eq $_.workflowPath }).Count | Should -Be 1
-    }
-
-    It 'gives every workflow run of the head with its file and result, and the guard refuses a failed run of the CI workflow whose CI result check run passed' {
+    It 'gives every workflow run of the head with its file and result, and the guard refuses a failed run of the CI workflow whose CI result job passed' {
         $answers = New-SfTestPassingAnswers
         $proof = Invoke-SfTestProof $answers
         @($proof.ciResult.workflowRuns).Count | Should -Be 2
@@ -352,11 +356,82 @@ Describe 'the merge proof: which CI result runs the guard counts' {
             $run.workflowPath | Should -BeExactly $script:ciPath
             $run.conclusion | Should -BeExactly 'success'
         }
-        # A step made a passing CI result check run through the Checks API;
-        # the workflow run itself failed.
+        # The workflow run itself failed while its CI result job passed.
         $answers[$script:keys.headRuns][0].workflow_runs[0].conclusion = 'failure'
         $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
         @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: 1 of 2 workflow runs of the CI workflow on commit c2f35db did not pass.'
+    }
+
+    It 'gives both runs when they disagree, and the guard refuses: the push run passed and the pull request run failed' {
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.headJobsPull][0].jobs[2].name | Should -BeExactly 'CI result'
+        $answers[$script:keys.headJobsPull][0].jobs[2].conclusion = 'failure'
+        $proof = Invoke-SfTestProof $answers
+        @($proof.ciResult.runs | ForEach-Object conclusion | Sort-Object) -join ', ' | Should -BeExactly 'failure, success'
+        $decision = Invoke-SfTestGuardOn $proof
+        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: 1 of 2 runs on commit c2f35db did not pass.'
+    }
+
+    It 'gives a CI result job that has not finished, and the guard refuses' {
+        $answers = New-SfTestPassingAnswers
+        $job = $answers[$script:keys.headJobsPush][0].jobs[2]
+        $job.status = 'in_progress'; $job.conclusion = $null
+        $proof = Invoke-SfTestProof $answers
+        @($proof.ciResult.runs | Where-Object status -EQ 'in_progress').Count | Should -Be 1
+        @((Invoke-SfTestGuardOn $proof).reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: 1 of 2 runs on commit c2f35db did not finish.'
+    }
+
+    It 'counts a re-run: a run at attempt 2 with its jobs at attempt 2, and the guard allows' {
+        $answers = New-SfTestPassingAnswers
+        foreach ($run in $answers[$script:keys.headRuns][0].workflow_runs) { $run.run_attempt = 2 }
+        foreach ($key in 'headJobsPull', 'headJobsPush') { foreach ($job in $answers[$script:keys[$key]][0].jobs) { $job.run_attempt = 2 } }
+        $proof = Invoke-SfTestProof $answers
+        @($proof.ciResult.runs).Count | Should -Be 2
+        (Invoke-SfTestGuardOn $proof).decision | Should -Be 'allow'
+    }
+
+    It 'gives null CI result runs when <What>' -ForEach @(
+        @{ What = 'a job is of an older attempt than its run (a re-run started between the two reads)'
+           Change = { param($a) $a[$script:keys.headRuns][0].workflow_runs[1].run_attempt = 2 } }
+        @{ What = 'a job is of a newer attempt than its run'
+           Change = { param($a) $a[$script:keys.headJobsPush][0].jobs[2].run_attempt = 2 } }
+        @{ What = 'a job names another run'
+           Change = { param($a) $a[$script:keys.headJobsPush][0].jobs[2].run_id = $script:headRunPull } }
+        @{ What = 'a job is for another commit than its run'
+           Change = { param($a) $a[$script:keys.headJobsPush][0].jobs[2].head_sha = $script:mainHead } }
+        @{ What = 'a job that is not named CI result names another run'
+           Change = { param($a) $a[$script:keys.headJobsPush][0].jobs[0].run_id = 1 } }
+        @{ What = 'a run has no id'
+           Change = { param($a) $a[$script:keys.headRuns][0].workflow_runs[0].Remove('id') } }
+        @{ What = 'a run has no attempt'
+           Change = { param($a) $a[$script:keys.headRuns][0].workflow_runs[0].Remove('run_attempt') } }
+        @{ What = 'a run gives its attempt as text'
+           Change = { param($a) foreach ($run in $a[$script:keys.headRuns][0].workflow_runs) { $run.run_attempt = '1' } } }
+        @{ What = 'a CI result job has no status'
+           Change = { param($a) $a[$script:keys.headJobsPush][0].jobs[2].Remove('status') } }
+        @{ What = 'a CI result job gives a conclusion that is a number'
+           Change = { param($a) $a[$script:keys.headJobsPush][0].jobs[2].conclusion = 1 } }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        & $Change $answers
+        $proof = Invoke-SfTestProof $answers
+        $proof.ciResult | Should -BeNullOrEmpty
+        (Get-SfTestReasonKey (Invoke-SfTestGuardOn $proof)) | Should -Contain 'ciResult:notKnown'
+    }
+
+    It 'gives null CI result runs when GitHub lists a run whose jobs it does not give' {
+        $answers = New-SfTestPassingAnswers
+        $answers.Remove($script:keys.headJobsPull)
+        (Invoke-SfTestProof $answers).ciResult | Should -BeNullOrEmpty
+    }
+
+    It 'reads no jobs for a run id that is text, so the id never goes into a path' {
+        # SF-CI-RESULT-READ-1: the run id goes into actions/runs/<id>/jobs.
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.headRuns][0].workflow_runs[0].id = '1/../../pulls'
+        (Invoke-SfTestProof $answers).ciResult | Should -BeNullOrEmpty
+        @($script:calls | Where-Object { $_.Key -like '*../*' }).Count | Should -Be 0
+        @($script:calls | Where-Object { $_.Key -like '*/jobs*' }).Count | Should -Be 1 -Because 'one bad run id stops every jobs read of the head; main has one run'
     }
 
     It 'gives null CI result runs when a workflow run has no readable commit' {
@@ -365,13 +440,21 @@ Describe 'the merge proof: which CI result runs the guard counts' {
         (Invoke-SfTestProof $answers).ciResult | Should -BeNullOrEmpty
     }
 
-    It 'leaves out a check run with another name' {
+    It 'leaves out a job with another name' {
         $answers = New-SfTestAnswers
-        $answers[$script:keys.headChecks][0].check_runs[0].name = 'CI result (old)'
+        $answers[$script:keys.headJobsPush][0].jobs[2].name = 'CI result (old)'
         @((Invoke-SfTestProof $answers).ciResult.runs).Count | Should -Be 1
     }
-}
 
+    It 'gives no CI result run and keeps the workflow run, when a run of the commit has no CI result job' {
+        $answers = New-SfTestPassingAnswers
+        $page = $answers[$script:keys.headJobsPush][0]
+        $page.jobs = @($page.jobs[0], $page.jobs[1]); $page.total_count = 2
+        $proof = Invoke-SfTestProof $answers
+        @($proof.ciResult.runs).Count | Should -Be 1
+        @($proof.ciResult.workflowRuns).Count | Should -Be 2
+    }
+}
 Describe 'the merge proof: the CI workflow and its CI result job' {
 
     It 'gives the jobs that the CI result job on the head does not need, and the guard names them' {
