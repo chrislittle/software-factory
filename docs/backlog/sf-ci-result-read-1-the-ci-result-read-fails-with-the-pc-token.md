@@ -109,9 +109,9 @@ proves that such an id never goes into a path.
 - SF-CI-RESULT-READ-SANDBOX-1: no run with the PC's fine-grained token read
   CI result end to end yet (`gh` on the PC uses the owner's OAuth token now).
   This is the third bullet of What it must prove.
-- SF-CI-READ-TOKEN-TEXT-1: the section on the PC worker's token still says
-  the factory reads check runs. That section belongs to the open branch of
-  SF-WORKER-ADMIN-TOKEN-1.
+- SF-APP-CI-READ-WORDS-1: in the app's read, a jobs page with no `jobs`
+  field reads as no CI result job, not as a failed read; and the app
+  snapshot schema still calls the run a check run (found by the review).
 - Notes added to SF-ACTIONS-HOST-MERGE-1 (the workflow token needs no
   `checks: read`; `actions: read` not measured), SF-CI-CHECKRUN-PROBE-1 (does
   a jobs list show a Checks-API check run), SF-MAIN-NO-RUN-WAIT-1 (when the

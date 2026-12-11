@@ -2106,13 +2106,12 @@ token on a private sandbox repository; each permission is GitHub's
 - So the read of the Actions settings tells the readiness check the two
   apart: 200 means the account of `gh` has admin rights through its token;
   403 with the message above means it has not.
-- The factory reads `CI result` with `commits/{sha}/check-runs`
-  (MergeProofGitHub.ps1, CoordinatorGitHub.ps1, AppSnapshotGitHub.ps1).
-  With this token that read fails. A failed read is a wait, so every job
-  waits and nothing merges without proof. These reads move to the jobs of
-  the workflow runs of the commit, which this token can read
-  (SF-CI-RESULT-READ-1). Until then, each part that reads check runs on
-  the PC gets a failed read.
+- The factory read `CI result` with `commits/{sha}/check-runs`, and with
+  this token that read fails. So the factory now reads the jobs of the
+  workflow runs of the commit, which this token can read
+  (SF-CI-RESULT-READ-1; How the factory reads CI result, above). A run with
+  this token that reads `CI result` end to end is not measured yet
+  (SF-CI-RESULT-READ-SANDBOX-1).
 - Not measured: the change of a ruleset or of an environment's branch rule
   on a public repository or with GitHub Pro. Both sandboxes are private on
   GitHub Free, where rulesets are not available. The 403 above names the

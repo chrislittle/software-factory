@@ -54,3 +54,11 @@ head and of main, where it was one read of check runs for each commit. With
 one workflow file and three workflow runs, one merge proof is 19 GitHub
 reads, not 18 (`tests/unit/MergeProof.Tests.ps1`). Each more workflow run on
 the head or on main adds one read.
+
+The count has no fixed limit. The bootstrap's coordinator workflow runs on
+`issues`, `issue_comment` and `schedule`. If GitHub gives those runs main's
+head as `head_sha` (not verified), each such event adds a run on main's
+head and one more read to each merge proof. Each more read is one more
+chance of a failed read, and a failed read makes the job wait. A way to
+look at: read the jobs only of the runs whose `path` is the CI workflow
+(found by the review of SF-CI-RESULT-READ-1).

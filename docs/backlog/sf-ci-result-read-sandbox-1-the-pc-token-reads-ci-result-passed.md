@@ -25,4 +25,10 @@ fine-grained token read `CI result` end to end.
   completed with success, and the guard gives no `ciResult` reason.
 - The coordinator run reads the same job at CI with no failed read of the
   CI result, and the app snapshot shows its `CI result` runs.
+- After "Re-run failed jobs" on a sandbox pull request: whether the jobs
+  list (`filter=latest`) shows the jobs that were kept with the old
+  `run_attempt`. If it does, the attempt check of the merge proof makes
+  that commit Not known until a new push, and the job stays stuck. The
+  probe measures it, and a fix follows if it is stuck (found by the review
+  of SF-CI-RESULT-READ-1).
 - The record of the run goes into design section 5, with its date.
