@@ -2028,17 +2028,45 @@ worker is an admin too (The merge identity, What stays open).
   and then a workflow run that reads the key, not a REST read.
 - The dispatch of a workflow needs Actions, write (Permissions required for
   fine-grained personal access tokens).
-- The permissions that the ruleset writes and the environment writes need
-  for a fine-grained token: the part of that page that was read stopped
-  before those rows. The probe measures them.
 - Managing your personal access tokens lists, among the things that a
   fine-grained token cannot do: "Using fine-grained personal access token
-  to call the Checks API". The factory reads `CI result` with
-  `commits/{sha}/check-runs` (MergeProofGitHub.ps1, CoordinatorGitHub.ps1,
-  AppSnapshotGitHub.ps1). If that read fails with this token, it is a
-  failed read, and every job waits. The probe measures it. If it fails,
-  these reads move to `actions/runs` and the jobs of a run, which need
-  Actions, read, before the owner signs the PC in with this token.
+  to call the Checks API".
+
+**Measured** (the sandbox probe, 2026-12-11, `gh` signed in with this
+token on a private sandbox repository; each permission is GitHub's
+`X-Accepted-GitHub-Permissions` header of the answer):
+
+| Call | Answer | Permission it needs |
+|---|---|---|
+| a new ruleset | 403, "Resource not accessible by personal access token" | Administration, write |
+| a new environment (the same call sets its admin bypass) | 403, the same message | Administration, write |
+| a change to the repository settings, the Actions settings | 403, the same message | Administration, write |
+| the list of secrets, the public key for a secret | 403, the same message | Secrets, read |
+| the Actions settings, read | 403, the same message | Administration, read |
+| `commits/{sha}/check-runs` | 403, the same message | Checks, read |
+| `actions/runs`, and the jobs of a run with the job `CI result` and its conclusion | 200 | Actions, read |
+| a commit's combined status | 200 | Commit statuses, read |
+| an issue, a comment, a label, a push of a branch, a draft pull request, its close, the delete of the branch | each worked | the permissions of the decision |
+| `gh pr checks` | worked | not shown |
+
+- The repository's `permissions` field still says `admin: true` with this
+  token. It shows the owner's role, not the token's limit.
+- So the read of the Actions settings tells the readiness check the two
+  apart: 200 means the account of `gh` has admin rights through its token;
+  403 with the message above means it has not.
+- The factory reads `CI result` with `commits/{sha}/check-runs`
+  (MergeProofGitHub.ps1, CoordinatorGitHub.ps1, AppSnapshotGitHub.ps1).
+  With this token that read fails. A failed read is a wait, so every job
+  waits and nothing merges without proof. These reads move to the jobs of
+  the workflow runs of the commit, which this token can read
+  (SF-CI-RESULT-READ-1). Until then, each part that reads check runs on
+  the PC gets a failed read.
+- Not measured: the change of a ruleset or of an environment's branch rule
+  on a public repository or with GitHub Pro. Both sandboxes are private on
+  GitHub Free, where rulesets are not available. The 403 above names the
+  token, and the header names Administration, write, so the token is the
+  cause. The dispatch of a workflow: no sandbox workflow has
+  `workflow_dispatch`.
 
 **The sandbox probe** (SF-WORKER-ADMIN-TOKEN-1, What it must prove). With
 `gh` signed in with this token, on a sandbox repository:
@@ -2052,9 +2080,8 @@ worker is an admin too (The merge identity, What stays open).
    bypass. If GitHub does not refuse one, the probe removes what it made,
    and this decision goes back to the owner.
 4. The probe finds a read that tells the readiness check whether the PC's
-   account has admin rights through `gh`. The repository's `permissions`
-   field shows the owner's role. That it shows the token's limit is not
-   verified.
+   account has admin rights through `gh` (Measured, above: the read of the
+   Actions settings).
 
 **What stays open:**
 

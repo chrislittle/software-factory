@@ -74,5 +74,12 @@ Ways to look at, to choose from a probe:
   measures that read before the PC changes its token.
 - Left: a worker runs as the owner's Windows account and can reach what
   that account reaches. Filed as SF-WORKER-OS-ACCOUNT-1.
-- Next: the owner makes the token for the sandbox repositories, then the
-  probe.
+- The owner made the token and signed `gh` in with it (owner action 15).
+- The probe ran (design section 5, Measured): every admin call is refused
+  by the token, with Administration, write named; every worker call works.
+  The read of the Actions settings tells the two tokens apart.
+- Found: `CI result` through check runs is refused. Filed as
+  SF-CI-RESULT-READ-1.
+- Left for this item: the readiness check line with its test and mutation
+  check, the words that send the owner to action 14, and the change of a
+  ruleset on a public repository.
