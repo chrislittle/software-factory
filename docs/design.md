@@ -1957,7 +1957,7 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
   (the first bullet of The decision). The readiness check sees a changed
   ruleset on its next run. It does not see a key that was read and a
   setting that was put back. This is why SF-WORKER-ADMIN-TOKEN-1 comes
-  first.
+  first. The way it takes is The worker's token on the PC, below.
 - The Claude GitHub App has Administration, read only (Claude Code GitHub
   Actions, https://code.claude.com/docs/en/github-actions.md). A user access
   token "is further limited by any scopes or permissions granted to the
@@ -1976,6 +1976,120 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
 **Built** (SF-MERGE-IDENTITY-BYPASS-1): the readiness line Merge identity
 (section 13). Not built: the merge workflow and the merge command's
 dispatch (SF-MERGE-WORKFLOW-1).
+
+### The worker's token on the PC (SF-WORKER-ADMIN-TOKEN-1)
+
+**The problem, measured.** On the owner's PC, `gh` is signed in with an
+OAuth token of the owner's account, kept in the Windows keyring, with the
+scopes `repo`, `workflow`, `gist` and `read:org` (`gh auth status`,
+2026-12-11). Every process of the owner's Windows account can use that
+token, also each PC worker. The owner is an admin of the target, so each PC
+worker is an admin too (The merge identity, What stays open).
+
+**The decision** (2026-12-11; the owner can reverse it):
+
+- `gh` on the PC is signed in with a fine-grained personal access token of
+  the owner. The owner makes it in the browser and gives it to `gh`. No
+  session of Claude reads, prints or types it.
+- The token's resource owner is the owner's account. It has "Only select
+  repositories": each target, the factory repository and the sandbox
+  repositories.
+- Its repository permissions: Contents, write; Pull requests, write;
+  Issues, write; Actions, write; Workflows, write; Commit statuses, read;
+  Metadata, read. It has no Administration, no Environments, no Secrets and
+  no Variables permission.
+- Actions, write is for the dispatch of the merge workflow
+  (SF-MERGE-WORKFLOW-1). Workflows, write lets a builder push a change to a
+  workflow file, as the OAuth token does today. A pushed workflow already
+  gives a builder `github-actions[bot]` (One identity for each role).
+- The owner makes every change to a ruleset, an environment, a secret or a
+  GitHub App in the browser. The owner's own Claude Code sessions on the PC
+  use the same token, so they cannot make these changes either.
+- A worker can still read this token. That is safe only because the token
+  has no admin rights. A builder GitHub App on the PC
+  (SF-BUILDER-SOURCE-1) does not close this gap alone: while the OAuth
+  token stays in the keyring, a worker can use it.
+- The token expires. The owner gives it an expiry date and makes a new one
+  before that date. After it expires, each read of GitHub fails. A failed
+  read is a wait, never a pass (section 14.1).
+
+**The sources** (each read 2026-12-11):
+
+- A token "is further limited by any scopes or permissions granted to the
+  token", and it cannot "grant additional access capabilities to a user".
+  Each fine-grained token is "limited to access resources owned by a single
+  user or organization", and it can be limited to selected repositories.
+  The expiry is 1 to 366 days, or none; the default is 30 days. (Managing
+  your personal access tokens,
+  https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens.)
+- The REST interface never returns a secret's value: it "Gets a single
+  repository secret without revealing its encrypted value" (REST, GitHub
+  Actions secrets). The risk is a change to the environment's branch rule
+  and then a workflow run that reads the key, not a REST read.
+- The dispatch of a workflow needs Actions, write (Permissions required for
+  fine-grained personal access tokens).
+- Managing your personal access tokens lists, among the things that a
+  fine-grained token cannot do: "Using fine-grained personal access token
+  to call the Checks API".
+
+**Measured** (the sandbox probe, 2026-12-11, `gh` signed in with this
+token on a private sandbox repository; each permission is GitHub's
+`X-Accepted-GitHub-Permissions` header of the answer):
+
+| Call | Answer | Permission it needs |
+|---|---|---|
+| a new ruleset | 403, "Resource not accessible by personal access token" | Administration, write |
+| a new environment (the same call sets its admin bypass) | 403, the same message | Administration, write |
+| a change to the repository settings, the Actions settings | 403, the same message | Administration, write |
+| the list of secrets, the public key for a secret | 403, the same message | Secrets, read |
+| the Actions settings, read | 403, the same message | Administration, read |
+| `commits/{sha}/check-runs` | 403, the same message | Checks, read |
+| `actions/runs`, and the jobs of a run with the job `CI result` and its conclusion | 200 | Actions, read |
+| a commit's combined status | 200 | Commit statuses, read |
+| an issue, a comment, a label, a push of a branch, a draft pull request, its close, the delete of the branch | each worked | the permissions of the decision |
+| `gh pr checks` | worked | not shown |
+
+- The repository's `permissions` field still says `admin: true` with this
+  token. It shows the owner's role, not the token's limit.
+- So the read of the Actions settings tells the readiness check the two
+  apart: 200 means the account of `gh` has admin rights through its token;
+  403 with the message above means it has not.
+- The factory reads `CI result` with `commits/{sha}/check-runs`
+  (MergeProofGitHub.ps1, CoordinatorGitHub.ps1, AppSnapshotGitHub.ps1).
+  With this token that read fails. A failed read is a wait, so every job
+  waits and nothing merges without proof. These reads move to the jobs of
+  the workflow runs of the commit, which this token can read
+  (SF-CI-RESULT-READ-1). Until then, each part that reads check runs on
+  the PC gets a failed read.
+- Not measured: the change of a ruleset or of an environment's branch rule
+  on a public repository or with GitHub Pro. Both sandboxes are private on
+  GitHub Free, where rulesets are not available. The 403 above names the
+  token, and the header names Administration, write, so the token is the
+  cause. The dispatch of a workflow: no sandbox workflow has
+  `workflow_dispatch`.
+
+**The sandbox probe** (SF-WORKER-ADMIN-TOKEN-1, What it must prove). With
+`gh` signed in with this token, on a sandbox repository:
+
+1. Each worker call works: a push of a branch, a comment, a label, a pull
+   request, a read of workflow runs, and a dispatch.
+2. The reads of `CI result` that the guard and the app make work, or each
+   gives a failed read (the last source above).
+3. Each admin call is refused: a new ruleset, a change to a ruleset, a
+   change to the environment's branch rule, and a change to its admin
+   bypass. If GitHub does not refuse one, the probe removes what it made,
+   and this decision goes back to the owner.
+4. The probe finds a read that tells the readiness check whether the PC's
+   account has admin rights through `gh` (Measured, above: the read of the
+   Actions settings).
+
+**What stays open:**
+
+- A worker runs as the owner's Windows account. So it can reach what that
+  account can reach on the PC, also the browser where the owner is signed
+  in to GitHub as an admin. A worker in its own Windows account, with no
+  browser session, closes this (SF-WORKER-OS-ACCOUNT-1). That a worker can
+  use the browser's session is not measured.
 
 ### Where a reviewer's rules come from (SF-REVIEWER-RULES-FROM-MAIN-1)
 

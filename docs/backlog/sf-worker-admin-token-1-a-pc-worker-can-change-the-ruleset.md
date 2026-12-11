@@ -58,3 +58,34 @@ Ways to look at, to choose from a probe:
   item: the bootstrap's Your actions step for the merge GitHub App
   (`BootstrapPlan.ps1`, the words it prints) and design section 13. Found by
   the review of SF-MERGE-IDENTITY-BYPASS-1 on 2026-12-05.
+- The reads of `CI result` work with the chosen token, or they move to a
+  read that does (design section 5, The worker's token on the PC).
+
+## Progress (2026-12-11)
+
+- The way is chosen, with the owner's go-ahead: `gh` on the PC is signed
+  in with a fine-grained personal access token with no Administration,
+  Environments, Secrets or Variables permission. Design section 5, The
+  worker's token on the PC, has the permissions, the sources and the probe.
+- Measured: `gh` on the PC uses an OAuth token in the Windows keyring with
+  the scopes `repo`, `workflow`, `gist` and `read:org`.
+- Found: GitHub lists the Checks API as a thing that a fine-grained token
+  cannot call. The factory reads `CI result` through check runs. The probe
+  measures that read before the PC changes its token.
+- Left: a worker runs as the owner's Windows account and can reach what
+  that account reaches. Filed as SF-WORKER-OS-ACCOUNT-1.
+- The owner made the token and signed `gh` in with it (owner action 15).
+- The probe ran (design section 5, Measured): every admin call is refused
+  by the token, with Administration, write named; every worker call works.
+  The read of the Actions settings tells the two tokens apart.
+- Found: `CI result` through check runs is refused. Filed as
+  SF-CI-RESULT-READ-1.
+- Found: the sign-in of `gh` is for the whole PC. Every Claude Code
+  session of the owner used the limited token too, and work in other
+  repositories was refused. So after the probe the owner signed in again
+  with the full account and deleted the token. The switch waits for
+  SF-CI-RESULT-READ-1, and the owner is told first that it changes every
+  session on the PC.
+- Left for this item: the readiness check line with its test and mutation
+  check, the words that send the owner to action 14, and the change of a
+  ruleset on a public repository.
