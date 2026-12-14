@@ -89,6 +89,24 @@ Built in the branch `feat/sf-decider-source-1`:
   identity and the bootstrap's lines say the same. `Get-SfDeciderRefusedLogin`
   takes the decider sources out before it asks that list, so no decider is
   refused for its own login.
-- Tests: MUTATION_PLACEHOLDER
+- Tests: Guard.Tests.ps1 (a review, a security pass, a layer-2 scan
+  record and a test record from a decider's login are refused when the
+  factory merges by itself, and allowed while the owner presses merge; the
+  list of other roles in order, once each); DeciderAnswer.Tests.ps1 (two
+  decider sources: neither is refused for its own login);
+  FactoryReady.Tests.ps1 (the line Decider identity: Passed, Missing with no
+  source, Missing for each shared login in any case, Not known; the line
+  Reviewer identity for a reviewer on the decider's login);
+  InstallNovice.Tests.ps1 (the two lines of Your actions);
+  ReadmeQuickStart.Tests.ps1 (the agent guide's table has the new line).
+  The old sentences in the other test files changed with the reason text.
+- Mutation checks: 10 applied, 10 caught. M1 the decider out of
+  `Get-SfOtherRoleLogin` (9 guard tests and 1 readiness test fail); M2 the
+  decider sources left in `Get-SfDeciderRefusedLogin` (44 fail); M3 to M6
+  the decider logins taken out at the review, the security pass, the
+  layer-2 scan and the test record call of the guard, one at a time (4, 1,
+  1 and 1 fail, each the decider case of that refusal); M7 and M8 the
+  readiness line's two Missing branches; M9 and M10 the bootstrap's two
+  lines. Each file was restored, and `git status` was clean after.
 - Filed: SF-DECIDER-WORKFLOW-1 (no decider workflow writes the answer with
   the App's token).
