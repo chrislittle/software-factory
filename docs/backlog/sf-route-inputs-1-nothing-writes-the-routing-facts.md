@@ -128,6 +128,10 @@ read error, and no facts for the step table. Two survived the first run,
 and each got a test: the case of a complexity label (M17), and an
 unreadable status comment or labels at To sort (M29).
 
+**Full suite.** `./tools/Invoke-SfTests.ps1` on 2026-12-14, with main
+(85863f5) in the branch: the analyzer clean, 4648 Pester tests passed, 0
+failed, 1 skipped, and 9 node test files passed.
+
 **Filed.** SF-INTAKE-HOURLY-1: the hourly run does not step a job at To
 sort (design section 5 was owned by another open branch).
 SF-ROUTE-INPUTS-SANDBOX-1: the sandbox run of "What it must prove", which
