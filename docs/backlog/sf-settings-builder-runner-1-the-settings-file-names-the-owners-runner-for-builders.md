@@ -7,12 +7,13 @@
 ## What is wrong
 
 The owner decided on 2026-12-14 that a builder never runs on a runner that
-runs the target's CI. A builder of a private target may run on a
-builder-only pool of single-use self-hosted runners of the owner, which
-never runs CI. That pool is never a default: the owner chooses it only
-when the allowance of the other hosts is too small (design section 7,
-Where builders run by default, host 2; SF-BUILDER-HOST-1). The builder
-workflow puts the pool's runner labels in `runs-on`.
+runs the target's CI. On a private target, the Copilot cloud agent runs
+on the owner's builder-only pool of ephemeral single-use self-hosted
+runners, which never runs CI. A Claude builder uses the pool only when the
+owner chooses it (design section 7, Where builders run by default, host 2;
+SF-BUILDER-HOST-1). `copilot-setup-steps.yml` and the builder workflow put
+the pool's runner labels in `runs-on`, and the starter registers its
+machines with them (SF-BUILDER-RUNNER-STARTER-1).
 
 The settings file (schema `target-settings`) has no field for those
 labels. Its CI runners entries are for CI, and design rule 3 keeps the
@@ -35,6 +36,8 @@ target's own CI runners for CI only. The registry's `runsOn` has
   says that self-hosted runners "should almost never be used for public
   repositories" (https://docs.github.com/en/actions/reference/security/secure-use,
   read 2026-12-14). The job waits for the owner.
+- A reader checks `copilot-setup-steps.yml` as well as the builder
+  workflows: it names only the pool's labels.
 - A label value is plain text from a file: the workflow template never
   puts it into a `run:` step through `${{ }}`.
 - Pester tests and a mutation check for each rule.

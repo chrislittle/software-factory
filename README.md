@@ -64,7 +64,7 @@ Each role is a choice in the work-type registry of the target.
 
 - By default, no builder runs on your PC, and your PC runs only the control panel. A builder runs on one of three hosts, a choice for each repository:
   - a GitHub-hosted runner: the default for a public repository;
-  - a machine of yours that only builds and never runs CI (a private repository only): the default for the GitHub Copilot cloud agent there, in a custom environment;
+  - a pool of your own single-use runners that only build and never run CI (a private repository only): the default for the GitHub Copilot cloud agent there;
   - Anthropic's cloud: the Claude cloud builder, on your Claude plan, and the default Claude builder of a private repository.
 - A builder never runs on a runner that runs your CI. In a private repository, no builder depends on your included GitHub Actions minutes.
 - A builder on your PC is a fourth choice that you turn on. It runs with your own GitHub sign-in and rights. [The design](docs/design.md#where-builders-run-by-default-sf-builder-host-1) says why.

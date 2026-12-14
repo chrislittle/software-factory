@@ -67,9 +67,9 @@ default). "Size S or M" above means that job now.
 The Copilot cloud agent is the GitHub Copilot builder when no builder runs
 on the owner's PC (design section 7, Where builders run by default). For a
 private target, where no builder depends on included GitHub Actions
-minutes, three things are open: whether a factory job runs in a custom
-environment on a builder-only Linux machine of the owner, with its use of
-Actions minutes and its push identity (SF-COPILOT-CUSTOM-ENV-PROBE-1); the setting "Require approval for
+minutes, three things are open: a factory job on one ephemeral runner of
+the owner's builder-only pool, with its billable minutes, its push identity
+and no sign-in left (SF-COPILOT-RUNNER-PROBE-1); the setting "Require approval for
 workflow runs" for its CI in each target (measured above); and a start
 call that needs no sign-in on the PC (SF-COPILOT-AGENT-START-PROBE-1,
 SF-COPILOT-AGENT-START-NO-PC-1).

@@ -294,7 +294,7 @@ Compute shows each place where a worker runs, and the open jobs there now.
 ![The Compute screen of the demo. Work types grouped by where they run: your PC, a GitHub-hosted runner, Anthropic's cloud, the factory's Azure Functions app and your own session.](images/guide/compute.png)
 
 - The places are your PC, a GitHub-hosted runner, Anthropic's cloud, the factory's Azure Functions app and your own session.
-- By default, no builder runs on your PC, and your PC runs only the control panel. A builder runs on a GitHub-hosted runner, on a machine of yours that only builds and never runs CI (a private repository only), or in Anthropic's cloud. A builder never runs on a runner that runs your CI. You decided this on 2026-12-14 ([the design](design.md#where-builders-run-by-default-sf-builder-host-1)).
+- By default, no builder runs on your PC, and your PC runs only the control panel. A builder runs on a GitHub-hosted runner, on a pool of your own runners that only build and never run CI (a private repository only), or in Anthropic's cloud. A builder never runs on a runner that runs your CI. You decided this on 2026-12-14 ([the design](design.md#where-builders-run-by-default-sf-builder-host-1)).
 - A builder on your PC is a choice that you turn on. It runs with your own GitHub sign-in and rights.
 - Each row shows the work type, its state, its open jobs and its limit.
 - The CI runners come from the settings file.

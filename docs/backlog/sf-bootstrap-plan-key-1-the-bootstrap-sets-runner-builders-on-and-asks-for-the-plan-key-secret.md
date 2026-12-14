@@ -27,10 +27,11 @@ actions has no step for the secret.
   builders run by default: a GitHub-hosted runner for a public target. For
   a private target, no builder depends on included GitHub Actions minutes:
   the Claude builder runs in Anthropic's cloud, and the Copilot cloud agent
-  runs in a custom environment on a builder-only Linux machine of the owner
-  (SF-COPILOT-CUSTOM-ENV-PROBE-1). A builder-only pool of single-use
-  self-hosted runners is used only when the owner names it with a
-  parameter (SF-SETTINGS-BUILDER-RUNNER-1). The plan never puts a builder on
+  runs on the owner's builder-only pool of ephemeral single-use
+  self-hosted runners (SF-COPILOT-RUNNER-PROBE-1,
+  SF-BUILDER-RUNNER-STARTER-1). The plan asks the owner for the pool's
+  labels (SF-SETTINGS-BUILDER-RUNNER-1). A Claude builder uses the pool
+  only when the owner names it with a parameter. The plan never puts a builder on
   a runner that runs the target's CI, never puts a builder of a private
   target on a GitHub-hosted runner, and never chooses a self-hosted runner
   for a public target.

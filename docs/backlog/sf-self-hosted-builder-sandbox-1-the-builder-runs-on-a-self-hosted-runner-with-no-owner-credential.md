@@ -9,9 +9,10 @@
 Design section 7, Where builders run by default, host 2: a builder of a
 private target may run on a builder-only pool of single-use self-hosted
 runners of the owner. The owner decided on 2026-12-14 that a builder never
-runs on a runner that runs the target's CI, and that this pool is never a
-default: the owner chooses it only when the allowance of the other hosts
-is too small. Self-hosted runners use no GitHub Actions minutes
+runs on a runner that runs the target's CI. The pool is the default host
+of the Copilot cloud agent of a private target (SF-COPILOT-RUNNER-PROBE-1).
+A Claude builder uses it only when the owner chooses it, if the allowance
+of Anthropic's cloud is too small. Self-hosted runners use no GitHub Actions minutes
 (https://docs.github.com/en/billing/concepts/product-billing/github-actions,
 read 2026-12-14). GitHub's page says that they "can be persistently
 compromised by untrusted code in a workflow", and that a just-in-time
