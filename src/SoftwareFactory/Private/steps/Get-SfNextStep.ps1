@@ -396,8 +396,18 @@ function Get-SfFactsStep {
     $kinds = @($add | ForEach-Object { $_.Split(':')[0] })
     if (@($kinds | Sort-Object -Unique).Count -ne $kinds.Count) { return (& $unreadable) }
 
+    # The status is written in the same step as the label call, so it is
+    # built from the labels as they are after it, as the route step does
+    # with the work type (review of SF-ROUTE-INPUTS-1): with risk:risky
+    # added, the security pass is needed. The other labels the step can add
+    # (scope:, complexity:) feed no field of the status.
+    $after = $Context
+    if ($add -ccontains 'risk:risky') {
+        $after = $Context.Clone()
+        $after.securityNeeded = $true
+    }
     if ($owner) {
-        $waits = Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' -Reason $why
+        $waits = Build-SfNextStepResult -Context $after -Step 'wait-for-owner' -Reason $why
         if ($add.Count -and $waits.Reason -ceq $why) {
             $flag = @($waits.Actions | Where-Object { $_['do'] -ceq 'labels' -and @($_['add']) -ccontains 'factory:needs-owner' })
             if ($flag.Count) { $flag[0]['add'] = [string[]](@($flag[0]['add']) + $add) }
@@ -405,7 +415,7 @@ function Get-SfFactsStep {
         return $waits
     }
     if ($add.Count) {
-        return (Build-SfNextStepResult -Context $Context -Step 'write-facts' -Reason $why -Actions @([ordered]@{ do = 'labels'; add = [string[]]$add; remove = @() }))
+        return (Build-SfNextStepResult -Context $after -Step 'write-facts' -Reason $why -Actions @([ordered]@{ do = 'labels'; add = [string[]]$add; remove = @() }))
     }
     if ($OwnerShown) { return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason $why) }
     $why

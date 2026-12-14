@@ -959,6 +959,22 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
         $out.Status.reason | Should -BeExactly 'Scope: Not known. The decider gave no answer.'
     }
 
+    # Review of SF-ROUTE-INPUTS-1: the status written in the same step was
+    # built from the labels before the label call, so it said that a risky
+    # job needs no security pass, and no later run at To sort wrote it again.
+    It 'the status written with the facts says the security pass is needed when the step adds risk:risky (<Path>)' -ForEach @(
+        @{ Path = 'the write-facts step'; Owner = $false; Step = 'write-facts' }
+        @{ Path = 'the owner wait'; Owner = $true; Step = 'wait-for-owner' }
+    ) {
+        $risky = Get-SfStep (New-SfSortJob (New-SfFacts -Add @('scope:one-job', 'risk:risky') -Owner $Owner -Reason 'r'))
+        $risky.Step | Should -BeExactly $Step
+        $risky.Status.security.needed | Should -BeTrue
+        (Get-SfDo $risky 'write-status')[0].status.security.needed | Should -BeTrue
+        # With no risk label added, and none on the job ticket: not needed.
+        $plain = Get-SfStep (New-SfSortJob (New-SfFacts -Add @('scope:one-job') -Owner $Owner -Reason 'r'))
+        $plain.Status.security.needed | Should -BeFalse
+    }
+
     It 'the owner is needed and there is nothing to add: only the owner flag' {
         $out = Get-SfStep (New-SfSortJob (New-SfFacts -Owner $true -Reason 'Not known: the job ticket has more than one scope label.'))
         $out.Step | Should -BeExactly 'wait-for-owner'

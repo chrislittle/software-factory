@@ -4388,6 +4388,8 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
             Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,risk:risky,scope:one-job'
+            # Review of SF-ROUTE-INPUTS-1: the status says so too.
+            (Get-SfStatusDoc $gh).security.needed | Should -BeTrue
         }
 
         It 'a second run writes nothing: every fact is on the job ticket' {
@@ -4464,6 +4466,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
         @(Get-SfLabelPosts $gh).Count | Should -Be 1
         $doc = Get-SfStatusDoc $gh
         $doc.needsOwner | Should -BeTrue
+        $doc.security.needed | Should -BeTrue
         $doc.reason | Should -BeExactly 'Scope: Not known. The decider gave no answer. Complexity: Not known. The decider gave no answer. The coordinator wrote the other job facts.'
     }
 
