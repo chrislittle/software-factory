@@ -88,3 +88,5 @@ Mutation checks (8 applied, 8 caught):
 
 New item filed: SF-SCHEMA-DESCRIPTION-VERSION-1 (does a change to a
 description alone bump the schema version).
+
+Full suite after the merge of main: 4646 passed, 0 failed, 1 skipped; the node tests: 9 files passed.
