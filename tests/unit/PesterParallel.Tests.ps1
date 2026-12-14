@@ -208,13 +208,13 @@ Describe 'Measure-SfGroupResult and Merge-SfGroupResults: the verdict of the run
     BeforeAll {
         function New-SfGroupData {
             <# One group's result as the group writes it, read back from JSON. -Files are the full paths Pester ran. #>
-            param([string[]]$Files, [int]$Passed = 1, [int]$Failed = 0, [string]$Run = 'Passed', [int]$FailedContainers = 0, [object[]]$Tests = @(), [object[]]$Unread = @(), [switch]$NoRun)
+            param([string[]]$Files, [int]$Passed = 1, [int]$Failed = 0, [string]$Run = 'Passed', [int]$FailedContainers = 0, [object[]]$Tests = @(), [object[]]$Unread = @(), [switch]$NoRun, [int]$Total = 1, [int]$Skipped = 0)
             $doc = [ordered]@{
-                passed = $Passed; failed = $Failed; skipped = 0
+                passed = $Passed; failed = $Failed; skipped = $Skipped
                 tests = $Tests; files = $Unread; blocks = @(); fileErrors = @()
                 seconds = @($Files | ForEach-Object { [ordered]@{ file = $_; s = 1.5 } })
             }
-            if (-not $NoRun) { $doc.run = [ordered]@{ result = $Run; failedContainers = $FailedContainers } }
+            if (-not $NoRun) { $doc.run = [ordered]@{ result = $Run; failedContainers = $FailedContainers; total = $Total } }
             $doc | ConvertTo-Json -Depth 6 | ConvertFrom-Json
         }
         $script:fa = [System.IO.Path]::GetFullPath((Join-Path $TestDrive 'A.Tests.ps1'))
@@ -383,6 +383,166 @@ Describe 'the run: groups in their own processes, and one verdict' {
         $r = Invoke-SfTestTool -Path $script:runner -Arguments @('-TestsOnly', '-TestPath', $dir, '-Groups', '2')
         $r.Text | Should -Match '2 passed, 0 failed'
         $r.ExitCode | Should -Be 0
+    }
+}
+
+Describe 'the verdict of one group: only Passed passes (review of SF-TEST-PARALLEL-1)' {
+    BeforeAll {
+        function New-SfVerdictData {
+            param([int]$Passed = 0, [int]$Skipped = 0, [string]$Run = 'Passed', [int]$Total = 1)
+            [ordered]@{
+                passed = $Passed; failed = 0; skipped = $Skipped; tests = @(); files = @(); blocks = @(); fileErrors = @(); seconds = @()
+                run = [ordered]@{ result = $Run; failedContainers = 0; total = $Total }
+            } | ConvertTo-Json -Depth 6 | ConvertFrom-Json
+        }
+    }
+
+    It 'fails a group whose result is <Run>, though it names no failed test' -ForEach @(
+        @{ Run = 'NotRun' }
+        @{ Run = 'Inconclusive' }
+        @{ Run = '' }
+    ) {
+        $v = Measure-SfGroupResult -Group (New-SfVerdictData -Passed 1 -Run $Run) -Label 'group 1'
+        $v.Failed | Should -Be 1
+        $v.Failures[0].name | Should -Match '^group 1: Pester gave the result'
+    }
+
+    It 'fails a group whose files hold no test, though Pester says Passed' {
+        $v = Measure-SfGroupResult -Group (New-SfVerdictData -Total 0) -Label 'group 2'
+        $v.Failed | Should -Be 1
+        $v.Failures[0].name | Should -BeExactly 'group 2: its files hold no test, so the group proves nothing'
+    }
+
+    It 'passes a group whose only tests are skipped, or only inconclusive' {
+        (Measure-SfGroupResult -Group (New-SfVerdictData -Skipped 1) -Label 'g').Failed | Should -Be 0
+        (Measure-SfGroupResult -Group (New-SfVerdictData) -Label 'g').Failed | Should -Be 0
+    }
+
+    It 'a run: a group of a file with no test fails; groups of a skipped-only and an inconclusive-only file pass' {
+        $empty = New-SfTestSuite @{ 'A.Tests.ps1' = $script:passing; 'E.Tests.ps1' = "Describe 'e' { }" }
+        $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', $empty, '-Groups', '2', '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
+        $r.Text | Should -Match 'FAIL group \d \(1 files\): its files hold no test'
+        $r.ExitCode | Should -Be 1
+        $quiet = New-SfTestSuite @{
+            'A.Tests.ps1' = $script:passing
+            'S.Tests.ps1' = "Describe 's' { It 'skips' -Skip { 1 } }"
+            'I.Tests.ps1' = "Describe 'i' { It 'is inconclusive' { Set-ItResult -Inconclusive -Because 'a test of the runner' } }"
+        }
+        $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', $quiet, '-Groups', '3', '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
+        $r.Text | Should -Match 'in 3 groups at once'
+        $r.ExitCode | Should -Be 0
+    }
+}
+
+Describe 'a failed run prints each whole error (review of SF-TEST-PARALLEL-1)' {
+    It 'Format-SfFailureDetail gives every line of each error, and each error output that is not empty' {
+        $lines = Format-SfFailureDetail -Failures @(
+            [pscustomobject]@{ name = 't1'; why = @('a'); detail = "a`nb`nc`nd`ne`nf`nat <ScriptBlock>, x.ps1: line 3" }
+            [pscustomobject]@{ name = 't2'; why = @('none') }
+        ) -Groups @(
+            [pscustomobject]@{ Label = 'group 1 (2 files)'; Error = "boom`nagain" }
+            [pscustomobject]@{ Label = 'group 2 (1 files)'; Error = '  ' }
+        )
+        ($lines -join "`n") | Should -BeExactly ((
+                '---- The full error of: t1', '     a', '     b', '     c', '     d', '     e', '     f', '     at <ScriptBlock>, x.ps1: line 3',
+                '---- The error output of group 1 (2 files):', '     boom', '     again') -join "`n")
+    }
+
+    It 'a run prints the sixth line of a failed test''s message, its stack trace, and the group''s error output' {
+        $test = 'Describe ''d'' { It ''fails long'' { [Console]::Error.WriteLine(''err-marker-7''); throw "line one`nline two`nline three`nline four`nline five`nline six" } }'
+        $dir = New-SfTestSuite @{ 'A.Tests.ps1' = $script:passing; 'D.Tests.ps1' = $test }
+        $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', $dir, '-Groups', '2', '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
+        $r.ExitCode | Should -Be 1
+        $r.Text | Should -Match '---- The full error of: d\.fails long'
+        $r.Text | Should -Match '(?m)^\s+line six\s*$'
+        $r.Text | Should -Match 'at <ScriptBlock>, .*D\.Tests\.ps1'
+        $r.Text | Should -Match '---- The error output of group \d \(1 files\):'
+        $r.Text | Should -Match 'err-marker-7'
+    }
+
+    It 'a run that passes prints no detail' {
+        $dir = New-SfTestSuite @{ 'A.Tests.ps1' = $script:passing }
+        $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', $dir, '-Groups', '1', '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
+        $r.ExitCode | Should -Be 0
+        $r.Text | Should -Not -Match '----'
+    }
+}
+
+Describe 'no group runs on after its parent (review of SF-TEST-PARALLEL-1, AGENTS.md section 8)' {
+    BeforeAll {
+        function New-SfSleeperSuite {
+            <# One test file that writes its process id to -Marker, then sleeps for 120 s. #>
+            param([Parameter(Mandatory)][string]$Marker)
+            New-SfTestSuite @{ 'Z.Tests.ps1' = "Describe 'z' { It 'sleeps' { [System.IO.File]::WriteAllText('$Marker', [string]`$PID); Start-Sleep -Seconds 120 } }" }
+        }
+        function Wait-SfTestMarker {
+            <# The process id in -Marker, once it is there; at most 90 s. #>
+            param([Parameter(Mandatory)][string]$Marker)
+            $limit = [DateTime]::UtcNow.AddSeconds(90)
+            while ([DateTime]::UtcNow -lt $limit) {
+                if (Test-Path -LiteralPath $Marker) { $text = [System.IO.File]::ReadAllText($Marker); if ($text -match '^\d+$') { return [int]$text } }
+                Start-Sleep -Milliseconds 250
+            }
+            throw 'The group did not start its test in 90 s.'
+        }
+        function Wait-SfTestProcessGone {
+            <# True when the process -Id is gone within -Seconds. #>
+            param([Parameter(Mandatory)][int]$Id, [int]$Seconds = 20)
+            $limit = [DateTime]::UtcNow.AddSeconds($Seconds)
+            while ([DateTime]::UtcNow -lt $limit) {
+                if (-not (Get-Process -Id $Id -ErrorAction SilentlyContinue)) { return $true }
+                Start-Sleep -Milliseconds 250
+            }
+            $false
+        }
+    }
+
+    It 'a parent that is killed: its group stops itself' {
+        $marker = Join-Path $TestDrive ('pid-' + [guid]::NewGuid().ToString('n'))
+        $dir = New-SfSleeperSuite -Marker $marker
+        $out = Join-Path $TestDrive ('out-' + [guid]::NewGuid().ToString('n'))
+        $parent = Start-Process -FilePath ([System.Environment]::ProcessPath) -NoNewWindow -PassThru -RedirectStandardOutput "$out.txt" -RedirectStandardError "$out.err" -ArgumentList @(
+            '-NoProfile', '-NonInteractive', '-File', $script:tool, '-TestPath', $dir, '-Groups', '1', '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
+        $groupId = $null
+        try {
+            $groupId = Wait-SfTestMarker -Marker $marker
+            $groupId | Should -Not -Be $parent.Id
+            $parent.Kill()
+            $null = $parent.WaitForExit(10000)
+            Wait-SfTestProcessGone -Id $groupId | Should -BeTrue
+        }
+        finally {
+            if (-not $parent.HasExited) { $parent.Kill($true) }
+            if ($groupId) { Stop-Process -Id $groupId -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It 'a parent that is stopped (as Ctrl+C stops it): its finally stops the group' {
+        $marker = Join-Path $TestDrive ('pid-' + [guid]::NewGuid().ToString('n'))
+        $dir = New-SfSleeperSuite -Marker $marker
+        # The tool runs in a runspace of this process, so this process stays
+        # alive and the group's own watch of its parent does not fire: only
+        # the finally of the tool can stop the group here.
+        $ps = [powershell]::Create()
+        $null = $ps.AddCommand($script:tool).AddParameter('TestPath', $dir).AddParameter('Groups', 1).AddParameter('PesterVersion', $script:pesterVersion).AddParameter('TimingsFile', (Join-Path $TestDrive 'none.json'))
+        $handle = $ps.BeginInvoke()
+        $groupId = $null
+        try {
+            $groupId = Wait-SfTestMarker -Marker $marker
+            $groupId | Should -Not -Be $PID
+            # The stop lands between two short waits: it never waits for the
+            # group's 120 s sleep to end.
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $ps.Stop()
+            $watch.Elapsed.TotalSeconds | Should -BeLessThan 15
+            Wait-SfTestProcessGone -Id $groupId -Seconds 5 | Should -BeTrue
+            (Get-Process -Id $PID) | Should -Not -BeNullOrEmpty
+        }
+        finally {
+            if (-not $handle.IsCompleted) { $ps.Stop() }
+            $ps.Dispose()
+            if ($groupId) { Stop-Process -Id $groupId -Force -ErrorAction SilentlyContinue }
+        }
     }
 }
 

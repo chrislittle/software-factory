@@ -73,7 +73,12 @@ param(
     # Internal: the file of test paths that ONE group runs, and where it
     # writes its result. The parent starts this same script with these.
     [Parameter()][string]$GroupFile,
-    [Parameter()][string]$ResultFile
+    [Parameter()][string]$ResultFile,
+    # Internal: the process id and start time (UTC ticks) of the parent. A
+    # group stops itself when that parent is gone. The start time keeps a
+    # new process with the same id from being read as the parent.
+    [Parameter()][int]$ParentId,
+    [Parameter()][long]$ParentStartTicks
 )
 
 $ErrorActionPreference = 'Stop'
@@ -208,6 +213,50 @@ function Get-SfFirstLines {
     @([string]$Text -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 4)
 }
 
+function Get-SfErrorDetail {
+    <#
+    .SYNOPSIS
+        The full text of each error record: its whole message and its script
+        stack trace. A CI log has only what the run prints, so a failure
+        shows all of it, not only the first four lines (review of
+        SF-TEST-PARALLEL-1).
+    #>
+    param([AllowNull()][object[]]$Records)
+    $parts = foreach ($r in @($Records)) {
+        if ($null -eq $r) { continue }
+        $message = if ($r.Exception) { [string]$r.Exception.Message } else { [string]$r }
+        $stack = [string]$r.ScriptStackTrace
+        if ($stack) { "$message`n$stack" } else { $message }
+    }
+    (@($parts) -join "`n").Trim()
+}
+
+function Format-SfFailureDetail {
+    <#
+    .SYNOPSIS
+        The lines a failed run prints after its list of failures: the whole
+        error and stack trace of each failure that has one, then each
+        group's error output that is not empty.
+    #>
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Failures,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Groups
+    )
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($t in $Failures) {
+        if ($null -eq $t -or $t.PSObject.Properties.Name -notcontains 'detail' -or -not [string]$t.detail) { continue }
+        $lines.Add("---- The full error of: $($t.name)")
+        foreach ($line in ([string]$t.detail -split "`r?`n")) { $lines.Add("     $line") }
+    }
+    foreach ($g in $Groups) {
+        $text = ([string]$g.Error).Trim()
+        if (-not $text) { continue }
+        $lines.Add("---- The error output of $($g.Label):")
+        foreach ($line in ($text -split "`r?`n")) { $lines.Add("     $line") }
+    }
+    $lines.ToArray()
+}
+
 function ConvertTo-SfGroupResult {
     <#
     .SYNOPSIS
@@ -226,24 +275,26 @@ function ConvertTo-SfGroupResult {
         passed     = $Result.PassedCount
         failed     = $Result.FailedCount
         skipped    = $Result.SkippedCount
-        run        = [ordered]@{ result = [string]$Result.Result; failedContainers = [int]$Result.FailedContainersCount }
+        # total: every test Pester found, of every result. A group whose
+        # files hold no test at all says so (Measure-SfGroupResult).
+        run        = [ordered]@{ result = [string]$Result.Result; failedContainers = [int]$Result.FailedContainersCount; total = [int]$Result.TotalCount }
         tests      = @($Result.Failed | ForEach-Object {
-                [ordered]@{ name = $_.ExpandedPath; why = Get-SfFirstLines ([string]$_.ErrorRecord.Exception.Message) } })
+                [ordered]@{ name = $_.ExpandedPath; why = Get-SfFirstLines ([string]$_.ErrorRecord.Exception.Message); detail = Get-SfErrorDetail -Records $_.ErrorRecord } })
         # A file whose discovery or set-up threw has no failed TEST to show:
         # that includes a file whose container says Passed but holds an
         # error - Pester ran the tests it found before the throw, and lost
         # the rest.
         files      = @($Result.Containers | Where-Object { ($_.Result -eq 'Failed' -or @($_.ErrorRecord).Count) -and $_.FailedCount -eq 0 } | ForEach-Object {
                 $kind = if ($_.PassedCount -eq 0) { 'unread' } elseif ($_.Result -ne 'Failed') { 'partial' } else { 'setup' }
-                [ordered]@{ name = [string]$_.Item; kind = $kind; why = Get-SfFirstLines ([string](@($_.ErrorRecord)[0].Exception.Message)) } })
+                [ordered]@{ name = [string]$_.Item; kind = $kind; why = Get-SfFirstLines ([string](@($_.ErrorRecord)[0].Exception.Message)); detail = Get-SfErrorDetail -Records $_.ErrorRecord } })
         # A BeforeAll or AfterAll that throws: Pester marks the tests under it
         # failed with an EMPTY error, and keeps the reason on the block.
         blocks     = @($Result.FailedBlocks | ForEach-Object {
-                [ordered]@{ name = [string]$_.ExpandedPath; why = Get-SfFirstLines ([string](@($_.ErrorRecord)[0].Exception.Message)) } })
+                [ordered]@{ name = [string]$_.ExpandedPath; why = Get-SfFirstLines ([string](@($_.ErrorRecord)[0].Exception.Message)); detail = Get-SfErrorDetail -Records $_.ErrorRecord } })
         # And a file-level BeforeAll or AfterAll, which sits on the container
         # even when some of its tests also failed.
         fileErrors = @($Result.Containers | Where-Object { @($_.ErrorRecord).Count -and $_.FailedCount -gt 0 } | ForEach-Object {
-                [ordered]@{ name = [string]$_.Item; why = Get-SfFirstLines ([string](@($_.ErrorRecord)[0].Exception.Message)) } })
+                [ordered]@{ name = [string]$_.Item; why = Get-SfFirstLines ([string](@($_.ErrorRecord)[0].Exception.Message)); detail = Get-SfErrorDetail -Records $_.ErrorRecord } })
         # Every file Pester ran, with its seconds, discovery included. The
         # parent checks that every file of the run is here exactly once.
         seconds    = @($Result.Containers | ForEach-Object { [ordered]@{ file = [string]$_.Item; s = [Math]::Round(($_.Duration + $_.DiscoveryDuration).TotalSeconds, 2) } })
@@ -258,9 +309,10 @@ function Measure-SfGroupResult {
     .DESCRIPTION
         A failed file counts as one failure. A failed block or a file-level
         error is a reason only: the tests it failed are counted already. A
-        group that Pester calls Failed, or that has a failed container, is a
-        failure even when nothing else names one, and so is a result with no
-        run record, which cannot be judged.
+        group whose result from Pester is not Passed, or that has a failed
+        container, is a failure even when nothing else names one. So is a
+        group whose files hold no test, and a result with no run record,
+        which cannot be judged.
     #>
     param([Parameter(Mandatory)]$Group, [Parameter(Mandatory)][string]$Label)
     $failures = [System.Collections.Generic.List[object]]::new()
@@ -274,14 +326,24 @@ function Measure-SfGroupResult {
             'partial' { "some tests did not run, Pester stopped while it read $leaf" }
             default { "set-up or clean-up failed in $leaf" }
         }
-        $failures.Add([pscustomobject]@{ name = $name; why = $f.why }); $failed++
+        $failures.Add([pscustomobject]@{ name = $name; why = $f.why; detail = $f.detail }); $failed++
     }
-    foreach ($b in @($Group.blocks)) { if ($b) { $failures.Add([pscustomobject]@{ name = "set-up or clean-up failed: $($b.name)"; why = $b.why }) } }
-    foreach ($f in @($Group.fileErrors)) { if ($f) { $failures.Add([pscustomobject]@{ name = "set-up or clean-up failed in $(Split-Path ([string]$f.name) -Leaf)"; why = $f.why }) } }
+    foreach ($b in @($Group.blocks)) { if ($b) { $failures.Add([pscustomobject]@{ name = "set-up or clean-up failed: $($b.name)"; why = $b.why; detail = $b.detail }) } }
+    foreach ($f in @($Group.fileErrors)) { if ($f) { $failures.Add([pscustomobject]@{ name = "set-up or clean-up failed in $(Split-Path ([string]$f.name) -Leaf)"; why = $f.why; detail = $f.detail }) } }
     if (-not $Group.run) {
         $failures.Add([pscustomobject]@{ name = "$Label gave a result with no run record, so the run cannot be judged"; why = @() }); $failed++
     }
-    elseif ($failed -eq 0 -and ([string]$Group.run.result -eq 'Failed' -or [int]$Group.run.failedContainers -gt 0)) {
+    elseif ($failed -eq 0 -and $Group.run.PSObject.Properties.Name -contains 'total' -and [int]$Group.run.total -eq 0) {
+        # Every file of the group holds no test. Pester calls that Passed
+        # (measured 2026-12-14 with Pester 5.9.1: a file with an empty
+        # Describe, and a file with no Describe). A file that holds only
+        # skipped or only inconclusive tests has a test, and passes.
+        $failures.Add([pscustomobject]@{ name = "${Label}: its files hold no test, so the group proves nothing"; why = @() }); $failed++
+    }
+    elseif ($failed -eq 0 -and ([string]$Group.run.result -ne 'Passed' -or [int]$Group.run.failedContainers -gt 0)) {
+        # Only Passed passes: Failed, NotRun or a result that a new Pester
+        # adds is never green. The runner before this item refused anything
+        # but Passed too.
         $failures.Add([pscustomobject]@{
                 name = "${Label}: Pester gave the result $($Group.run.result) with $([int]$Group.run.failedContainers) failed container(s), and named no failed test or file"
                 why  = @()
@@ -362,6 +424,33 @@ if (-not $PesterVersion) { throw 'Give -PesterVersion: tools/Invoke-SfTests.ps1 
 
 # ---------------------------------------------------------------- one group
 if ($GroupFile) {
+    # Review of SF-TEST-PARALLEL-1: a parent that is killed (an agent's time
+    # limit, a closed terminal) runs no finally, so its groups would run on
+    # with no limit (AGENTS.md section 8). Each group watches its parent on
+    # a thread of its own, once a second, and stops itself when the parent
+    # is gone. The start time tells the parent from a new process that got
+    # the same id.
+    if ($ParentId) {
+        $watcher = [powershell]::Create()
+        $null = $watcher.AddScript({
+                param([int]$Id, [long]$Ticks)
+                while ($true) {
+                    $alive = $false
+                    try {
+                        $parent = [System.Diagnostics.Process]::GetProcessById($Id)
+                        $alive = (-not $parent.HasExited) -and $parent.StartTime.ToUniversalTime().Ticks -eq $Ticks
+                    }
+                    catch { $alive = $false }
+                    # Kill($true) refuses a tree that holds the calling
+                    # process (measured 2026-12-14: the group ran on), so
+                    # the group ends itself alone. A process that one of
+                    # its tests started ends by that test's own time limit.
+                    if (-not $alive) { [System.Diagnostics.Process]::GetCurrentProcess().Kill() }
+                    Start-Sleep -Seconds 1
+                }
+            }).AddArgument($ParentId).AddArgument($ParentStartTicks)
+        $null = $watcher.BeginInvoke()
+    }
     Import-Module Pester -RequiredVersion $PesterVersion -Force
     $files = @([System.IO.File]::ReadAllLines($GroupFile) | Where-Object { $_ })
     $config = New-PesterConfiguration
@@ -424,11 +513,13 @@ $started = Get-Date
 # longer path made the worker clone path of PcWorkerStart.Tests.ps1 178
 # characters long, past the factory's limit of 160, and 43 tests failed.
 $procs = [System.Collections.Generic.List[object]]::new()
+$parentTicks = [System.Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().Ticks
 for ($i = 0; $i -lt $split.Count; $i++) {
     $groupFile = Join-Path $work "group-$i.txt"
     $groupResult = Join-Path $work "result-$i.json"
     [System.IO.File]::WriteAllLines($groupFile, [string[]]@($split[$i] | ForEach-Object { $byKey[$_] }))
-    $argList = @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-GroupFile', $groupFile, '-ResultFile', $groupResult, '-PesterVersion', $PesterVersion)
+    $argList = @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-GroupFile', $groupFile, '-ResultFile', $groupResult, '-PesterVersion', $PesterVersion,
+        '-ParentId', $PID, '-ParentStartTicks', $parentTicks)
     $procs.Add([pscustomobject]@{
             Index = $i; ResultFile = $groupResult; Files = @($split[$i]).Count; Error = (Join-Path $work "err-$i.txt"); TimedOut = $false
             Process = Start-Process -FilePath ([System.Environment]::ProcessPath) -ArgumentList $argList -NoNewWindow -PassThru `
@@ -439,28 +530,42 @@ Write-Host ("Pester {0}: {1} test files in {2} groups at once (split {3}, {4})..
 
 # One wait with a fixed limit for the whole run. A group still running at the
 # limit is stopped with every process it started, and has no result.
+# Review of SF-TEST-PARALLEL-1: the wait is in short slices, so a stop of this
+# script (Ctrl+C, or a host that stops it) lands between them, and the
+# finally then stops every group that still runs. A parent that is killed
+# runs no finally: each group watches its parent for that case.
 $deadline = $started.AddSeconds($TimeoutSeconds)
-foreach ($g in $procs) {
-    $left = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
-    if (-not $g.Process.WaitForExit($left)) {
-        $g.TimedOut = $true
-        try { $g.Process.Kill($true) } catch { Write-Warning "Group $($g.Index + 1) could not be stopped: $($_.Exception.Message)" }
-        $null = $g.Process.WaitForExit(10000)
+try {
+    foreach ($g in $procs) {
+        while (-not $g.Process.WaitForExit(500)) {
+            if ((Get-Date) -ge $deadline) {
+                $g.TimedOut = $true
+                try { $g.Process.Kill($true) } catch { Write-Warning "Group $($g.Index + 1) could not be stopped: $($_.Exception.Message)" }
+                $null = $g.Process.WaitForExit(10000)
+                break
+            }
+        }
+    }
+}
+finally {
+    foreach ($g in $procs) {
+        if (-not $g.Process.HasExited) {
+            try { $g.Process.Kill($true) } catch { Write-Warning "Group $($g.Index + 1) could not be stopped: $($_.Exception.Message)" }
+        }
     }
 }
 
 $groupResults = foreach ($g in $procs) {
     $label = "group $($g.Index + 1) ($($g.Files) files)"
     $data = $null
-    $errText = ''
+    # What the group wrote to its error output, read before the run folder
+    # is removed: it is printed when the run fails.
+    $errText = [string](Get-Content -LiteralPath $g.Error -Raw -ErrorAction SilentlyContinue)
     if ($g.TimedOut) {
-        $errText = "It did not finish in $TimeoutSeconds s and was stopped."
+        $errText = ("It did not finish in $TimeoutSeconds s and was stopped.`n" + $errText).Trim()
     }
     elseif (Test-Path -LiteralPath $g.ResultFile) {
         $data = [System.IO.File]::ReadAllText($g.ResultFile) | ConvertFrom-Json
-    }
-    else {
-        $errText = [string](Get-Content -LiteralPath $g.Error -Raw -ErrorAction SilentlyContinue)
     }
     [pscustomobject]@{ Label = $label; Data = $data; Error = $errText }
 }
@@ -480,6 +585,12 @@ Write-Host ("{0} passed, {1} failed, {2} skipped ({3} groups, {4} s)" -f $merged
 foreach ($t in $merged.Failures) {
     Write-Host ("  FAIL {0}" -f $t.name) -ForegroundColor Red
     foreach ($line in @($t.why)) { if ($line) { Write-Host ("       {0}" -f ([string]$line).Trim()) -ForegroundColor DarkRed } }
+}
+# Review of SF-TEST-PARALLEL-1: a CI log holds only what the run prints, so a
+# failed run prints the whole error and stack trace of each failure, and what
+# each group wrote to its error output.
+if ($merged.Failed) {
+    foreach ($line in @(Format-SfFailureDetail -Failures $merged.Failures -Groups @($groupResults))) { Write-Host $line }
 }
 if ($merged.Failed) { exit 1 }
 exit 0
