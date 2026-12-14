@@ -319,8 +319,8 @@ function Get-SfMergeCommandPlan {
         }
         else { 'no CI workflow' }
         # The guard's rule for the review (SF-VERDICT-SOURCE-1 review): when
-        # the factory merges by itself, a SHIP from an account a builder or
-        # the coordinator uses is no proof here either.
+        # the factory merges by itself, a SHIP from an account a builder, the
+        # coordinator or the decider uses is no proof here either.
         $otherRoles = @(if ($settings.factoryMergesByItself -eq $true) { Get-SfOtherRoleLogin -Settings $settings })
         $reviewProblem = Get-SfRecordFinding -Record $Proof['review'] -TrustedSources $trusted -HeadCommit $head -Check review -Label 'Review' -SourceKind reviewer -PassVerdict (Get-SfRecordPassVerdict -Kind reviewer) -PassName 'SHIP verdict' `
             -NotKnownText 'not known' -NoneText 'none' -NotPassText 'not SHIP' -NotTrustedText 'not trusted' `
@@ -410,8 +410,8 @@ function Get-SfMergeCommandProofLines {
         off (Test-SfGamingCheckOn), or the answer of the merge proof and the
         commit of the review it is in.
 
-        When a record's account is one that a builder or the coordinator can
-        also post as (Get-SfOtherRoleLogin, the compare without case, as the
+        When a record's account is one that a builder, the coordinator or the
+        decider can also post as (Get-SfOtherRoleLogin, the compare without case, as the
         guard's), one more line says so, whatever factoryMergesByItself says:
         while the owner presses merge, the owner is the check, and he needs
         to know this. The lines decide nothing.
@@ -457,7 +457,7 @@ function Get-SfMergeCommandProofLines {
         # A test record is for two commits: the line names its base commit.
         $baseWords = if ($kind -ceq 'testRecord' -and $record['base']) { " Base commit $(Get-SfShortCommit $record['base'])." } else { '' }
         "${name}: $($record['verdict']).$baseWords Account $login, $app. $link"
-        if ($otherRoles -contains $login) { "${name}: a builder or the coordinator can also post as $login. This record can come from a builder." }
+        if ($otherRoles -contains $login) { "${name}: a builder, the coordinator or the decider can also post as $login. This record can come from one of them." }
     }
 
     # The gaming answer (SF-GAMING-REVIEW-1; design section 5, The gaming

@@ -1142,15 +1142,16 @@ function New-SfBootstrapPlan {
                     ) -join ' '))
         }
         # SF-VERDICT-SOURCE-1: a reviewer or security reviewer source on an
-        # account that a builder or the coordinator uses works while the owner
-        # presses merge; the guard refuses it when the factory merges by itself.
+        # account that a builder, the coordinator or the decider uses works
+        # while the owner presses merge; the guard refuses it when the factory
+        # merges by itself (the decider: SF-DECIDER-SOURCE-1).
         $otherRoles = @(Get-SfOtherRoleLogin -Settings $settings)
         $sharedLogins = @(@($settings.trustedSources | Where-Object { $_['kind'] -cin 'reviewer', 'securityReviewer' -and $otherRoles -contains [string]$_['login'] }) |
                 ForEach-Object { [string]$_['login'] } | Sort-Object -Unique)
         if ($sharedLogins.Count) {
             $now = if ($settings.factoryMergesByItself -eq $true) { 'The factory merges by itself, so the guard refuses their verdicts.' } else { 'While you press merge, this works.' }
             $actions.Add((@(
-                        "The reviewer and the security reviewer post as $($sharedLogins -join ' and '), which builders also use. $now"
+                        "The reviewer and the security reviewer post as $($sharedLogins -join ' and '), which a builder, the coordinator or the decider also uses. $now"
                         'Before you let the factory merge by itself, make one GitHub App for the reviewer and the security reviewer.'
                         "Put its login and its GitHub App name in both sources. The factory's docs/owner-actions.md, action 11, gives the steps."
                     ) -join ' '))
@@ -1162,11 +1163,30 @@ function New-SfBootstrapPlan {
                     ForEach-Object { [string]$_['login'] } | Sort-Object -Unique)
             if ($sharedTest.Count) {
                 $now = if ($settings.factoryMergesByItself -eq $true) { 'The factory merges by itself, so the guard refuses its test records.' } else { 'While you press merge, this works.' }
-                $actions.Add("The test record source posts as $($sharedTest -join ' and '), which builders also use. $now Before you let the factory merge by itself, give the part that writes the test record a GitHub App of its own.")
+                $actions.Add("The test record source posts as $($sharedTest -join ' and '), which a builder, the coordinator or the decider also uses. $now Before you let the factory merge by itself, give the part that writes the test record a GitHub App of its own.")
             }
         }
         if ($actionsOn -and -not @($settings.trustedSources | Where-Object { $_.kind -eq 'coordinator' -and $_.login -ceq (Get-SfActionsHostLogin) -and $_.performedViaGitHubApp -ceq (Get-SfActionsHostApp) }).Count) {
             $actions.Add("Add $(Get-SfActionsHostLogin) through the GitHub App $(Get-SfActionsHostApp) as the coordinator's trusted source in $settingsPath. Until then, no comment of the GitHub Actions coordinator counts as its own.")
+        }
+    }
+    # SF-DECIDER-SOURCE-1 (design section 5, The decider's identity): the
+    # bootstrap writes no decider source, because the decider needs a GitHub
+    # App of its own that only the owner can make. Your actions says when
+    # the settings file has none, and when a decider source posts as an
+    # account that another role uses: the reader's own rule
+    # (Get-SfDeciderRefusedLogin), so the words and the coordinator agree.
+    $deciderGo = "Make a decider GitHub App of its own. The factory's docs/owner-actions.md, action 16, gives the steps."
+    $deciderLogins = @(@($settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'decider' } | ForEach-Object { [string]$_['login'] } | Select-Object -Unique)
+    if (-not $deciderLogins.Count) {
+        $actions.Add("$settingsPath has no trusted source for the decider. No comment counts as an answer of the decider. Each new job with a missing job fact waits for you. $deciderGo")
+    }
+    else {
+        $deciderRefused = @(Get-SfDeciderRefusedLogin -TrustedSources @($settings.trustedSources) -Owners @($settings.owners))
+        $deciderShared = @($deciderLogins | Where-Object { $deciderRefused -contains $_ })
+        if ($deciderShared.Count) {
+            $them = if ($deciderShared.Count -gt 1) { 'them' } else { 'it' }
+            $actions.Add("The decider source posts as $($deciderShared -join ' and '), which another role of the factory also uses. The coordinator counts no answer from $them. $deciderGo")
         }
     }
     if ($actionsOn) {

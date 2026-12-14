@@ -9,7 +9,8 @@ function Test-SfFactoryReady {
         the CI result job, the branch protection of the default branch, the
         coordinator (chosen, built, and its settings), the start, status and
         stop script of each work type that is on (SF-WORKTYPE-SCRIPTS-1), the
-        reviewer identity, and the merge identity: whether GitHub lets only
+        reviewer identity, the decider identity (SF-DECIDER-SOURCE-1), and
+        the merge identity: whether GitHub lets only
         the factory's merge GitHub App change the default branch
         (SF-MERGE-IDENTITY-BYPASS-1), and the worker admin rights: whether
         the account that gh uses on this PC has admin rights on the target

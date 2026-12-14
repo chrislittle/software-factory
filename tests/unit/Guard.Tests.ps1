@@ -892,12 +892,19 @@ Describe 'the guard: a verdict from another role''s identity (SF-VERDICT-SOURCE-
             #>
             $pr = New-SfTestProof
             $pr.settings.factoryMergesByItself = $true
+            # Settings version 7 knows the source kind decider (SF-DECIDER-1);
+            # the sample is version 4, a version 7 document with none of the
+            # later parts (Read-SfTargetSettings).
+            $pr.settings.schemaVersion = 7
             $pr.settings.trustedSources = @(
                 @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
                 @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
                 @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
                 @{ kind = 'layer2ScanRecord'; login = 'contoso-scan[bot]'; performedViaGitHubApp = 'contoso-scan' }
                 @{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
+                # SF-DECIDER-SOURCE-1: a decider GitHub App of its own. Its
+                # login is no other role's, so the allow below stands with it.
+                @{ kind = 'decider'; login = 'contoso-decider[bot]'; performedViaGitHubApp = 'contoso-decider' }
             )
             $pr.review.source = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
             # The gaming answer is a line of the same review record.
@@ -948,42 +955,67 @@ Describe 'the guard: a verdict from another role''s identity (SF-VERDICT-SOURCE-
         $decision = Invoke-SfTestGuard $proof
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly 'gaming:refused, review:refused, securityPass:refused'
         @($decision.reasons | ForEach-Object { $_.text } | Sort-Object) | Should -BeExactly @(
-            'Gaming answer: the answer comes from an account that a builder or the coordinator can also use.'
-            'Review: the verdict comes from an account that a builder or the coordinator can also use.'
-            'Security pass: the result comes from an account that a builder or the coordinator can also use.')
+            'Gaming answer: the answer comes from an account that a builder, the coordinator or the decider can also use.'
+            'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
+            'Security pass: the result comes from an account that a builder, the coordinator or the decider can also use.')
     }
 
     It 'refuses <What>' -ForEach @(
         @{ What = 'a SHIP from an owner''s login through the GitHub App claude (a builder in a cloud scheduled task)'
-           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) Set-SfTestTrusted $pr reviewer 'contoso-owner' 'claude' review } }
         @{ What = 'a SHIP from an owner''s login with no GitHub App (a PC builder with gh)'
-           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) Set-SfTestTrusted $pr reviewer 'contoso-owner' $null review } }
         @{ What = 'a SHIP from the second owner of the settings'
-           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) $pr.settings.owners = @('contoso-owner', 'contoso-second'); Set-SfTestTrusted $pr reviewer 'contoso-second' 'contoso-review' review } }
         @{ What = 'a SHIP from an owner''s login written in another case'
-           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) Set-SfTestTrusted $pr reviewer 'Contoso-Owner' 'contoso-review' review } }
         @{ What = 'a SHIP from github-actions[bot]: a builder can push a workflow that posts as it'
-           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) Set-SfTestTrusted $pr reviewer 'github-actions[bot]' 'github-actions' review } }
         @{ What = 'a SHIP from the login of a coordinator source that is not an owner'
-           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources) + @(@{ kind = 'coordinator'; login = 'contoso-coordinator[bot]'; performedViaGitHubApp = 'contoso-coordinator' }); Set-SfTestTrusted $pr reviewer 'contoso-coordinator[bot]' 'contoso-coordinator' review } }
         @{ What = 'a SHIP from the coordinator''s login through another GitHub App'
-           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources) + @(@{ kind = 'coordinator'; login = 'contoso-coordinator[bot]'; performedViaGitHubApp = 'contoso-coordinator' }); Set-SfTestTrusted $pr reviewer 'contoso-coordinator[bot]' 'contoso-review' review } }
         @{ What = 'a CLEAN security pass from an owner''s login'
-           Want = 'securityPass:refused'; Text = 'Security pass: the result comes from an account that a builder or the coordinator can also use.'
+           Want = 'securityPass:refused'; Text = 'Security pass: the result comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) Set-SfTestTrusted $pr securityReviewer 'contoso-owner' 'claude' securityPass } }
         @{ What = 'a CLEAN security pass from github-actions[bot]'
-           Want = 'securityPass:refused'; Text = 'Security pass: the result comes from an account that a builder or the coordinator can also use.'
+           Want = 'securityPass:refused'; Text = 'Security pass: the result comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) Set-SfTestTrusted $pr securityReviewer 'github-actions[bot]' 'github-actions' securityPass } }
         @{ What = 'a CLEAN layer-2 scan record from an owner''s login with no GitHub App (the source the bootstrap writes)'
-           Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record comes from an account that a builder or the coordinator can also use.'
+           Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record comes from an account that a builder, the coordinator or the decider can also use.'
            Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{} }; Set-SfTestTrusted $pr layer2ScanRecord 'contoso-owner' $null layer2Scan } }
+        # SF-DECIDER-SOURCE-1: the login of a decider source is another
+        # role's login too. A decider answer must never stand beside a
+        # verdict from the same account (design section 5, The decider's
+        # identity).
+        @{ What = 'a SHIP from the login of the decider source'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr reviewer 'contoso-decider[bot]' 'contoso-decider' review } }
+        @{ What = 'a SHIP from the decider''s login written in another case'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr reviewer 'Contoso-Decider[bot]' 'contoso-decider' review } }
+        @{ What = 'a SHIP from the decider''s login through another GitHub App'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr reviewer 'contoso-decider[bot]' 'contoso-review' review } }
+        @{ What = 'a SHIP from the login of a second decider source'
+           Want = 'review:refused'; Text = 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
+           Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources) + @(@{ kind = 'decider'; login = 'contoso-decider-two[bot]'; performedViaGitHubApp = 'contoso-decider-two' }); Set-SfTestTrusted $pr reviewer 'contoso-decider-two[bot]' 'contoso-review' review } }
+        @{ What = 'a CLEAN security pass from the login of the decider source'
+           Want = 'securityPass:refused'; Text = 'Security pass: the result comes from an account that a builder, the coordinator or the decider can also use.'
+           Change = { param($pr) Set-SfTestTrusted $pr securityReviewer 'contoso-decider[bot]' 'contoso-decider' securityPass } }
+        @{ What = 'a CLEAN layer-2 scan record from the login of the decider source'
+           Want = 'layer2Scan:refused'; Text = 'Layer-2 scan: the record comes from an account that a builder, the coordinator or the decider can also use.'
+           Change = { param($pr) $pr.layer2ScanNeeded = $true; $pr.layer2Scan = @{ found = $true; verdict = 'CLEAN'; commit = $script:head; source = @{} }; Set-SfTestTrusted $pr layer2ScanRecord 'contoso-decider[bot]' 'contoso-decider' layer2Scan } }
+        @{ What = 'a PROVEN test record from the login of the decider source'
+           Want = 'testRecord:refused'; Text = 'Test record: the record comes from an account that a builder, the coordinator or the decider can also use.'
+           Change = { param($pr) $pr.settings.trustedSources = @($pr.settings.trustedSources | Where-Object { $_.kind -ne 'testRecord' }); Set-SfTestTrusted $pr testRecord 'contoso-decider[bot]' 'contoso-decider' testRecord } }
     ) {
         $proof = New-SfSeparateProof
         & $Change $proof
@@ -1008,13 +1040,49 @@ Describe 'the guard: a verdict from another role''s identity (SF-VERDICT-SOURCE-
         @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Review: the verdict is not from a trusted reviewer.')
     }
 
-    It 'the logins of the other roles are each owner, github-actions[bot] and each coordinator login, once each' {
+    It 'the logins of the other roles are each owner, github-actions[bot], each coordinator login and each decider login, once each' {
         $logins = InModuleScope SoftwareFactory -Parameters @{ root = $script:repoRoot } {
             param($root)
             $s = Read-SfTargetSettings -Json ([System.IO.File]::ReadAllText((Join-Path $root 'schemas/samples/target-settings.json')))
             @(Get-SfOtherRoleLogin -Settings $s)
         }
-        @($logins | Sort-Object) | Should -BeExactly @('contoso-owner', 'github-actions[bot]')
+        # The sample's decider source is on its own GitHub App
+        # (SF-DECIDER-1); since SF-DECIDER-SOURCE-1 its login is in the list.
+        @($logins | Sort-Object) | Should -BeExactly @('contoso-decider[bot]', 'contoso-owner', 'github-actions[bot]')
+    }
+
+    It 'the logins of the other roles add the login of each decider source, once each, and no login of a reviewer or a record source' {
+        # SF-DECIDER-SOURCE-1: test data that can disagree. Two decider
+        # sources on one login, one decider on its own login, and a reviewer,
+        # a security reviewer, a layer-2 scan record and a test record on
+        # logins of their own, which stay out of the list.
+        $logins = InModuleScope SoftwareFactory {
+            $s = [pscustomobject]@{
+                owners         = @('contoso-owner')
+                trustedSources = @(
+                    [ordered]@{ kind = 'coordinator'; login = 'contoso-coordinator[bot]'; performedViaGitHubApp = 'contoso-coordinator' }
+                    [ordered]@{ kind = 'decider'; login = 'contoso-decider[bot]'; performedViaGitHubApp = 'contoso-decider' }
+                    [ordered]@{ kind = 'decider'; login = 'contoso-decider[bot]'; performedViaGitHubApp = 'contoso-decider-other' }
+                    [ordered]@{ kind = 'decider'; login = 'contoso-decider-two[bot]'; performedViaGitHubApp = 'contoso-decider-two' }
+                    [ordered]@{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+                    [ordered]@{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
+                    [ordered]@{ kind = 'layer2ScanRecord'; login = 'contoso-scan[bot]'; performedViaGitHubApp = 'contoso-scan' }
+                    [ordered]@{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }
+                )
+            }
+            @(Get-SfOtherRoleLogin -Settings $s)
+        }
+        # In the order of the settings file, each once: no sort, whose
+        # culture order of '-' and '[' would make the test depend on it.
+        @($logins) | Should -BeExactly @('contoso-owner', 'github-actions[bot]', 'contoso-coordinator[bot]', 'contoso-decider[bot]', 'contoso-decider-two[bot]')
+    }
+
+    It 'gives a verdict from the decider''s login an allow while the owner presses merge: the rule follows factoryMergesByItself alone' {
+        $proof = New-SfSeparateProof
+        Set-SfTestTrusted $proof reviewer 'contoso-decider[bot]' 'contoso-decider' review
+        Set-SfTestTrusted $proof securityReviewer 'contoso-decider[bot]' 'contoso-decider' securityPass
+        $proof.settings.factoryMergesByItself = $false
+        (Get-SfTestReasonKey (Invoke-SfTestGuard $proof)) -join ', ' | Should -BeNullOrEmpty
     }
 }
 
@@ -1237,7 +1305,7 @@ Describe 'the guard: the test record (SF-FAIL-BEFORE-PASS-AFTER-1)' {
         $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
         $proof.testRecord.source = @{ kind = 'testRecord'; login = $Login; performedViaGitHubApp = $App }
         $decision = Invoke-SfTestGuard $proof
-        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Test record: the record comes from an account that a builder or the coordinator can also use.')
+        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Test record: the record comes from an account that a builder, the coordinator or the decider can also use.')
 
         # The same proof while the owner presses merge: the owner is the check.
         $proof.settings.factoryMergesByItself = $false
@@ -1379,7 +1447,7 @@ Describe 'the guard: the gaming answer (SF-GAMING-REVIEW-1)' {
         $proof.securityPass.source = @{ kind = 'securityReviewer'; login = 'contoso-security[bot]'; performedViaGitHubApp = 'contoso-security' }
         $proof.gaming.source = @{ kind = 'reviewer'; login = $Login; performedViaGitHubApp = $App }
         $decision = Invoke-SfTestGuard $proof
-        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Gaming answer: the answer comes from an account that a builder or the coordinator can also use.')
+        @($decision.reasons | ForEach-Object { $_.text }) | Should -BeExactly @('Gaming answer: the answer comes from an account that a builder, the coordinator or the decider can also use.')
 
         # The same proof while the owner presses merge: the owner is the check.
         $proof.settings.factoryMergesByItself = $false

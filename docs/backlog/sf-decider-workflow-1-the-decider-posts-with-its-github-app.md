@@ -1,0 +1,48 @@
+# SF-DECIDER-WORKFLOW-1: no decider workflow writes the answer with the decider GitHub App's token
+
+**OPEN.** Filed 2026-12-14 by SF-DECIDER-SOURCE-1. Kind: code, design and probe.
+
+> **Open board** | Stage 1: pieces | 24 | **SF-DECIDER-WORKFLOW-1** | **No decider workflow writes the answer with the decider GitHub App's token, so no decider answer can count** |
+
+## What is wrong
+
+Design section 5, The decider's identity, makes the decider GitHub App of
+the owner the decider's identity. Its key goes in the environment secret
+`FACTORY_DECIDER_KEY` of the environment `factory-decider`, which allows the
+default branch only. The decider workflow
+`.github/workflows/factory-decider.yml` makes an installation token and
+gives it to the Claude Code GitHub Action in `github_token`.
+
+Nothing writes that workflow yet. The bootstrap does not offer it, and the
+work-type registry has no decider work type that starts it. So even after
+the owner makes the App (docs/owner-actions.md, action 16), no answer comes
+from the App's login, and each new job with a missing job fact waits for
+the owner.
+
+## What it must prove
+
+- Design section 5 first: what starts the workflow (`workflow_dispatch`
+  from the coordinator, or `issue_comment` on the question record; with
+  SF-DECIDER-FIRE-1), and how the step that makes the token is pinned (a
+  full commit SHA).
+- A template of the workflow in the factory, and the bootstrap's offer of
+  it, with Pester tests: the job references `factory-decider`, its
+  `permissions:` are the narrowest that work, every action is pinned by its
+  full commit SHA, and no value from an issue or a comment reaches a `run:`
+  step through `${{ }}` (the security-review skill, Injection).
+- The workflow takes its prompt from the default branch, never from a job
+  branch, and the prompt writes one answer comment in the form of
+  `New-SfJobFactsAnswerComment` (SF-DECIDER-PROMPT-1).
+- The Claude credential (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`)
+  is inside the spend limits that the owner set (hard rule 7); the design
+  says how. Today nothing enforces `claudeApiUsdPerMonth`, and a
+  `CLAUDE_CODE_OAUTH_TOKEN` draws on the owner's Claude plan, not on API
+  credit.
+- `runs-on` follows design section 5, The decider's identity, Where the
+  decider workflow runs: a GitHub-hosted runner on a public target, the
+  owner's builder-only pool of single-use self-hosted runners on a private
+  target, never a runner of the target's CI. A test holds the template to
+  that rule. A sandbox run on the builder-only pool measures that the job
+  starts there and gets the environment's secret.
+- No unit test runs a workflow, makes a token or calls Claude (hard rules 2
+  and 7). The sandbox run is SF-DECIDER-SOURCE-1, What it must prove.

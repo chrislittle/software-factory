@@ -306,7 +306,7 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
         @($s.trustedSources).Count | Should -Be 4
         # SF-VERDICT-SOURCE-1: the owner's login is shared with builders, so
         # Your actions asks for the reviewer GitHub App before merges by itself.
-        @($plan.YourActions | Where-Object { $_ -match 'which builders also use' }).Count | Should -Be 1
+        @($plan.YourActions | Where-Object { $_ -match 'which a builder, the coordinator or the decider also uses' }).Count | Should -Be 1
     }
 
     It 'with the GitHub Actions coordinator off, writes no github-actions[bot] source' {
@@ -324,7 +324,7 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
                     'Use one GitHub App for both, with its login and its GitHub App name.'
                     'If the factory merges by itself, do not use your own login: builders post as it.'
                 ) -join ' '))
-        $actions | Should -Not -Match 'which builders also use'
+        $actions | Should -Not -Match 'which a builder, the coordinator or the decider also uses'
     }
 
     It 'Your actions keeps the risk of the shared identity visible, in plain sentences of 20 words or fewer' {
