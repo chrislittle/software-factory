@@ -17,6 +17,14 @@ owner.
 The bootstrap writes no decider source (design section 13), and Your
 actions says nothing about one.
 
+**The guard does not refuse the decider's login (found in the review of
+SF-DECIDER-1).** The decider side refuses a decider source whose login
+another role uses (`Get-SfDeciderRefusedLogin`). The guard side does not do
+the same: `Get-SfOtherRoleLogin` lists the owners, `github-actions[bot]`
+and the coordinator sources, but no decider source. So a reviewer source
+that shares the login of the decider source still counts for the guard,
+and a decider answer could stand beside a verdict from the same account.
+
 ## What it must prove
 
 - Design section 5 first (One identity for each role): the decider's
@@ -27,5 +35,9 @@ actions says nothing about one.
   cited with the date read.
 - Your actions says when the settings file has no decider source, and when
   its decider source uses a login that another role uses, in plain words.
+- The guard refuses a reviewer, security reviewer, layer-2 scan or test
+  record source whose login is the login of a decider source
+  (`Get-SfOtherRoleLogin` lists the decider logins), with a test and a
+  mutation check for each refusal (hard rule 12).
 - In the sandbox: an answer comment from the decider identity counts, and
   the same comment from the owner's account does not.

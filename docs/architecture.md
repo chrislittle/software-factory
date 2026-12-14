@@ -254,7 +254,7 @@ It is the one place that says which tool fills each role.
 | Reviewer | Claude reviewer (proven); GitHub Copilot code review, GitHub Copilot CLI reviewer (each to prove) |
 | Security reviewer | Claude security reviewer (proven); GitHub Copilot CLI security reviewer (to prove) |
 | Coordinator | Claude Code cloud scheduled task, GitHub Actions workflow (each to prove); Azure Functions app (not built) |
-| Decider | Claude Code cloud scheduled task, Claude API, GitHub Copilot CLI (each to prove; no decider code exists) |
+| Decider | Claude Code cloud scheduled task, Claude API, GitHub Copilot CLI (each to prove). The coordinator reads the answer of a trusted decider source, and waits 30 minutes for it. No decider writes an answer yet: [SF-DECIDER-FIRE-1](backlog/sf-decider-fire-1-the-coordinator-asks-the-decider-at-to-sort.md), [SF-DECIDER-PROMPT-1](backlog/sf-decider-prompt-1-the-decider-writes-its-answer-comment.md) |
 | Layer-2 scan | Claude Security branch scan (proven) |
 | Release security scan | Claude Security (proven); the target's code scanning (to prove) |
 
@@ -264,7 +264,7 @@ Only the Claude cloud builder has scripts, as templates in `Templates/bootstrap/
 
 ### 3.7 The settings file
 
-The settings file is `.factory/settings.json` in the target (schema `target-settings` v6).
+The settings file is `.factory/settings.json` in the target (schema `target-settings` v7).
 It holds what is special to one target.
 
 - **Code.** [`Public/Read-SfTargetSettings.ps1`](../src/SoftwareFactory/Public/Read-SfTargetSettings.ps1) and [`Private/settings/`](../src/SoftwareFactory/Private/settings/). [`Public/Test-SfRiskyPath.ps1`](../src/SoftwareFactory/Public/Test-SfRiskyPath.ps1) is the one classifier of risky paths.
@@ -272,13 +272,13 @@ It holds what is special to one target.
   - the risky paths and the layer-2 scan paths;
   - the version limits, the version in work, the CI runners and the release steps;
   - the spend limits, and who makes the merge call;
-  - the trusted sources and the owners. A trusted source has a kind: `coordinator`, `reviewer`, `securityReviewer`, `layer2ScanRecord` or `testRecord`;
+  - the trusted sources and the owners. A trusted source has a kind: `coordinator`, `reviewer`, `securityReviewer`, `layer2ScanRecord`, `testRecord` or `decider` (version 7);
   - `testRecord`: with this section, the guard's test record check is on. It can list paths whose jobs need no test record. It gives the test command (`testCommand`) and the test patterns (`testPaths`) of the test record workflow (version 6);
   - `gamingCheck`: with `true`, the guard's gaming check is on;
   - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run;
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
-- **Rules.** The reader reads versions 2 to 6. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Rules.** The reader reads versions 2 to 7. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
 - **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (88).
 
 ### 3.8 The install, or bootstrap

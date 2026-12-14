@@ -61,10 +61,10 @@ BeforeAll {
         $c
     }
     function Read-SfFactsAnswer {
-        param([object[]]$Comments, [object[]]$Sources = $script:sources, [object]$Owners = $script:owners, [object]$Now = $script:now, [long]$Job = 7)
-        InModuleScope SoftwareFactory -Parameters @{ c = $Comments; s = $Sources; o = $Owners; n = $Now; j = $Job } {
-            param($c, $s, $o, $n, $j)
-            Get-SfJobFactsAnswer -Comments $c -Job $j -TrustedSources $s -Owners $o -CoordinatorSources @($s | Where-Object { $_.kind -eq 'coordinator' }) -Now $n
+        param([object[]]$Comments, [object[]]$Sources = $script:sources, [object]$Owners = $script:owners, [object]$Now = $script:now, [long]$Job = 7, [AllowNull()][string]$Item = 'SF-DEMO-1')
+        InModuleScope SoftwareFactory -Parameters @{ c = $Comments; s = $Sources; o = $Owners; n = $Now; j = $Job; t = $Item } {
+            param($c, $s, $o, $n, $j, $t)
+            Get-SfJobFactsAnswer -Comments $c -Job $j -Item $t -TrustedSources $s -Owners $o -CoordinatorSources @($s | Where-Object { $_.kind -eq 'coordinator' }) -Now $n
         }
     }
 }
@@ -306,6 +306,48 @@ Describe 'Get-SfJobFactsAnswer: the decider runs and has not answered yet' {
     It 'a question for another job does not count' {
         $ask = New-SfComment -Id 5 -Body (New-SfAskBody -Issue 8) -Source $script:coordinator
         (Read-SfFactsAnswer -Comments @($ask)).Result | Should -BeExactly 'none'
+    }
+
+    # SF-DECIDER-1 review: a question record counts only for the item of the
+    # job ticket's title. A title changed to another item needs a new question.
+    It 'a question for <What> does not count' -ForEach @(
+        @{ What = 'another item'; Asked = 'SF-OTHER-2'; Item = 'SF-DEMO-1' }
+        @{ What = 'an item whose ID starts the same'; Asked = 'SF-DEMO-1'; Item = 'SF-DEMO-10' }
+        @{ What = 'a job ticket whose title has no item ID'; Asked = 'SF-DEMO-1'; Item = $null }
+    ) {
+        $ask = New-SfComment -Id 5 -Body (New-SfAskBody -Item $Asked) -Source $script:coordinator -Made $script:now.AddMinutes(-2)
+        $r = Read-SfFactsAnswer -Comments @($ask) -Item $Item
+        $r.Result | Should -BeExactly 'none'
+        $r.Cause | Should -BeExactly 'The decider gave no answer.'
+    }
+
+    It 'a question for the item of the job ticket counts' {
+        $ask = New-SfComment -Id 5 -Body (New-SfAskBody -Item 'SF-DEMO-10') -Source $script:coordinator -Made $script:now.AddMinutes(-2)
+        (Read-SfFactsAnswer -Comments @($ask) -Item 'SF-DEMO-10').Result | Should -BeExactly 'waits'
+    }
+
+    # SF-DECIDER-1 review: an edit keeps the author, so a question record
+    # changed after it was made is not the coordinator's own record.
+    It 'a question that was changed after it was made (<What>) counts for nothing' -ForEach @(
+        @{ What = 'a later edit time'; Changed = 'later' }
+        @{ What = 'no edit time'; Changed = $null }
+        @{ What = 'an edit time of another type'; Changed = 'text' }
+    ) {
+        $made = $script:now.AddMinutes(-2)
+        $edit = switch ($Changed) { 'later' { $made.AddMinutes(1) } 'text' { $made.ToString('o') } default { $null } }
+        $ask = New-SfComment -Id 5 -Body (New-SfAskBody) -Source $script:coordinator -Made $made -Changed $edit
+        $r = Read-SfFactsAnswer -Comments @($ask)
+        $r.Result | Should -BeExactly 'none'
+        $r.Cause | Should -BeExactly 'The decider gave no answer.'
+    }
+
+    It 'a changed new question beside an old one: the old one counts, so the wait is over' {
+        $old = New-SfComment -Id 5 -Body (New-SfAskBody) -Source $script:coordinator -Made $script:now.AddMinutes(-90)
+        $made = $script:now.AddMinutes(-2)
+        $new = New-SfComment -Id 6 -Body (New-SfAskBody) -Source $script:coordinator -Made $made -Changed $made.AddMinutes(1)
+        $r = Read-SfFactsAnswer -Comments @($old, $new)
+        $r.Result | Should -BeExactly 'none'
+        $r.Cause | Should -BeExactly 'The decider did not answer in 30 minutes.'
     }
 
     It 'a question whose time cannot be read, or no clock: Not known' {

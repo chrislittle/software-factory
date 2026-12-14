@@ -246,7 +246,7 @@ function Read-SfCoordinatorJob {
         if ($null -ne $read['comments']) {
             # Only a trusted decider source whose login no other role uses,
             # and the coordinator's own question record (SF-DECIDER-1).
-            try { $read['factsAnswer'] = Get-SfJobFactsAnswer -Comments @($read['comments']) -Job $Job -TrustedSources $trusted -Owners $owners -CoordinatorSources @($Context.Sources) -Now (Get-SfCoordinatorClock) }
+            try { $read['factsAnswer'] = Get-SfJobFactsAnswer -Comments @($read['comments']) -Job $Job -Item (Get-SfJobItemId -Title $(if ($read['issue'] -is [System.Collections.IDictionary]) { [string]$read['issue']['title'] })) -TrustedSources $trusted -Owners $owners -CoordinatorSources @($Context.Sources) -Now (Get-SfCoordinatorClock) }
             catch { $read['factsAnswerError'] = $true }
         }
     }

@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v5, as
+        The fields of the target settings file, schema target-settings v7, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,

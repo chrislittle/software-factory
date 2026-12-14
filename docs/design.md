@@ -2822,7 +2822,12 @@ The judgement steps all have a fixed set of answers:
 - **The question record.** The coordinator asks the decider with a comment
   on the job ticket. Its one marker line is
   `<!-- software-factory:decider-ask job=<number> item=<ITEM-ID> -->`
-  (`New-SfDeciderAskRecord`). It counts only from a coordinator source.
+  (`New-SfDeciderAskRecord`). It counts only from a coordinator source,
+  only when its item is the item ID of the job ticket's title, and only
+  when nobody changed it after it was made (`updated_at` equals
+  `created_at`). Any other question record counts for nothing. A
+  coordinator source is an account that a builder can also post as: the
+  forged question is a known gap (SF-DECIDER-FIRE-1).
   The newest one for the job gives the time of the question (its
   `created_at`, which GitHub sets). While the question is less than 30
   minutes old, and no answer is there, the decider runs: the job waits at

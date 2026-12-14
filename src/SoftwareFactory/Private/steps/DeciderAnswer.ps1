@@ -112,8 +112,11 @@ function Get-SfJobFactsAnswer {
     .DESCRIPTION
         -Comments: every comment of the job ticket, as GitHub gives them.
         -TrustedSources and -Owners: from main's settings file.
-        -CoordinatorSources: the coordinator's trusted sources (the question
-        record counts only from them). -Now: the time of the run.
+        -Item: the item ID of the job ticket's title; a question record counts
+        only when its item is this one. -CoordinatorSources: the coordinator's
+        trusted sources (the question record counts only from them). A
+        question record that was changed after it was made counts for
+        nothing. -Now: the time of the run.
         Returns Result, Text and Cause (one plain sentence for the owner):
         - answer: Text is the newest trusted answer, as JSON text. Every
           trusted answer gives the same job ticket, item and three answers.
@@ -134,6 +137,7 @@ function Get-SfJobFactsAnswer {
     param(
         [Parameter()][AllowNull()][object[]]$Comments,
         [Parameter(Mandatory)][long]$Job,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$Item,
         [Parameter()][AllowNull()][object[]]$TrustedSources,
         [Parameter()][AllowNull()][string[]]$Owners,
         [Parameter()][AllowNull()][object[]]$CoordinatorSources,
@@ -195,13 +199,18 @@ function Get-SfJobFactsAnswer {
         return (& $out 'answer' $null $newest.Json)
     }
 
-    # No answer: the coordinator's newest question for this job says whether
-    # the decider runs.
-    $askLine = '^<!-- software-factory:decider-ask job=(?<job>[1-9][0-9]{0,18}) item=[A-Z][A-Z0-9-]*-[0-9]+ -->$'
+    # No answer: the coordinator's newest question for this job and its item
+    # says whether the decider runs. A question for another item (the title
+    # changed) or a question changed after it was made is not a question of
+    # this job: it counts for nothing (the rule of a record).
+    $askLine = '^<!-- software-factory:decider-ask job=(?<job>[1-9][0-9]{0,18}) item=(?<item>[A-Z][A-Z0-9-]*-[0-9]+) -->$'
     $asks = @(foreach ($c in $all) {
             if ($c['body'] -isnot [string]) { continue }
-            $mine = @(@($c['body'] -split '\r?\n') | Where-Object { $_ -cmatch $askLine -and [long]$Matches['job'] -eq $Job })
+            $mine = @(@($c['body'] -split '\r?\n') | Where-Object { $_ -cmatch $askLine -and [long]$Matches['job'] -eq $Job -and $Matches['item'] -ceq $Item })
             if (-not $mine.Count) { continue }
+            $made = $c['created_at']
+            $changed = $c['updated_at']
+            if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) { continue }
             if (-not (Test-SfTrustedCommentAuthor -Comment $c -Sources @($CoordinatorSources) -Kind 'coordinator')) { continue }
             $c
         })

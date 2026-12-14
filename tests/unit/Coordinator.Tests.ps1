@@ -4514,10 +4514,10 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
         BeforeAll {
             function New-SfAskedGitHub {
                 <# The model at To sort with the coordinator's question to the decider, -Age minutes old. #>
-                param([int]$Age = 5)
+                param([int]$Age = 5, [string]$Item = 'SF-DEMO-1')
                 $g = New-SfSortGitHub
                 $g.clock = $g.clock.AddMinutes(-$Age)
-                $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory { New-SfDeciderAskRecord -Issue 7 -Item 'SF-DEMO-1' })
+                $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory -Parameters @{ t = $Item } { param($t) New-SfDeciderAskRecord -Issue 7 -Item $t })
                 $g.clock = $g.clock.AddMinutes($Age)
                 $g
             }
@@ -4530,6 +4530,16 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $gh.writes | Should -Be 0
             Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
             $r.Summary | Should -BeLike '*The decider runs. The job waits for its answer.*'
+        }
+
+        # SF-DECIDER-1 review: the coordinator gives the reader the item of the
+        # job ticket's title, so a question for another item is no question.
+        It 'a question 5 minutes old for another item: the job waits for the owner at once' {
+            $gh = New-SfAskedGitHub -Age 5 -Item 'SF-OTHER-2'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The decider gave no answer.*'
         }
 
         It 'no answer 31 minutes after the question: the job waits for the owner, and the reason says so' {

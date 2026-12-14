@@ -206,3 +206,38 @@ comment), SF-DECIDER-SOURCE-1 (the decider's own identity),
 SF-DECIDER-SANDBOX-1 (the sandbox run), SF-INTAKE-READY-1 (the move from To
 sort to Ready by the intake answer: it needs a new answer field and its own
 kill-resume test, so it is its own pull request).
+
+### Review findings (2026-12-14) and what was done
+
+The independent review said FIX FIRST. Each finding:
+
+1. **docs/architecture.md section 3.7 had the old settings words**
+   (version 6, five kinds of trusted source, "reads versions 2 to 6", "no
+   decider code exists"). Fixed: version 7, the kind `decider`, versions 2
+   to 7, and what is built (the reader and the wait; nothing fires the
+   decider yet). A grep of all of docs/ found no other old words; the
+   mentions of version 6 that remain say what version 6 added, and are true.
+2. **The help of `Get-SfTargetSettingsField` said `target-settings` v5.**
+   It was out of date before this branch (version 6 did not change it). It
+   now says v7.
+3. **The question record did not check its item or an edit.** Fixed:
+   `Get-SfJobFactsAnswer` takes `-Item` (the item ID of the job ticket's
+   title, from `Read-SfCoordinatorJob`). A question record counts only when
+   its item is that item, and only when `updated_at` equals `created_at`.
+   Design section 6 (The question record) says so. Tests: three items that
+   do not match (another item, an item whose ID starts the same, no item in
+   the title), the item that matches, three edits (a later edit time, no
+   edit time, an edit time of another type), a changed new question beside
+   an old one, and a coordinator run with a question for another item.
+4. **A builder can forge the question record** (it posts as a coordinator
+   source). Not fixed here: it is the trust gap of
+   SF-COORDINATOR-IDENTITY-1. Added to SF-DECIDER-FIRE-1, with a What it
+   must prove line.
+5. **The guard does not refuse a decider login** (`Get-SfOtherRoleLogin`).
+   Added to SF-DECIDER-SOURCE-1, with a What it must prove line.
+
+**Mutation checks of the fix round: 4 applied, 4 caught.** M18 a question
+for another item counts; M19 the edit check of the question removed; M20 a
+question with a later edit time counts; M21 the coordinator gives the
+reader no item (Coordinator.Tests.ps1). M9 was changed to the new line and
+run again: caught.
