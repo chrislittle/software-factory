@@ -174,19 +174,6 @@ test('start() paints the first view before the session, the first read of Start-
   ok(/Not known/.test(els.main.innerHTML) && els.main.innerHTML.includes('Start-SfApp refused the address.'), 'Not known with the refused session');
 });
 
-test('a read that never ends: the page shows Not known with the time limit, through the real data.js', async () => {
-  const clock = fastClock();
-  const els = setupPage(SERVED());
-  const fetches = [];
-  global.fetch = (url, init) => { fetches.push({ url, init }); return new Promise(() => { }); };
-  await app.start();
-  eq(fetches.map(f => f.url), ['api/snapshot'], 'the one read');
-  eq(fetches[0].init.signal.aborted, true, 'the fetch is stopped at the limit');
-  eq(clock.set.map(s => s.ms), [global.READ_LIMIT.ms], 'one time limit');
-  ok(/Not known/.test(els.main.innerHTML), 'Not known');
-  ok(els.main.innerHTML.includes(global.READ_LIMIT.server), 'with the time limit');
-});
-
 test('when start() stops with an error, the page says Not known, not the first view for ever', async () => {
   stillClock();
   const els = setupPage(SERVED());
@@ -203,6 +190,25 @@ test('when start() stops with an error, the page says Not known, not the first v
   ok(els.main.innerHTML.includes(global.FIRST_VIEW.stopped), 'with why');
   ok(!els.main.innerHTML.includes('Start-SfApp reads GitHub'), 'the first view is gone');
   eq(errors.length, 1, 'the error goes to the browser console');
+});
+
+test('an error after start() painted what it read keeps that screen', async () => {
+  stillClock();
+  const els = setupPage(SERVED());
+  // The sample has two repositories, so start() paints, then opens the
+  // picker, and the picker's focus step throws.
+  global.fetch = async () => answer(200, SAMPLE_TEXT);
+  global.document.querySelector = () => { throw new Error('a defect in the picker'); };
+  const keep = console.error;
+  console.error = () => { };
+  try {
+    await app.startPage();
+  } finally {
+    console.error = keep;
+  }
+  ok(els.main.innerHTML.length > 0, 'a painted screen');
+  ok(!els.main.innerHTML.includes(global.FIRST_VIEW.stopped), 'not the words of a page that stopped before its read');
+  ok(!els.main.innerHTML.includes('class="readbox"'), 'not the first view');
 });
 
 test('a first read that works shows the jobs', async () => {
@@ -257,10 +263,11 @@ test('a session read past the limit is no session, with why', async () => {
   eq(store.items, {}, 'a late answer keeps no session token');
 });
 
-test('a demo script that never loads is Not known at the limit', async () => {
+test('a demo script that loads only after the limit is Not known', async () => {
   fastClock();
   const win = {};
-  const doc = { head: { appendChild() { } }, createElement: () => ({}) };
+  // The script loads, with good data, 30 ms later: after the fast limit.
+  const doc = { head: { appendChild(el) { nodeTimers.setTimeout(() => { win[global.DEMO_DATA.globalName] = JSON.parse(SAMPLE_TEXT); el.onload(); }, 30); } }, createElement: () => ({}) };
   const src = await data.openDemoSource(win, doc);
   eq((await src.listRepositories()).reason, global.DEMO_DATA.notLoaded, 'Not known');
 });
@@ -284,6 +291,21 @@ test('withTimeLimit stops nothing when the read ends first, and stops the read a
   eq(await data.withTimeLimit(new Promise(() => { }), () => 'late', stop), 'late', 'at the limit');
   eq(stop.aborted, 1, 'stopped once');
   eq(await data.withTimeLimit(new Promise(() => { }), () => 'late', null), 'late', 'with no AbortController');
+});
+
+// Last: with the limit removed, this read never ends, and node stops the
+// file here. The tests above have then failed by their own checks already.
+test('a read that never ends: the page shows Not known with the time limit, through the real data.js', async () => {
+  const clock = fastClock();
+  const els = setupPage(SERVED());
+  const fetches = [];
+  global.fetch = (url, init) => { fetches.push({ url, init }); return new Promise(() => { }); };
+  await app.start();
+  eq(fetches.map(f => f.url), ['api/snapshot'], 'the one read');
+  eq(fetches[0].init.signal.aborted, true, 'the fetch is stopped at the limit');
+  eq(clock.set.map(s => s.ms), [global.READ_LIMIT.ms], 'one time limit');
+  ok(/Not known/.test(els.main.innerHTML), 'Not known');
+  ok(els.main.innerHTML.includes(global.READ_LIMIT.server), 'with the time limit');
 });
 
 run('app-first-load');
