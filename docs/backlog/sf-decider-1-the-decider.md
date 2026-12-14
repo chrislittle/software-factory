@@ -241,3 +241,6 @@ for another item counts; M19 the edit check of the question removed; M20 a
 question with a later edit time counts; M21 the coordinator gives the
 reader no item (Coordinator.Tests.ps1). M9 was changed to the new line and
 run again: caught.
+
+**Full suite of the fix round** (2026-12-14, main had not moved): 4819
+passed, 0 failed, 1 skipped; the node tests passed.
