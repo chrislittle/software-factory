@@ -164,3 +164,24 @@ The independent review said FIX FIRST. Each finding and what was done:
   from each of the three Missing lines and from the branch protection
   bypass line; the old Passed claim; "has admin rights" in the Missing
   line; the same in the merge identity words).
+
+## Since 2026-12-14: only while a PC work type of any role is on
+
+The owner set the goal on 2026-12-14 that no worker of any role runs on
+the owner's PC by default (design rule 2; section 7, Where builders run by
+default; SF-BUILDER-HOST-1). The switch of `gh` on the PC to the
+fine-grained token is withdrawn as a step for every owner: a `gh` sign-in
+is for the whole PC, so it changes every other project of the owner. It
+stays the way while a PC work type of any role is on (design section 5,
+The worker's token on the PC; docs/owner-actions.md, action 15).
+
+- Today the catalogue sets the Claude reviewer and the Claude security
+  reviewer on the PC (SF-REVIEWERS-OFF-PC-1), so this item still applies
+  to every target.
+- The readiness line Worker admin rights still reads every target. The
+  change that makes it apply only while a PC work type of any role is on
+  is SF-WORKER-ADMIN-PC-ONLY-1.
+- When no PC work type of any role is on, action 14 waits for the proof of
+  each builder of the target (SF-ACTION-BUILDER-SANDBOX-1 for a Claude
+  builder; SF-COPILOT-RUNNER-PROBE-1 and SF-COPILOT-AGENT-1 for the
+  Copilot cloud agent), not for this item.

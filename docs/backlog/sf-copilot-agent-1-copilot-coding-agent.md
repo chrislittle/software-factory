@@ -61,3 +61,17 @@ sends the Copilot cloud agent a job with the scope one job, the
 complexity simple and no risk, when the setting `complexity` of the
 settings file lets a simple job run on a GitHub-hosted runner (the
 default). "Size S or M" above means that job now.
+
+## Added 2026-12-14 (SF-BUILDER-HOST-1)
+
+The Copilot cloud agent is the GitHub Copilot builder when no builder runs
+on the owner's PC (design section 7, Where builders run by default). For a
+private target, where no builder depends on included GitHub Actions
+minutes, three things are open: what is still Not known of a factory job
+on one ephemeral runner of the owner's builder-only pool (two runs on
+2026-12-14 showed no billable minutes, the owner's user with Copilot as
+co-author, and the runner removed; no sign-in left is not checked;
+SF-COPILOT-RUNNER-PROBE-1); the setting "Require approval for
+workflow runs" for its CI in each target (measured above); and a start
+call that needs no sign-in on the PC (SF-COPILOT-AGENT-START-PROBE-1,
+SF-COPILOT-AGENT-START-NO-PC-1).

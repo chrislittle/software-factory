@@ -86,3 +86,19 @@ GitHub Copilot path, each with a builder on the PC and a builder in the
 cloud. The rules that choose between them are SF-ROUTE-PATHS-1. They run
 only when a target has a usable builder of each path, so each gap of this
 item's table decides whether a target has both paths.
+
+## Added 2026-12-14 (SF-BUILDER-HOST-1)
+
+The builder host is now a choice for each target: a GitHub-hosted runner,
+a builder-only runner pool of the owner (never a CI runner), or Anthropic's cloud, and never the PC
+by default (design section 7, Where builders run by default). Both paths
+run at the same time, each within its own plan's limit. The parity table
+needs a row for each host:
+
+- Claude: the Claude Code GitHub Action builder on a runner
+  (SF-ACTION-BUILDER-1), and the Claude cloud builder in Anthropic's cloud
+  (SF-CLOUD-BUILDER-1).
+- GitHub Copilot: the Copilot cloud agent. On a private target it runs on
+  the owner's builder-only pool of ephemeral single-use self-hosted runners.
+  Two factory jobs ran there on 2026-12-14 with no billable minutes; that no
+  sign-in is left is not checked (SF-COPILOT-RUNNER-PROBE-1).

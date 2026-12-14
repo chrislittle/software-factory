@@ -62,6 +62,14 @@ Today you also run the merge command for each job. The guard checks every proof 
 The factory works with Claude Code, with GitHub Copilot, or with both.
 Each role is a choice in the work-type registry of the target.
 
+- The aim: by default, no worker of any role runs on your PC, and your PC runs only the control panel. Today the reviewer and the security reviewer still run on your PC. [Coming](docs/backlog/sf-reviewers-off-pc-1-the-reviewers-move-off-the-owners-pc.md).
+- A builder runs on one of three hosts, a choice for each repository:
+  - a GitHub-hosted runner: the default for the GitHub Copilot cloud agent in a public repository;
+  - a pool of your own single-use runners that only build and never run CI (a private repository only): the default for the GitHub Copilot cloud agent there;
+  - Anthropic's cloud: the Claude cloud builder, on your Claude plan. It is the default Claude builder of every repository.
+- A builder never runs on a runner that runs your CI. In a private repository, no builder depends on your included GitHub Actions minutes.
+- A worker on your PC is a fourth choice that you turn on. It runs with your own GitHub sign-in and rights. [The design](docs/design.md#where-builders-run-by-default-sf-builder-host-1) says why.
+- A second choice of Claude builder is Claude Code in a GitHub Actions job of your repository, with your Claude plan. It is not built yet. [Coming](docs/backlog/sf-action-builder-1-the-claude-code-github-action-builder.md).
 - The Claude Code coordinator is a Claude Code cloud scheduled task (formerly routine).
 - The Claude cloud builder works in Anthropic's cloud, with your PC off. Each run of a cloud scheduled task is a [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) session. The part that starts it is built. It ran once in a sandbox repository. It is not proven end to end yet.
 - The GitHub Copilot cloud agent (formerly Copilot coding agent) starts when a job ticket is assigned to it.
@@ -227,6 +235,8 @@ The install costs nothing. The work costs this:
 - Each worker uses the plan of its tool: your Claude plan, or your GitHub Copilot plan.
 - GitHub Copilot code review costs about $10 for each review.
 - The GitHub Actions coordinator and your CI use GitHub Actions minutes. In a private repository, these minutes count against your GitHub plan.
+- A builder on a GitHub-hosted runner uses GitHub Actions minutes too. They are free in a public repository. GitHub Free includes $12 of use each month for private repositories, and with no payment method GitHub blocks more use. A self-hosted runner uses no GitHub Actions minutes ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), read 2026-12-14). The Claude cloud builder uses your Claude plan.
+- The GitHub Copilot cloud agent uses premium requests of your Copilot plan. Its compute also uses the GitHub Actions allowance of your account ([about Copilot cloud agent](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent), read 2026-12-14).
 
 ### The commands, if you run them yourself
 
