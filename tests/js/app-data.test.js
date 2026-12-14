@@ -15,7 +15,9 @@ const { liftAll, liftConst, test, eq, ok, run, REPO } = require('./_harness');
 const DATA = 'src/app/external/data.js';
 const SAMPLE_TEXT = fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8');
 global.LIVE = liftConst(DATA, 'LIVE');
-const data = liftAll(DATA, ['checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText', 'openSnapshotSource']);
+// SF-APP-FIRST-LOAD-1: every read of data.js ends at READ_LIMIT.
+global.READ_LIMIT = liftConst(DATA, 'READ_LIMIT');
+const data = liftAll(DATA, ['withTimeLimit', 'readStopper', 'checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText', 'openSnapshotSource']);
 
 test('the live source says why it reads nothing', async () => {
   eq(global.LIVE.reason, 'The app cannot read GitHub yet. SF-APP-PROBE-1 proves how.', 'the reason');

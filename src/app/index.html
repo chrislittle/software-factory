@@ -175,6 +175,11 @@ h2.sec { font: 600 12px/1.2 var(--f-cond); letter-spacing: .09em; text-transform
 .nkbox { border: 1px dashed var(--line-2); border-radius: 5px; padding: 12px 14px; background-color: var(--surface); background-image: repeating-linear-gradient(45deg, var(--hatch) 0 2px, transparent 2px 7px); }
 .nkbox b { display: block; margin-bottom: 2px; }
 .nkbox p { margin: 0; color: var(--fg); font-size: 13px; }
+/* A read that still runs (SF-APP-FIRST-LOAD-1): neutral ink, no hatch, no
+   colour. The hatch is for Not known only. */
+.readbox { border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; background: var(--surface); }
+.readbox b { display: block; margin-bottom: 2px; }
+.readbox p { margin: 0; color: var(--fg); font-size: 13px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 
 /* The Live view */
@@ -357,7 +362,7 @@ pre.rec { font-family: var(--f-mono); font-size: 12px; line-height: 1.5; backgro
   </div>
   <div class="frame">
     <nav class="nav" aria-label="Screens" id="nav"></nav>
-    <main class="main" id="main"><div class="nkbox"><b>Not known</b><p>The app reads the snapshot.</p></div></main>
+    <main class="main" id="main"><div class="readbox" role="status"><b>The page starts</b><p>The page reads its source. Then it shows the jobs.</p></div></main>
   </div>
 </div>
 <div id="parts"></div>
@@ -442,6 +447,19 @@ const SOURCE_WORDS = {
 /* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode): the
  * notice at the top of every screen, and the words of the pause, which
  * changes only this page. */
+/* The first view: the page while its first read runs (SF-APP-FIRST-LOAD-1).
+ * A read that runs is not unknown (hard rule 13), so these words say what
+ * the app reads, never "Not known". Each kind is a kind of firstSourceKind
+ * (external/data.js). Every read ends at its time limit there, and the page
+ * then shows Not known with the read that failed. stopped: start() stopped
+ * with an error, so no read will end the first view. */
+const FIRST_VIEW = {
+  server: ['Start-SfApp reads GitHub', 'Start-SfApp reads the job tickets from GitHub. The read can take up to 2 minutes.'],
+  snapshot: ['The app reads the snapshot file', 'The app reads the file snapshot.json beside the page. Then it shows the jobs.'],
+  demo: ['The app reads the example data', 'Then it shows the jobs of the demo.'],
+  stopped: 'The page stopped with an error before it showed the read. Reload the page.'
+};
+
 const DEMO = {
   notice: 'Demo: example data. Nothing here reads or writes GitHub.',
   pauseChoose: 'The demo pause changes only this page. It sends nothing to GitHub.',
@@ -1827,6 +1845,16 @@ function demoNoticeHTML() {
   return '<div class="demo-note" role="note">' + ic('unk') + '<b>' + esc(DEMO.notice) + '</b></div>';
 }
 
+/* The first view of one source kind (SF-APP-FIRST-LOAD-1): what the app
+ * reads, in a box with no hatch. A kind the page does not know is the
+ * snapshot file, the source openFirstSource reads then. The demo view starts
+ * with the notice of the demo, as every screen of the demo does. */
+function firstViewHTML(kind) {
+  const words = kind === 'server' || kind === 'demo' ? FIRST_VIEW[kind] : FIRST_VIEW.snapshot;
+  return (kind === 'demo' ? demoNoticeHTML() : '') +
+    '<div class="readbox" role="status"><b>' + esc(words[0]) + '</b><p>' + esc(words[1]) + '</p></div>';
+}
+
 /* The screen of one key. In the demo every screen starts with the notice. */
 function screenHTML(key, model) {
   const view = {
@@ -2390,6 +2418,11 @@ async function start() {
   ui.served = servedByStartSfApp(window.location);
   // The demo (SF-APP-DEMO-1): ?demo in the address. Its pause starts off.
   Object.assign(ui, demoStateOf(window.location));
+  // SF-APP-FIRST-LOAD-1: the first view, before the first read (on
+  // Start-SfApp the session is the first read). It says what the app reads,
+  // never Not known: a read that runs is not unknown. Every read ends at its
+  // time limit, and showRepository then paints what was read, or Not known.
+  document.getElementById('main').innerHTML = firstViewHTML(firstSourceKind(window.location));
   // Served by Start-SfApp: the session first. It takes the one-time launch
   // token out of the address bar before anything else reads the page.
   if (ui.served) {
@@ -2413,7 +2446,20 @@ async function start() {
   }
 }
 
-if (typeof document !== 'undefined' && typeof window !== 'undefined') { start(); }
+/* start(), and Not known when it stops with an error while the first view
+ * still shows: no read will end that view, so it must not stay
+ * (SF-APP-FIRST-LOAD-1, hard rule 13). The error goes to the browser console. */
+async function startPage() {
+  try {
+    await start();
+  } catch (e) {
+    if (typeof console !== 'undefined' && console.error) { console.error(e); }
+    const main = document.getElementById('main');
+    if (main && main.innerHTML.includes('class="readbox"')) { main.innerHTML = nkYet('Not known', FIRST_VIEW.stopped); }
+  }
+}
+
+if (typeof document !== 'undefined' && typeof window !== 'undefined') { startPage(); }
 </script>
 </body>
 </html>

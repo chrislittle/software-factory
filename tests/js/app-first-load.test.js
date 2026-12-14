@@ -1,0 +1,289 @@
+/* SF-APP-FIRST-LOAD-1: the page while its first read runs, and the time
+ * limit of every read (design section 11, The first view).
+ *
+ * "Not known" means that a read failed or could not run (CLAUDE.md hard rule
+ * 13). A read that still runs is not unknown. What is proven here, each by
+ * running the app's own functions:
+ * - the static first view of the page and the first view that start() paints
+ *   say what the app reads: no "Not known", no hatch, no pass and no fail;
+ * - start() paints the first view BEFORE its first read, and keeps it while
+ *   the read runs;
+ * - when the read fails, start() paints Not known with the read that failed,
+ *   as before; when start() itself stops with an error, the page says Not
+ *   known, never the first view for ever;
+ * - every read of data.js ends at its time limit with Not known and why, and
+ *   stops the fetch; an answer in time is used, and the timer is cleared;
+ * - the page waits longer than Start-SfApp's own limit of one request, so the
+ *   server's own Not known answer comes first;
+ * - the first view and the first read take the source from one function.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const nodeTimers = require('timers');
+const { liftAll, liftConst, liftPage, test, testLimit, eq, ok, run, REPO } = require('./_harness');
+
+testLimit(10);
+
+const DATA = 'src/app/external/data.js';
+const PAGE = 'src/app/index.html';
+const SAMPLE_TEXT = fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8');
+
+global.LIVE = liftConst(DATA, 'LIVE');
+global.SERVER = liftConst(DATA, 'SERVER');
+global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
+global.READ_LIMIT = liftConst(DATA, 'READ_LIMIT');
+const DATA_NAMES = ['checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
+  'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
+  'demoAsked', 'openDemoSource', 'firstSourceKind', 'openFirstSource', 'withTimeLimit', 'readStopper'];
+const data = liftAll(DATA, DATA_NAMES);
+
+const lifted = liftPage(PAGE);
+const app = lifted.app;
+if (!lifted.functions.includes('firstViewHTML')) { throw new Error('the page has no function firstViewHTML'); }
+
+const TOKEN = 'a1'.repeat(32);
+const SESSION = { ok: true, token: TOKEN, reason: null };
+const at = (protocol, hostname, port, search, hash) => ({ protocol, hostname, port, search: search || '', hash: hash || '', pathname: '/' });
+const SERVED = () => at('http:', '127.0.0.1', '50123');
+const FILE = () => at('https:', 'claude.ai', '');
+const DEMO = () => at('http:', '127.0.0.1', '50123', '?demo');
+const answer = (status, text) => ({ ok: status >= 200 && status < 300, status, text: async () => text });
+
+/* Words and marks that say a read ended: Not known, the hatch, a pass or a
+ * fail. The first view must have none of them. */
+const ENDED = [/Not known/i, /class="nkbox"/, /state-nk/, /class="pill /, /Passed|Failed|SHIP\b/];
+function endedMarks(html) { return ENDED.filter(re => re.test(html)).map(String); }
+
+/* A clock for data.js: the limit fires on the next turn of node, long before
+ * a slow answer (30 ms) comes. Each call is recorded. */
+function fastClock() {
+  const clock = { set: [], cleared: [] };
+  global.setTimeout = (fn, ms) => { const id = nodeTimers.setImmediate(fn); clock.set.push({ id, ms }); return id; };
+  global.clearTimeout = (id) => { clock.cleared.push(id); nodeTimers.clearImmediate(id); };
+  return clock;
+}
+/* A clock whose limit never fires. */
+function stillClock() {
+  const clock = { set: [], cleared: [] };
+  let next = 1;
+  global.setTimeout = (fn, ms) => { const id = next++; clock.set.push({ id, ms }); return id; };
+  global.clearTimeout = (id) => { clock.cleared.push(id); };
+  return clock;
+}
+/* A fetch that answers well, but only after 30 ms: after the fast limit. */
+function slowFetch(text) {
+  const calls = [];
+  const f = (url, init) => { calls.push({ url, init }); return new Promise(resolve => nodeTimers.setTimeout(() => resolve(answer(200, text)), 30)); };
+  f.calls = calls;
+  return f;
+}
+
+// ---- the first view ---------------------------------------------------------------
+
+test('the static first view of the page says what the page does, and no read ended', () => {
+  const src = fs.readFileSync(path.join(REPO, PAGE), 'utf8');
+  const m = src.match(/<main class="main" id="main">([\s\S]*?)<\/main>/);
+  ok(m, 'the main element of the page');
+  eq(endedMarks(m[1]), [], 'marks of a read that ended');
+  ok(/class="readbox"/.test(m[1]), 'the box of a read that runs');
+  ok(/The page starts/.test(m[1]), 'it says that the page starts');
+});
+
+test('the first view of each source says what the app reads, with no Not known, no hatch, no pass and no fail', () => {
+  const want = {
+    server: [/Start-SfApp reads GitHub/, /can take up to 2 minutes/],
+    snapshot: [/The app reads the snapshot file/],
+    demo: [/The app reads the example data/, /Demo: example data\. Nothing here reads or writes GitHub\./],
+  };
+  for (const kind of Object.keys(want)) {
+    const html = app.firstViewHTML(kind);
+    eq(endedMarks(html), [], kind + ': marks of a read that ended');
+    ok(/class="readbox"/.test(html) && /role="status"/.test(html), kind + ': the box of a read that runs, said to a screen reader');
+    for (const re of want[kind]) { ok(re.test(html), kind + ': ' + re); }
+  }
+  ok(!/GitHub/.test(app.firstViewHTML('snapshot')), 'the snapshot file view does not say that the app reads GitHub');
+  ok(!/Start-SfApp/.test(app.firstViewHTML('demo')), 'the demo view does not name Start-SfApp');
+  eq(app.firstViewHTML('other'), app.firstViewHTML('snapshot'), 'a kind the page does not know: the snapshot file, the source openFirstSource reads then');
+});
+
+test('the readbox has no hatch: the hatch is for Not known only', () => {
+  const src = fs.readFileSync(path.join(REPO, PAGE), 'utf8');
+  const rules = src.match(/\.readbox[^{]*\{[^}]*\}/g) || [];
+  ok(rules.length > 0, 'the page styles the readbox');
+  for (const r of rules) { ok(!/hatch|repeating-linear-gradient|dashed/.test(r), 'no hatch in ' + r); }
+});
+
+test('the first view and the first read take the source from one function', async () => {
+  for (const [what, loc, kind] of [['served', SERVED(), 'server'], ['a file', FILE(), 'snapshot'], ['the demo', DEMO(), 'demo']]) {
+    eq(data.firstSourceKind(loc), kind, what + ': the kind');
+    const win = {};
+    const doc = { head: { appendChild(el) { nodeTimers.setImmediate(() => el.onerror()); } }, createElement: () => ({}) };
+    const src = await data.openFirstSource(loc, SESSION, async () => answer(200, SAMPLE_TEXT), win, doc);
+    eq(src.kind, kind, what + ': the source openFirstSource reads');
+  }
+});
+
+// ---- start(): the page in the browser ---------------------------------------------------
+
+/* A page and a browser window, enough for start(). */
+function setupPage(loc) {
+  const els = {};
+  global.document = {
+    getElementById: id => (id === 'returns' || id === 'flow' ? null : els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
+    querySelector: () => null, contains: () => false, activeElement: null, title: '',
+    addEventListener() { }, head: { appendChild() { } }, createElement: () => ({}),
+  };
+  global.window = {
+    location: loc, matchMedia: () => ({ matches: true }), history: { replaceState() { } }, addEventListener() { },
+    sessionStorage: { getItem: () => TOKEN, setItem() { } },
+  };
+  Object.assign(global.ui, { open: [], openers: [], entry: null, readWhy: null, demo: false, session: null, snapshot: null, repository: null, screen: 'live' });
+  for (const name of DATA_NAMES) { global[name] = data[name]; }
+  return els;
+}
+const turns = async (n) => { for (let i = 0; i < (n || 5); i++) { await new Promise(r => nodeTimers.setImmediate(r)); } };
+
+test('start() paints the first view before its first read, and keeps it while the read runs', async () => {
+  stillClock();
+  const els = setupPage(SERVED());
+  let finish = null;
+  global.openFirstSource = () => new Promise(resolve => { finish = resolve; });
+  const started = app.start();
+  await turns();
+  ok(finish, 'the first read runs');
+  eq(els.main.innerHTML, app.firstViewHTML('server'), 'the first view of Start-SfApp while the read runs');
+  finish(data.failedSource('Start-SfApp could not give the snapshot. The answer was HTTP 502.', 'server'));
+  await started;
+  ok(/Not known/.test(els.main.innerHTML), 'Not known after the read failed');
+  ok(els.main.innerHTML.includes('Start-SfApp could not give the snapshot. The answer was HTTP 502.'), 'with the read that failed');
+  ok(!els.main.innerHTML.includes('Start-SfApp reads GitHub'), 'the first view is gone');
+});
+
+test('start() paints the first view before the session, the first read of Start-SfApp', async () => {
+  stillClock();
+  const els = setupPage(at('http:', '127.0.0.1', '50123', '', '#launch=' + 'b2'.repeat(32)));
+  let session = null;
+  global.openServerSession = () => new Promise(resolve => { session = resolve; });
+  const started = app.start();
+  await turns();
+  ok(session, 'the session read runs');
+  eq(els.main.innerHTML, app.firstViewHTML('server'), 'the first view while the session read runs');
+  session({ ok: false, token: null, reason: global.SERVER.launchRefused });
+  await started;
+  ok(/Not known/.test(els.main.innerHTML) && els.main.innerHTML.includes('Start-SfApp refused the address.'), 'Not known with the refused session');
+});
+
+test('a read that never ends: the page shows Not known with the time limit, through the real data.js', async () => {
+  const clock = fastClock();
+  const els = setupPage(SERVED());
+  const fetches = [];
+  global.fetch = (url, init) => { fetches.push({ url, init }); return new Promise(() => { }); };
+  await app.start();
+  eq(fetches.map(f => f.url), ['api/snapshot'], 'the one read');
+  eq(fetches[0].init.signal.aborted, true, 'the fetch is stopped at the limit');
+  eq(clock.set.map(s => s.ms), [global.READ_LIMIT.ms], 'one time limit');
+  ok(/Not known/.test(els.main.innerHTML), 'Not known');
+  ok(els.main.innerHTML.includes(global.READ_LIMIT.server), 'with the time limit');
+});
+
+test('when start() stops with an error, the page says Not known, not the first view for ever', async () => {
+  stillClock();
+  const els = setupPage(SERVED());
+  global.openFirstSource = async () => { throw new Error('a defect in the page'); };
+  const errors = [];
+  const keep = console.error;
+  console.error = (...a) => { errors.push(a); };
+  try {
+    await app.startPage();
+  } finally {
+    console.error = keep;
+  }
+  ok(/Not known/.test(els.main.innerHTML), 'Not known');
+  ok(els.main.innerHTML.includes(global.FIRST_VIEW.stopped), 'with why');
+  ok(!els.main.innerHTML.includes('Start-SfApp reads GitHub'), 'the first view is gone');
+  eq(errors.length, 1, 'the error goes to the browser console');
+});
+
+test('a first read that works shows the jobs', async () => {
+  stillClock();
+  const els = setupPage(SERVED());
+  global.fetch = async () => answer(200, JSON.stringify(Object.assign(JSON.parse(SAMPLE_TEXT), { repositories: [JSON.parse(SAMPLE_TEXT).repositories[0]] })));
+  await app.start();
+  ok(els.main.innerHTML.includes('data-stage-col="build"'), 'the Live view with its stages');
+  ok(!els.main.innerHTML.includes('Start-SfApp reads GitHub'), 'the first view is gone');
+  eq(global.ui.repository, 'contoso/target', 'the repository');
+});
+
+// ---- the time limit of every read in data.js -------------------------------------------
+
+test('the page waits longer than Start-SfApp waits for one request, so the server answers first', () => {
+  const ps = fs.readFileSync(path.join(REPO, 'src/SoftwareFactory/Private/app/AppServer.ps1'), 'utf8');
+  const m = ps.match(/function Get-SfAppRequestDeadline[\s\S]*?\[int\]\$Seconds = (\d+)\)/);
+  ok(m, 'the time limit of one request in Start-SfApp');
+  const server = Number(m[1]) * 1000;
+  ok(global.READ_LIMIT.ms > server, 'the page limit ' + global.READ_LIMIT.ms + ' ms is longer than ' + server + ' ms');
+  ok(global.READ_LIMIT.ms <= server + 15000, 'and at most 15 seconds longer');
+  const seconds = String(global.READ_LIMIT.ms / 1000) + ' seconds';
+  ok(global.READ_LIMIT.server.includes(seconds) && global.READ_LIMIT.file.includes(seconds), 'the words say the limit: ' + seconds);
+});
+
+test('a server read past the limit is Not known with why, and the fetch is stopped', async () => {
+  const clock = fastClock();
+  const get = slowFetch(SAMPLE_TEXT);
+  const src = await data.openServerSource(SESSION, get);
+  eq(await src.listRepositories(), { result: 'not-known', reason: global.READ_LIMIT.server, repositories: [] }, 'Not known');
+  eq(src.kind, 'server', 'the kind');
+  eq(get.calls[0].init.signal.aborted, true, 'the fetch is stopped');
+  eq(clock.set.map(s => s.ms), [global.READ_LIMIT.ms], 'the limit');
+});
+
+test('a snapshot file read past the limit is Not known with why, and the fetch is stopped', async () => {
+  fastClock();
+  const get = slowFetch(SAMPLE_TEXT);
+  const src = await data.openSnapshotSource('snapshot.json', get);
+  eq(await src.listRepositories(), { result: 'not-known', reason: global.READ_LIMIT.file, repositories: [] }, 'Not known');
+  eq(get.calls[0].init.signal.aborted, true, 'the fetch is stopped');
+});
+
+test('a session read past the limit is no session, with why', async () => {
+  fastClock();
+  const post = slowFetch(JSON.stringify({ schemaVersion: 1, session: TOKEN }));
+  const store = { items: {}, getItem() { return null; }, setItem(k, v) { this.items[k] = v; } };
+  const got = await data.openServerSession(at('http:', '127.0.0.1', '50123', '', '#launch=' + 'b2'.repeat(32)), { replaceState() { } }, store, post);
+  eq(got, { ok: false, token: null, reason: global.READ_LIMIT.server }, 'no session');
+  eq(post.calls[0].init.signal.aborted, true, 'the fetch is stopped');
+  await new Promise(r => nodeTimers.setTimeout(r, 60));
+  eq(store.items, {}, 'a late answer keeps no session token');
+});
+
+test('a demo script that never loads is Not known at the limit', async () => {
+  fastClock();
+  const win = {};
+  const doc = { head: { appendChild() { } }, createElement: () => ({}) };
+  const src = await data.openDemoSource(win, doc);
+  eq((await src.listRepositories()).reason, global.DEMO_DATA.notLoaded, 'Not known');
+});
+
+test('a read in time is used, and its timer is cleared', async () => {
+  const clock = stillClock();
+  const src = await data.openServerSource(SESSION, async () => answer(200, SAMPLE_TEXT));
+  eq((await src.listRepositories()).result, 'ok', 'the server read');
+  const file = await data.openSnapshotSource('snapshot.json', async () => answer(200, SAMPLE_TEXT));
+  eq((await file.listRepositories()).result, 'ok', 'the file read');
+  eq(clock.set.length, 2, 'two limits');
+  eq(clock.cleared, clock.set.map(s => s.id), 'each limit cleared');
+});
+
+test('withTimeLimit stops nothing when the read ends first, and stops the read at the limit', async () => {
+  stillClock();
+  const stop = { aborted: 0, abort() { this.aborted++; } };
+  eq(await data.withTimeLimit(Promise.resolve('read'), () => 'late', stop), 'read', 'in time');
+  eq(stop.aborted, 0, 'not stopped');
+  fastClock();
+  eq(await data.withTimeLimit(new Promise(() => { }), () => 'late', stop), 'late', 'at the limit');
+  eq(stop.aborted, 1, 'stopped once');
+  eq(await data.withTimeLimit(new Promise(() => { }), () => 'late', null), 'late', 'with no AbortController');
+});
+
+run('app-first-load');

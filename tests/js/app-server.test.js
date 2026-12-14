@@ -38,9 +38,11 @@ global.LIVE = liftConst(DATA, 'LIVE');
 global.SERVER = liftConst(DATA, 'SERVER');
 global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
 // SF-APP-DEMO-1: openFirstSource asks demoAsked first.
-const data = liftAll(DATA, ['checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
+// SF-APP-FIRST-LOAD-1: through firstSourceKind; every read ends at READ_LIMIT.
+global.READ_LIMIT = liftConst(DATA, 'READ_LIMIT');
+const data = liftAll(DATA, ['withTimeLimit', 'readStopper', 'checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
   'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
-  'demoAsked', 'openDemoSource', 'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
+  'demoAsked', 'openDemoSource', 'firstSourceKind', 'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
 
 // SF-APP-MOCKUP-1: every function and table of the page in one scope; the
 // status bar now draws icons with the page's own helpers.
