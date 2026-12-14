@@ -197,6 +197,9 @@ kind decider not known to the reader (Settings.Tests.ps1); M15 the
 coordinator gives the reader no coordinator source (Coordinator.Tests.ps1);
 M16 the move to version 7 not run; M17 no clock read as a wait.
 
+**Full suite** after main was merged in (2026-12-14): 4810 passed, 0
+failed, 1 skipped; the node tests passed.
+
 **Filed for what is left:** SF-DECIDER-FIRE-1 (the coordinator asks and
 starts the decider), SF-DECIDER-PROMPT-1 (the decider writes the answer
 comment), SF-DECIDER-SOURCE-1 (the decider's own identity),
