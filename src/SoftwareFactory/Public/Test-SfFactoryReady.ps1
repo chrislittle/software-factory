@@ -11,11 +11,14 @@ function Test-SfFactoryReady {
         stop script of each work type that is on (SF-WORKTYPE-SCRIPTS-1), the
         reviewer identity, and the merge identity: whether GitHub lets only
         the factory's merge GitHub App change the default branch
-        (SF-MERGE-IDENTITY-BYPASS-1).
+        (SF-MERGE-IDENTITY-BYPASS-1), and the worker admin rights: whether
+        the account that gh uses on this PC has admin rights on the target
+        (SF-WORKER-ADMIN-TOKEN-1).
 
         It only reads, through the boundary: the same reads as the bootstrap
-        (Read-SfBootstrapTarget), the branch protection, and the control
-        issue the settings name. It writes nothing to GitHub. A read that
+        (Read-SfBootstrapTarget), the branch protection, the control issue
+        the settings name, and the Actions settings of the target
+        (Get-SfWorkerAdminState). It writes nothing to GitHub. A read that
         failed is Not known, never Missing (CLAUDE.md hard rule 13).
     .OUTPUTS
         One object for each thing: Check, Result (Passed, Missing or Not
@@ -47,5 +50,10 @@ function Test-SfFactoryReady {
         try { $number = (Read-SfTargetSettings -Json ([string]$settingsText)).controlIssue } catch { $number = $null }
         if ($null -ne $number) { $controlState = Get-SfIssueState -Repository $Repository -Number ([long]$number) }
     }
-    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState
+    # SF-WORKER-ADMIN-TOKEN-1: whether the account that gh uses here has
+    # admin rights on the target. A read that throws is Not known.
+    $workerAdmin = $null
+    try { $workerAdmin = Get-SfWorkerAdminState -Repository $Repository }
+    catch { $workerAdmin = @{ State = 'not-known'; Reason = "GitHub did not answer. $($_.Exception.Message)" } }
+    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState -WorkerAdmin $workerAdmin
 }

@@ -588,6 +588,8 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
             Mock Read-SfBootstrapTarget { $script:wsTarget }
             Mock Get-SfBranchProtectionState { @{ State = 'protected'; Reason = $null } }
             Mock Get-SfIssueState { 'found' }
+            # SF-WORKER-ADMIN-TOKEN-1: the read of the account that gh uses.
+            Mock Get-SfWorkerAdminState { @{ State = 'no-admin'; Reason = '' } }
             Mock Invoke-SfGitHubRest { throw "Test-SfFactoryReady called GitHub directly: $Method $Path" }
             $lines = @(Test-SfFactoryReady -Repository 'contoso/app')
             $names = @($lines.Check)

@@ -89,3 +89,78 @@ Ways to look at, to choose from a probe:
 - Left for this item: the readiness check line with its test and mutation
   check, the words that send the owner to action 14, and the change of a
   ruleset on a public repository.
+
+## Progress (2026-12-14)
+
+Built in the branch `feat/sf-worker-admin-token-1-readiness`:
+
+- The readiness line Worker admin rights (design section 13, The readiness
+  check; section 5, The worker's token on the PC, Built). It reads
+  `GET repos/<o>/<r>/actions/permissions` with the account that `gh` uses.
+  Passed for HTTP 403 with the message "Resource not accessible by personal
+  access token"; Missing for HTTP 200 with the Actions settings; Not known
+  for every other answer (another 403 message, a 404, an error, no answer,
+  a 200 with no settings object, a read that threw). It never reads the
+  repository's `permissions.admin`, which says true for the fine-grained
+  token too. The read is `Get-SfWorkerAdminState` in the boundary file
+  `FactoryReadyGitHub.ps1`; the meaning and the line are pure, in
+  `Private/bootstrap/WorkerAdmin.ps1`.
+- The Passed words of the Merge identity line say that a PC worker has
+  admin rights, or that the factory does not know, while the line Worker
+  admin rights is not Passed. The line stays Passed.
+- Every step that sends the owner to action 14 says that it waits: the
+  bootstrap's Your actions step for the merge GitHub App, the Missing line
+  of the merge identity for no rule, design section 13, the agent guide,
+  the user guide and action 14 itself.
+- Tests: `tests/unit/WorkerAdmin.Tests.ps1` (new: the meaning of each
+  answer, the line, the boundary read through a fake `gh`), and new cases
+  in `FactoryReady.Tests.ps1` and `Bootstrap.Tests.ps1`.
+- Mutation checks: 18 applied, 18 caught. In WorkerAdmin.ps1: a 200 read
+  as no-admin; a 200 with no settings object read as admin; any 403 read
+  as no-admin; the message compared without case; no answer read as an
+  HTTP answer; the default line, the not-known line and the admin line
+  each said Passed; the line's switch without case. In the boundary: the
+  read of another path. In Test-SfFactoryReady: a read that threw read as
+  no-admin; no admin state passed on. In FactoryReady.ps1: no Passed words
+  for admin, none for not known, the no-admin check inverted, the wait
+  sentence of action 14 removed, the line Worker admin rights removed. In
+  BootstrapPlan.ps1: the wait line of the merge GitHub App step removed.
+
+Not done in this branch, and left for this item:
+
+- The switch of `gh` on the PC to the fine-grained token. It waits for
+  SF-CI-RESULT-READ-SANDBOX-1, and the owner is told first that the sign-in
+  is for every session on the PC. No build session switches it.
+- The sandbox probe with that token after the switch: the readiness line
+  Worker admin rights says Passed on a sandbox, measured.
+- The change of a ruleset and of an environment's branch rule with that
+  token on a public repository (both sandboxes are private on GitHub Free).
+
+### Review round 1 (2026-12-14)
+
+The independent review said FIX FIRST. Each finding and what was done:
+
+- MUST FIX: the Merge identity Missing lines for "nobody can bypass" and
+  "another actor can bypass" named the merge GitHub App with no wait for
+  the line Worker admin rights. Only the "no rule" line had it. Fixed:
+  every Missing line of the merge identity that names the App carries the
+  wait, and so does the branch protection line that names a bypass
+  (`Get-SfBranchProtectionAction`, which the bootstrap and the readiness
+  check both print). The pinned tests in `FactoryReady.Tests.ps1` and
+  `BranchRules.Tests.ps1` hold the new words. Design section 13 says that
+  each such line carries the wait.
+- Note 1: the Passed words said "A PC worker uses that account". The check
+  reads only the sign-in of the `gh` that ran it. Fixed: the words say
+  "the account that gh used for this check", and that a worker that starts
+  with another token or account is not covered.
+- Note 2: the Missing words said that any 200 can change a ruleset. A 200
+  proves the read (Administration, read); that a read-only token gets 200
+  is not measured. Fixed: the Missing line and the merge identity words say
+  that the account "can have admin rights".
+- Notes 3 and 4 (a write-role account has no measured answer and no way to
+  Passed; Passed does not prove no Environments, Secrets or Variables):
+  filed as SF-WORKER-ADMIN-SCOPE-1.
+- Mutation checks of this round: 7 applied, 7 caught (the wait removed
+  from each of the three Missing lines and from the branch protection
+  bypass line; the old Passed claim; "has admin rights" in the Missing
+  line; the same in the merge identity words).
