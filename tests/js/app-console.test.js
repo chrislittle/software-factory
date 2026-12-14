@@ -314,6 +314,20 @@ test('the open pull requests come from the snapshot, with their CI result runs i
   eq(app.pullRows(failed), null, 'a failed read is Not known, never an empty list');
 });
 
+/* SF-APP-CI-READ-WORDS-1: the snapshot writer makes ciResultRuns null when a
+ * read of the CI result runs failed, also for a jobs page with no jobs field
+ * (tests/unit/PagedList.Tests.ps1, AppSnapshot.Tests.ps1). The app must show
+ * that as Not known, and only an empty list as None yet. */
+test('a pull request whose CI result runs read failed shows Not known, and one with no CI result job yet shows None yet', () => {
+  const entry = repo(true);
+  const open = entry.pullRequests.filter(p => p.state === 'open');
+  ok(open.length >= 2, 'the sample has two open pull requests');
+  open[0].ciResultRuns = null;
+  open[1].ciResultRuns = [];
+  const rows = app.pullRows(entry);
+  eq(rows.map(r => [r.number, r.runs]), [[open[0].number, 'Not known'], [open[1].number, 'None yet']], 'null is Not known; an empty list is None yet');
+});
+
 // ---- Set up screens from the registry and the settings file ---------------------------
 
 test('Work types come from the registry, grouped by role, with the open jobs of each', () => {

@@ -27,9 +27,11 @@ function Get-SfMergeProofList {
     <#
         Every item of a paged list, all pages (gh api --paginate). -ItemField
         names the list inside each page for an answer that is an object
-        (workflow_runs, jobs); each page must have it, and the count of
-        items must be the total_count GitHub gave, or the read throws: a
-        partial read is never a complete list.
+        (workflow_runs, jobs); each page must have it as a list, and the
+        count of items must be the total_count GitHub gave, or the read
+        throws: a partial read is never a complete list. The rule is
+        ConvertFrom-SfPagedList, which the app snapshot's read also asks
+        (SF-APP-CI-READ-WORDS-1).
     #>
     [CmdletBinding()]
     param(
@@ -39,18 +41,9 @@ function Get-SfMergeProofList {
     )
     $pages = @(Invoke-SfGitHubRest -Method GET -Path $Path -Query $Query -Paginate)
     if (-not $ItemField) { return , $pages }
-    $items = [System.Collections.Generic.List[object]]::new()
-    $total = $null
-    foreach ($page in $pages) {
-        if ($page -isnot [System.Collections.IDictionary] -or -not $page.Contains($ItemField)) { throw "GitHub gave a page with no $ItemField for GET $Path." }
-        if ($null -eq $total) { $total = $page['total_count'] }
-        foreach ($item in @($page[$ItemField])) { $items.Add($item) }
-    }
-    if (-not $pages.Count) { throw "GitHub gave no page for GET $Path." }
-    if (($total -isnot [int] -and $total -isnot [long]) -or $total -ne $items.Count) {
-        throw "GitHub gave $($items.Count) of $total items for GET $Path."
-    }
-    , $items.ToArray()
+    $list = ConvertFrom-SfPagedList -Pages $pages -ItemField $ItemField -ReadName "GET $Path"
+    if (-not $list.Ok) { throw $list.Reason }
+    , $list.Items
 }
 
 function Get-SfMergeProofFile {

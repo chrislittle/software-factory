@@ -4076,6 +4076,16 @@ fixture holds both readers to it (`tests/fixtures/job-labels.json`):
 - A job that waits for the owner stays at its stage, and the app marks it
   (section 5).
 
+The snapshot reads the CI result runs of each pull request by the merge
+proof's list rule (SF-APP-CI-READ-WORDS-1). One fixture holds both readers to
+it (`tests/fixtures/paged-list/pages.json`):
+
+- Each page of workflow runs or jobs must hold its list. A page with no list
+  is a failed read, and the app shows the CI result runs as Not known.
+- The count of items must be GitHub's `total_count`. Fewer or more items is
+  a failed read.
+- A run with no jobs yet gives an empty list. The app shows "None yet".
+
 The coordinator's health in Connections is the time of the newest status
 comment. A record of the coordinator's own runs is SF-COORDINATOR-HEARTBEAT-1.
 
