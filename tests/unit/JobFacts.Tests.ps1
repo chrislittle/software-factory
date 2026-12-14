@@ -323,6 +323,8 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
         @{ What = 'two complexity labels'; Labels = @('scope:one-job', 'complexity:simple', 'complexity:complex'); Why = 'Not known: the job ticket has more than one complexity label.' }
         @{ What = 'two complexity labels with no scope label'; Labels = @('complexity:simple', 'COMPLEXITY:complex'); Why = 'Not known: the job ticket has more than one complexity label.' }
         @{ What = 'a complexity value outside the words'; Labels = @('scope:one-job', 'complexity:routine'); Why = 'Not known: the complexity label of the job ticket is not simple or complex.' }
+        # Found by mutation M17: a value in other case maps to a word, so only the case check refuses it.
+        @{ What = 'a complexity value in other case'; Labels = @('scope:one-job', 'complexity:Simple'); Why = 'Not known: the complexity label of the job ticket is not simple or complex.' }
     ) {
         $w = Get-SfWrite -Issue (New-SfIssue -Labels (@('factory:to-sort') + $Labels)) -Answer (New-SfAnswer -Risk 'risky')
         @($w.add).Count | Should -Be 0

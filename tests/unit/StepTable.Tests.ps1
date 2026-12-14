@@ -985,6 +985,18 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
         $out.Status.reason | Should -BeExactly $script:factsDone
     }
 
+    # Found by mutation M29: To sort reads the status comment and the labels
+    # as the moving states do.
+    It 'a status comment or labels that cannot be read (<What>): Not known, and no fact label is written' -ForEach @(
+        @{ What = 'a status comment the reader refuses'; Change = @{ statusComment = (@('<!-- software-factory:job-status -->', '```json', '{"schemaVersion": 3,', '```', '<!-- /software-factory:job-status -->') -join [char]10) }; Labels = @('factory:to-sort') }
+        @{ What = 'two round labels'; Change = @{}; Labels = @('factory:to-sort', 'round:1', 'round:2') }
+    ) {
+        $out = Get-SfStep (New-SfSortJob (New-SfFacts -Add @('scope:one-job')) -Labels $Labels -Change $Change)
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeLike 'Not known*'
+        @((Get-SfDo $out 'labels') | ForEach-Object { @($_.add) } | Where-Object { $_ -ne 'factory:needs-owner' }).Count | Should -Be 0
+    }
+
     It 'the owner flag is on the job ticket: nothing moves, and no fact label is written' {
         $out = Get-SfStep (New-SfSortJob (New-SfFacts -Add @('scope:one-job') -Owner $false) -Labels @('factory:to-sort', 'factory:needs-owner'))
         $out.NeedsOwner | Should -BeTrue
