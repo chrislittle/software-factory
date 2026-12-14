@@ -110,3 +110,10 @@ Built in the branch `feat/sf-decider-source-1`:
   lines. Each file was restored, and `git status` was clean after.
 - Filed: SF-DECIDER-WORKFLOW-1 (no decider workflow writes the answer with
   the App's token).
+- Fix round (2026-12-14, the owner's constraint on GitHub Actions minutes):
+  design section 5, The decider's identity, now says where the decider
+  workflow runs. A public target uses a GitHub-hosted runner. A private
+  target uses the owner's builder-only pool of single-use self-hosted
+  runners, never a runner of the target's CI. A run on that pool is not
+  measured. SF-DECIDER-WORKFLOW-1 has the same rule in What it must prove.
+  Docs only; no test held the old sentence.

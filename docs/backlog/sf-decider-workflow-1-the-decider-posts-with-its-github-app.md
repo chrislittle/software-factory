@@ -34,7 +34,13 @@ the owner.
   branch, and the prompt writes one answer comment in the form of
   `New-SfJobFactsAnswerComment` (SF-DECIDER-PROMPT-1).
 - The Claude credential (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`)
-  and the GitHub Actions minutes are inside the spend limits that the owner
-  set (hard rule 7); the design says how.
+  is inside the spend limits that the owner set (hard rule 7); the design
+  says how.
+- `runs-on` follows design section 5, The decider's identity, Where the
+  decider workflow runs: a GitHub-hosted runner on a public target, the
+  owner's builder-only pool of single-use self-hosted runners on a private
+  target, never a runner of the target's CI. A test holds the template to
+  that rule. A sandbox run on the builder-only pool measures that the job
+  starts there and gets the environment's secret.
 - No unit test runs a workflow, makes a token or calls Claude (hard rules 2
   and 7). The sandbox run is SF-DECIDER-SOURCE-1, What it must prove.

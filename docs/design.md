@@ -1997,10 +1997,24 @@ Not known, and the job waits for the owner.
   CI and the guard still check. It never merges.
 - The Claude Code GitHub Action needs a Claude credential as a secret of
   the target: `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` for a Claude
-  subscription (the same page). The owner adds it. Each run uses GitHub
-  Actions minutes, and Claude use (the same page, Manage costs). The spend
-  limits of the settings file cover the Claude API; they do not cover
-  GitHub Actions minutes (section 13).
+  subscription (the same page). The owner adds it. Each run uses Claude
+  (the same page, Manage costs). The spend limits of the settings file
+  cover the Claude API.
+- **Where the decider workflow runs** (`runs-on`; the owner's constraint of
+  2026-12-14). The rule is the rule of the builder hosts:
+  - On a public target, the job runs on a GitHub-hosted runner.
+  - On a private target, the job runs on the owner's builder-only pool of
+    single-use self-hosted runners. It never runs on a runner of the
+    target's CI. On a private target, the owner's GitHub Actions minutes go
+    to other work, so no factory workflow there may need GitHub-hosted
+    minutes.
+  - "Self-hosted runners are free": they use no GitHub Actions minutes
+    (GitHub Actions billing,
+    https://docs.github.com/en/billing/concepts/product-billing/github-actions,
+    read 2026-12-14).
+  - Not measured: a run of the decider workflow on the builder-only pool.
+    That the environment `factory-decider` gives its secret to a job on a
+    self-hosted runner is not measured either (SF-DECIDER-WORKFLOW-1).
 - **What starts the workflow** is for SF-DECIDER-FIRE-1 and
   SF-DECIDER-WORKFLOW-1 to choose. The two candidates, from Events that
   trigger workflows (read 2026-12-14):
