@@ -98,7 +98,7 @@ labels that it set, as it tracks a work type label (`Labeled`). A label
 that GitHub lists late makes the next read add the same labels again,
 which changes nothing on GitHub.
 
-**Tests.** `tests/unit/JobFacts.Tests.ps1` (new, 50): the schema's fixed
+**Tests.** `tests/unit/JobFacts.Tests.ps1` (new, 51): the schema's fixed
 sets are the reader's sets; each form of not sure; each writer rule; each
 written label fed to `Get-SfJobRouteFacts`, which reads it with its case;
 a risky job by the rules gets `risk:risky` when the decider says normal;
@@ -110,3 +110,28 @@ answer and with none. `Coordinator.Tests.ps1`: a Describe for To sort
 reads, no answer, the owner's labels) and a kill-resume at each of the 4
 writes. Changed on purpose: the To sort cases of `StepTable.Tests.ps1` and
 `DoneMeans.Tests.ps1` give a facts document, because To sort now needs one.
+
+**Mutation checks.** 33 applied, 33 caught, each restored in a `finally`,
+with `git status` clean after it. 22 in `JobFacts.ps1` and the shared
+risk rule: the no-answer check, the version check, the schema check, the
+issue binding and the item binding, a scope or complexity label written
+over, a feature with complexity and risk, the rules first, the decider's
+raise, unread rules read as normal, the decider not sure of the risk, a
+risk label on the job ticket ignored, two scope or two complexity labels,
+the case of each label, the owner wait, an answer outside each fixed set,
+the decider read with every label set, and a Paths entry never risky. 7 in
+the step table: the facts in the owner's label call, a label outside the
+set, two of a kind, the stale owner status, the write without the owner,
+missing facts read as complete, and an unreadable status at To sort. 4 in
+the coordinator: nothing read at To sort, an answer read error, an item
+read error, and no facts for the step table. Two survived the first run,
+and each got a test: the case of a complexity label (M17), and an
+unreadable status comment or labels at To sort (M29).
+
+**Filed.** SF-INTAKE-HOURLY-1: the hourly run does not step a job at To
+sort (design section 5 was owned by another open branch).
+SF-ROUTE-INPUTS-SANDBOX-1: the sandbox run of "What it must prove", which
+needs the decider and the move to Ready (SF-DECIDER-1).
+**Not closed here.** SF-ROUTE-RISK-LABEL-1: a job whose item names a risky
+path now gets `risk:risky` at intake, but a job whose branch changes a
+risky path that its item did not name still gets no label.

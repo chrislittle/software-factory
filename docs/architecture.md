@@ -235,7 +235,7 @@ It is tested code, never a model.
 - **Rules.** A feature goes to no builder: it waits for the owner. For one job, the first builder in the routing order that is on, can take the job and runs where the settings let its complexity run gets it. A fact that routing cannot read is Not known, and the job waits for the owner.
 - **Tests.** [`Route.Tests.ps1`](../tests/unit/Route.Tests.ps1) (58).
 
-The coordinator writes the scope, complexity and risk labels at To sort, from the risk rules and the decider's answers (design section 4, The intake step; `JobFacts.ps1`; [`JobFacts.Tests.ps1`](../tests/unit/JobFacts.Tests.ps1) (50)). The writer of the item file writes the `Paths` and `Needs` lines.
+The coordinator writes the scope, complexity and risk labels at To sort, from the risk rules and the decider's answers (design section 4, The intake step; `JobFacts.ps1`; [`JobFacts.Tests.ps1`](../tests/unit/JobFacts.Tests.ps1) (51)). The writer of the item file writes the `Paths` and `Needs` lines.
 
 ### 3.6 The work-type registry and the catalogue
 
