@@ -99,3 +99,42 @@ stand-in limit.
 
 **Full suite.** `./tools/Invoke-SfTests.ps1` after `origin/main` was merged:
 4733 Pester tests passed, 0 failed, 1 skipped; 10 node test files passed.
+
+## Review round 1 (2026-12-14)
+
+The independent review said FIX FIRST. Each finding and what happened:
+
+- **MUST FIX: a resize or a new fragment during the first read replaced the
+  first view.** `start()` adds the resize and hashchange listeners before
+  its first read, and both call `paint()`, which painted a page from empty
+  state ("Not known", "Problems: 0"). Fixed: `ui.reading` is true from the
+  first view until `showRepository` has the read, and `paint()` keeps the
+  first view while it is true. A fragment that changes during the read sets
+  the screen that the read then paints. Every other listener that `start()`
+  adds before its first read was checked: Escape and Close only close parts,
+  and click and change find no control on the first view. The search field
+  was the one other path: typed text during the read said "No job ticket or
+  pull request matches". Fixed: the search says "The app reads the job
+  tickets now. The search works when the read ends."
+- **Note: the server's 504 sentence.** `openServerSource` does not show the
+  body of an answer that failed, so the owner reads "The answer was HTTP
+  504." The comment in data.js and design section 11 now say that.
+- **Note: the 10-second margin.** Start-SfApp answers one request at a time,
+  so a request that waits behind another one can reach the page's limit
+  first. The comment and design section 11 now say so. The page then shows
+  `READ_LIMIT.server`, which is Not known too.
+- **Note: the stopped words.** Now "before it showed what it read".
+- Filed: SF-APP-SEARCH-NOT-KNOWN-1. After a failed read, the search still
+  says that nothing matches. That was there before this branch.
+
+**Tests.** A new test in `tests/js/app-first-load.test.js` fires the resize,
+hashchange and input listeners that `start()` added while the read runs, then
+ends the read. `app-words` reads the new search words.
+
+**Mutation checks: 5 applied, 5 caught.** M20 `paint()` does not keep the
+first view; M21 `start()` does not set `ui.reading`; M22 `showRepository`
+does not clear it; M23 the search answers from empty state while it reads;
+M24 `searchHTML` ignores the reading flag.
+
+**Full suite after the round.** 4733 Pester tests passed, 0 failed, 1
+skipped; 10 node test files passed.
