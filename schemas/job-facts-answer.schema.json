@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/software-factory/schemas/job-facts-answer.schema.json",
+  "title": "The decider's answers about the job facts of one job ticket",
+  "description": "What the decider answers at intake about the three job facts of one job ticket: the scope, the complexity and the risk (design section 4, The job facts and The intake step; section 6). The decider writes it (SF-DECIDER-1). The coordinator reads it (Get-SfJobFactsWrite, SF-ROUTE-INPUTS-1) and writes the labels; the decider writes no label. A document the schema refuses, or one for another job ticket or item, is not sure for each fact. The reasons are text for the owner; the coordinator never copies them into a status comment.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "issue", "item", "scope", "complexity", "risk"],
+  "properties": {
+    "schemaVersion": { "description": "The version of this schema.", "const": 1 },
+    "issue": { "description": "The number of the job ticket that the answers are for.", "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "item": { "description": "The item ID of the job ticket, as its title gives it.", "type": "string", "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$" },
+    "scope": {
+      "description": "One job, or a feature that needs a design (design section 4a).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answer", "reason"],
+      "properties": {
+        "answer": { "enum": ["one-job", "feature", "not-sure"] },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    },
+    "complexity": {
+      "description": "Simple or complex, from the definitions in the setting complexity of the settings file. The coordinator does not read it for a feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answer", "reason"],
+      "properties": {
+        "answer": { "enum": ["simple", "complex", "not-sure"] },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    },
+    "risk": {
+      "description": "Whether the decider raises the job to risky. The risk rules come first: normal never lowers a job that the rules make risky.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answer", "reason"],
+      "properties": {
+        "answer": { "enum": ["normal", "risky", "not-sure"] },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    }
+  },
+  "$defs": {
+    "reason": { "description": "One plain sentence that says why (the owner-words skill).", "type": "string", "minLength": 1, "maxLength": 300 }
+  }
+}

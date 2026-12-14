@@ -113,6 +113,73 @@ function Test-SfRouteEntryRisky {
     $false
 }
 
+function Get-SfJobItemText {
+    <#
+        The text of the item file that the job ticket names, as the default
+        branch holds it. -ItemFile is @{ path; found; text } from the job
+        reader. Returns Text and Why ($null, or a "Not known:" sentence; then
+        Text is $null). One rule for routing and for the intake step
+        (SF-ROUTE-INPUTS-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Issue, [Parameter()][AllowNull()][object]$ItemFile)
+    $notKnown = { param($why) [pscustomobject]@{ Text = $null; Why = $why } }
+    $path = Get-SfJobTicketItemPath -Issue $Issue
+    if (-not $path) { return (& $notKnown 'Not known: the job ticket text does not name one item file.') }
+    if ($ItemFile -isnot [System.Collections.IDictionary] -or $ItemFile['path'] -cne $path) { return (& $notKnown 'Not known: the coordinator could not read the item file.') }
+    if ($ItemFile['found'] -eq $false) { return (& $notKnown "Not known: the default branch has no item file $path.") }
+    if ($ItemFile['found'] -ne $true -or $ItemFile['text'] -isnot [string]) { return (& $notKnown 'Not known: the coordinator could not read the item file.') }
+    [pscustomobject]@{ Text = $ItemFile['text']; Why = $null }
+}
+
+function Get-SfItemPathsRisk {
+    <#
+    .SYNOPSIS
+        The risk rules for one item file: whether a Paths entry is on a risky
+        path of main's settings or of the floor (design section 4, The job
+        facts; section 7, When a Paths entry is risky).
+    .DESCRIPTION
+        Returns Risky ($true or $false) and Why ($null, or a "Not known:"
+        sentence; then Risky is $null). A Paths line that is missing, twice
+        there, empty, or with an entry in a form the classifier does not
+        read, and settings that were not read, are Not known: never "not
+        risky" (hard rule 13). One rule for routing and for the intake step
+        (SF-ROUTE-INPUTS-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter()][AllowNull()][object]$Settings)
+    $notKnown = { param($why) [pscustomobject]@{ Risky = $null; Why = $why } }
+    $pathsLine = Get-SfItemRouteLine -Text $Text -Name 'Paths'
+    if ($null -eq $pathsLine) { return (& $notKnown 'Not known: the item file has more than one Paths line.') }
+    if (-not $pathsLine['found']) { return (& $notKnown 'Not known: the item file has no Paths line. Whether the job changes a risky path is not known.') }
+    $paths = @($pathsLine['value'].Split(',') | ForEach-Object { $_.Trim() })
+    if (@($paths | Where-Object { -not $_ }).Count) { return (& $notKnown 'Not known: the Paths line of the item file names no path.') }
+    # FAIL CLOSED (review of SF-ROUTE-1). The classifier compares a path,
+    # as written, with the settings' patterns. A form it does not read
+    # (a path in backticks, a folder, a .. segment, a pattern) matched
+    # nothing and read as "not risky", so a risky job went to a cloud
+    # builder. So: one pair of surrounding backticks and one trailing /
+    # come off; what is left must be a plain path of safe characters with
+    # no empty, . or .. segment, or the fact is Not known.
+    $plain = [System.Collections.Generic.List[string]]::new()
+    $badEntry = $false
+    foreach ($entry in $paths) {
+        $one = $entry
+        if ($one.Length -gt 2 -and $one.StartsWith('`') -and $one.EndsWith('`')) { $one = $one.Substring(1, $one.Length - 2) }
+        if ($one.Length -gt 1 -and $one.EndsWith('/')) { $one = $one.Substring(0, $one.Length - 1) }
+        if ($one -cnotmatch '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') { $badEntry = $true }
+        # A segment that ends in "." (".", "..", "a.") is refused: Windows
+        # drops a trailing dot, so it can name another path (re-review).
+        elseif (@($one.Split('/') | Where-Object { $_.EndsWith('.') }).Count) { $badEntry = $true }
+        else { $plain.Add($one) }
+    }
+    if ($badEntry) { return (& $notKnown 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.') }
+    if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
+        return (& $notKnown 'Not known: the coordinator could not read the risky paths of the settings file.')
+    }
+    [pscustomobject]@{ Risky = [bool]@($plain | Where-Object { Test-SfRouteEntryRisky -Settings $Settings -Entry $_ }).Count; Why = $null }
+}
+
 function Get-SfJobRouteFacts {
     <#
     .SYNOPSIS
@@ -153,46 +220,17 @@ function Get-SfJobRouteFacts {
     if (-not $complexity -or $levels[0] -cne "complexity:$complexity") { return (& $notKnown 'Not known: the complexity label of the job ticket is not simple or complex.') }
 
     # ---- the item file the job ticket names, as main holds it ----
-    $path = Get-SfJobTicketItemPath -Issue $Issue
-    if (-not $path) { return (& $notKnown 'Not known: the job ticket text does not name one item file.') }
-    if ($ItemFile -isnot [System.Collections.IDictionary] -or $ItemFile['path'] -cne $path) { return (& $notKnown 'Not known: the coordinator could not read the item file.') }
-    if ($ItemFile['found'] -eq $false) { return (& $notKnown "Not known: the default branch has no item file $path.") }
-    if ($ItemFile['found'] -ne $true -or $ItemFile['text'] -isnot [string]) { return (& $notKnown 'Not known: the coordinator could not read the item file.') }
-    $text = $ItemFile['text']
+    $item = Get-SfJobItemText -Issue $Issue -ItemFile $ItemFile
+    if ($null -ne $item.Why) { return (& $notKnown $item.Why) }
+    $text = $item.Text
 
     # ---- the risk: a risk label, else the rules: the Paths line and main's settings ----
     $riskLabel = [bool]@($labels | Where-Object { $_ -clike 'risk:*' }).Count
     $risky = $true
     if (-not $riskLabel) {
-        $pathsLine = Get-SfItemRouteLine -Text $text -Name 'Paths'
-        if ($null -eq $pathsLine) { return (& $notKnown 'Not known: the item file has more than one Paths line.') }
-        if (-not $pathsLine['found']) { return (& $notKnown 'Not known: the item file has no Paths line. Whether the job changes a risky path is not known.') }
-        $paths = @($pathsLine['value'].Split(',') | ForEach-Object { $_.Trim() })
-        if (@($paths | Where-Object { -not $_ }).Count) { return (& $notKnown 'Not known: the Paths line of the item file names no path.') }
-        # FAIL CLOSED (review of SF-ROUTE-1). The classifier compares a path,
-        # as written, with the settings' patterns. A form it does not read
-        # (a path in backticks, a folder, a .. segment, a pattern) matched
-        # nothing and read as "not risky", so a risky job went to a cloud
-        # builder. So: one pair of surrounding backticks and one trailing /
-        # come off; what is left must be a plain path of safe characters with
-        # no empty, . or .. segment, or the fact is Not known.
-        $plain = [System.Collections.Generic.List[string]]::new()
-        $badEntry = $false
-        foreach ($entry in $paths) {
-            $one = $entry
-            if ($one.Length -gt 2 -and $one.StartsWith('`') -and $one.EndsWith('`')) { $one = $one.Substring(1, $one.Length - 2) }
-            if ($one.Length -gt 1 -and $one.EndsWith('/')) { $one = $one.Substring(0, $one.Length - 1) }
-            if ($one -cnotmatch '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$') { $badEntry = $true }
-            # A segment that ends in "." (".", "..", "a.") is refused: Windows
-            # drops a trailing dot, so it can name another path (re-review).
-            elseif (@($one.Split('/') | Where-Object { $_.EndsWith('.') }).Count) { $badEntry = $true }
-            else { $plain.Add($one) }
-        }
-        if ($badEntry) { return (& $notKnown 'Not known: the Paths line of the item file names a path that is not a plain file or folder path.') }
-        if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
-            return (& $notKnown 'Not known: the coordinator could not read the risky paths of the settings file.')
-        }
-        $risky = [bool]@($plain | Where-Object { Test-SfRouteEntryRisky -Settings $Settings -Entry $_ }).Count
+        $rules = Get-SfItemPathsRisk -Text $text -Settings $Settings
+        if ($null -ne $rules.Why) { return (& $notKnown $rules.Why) }
+        $risky = $rules.Risky
     }
 
     # ---- the needs: none, or pc-tools and local-suite, with their case ----
