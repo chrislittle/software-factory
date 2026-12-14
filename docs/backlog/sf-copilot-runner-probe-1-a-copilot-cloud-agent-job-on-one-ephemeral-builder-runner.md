@@ -9,7 +9,7 @@
 The owner decided on 2026-12-14:
 
 - A builder never runs on a runner that runs the target's CI.
-- On a private target with no paid minutes, the Copilot cloud agent runs on
+- On a private target, the Copilot cloud agent runs on
   the owner's own builder-only pool of ephemeral single-use self-hosted
   runners (Ubuntu x64). A small starter makes one fresh machine for each
   job (SF-BUILDER-RUNNER-STARTER-1).
@@ -38,7 +38,7 @@ the owner makes the one machine by hand.
   label, and `copilot-setup-steps.yml` names it in `runs-on`. The firewall
   setting is off and the outbound hosts that the page names are allowed.
   The record names no subscription, tenant, machine name or address.
-- Record which GitHub registration method gave a one-job runner, and the
+- Record which GitHub registration method gave a single-use runner, and the
   GitHub permission it needed.
 - One factory job runs the Copilot cloud agent on that runner, from Ready
   to a draft pull request. Record the pull request and the time.
@@ -55,6 +55,11 @@ the owner makes the one machine by hand.
   key of the owner.
 - Its CI runs on other runners, never on this one: record the runner of
   each CI job.
+- **What the agent can change:** its pull request and commits carry the
+  owner's GitHub user. Record whether the agent's session can change a
+  setting, a ruleset or a secret of the sandbox, as SF-ACTION-BUILDER-SANDBOX-1
+  does for a Claude builder. Action 14 waits for this proof on a target
+  whose builder is the Copilot cloud agent.
 - For each check: passed, failed or Not known, with the run and the time. A
   check that could not run is Not known, never a fail.
 - The results go into `docs/design.md` section 7 (host 2 and The GitHub
@@ -77,7 +82,7 @@ account is named here.
 | The runner removes itself | Passed: it removed itself after its one job | Passed: the same |
 | The machine is deleted | Passed: the owner deleted the machine and its resource group the same day | Passed: the same |
 | The target's tests | Failed: the agent could not run Pester, because the machine had no `pwsh`. It finished the job anyway | Passed: the agent ran `./tools/Invoke-SbTests.ps1` with `pwsh` on the runner. It reported 122 passed and 1 failed. The failure was the job's own fault: it asked for a test of a file that exists only on another branch |
-| The sandbox CI | Passed: it ran on GitHub-hosted runners | Not recorded |
+| The sandbox CI | Passed: it ran on GitHub-hosted runners | Ran on GitHub-hosted runners. Lint passed. The Pester tests and `CI result` failed, on the same one test that the agent reported as failed. So CI also caught the job's own fault |
 | No sign-in left on the machine | Not known: not checked before the machine was deleted | Not known: the same |
 | The registration method and its permission | Not known: not recorded | Not known: the same |
 

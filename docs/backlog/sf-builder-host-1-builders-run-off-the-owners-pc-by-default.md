@@ -8,34 +8,37 @@
 
 The owner decided on 2026-12-14:
 
-- No builder runs on the owner's PC by default. The PC runs only the app
-  by default.
+- The goal: no worker of any role runs on the owner's PC by default, and
+  the PC runs only the app. No builder runs on the PC by default. Today the
+  catalogue still sets the Claude reviewer and the Claude security reviewer
+  on the PC (SF-REVIEWERS-OFF-PC-1), so the goal is not met yet.
 - The host of a builder is a choice for each target, of three. None uses
   the owner's own sign-in on the PC:
-  1. a GitHub-hosted runner, the default for a public target (free there);
+  1. a GitHub-hosted runner, the default of the Copilot cloud agent on a
+     public target (free there);
   2. a builder-only pool of the owner's ephemeral single-use self-hosted
      runners (Ubuntu x64), which never runs CI (private targets only). A
      small starter makes one fresh machine for each job, and its credential
      stays in Azure Key Vault. A Claude builder uses the pool only when the
      owner chooses it;
   3. Anthropic's cloud: the Claude cloud builder, on the owner's Claude
-     plan, with no GitHub Actions minutes.
+     plan, with no GitHub Actions minutes. It is the default Claude builder
+     of every target, public or private.
 - A builder never runs on a runner that runs the target's CI. Building and
   CI stay apart.
-- On a private target, no builder depends on included GitHub Actions
-  minutes, because other automation of the owner already uses them. There
-  the Claude builder runs in Anthropic's cloud, and the Copilot cloud agent
-  runs on the builder-only pool.
+- A private target never depends on included GitHub Actions minutes,
+  because other automation of the owner already uses them. There the
+  Copilot cloud agent runs on the builder-only pool.
 - The Copilot cloud agent's custom environment was considered and
   rejected: its machine runs all the time, its host is a prerelease, and
   it holds a Copilot sign-in.
-- On a runner, the builder of an owner with Claude is Claude Code in a
-  GitHub Actions job (the Claude Code GitHub Action). It signs in with the
+- The second choice of Claude builder is Claude Code in a GitHub Actions
+  job (the Claude Code GitHub Action) on a runner. It signs in with the
   owner's plan key: the owner runs `claude setup-token` once and stores the
   result as the repository secret `CLAUDE_CODE_OAUTH_TOKEN`.
 - For an owner with only GitHub Copilot, the builder is the Copilot cloud
   agent.
-- A PC builder is a fourth choice that the owner turns on, with a plain
+- A PC work type is a fourth choice that the owner turns on, with a plain
   warning that it runs with the owner's own GitHub sign-in and rights.
 - The switch of `gh` on the PC to a fine-grained token (design section 5,
   The worker's token on the PC; docs/owner-actions.md, action 15) is no
@@ -139,11 +142,12 @@ https://docs.github.com/en/actions/concepts/runners/github-hosted-runners.
 - Design rule 3 said that the target's own CI runners run only CI. The
   owner kept that: a builder never runs on a CI runner, and host 2 is a
   builder-only runner pool.
-- Whether a Copilot session on the pool uses billable minutes, which
-  identity makes its pushes, which GitHub registration method gives a
-  one-job runner, and that no Copilot sign-in stays on the machine are not
-  verified. The design says so for each, and SF-COPILOT-RUNNER-PROBE-1
-  measures them.
+- SF-COPILOT-RUNNER-PROBE-1 measured two runs on 2026-12-14: no billable
+  minutes, the commits carry the owner's GitHub user with Copilot as
+  co-author, and each runner removed itself. In run 2 the sandbox CI also
+  failed on the one test that the agent reported as failed. Which
+  registration method gives a single-use runner, and that no sign-in stays
+  on the machine, are Not known, and the design says so.
 - The FactoryWords gate refused a short form of the word for a machine
   that Claude's security page uses, and a word for buyers in a quote of
   GitHub's page. The design now gives those facts in its own words.
@@ -208,3 +212,37 @@ Both paths run at the same time; Where builders run by default, The GitHub
 Copilot path), with the three things that are open for the Copilot cloud
 agent on a private target. SF-ROUTE-PATHS-1,
 SF-TOOL-PARITY-1 and SF-COPILOT-AGENT-1 have a dated note.
+
+**Review round 1 (2026-12-14).** The independent review said FIX FIRST.
+The coordinator made the owner's decisions A and B. What was done:
+
+- A. The goal is that no worker of any role runs on the PC by default; the
+  catalogue still sets the Claude reviewer and the Claude security reviewer
+  on the PC. Design rule 2 now states the goal and the fact apart. Every
+  relaxation (Your actions 14 and 15, the line Worker admin rights,
+  SF-WORKER-OS-ACCOUNT-1, SF-WORKER-ADMIN-TOKEN-1,
+  SF-WORKER-ADMIN-PC-ONLY-1, SF-BOOTSTRAP-PLAN-KEY-1) is keyed on "no PC
+  work type of any role is on". The agent guide lines of actions 14 and 15
+  say the same. New item: SF-REVIEWERS-OFF-PC-1, with every entry that has
+  `runsOn` `pc` and `on` true.
+- B. The default Claude builder of every target is the Claude cloud
+  builder in Anthropic's cloud. The Claude Code GitHub Action builder is the
+  second choice: the host table, the work type table, section 3a, section
+  10, section 12, the README, the agent guide and SF-BOOTSTRAP-PLAN-KEY-1.
+- C. The joined rows of the GitHub Copilot CLI builder and the Copilot
+  cloud agent in the work type table are two rows. The agent row names a
+  GitHub-hosted runner for a public target and the builder-only pool for a
+  private one.
+- D. Every place agrees with the Results table of
+  SF-COPILOT-RUNNER-PROBE-1, with run 2's CI: Lint passed, and the Pester
+  tests and `CI result` failed on the one test that the agent reported.
+- E. The identity column of host 1 and host 2 says that the Copilot cloud
+  agent's pull request and commits carry the owner's GitHub user. Action 14
+  waits for the Copilot proof too, for a target whose builder is the
+  Copilot cloud agent; SF-COPILOT-RUNNER-PROBE-1 now asks for that proof.
+- F. "With no paid minutes" is gone as a narrowing; "single-use" replaces
+  "one-job"; the agent guide has no phrasal verb in the changed lines; the
+  quote "stays valid" names its page.
+
+No code changed, so no test and no mutation (0 applied, 0 caught). The full
+suite ran once after the fixes.

@@ -62,5 +62,5 @@ section 8). The owner also says which pays: API credit or the plan.
 
 The same Action is now the Claude builder on a runner (design section 7,
 Where builders run by default; SF-ACTION-BUILDER-1). The Claude reviewers
-of the catalogue still run on the PC. A reviewer on a runner is what this
+of the catalogue still run on the PC (SF-REVIEWERS-OFF-PC-1). A reviewer on a runner is what this
 item measures.

@@ -10,11 +10,12 @@ The owner decided on 2026-12-14 (design section 7, Where builders run by
 default; section 13):
 
 - each PC work type is off by default;
-- the owner turns one on only after a plain warning: a PC builder runs with
+- the owner turns one on only after a plain warning: a PC worker runs with
   the owner's own GitHub sign-in and rights;
-- for an owner with Claude, the builder is the Claude Code GitHub Action
-  builder. It needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which
-  the owner makes with `claude setup-token`.
+- for an owner with Claude, the default builder of every target is the
+  Claude cloud builder in Anthropic's cloud. The second choice is the
+  Claude Code GitHub Action builder. It needs the repository secret
+  `CLAUDE_CODE_OAUTH_TOKEN`, which the owner makes with `claude setup-token`.
 
 The bootstrap's catalogue
 (`src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json`) still
@@ -24,9 +25,10 @@ actions has no step for the secret.
 ## What it must prove
 
 - The plan chooses the builder host by the rules of design section 7, Where
-  builders run by default: a GitHub-hosted runner for a public target. For
-  a private target, no builder depends on included GitHub Actions minutes:
-  the Claude builder runs in Anthropic's cloud, and the Copilot cloud agent
+  builders run by default: the Claude builder runs in Anthropic's cloud for
+  every target. The Copilot cloud agent runs on a GitHub-hosted runner for
+  a public target. A private target never depends on included GitHub
+  Actions minutes: there the Copilot cloud agent
   runs on the owner's builder-only pool of ephemeral single-use
   self-hosted runners (SF-COPILOT-RUNNER-PROBE-1,
   SF-BUILDER-RUNNER-STARTER-1). The plan asks the owner for the pool's
@@ -35,7 +37,9 @@ actions has no step for the secret.
   a runner that runs the target's CI, never puts a builder of a private
   target on a GitHub-hosted runner, and never chooses a self-hosted runner
   for a public target.
-- With each `-Tools` choice, a plan of the bootstrap has no PC work type on,
+- With each `-Tools` choice, a plan of the bootstrap has no PC builder on,
+  and no PC reviewer once SF-REVIEWERS-OFF-PC-1 is done (no PC work type of
+  any role on),
   unless the owner turns it on with a parameter of the command (never a
   keyboard prompt, hard rule 6).
 - A plan that turns a PC work type on prints the warning, in one plain

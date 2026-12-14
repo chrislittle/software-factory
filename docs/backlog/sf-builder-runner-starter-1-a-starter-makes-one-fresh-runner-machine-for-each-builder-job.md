@@ -21,7 +21,7 @@ design gives that pool a small starter:
   in Azure Key Vault, and never on a builder machine.
 
 Nothing of this is built. Which GitHub registration method gives a
-one-job runner, and which GitHub permission the starter needs, is not
+single-use runner, and which GitHub permission the starter needs, is not
 verified (SF-COPILOT-RUNNER-PROBE-1 records both).
 
 ## What it must prove

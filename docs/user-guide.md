@@ -294,8 +294,8 @@ Compute shows each place where a worker runs, and the open jobs there now.
 ![The Compute screen of the demo. Work types grouped by where they run: your PC, a GitHub-hosted runner, Anthropic's cloud, the factory's Azure Functions app and your own session.](images/guide/compute.png)
 
 - The places are your PC, a GitHub-hosted runner, Anthropic's cloud, the factory's Azure Functions app and your own session.
-- By default, no builder runs on your PC, and your PC runs only the control panel. A builder runs on a GitHub-hosted runner, on a pool of your own runners that only build and never run CI (a private repository only), or in Anthropic's cloud. A builder never runs on a runner that runs your CI. You decided this on 2026-12-14 ([the design](design.md#where-builders-run-by-default-sf-builder-host-1)).
-- A builder on your PC is a choice that you turn on. It runs with your own GitHub sign-in and rights.
+- The aim: by default, no worker of any role runs on your PC, and your PC runs only the control panel. Today the reviewer and the security reviewer still run on your PC ([Coming](backlog/sf-reviewers-off-pc-1-the-reviewers-move-off-the-owners-pc.md)). A builder runs on a GitHub-hosted runner, on a pool of your own runners that only build and never run CI (a private repository only), or in Anthropic's cloud. A builder never runs on a runner that runs your CI. You decided this on 2026-12-14 ([the design](design.md#where-builders-run-by-default-sf-builder-host-1)).
+- A worker on your PC is a choice that you turn on. It runs with your own GitHub sign-in and rights.
 - Each row shows the work type, its state, its open jobs and its limit.
 - The CI runners come from the settings file.
 - **Not known yet:** the computers of the CI runners. The page does not read them. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
@@ -515,7 +515,7 @@ Passed does not stop a worker that uses an account with admin rights on the targ
 Worker admin rights is Passed only when the account that `gh` used for the check has no admin rights on the target.
 It does not check a worker that starts with another token or another account.
 When it is Missing, the account that `gh` used for the check can have admin rights on the target. A PC worker with that sign-in can then change the rules.
-This line matters only when a builder on your PC is on. Then do not make the merge GitHub App before this line is Passed. Today the check reads it for every target. [Coming](backlog/sf-worker-admin-pc-only-1-the-worker-admin-rights-line-applies-only-when-a-pc-builder-is-on.md): the line checks only a target with a builder on your PC.
+This line matters only while a work type on your PC is on, of any role. Today the bootstrap sets the reviewer and the security reviewer on your PC, so it matters for every target. Then do not make the merge GitHub App before this line is Passed. Today the check reads it for every target. [Coming](backlog/sf-worker-admin-pc-only-1-the-worker-admin-rights-line-applies-only-when-a-pc-builder-is-on.md): the line checks only a target with a work type on your PC.
 Work-type scripts is Missing when a work type that is on has no start, status or stop script in the target.
 The line names each work type and each path. The bootstrap writes no script yet, so this line is Missing after a new install.
 

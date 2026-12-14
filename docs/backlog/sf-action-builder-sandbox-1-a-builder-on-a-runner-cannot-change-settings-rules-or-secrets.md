@@ -31,8 +31,8 @@ the session acts with the owner's connected access through the Claude
 GitHub App. Whether that can change a setting, a rule or a secret is not
 measured.
 
-docs/owner-actions.md, action 14, waits for this probe on a target with no
-PC builder.
+docs/owner-actions.md, action 14, waits for this probe on a target where
+no PC work type of any role is on and a Claude builder is on.
 
 ## What it must prove
 

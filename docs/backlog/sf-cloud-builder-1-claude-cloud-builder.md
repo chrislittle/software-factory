@@ -69,9 +69,8 @@ The owner decided on 2026-12-14 that no builder runs on the owner's PC by
 default, and that each target chooses the host of its builder (design
 section 7, Where builders run by default; SF-BUILDER-HOST-1). The Claude
 cloud builder is host 3: it uses the owner's Claude plan and no GitHub
-Actions minutes. The owner also decided that day that no builder of a
-private target depends on included GitHub Actions minutes, so this is the
-default Claude builder of a private target. The other Claude builder is
-the Claude Code GitHub Action builder on a runner of a public target
-(SF-ACTION-BUILDER-1). Whether a session's GitHub identity can change a
+Actions minutes. The owner also decided that day that this is the default
+Claude builder of every target, public or private (one way, nothing
+special unless it is needed). The second choice is the Claude Code GitHub
+Action builder on a runner (SF-ACTION-BUILDER-1). Whether a session's GitHub identity can change a
 setting, a rule or a secret is probe 6 of SF-ACTION-BUILDER-SANDBOX-1.

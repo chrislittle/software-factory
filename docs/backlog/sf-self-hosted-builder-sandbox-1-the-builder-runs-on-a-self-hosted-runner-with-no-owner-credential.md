@@ -21,8 +21,8 @@ runner performs "at most one job before being automatically removed"
 2026-12-14).
 
 The design's rules for the pool: a private target only; it never runs CI;
-the runner machine holds no credential of the owner; one-job runners are
-preferred. None of this is measured.
+the runner machine holds no credential of the owner; the runners are
+single-use. None of this is measured.
 
 ## What it must prove
 

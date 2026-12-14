@@ -25,11 +25,13 @@ no browser session and holds only the limited token.
 - If it can: design section 5 says the way the factory takes, and a
   sandbox run shows a PC worker in that way making no admin call.
 
-## Since 2026-12-14: only for a PC builder
+## Since 2026-12-14: only while a PC work type of any role is on
 
-The owner decided on 2026-12-14 that no builder runs on the owner's PC by
-default (design section 7, Where builders run by default;
-SF-BUILDER-HOST-1). A builder runs on a GitHub-hosted runner, on a
-builder-only machine of the owner, or in Anthropic's cloud. So by default no
-worker runs as the owner's Windows account. This item applies only to an
-owner who turns a PC builder on.
+The owner set the goal on 2026-12-14 that no worker of any role runs on
+the owner's PC by default (design rule 2; section 7, Where builders run by
+default; SF-BUILDER-HOST-1). A worker then runs on a GitHub-hosted runner,
+on a builder-only runner pool of the owner, or in Anthropic's cloud, and no
+worker runs as the owner's Windows account. This item applies while a PC
+work type of any role is on. Today the catalogue sets the Claude reviewer
+and the Claude security reviewer on the PC (SF-REVIEWERS-OFF-PC-1), so it
+still applies to every target.

@@ -99,5 +99,6 @@ needs a row for each host:
   (SF-ACTION-BUILDER-1), and the Claude cloud builder in Anthropic's cloud
   (SF-CLOUD-BUILDER-1).
 - GitHub Copilot: the Copilot cloud agent. On a private target it runs on
-  the owner's builder-only pool of ephemeral single-use self-hosted runners;
-  a factory job there is not measured (SF-COPILOT-RUNNER-PROBE-1).
+  the owner's builder-only pool of ephemeral single-use self-hosted runners.
+  Two factory jobs ran there on 2026-12-14 with no billable minutes; that no
+  sign-in is left is not checked (SF-COPILOT-RUNNER-PROBE-1).

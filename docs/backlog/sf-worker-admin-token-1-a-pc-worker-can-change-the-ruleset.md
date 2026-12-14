@@ -165,18 +165,23 @@ The independent review said FIX FIRST. Each finding and what was done:
   bypass line; the old Passed claim; "has admin rights" in the Missing
   line; the same in the merge identity words).
 
-## Since 2026-12-14: only for a PC builder
+## Since 2026-12-14: only while a PC work type of any role is on
 
-The owner decided on 2026-12-14 that no builder runs on the owner's PC by
-default (design section 7, Where builders run by default;
-SF-BUILDER-HOST-1). The switch of `gh` on the PC to the fine-grained token
-is withdrawn as a step for every owner: a `gh` sign-in is for the whole
-PC, so it changes every other project of the owner. It stays the way for
-an owner who turns a PC builder on (design section 5, The worker's token
-on the PC; docs/owner-actions.md, action 15).
+The owner set the goal on 2026-12-14 that no worker of any role runs on
+the owner's PC by default (design rule 2; section 7, Where builders run by
+default; SF-BUILDER-HOST-1). The switch of `gh` on the PC to the
+fine-grained token is withdrawn as a step for every owner: a `gh` sign-in
+is for the whole PC, so it changes every other project of the owner. It
+stays the way while a PC work type of any role is on (design section 5,
+The worker's token on the PC; docs/owner-actions.md, action 15).
 
+- Today the catalogue sets the Claude reviewer and the Claude security
+  reviewer on the PC (SF-REVIEWERS-OFF-PC-1), so this item still applies
+  to every target.
 - The readiness line Worker admin rights still reads every target. The
-  change that makes it apply only when a PC builder is on is
-  SF-WORKER-ADMIN-PC-ONLY-1.
-- For a target with no PC builder, action 14 waits for
-  SF-ACTION-BUILDER-SANDBOX-1, not for this item.
+  change that makes it apply only while a PC work type of any role is on
+  is SF-WORKER-ADMIN-PC-ONLY-1.
+- When no PC work type of any role is on, action 14 waits for the proof of
+  each builder of the target (SF-ACTION-BUILDER-SANDBOX-1 for a Claude
+  builder; SF-COPILOT-RUNNER-PROBE-1 and SF-COPILOT-AGENT-1 for the
+  Copilot cloud agent), not for this item.

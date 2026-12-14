@@ -2,14 +2,16 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: design, code and probe in the sandbox. It needs the owner: a repository secret that only the owner can make.
 
-> **Open board** | Stage 1: pieces | 21 | **SF-ACTION-BUILDER-1** | **The default Claude builder, Claude Code in a GitHub Actions job of the target, is not built, so an owner with Claude has no builder that runs off the PC** |
+> **Open board** | Stage 1: pieces | 21 | **SF-ACTION-BUILDER-1** | **The second choice of Claude builder, Claude Code in a GitHub Actions job of the target, is not built** |
 
 ## What it is
 
-The owner decided on 2026-12-14 that builders run on a GitHub-hosted runner
-by default (design section 7, Where builders run by default;
-SF-BUILDER-HOST-1). For an owner with Claude, the builder is Claude Code in
-a GitHub Actions job of the target, through the Claude Code GitHub Action.
+The owner decided on 2026-12-14 that no builder runs on the PC by default
+(design section 7, Where builders run by default; SF-BUILDER-HOST-1). For
+an owner with Claude, the default builder of every target is the Claude
+cloud builder in Anthropic's cloud (SF-CLOUD-BUILDER-1). The second choice
+is Claude Code in a GitHub Actions job of the target, through the Claude
+Code GitHub Action.
 It signs in with the secret `CLAUDE_CODE_OAUTH_TOKEN`, which the owner makes
 with `claude setup-token`. No catalogue entry, workflow or script exists for
 it.
@@ -61,4 +63,5 @@ stays a choice.
   result` runs on the head commit. Record the time, the GitHub Actions
   minutes and the use of the plan.
 - The README picture of the tools (`docs/images/readme/tools-*.svg`, and
-  its alt text) shows this builder as the default Claude builder.
+  its alt text) shows the Claude cloud builder as the default Claude
+  builder, and this builder as the second choice.
