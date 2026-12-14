@@ -136,6 +136,7 @@ function paintedText() {
   // stopped, and the reasons of a read past its time limit.
   for (const kind of ['server', 'snapshot', 'demo']) { html.push(app.firstViewHTML(kind)); }
   html.push(app.nkYet('Not known', global.FIRST_VIEW.stopped));
+  html.push(app.searchHTML([], 'build', false, true));
   for (const why of [global.READ_LIMIT.server, global.READ_LIMIT.file]) {
     html.push(app.connectionsBody(app.connectionsOf('server', { result: 'not-known', reason: why, repositories: [] }, null, Date.now())));
   }
@@ -178,6 +179,7 @@ test('the app\'s visible text has no rejected word, no product word and no long 
   ok(segs.includes('Claude Code builder on the PC'), 'the Set up screens painted the registry');
   ok(segs.includes('Checks before the merge'), 'the job panel is in the text');
   ok(segs.includes('Start-SfApp reads GitHub'), 'the first view is in the text');
+  ok(segs.includes(global.SEARCH_WORDS.reading), 'the search while the first read runs is in the text');
   ok(segs.some(s => s.includes(global.READ_LIMIT.file)), 'the reasons of a read past its time limit are in the text');
   eq(wordProblems(segs), [], 'problems');
 });

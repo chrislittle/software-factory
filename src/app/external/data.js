@@ -63,10 +63,13 @@ const SERVER = {
  * the load of the demo script. A read that is still running at its time
  * limit is stopped, and its answer is Not known with why
  * (CLAUDE.md hard rule 13): never a read that runs for ever behind a page that
- * says it reads. Start-SfApp stops each request at 120 seconds and then
- * answers Not known itself (design section 11, The local server). The page
- * waits 10 seconds more, so the server's own answer, which says more, comes
- * first. A node test holds the two limits in that order. */
+ * says it reads. Start-SfApp stops each request at 120 seconds and answers
+ * HTTP 504 (design section 11, The local server). The page waits 10 seconds
+ * more, so the 504 usually comes first, and the page shows "Start-SfApp could
+ * not give the snapshot. The answer was HTTP 504." Start-SfApp answers one
+ * request at a time, so a request that waits behind another one can reach the
+ * page's limit first; then the page shows READ_LIMIT.server. Both are Not
+ * known. A node test holds the two limits in that order. */
 const READ_LIMIT = {
   ms: 130 * 1000,
   server: 'Start-SfApp did not answer in 130 seconds. The app stopped the read. Start Start-SfApp again.',

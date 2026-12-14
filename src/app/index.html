@@ -454,7 +454,13 @@ const FIRST_VIEW = {
   server: ['Start-SfApp reads GitHub', 'Start-SfApp reads the job tickets from GitHub. The read can take up to 2 minutes.'],
   snapshot: ['The app reads the snapshot file', 'The app reads the file snapshot.json beside the page. Then it shows the jobs.'],
   demo: ['The app reads the example data', 'Then it shows the jobs of the demo.'],
-  stopped: 'The page stopped with an error before it showed the read. Reload the page.'
+  stopped: 'The page stopped with an error before it showed what it read. Reload the page.'
+};
+
+/* The search while the first read runs (SF-APP-FIRST-LOAD-1 review): no job
+ * ticket is read yet, so the search has no answer. */
+const SEARCH_WORDS = {
+  reading: 'The app reads the job tickets now. The search works when the read ends.'
 };
 
 /* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode): the
@@ -1946,8 +1952,14 @@ function drawerHTML(id, title, kind, body, meta, demo) {
     '<button type="button" class="btn" data-close="' + esc(id) + '">' + esc(part.button) + '</button></header>' + (demo === true ? demoNoticeHTML() : '') + body + '</aside>';
 }
 
-/* The search results under the search field, with Close (hard rule 10). */
-function searchHTML(results, q, demo) {
+/* The search results under the search field, with Close (hard rule 10).
+ * reading true: the first read runs, so no answer is known yet, and the
+ * search says that, never that nothing matches (SF-APP-FIRST-LOAD-1). */
+function searchHTML(results, q, demo, reading) {
+  if (reading === true) {
+    return '<div class="gres" role="dialog" aria-label="Search results" data-part="search">' +
+      '<div class="foot"><span>' + esc(SEARCH_WORDS.reading) + '</span><button type="button" class="btn sm" data-close="search">' + esc(PARTS.search.button) + '</button></div></div>';
+  }
   return '<div class="gres" role="dialog" aria-label="Search results" data-part="search">' +
     results.map(v => '<button type="button" class="r" data-a="job" data-issue="' + esc(v.issue) + '"><span class="item"><b>' + esc(v.title) + '</b><span class="jid">#' + esc(v.issue) +
       (v.item ? ' ' + esc(v.item) : '') + '</span> <span class="note">' + esc(STATE_WORDS[v.stage]) + '</span></span></button>').join('') +
@@ -2095,6 +2107,9 @@ const ui = {
   tab: 'flow', open: [], pending: null, openers: [], pause: null, served: false, session: null, demo: false,
   screen: 'live', filter: { workType: 'all', show: 'all', q: '' }, arrange: 'stage', paused: null,
   drawer: null, search: '',
+  // SF-APP-FIRST-LOAD-1: true from the first view until showRepository has
+  // what the first read gave. While it is true, paint() keeps the first view.
+  reading: false,
   tables: {
     backlog: { tab: 'all', sort: 'issue', dir: -1, page: 0, per: 25, q: '' },
     history: { sort: 'issue', dir: -1, page: 0, per: 25, q: '' }
@@ -2121,6 +2136,10 @@ function modelNow() {
 }
 
 function paint() {
+  // SF-APP-FIRST-LOAD-1 (review): a resize or a new fragment while the first
+  // read runs must not paint a page from empty state, which says Not known
+  // and "Problems: 0". The first view stays; the read paints when it ends.
+  if (ui.reading) { return; }
   document.title = windowTitle(ui.repository);
   const m = modelNow();
   const coord = connectionsOf(m.sourceKind, ui.list, ui.entry, m.now).find(r => r.name === 'Coordinator');
@@ -2195,7 +2214,7 @@ function paintParts() {
     }
     return '';
   }).join('');
-  document.getElementById('gres').innerHTML = ui.open.includes('search') ? searchHTML(searchJobs(board, ui.search), ui.search, ui.demo) : '';
+  document.getElementById('gres').innerHTML = ui.open.includes('search') ? searchHTML(ui.reading ? [] : searchJobs(board, ui.search), ui.search, ui.demo, ui.reading) : '';
   const top = ui.open[ui.open.length - 1];
   if (top && top !== 'search' && top !== 'toast') {
     const first = document.querySelector('[data-part="' + top + '"] input, [data-part="' + top + '"] button');
@@ -2252,6 +2271,8 @@ async function showRepository(source, list, name) {
     ui.entry = read.result === 'ok' ? read.repository : null;
     ui.readWhy = read.result === 'ok' ? null : read.reason;
   }
+  // The read ended: from here paint() shows what it gave (SF-APP-FIRST-LOAD-1).
+  ui.reading = false;
   paint();
 }
 
@@ -2422,6 +2443,9 @@ async function start() {
   // Start-SfApp the session is the first read). It says what the app reads,
   // never Not known: a read that runs is not unknown. Every read ends at its
   // time limit, and showRepository then paints what was read, or Not known.
+  // Until the read ends, paint() keeps this view: the listeners below can
+  // fire while the read runs (a resize, a new fragment).
+  ui.reading = true;
   document.getElementById('main').innerHTML = firstViewHTML(firstSourceKind(window.location));
   // Served by Start-SfApp: the session first. It takes the one-time launch
   // token out of the address bar before anything else reads the page.

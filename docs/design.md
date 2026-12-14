@@ -4019,9 +4019,15 @@ the first read runs, the page says what the app reads:
 The first view has no hatch and no colour, and it never says "Not known".
 
 - Every read that the page fetches has a time limit of 130 seconds. The
-  load of the demo's script has the same limit. Start-SfApp stops a
-  request at 120 seconds and answers Not known itself, so its answer comes
-  first.
+  load of the demo's script has the same limit.
+- Start-SfApp stops a request at 120 seconds and answers HTTP 504. That
+  answer usually comes first, and the page shows Not known with "The answer
+  was HTTP 504."
+- Start-SfApp answers one request at a time. A request that waits behind
+  another one can reach the page's limit first. Then the page shows Not
+  known, and tells the owner to start Start-SfApp again.
+- While the first read runs, a resize or a new screen in the address keeps
+  the first view. The search says that the app reads the job tickets.
 - The owner action is a write, and it has no limit of the page yet
   (SF-APP-ACTION-LIMIT-1).
 - At the limit, the page stops the read and shows Not known with why.

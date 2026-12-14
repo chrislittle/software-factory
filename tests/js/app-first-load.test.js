@@ -126,22 +126,30 @@ test('the first view and the first read take the source from one function', asyn
 
 // ---- start(): the page in the browser ---------------------------------------------------
 
-/* A page and a browser window, enough for start(). */
+/* A page and a browser window, enough for start(). The listeners that start()
+ * adds are kept in els.on (window) and els.doc (document), so a test can fire
+ * them while the first read runs. */
 function setupPage(loc) {
-  const els = {};
+  const els = { on: {}, doc: {} };
   global.document = {
     getElementById: id => (id === 'returns' || id === 'flow' ? null : els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
     querySelector: () => null, contains: () => false, activeElement: null, title: '',
-    addEventListener() { }, head: { appendChild() { } }, createElement: () => ({}),
+    addEventListener(name, fn) { (els.doc[name] = els.doc[name] || []).push(fn); }, head: { appendChild() { } }, createElement: () => ({}),
   };
   global.window = {
-    location: loc, matchMedia: () => ({ matches: true }), history: { replaceState() { } }, addEventListener() { },
+    location: loc, matchMedia: () => ({ matches: true }), history: { replaceState() { } },
+    addEventListener(name, fn) { (els.on[name] = els.on[name] || []).push(fn); },
     sessionStorage: { getItem: () => TOKEN, setItem() { } },
   };
-  Object.assign(global.ui, { open: [], openers: [], entry: null, readWhy: null, demo: false, session: null, snapshot: null, repository: null, screen: 'live' });
+  Object.assign(global.ui, { open: [], openers: [], entry: null, readWhy: null, demo: false, session: null, snapshot: null, repository: null,
+    screen: 'live', search: '', reading: false });
   for (const name of DATA_NAMES) { global[name] = data[name]; }
   return els;
 }
+
+/* Fires every listener of one event that start() added. Each fake timer of
+ * the resize runs at once (stillClock never runs it, so this calls it). */
+function fire(list, ev) { for (const fn of list || []) { fn(ev || {}); } }
 const turns = async (n) => { for (let i = 0; i < (n || 5); i++) { await new Promise(r => nodeTimers.setImmediate(r)); } };
 
 test('start() paints the first view before its first read, and keeps it while the read runs', async () => {
@@ -158,6 +166,39 @@ test('start() paints the first view before its first read, and keeps it while th
   ok(/Not known/.test(els.main.innerHTML), 'Not known after the read failed');
   ok(els.main.innerHTML.includes('Start-SfApp could not give the snapshot. The answer was HTTP 502.'), 'with the read that failed');
   ok(!els.main.innerHTML.includes('Start-SfApp reads GitHub'), 'the first view is gone');
+});
+
+test('a resize, a new fragment or a search while the first read runs keeps the first view', async () => {
+  // The resize waits 150 ms with setTimeout; this clock runs each timer at once.
+  global.setTimeout = (fn) => { fn(); return 1; };
+  global.clearTimeout = () => { };
+  const els = setupPage(SERVED());
+  let finish = null;
+  global.openFirstSource = () => new Promise(resolve => { finish = resolve; });
+  const started = app.start();
+  await turns();
+  ok(finish, 'the first read runs');
+  ok((els.on.resize || []).length && (els.on.hashchange || []).length, 'start() added the resize and hashchange listeners');
+  fire(els.on.resize);
+  eq(els.main.innerHTML, app.firstViewHTML('server'), 'after a resize: the first view');
+  global.window.location.hash = '#history';
+  fire(els.on.hashchange);
+  eq(els.main.innerHTML, app.firstViewHTML('server'), 'after a new fragment: the first view');
+  eq(els.topdyn ? els.topdyn.innerHTML : '', '', 'no status bar from empty state');
+  eq(endedMarks(els.nav ? els.nav.innerHTML : ''), [], 'no rail from empty state');
+  fire(els.doc.input, { target: { value: 'build', getAttribute: k => (k === 'data-i' ? 'gq' : null) } });
+  ok(els.gres.innerHTML.includes(global.SEARCH_WORDS.reading), 'the search says that the app reads');
+  ok(!/No job ticket or pull request matches/.test(els.gres.innerHTML), 'the search does not say that nothing matches');
+  // The read ends: the page paints what it read, on the screen of the fragment.
+  global.ui.open = []; global.ui.openers = []; global.ui.search = '';
+  const doc = JSON.parse(SAMPLE_TEXT);
+  doc.repositories = [doc.repositories[0]];
+  finish(data.snapshotSource(doc, 'server'));
+  await started;
+  ok(!els.main.innerHTML.includes('class="readbox"'), 'the first view is gone after the read');
+  eq(global.ui.screen, 'history', 'the screen of the new fragment');
+  fire(els.on.resize);
+  ok(!els.main.innerHTML.includes('class="readbox"'), 'a resize after the read paints the read');
 });
 
 test('start() paints the first view before the session, the first read of Start-SfApp', async () => {
