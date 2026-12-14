@@ -72,11 +72,12 @@ Tests:
   `Invoke-SfGitHubCall` is a stand-in, so each reader parses as it does with
   gh. A count proves that every case ran. The reasons are checked exactly.
 - `tests/unit/AppSnapshot.Tests.ps1`: the tool, with a jobs page with no
-  `jobs` field, writes `ciResultRuns` null and a failed read.
+  `jobs` field, writes `ciResultRuns` null and a failed read. The CI result
+  read itself must fail with the paged-list reason at the jobs page.
 - `tests/js/app-console.test.js`: a pull request whose `ciResultRuns` is
   null shows Not known, and an empty list shows None yet.
 
-Mutation checks (8 applied, 8 caught):
+Mutation checks (10 applied, 10 caught):
 
 1. No field check at all in the rule: caught (10 failed).
 2. A field that is not a list passes: caught (3 failed).
@@ -89,8 +90,25 @@ Mutation checks (8 applied, 8 caught):
 7. The merge proof reader ignores a failed rule: caught (12 failed).
 8. The app shows None yet for a null `ciResultRuns`: caught (the new node
    test).
+9. The app reader does not call the shared rule, and the pages pass as
+   items: caught (2 failed in AppSnapshot.Tests.ps1, the new test on the
+   paged-list reason).
+10. The app reader does not call the shared rule, and reads the field as
+    before this item: caught (1 failed in AppSnapshot.Tests.ps1).
 
 New item filed: SF-SCHEMA-DESCRIPTION-VERSION-1 (does a change to a
-description alone bump the schema version).
+description alone bump the schema version). It also fixes the
+`ciResultRun` description.
 
-Full suite after the merge of main: 4646 passed, 0 failed, 1 skipped; the node tests: 9 files passed.
+## Review findings (2026-12-14)
+
+- MUST FIX: the description edit in `schemas/app-snapshot.schema.json` kept
+  version 1, which breaks hard rule 1 as written. Fixed: the schema is as
+  main has it. The description fix is in SF-SCHEMA-DESCRIPTION-VERSION-1.
+- The Done section did not say that the app reader now checks
+  `total_count` and passes null items on. Fixed: it says both, with what a
+  null run and a null job give.
+- The new AppSnapshot test still passed with the shared call taken out of
+  the app reader: the read failed later, on a run with no id. Fixed: the
+  test asserts the paged-list reason of the read. Mutations 9 and 10 show
+  it fails.
