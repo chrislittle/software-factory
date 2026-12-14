@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: probe in the sandbox. It needs the owner: one temporary Linux machine, and a repository setting.
 
-> **Open board** | Stage 1: pieces | 26 | **SF-COPILOT-RUNNER-PROBE-1** | **On a private target, the Copilot cloud agent is to run on the owner's ephemeral builder-only runners, and nobody has measured a factory job on one** |
+> **Open board** | Stage 1: pieces | 26 | **SF-COPILOT-RUNNER-PROBE-1** | **Two Copilot cloud agent jobs ran on builder-only single-use runners with no billable minutes, but nobody has checked that no sign-in is left on the machine** |
 
 ## What it is
 
@@ -60,3 +60,32 @@ the owner makes the one machine by hand.
 - The results go into `docs/design.md` section 7 (host 2 and The GitHub
   Copilot path), with the date. The steps the owner did once go into
   `docs/owner-actions.md`.
+
+## Results so far (2026-12-14)
+
+Measured in `factory-sandbox` on 2026-12-14. The owner's GitHub sign-in
+made the assignment of each job. Each run used one single-use Ubuntu 24.04
+self-hosted runner with the label `sf-builder`. No subscription, machine or
+account is named here.
+
+| Check | Run 1 (issue 52, pull request 53) | Run 2 (issue 54, pull request 55) |
+|---|---|---|
+| What the machine had | Only the runner and git | The same. `copilot-setup-steps.yml` installed PowerShell 7.7.1 from packages.microsoft.com, and Pester 5.9.1 and PSScriptAnalyzer 1.25.0 at the CI versions |
+| Where the agent ran | Passed: the job's `runner_name` is the probe runner | Passed: the same |
+| Billable minutes | Passed: the run timing showed billable `{}`, no billable minutes. The run took 287 seconds | Passed: billable `{}` again |
+| Push identity | The commits carry the owner's GitHub user, with Copilot as co-author, as on 2026-11-29 | The same |
+| The runner removes itself | Passed: it removed itself after its one job | Passed: the same |
+| The machine is deleted | Passed: the owner deleted the machine and its resource group the same day | Passed: the same |
+| The target's tests | Failed: the agent could not run Pester, because the machine had no `pwsh`. It finished the job anyway | Passed: the agent ran `./tools/Invoke-SbTests.ps1` with `pwsh` on the runner. It reported 122 passed and 1 failed. The failure was the job's own fault: it asked for a test of a file that exists only on another branch |
+| The sandbox CI | Passed: it ran on GitHub-hosted runners | Not recorded |
+| No sign-in left on the machine | Not known: not checked before the machine was deleted | Not known: the same |
+| The registration method and its permission | Not known: not recorded | Not known: the same |
+
+**What this shows:**
+
+- The Copilot cloud agent runs on a builder-only single-use runner, and
+  the run timing shows no billable minutes.
+- A builder machine needs the target's CI tools. A machine with only the
+  runner and git cannot run the target's tests. Filed as
+  SF-BUILDER-SETUP-FROM-CI-1.
+- The checks that are Not known stay open in this item.

@@ -3219,7 +3219,7 @@ target later the same day):
 | Host | When it is the default | What pays | The builder's GitHub identity |
 |---|---|---|---|
 | 1. A GitHub-hosted runner | Both paths of a public target | Free in a public repository. Never a default for a private target | The job's short-lived token (below) |
-| 2. A builder-only pool of the owner's ephemeral single-use self-hosted runners, never a CI runner | The GitHub Copilot path of a private target: the Copilot cloud agent on Ubuntu x64 runners of the pool | The owner's machines, and the starter's Azure resources. Whether a session uses billable minutes is not measured (SF-COPILOT-RUNNER-PROBE-1) | Not verified (SF-COPILOT-RUNNER-PROBE-1) |
+| 2. A builder-only pool of the owner's ephemeral single-use self-hosted runners, never a CI runner | The GitHub Copilot path of a private target: the Copilot cloud agent on Ubuntu x64 runners of the pool | The owner's machines, and the starter's Azure resources. Measured on 2026-12-14: no billable minutes in two Copilot cloud agent runs (SF-COPILOT-RUNNER-PROBE-1) | Measured on 2026-12-14: the commits carry the owner's GitHub user, with Copilot as co-author (SF-COPILOT-RUNNER-PROBE-1) |
 | 3. Anthropic's cloud: the Claude cloud builder (SF-CLOUD-BUILDER-1) | The Claude path of a private target | The owner's Claude plan. No GitHub Actions minutes | The owner's GitHub access through an Anthropic proxy (below) |
 
 - GitHub's page says that each GitHub-hosted runner, except a single-CPU
@@ -3278,7 +3278,18 @@ The rules of the pool:
   automatically removed" (the same page).
 - That the Claude builder works on the pool is not measured
   (SF-SELF-HOSTED-BUILDER-SANDBOX-1). That the Copilot cloud agent works on
-  it is not measured (SF-COPILOT-RUNNER-PROBE-1).
+  it is measured in `factory-sandbox` on 2026-12-14 (SF-COPILOT-RUNNER-PROBE-1,
+  Results so far): two jobs, each on one single-use Ubuntu 24.04 runner
+  labelled for builders. The run timing showed no billable minutes, and
+  each runner removed itself after its one job.
+- **A builder machine needs the target's CI tools.** In the first run the
+  machine had only the runner and git. The agent could not run the
+  sandbox's Pester tests, because the machine had no `pwsh`, and it
+  finished the job anyway. In the second run `copilot-setup-steps.yml`
+  installed PowerShell, Pester and PSScriptAnalyzer at the CI versions, and
+  the agent ran the tests. The install will write the builder setup from
+  the target's CI files, and prove it with one trial job
+  (SF-BUILDER-SETUP-FROM-CI-1).
 
 **Considered and rejected: the Copilot cloud agent's custom environment.**
 GitHub's page
@@ -3347,14 +3358,25 @@ read 2026-12-14):
     runner allows the outbound hosts that the page names.
   - "Copilot cloud agent is only compatible with Ubuntu x64 and Windows
     64-bit runners." The pool uses Ubuntu x64.
-- Whether a session on the pool uses billable minutes, which GitHub
-  identity makes its pushes, and that no sign-in stays on the machine are
-  not measured (SF-COPILOT-RUNNER-PROBE-1).
+- **Measured in `factory-sandbox` on 2026-12-14** (SF-COPILOT-RUNNER-PROBE-1,
+  Results so far; the owner's GitHub sign-in made the assignment):
+  - Two Copilot cloud agent jobs ran on single-use Ubuntu 24.04 runners
+    labelled for builders.
+  - The run timing showed no billable minutes for either run.
+  - Each runner removed itself after its one job. The owner deleted both
+    machines the same day.
+  - The commits carry the owner's GitHub user, with Copilot as co-author,
+    as on 2026-11-29.
+  - The sandbox CI of each pull request ran on GitHub-hosted runners.
+- That no sign-in stays on the machine, and which GitHub registration
+  method gives a one-job runner, are not measured
+  (SF-COPILOT-RUNNER-PROBE-1).
 - **Open for a private target:**
-  1. A factory job on one ephemeral runner of the pool: its billable
-     minutes, its push identity, the runner and the machine removed, and
-     no sign-in left. Not measured (SF-COPILOT-RUNNER-PROBE-1). The
-     starter of the pool is not built (SF-BUILDER-RUNNER-STARTER-1).
+  1. A job on one ephemeral runner of the pool is measured (above). Not
+     measured: that no sign-in is left, and the registration method
+     (SF-COPILOT-RUNNER-PROBE-1). The starter of the pool is not built
+     (SF-BUILDER-RUNNER-STARTER-1). The builder setup from the target's CI
+     files is not built (SF-BUILDER-SETUP-FROM-CI-1).
   2. Its CI. The CI runs of its pull request waited with
      `action_required`, because the repository setting "Require approval
      for workflow runs" for the Copilot cloud agent was on (measured,
@@ -3461,8 +3483,8 @@ read 2026-12-14):
   (https://docs.github.com/en/copilot/concepts/billing/copilot-requests).
   Its compute draws on the GitHub account's monthly allowance, as GitHub
   Actions compute does (The GitHub Copilot path, above). On host 2,
-  whether a session uses billable minutes is not measured
-  (SF-COPILOT-RUNNER-PROBE-1).
+  two runs in `factory-sandbox` on 2026-12-14 showed no billable minutes
+  in the run timing (SF-COPILOT-RUNNER-PROBE-1).
 
 **What is not built, and where it is:**
 
@@ -3477,8 +3499,10 @@ read 2026-12-14):
   holds no credential of the owner (SF-SELF-HOSTED-BUILDER-SANDBOX-1).
 - The starter of host 2: one fresh machine for each job, with its
   credential in Azure Key Vault (SF-BUILDER-RUNNER-STARTER-1).
-- A sandbox run of a Copilot cloud agent job on one ephemeral runner of the
-  pool (SF-COPILOT-RUNNER-PROBE-1).
+- The checks of the Copilot runner probe that are not measured yet: no
+  sign-in left, and the registration method (SF-COPILOT-RUNNER-PROBE-1).
+- The builder setup that the install writes from the target's CI files,
+  with one trial job (SF-BUILDER-SETUP-FROM-CI-1).
 - Both paths at the same time, each within its own plan's limit
   (SF-ROUTE-PATHS-1, SF-TOOL-PARITY-1).
 - A start of the Copilot cloud agent that needs no PC. Today the command on
@@ -4406,7 +4430,7 @@ Stages, each passing before the next:
    - cloud scheduled tasks as coordinator: a label and a pull request event each wake it; the last CI job's label wakes it; it merges at a named commit and is refused when the head moved; two events at once do not both act on one job; the hourly run picks up a missed event; one version of 15 items stays inside the limits (all six pass, or the coordinator is the Function);
    - the coordinator fires the decider cloud scheduled task and the answer comes back through GitHub; the same through the Claude API; the same through GitHub Copilot CLI (to prove: where it runs, and that its answers stay inside the fixed set);
    - a Claude cloud builder as a cloud scheduled task and through Managed Agents builds one item to a pull request; the cheaper one that works is used;
-   - the Claude Code GitHub Action builder, the default Claude builder since 2026-12-14, builds one item to a pull request on a GitHub-hosted runner, and its push starts CI (SF-ACTION-BUILDER-1); the same builder on a builder-only single-use runner that holds no credential of the owner and never runs CI (SF-SELF-HOSTED-BUILDER-SANDBOX-1); a Copilot cloud agent job on one ephemeral builder-only runner (SF-COPILOT-RUNNER-PROBE-1); the starter that makes one fresh runner machine for each job (SF-BUILDER-RUNNER-STARTER-1); a probe shows that it cannot change a setting, a rule or a secret of the target (SF-ACTION-BUILDER-SANDBOX-1); the Copilot cloud agent starts with no PC (SF-COPILOT-AGENT-START-NO-PC-1);
+   - the Claude Code GitHub Action builder, the default Claude builder since 2026-12-14, builds one item to a pull request on a GitHub-hosted runner, and its push starts CI (SF-ACTION-BUILDER-1); the same builder on a builder-only single-use runner that holds no credential of the owner and never runs CI (SF-SELF-HOSTED-BUILDER-SANDBOX-1); a Copilot cloud agent job on one ephemeral builder-only runner (two runs measured on 2026-12-14; SF-COPILOT-RUNNER-PROBE-1); the install writes the builder setup from the target's CI files and proves it with one trial job (SF-BUILDER-SETUP-FROM-CI-1); the starter that makes one fresh runner machine for each job (SF-BUILDER-RUNNER-STARTER-1); a probe shows that it cannot change a setting, a rule or a secret of the target (SF-ACTION-BUILDER-SANDBOX-1); the Copilot cloud agent starts with no PC (SF-COPILOT-AGENT-START-NO-PC-1);
    - the review bake-off: the cloud scheduled task reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the cloud scheduled task finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
    - assigning an issue starts the Copilot cloud agent;
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;

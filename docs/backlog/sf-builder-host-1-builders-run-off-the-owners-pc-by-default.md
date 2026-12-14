@@ -186,6 +186,19 @@ words, the links and the identifiers).
   of any kind, and one for the custom environment that the owner rejected.
 - SF-BUILDER-RUNNER-STARTER-1: the starter that makes one fresh machine for
   each job of the pool, with its credential in Azure Key Vault.
+- SF-BUILDER-SETUP-FROM-CI-1: the install writes the builder setup and the
+  setup script of the Claude cloud environment from the target's CI files,
+  and proves it with one trial job.
+- SF-ITEM-FILING-CAP-1: the owner caps how many new items agents file, and
+  the factory tells a defect from a note.
+
+**Measured results of the same day.** The owner ran
+SF-COPILOT-RUNNER-PROBE-1 twice in `factory-sandbox` on 2026-12-14. Two
+Copilot cloud agent jobs ran on single-use Ubuntu 24.04 runners labelled
+for builders, with no billable minutes in the run timing, and each runner
+removed itself. In the first run the agent could not run the tests,
+because the machine had no `pwsh`. The item holds the table, and design
+section 7 cites it.
 
 **The third direction of the day.** The owner directed that Claude
 builders and GitHub Copilot builders run at the same time, each within its
