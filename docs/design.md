@@ -4007,6 +4007,34 @@ interface has four sources:
 - The demo source reads the example data of the demo mode, and reads nothing
   from GitHub (The demo mode, below; SF-APP-DEMO-1).
 
+**The first view (SF-APP-FIRST-LOAD-1).** Not known means that a read
+failed or could not run. A read that still runs is not unknown. So, while
+the first read runs, the page says what the app reads:
+
+- Start-SfApp: "Start-SfApp reads GitHub". Measured 2026-12-10 in
+  `factory-sandbox`: the read of 18 job tickets took about 15 seconds.
+- The snapshot file: "The app reads the snapshot file".
+- The demo: "The app reads the example data", under the notice of the demo.
+
+The first view has no hatch and no colour, and it never says "Not known".
+
+- Every read that the page fetches has a time limit of 130 seconds. The
+  load of the demo's script has the same limit.
+- Start-SfApp stops a request at 120 seconds and answers HTTP 504. That
+  answer usually comes first, and the page shows Not known with "The answer
+  was HTTP 504."
+- Start-SfApp answers one request at a time. A request that waits behind
+  another one can reach the page's limit first. Then the page shows Not
+  known, and tells the owner to start Start-SfApp again.
+- While the first read runs, a resize or a new screen in the address keeps
+  the first view. The search says that the app reads the job tickets.
+- The owner action is a write, and it has no limit of the page yet
+  (SF-APP-ACTION-LIMIT-1).
+- At the limit, the page stops the read and shows Not known with why.
+- When a read fails, the page shows Not known with the read that failed.
+- When the page stops with an error before it shows a read, it shows Not
+  known. It never keeps the first view.
+
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
 

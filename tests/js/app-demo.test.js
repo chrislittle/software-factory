@@ -33,8 +33,11 @@ const NOTICE = 'Demo: example data. Nothing here reads or writes GitHub.';
 global.LIVE = liftConst(DATA, 'LIVE');
 global.SERVER = liftConst(DATA, 'SERVER');
 global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
-const data = liftAll(DATA, ['checkSnapshot', 'snapshotSource', 'failedSource', 'snapshotSourceFromText', 'openSnapshotSource',
-  'servedByStartSfApp', 'launchTokenFrom', 'openServerSession', 'openServerSource', 'demoAsked', 'openDemoSource', 'openFirstSource']);
+// SF-APP-FIRST-LOAD-1: every read of data.js ends at READ_LIMIT, and
+// openFirstSource reads the kind that firstSourceKind gives.
+global.READ_LIMIT = liftConst(DATA, 'READ_LIMIT');
+const data = liftAll(DATA, ['withTimeLimit', 'readStopper', 'checkSnapshot', 'snapshotSource', 'failedSource', 'snapshotSourceFromText', 'openSnapshotSource',
+  'servedByStartSfApp', 'launchTokenFrom', 'openServerSession', 'openServerSource', 'demoAsked', 'openDemoSource', 'firstSourceKind', 'openFirstSource']);
 
 const lifted = liftPage(PAGE);
 const app = lifted.app;

@@ -32,6 +32,7 @@ const REGISTRY = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/wor
 const SETTINGS = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/target-settings.json'), 'utf8'));
 global.LIVE = liftConst('src/app/external/data.js', 'LIVE');
 global.SERVER = liftConst('src/app/external/data.js', 'SERVER');
+global.READ_LIMIT = liftConst('src/app/external/data.js', 'READ_LIMIT');
 // The answers Start-SfApp writes (SF-APP-LOCAL-1): the samples, and the
 // sentences of Invoke-SfAppOwnerAction, which the page shows as they are.
 const ANSWERS = ['app-action-answer.json', 'app-action-answer.refused.json']
@@ -131,6 +132,14 @@ function paintedText() {
   html.push(app.partHTML('pause', app.pauseBody({ state: 'sending', answer: null }), true));
   for (const a of ANSWERS) { html.push(app.partHTML('pause', app.pauseBody({ state: 'answer', answer: a }), true)); }
   html.push(app.partHTML('pause', app.pauseBody({ state: 'answer', answer: { result: 'not-known', paused: null, lines: [global.SERVER.actionNoAnswer] } }), true));
+  // SF-APP-FIRST-LOAD-1: the first view of each source, the page that
+  // stopped, and the reasons of a read past its time limit.
+  for (const kind of ['server', 'snapshot', 'demo']) { html.push(app.firstViewHTML(kind)); }
+  html.push(app.nkYet('Not known', global.FIRST_VIEW.stopped));
+  html.push(app.searchHTML([], 'build', false, true));
+  for (const why of [global.READ_LIMIT.server, global.READ_LIMIT.file]) {
+    html.push(app.connectionsBody(app.connectionsOf('server', { result: 'not-known', reason: why, repositories: [] }, null, Date.now())));
+  }
   return html.flatMap(segments);
 }
 
@@ -169,6 +178,9 @@ test('the app\'s visible text has no rejected word, no product word and no long 
   ok(segs.includes('Waits for the owner'), 'the painted screens are in the text');
   ok(segs.includes('Claude Code builder on the PC'), 'the Set up screens painted the registry');
   ok(segs.includes('Checks before the merge'), 'the job panel is in the text');
+  ok(segs.includes('Start-SfApp reads GitHub'), 'the first view is in the text');
+  ok(segs.includes(global.SEARCH_WORDS.reading), 'the search while the first read runs is in the text');
+  ok(segs.some(s => s.includes(global.READ_LIMIT.file)), 'the reasons of a read past its time limit are in the text');
   eq(wordProblems(segs), [], 'problems');
 });
 
