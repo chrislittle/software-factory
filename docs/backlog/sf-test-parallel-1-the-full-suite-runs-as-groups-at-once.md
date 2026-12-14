@@ -1,8 +1,8 @@
 # SF-TEST-PARALLEL-1: the full Pester suite runs as groups of files at once on the PC
 
-**OPEN.** Filed 2026-12-14. Kind: tools.
+**DONE 2026-12-14.** PR: feat/sf-test-parallel-1. Filed 2026-12-14. Kind: tools.
 
-> **Open board** | Open work | 15 | **SF-TEST-PARALLEL-1** | **The full Pester suite runs one file after another in one process: it takes about 14 minutes in CI and longer on the PC** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-TEST-PARALLEL-1** | 2026-12-14. **The Pester suite runs as groups of files at once, balanced on measured seconds: 20 minutes on the PC became under 3** |
 
 ## What it is
 
@@ -34,3 +34,87 @@ and rules of this repository.
   does.
 - The wall time of the full suite on the PC, before and after, measured on
   the same commit.
+
+## Done (2026-12-14)
+
+What changed:
+
+- `tools/Invoke-SfPesterParallel.ps1` (new) runs the Pester files as groups.
+  Each group is its own pwsh process, started with no window of its own. The
+  split uses only the commit's data: the measured seconds in
+  `tests/test-timings.json`, the median for a file with no time, and the
+  size of each file when no file has a time. Ties go to the name in ordinal
+  order. The default is half the logical processors, at most 6 on a PC
+  (`-Groups` changes it). The whole run has a time limit
+  (`-TimeoutSeconds`, default 3600); a group still running at the limit is
+  stopped with every process it started.
+- The run fails on a failed test, a file that could not be read, a failed
+  set-up, a group that Pester calls Failed, a group with no result, a group
+  stopped at the time limit, a file missing from the merged result, a file
+  that ran twice or was not asked for, and a run where no test passed.
+- `tools/Invoke-SfTests.ps1` sends a folder to the new tool, with the Pester
+  version it pins. One file still runs in its own process, as before. The
+  Pester install check, the pin and the gates did not change. New
+  parameters: `-Groups` and `-ShowTimings`.
+- `tools/Update-SfTestTimings.ps1` (new) writes `tests/test-timings.json` from
+  the `sf-test-seconds` lines of a saved run. It reads no GitHub data.
+- `tests/test-timings.json` (new): the seconds of all 57 files, measured
+  with one group, one file after another, on a Windows 11 PC with 16
+  logical processors. The slowest 10: Coordinator 54.3 s, PcWorkerScript
+  41.0, PcToolSignIn 39.2, AppServerStall 36.9, PesterParallel 28.6,
+  AppSnapshot 23.8, StepTable 20.0, CloudWorkerStart 14.3,
+  CoordinatorNoMerge 12.4, MergeProof 11.9.
+- Shared temporary state: `CloudWorkerStart.Tests.ps1` counted the
+  `sf-worker-script-*` folders in the shared temporary folder, so a test
+  process that ran at the same time could change the count. The test now
+  gives the runner a temporary folder of its own, checks that .NET really
+  gives that folder, and counts only there. No other test file shares a
+  path: each uses Pester's TestDrive, which has a new GUID in its name.
+- A temporary folder for each group was built first, and measured: its
+  longer path made the clone path of `PcWorkerStart.Tests.ps1` 178
+  characters, past the factory's limit of 160, and 43 tests failed. The
+  groups now keep the caller's temporary folder. The fragile test is
+  SF-TEST-PATH-LENGTH-1.
+- The groups turn off Pester's TestRegistry: no test here uses it, and the
+  other project measured that several Pester processes that write its one
+  registry key at once are 3 to 6 times slower.
+
+Measured on this PC, both runs on commit 47f8f82, the full
+`./tools/Invoke-SfTests.ps1` (analyzer, Pester, node tests):
+
+- Before (the runner of main, one process): 1221 s, 4895 passed, 1
+  skipped.
+- After (6 groups at once): 141 s, of which Pester took 85 s; 4895 passed,
+  1 skipped. The same count of tests.
+- The PC also ran the test suites of other sessions during both runs.
+
+Tests: `tests/unit/PesterParallel.Tests.ps1` (50 tests). They run the split
+in two other processes and compare the split ids, and they run the tool and
+the test runner in a child pwsh on small test folders: all green, one
+failed test, a group process that exits with no result, and a group that
+does not finish in 8 s.
+
+Mutation checks: 23 applied, 23 caught.
+
+- The split: the ordinal tie rule removed; every file to group 1; no median
+  for a file with no time; no size fallback; carriage returns counted; a
+  time below zero read; the PC limit of 6 removed; every file in one
+  process.
+- The verdict: a missing file, a file that ran twice, a file not asked for,
+  no test passed, a group with no result, Pester's Failed verdict, no run
+  record, a file that Pester stopped while it read it: each accepted. Each
+  caught.
+- The run: the tool exits 0 on a failure; the time limit 30 times longer;
+  the test runner ignores the tool's exit code. Each caught.
+- The timings tool: culture order for ordinal order; a removed file kept;
+  the smaller time of a file named twice kept. Each caught.
+- `WorkerScriptRun.ps1` leaves its folder behind: caught by the changed
+  CloudWorkerStart test.
+
+New items:
+
+- SF-CI-SHARD-1: CI still runs all Pester files in one job. A matrix of
+  jobs needs a change to `.github/workflows/ci.yml`, which this item did
+  not make. In CI the tool runs half the runner's processors as groups.
+- SF-TEST-PATH-LENGTH-1: the PC worker start tests fail when the temporary
+  folder path is 12 or more characters longer.
