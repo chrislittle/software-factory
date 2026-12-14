@@ -164,3 +164,19 @@ The independent review said FIX FIRST. Each finding and what was done:
   from each of the three Missing lines and from the branch protection
   bypass line; the old Passed claim; "has admin rights" in the Missing
   line; the same in the merge identity words).
+
+## Since 2026-12-14: only for a PC builder
+
+The owner decided on 2026-12-14 that no builder runs on the owner's PC by
+default (design section 7, Where builders run by default;
+SF-BUILDER-HOST-1). The switch of `gh` on the PC to the fine-grained token
+is withdrawn as a step for every owner: a `gh` sign-in is for the whole
+PC, so it changes every other project of the owner. It stays the way for
+an owner who turns a PC builder on (design section 5, The worker's token
+on the PC; docs/owner-actions.md, action 15).
+
+- The readiness line Worker admin rights still reads every target. The
+  change that makes it apply only when a PC builder is on is
+  SF-WORKER-ADMIN-PC-ONLY-1.
+- For a target with no PC builder, action 14 waits for
+  SF-ACTION-BUILDER-SANDBOX-1, not for this item.

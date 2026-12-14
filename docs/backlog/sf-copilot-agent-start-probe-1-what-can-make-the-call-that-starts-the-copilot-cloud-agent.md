@@ -1,6 +1,6 @@
 # SF-COPILOT-AGENT-START-PROBE-1: two sandbox probes say what can make the call that starts the Copilot cloud agent
 
-**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: probe, in the sandbox only. Optional since SF-PC-CHOICE-1: SF-FLOWS-1 does not need it.
+**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: probe, in the sandbox only. Optional since SF-PC-CHOICE-1; needed again since 2026-12-14 (SF-BUILDER-HOST-1): the default must not need the PC.
 
 > **Open board** | Open work | 64 | **SF-COPILOT-AGENT-START-PROBE-1** | **A target with no PC work type cannot start the Copilot cloud agent, and nobody has measured whether a workflow or a cloud scheduled task can** |
 
@@ -42,3 +42,12 @@ GitHub Actions run by hand: the issue event starts it.
 - The result in `docs/design.md` section 7 (How a worker starts). If a
   probe passes, a new item builds that way for a target with no PC work
   type. The owner's decision (SF-COPILOT-AGENT-START-DECISION-1) stays.
+
+## Since 2026-12-14: no longer optional
+
+The owner decided on 2026-12-14 that no builder runs on the owner's PC by
+default, and that the PC runs only the app (design section 7, Where
+builders run by default; SF-BUILDER-HOST-1). The Copilot cloud agent is the
+default builder of an owner with only GitHub Copilot. So the default needs
+a start with no PC, and this probe is needed first.
+SF-COPILOT-AGENT-START-NO-PC-1 builds the way that a probe proves.

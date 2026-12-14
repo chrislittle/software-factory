@@ -255,6 +255,13 @@ and what waits for it.
       SF-WORKER-ADMIN-TOKEN-1 makes the workers use an account with no admin
       rights. The build session tells you when it is done. Then the line
       Worker admin rights of `Test-SfFactoryReady` says Passed.
+    - Since 2026-12-14, no builder runs on your PC by default. A builder
+      runs on a GitHub-hosted runner, on your own self-hosted runner, or in
+      Anthropic's cloud (design section 7, Where builders run by default). The
+      wait above is then only for a target where you turn a PC builder on.
+      For a target with no PC builder, this action waits for
+      SF-ACTION-BUILDER-SANDBOX-1. That probe shows whether such a builder
+      can change a rule or read a secret.
     - If a worker had admin rights at any time while the key existed, make a
       new key and delete the old one (step 19, and **Delete** next to the old
       key on the same page).
@@ -352,8 +359,23 @@ and what waits for it.
     - What waits: SF-MERGE-IDENTITY-BYPASS-1 (the probe), SF-MERGE-WORKFLOW-1,
       and every merge that the factory makes by itself.
 
-15. **Sign `gh` on your PC in with a token that has no admin rights**
+15. **Only for a builder on your PC: sign `gh` on your PC in with a token that has no admin rights**
     (SF-WORKER-ADMIN-TOKEN-1, design section 5, The worker's token on the PC).
+    - **Do this action only when you turn a PC builder on.** On
+      2026-12-14 you decided that no builder runs on your PC by default.
+      Your PC runs only the control panel by default. So this
+      action is not a step for every owner.
+    - Why the step for every owner was withdrawn: the sign-in of `gh` is for
+      the whole PC. A switch changes every other project on your PC. You
+      must never have to change your own sign-ins.
+    - Before 2026-12-14, this action was a step before action 14 for every
+      owner (decided 2026-12-11).
+    - If you turn a PC builder on, the bootstrap warns you first: a PC
+      builder runs with your own GitHub sign-in and rights. Then do the
+      steps below. The warning is not built yet (SF-BOOTSTRAP-PLAN-KEY-1).
+    - Today the line Worker admin rights of `Test-SfFactoryReady` still
+      checks every target, and it still names this action. A change makes
+      it check only a target with a PC builder (SF-WORKER-ADMIN-PC-ONLY-1).
     - What was found: `gh` on your PC uses your full account. Every worker on
       the PC can use it, so every worker is an admin of the repository.
     - The plan: a fine-grained personal access token that can push, comment,

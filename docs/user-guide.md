@@ -294,6 +294,8 @@ Compute shows each place where a worker runs, and the open jobs there now.
 ![The Compute screen of the demo. Work types grouped by where they run: your PC, a GitHub-hosted runner, Anthropic's cloud, the factory's Azure Functions app and your own session.](images/guide/compute.png)
 
 - The places are your PC, a GitHub-hosted runner, Anthropic's cloud, the factory's Azure Functions app and your own session.
+- By default, no builder runs on your PC, and your PC runs only the control panel. A builder runs on a GitHub-hosted runner, on your own self-hosted runner (a private repository only), or in Anthropic's cloud. You decided this on 2026-12-14 ([the design](design.md#where-builders-run-by-default-sf-builder-host-1)).
+- A builder on your PC is a choice that you turn on. It runs with your own GitHub sign-in and rights.
 - Each row shows the work type, its state, its open jobs and its limit.
 - The CI runners come from the settings file.
 - **Not known yet:** the computers of the CI runners. The page does not read them. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
@@ -386,7 +388,7 @@ Until then, open the job ticket yourself.
 4. Add the label `factory:ready`.
 5. Add the label `scope:one-job`.
 6. Add one complexity label: `complexity:simple` or `complexity:complex`. The Routing rules screen shows the definition of each.
-7. If the job is risky, add the label `risk:risky`. A risky job goes only to a builder on your PC.
+7. If the job is risky, add the label `risk:risky`. A risky job goes only to a builder on your PC. If no builder on your PC is on, the job waits. [Coming](backlog/sf-route-builder-host-1-a-risky-or-complex-job-has-no-builder-when-no-pc-builder-is-on.md): your decision about a builder for such a job.
 
 You can do the same with `gh`:
 
@@ -512,7 +514,8 @@ When it is Missing, any account with write access can merge past the guard. The 
 Passed does not stop a worker that uses an account with admin rights on the target. That worker can change the rules or take the App's key ([the item](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md)).
 Worker admin rights is Passed only when the account that `gh` used for the check has no admin rights on the target.
 It does not check a worker that starts with another token or another account.
-When it is Missing, the account that `gh` used for the check can have admin rights on the target. A PC worker with that sign-in can then change the rules. Do not make the merge GitHub App before this line is Passed.
+When it is Missing, the account that `gh` used for the check can have admin rights on the target. A PC worker with that sign-in can then change the rules.
+This line matters only when a builder on your PC is on. Then do not make the merge GitHub App before this line is Passed. Today the check reads it for every target. [Coming](backlog/sf-worker-admin-pc-only-1-the-worker-admin-rights-line-applies-only-when-a-pc-builder-is-on.md): the line checks only a target with a builder on your PC.
 Work-type scripts is Missing when a work type that is on has no start, status or stop script in the target.
 The line names each work type and each path. The bootstrap writes no script yet, so this line is Missing after a new install.
 

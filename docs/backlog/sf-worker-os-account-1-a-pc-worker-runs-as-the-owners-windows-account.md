@@ -24,3 +24,12 @@ no browser session and holds only the limited token.
   the browser's stored session. Unknown is its own answer.
 - If it can: design section 5 says the way the factory takes, and a
   sandbox run shows a PC worker in that way making no admin call.
+
+## Since 2026-12-14: only for a PC builder
+
+The owner decided on 2026-12-14 that no builder runs on the owner's PC by
+default (design section 7, Where builders run by default;
+SF-BUILDER-HOST-1). A builder runs on a GitHub-hosted runner, on the
+owner's own self-hosted runner, or in Anthropic's cloud. So by default no
+worker runs as the owner's Windows account. This item applies only to an
+owner who turns a PC builder on.

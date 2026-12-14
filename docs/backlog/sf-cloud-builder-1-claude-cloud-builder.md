@@ -62,3 +62,14 @@ The fixed prompt and the start, status and stop scripts of the Claude cloud
 builder are SF-WORKER-START-CLOUD-1, on the contract of design section 7
 (How a worker starts). The owner decided on 2026-11-30 that the GitHub
 trigger on issue events starts the task (SF-CLOUD-WORKER-START-DECISION-1).
+
+## Since 2026-12-14: host 3
+
+The owner decided on 2026-12-14 that no builder runs on the owner's PC by
+default, and that each target chooses the host of its builder (design
+section 7, Where builders run by default; SF-BUILDER-HOST-1). The Claude
+cloud builder is host 3: it uses the owner's Claude plan and no GitHub
+Actions minutes, so it serves a private target with no paid minutes. The
+other Claude builder is the Claude Code GitHub Action builder on a runner
+(SF-ACTION-BUILDER-1). Whether a session's GitHub identity can change a
+setting, a rule or a secret is probe 6 of SF-ACTION-BUILDER-SANDBOX-1.

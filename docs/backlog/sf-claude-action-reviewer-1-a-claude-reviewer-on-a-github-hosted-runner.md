@@ -57,3 +57,10 @@ section 8). The owner also says which pays: API credit or the plan.
   probes pass, a catalogue entry for each role, to prove, with its start
   workflow; the schema version is checked against the other open branches.
 - The tool parity table of SF-TOOL-PARITY-1 has the row for this place.
+
+## Since 2026-12-14
+
+The same Action is now the Claude builder on a runner (design section 7,
+Where builders run by default; SF-ACTION-BUILDER-1). The Claude reviewers
+of the catalogue still run on the PC. A reviewer on a runner is what this
+item measures.
