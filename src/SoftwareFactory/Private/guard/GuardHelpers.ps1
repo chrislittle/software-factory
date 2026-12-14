@@ -267,8 +267,8 @@ function Get-SfRecordFinding {
         which checked their shape; never from the proof writer.
 
         -OtherRoleLogins (SF-VERDICT-SOURCE-1, design section 5, One identity
-        for each role): the logins that a builder or the coordinator can post
-        as (Get-SfOtherRoleLogin). The caller gives them only when the factory
+        for each role): the logins that a builder, the coordinator or the
+        decider can post as (Get-SfOtherRoleLogin). The caller gives them only when the factory
         merges by itself. A trusted record whose login is one of them, in any
         case, is refused with -SharedText: a builder could have written it.
         Empty, the check is off, as it was before.

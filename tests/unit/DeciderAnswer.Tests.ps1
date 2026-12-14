@@ -130,6 +130,18 @@ Describe 'the logins a decider source may not use (design section 6)' {
         @($refused | Sort-Object) | Should -Be @('contoso-owner', 'contoso-review[bot]', 'contoso-second', 'contoso-test-runner[bot]', 'github-actions[bot]')
     }
 
+    It 'never holds the login of a decider source, also when the guard''s list of other roles has it (SF-DECIDER-SOURCE-1)' {
+        # Get-SfOtherRoleLogin lists each decider login, so the guard refuses
+        # a verdict from it. The decider side must not refuse the decider
+        # for its own login: two decider sources, each on its own App.
+        $two = @($script:sources) + @(@{ kind = 'decider'; login = 'contoso-decider-two[bot]'; performedViaGitHubApp = 'contoso-decider-two' })
+        $roles = InModuleScope SoftwareFactory -Parameters @{ s = $two } { param($s) @(Get-SfOtherRoleLogin -Settings ([pscustomobject]@{ owners = @('contoso-owner'); trustedSources = $s })) }
+        $roles | Should -Contain 'contoso-decider-two[bot]'
+        $refused = InModuleScope SoftwareFactory -Parameters @{ s = $two; o = @('contoso-owner') } { param($s, $o) Get-SfDeciderRefusedLogin -TrustedSources $s -Owners $o }
+        foreach ($d in @($two | Where-Object { $_.kind -ceq 'decider' })) { $refused | Should -Not -Contain $d.login }
+        @($two | Where-Object { $_.kind -ceq 'decider' }).Count | Should -Be 2
+    }
+
     It 'a decider source that shares a login with <What> (in any case): its answer is Not known, and the job waits for the owner' -ForEach @(
         @{ What = 'an owner'; Login = 'Contoso-Owner'; App = 'claude' }
         @{ What = 'an owner with no GitHub App'; Login = 'contoso-owner'; App = $null }

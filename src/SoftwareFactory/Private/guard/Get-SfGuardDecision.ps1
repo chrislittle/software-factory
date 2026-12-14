@@ -130,10 +130,11 @@ function Get-SfGuardDecision {
             $trustedSources = @($settings.trustedSources)
             # SF-VERDICT-SOURCE-1 (design section 5, One identity for each
             # role): when the factory merges by itself, no verdict counts from
-            # an account that a builder or the coordinator can also use. While
-            # the owner presses merge, the owner's press is the check.
+            # an account that a builder, the coordinator or the decider can
+            # also use (the decider: SF-DECIDER-SOURCE-1). While the owner
+            # presses merge, the owner's press is the check.
             $otherRoles = @(if ($settings.factoryMergesByItself -eq $true) { Get-SfOtherRoleLogin -Settings $settings })
-            $sharedTail = 'comes from an account that a builder or the coordinator can also use.'
+            $sharedTail = 'comes from an account that a builder, the coordinator or the decider can also use.'
 
             # ---- 2. the review said SHIP on the head commit ----
             # The pass words of the review and the security pass come from

@@ -361,7 +361,7 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $run.Lines -join ' | ' | Should -BeExactly (@(
                 'The guard allowed the merge at commit c2f35db.'
                 "Review: SHIP. Account contoso-owner, GitHub App claude. Link: $script:reviewLink"
-                'Review: a builder or the coordinator can also post as contoso-owner. This record can come from a builder.'
+                'Review: a builder, the coordinator or the decider can also post as contoso-owner. This record can come from one of them.'
                 'Security pass: no record on commit c2f35db.'
                 'Layer-2 scan record: no record on commit c2f35db.'
                 # SF-FAIL-BEFORE-PASS-AFTER-1: the test record is a proof too.
@@ -1187,9 +1187,9 @@ Describe 'SR-01: the merge command says who wrote each proof' {
         Use-SfMcWorld -World $answers
         $run = Invoke-SfMc
         $run.Lines | Should -Contain 'Security pass: CLEAN. Account contoso-owner, GitHub App claude. Link: https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000060'
-        $run.Lines | Should -Contain 'Security pass: a builder or the coordinator can also post as contoso-owner. This record can come from a builder.'
+        $run.Lines | Should -Contain 'Security pass: a builder, the coordinator or the decider can also post as contoso-owner. This record can come from one of them.'
         $run.Lines | Should -Contain 'Layer-2 scan record: CLEAN. Account contoso-owner, no GitHub App. Link: https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000061'
-        $run.Lines | Should -Contain 'Layer-2 scan record: a builder or the coordinator can also post as contoso-owner. This record can come from a builder.'
+        $run.Lines | Should -Contain 'Layer-2 scan record: a builder, the coordinator or the decider can also post as contoso-owner. This record can come from one of them.'
     }
 
     It 'warns for an account that differs from an owner only in case, as GitHub logins ignore case' {
@@ -1203,7 +1203,7 @@ Describe 'SR-01: the merge command says who wrote each proof' {
         Use-SfMcWorld -World $answers
         $run = Invoke-SfMc
         $run.Lines | Should -Contain "Review: SHIP. Account Contoso-Owner, GitHub App claude. Link: $script:reviewLink"
-        $run.Lines | Should -Contain 'Review: a builder or the coordinator can also post as Contoso-Owner. This record can come from a builder.'
+        $run.Lines | Should -Contain 'Review: a builder, the coordinator or the decider can also post as Contoso-Owner. This record can come from one of them.'
     }
 
     It 'a record on an older commit is no record on the head' {

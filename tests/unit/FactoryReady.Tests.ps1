@@ -25,7 +25,9 @@ BeforeAll {
         # writes the owner's login there (the case further down).
         $doc['trustedSources'] = @(@($doc['trustedSources'] | Where-Object { $_['kind'] -cnotin 'reviewer', 'securityReviewer' }) +
             @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' } +
-            @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' })
+            @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' } +
+            # SF-DECIDER-SOURCE-1: and a decider GitHub App of its own.
+            @{ kind = 'decider'; login = 'contoso-decider[bot]'; performedViaGitHubApp = 'contoso-decider' })
         $files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         # SF-WORKTYPE-SCRIPTS-1: a ready target has the start, status and
         # stop script of each work type. The bootstrap writes none yet
@@ -57,7 +59,7 @@ BeforeAll {
     }
 
     function Get-SfLine { param($Lines, [string]$Check) @($Lines | Where-Object Check -eq $Check)[0] }
-    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Merge identity', 'Worker admin rights')
+    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Worker admin rights')
 
     function Set-SfReadySources {
         <# A copy of the ready target whose settings file has these trusted sources (and owners). #>
@@ -77,6 +79,8 @@ BeforeAll {
     $script:coordinatorSource = @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
     $script:appReviewer = @{ kind = 'reviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
     $script:appSecurity = @{ kind = 'securityReviewer'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-review' }
+    # SF-DECIDER-SOURCE-1: the end of each Missing line of the decider identity.
+    $script:deciderGo = 'Make a decider GitHub App of its own. The factory''s docs/owner-actions.md, action 16, gives the steps.'
 }
 
 AfterAll {
@@ -192,7 +196,7 @@ Describe 'Test-SfFactoryReady' {
         @($sources | Where-Object { $_.kind -eq 'reviewer' -and $_.login -eq 'contoso-owner' }).Count | Should -Be 1 -Because 'the case needs the bootstrap to write the owner as reviewer'
         $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources $sources)) 'Reviewer identity'
         $line.Result | Should -Be 'Missing'
-        $line.Detail | Should -BeExactly 'The reviewer or the security reviewer posts as contoso-owner. A builder or the coordinator can also post as that account. Make one GitHub App for the reviewer and the security reviewer. The factory''s docs/owner-actions.md, action 11, gives the steps.'
+        $line.Detail | Should -BeExactly 'The reviewer or the security reviewer posts as contoso-owner. A builder, the coordinator or the decider can also post as that account. Make one GitHub App for the reviewer and the security reviewer. The factory''s docs/owner-actions.md, action 11, gives the steps.'
     }
 
     It 'says the reviewer identity is Missing when only the security reviewer uses a coordinator login' {
@@ -200,7 +204,7 @@ Describe 'Test-SfFactoryReady' {
         $shared = @{ kind = 'securityReviewer'; login = 'contoso-factory[bot]'; performedViaGitHubApp = 'contoso-factory' }
         $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources @($coordinatorApp, $script:appReviewer, $shared))) 'Reviewer identity'
         $line.Result | Should -Be 'Missing'
-        $line.Detail | Should -Match '^The reviewer or the security reviewer posts as contoso-factory\[bot\]\. A builder or the coordinator'
+        $line.Detail | Should -Match '^The reviewer or the security reviewer posts as contoso-factory\[bot\]\. A builder, the coordinator or the decider'
     }
 
     It 'compares the logins without case, as GitHub logins and the guard do' {
@@ -221,7 +225,7 @@ Describe 'Test-SfFactoryReady' {
     It 'says the reviewer identity is Passed for a reviewer GitHub App that no builder or coordinator uses' {
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget) 'Reviewer identity'
         $line.Result | Should -Be 'Passed'
-        $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder or coordinator.'
+        $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder, coordinator or decider.'
     }
 
     # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: with the test record check
@@ -239,10 +243,10 @@ Describe 'Test-SfFactoryReady' {
         $line = Get-SfLine (Invoke-SfReady $t) 'Reviewer identity'
         $line.Result | Should -Be $Result
         if ($Section) {
-            $line.Detail | Should -BeExactly 'The test record source posts as Contoso-Owner. A builder or the coordinator can also post as that account. Give the part that writes the test record a GitHub App of its own.'
+            $line.Detail | Should -BeExactly 'The test record source posts as Contoso-Owner. A builder, the coordinator or the decider can also post as that account. Give the part that writes the test record a GitHub App of its own.'
         }
         else {
-            $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder or coordinator.'
+            $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder, coordinator or decider.'
         }
     }
 
@@ -270,6 +274,60 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -BeExactly 'The settings file was not read.'
     }
 
+    It 'says the reviewer identity is Missing when the reviewer posts as the login of the decider source (SF-DECIDER-SOURCE-1)' {
+        $decider = @{ kind = 'decider'; login = 'contoso-review[bot]'; performedViaGitHubApp = 'contoso-decider' }
+        $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources @($script:coordinatorSource, $script:appReviewer, $script:appSecurity, $decider))) 'Reviewer identity'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -BeExactly 'The reviewer or the security reviewer posts as contoso-review[bot]. A builder, the coordinator or the decider can also post as that account. Make one GitHub App for the reviewer and the security reviewer. The factory''s docs/owner-actions.md, action 11, gives the steps.'
+    }
+
+    # SF-DECIDER-SOURCE-1 (design section 5, The decider's identity; section
+    # 6, How the coordinator reads the decider's answer): the readiness line
+    # of the decider's identity holds the reader's own rule
+    # (Get-SfDeciderRefusedLogin).
+    It 'says the decider identity is Passed for a decider GitHub App that no other role uses, and names its login' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget) 'Decider identity'
+        $line.Result | Should -Be 'Passed'
+        $line.Detail | Should -BeExactly 'The decider posts as contoso-decider[bot]. The settings file gives that account to no other role.'
+    }
+
+    It 'says the decider identity is Missing when the settings file has no decider source, which the bootstrap writes' {
+        $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources @($script:coordinatorSource, $script:appReviewer, $script:appSecurity))) 'Decider identity'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -BeExactly ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job with a missing job fact waits for the owner. ' + $script:deciderGo)
+    }
+
+    It 'says the decider identity is Missing when the decider source posts as <What>, in any case' -ForEach @(
+        @{ What = 'an owner: a decider in a cloud scheduled task'; Login = 'Contoso-Owner'; App = 'claude'; Extra = $null }
+        @{ What = 'github-actions[bot]'; Login = 'github-actions[bot]'; App = 'github-actions'; Extra = $null }
+        @{ What = 'the reviewer'; Login = 'CONTOSO-REVIEW[bot]'; App = 'contoso-decider'; Extra = $null }
+        @{ What = 'a coordinator source that is not an owner'; Login = 'contoso-factory[bot]'; App = 'contoso-factory'; Extra = @{ kind = 'coordinator'; login = 'contoso-factory[bot]'; performedViaGitHubApp = 'contoso-factory' } }
+        @{ What = 'the layer-2 scan record'; Login = 'contoso-scan[bot]'; App = 'contoso-decider'; Extra = @{ kind = 'layer2ScanRecord'; login = 'contoso-scan[bot]'; performedViaGitHubApp = 'contoso-scan' } }
+    ) {
+        $sources = @($script:coordinatorSource, $script:appReviewer, $script:appSecurity, @{ kind = 'decider'; login = $Login; performedViaGitHubApp = $App })
+        if ($Extra) { $sources += $Extra }
+        $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources $sources)) 'Decider identity'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -BeExactly ("The decider source posts as $Login. Another role of the factory can also post as that account. The coordinator counts no answer from it. " + $script:deciderGo)
+    }
+
+    It 'says the decider identity is Missing and names only the shared login when one of two decider sources posts as an owner' {
+        $sources = @($script:coordinatorSource, $script:appReviewer, $script:appSecurity,
+            @{ kind = 'decider'; login = 'contoso-decider[bot]'; performedViaGitHubApp = 'contoso-decider' },
+            @{ kind = 'decider'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
+        $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources $sources)) 'Decider identity'
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -BeExactly ('The decider source posts as contoso-owner. Another role of the factory can also post as that account. The coordinator counts no answer from it. ' + $script:deciderGo)
+    }
+
+    It 'says the decider identity is Not known when the settings file was not read' {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $t.files['.factory/settings.json'] = '{"schemaVersion": 1}'
+        $line = Get-SfLine (Invoke-SfReady $t) 'Decider identity'
+        $line.Result | Should -Be 'Not known'
+        $line.Detail | Should -BeExactly 'The settings file was not read.'
+    }
+
     It 'says the coordinator is Missing when only a not-built one is set on, and names it' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $reg = $t.files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable
@@ -290,6 +348,8 @@ Describe 'Test-SfFactoryReady' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
         $doc.schemaVersion = $Version
+        # A decider source is of version 7 (SF-DECIDER-1): an older file has none.
+        $doc.trustedSources = @($doc.trustedSources | Where-Object { $_.kind -ne 'decider' })
         $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
         $line.Result | Should -Be 'Passed'
@@ -315,6 +375,7 @@ Describe 'Test-SfFactoryReady' {
         $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
         $doc.schemaVersion = 3
         $doc.Remove('testRecord')
+        $doc.trustedSources = @($doc.trustedSources | Where-Object { $_.kind -ne 'decider' })
         $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
         (Get-SfLine (Invoke-SfReady $t) 'Settings file').Detail | Should -BeExactly ".factory/settings.json has schema version 3, and the reader accepts it. $script:testRecordOff $script:gamingOff"
         $doc.testRecord = @{}
