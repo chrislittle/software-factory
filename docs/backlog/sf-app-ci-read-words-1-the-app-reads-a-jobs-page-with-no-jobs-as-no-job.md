@@ -112,3 +112,5 @@ description alone bump the schema version). It also fixes the
   the app reader: the read failed later, on a run with no id. Fixed: the
   test asserts the paged-list reason of the read. Mutations 9 and 10 show
   it fails.
+
+Full suite after the review fixes and the merge of main (860de82): 4733 passed, 0 failed, 1 skipped; the node tests: 9 files passed.
