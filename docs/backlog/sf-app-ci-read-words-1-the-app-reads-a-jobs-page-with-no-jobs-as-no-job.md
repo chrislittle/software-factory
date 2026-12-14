@@ -1,8 +1,8 @@
 # SF-APP-CI-READ-WORDS-1: the app reads a jobs page with no jobs field as no CI result job, not as a failed read
 
-**OPEN.** Filed 2026-12-11 by SF-CI-RESULT-READ-1. Kind: code.
+**DONE 2026-12-14.** PR: fix/sf-app-ci-read-words-1. Filed 2026-12-11 by SF-CI-RESULT-READ-1. Kind: code.
 
-> **Open board** | Open work | 122 | **SF-APP-CI-READ-WORDS-1** | **The app shows "no CI result job yet" when GitHub gives a jobs page with no jobs field, where it must show Not known** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-CI-READ-WORDS-1** | 2026-12-14. **The app shows Not known when GitHub gives a jobs page with no jobs field, by the same list rule as the merge proof** |
 
 ## What it is
 
