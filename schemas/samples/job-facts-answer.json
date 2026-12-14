@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "issue": 41,
+  "item": "SB-DEMO-1",
+  "scope": { "answer": "one-job", "reason": "The item changes one function and its test." },
+  "complexity": { "answer": "simple", "reason": "The item says exactly what to change, and the change follows a pattern that the repository has." },
+  "risk": { "answer": "normal", "reason": "The item changes no file that the settings call risky." }
+}

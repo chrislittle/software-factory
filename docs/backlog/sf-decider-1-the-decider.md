@@ -113,3 +113,21 @@ queue. None is built. Each has its own item, and this item stays as it is:
 - Routing, when rules tie: the answer is one of the tied work types or not
   sure, and the coordinator reads any other answer as not sure
   (SF-ROUTE-PATHS-1).
+
+## Added 2026-12-14 (SF-ROUTE-INPUTS-1)
+
+The coordinator now writes the job fact labels at To sort (design section
+4, The intake step). It reads the decider's answers as one document in the
+schema `job-facts-answer` v1. This item must give:
+
+- the decider's document for each job ticket at To sort: its number, its
+  item ID, and for the scope, the complexity and the risk an answer from
+  the fixed set with a one-line reason;
+- the reader, in place of `Get-SfJobFactsAnswerText` (it gives no answer
+  today). It counts only a comment from a trusted decider source, which
+  needs a new `kind` in the settings file's `trustedSources` (a schema
+  change). Two answers that do not agree are Not known;
+- a state for "the decider runs and has not answered yet". Today no answer
+  is "not sure", and the job waits for the owner at once;
+- the move from To sort to Ready by the intake answer. Until then a job
+  with every job fact waits at To sort.

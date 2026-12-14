@@ -240,6 +240,23 @@ function Get-SfJobItemId {
     $null
 }
 
+function Get-SfJobFactsAnswerText {
+    <#
+        The decider's answers about the job facts of one job ticket, as JSON
+        text in the schema job-facts-answer, or $null when there is none
+        (design section 4, The intake step; SF-ROUTE-INPUTS-1). It reads the
+        comments the job reader already has: no call leaves the process.
+        The decider is not built (SF-DECIDER-1), so no comment holds an
+        answer yet, and this gives $null: each job at To sort with a missing
+        fact waits for the owner. SF-DECIDER-1 writes the reader: the answer
+        of a trusted decider source only, the newest one, and Not known for
+        two that do not agree. A reader that throws is a failed read.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object[]]$Comments, [Parameter(Mandatory)][long]$Job)
+    $null
+}
+
 function Get-SfCoordinatorMergeCall {
     <#
         The step table's mergeCall from the settings file's mergeCall
@@ -823,7 +840,9 @@ function Select-SfJobsToStep {
         Building, Review or CI, or with state labels the step table cannot
         read (the run repairs them or makes the job wait for the owner). A
         job that waits for the owner, or is at To sort, Merged or Stopped, is
-        left alone: the step table moves none of them.
+        left alone. At To sort the step table writes the job facts, but the
+        hourly run does not step such a job yet (SF-INTAKE-HOURLY-1): only an
+        event on the job ticket does.
     #>
     [CmdletBinding()]
     [OutputType([long[]])]
@@ -860,7 +879,9 @@ function ConvertTo-SfCoordinatorJob {
         comment names; SF-COORDINATOR-GUARD-1), and at Ready with no work type label
         itemFile (@{ path; found; text }, the item file from the default
         branch), itemError and settings (Read-SfTargetSettings) for routing
-        (SF-ROUTE-1) (design section 5, How the coordinator reads
+        (SF-ROUTE-1), and at To sort the same with factsAnswer (the
+        decider's answers, or $null) and factsAnswerError for the job facts
+        (SF-ROUTE-INPUTS-1) (design section 5, How the coordinator reads
         a job; SF-STEP-INPUT-1). A part that a state needs
         (Get-SfJobReadNeed) and that -Read does not hold is Not known.
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
@@ -995,6 +1016,21 @@ function ConvertTo-SfCoordinatorJob {
         }
     }
 
+    # The job facts, at To sort (design section 4, The intake step;
+    # SF-ROUTE-INPUTS-1): the item file the job ticket names, main's
+    # settings and the decider's answers. A read GitHub did not answer is a
+    # failed read: nothing is written on it.
+    $facts = $null
+    if ($state -eq 'to-sort') {
+        if ($Read['itemError']) { $failedReads.Add('the item file') }
+        if ($Read['factsAnswerError']) { $failedReads.Add('the answer of the decider') }
+        if (-not $Read['itemError'] -and -not $Read['factsAnswerError']) {
+            $itemFile = if ($Read.Contains('itemFile')) { $Read['itemFile'] } else { $null }
+            $answer = if ($Read.Contains('factsAnswer')) { $Read['factsAnswer'] } else { $null }
+            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -Answer $answer
+        }
+    }
+
     $job = [ordered]@{
         issue         = $number
         item          = $item
@@ -1016,6 +1052,7 @@ function ConvertTo-SfCoordinatorJob {
         routing       = $routing
         testRecord    = $testRecord
     }
+    if ($state -eq 'to-sort') { $job['facts'] = $facts }
     # The repository, for the merge command that the status comment names
     # at CI (SF-COORDINATOR-GUARD-1). The step table makes that answer Not
     # known without it.

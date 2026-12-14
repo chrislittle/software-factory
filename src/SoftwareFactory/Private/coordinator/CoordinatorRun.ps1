@@ -229,6 +229,25 @@ function Read-SfCoordinatorJob {
             catch { $read['itemError'] = $true }
         }
     }
+    # The job facts at To sort (design section 4, The intake step;
+    # SF-ROUTE-INPUTS-1): the item file the job ticket names, read from the
+    # default branch as routing reads it, main's settings, and the decider's
+    # answers from the comments this read already has.
+    if ($state -eq 'to-sort') {
+        $read['settings'] = if ($Context.Contains('Settings')) { $Context.Settings } else { $null }
+        $itemPath = Get-SfJobTicketItemPath -Issue $read['issue']
+        if ($itemPath) {
+            try {
+                $file = Get-SfMergeProofFile -Repository $repo -FilePath $itemPath -Ref (Read-SfCoordinatorDefaultBranch -Repository $repo)
+                $read['itemFile'] = @{ path = $itemPath; found = [bool]$file['found']; text = $file['text'] }
+            }
+            catch { $read['itemError'] = $true }
+        }
+        if ($null -ne $read['comments']) {
+            try { $read['factsAnswer'] = Get-SfJobFactsAnswerText -Comments @($read['comments']) -Job $Job }
+            catch { $read['factsAnswerError'] = $true }
+        }
+    }
     # The pause, before every step of a job the step table moves: a step can
     # start a worker at each of these states (design section 14.2).
     if ($state -in 'ready', 'building', 'review', 'ci') {

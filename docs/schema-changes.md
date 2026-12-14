@@ -9,6 +9,27 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## job-facts-answer v1 new (2026-12-14, SF-ROUTE-INPUTS-1)
+
+**Change.** A new schema, `schemas/job-facts-answer.schema.json`, with a
+sample. The decider writes one document for one job ticket: its number, its
+item ID, and an answer with a one-line reason for each job fact. The scope
+is one-job, feature or not-sure. The complexity is simple, complex or
+not-sure. The risk is normal, risky or not-sure. The coordinator reads it
+(`ConvertFrom-SfJobFactsAnswer`) and writes the job fact labels
+(`Get-SfJobFactsWrite`; design section 4, The intake step).
+
+**Why.** The coordinator is the one writer of the job fact labels, and the
+decider writes only its answers (design sections 4 and 6). The answers cross
+from the decider to the coordinator, so they need a schema (hard rule 1).
+The decider is not built (SF-DECIDER-1): this schema is the shape that it
+must write.
+
+**Old documents.** None: this is version 1. The reader refuses any other
+version by its number, and each fact is then not sure, so the job waits for
+the owner. The tests: `tests/unit/JobFacts.Tests.ps1` and
+`tests/unit/Schemas.Tests.ps1` (the sample).
+
 ## merge-proof v4 -> v5 (2026-12-11, SF-CI-RESULT-READ-1)
 
 **Change.** `schemaVersion` is 5. Each item of `ciResult.runs` and
