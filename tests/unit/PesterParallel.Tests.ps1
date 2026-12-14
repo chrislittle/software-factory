@@ -356,17 +356,19 @@ Describe 'the run: groups in their own processes, and one verdict' {
         $r.ExitCode | Should -Be 1
     }
 
-    It 'gives each group its own temporary folder' {
-        $probe = "Describe 't' { It 'writes its temp folder' { [System.IO.File]::WriteAllText((Join-Path '{0}' ([guid]::NewGuid().ToString('n'))), [System.IO.Path]::GetTempPath()); 1 | Should -Be 1 } }"
-        $out = Join-Path $TestDrive ('temps-' + [guid]::NewGuid().ToString('n'))
+    It 'runs each group in its own process, and each test file in its own TestDrive' {
+        $probe = 'Describe ''t'' { It ''writes its process and TestDrive'' { [System.IO.File]::WriteAllText((Join-Path ''{0}'' ([guid]::NewGuid().ToString(''n''))), "$PID $TestDrive"); 1 | Should -Be 1 } }'
+        $out = Join-Path $TestDrive ('seen-' + [guid]::NewGuid().ToString('n'))
         $null = [System.IO.Directory]::CreateDirectory($out)
-        $dir = New-SfTestSuite @{ 'A.Tests.ps1' = ($probe -replace '\{0\}', $out); 'B.Tests.ps1' = ($probe -replace '\{0\}', $out) }
+        $dir = New-SfTestSuite @{ 'A.Tests.ps1' = $probe.Replace('{0}', $out); 'B.Tests.ps1' = $probe.Replace('{0}', $out) }
         $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', $dir, '-Groups', '2', '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
         $r.ExitCode | Should -Be 0
-        $temps = @(Get-ChildItem -LiteralPath $out -File | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) })
-        $temps.Count | Should -Be 2
-        $temps[0] | Should -Not -BeExactly $temps[1]
-        foreach ($t in $temps) { $t | Should -Match 'sf-tests[\\/]run-[0-9a-f]{8}[\\/]temp-\d' }
+        $seen = @(Get-ChildItem -LiteralPath $out -File | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) -split ' ', 2 })
+        $seen.Count | Should -Be 4
+        $seen[0] | Should -Match '^\d+$'
+        $seen[0] | Should -Not -Be $seen[2]
+        $seen[0] | Should -Not -Be ([string]$PID)
+        $seen[1] | Should -Not -BeExactly $seen[3]
     }
 
     It 'the test runner sends a folder to the groups, and fails when a group fails' {

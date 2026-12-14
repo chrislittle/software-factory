@@ -13,8 +13,8 @@
 
     Each group is its own pwsh process with the pinned Pester loaded and no
     window of its own (AGENTS.md section 8), so the groups share nothing in
-    memory. Each group gets its own temporary folder (TMP, TEMP and TMPDIR),
-    so two groups, or two runs in two worktrees, never meet in one folder.
+    memory. Pester gives each test file its own TestDrive, with a new GUID
+    in its name, so two groups never write one path.
 
     THE SPLIT IS MADE FROM DATA IN THE REPOSITORY ONLY: the measured seconds
     of each file in tests/test-timings.json, and the size of a file when no
@@ -403,7 +403,7 @@ $split = Split-SfTestGroups -Weights $weights -Count $count
 $splitId = Get-SfSplitId -Groups $split
 $basis = if ($byTime) { "by measured time, $byTime of $($allFiles.Count) files measured" } else { 'by size, no file has a measured time' }
 
-# Every group's files, result and temporary folder live under one run folder.
+# Every group's list of files, result and output live under one run folder.
 # A run that was killed leaves its folder, and the next run removes any older
 # than a day: far longer than a suite, so a run in another worktree never
 # loses a folder it still uses.
@@ -415,31 +415,25 @@ $work = Join-Path $scratchRoot "run-$([guid]::NewGuid().ToString('N').Substring(
 $null = New-Item -ItemType Directory -Path $work -Force
 
 $started = Get-Date
-# Windows reads TMP, then TEMP; Linux and macOS read TMPDIR. A child copies
-# the environment when it starts, so each is set only while the groups start,
-# and the caller's own values are put back at once.
-$tempNames = @('TMP', 'TEMP', 'TMPDIR')
-$callerValues = @{}
-foreach ($name in $tempNames) { $callerValues[$name] = [Environment]::GetEnvironmentVariable($name) }
+# The groups keep the caller's temporary folder. Pester gives each test file a
+# TestDrive with a new GUID in its name, and the factory names its own temp
+# files with a new GUID, so two groups never write one path. A test that
+# counted the whole temporary folder met other processes' folders; it now
+# counts a folder of its own (CloudWorkerStart.Tests.ps1).
+# A temporary folder per group was tried and measured on 2026-12-14: its
+# longer path made the worker clone path of PcWorkerStart.Tests.ps1 178
+# characters long, past the factory's limit of 160, and 43 tests failed.
 $procs = [System.Collections.Generic.List[object]]::new()
-try {
-    for ($i = 0; $i -lt $split.Count; $i++) {
-        $groupFile = Join-Path $work "group-$i.txt"
-        $groupResult = Join-Path $work "result-$i.json"
-        [System.IO.File]::WriteAllLines($groupFile, [string[]]@($split[$i] | ForEach-Object { $byKey[$_] }))
-        $groupTemp = Join-Path $work "temp-$i"
-        $null = New-Item -ItemType Directory -Path $groupTemp
-        foreach ($name in $tempNames) { [Environment]::SetEnvironmentVariable($name, $groupTemp) }
-        $argList = @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-GroupFile', $groupFile, '-ResultFile', $groupResult, '-PesterVersion', $PesterVersion)
-        $procs.Add([pscustomobject]@{
-                Index = $i; ResultFile = $groupResult; Files = @($split[$i]).Count; Error = (Join-Path $work "err-$i.txt"); TimedOut = $false
-                Process = Start-Process -FilePath ([System.Environment]::ProcessPath) -ArgumentList $argList -NoNewWindow -PassThru `
-                    -RedirectStandardOutput (Join-Path $work "out-$i.txt") -RedirectStandardError (Join-Path $work "err-$i.txt")
-            })
-    }
-}
-finally {
-    foreach ($name in $tempNames) { [Environment]::SetEnvironmentVariable($name, $callerValues[$name]) }
+for ($i = 0; $i -lt $split.Count; $i++) {
+    $groupFile = Join-Path $work "group-$i.txt"
+    $groupResult = Join-Path $work "result-$i.json"
+    [System.IO.File]::WriteAllLines($groupFile, [string[]]@($split[$i] | ForEach-Object { $byKey[$_] }))
+    $argList = @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-GroupFile', $groupFile, '-ResultFile', $groupResult, '-PesterVersion', $PesterVersion)
+    $procs.Add([pscustomobject]@{
+            Index = $i; ResultFile = $groupResult; Files = @($split[$i]).Count; Error = (Join-Path $work "err-$i.txt"); TimedOut = $false
+            Process = Start-Process -FilePath ([System.Environment]::ProcessPath) -ArgumentList $argList -NoNewWindow -PassThru `
+                -RedirectStandardOutput (Join-Path $work "out-$i.txt") -RedirectStandardError (Join-Path $work "err-$i.txt")
+        })
 }
 Write-Host ("Pester {0}: {1} test files in {2} groups at once (split {3}, {4})..." -f $PesterVersion, $allFiles.Count, $procs.Count, $splitId, $basis) -ForegroundColor Cyan
 
