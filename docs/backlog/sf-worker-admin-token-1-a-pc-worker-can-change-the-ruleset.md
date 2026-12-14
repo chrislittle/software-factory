@@ -89,3 +89,49 @@ Ways to look at, to choose from a probe:
 - Left for this item: the readiness check line with its test and mutation
   check, the words that send the owner to action 14, and the change of a
   ruleset on a public repository.
+
+## Progress (2026-12-14)
+
+Built in the branch `feat/sf-worker-admin-token-1-readiness`:
+
+- The readiness line Worker admin rights (design section 13, The readiness
+  check; section 5, The worker's token on the PC, Built). It reads
+  `GET repos/<o>/<r>/actions/permissions` with the account that `gh` uses.
+  Passed for HTTP 403 with the message "Resource not accessible by personal
+  access token"; Missing for HTTP 200 with the Actions settings; Not known
+  for every other answer (another 403 message, a 404, an error, no answer,
+  a 200 with no settings object, a read that threw). It never reads the
+  repository's `permissions.admin`, which says true for the fine-grained
+  token too. The read is `Get-SfWorkerAdminState` in the boundary file
+  `FactoryReadyGitHub.ps1`; the meaning and the line are pure, in
+  `Private/bootstrap/WorkerAdmin.ps1`.
+- The Passed words of the Merge identity line say that a PC worker has
+  admin rights, or that the factory does not know, while the line Worker
+  admin rights is not Passed. The line stays Passed.
+- Every step that sends the owner to action 14 says that it waits: the
+  bootstrap's Your actions step for the merge GitHub App, the Missing line
+  of the merge identity for no rule, design section 13, the agent guide,
+  the user guide and action 14 itself.
+- Tests: `tests/unit/WorkerAdmin.Tests.ps1` (new: the meaning of each
+  answer, the line, the boundary read through a fake `gh`), and new cases
+  in `FactoryReady.Tests.ps1` and `Bootstrap.Tests.ps1`.
+- Mutation checks: 18 applied, 18 caught. In WorkerAdmin.ps1: a 200 read
+  as no-admin; a 200 with no settings object read as admin; any 403 read
+  as no-admin; the message compared without case; no answer read as an
+  HTTP answer; the default line, the not-known line and the admin line
+  each said Passed; the line's switch without case. In the boundary: the
+  read of another path. In Test-SfFactoryReady: a read that threw read as
+  no-admin; no admin state passed on. In FactoryReady.ps1: no Passed words
+  for admin, none for not known, the no-admin check inverted, the wait
+  sentence of action 14 removed, the line Worker admin rights removed. In
+  BootstrapPlan.ps1: the wait line of the merge GitHub App step removed.
+
+Not done in this branch, and left for this item:
+
+- The switch of `gh` on the PC to the fine-grained token. It waits for
+  SF-CI-RESULT-READ-SANDBOX-1, and the owner is told first that the sign-in
+  is for every session on the PC. No build session switches it.
+- The sandbox probe with that token after the switch: the readiness line
+  Worker admin rights says Passed on a sandbox, measured.
+- The change of a ruleset and of an environment's branch rule with that
+  token on a public repository (both sandboxes are private on GitHub Free).
