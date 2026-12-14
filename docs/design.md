@@ -3263,10 +3263,35 @@ read 2026-12-14):
   ticket, it finished in 3 minutes 32 seconds, and the independent review
   said SHIP (SF-COPILOT-AGENT-1, Results so far). Its CI runs waited for
   an approval (below).
-- **Open for a private target with no paid minutes:**
-  1. Whether the Copilot cloud agent can run on the owner's own
-     self-hosted runner in place of a GitHub-hosted runner. Not verified
-     (SF-COPILOT-AGENT-SELF-HOSTED-1).
+- **Its compute uses the GitHub account's allowance.** "In the Copilot in
+  the cloud experience, cloud and GitHub Actions compute draw on the same
+  monthly GitHub account allowance, separate from AI credits"
+  (https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent).
+  GitHub charges Actions usage "to the repository owner, not the person who
+  triggered the workflow runs"
+  (https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+  A session also "uses one premium request per session, multiplied by the
+  model's rate"
+  (https://docs.github.com/en/copilot/concepts/billing/copilot-requests).
+- **It can run on a self-hosted runner, with limits**
+  (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/customize-the-agent-environment):
+  - The setting "applies only when Copilot runs on GitHub Actions", not to
+    "sessions that run in a cloud sandbox".
+  - "We recommend that you only use Copilot cloud agent with ephemeral,
+    single-use runners that are not reused for multiple jobs." "Most
+    customers set this up using ARC (Actions Runner Controller) or the
+    GitHub Actions Runner Scale Set Client." The file
+    `copilot-setup-steps.yml` names the scale set in `runs-on`.
+  - "The firewall is not compatible with self-hosted runners." The owner
+    disables the integrated firewall in the repository settings, and the
+    runner allows the outbound hosts that the page names.
+  - "Copilot cloud agent is only compatible with Ubuntu x64 and Windows
+    64-bit runners."
+- **So on a private target with no paid minutes,** the Copilot cloud agent
+  needs the owner's own single-use runner, with Ubuntu x64 or Windows 64-bit.
+- **Open for that target:**
+  1. Whether the factory's Copilot jobs run on such a runner of the owner.
+     Not measured (SF-COPILOT-AGENT-SELF-HOSTED-1).
   2. Its CI. The CI runs of its pull request waited with
      `action_required`, because the repository setting "Require approval
      for workflow runs" for the Copilot cloud agent was on (measured,
@@ -3274,15 +3299,6 @@ read 2026-12-14):
      (docs/owner-actions.md, Done). Each target needs the same setting.
   3. A start call that does not need the owner's sign-in on the PC
      (SF-COPILOT-AGENT-START-PROBE-1, SF-COPILOT-AGENT-START-NO-PC-1).
-- **Whether its compute uses GitHub Actions minutes on a private
-  repository is not verified.** One page says that a session "uses one
-  premium request per session, multiplied by the model's rate", and names
-  no minutes
-  (https://docs.github.com/en/copilot/concepts/billing/copilot-requests).
-  Another says that "cloud and GitHub Actions compute draw on the same
-  monthly GitHub account allowance, separate from AI credits"
-  (https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent).
-  SF-COPILOT-AGENT-SELF-HOSTED-1 measures it too.
 
 **Why** (each page read 2026-12-14). Products that run an agent with no
 person present run it in a place of the vendor, with an identity of its
@@ -3379,8 +3395,8 @@ read 2026-12-14):
 - A Copilot cloud agent session "uses one premium request per session,
   multiplied by the model's rate"
   (https://docs.github.com/en/copilot/concepts/billing/copilot-requests).
-  That page does not say whether a session also uses GitHub Actions
-  minutes.
+  Its compute draws on the GitHub account's monthly allowance, as GitHub
+  Actions compute does (The GitHub Copilot path, above).
 
 **What is not built, and where it is:**
 
@@ -3392,9 +3408,8 @@ read 2026-12-14):
   (SF-SETTINGS-BUILDER-RUNNER-1).
 - A sandbox run of the builder on a self-hosted runner that holds no
   credential of the owner (SF-SELF-HOSTED-BUILDER-SANDBOX-1).
-- Whether the Copilot cloud agent can run on the owner's own self-hosted
-  runner, and whether it uses GitHub Actions minutes on a private
-  repository (SF-COPILOT-AGENT-SELF-HOSTED-1).
+- A sandbox run of the factory's Copilot jobs on the owner's own
+  single-use runner (SF-COPILOT-AGENT-SELF-HOSTED-1).
 - Both paths at the same time, each within its own plan's limit
   (SF-ROUTE-PATHS-1, SF-TOOL-PARITY-1).
 - A start of the Copilot cloud agent that needs no PC. Today the command on

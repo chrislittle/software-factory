@@ -98,5 +98,5 @@ needs a row for each host:
 - Claude: the Claude Code GitHub Action builder on a runner
   (SF-ACTION-BUILDER-1), and the Claude cloud builder in Anthropic's cloud
   (SF-CLOUD-BUILDER-1).
-- GitHub Copilot: the Copilot cloud agent. Whether it runs on a self-hosted
-  runner is not verified (SF-COPILOT-AGENT-SELF-HOSTED-1).
+- GitHub Copilot: the Copilot cloud agent. GitHub says it can run on a single-use self-hosted
+  runner; a factory job on one is not measured (SF-COPILOT-AGENT-SELF-HOSTED-1).

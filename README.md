@@ -234,6 +234,7 @@ The install costs nothing. The work costs this:
 - GitHub Copilot code review costs about $10 for each review.
 - The GitHub Actions coordinator and your CI use GitHub Actions minutes. In a private repository, these minutes count against your GitHub plan.
 - A builder on a GitHub-hosted runner uses GitHub Actions minutes too. They are free in a public repository. GitHub Free includes $12 of use each month for private repositories, and with no payment method GitHub blocks more use. A self-hosted runner uses no GitHub Actions minutes ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), read 2026-12-14). The Claude cloud builder uses your Claude plan.
+- The GitHub Copilot cloud agent uses premium requests of your Copilot plan. Its compute also uses the GitHub Actions allowance of your account ([about Copilot cloud agent](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-coding-agent), read 2026-12-14).
 
 ### The commands, if you run them yourself
 

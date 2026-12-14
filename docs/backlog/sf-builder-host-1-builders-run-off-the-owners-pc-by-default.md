@@ -152,9 +152,8 @@ words, the links and the identifiers).
   the hosts, warns, and asks for the plan key secret.
 - SF-ROUTE-BUILDER-HOST-1: the owner decides which builder takes a risky or
   complex job when no PC builder is on.
-- SF-COPILOT-AGENT-SELF-HOSTED-1: whether the Copilot cloud agent runs on
-  the owner's own self-hosted runner, and whether it uses GitHub Actions
-  minutes on a private repository.
+- SF-COPILOT-AGENT-SELF-HOSTED-1: a sandbox run of the factory's Copilot
+  cloud agent jobs on the owner's own single-use self-hosted runner.
 
 **The third direction of the day.** The owner directed that Claude
 builders and GitHub Copilot builders run at the same time, each within its
