@@ -75,3 +75,16 @@ The record of rule 4 is SF-PATH-RECORD-1.
 - One sandbox run in `factory-sandbox` with one builder of each path on:
   the status comment of each job names the rule that chose its path.
 - The owner confirms, or changes, the six rules (design section 12).
+
+## Added 2026-12-14 (SF-BUILDER-HOST-1)
+
+The owner directed on 2026-12-14 that a target with both tools runs Claude
+builders and GitHub Copilot builders at the same time, because the
+allowance of one plan is not enough to empty a large backlog. Each path
+stays within the limit of its own plan and its own work types (design
+section 7, The Claude path and the GitHub Copilot path, Both paths run at
+the same time). The path rules choose the path of one job, and never hold a
+job back from a path with room while the other path is full.
+
+- A test: two paths each below their limits get jobs in one coordinator
+  run, and a full path does not stop the other.
