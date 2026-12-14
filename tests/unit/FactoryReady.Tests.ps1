@@ -35,13 +35,16 @@ BeforeAll {
     }
 
     function Invoke-SfReady {
-        param($Target, $Protection = @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'merge-app'; AppId = 23456 } }, [string]$IssueState = 'found', [switch]$ReadFails)
-        InModuleScope SoftwareFactory -Parameters @{ t = $Target; p = $Protection; i = $IssueState; f = [bool]$ReadFails } {
-            param($t, $p, $i, $f)
-            $script:rt = $t; $script:rp = $p; $script:ri = $i; $script:rf = $f
+        # SF-WORKER-ADMIN-TOKEN-1: -Admin is the answer of the read of the
+        # account that gh uses (Get-SfWorkerAdminState).
+        param($Target, $Protection = @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'merge-app'; AppId = 23456 } }, [string]$IssueState = 'found', [switch]$ReadFails, $Admin = @{ State = 'no-admin'; Reason = '' })
+        InModuleScope SoftwareFactory -Parameters @{ t = $Target; p = $Protection; i = $IssueState; f = [bool]$ReadFails; a = $Admin } {
+            param($t, $p, $i, $f, $a)
+            $script:rt = $t; $script:rp = $p; $script:ri = $i; $script:rf = $f; $script:ra = $a
             Mock Read-SfBootstrapTarget { if ($script:rf) { throw 'GitHub answered HTTP 502 for GET repos/contoso/app.' }; $script:rt }
             Mock Get-SfBranchProtectionState { $script:rp }
             Mock Get-SfIssueState { $script:ri }
+            Mock Get-SfWorkerAdminState { if ($script:ra -is [string]) { throw $script:ra }; $script:ra }
             Mock New-SfGitHubLabel { throw 'Test-SfFactoryReady wrote a label.' }
             Mock New-SfBootstrapPullRequest { throw 'Test-SfFactoryReady wrote a pull request.' }
             Mock Invoke-SfGitHubRest { throw "Test-SfFactoryReady called GitHub directly: $Method $Path" }
@@ -54,7 +57,7 @@ BeforeAll {
     }
 
     function Get-SfLine { param($Lines, [string]$Check) @($Lines | Where-Object Check -eq $Check)[0] }
-    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Merge identity')
+    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Merge identity', 'Worker admin rights')
 
     function Set-SfReadySources {
         <# A copy of the ready target whose settings file has these trusted sources (and owners). #>
@@ -371,7 +374,9 @@ Describe 'Test-SfFactoryReady: the merge identity line (SF-MERGE-IDENTITY-BYPASS
     It 'says Missing with no rule, and says that the guard is a rule of the factory, not a rule of GitHub' {
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'no-rule'; Plan = $false } }) 'Merge identity'
         $line.Result | Should -BeExactly 'Missing'
-        $line.Detail | Should -BeExactly 'No ruleset rule limits who can change main. Any account with write access, also a worker, can merge past the guard. The guard is a rule of the factory, not a rule of GitHub. The factory''s docs/owner-actions.md, action 14, gives the steps.'
+        # SF-WORKER-ADMIN-TOKEN-1: action 14 waits until no PC worker has
+        # admin rights, so the line that sends the owner there says so.
+        $line.Detail | Should -BeExactly 'No ruleset rule limits who can change main. Any account with write access, also a worker, can merge past the guard. The guard is a rule of the factory, not a rule of GitHub. The factory''s docs/owner-actions.md, action 14, gives the steps. Start action 14 only when the line Worker admin rights is Passed.'
     }
 
     It 'says Missing for the plan answer, and names the plan' {
@@ -386,14 +391,14 @@ Describe 'Test-SfFactoryReady: the merge identity line (SF-MERGE-IDENTITY-BYPASS
     It 'says Missing when nobody can bypass the rule, and says that the refusal of a merge is not measured' {
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'nobody' } }) 'Merge identity'
         $line.Result | Should -BeExactly 'Missing'
-        $line.Detail | Should -BeExactly 'A ruleset rule limits who can change main, and no account can bypass it. GitHub says that then no account can push to main. No sandbox run has measured yet that this also stops each merge, also of the factory''s merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.'
+        $line.Detail | Should -BeExactly 'A ruleset rule limits who can change main, and no account can bypass it. GitHub says that then no account can push to main. No sandbox run has measured yet that this also stops each merge, also of the factory''s merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only. The factory''s docs/owner-actions.md, action 14, gives the steps. Start action 14 only when the line Worker admin rights is Passed.'
     }
 
     It 'says Missing for other bypass actors, and names each one' {
         $others = @('The ruleset "r" lets the user with id 8 bypass it.', 'The ruleset "r" lets deploy keys bypass it.')
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'others'; Others = $others } }) 'Merge identity'
         $line.Result | Should -BeExactly 'Missing'
-        $line.Detail | Should -BeExactly 'The ruleset "r" lets the user with id 8 bypass it. The ruleset "r" lets deploy keys bypass it. Only the factory''s merge GitHub App may bypass the rule that limits who can change main, and only for pull requests.'
+        $line.Detail | Should -BeExactly 'The ruleset "r" lets the user with id 8 bypass it. The ruleset "r" lets deploy keys bypass it. Only the factory''s merge GitHub App may bypass the rule that limits who can change main, and only for pull requests. The factory''s docs/owner-actions.md, action 14, gives the steps. Start action 14 only when the line Worker admin rights is Passed.'
     }
 
     It 'says Not known with the reason of the read' {
@@ -419,8 +424,73 @@ Describe 'Test-SfFactoryReady: the merge identity line (SF-MERGE-IDENTITY-BYPASS
             Mock Read-SfBootstrapTarget { $script:rt }
             Mock Get-SfBranchProtectionState { throw 'GitHub answered HTTP 502.' }
             Mock Get-SfIssueState { 'found' }
+            Mock Get-SfWorkerAdminState { @{ State = 'no-admin'; Reason = '' } }
             @(Test-SfFactoryReady -Repository 'contoso/app')
         }
         (Get-SfLine $lines 'Merge identity').Result | Should -BeExactly 'Not known'
+    }
+}
+
+# SF-WORKER-ADMIN-TOKEN-1 (design section 5, The worker's token on the PC):
+# the line Worker admin rights says whether the account that gh uses on the
+# PC has admin rights on the target, and the Passed words of the merge
+# identity say it too while a worker has them (or while nobody knows).
+Describe 'Test-SfFactoryReady: the line Worker admin rights (SF-WORKER-ADMIN-TOKEN-1)' {
+
+    It 'gives the line last, after the merge identity, from the read of the account that gh uses' {
+        $lines = Invoke-SfReady $script:readyTarget -Admin @{ State = 'admin'; Reason = '' }
+        @($lines.Check)[-1] | Should -BeExactly 'Worker admin rights'
+        (Get-SfLine $lines 'Worker admin rights').Result | Should -BeExactly 'Missing'
+    }
+
+    It 'reads the account of gh for the repository it checks' {
+        InModuleScope SoftwareFactory -Parameters @{ t = $script:readyTarget } {
+            param($t)
+            $script:rt = $t
+            Mock Read-SfBootstrapTarget { $script:rt }
+            Mock Get-SfBranchProtectionState { @{ State = 'protected'; Reason = $null } }
+            Mock Get-SfIssueState { 'found' }
+            Mock Get-SfWorkerAdminState { @{ State = 'no-admin'; Reason = '' } }
+            $null = @(Test-SfFactoryReady -Repository 'contoso/app')
+            Should -Invoke Get-SfWorkerAdminState -Times 1 -Exactly -ParameterFilter { $Repository -ceq 'contoso/app' }
+        }
+    }
+
+    It 'says Not known, never Passed or Missing, when the read of the account threw' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Admin 'gh is not installed') 'Worker admin rights'
+        $line.Result | Should -BeExactly 'Not known'
+        $line.Detail | Should -Match 'gh is not installed'
+    }
+
+    It 'says Not known when the read of the target failed' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -ReadFails) 'Worker admin rights'
+        $line.Result | Should -BeExactly 'Not known'
+    }
+
+    It 'the merge identity stays Passed, and says that a PC worker has admin rights and can change the ruleset' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Admin @{ State = 'admin'; Reason = '' }) 'Merge identity'
+        $line.Result | Should -BeExactly 'Passed'
+        $line.Detail | Should -BeExactly 'Only the GitHub App with id 23456 can change main, and only by a pull request. Make sure that this App is the factory''s merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account. The account that gh used for this check can read the Actions settings of the target, so it can have admin rights. A PC worker with the same sign-in of gh can then change this ruleset or read the App''s key. Then the App protects nothing.'
+    }
+
+    It 'the merge identity stays Passed, and says that it is not known if a PC worker has admin rights: <Case>' -ForEach @(
+        @{ Case = 'a read that failed'; Admin = @{ State = 'not-known'; Reason = 'GitHub did not answer the read of the Actions settings of contoso/app.' } }
+        @{ Case = 'a read that threw'; Admin = 'gh is not installed' }
+    ) {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Admin $Admin) 'Merge identity'
+        $line.Result | Should -BeExactly 'Passed'
+        $line.Detail | Should -BeExactly 'Only the GitHub App with id 23456 can change main, and only by a pull request. Make sure that this App is the factory''s merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account. The factory does not know if a PC worker has admin rights on the target. Such a worker can change this ruleset or read the App''s key.'
+    }
+
+    It 'the merge identity says nothing more when no PC worker has admin rights' {
+        $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Admin @{ State = 'no-admin'; Reason = '' }) 'Merge identity'
+        $line.Detail | Should -Not -Match 'admin rights'
+    }
+
+    It 'the Missing words of the merge identity do not change with the admin rights' {
+        $protection = @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'nobody' } }
+        $a = (Get-SfLine (Invoke-SfReady $script:readyTarget -Protection $protection -Admin @{ State = 'admin'; Reason = '' }) 'Merge identity').Detail
+        $b = (Get-SfLine (Invoke-SfReady $script:readyTarget -Protection $protection -Admin @{ State = 'no-admin'; Reason = '' }) 'Merge identity').Detail
+        $a | Should -BeExactly $b
     }
 }

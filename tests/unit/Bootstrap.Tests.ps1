@@ -401,6 +401,18 @@ Describe 'the bootstrap plan: a new repository' {
         $all | Should -Match 'versionInWork'
     }
 
+    # SF-WORKER-ADMIN-TOKEN-1 (design section 13, step 6; docs/owner-actions.md,
+    # action 14): the step of the merge GitHub App waits until no PC worker
+    # has admin rights on the target, and the step says so before its steps.
+    It 'the step of the factory''s GitHub App says that it waits until no PC worker has admin rights' {
+        $step = @($script:plan.YourActions | Where-Object { $_ -match "Make the factory's GitHub App" })
+        $step.Count | Should -Be 1
+        $lines = @($step[0] -split "`n")
+        $lines[1] | Should -BeExactly 'Do not start this step yet. It waits until no PC worker uses an account with admin rights on contoso/app.'
+        $lines[2] | Should -BeExactly 'Run Test-SfFactoryReady -Repository contoso/app. Start this step only when its line Worker admin rights is Passed.'
+        $lines[3] | Should -BeExactly 'The factory''s docs/owner-actions.md, action 14, gives the steps.'
+    }
+
     It 'stops, and writes no settings file, when the account gh runs as is not known' {
         $target = New-SfTestTarget
         $target.ghLogin = ''

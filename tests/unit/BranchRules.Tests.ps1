@@ -651,12 +651,12 @@ Describe 'the words the owner reads about who may bypass' {
     # identity). The old words said that no account may bypass.
     It 'the bootstrap names each bypass and says what to do' {
         $s = InModuleScope SoftwareFactory { Get-SfBranchProtectionAction -Branch 'main' -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @(); Bypass = @('The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off.') }) }
-        $s | Should -BeExactly 'main has a branch rule. The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off. Only the factory''s merge GitHub App may bypass the rules of main, and only for pull requests. Remove each other bypass from the rules of main.'
+        $s | Should -BeExactly 'main has a branch rule. The classic branch rule does not apply to admins, because its setting "Do not allow bypassing the above settings" is off. Only the factory''s merge GitHub App may bypass the rules of main, and only for pull requests. Remove each other bypass from the rules of main. The factory''s docs/owner-actions.md, action 14, gives the steps for the merge GitHub App. Start action 14 only when the line Worker admin rights of Test-SfFactoryReady is Passed.'
     }
 
     It 'the bootstrap names a missing need and a bypass together' {
         $s = InModuleScope SoftwareFactory { Get-SfBranchProtectionAction -Branch 'main' -Protection ([ordered]@{ State = 'incomplete'; Reason = $null; Missing = @('a block on force pushes'); Bypass = @('The ruleset "r" lets deploy keys bypass it.') }) }
-        $s | Should -BeExactly 'main has a branch rule. The rule does not have these: a block on force pushes. Add them to a branch rule of main. The ruleset "r" lets deploy keys bypass it. Only the factory''s merge GitHub App may bypass the rules of main, and only for pull requests. Remove each other bypass from the rules of main.'
+        $s | Should -BeExactly 'main has a branch rule. The rule does not have these: a block on force pushes. Add them to a branch rule of main. The ruleset "r" lets deploy keys bypass it. Only the factory''s merge GitHub App may bypass the rules of main, and only for pull requests. Remove each other bypass from the rules of main. The factory''s docs/owner-actions.md, action 14, gives the steps for the merge GitHub App. Start action 14 only when the line Worker admin rights of Test-SfFactoryReady is Passed.'
     }
 
     It 'the bootstrap adds the note about the GitHub App of CI result to a protected line' {

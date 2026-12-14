@@ -611,6 +611,9 @@ function Get-SfBranchProtectionAction {
             if ($missing.Count -or -not $bypass.Count) { $line += " The rule does not have these: $($missing -join ', '). Add them to a branch rule of $Branch." }
             if ($bypass.Count) {
                 $line += " $($bypass -join ' ') Only the factory's merge GitHub App may bypass the rules of $Branch, and only for pull requests. Remove each other bypass from the rules of $Branch."
+                # SF-WORKER-ADMIN-TOKEN-1, review round 1: the merge GitHub
+                # App waits until no PC worker has admin rights (action 14).
+                $line += " The factory's docs/owner-actions.md, action 14, gives the steps for the merge GitHub App. Start action 14 only when the line Worker admin rights of Test-SfFactoryReady is Passed."
             }
             foreach ($note in $notes) { $line += " $note" }
             if ($Protection['Reason']) { $line += " Not known: $([string]$Protection['Reason'])" }
@@ -1016,8 +1019,15 @@ function New-SfBootstrapPlan {
     }
 
     # Your actions (design section 13, step 6).
+    # SF-WORKER-ADMIN-TOKEN-1: this App is the merge GitHub App of
+    # docs/owner-actions.md, action 14. While a PC worker uses an account
+    # with admin rights, it can change the ruleset or read the App's key, so
+    # the step waits for the readiness line Worker admin rights.
     $actions.Add(@(
             "Make the factory's GitHub App, or use the one you have, and install it on $repo only."
+            "Do not start this step yet. It waits until no PC worker uses an account with admin rights on $repo."
+            "Run Test-SfFactoryReady -Repository $repo. Start this step only when its line Worker admin rights is Passed."
+            "The factory's docs/owner-actions.md, action 14, gives the steps."
             'To make it: select your profile picture, then Settings, Developer settings, GitHub Apps, New GitHub App.'
             'Give it a name and a homepage URL. Clear Active under Webhook.'
             'Repository permissions: Contents: Read and write. Pull requests: Read and write. Metadata: Read-only.'
