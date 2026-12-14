@@ -444,9 +444,6 @@ const SOURCE_WORDS = {
   demo: 'Demo, example data'
 };
 
-/* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode): the
- * notice at the top of every screen, and the words of the pause, which
- * changes only this page. */
 /* The first view: the page while its first read runs (SF-APP-FIRST-LOAD-1).
  * A read that runs is not unknown (hard rule 13), so these words say what
  * the app reads, never "Not known". Each kind is a kind of firstSourceKind
@@ -460,6 +457,9 @@ const FIRST_VIEW = {
   stopped: 'The page stopped with an error before it showed the read. Reload the page.'
 };
 
+/* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode): the
+ * notice at the top of every screen, and the words of the pause, which
+ * changes only this page. */
 const DEMO = {
   notice: 'Demo: example data. Nothing here reads or writes GitHub.',
   pauseChoose: 'The demo pause changes only this page. It sends nothing to GitHub.',
