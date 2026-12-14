@@ -135,3 +135,32 @@ Not done in this branch, and left for this item:
   Worker admin rights says Passed on a sandbox, measured.
 - The change of a ruleset and of an environment's branch rule with that
   token on a public repository (both sandboxes are private on GitHub Free).
+
+### Review round 1 (2026-12-14)
+
+The independent review said FIX FIRST. Each finding and what was done:
+
+- MUST FIX: the Merge identity Missing lines for "nobody can bypass" and
+  "another actor can bypass" named the merge GitHub App with no wait for
+  the line Worker admin rights. Only the "no rule" line had it. Fixed:
+  every Missing line of the merge identity that names the App carries the
+  wait, and so does the branch protection line that names a bypass
+  (`Get-SfBranchProtectionAction`, which the bootstrap and the readiness
+  check both print). The pinned tests in `FactoryReady.Tests.ps1` and
+  `BranchRules.Tests.ps1` hold the new words. Design section 13 says that
+  each such line carries the wait.
+- Note 1: the Passed words said "A PC worker uses that account". The check
+  reads only the sign-in of the `gh` that ran it. Fixed: the words say
+  "the account that gh used for this check", and that a worker that starts
+  with another token or account is not covered.
+- Note 2: the Missing words said that any 200 can change a ruleset. A 200
+  proves the read (Administration, read); that a read-only token gets 200
+  is not measured. Fixed: the Missing line and the merge identity words say
+  that the account "can have admin rights".
+- Notes 3 and 4 (a write-role account has no measured answer and no way to
+  Passed; Passed does not prove no Environments, Secrets or Variables):
+  filed as SF-WORKER-ADMIN-SCOPE-1.
+- Mutation checks of this round: 7 applied, 7 caught (the wait removed
+  from each of the three Missing lines and from the branch protection
+  bypass line; the old Passed claim; "has admin rights" in the Missing
+  line; the same in the merge identity words).
