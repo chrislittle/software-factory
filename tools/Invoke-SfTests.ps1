@@ -19,6 +19,13 @@
     throws while Pester reads it runs only the tests found before the throw and
     reports "0 failed". A container error, or a run that found no test, fails.
 
+    SF-TEST-PARALLEL-1: a FOLDER runs as groups of files at once, each group
+    in its own pwsh process (tools/Invoke-SfPesterParallel.ps1), balanced on
+    the measured seconds in tests/test-timings.json. The run fails when any
+    group fails, and when any file is missing from the merged result. ONE
+    file runs in this process, as before, so a person who works on one file
+    sees Pester's own output.
+
 .PARAMETER TestPath
     A folder or ONE test file. Default: tests/unit.
 
@@ -27,6 +34,15 @@
 
 .PARAMETER NoJs
     Run everything except the node tests (CI runs them in their own job).
+
+.PARAMETER Groups
+    For a folder: how many groups run at once. 0 (the default): half the
+    logical processors, at most 6 on a PC. 1 runs every file in one process,
+    one after another.
+
+.PARAMETER ShowTimings
+    For a folder: write the seconds of each test file, for
+    tools/Update-SfTestTimings.ps1.
 #>
 [CmdletBinding()]
 param(
@@ -35,7 +51,9 @@ param(
     [Parameter()][string]$AnalyzerVersion = '1.25.0',
     [Parameter()][string]$TestPath = 'tests/unit',
     [Parameter()][switch]$TestsOnly,
-    [Parameter()][switch]$NoJs
+    [Parameter()][switch]$NoJs,
+    [Parameter()][ValidateRange(0, 32)][int]$Groups = 0,
+    [Parameter()][switch]$ShowTimings
 )
 
 $ErrorActionPreference = 'Stop'
@@ -95,25 +113,38 @@ try {
     }
 
     # ---- 2. the Pester suite, on the pinned version ---------------------
-    Write-Host "Pester $PesterVersion on $TestPath..." -ForegroundColor Cyan
-    $config = New-PesterConfiguration
-    $config.Run.Path = $TestPath
-    $config.Run.PassThru = $true
-    $config.Output.Verbosity = 'Normal'
-    $result = Invoke-Pester -Configuration $config
-
-    $containerErrors = @($result.Containers | Where-Object { $_.ErrorRecord.Count -gt 0 })
-    $problems = @()
-    if ($result.Result -ne 'Passed') { $problems += "Pester says the run is $($result.Result)." }
-    if ($result.FailedCount) { $problems += "$($result.FailedCount) test(s) failed." }
-    if ($result.FailedBlocksCount) { $problems += "$($result.FailedBlocksCount) block(s) failed in BeforeAll or AfterAll." }
-    if ($containerErrors.Count) { $problems += "$($containerErrors.Count) file(s) threw while Pester read them: $(($containerErrors | ForEach-Object { Split-Path ([string]$_.Item) -Leaf }) -join ', ')." }
-    if ($result.PassedCount -eq 0) { $problems += 'No test passed, so the run proves nothing.' }
-    if ($problems.Count) {
-        foreach ($line in $problems) { Write-Host "  $line" -ForegroundColor Red }
-        exit 1
+    # SF-TEST-PARALLEL-1: a folder runs as groups of files at once. The tool
+    # gives the verdict: it fails on a failed group, a group with no result,
+    # a file missing from the merged result, and a run where no test passed.
+    if (-not (Test-Path -LiteralPath $TestPath -PathType Leaf)) {
+        # Cleared first: the tool sets it to 1 on a failure, and a native
+        # command that failed earlier in the caller's session must not
+        # make a green run exit 1.
+        $global:LASTEXITCODE = 0
+        & (Join-Path $PSScriptRoot 'Invoke-SfPesterParallel.ps1') -TestPath $TestPath -PesterVersion $PesterVersion -Groups $Groups -ShowTimings:$ShowTimings
+        if ($LASTEXITCODE) { exit 1 }
     }
-    Write-Host ('  {0} passed, {1} skipped' -f $result.PassedCount, $result.SkippedCount) -ForegroundColor Green
+    else {
+        Write-Host "Pester $PesterVersion on $TestPath..." -ForegroundColor Cyan
+        $config = New-PesterConfiguration
+        $config.Run.Path = $TestPath
+        $config.Run.PassThru = $true
+        $config.Output.Verbosity = 'Normal'
+        $result = Invoke-Pester -Configuration $config
+
+        $containerErrors = @($result.Containers | Where-Object { $_.ErrorRecord.Count -gt 0 })
+        $problems = @()
+        if ($result.Result -ne 'Passed') { $problems += "Pester says the run is $($result.Result)." }
+        if ($result.FailedCount) { $problems += "$($result.FailedCount) test(s) failed." }
+        if ($result.FailedBlocksCount) { $problems += "$($result.FailedBlocksCount) block(s) failed in BeforeAll or AfterAll." }
+        if ($containerErrors.Count) { $problems += "$($containerErrors.Count) file(s) threw while Pester read them: $(($containerErrors | ForEach-Object { Split-Path ([string]$_.Item) -Leaf }) -join ', ')." }
+        if ($result.PassedCount -eq 0) { $problems += 'No test passed, so the run proves nothing.' }
+        if ($problems.Count) {
+            foreach ($line in $problems) { Write-Host "  $line" -ForegroundColor Red }
+            exit 1
+        }
+        Write-Host ('  {0} passed, {1} skipped' -f $result.PassedCount, $result.SkippedCount) -ForegroundColor Green
+    }
 
     # ---- 3. the node tests ----------------------------------------------
     if (-not $TestsOnly -and -not $NoJs) {
