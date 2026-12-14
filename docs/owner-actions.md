@@ -253,7 +253,8 @@ and what waits for it.
       repository. Such a worker can change the setting that guards the key,
       read the key, and put the setting back. Then the App protects nothing.
       SF-WORKER-ADMIN-TOKEN-1 makes the workers use an account with no admin
-      rights. The build session tells you when it is done.
+      rights. The build session tells you when it is done. Then the line
+      Worker admin rights of `Test-SfFactoryReady` says Passed.
     - If a worker had admin rights at any time while the key existed, make a
       new key and delete the old one (step 19, and **Delete** next to the old
       key on the same page).

@@ -2026,7 +2026,8 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
   What it must prove).
 
 **Built** (SF-MERGE-IDENTITY-BYPASS-1): the readiness line Merge identity
-(section 13). Not built: the merge workflow and the merge command's
+(section 13). SF-WORKER-ADMIN-TOKEN-1 added the line Worker admin rights
+beside it (The worker's token on the PC, below). Not built: the merge workflow and the merge command's
 dispatch (SF-MERGE-WORKFLOW-1).
 
 ### The worker's token on the PC (SF-WORKER-ADMIN-TOKEN-1)
@@ -2133,6 +2134,19 @@ token on a private sandbox repository; each permission is GitHub's
 4. The probe finds a read that tells the readiness check whether the PC's
    account has admin rights through `gh` (Measured, above: the read of the
    Actions settings).
+
+**Built** (SF-WORKER-ADMIN-TOKEN-1, 2026-12-14): the readiness line Worker
+admin rights (section 13, The readiness check). It reads the Actions
+settings with the account that `gh` uses, and says Passed for the 403 above,
+Missing for 200, and Not known for any other answer. While that line is not
+Passed, the Passed words of the merge identity say so. The bootstrap's
+step for the merge GitHub App, and the readiness line that sends the owner
+to action 14, say that action 14 waits for this line.
+
+Not done yet: the switch of `gh` on the PC to this token. It waits for
+SF-CI-RESULT-READ-SANDBOX-1, and the owner is told first that it changes
+every session on the PC. The change of a ruleset and of an environment's
+branch rule with this token on a public repository is not measured yet.
 
 **What stays open:**
 
@@ -4277,6 +4291,11 @@ The steps:
      issues also needs write access to issues is to prove: the App probe
      (section 10, stage 1) measures it. Merging waits until the App is
      installed.
+     This step waits for SF-WORKER-ADMIN-TOKEN-1 (section 5, The worker's
+     token on the PC). While a PC worker uses an account with admin rights,
+     it can change the ruleset or read the App's key. So the step says
+     first: do not start it until the readiness line Worker admin rights
+     (below) is Passed.
    - When a Claude choice is on: install the Claude GitHub App, and approve
      the cloud scheduled task's connection to GitHub. The Claude Code documentation
      (https://code.claude.com/docs/en/github-actions, read 2026-11-28)
@@ -4451,8 +4470,9 @@ The owner publishes it with his own key; no build session publishes it
 - **The readiness check.** `Test-SfFactoryReady -Repository <owner>/<name>`
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
-  coordinator, the scripts of the work types, the reviewer identity and the
-  merge identity, it says Passed, Missing or Not known. The scripts are Missing when a work
+  coordinator, the scripts of the work types, the reviewer identity, the
+  merge identity and the worker admin rights, it says Passed, Missing or
+  Not known. The scripts are Missing when a work
   type that is on does not have its start, status or stop script in the
   target, and the line names each one (section 7, How a worker starts). Branch protection is Passed only when the rules have all three
   things above and no account can bypass them; it is Missing when a rule does
@@ -4490,6 +4510,24 @@ The owner publishes it with his own key; no build session publishes it
   bypass actors of every active branch ruleset count
   (SF-READY-BYPASS-SCOPE-1). That can say Missing where only the App can
   change main. It never says Passed where another account can.
+  The Missing line for no rule sends the owner to docs/owner-actions.md,
+  action 14, and says: start it only when the line Worker admin rights is
+  Passed. When the line Worker admin rights is not Passed, the Passed words
+  of the merge identity say that a PC worker has admin rights, or that the
+  factory does not know. Such a worker can change the ruleset or read the
+  App's key. The merge identity stays Passed, because the rules of GitHub
+  are there.
+  The worker admin rights (SF-WORKER-ADMIN-TOKEN-1; section 5, The
+  worker's token on the PC) read `GET repos/<o>/<r>/actions/permissions`
+  with the account that `gh` uses on the PC:
+  - Passed for HTTP 403 with the message "Resource not accessible by
+    personal access token": the token has no Administration permission.
+  - Missing for HTTP 200 with the Actions settings: the token has admin
+    rights. The line sends the owner to docs/owner-actions.md, action 15.
+  - Not known for any other answer: another 403 message, a 404, an error,
+    no answer, or a 200 with no settings object. Never Passed.
+  The check never reads the repository's `permissions.admin`: it says
+  true for the fine-grained token too (section 5, Measured).
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29

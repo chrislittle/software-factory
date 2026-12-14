@@ -1534,14 +1534,17 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # SF-MERGE-IDENTITY-BYPASS-1 added the line Merge identity. It reads
         # the rules of the default branch, as branch protection does, so it
         # does not depend on the merge either, and the table leaves it out.
-        $lines.Count | Should -Be 10
+        # SF-WORKER-ADMIN-TOKEN-1 added the line Worker admin rights. It
+        # reads the account that gh uses, not a file of the pull request, so
+        # the table leaves it out too.
+        $lines.Count | Should -Be 11
         foreach ($row in $rows) {
             $line = @($lines | Where-Object { $_.Check -ceq $row.Line })
             $line.Count | Should -Be 1 -Because "the readiness check has the line $($row.Line)"
             $line[0].Result | Should -BeExactly $row.Result -Because "the guide says $($row.Result) for $($row.Line)"
         }
         # Each line of the check that the open pull request explains is in the table.
-        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cnotin 'Branch protection', 'Merge identity' } | ForEach-Object Check | Sort-Object)
+        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cnotin 'Branch protection', 'Merge identity', 'Worker admin rights' } | ForEach-Object Check | Sort-Object)
         @($rows | ForEach-Object Line | Sort-Object) | Should -Be $explained
     }
 

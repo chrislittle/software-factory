@@ -28,17 +28,20 @@ function Get-SfFactoryReadiness {
         registry, the control issue, the CI result job, branch protection,
         the coordinator (chosen, built, and its settings), the scripts of the
         work types that are on (SF-WORKTYPE-SCRIPTS-1), the reviewer
-        identity (SF-READY-PROOF-1) and the merge identity
-        (SF-MERGE-IDENTITY-BYPASS-1).
+        identity (SF-READY-PROOF-1), the merge identity
+        (SF-MERGE-IDENTITY-BYPASS-1) and the worker admin rights
+        (SF-WORKER-ADMIN-TOKEN-1). -WorkerAdmin: the answer of
+        Get-SfWorkerAdminState, or $null when it was not read (Not known).
     #>
     [CmdletBinding()]
     param(
         [AllowNull()][System.Collections.IDictionary]$Target,
         [string]$ReadError = '',
         [System.Collections.IDictionary]$Protection,
-        [AllowNull()][string]$ControlIssueState
+        [AllowNull()][string]$ControlIssueState,
+        [AllowNull()][System.Collections.IDictionary]$WorkerAdmin
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Merge identity'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Merge identity', 'Worker admin rights'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -176,7 +179,9 @@ function Get-SfFactoryReadiness {
 
     Get-SfReviewerIdentityLine -Settings $settings
 
-    Get-SfMergeIdentityLine -Branch $branch -Protection $Protection
+    Get-SfMergeIdentityLine -Branch $branch -Protection $Protection -WorkerAdmin $WorkerAdmin
+
+    Get-SfWorkerAdminLine -Repository ([string]$Target['repository']) -State $WorkerAdmin
 }
 
 function Get-SfMergeIdentityLine {
@@ -192,20 +197,32 @@ function Get-SfMergeIdentityLine {
         (SF-READY-MERGE-BYPASS-1). Missing for no-rule, nobody and others.
         Not known for not-known, for a state it does not know, and when the
         read gave no MergeIdentity: never Passed (CLAUDE.md hard rule 13).
+
+        SF-WORKER-ADMIN-TOKEN-1: -WorkerAdmin is the answer of
+        Get-SfWorkerAdminState. A PC worker with admin rights can change the
+        ruleset or read the App's key, so the Passed words say so, and they
+        say it is not known when the read did not say no-admin. The line
+        stays Passed: the rules of GitHub are there, and the line Worker
+        admin rights is Missing or Not known beside it. The words that send
+        the owner to action 14 say that it waits for that line.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Branch, [System.Collections.IDictionary]$Protection)
+    param([Parameter(Mandatory)][string]$Branch, [System.Collections.IDictionary]$Protection, [AllowNull()][System.Collections.IDictionary]$WorkerAdmin)
     $check = 'Merge identity'
     $state = $null
     if ($Protection -and $Protection['MergeIdentity'] -is [System.Collections.IDictionary]) { $state = $Protection['MergeIdentity'] }
     if ($null -eq $state) { return (New-SfReadyLine -Check $check -Result 'Not known' -Detail 'GitHub did not say who can change the default branch past its rules. It was not read.') }
     $open = 'Any account with write access, also a worker, can merge past the guard. The guard is a rule of the factory, not a rule of GitHub.'
-    $steps = 'The factory''s docs/owner-actions.md, action 14, gives the steps.'
+    $steps = 'The factory''s docs/owner-actions.md, action 14, gives the steps. Start action 14 only when the line Worker admin rights is Passed.'
     $appId = $state['AppId']
     switch -CaseSensitive ([string]$state['State']) {
         'merge-app' {
             if (-not (Test-SfGitHubAppId $appId)) { break }
-            return (New-SfReadyLine -Check $check -Result 'Passed' -Detail "Only the GitHub App with id $appId can change $Branch, and only by a pull request. Make sure that this App is the factory's merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account.")
+            $adminState = if ($WorkerAdmin) { [string]$WorkerAdmin['State'] } else { '' }
+            $adminWords = if ($adminState -ceq 'no-admin') { '' }
+            elseif ($adminState -ceq 'admin') { ' The account that gh uses on this PC has admin rights on the target. A PC worker uses that account, so it can change this ruleset or read the App''s key. Then the App protects nothing.' }
+            else { ' The factory does not know if a PC worker has admin rights on the target. Such a worker can change this ruleset or read the App''s key.' }
+            return (New-SfReadyLine -Check $check -Result 'Passed' -Detail "Only the GitHub App with id $appId can change $Branch, and only by a pull request. Make sure that this App is the factory's merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account.$adminWords")
         }
         'no-rule' {
             $first = if ($state['Plan'] -eq $true) { "GitHub answered that the rules of $Branch need GitHub Pro or a public repository." } else { "No ruleset rule limits who can change $Branch." }

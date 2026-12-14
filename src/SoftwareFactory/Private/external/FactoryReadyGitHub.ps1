@@ -11,6 +11,11 @@
 # answer's JSON on standard output, "gh: <message> (HTTP 403)" on standard
 # error, and exits 1.
 #
+# The read of the admin rights of the account that gh uses
+# (Get-SfWorkerAdminState, SF-WORKER-ADMIN-TOKEN-1) needs GitHub's message
+# too: HTTP 403 with one message means "no admin rights", and any other 403
+# is not known (WorkerAdmin.ps1).
+#
 # Reads only. Nothing here writes to GitHub.
 
 function Invoke-SfGhReadAnswer {
@@ -129,6 +134,22 @@ function Read-SfGhAllPages {
     }
     [ordered]@{ Complete = $false; Items = $null; Status = 200; Message = ''; Reason = "GitHub gave $pageLimit pages of $pageSize $Noun. The factory reads no more, so the list is not complete." }
 }
+function Get-SfWorkerAdminState {
+    <#
+        Whether the account that gh uses has admin rights on -Repository
+        (SF-WORKER-ADMIN-TOKEN-1; design section 5, The worker's token on
+        the PC). One GET through gh: repos/<o>/<r>/actions/permissions, the
+        read the sandbox probe measured on 2026-12-11. The answer means
+        what ConvertTo-SfWorkerAdminState says: admin, no-admin or
+        not-known. It never reads the permissions field of the repository:
+        that field shows the owner's role, not the token's limit.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository)
+    $answer = Invoke-SfGhReadAnswer -Path "repos/$Repository/actions/permissions"
+    ConvertTo-SfWorkerAdminState -Status $answer.Status -Message $answer.Message -Body $answer.Body -Repository $Repository
+}
+
 function Get-SfIssueState {
     <#
         Whether issue -Number of a repository is there: found (an issue,
