@@ -172,6 +172,31 @@ answer, The question record), 9 and 13 changed first.
 - **The coordinator** reads the decider through `Get-SfJobFactsAnswer`,
   with the trusted sources, the owners, its own sources and its clock.
 
+**Tests.** `tests/unit/DeciderAnswer.Tests.ps1` (new, 61 cases: settings
+version 7, the refused logins, the two comment forms, the trust rules, the
+wait, and `Get-SfJobFactsWrite` with the read). `tests/unit/Coordinator.Tests.ps1`:
+the To sort tests read a real answer comment of the sample's decider
+source in place of a mock; an answer from the owner (as a builder posts)
+or a stranger counts for nothing; a question 5 minutes old makes a run
+that writes nothing; 31 minutes makes the job wait for the owner; and a
+kill-resume test (hard rule 3) stops the run after the answer at each of
+its writes, and each life ends with each fact label once and no owner
+flag. The tests of the settings version (Settings, Bootstrap,
+InstallNovice, TestRecordWriter, FactoryReady, Guard) were rewritten to
+version 7 on purpose.
+
+**Mutation checks: 17 applied, 17 caught.** M1 the trusted decider author
+check removed; M2 a decider source shared with another role counts; M3 the
+logins of other source kinds left out; M4 an edited answer counts; M5 two
+answers that do not agree read as the newest; M6 the oldest answer read;
+M7 the wait ends at 30 minutes and one more; M8 a question from any account
+counts; M9 a question for another job counts; M10 the oldest question gives
+the time; M11 the wait removed from `Get-SfJobFactsWrite`; M12 the cause of
+the read not used; M13 a version 6 file with a decider source read; M14 the
+kind decider not known to the reader (Settings.Tests.ps1); M15 the
+coordinator gives the reader no coordinator source (Coordinator.Tests.ps1);
+M16 the move to version 7 not run; M17 no clock read as a wait.
+
 **Filed for what is left:** SF-DECIDER-FIRE-1 (the coordinator asks and
 starts the decider), SF-DECIDER-PROMPT-1 (the decider writes the answer
 comment), SF-DECIDER-SOURCE-1 (the decider's own identity),
