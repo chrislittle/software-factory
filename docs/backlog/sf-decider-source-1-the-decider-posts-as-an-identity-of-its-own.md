@@ -117,3 +117,20 @@ Built in the branch `feat/sf-decider-source-1`:
   runners, never a runner of the target's CI. A run on that pool is not
   measured. SF-DECIDER-WORKFLOW-1 has the same rule in What it must prove.
   Docs only; no test held the old sentence.
+- Review round 1 (2026-12-14, FIX FIRST), documents only:
+  1. Design rule 3, the tables of sections 2 and 3a, section 6 and the
+     stage 1 probes said the decider's place was not decided, or a cloud
+     scheduled task, the Claude API or Copilot CLI. Fixed: the decider
+     writes its answer only from the decider workflow with its own GitHub
+     App's token, and an answer from any other place counts for nothing.
+     The model that answers is a separate choice.
+  2. docs/architecture.md had no Decider row in its identity table and the
+     old sentence. Fixed.
+  3. The design said the settings file's spend limits cover the decider's
+     Claude use. Nothing enforces `claudeApiUsdPerMonth`, and
+     `CLAUDE_CODE_OAUTH_TOKEN` draws on the owner's Claude plan. Fixed in
+     the design, and named in SF-DECIDER-WORKFLOW-1.
+  4. The cross-reference to the builder-only pool waits for the branch
+     `docs/sf-builder-host-1-github-default` to merge.
+  Gates: Ledger, SourceHygiene, FactoryWords, NoLiveIdentifiers,
+  ProductNames and ReadmeQuickStart passed.

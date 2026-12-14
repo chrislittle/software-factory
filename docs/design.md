@@ -162,10 +162,14 @@ target is the owner's choice at cut-over (section 10).
    - the coordinator;
    - the heartbeat workflow (SF-COORDINATOR-HEARTBEAT-1);
    - a worker whose work type says it runs on a GitHub-hosted runner, for
-     example the Copilot cloud agent (formerly Copilot coding agent; section 7).
+     example the Copilot cloud agent (formerly Copilot coding agent; section 7);
+   - the decider workflow on a public target. On a private target it runs
+     on the owner's builder-only pool instead (section 5, The decider's
+     identity; SF-DECIDER-SOURCE-1).
 
-   A decider on a GitHub-hosted runner is not decided: section 6 says where
-   the decider runs. The old rule was: "The CI runners are for CI only. No
+   The decider writes its answer only from the decider workflow, with its
+   own GitHub App's token (section 5, The decider's identity). The old rule
+   was: "The CI runners are for CI only. No
    coordinator, decider or worker runs on them." Its reason was that the
    first target used no GitHub-hosted runners. That reason names one
    target, so it does not bind the factory.
@@ -200,7 +204,7 @@ target is the owner's choice at cut-over (section 10).
 | Job tickets | One GitHub issue per job; labels hold the state; one status comment | GitHub, the target repository |
 | Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | A choice in the registry: a Claude Code cloud scheduled task (formerly a routine), a GitHub Actions workflow in the target (to prove), or an Azure Functions app (sections 3a, 5 and 14.5) |
 | Guard | Tested code that refuses any move without its proof | With the coordinator |
-| Decider | Answers the judgement questions (section 6) | A Claude Code cloud scheduled task, the Claude API, or GitHub Copilot CLI (section 3a) |
+| Decider | Answers the judgement questions (section 6) | The decider workflow, a GitHub Actions workflow of the target, with the decider GitHub App's token (section 5, The decider's identity). The model in it is a choice (section 3a). |
 | Workers | Builders and reviewers, by work type (section 7) | Their own places (section 7) |
 | CI runners | The runners the target's CI uses, named in its settings file | GitHub-hosted, or the target's own |
 | Software Factory app | The control panel (section 11): a page that `Start-SfApp` serves on 127.0.0.1, and a Claude artifact as a second home (section 14.6) | The owner's PC |
@@ -221,7 +225,7 @@ it. "To prove" means that no probe has measured that choice yet.
 | Role | Choices | What version 1 proves |
 |---|---|---|
 | Coordinator | Claude Code cloud scheduled tasks; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Cloud scheduled tasks, by six probes. The GitHub Actions workflow: built and to prove; probes 1, 2, 3 and 5 passed (SF-ACTIONS-HOST-1), and probe 4 waits for the owner (SF-ACTIONS-HOST-MERGE-1). The Azure Functions app: not built. |
-| Decider | A Claude Code cloud scheduled task; the Claude API; GitHub Copilot CLI (section 6) | The cloud scheduled task and the Claude API first. Copilot CLI: to prove, in the decider probes. |
+| Decider | Where the answer is written: only the decider workflow, with the decider GitHub App's token (section 5, The decider's identity); an answer from any other place counts for nothing. The model that answers: Claude, through the Claude Code GitHub Action; GitHub Copilot CLI (section 6) | Claude through the Claude Code GitHub Action first: not built (SF-DECIDER-WORKFLOW-1). Copilot CLI in the decider workflow: to prove, in the decider probes. |
 | Builders | The four builder work types of section 7 | As section 7 says for each |
 | Reviewer | The Claude reviewer; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude reviewer first. Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
 | Security reviewer (risky paths) | The Claude security reviewer; a Copilot CLI reviewer with the security-review skill | The Claude security reviewer. The Copilot CLI security reviewer: to prove, in the review bake-off. |
@@ -1997,9 +2001,13 @@ Not known, and the job waits for the owner.
   CI and the guard still check. It never merges.
 - The Claude Code GitHub Action needs a Claude credential as a secret of
   the target: `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` for a Claude
-  subscription (the same page). The owner adds it. Each run uses Claude
-  (the same page, Manage costs). The spend limits of the settings file
-  cover the Claude API.
+  subscription (the same page). The owner adds it. With
+  `CLAUDE_CODE_OAUTH_TOKEN`, "runs use your Claude subscription instead of
+  API billing" (https://code.claude.com/docs/en/github-actions, read
+  2026-12-14): the decider's Claude use draws on the owner's Claude plan.
+  With `ANTHROPIC_API_KEY`, it draws on API credit. No spend limit of the
+  settings file is enforced for it yet: nothing reads
+  `claudeApiUsdPerMonth` for the decider (SF-DECIDER-WORKFLOW-1).
 - **Where the decider workflow runs** (`runs-on`; the owner's constraint of
   2026-12-14). The rule is the rule of the builder hosts:
   - On a public target, the job runs on a GitHub-hosted runner.
@@ -2912,17 +2920,22 @@ The judgement steps all have a fixed set of answers:
   answer: a changed path on a `layer2ScanPaths` pattern of the settings file
   needs it (section 5, How the coordinator builds the merge proof;
   SF-MERGE-PROOF-2).
-- First choice: a Claude Code cloud scheduled task, "Factory intake decider", on the
-  owner's Claude plan. The coordinator fires it with the item ID; the cloud scheduled task
-  reads the item, writes its answer and a one-line reason to GitHub (a
-  comment) or "not sure", and that change wakes the coordinator. A "not
-  sure" item waits for the owner. The decider writes no label (section 4,
-  The job facts).
-  A cloud scheduled task posts as the owner through the GitHub App
-  `claude`, as a builder does. So its answers count for nothing (below).
-  The decider model can stay the same; the answer must go to GitHub with
-  the decider GitHub App's token, from the decider workflow on the default
-  branch (section 5, The decider's identity; SF-DECIDER-WORKFLOW-1).
+- **Where the answer is written** (SF-DECIDER-SOURCE-1). The decider
+  writes its answer only from the decider workflow on the default branch,
+  with the decider GitHub App's token (section 5, The decider's identity;
+  SF-DECIDER-WORKFLOW-1). The coordinator starts it for the job
+  (SF-DECIDER-FIRE-1). The decider reads the item, and writes its answer
+  and a one-line reason as a comment, or "not sure". That comment wakes
+  the coordinator. A "not sure" item waits for the owner. The decider
+  writes no label (section 4, The job facts).
+- An answer from any other place counts for nothing: a cloud scheduled
+  task, a PC session or a call of the Claude API posts as the owner, as a
+  builder does (below, The decider has its own identity).
+- **The model that answers** is a separate choice. First choice: Claude,
+  through the Claude Code GitHub Action in the decider workflow. The probe
+  of 2026-11-29 ran the decider prompt in a cloud scheduled task
+  (SF-DECIDER-1, Results so far); the model can stay the same in the
+  workflow.
 - **How the coordinator reads the decider's answer** (SF-DECIDER-1;
   `Get-SfJobFactsAnswer`). The answer is a comment on the job ticket. It
   holds one fenced json block between the lines
@@ -2975,11 +2988,14 @@ The judgement steps all have a fixed set of answers:
   To sort, and not for the owner. A question with no time that the
   coordinator can read is Not known. Nothing posts the question record yet
   (SF-DECIDER-FIRE-1).
-- Second choice: the Claude API, paid from the plan's monthly API credit. On
-  the owner's current plan, the credit is $200 a month.
-- Third choice, to prove: GitHub Copilot CLI, for an owner with no Claude. It
-  writes its answer to GitHub the same way. Where it runs, and whether its
-  answers stay inside the fixed set, are for its probe (section 10, stage 1).
+- The Claude use comes from the owner's Claude plan through
+  `CLAUDE_CODE_OAUTH_TOKEN`, or from API credit through `ANTHROPIC_API_KEY`
+  (section 5, The decider's identity). On the owner's current plan, the
+  API credit is $200 a month.
+- Second choice, to prove: GitHub Copilot CLI in the decider workflow, for
+  an owner with no Claude. It writes its answer with the same App token.
+  Whether its answers stay inside the fixed set is for its probe (section
+  10, stage 1).
 - Not used now: Microsoft-Decision-1.1 (probabilities for fixed answers). It is
   available in Microsoft Foundry, OpenRouter and Vercel, not through the owner's
   GitHub Copilot plan. It can be tried later in a Foundry resource, on the
@@ -4142,7 +4158,7 @@ Stages, each passing before the next:
 1. **Pieces (probes), each with a pass test:**
    - the GitHub App merges at a named commit, is refused when the head moved, and sets labels;
    - cloud scheduled tasks as coordinator: a label and a pull request event each wake it; the last CI job's label wakes it; it merges at a named commit and is refused when the head moved; two events at once do not both act on one job; the hourly run picks up a missed event; one version of 15 items stays inside the limits (all six pass, or the coordinator is the Function);
-   - the coordinator fires the decider cloud scheduled task and the answer comes back through GitHub; the same through the Claude API; the same through GitHub Copilot CLI (to prove: where it runs, and that its answers stay inside the fixed set);
+   - the coordinator starts the decider workflow, and the answer comes back through GitHub from the decider GitHub App (section 5, The decider's identity; SF-DECIDER-SOURCE-1); the same with GitHub Copilot CLI as the model (to prove: that its answers stay inside the fixed set);
    - a Claude cloud builder as a cloud scheduled task and through Managed Agents builds one item to a pull request; the cheaper one that works is used;
    - the review bake-off: the cloud scheduled task reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the cloud scheduled task finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
    - assigning an issue starts the Copilot cloud agent;

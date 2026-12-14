@@ -35,7 +35,9 @@ the owner.
   `New-SfJobFactsAnswerComment` (SF-DECIDER-PROMPT-1).
 - The Claude credential (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`)
   is inside the spend limits that the owner set (hard rule 7); the design
-  says how.
+  says how. Today nothing enforces `claudeApiUsdPerMonth`, and a
+  `CLAUDE_CODE_OAUTH_TOKEN` draws on the owner's Claude plan, not on API
+  credit.
 - `runs-on` follows design section 5, The decider's identity, Where the
   decider workflow runs: a GitHub-hosted runner on a public target, the
   owner's builder-only pool of single-use self-hosted runners on a private

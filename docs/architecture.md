@@ -254,7 +254,7 @@ It is the one place that says which tool fills each role.
 | Reviewer | Claude reviewer (proven); GitHub Copilot code review, GitHub Copilot CLI reviewer (each to prove) |
 | Security reviewer | Claude security reviewer (proven); GitHub Copilot CLI security reviewer (to prove) |
 | Coordinator | Claude Code cloud scheduled task, GitHub Actions workflow (each to prove); Azure Functions app (not built) |
-| Decider | Claude Code cloud scheduled task, Claude API, GitHub Copilot CLI (each to prove). The coordinator reads the answer of a trusted decider source, and waits 30 minutes for it. No decider writes an answer yet: [SF-DECIDER-FIRE-1](backlog/sf-decider-fire-1-the-coordinator-asks-the-decider-at-to-sort.md), [SF-DECIDER-PROMPT-1](backlog/sf-decider-prompt-1-the-decider-writes-its-answer-comment.md) |
+| Decider | The decider workflow, a GitHub Actions workflow of the target, writes the answer with the decider GitHub App's token; an answer from any other place counts for nothing ([design section 5](design.md#the-deciders-identity-sf-decider-source-1)). The model in it: Claude through the Claude Code GitHub Action, or GitHub Copilot CLI (each to prove). The coordinator reads the answer of a trusted decider source, and waits 30 minutes for it. No decider writes an answer yet: [SF-DECIDER-WORKFLOW-1](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md), [SF-DECIDER-FIRE-1](backlog/sf-decider-fire-1-the-coordinator-asks-the-decider-at-to-sort.md), [SF-DECIDER-PROMPT-1](backlog/sf-decider-prompt-1-the-decider-writes-its-answer-comment.md) |
 | Layer-2 scan | Claude Security branch scan (proven) |
 | Release security scan | Claude Security (proven); the target's code scanning (to prove) |
 
@@ -437,13 +437,14 @@ Today most roles use the owner's GitHub login.
 | Reviewer and security reviewer | The trusted source that the install writes: the owner's login through the Claude GitHub App. That is how a Claude Code cloud scheduled task posts. |
 | Coordinator, cloud scheduled task | The owner's login through the Claude GitHub App |
 | Coordinator, GitHub Actions workflow | `github-actions[bot]`, with the workflow's `GITHUB_TOKEN` |
+| Decider | None yet. The plan is the owner's decider GitHub App, used only by the decider workflow ([SF-DECIDER-SOURCE-1](backlog/sf-decider-source-1-the-decider-posts-as-an-identity-of-its-own.md)). A decider answer from a login that another role uses counts for nothing. |
 | Merger | The owner, with the merge command |
 
 The catalogue runs the Claude reviewer and security reviewer on the PC. A comment that `gh` posts from the PC carries no GitHub App, so it does not match that trusted source ([SF-REVIEWER-SOURCE-MATCH-1](backlog/sf-reviewer-source-match-1-a-pc-reviewer-does-not-match-its-trusted-source.md)).
 
 A builder can write a comment with the login of a reviewer.
 While the owner runs the merge command, the owner is the check.
-When `factoryMergesByItself` is true, the guard refuses a verdict from a login that a builder or the coordinator also uses.
+When `factoryMergesByItself` is true, the guard refuses a verdict from a login that a builder, the coordinator or the decider can also use.
 The install writes `factoryMergesByItself` false.
 
 **The guard decides every merge by rules.**
