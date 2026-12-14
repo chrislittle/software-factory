@@ -502,8 +502,18 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $global:SfFakeGhAnswers = $script:answers.Clone()
         $global:SfFakeGhAnswers['repos/contoso/target/actions/runs/5/jobs?filter=latest&per_page=100'] = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @{ total_count = 0 })) }
         $other = Join-Path $TestDrive 'no-jobs-field.json'
-        try { & $script:tool -Repository 'contoso/target' -OutFile $other }
+        try {
+            & $script:tool -Repository 'contoso/target' -OutFile $other
+            # The read itself must fail by the paged-list rule, at the jobs
+            # page. A read that failed for another cause further on (a
+            # workflow run with no id) would give the same document, so the
+            # document alone cannot show which rule refused (review of
+            # SF-APP-CI-READ-WORDS-1).
+            $read = InModuleScope SoftwareFactory { Read-SfAppCiResultRuns -Repository 'contoso/target' -Commit '2222222222222222222222222222222222222222' }
+        }
         finally { $global:SfFakeGhAnswers = $script:answers }
+        $read.result | Should -Be 'failed'
+        $read.reason | Should -BeExactly 'GitHub gave a page with no jobs for GET repos/contoso/target/actions/runs/5/jobs?filter=latest&per_page=100.'
         $doc = [System.IO.File]::ReadAllText($other) | ConvertFrom-Json -AsHashtable
         $null -eq $doc.repositories[0].pullRequests[0].ciResultRuns | Should -BeTrue
         $doc.repositories[0].reads.ciResultRuns.result | Should -Be 'failed'

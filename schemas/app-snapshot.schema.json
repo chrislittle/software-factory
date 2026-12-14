@@ -95,7 +95,7 @@
       }
     },
     "ciResultRun": {
-      "description": "One job named CI result of a GitHub Actions workflow run of the head commit, as GitHub gives it (SF-CI-RESULT-READ-1). The link is the page of the job. The app shows the words; it decides nothing from them.",
+      "description": "One check run named CI result on the head commit, as GitHub gives it. The app shows the words; it decides nothing from them.",
       "type": "object",
       "additionalProperties": false,
       "required": ["status", "conclusion", "commit", "link"],

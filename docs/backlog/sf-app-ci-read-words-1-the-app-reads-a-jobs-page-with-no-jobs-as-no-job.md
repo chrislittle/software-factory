@@ -40,24 +40,28 @@ What changed:
   reader (`Invoke-SfAppSnapshotRead` with `-PageField`) both ask it. A jobs
   page with no `jobs` field is now a failed read in the app snapshot. The
   pull request's `ciResultRuns` is null, and the app shows Not known.
-- The app snapshot's reader also refuses a total that does not match the
-  items, as the merge proof's reader did. Both readers now refuse a field
-  that is null or not a list. Before, the merge proof's reader could take a
-  null `jobs` field with a `total_count` of 1 as one item.
-- `schemas/app-snapshot.schema.json`: the description of `ciResultRun` says
-  a job named CI result of a workflow run, and that the link is the job's
-  page. The shape did not change.
+- The app snapshot's reader now checks the item count against
+  `total_count`, as the merge proof's reader did. Before, it did not check
+  the count, so a read cut short gave a shorter list.
+- The app snapshot's reader no longer drops a null item from a page of
+  workflow runs or jobs. The item goes on to the CI result read. A null
+  workflow run fails the read with "GitHub gave a workflow run with no id."
+  A null job makes `Get-SfCiResultJobList` give no list, and the app shows
+  the CI result runs "in a form that the app cannot read".
+- Both readers now refuse a field that is null or not a list. Before, the
+  merge proof's reader could take a null `jobs` field with a `total_count`
+  of 1 as one item.
 - The comment of the app's `RUN_WORDS` table and the help of the two
-  readers say the same. `docs/design.md` section 11 (How the app reads) says
-  the rule and names the fixture.
+  readers say a CI result run is a job of a workflow run. `docs/design.md`
+  section 11 (How the app reads) says the rule and names the fixture.
 
-The schema version: `app-snapshot` stays at version 1, with no entry in
-`docs/schema-changes.md`. The edit changes a `description` only, so no
-document becomes valid or not valid. A bump would make the app's snapshot
-source and `Merge-SfSnapshot` refuse every version 1 snapshot for no change
-in shape. Earlier description edits kept the version too, but each was in a
-pull request that also made or bumped that schema. The skill does not say
-which is right, so SF-SCHEMA-DESCRIPTION-VERSION-1 is filed.
+Not done here: the description of `ciResultRun` in
+`schemas/app-snapshot.schema.json` still says "One check run named CI
+result". The first build changed it and kept version 1. The review found
+that this breaks CLAUDE.md hard rule 1 as written: any change to a schema
+bumps `schemaVersion`. So this branch leaves the schema as main has it.
+SF-SCHEMA-DESCRIPTION-VERSION-1 decides whether a description-only change
+bumps the version, and then fixes this description.
 
 Tests:
 
