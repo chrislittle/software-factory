@@ -17,8 +17,8 @@ tools), section 11, section 14.9 (one picture of the factory), section 15
 and section 16.
 Revised 2026-12-14 with the owner's decision on where builders run: never
 on the owner's PC by default, and on one of three hosts that the target
-chooses: a GitHub-hosted runner, the owner's own self-hosted runner, or
-Anthropic's cloud (design rule 2; section 7, Where builders run by default;
+chooses: a GitHub-hosted runner, a builder-only machine of the owner
+(never a CI runner), or Anthropic's cloud (design rule 2; section 7, Where builders run by default;
 SF-BUILDER-HOST-1).
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
@@ -156,8 +156,10 @@ target is the owner's choice at cut-over (section 10).
 2. **By default, the owner's PC runs only the app.** Decided 2026-12-14 by
    the owner (section 12; section 7, Where builders run by default). A
    builder never runs on the owner's PC by default. It runs on one of three
-   hosts, a choice for each target: a GitHub-hosted runner, the owner's own
-   self-hosted runner (a private target only), or Anthropic's cloud. A PC
+   hosts, a choice for each target: a GitHub-hosted runner, a builder-only
+   machine of the owner (a private target only, never a CI runner), or
+   Anthropic's cloud. On a private target, no builder depends on included
+   GitHub Actions minutes. A PC
    builder is a fourth choice, a work type that the owner turns on, after
    a warning: it runs with the owner's own GitHub sign-in and rights. The PC
    is the owner's computer, with Windows or macOS. The decision of
@@ -177,9 +179,12 @@ target is the owner's choice at cut-over (section 10).
      and the Claude Code GitHub Action builder (section 7, Where builders
      run by default).
 
-   Since 2026-12-14 the owner's own self-hosted runner may also run a
-   builder of a private target, by the runner labels that the settings file
-   names for builders (section 7, Where builders run by default, host 2;
+   A builder never runs on a runner that runs the target's CI (the
+   owner's decision of 2026-12-14). A builder of a private target may run
+   on a builder-only machine of the owner, which never runs CI: a custom
+   environment of the Copilot cloud agent, or a builder-only pool of
+   single-use self-hosted runners whose labels no CI workflow names
+   (section 7, Where builders run by default, host 2;
    SF-SETTINGS-BUILDER-RUNNER-1).
 
    A decider on a GitHub-hosted runner is not decided: section 6 says where
@@ -240,7 +245,7 @@ it. "To prove" means that no probe has measured that choice yet.
 |---|---|---|
 | Coordinator | Claude Code cloud scheduled tasks; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Cloud scheduled tasks, by six probes. The GitHub Actions workflow: built and to prove; probes 1, 2, 3 and 5 passed (SF-ACTIONS-HOST-1), and probe 4 waits for the owner (SF-ACTIONS-HOST-MERGE-1). The Azure Functions app: not built. |
 | Decider | A Claude Code cloud scheduled task; the Claude API; GitHub Copilot CLI (section 6) | The cloud scheduled task and the Claude API first. Copilot CLI: to prove, in the decider probes. |
-| Builders | The builder work types of section 7. By default a builder never runs on the PC: its host is a GitHub-hosted runner, the owner's own self-hosted runner, or Anthropic's cloud (section 7, Where builders run by default). | As section 7 says for each. The default Claude builder, the Claude Code GitHub Action builder, is not built (SF-ACTION-BUILDER-1). |
+| Builders | The builder work types of section 7. By default a builder never runs on the PC: its host is a GitHub-hosted runner, a builder-only machine of the owner (never a CI runner), or Anthropic's cloud (section 7, Where builders run by default). | As section 7 says for each. The default Claude builder, the Claude Code GitHub Action builder, is not built (SF-ACTION-BUILDER-1). |
 | Reviewer | The Claude reviewer; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude reviewer first. Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
 | Security reviewer (risky paths) | The Claude security reviewer; a Copilot CLI reviewer with the security-review skill | The Claude security reviewer. The Copilot CLI security reviewer: to prove, in the review bake-off. |
 | Layer-2 scan (the owner's branch scan) | Claude Security | Only this choice. |
@@ -2119,8 +2124,8 @@ dispatch (SF-MERGE-WORKFLOW-1).
 **This part applies only to an owner who turns a PC builder on**
 (SF-BUILDER-HOST-1). On 2026-12-14 the owner decided that a builder never
 runs on the PC by default, and that the PC runs only the app by default
-(design rule 2). A builder runs on a GitHub-hosted runner, on the owner's
-own self-hosted runner, or in Anthropic's cloud (section 7, Where builders run
+(design rule 2). A builder runs on a GitHub-hosted runner, on a builder-only
+machine of the owner, or in Anthropic's cloud (section 7, Where builders run
 by default). None of the three uses the PC's `gh` sign-in. So the change of
 the PC's `gh` sign-in below is no longer a step for every owner.
 
@@ -2911,7 +2916,7 @@ CI runners in its settings file (section 9), not from the factory.
 
 | Work type | Product | Model | Runs on | At once |
 |---|---|---|---|---|
-| Claude Code GitHub Action builder (not built; the default Claude builder since 2026-12-14) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or on the owner's own self-hosted runner for a private target (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
+| Claude Code GitHub Action builder (not built; the default Claude builder of a public target since 2026-12-14) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
 | Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue still sets it on, SF-BOOTSTRAP-PLAN-KEY-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
 | GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model chosen in Copilot CLI (to be measured) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit || GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job on a GitHub-hosted Ubuntu runner | One per issue |
 | Claude cloud builder (to be proven) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
@@ -2985,21 +2990,22 @@ rule gives it from the three job facts (SF-DIFFICULTY-1):
 
 | Path | Builder on the PC | Builder in the cloud |
 |---|---|---|
-| The Claude path | Claude Code builder on the PC | Claude Code GitHub Action builder (on a GitHub-hosted or self-hosted runner; not built); Claude cloud builder (Anthropic's cloud) |
+| The Claude path | Claude Code builder on the PC | Claude Code GitHub Action builder (on a GitHub-hosted runner, or on a builder-only runner pool; not built); Claude cloud builder (Anthropic's cloud) |
 | The GitHub Copilot path | GitHub Copilot CLI builder on the PC | GitHub Copilot cloud agent |
 
-In this table, "in the cloud" means a runner (GitHub-hosted, or the
-owner's own self-hosted runner) or Anthropic's cloud. The PC column is off
+In this table, "in the cloud" means a GitHub-hosted runner, a builder-only
+machine of the owner, or Anthropic's cloud. The PC column is off
 by default (Where builders run by default, below).
 
 **Both paths run at the same time** (the owner's direction of 2026-12-14;
 SF-BUILDER-HOST-1). The allowance of one plan is not enough to empty a
 large backlog. So a target with both tools runs Claude builders and GitHub
 Copilot builders at the same time. Each path stays within the limit of its
-own plan and of its own work types (rule 3 below). On a private target with
-no paid minutes, the Claude path can run on the owner's own self-hosted
-runner or in Anthropic's cloud. For the GitHub Copilot path there, three
-things are open (Where builders run by default, The GitHub Copilot path,
+own plan and of its own work types (rule 3 below). On a private target, no
+builder depends on included GitHub Actions minutes: the Claude path runs in
+Anthropic's cloud, and the GitHub Copilot path runs in a custom environment
+on a builder-only Linux machine of the owner. For the GitHub Copilot path
+there, three things are open (Where builders run by default, The GitHub Copilot path,
 below). The path rules
 choose the path of one job. They never hold a job back from a path that has
 room while the other path is full. Not built (SF-ROUTE-PATHS-1,
@@ -3181,14 +3187,23 @@ merge without the security pass.
   owner's PC runs only the app (design rule 2).
 - The host of a builder is a choice for each target. Each of the three
   hosts below keeps the builder off the owner's own sign-in on the PC.
-- For an owner with Claude, the builder on a runner is Claude Code in a
-  GitHub Actions job of the target: the Claude Code GitHub Action builder.
-  It signs in to Claude with the owner's plan. The owner runs
+- **A builder never runs on a runner that runs the target's CI** (the
+  owner's decision of 2026-12-14). Building and CI stay apart. A machine
+  of the owner that builds is a builder-only machine, and it never runs
+  CI.
+- **On a private target, no builder depends on included GitHub Actions
+  minutes** (the owner's decision of 2026-12-14). Other automation of the
+  owner already uses that allowance.
+- For an owner with Claude, the builder on a public target is Claude Code
+  in a GitHub Actions job of the target: the Claude Code GitHub Action
+  builder. It signs in to Claude with the owner's plan. The owner runs
   `claude setup-token` once and keeps the result as the repository secret
   `CLAUDE_CODE_OAUTH_TOKEN`. This work type is not built
-  (SF-ACTION-BUILDER-1).
-- For an owner with GitHub Copilot, the builder is the Copilot cloud agent
-  (The GitHub Copilot path, below).
+  (SF-ACTION-BUILDER-1). On a private target, the Claude builder runs in
+  Anthropic's cloud (host 3).
+- For an owner with GitHub Copilot, the builder is the Copilot cloud agent.
+  On a private target it runs in a custom environment on a builder-only
+  Linux machine of the owner (The GitHub Copilot path, below).
 - A target with both tools runs both paths at the same time, each within
   its own plan's limit (section 7, The Claude path and the GitHub Copilot
   path).
@@ -3199,51 +3214,72 @@ merge without the security pass.
   not show this warning yet (SF-BOOTSTRAP-PLAN-KEY-1).
 
 **The three hosts** (the owner added the second and the third on
-2026-12-14, for a private target with no paid minutes):
+2026-12-14, for a private target; the owner set the defaults of a private
+target later the same day):
 
 | Host | When it is the default | What pays | The builder's GitHub identity |
 |---|---|---|---|
-| 1. A GitHub-hosted runner | A public target | Free in a public repository; GitHub Actions minutes in a private one | The job's short-lived token (below) |
-| 2. The owner's own self-hosted runner | A private target that has one | The owner's own machine. No GitHub Actions minutes | The job's short-lived token, never the owner's sign-in |
-| 3. Anthropic's cloud: the Claude cloud builder (SF-CLOUD-BUILDER-1) | A choice for an owner with Claude, for a private target with neither of the above | The owner's Claude plan. No GitHub Actions minutes | The owner's GitHub access through an Anthropic proxy (below) |
+| 1. A GitHub-hosted runner | Both paths of a public target | Free in a public repository. Never a default for a private target | The job's short-lived token (below) |
+| 2. A builder-only machine of the owner, never a CI runner | The GitHub Copilot path of a private target: a custom environment of the Copilot cloud agent on a builder-only Linux machine | The owner's own machine. Whether it uses GitHub Actions minutes is not verified (SF-COPILOT-CUSTOM-ENV-PROBE-1) | Not verified for the custom environment (SF-COPILOT-CUSTOM-ENV-PROBE-1) |
+| 3. Anthropic's cloud: the Claude cloud builder (SF-CLOUD-BUILDER-1) | The Claude path of a private target | The owner's Claude plan. No GitHub Actions minutes | The owner's GitHub access through an Anthropic proxy (below) |
 
-- For a private target with no self-hosted runner, the bootstrap names
-  host 1 (within the included compute) and host 3 with their costs, and
-  the owner chooses. Not built (SF-BOOTSTRAP-PLAN-KEY-1).
-- The settings file of the target names the labels of the owner's runner.
+- GitHub's page says that each GitHub-hosted runner, except a single-CPU
+  runner, is a new machine that GitHub hosts
+  (https://docs.github.com/en/actions/concepts/runners/github-hosted-runners,
+  read 2026-12-14). Whether GitHub reuses one for a second job, that page
+  does not say.
+- The bootstrap shows the hosts with their costs, and the owner chooses.
+  Not built (SF-BOOTSTRAP-PLAN-KEY-1).
+- In the registry, `runsOn` `github-hosted-runner` names host 1 and
+  `anthropic-cloud` names host 3. Whether host 2 needs its own `runsOn`
+  value is decided in SF-SETTINGS-BUILDER-RUNNER-1.
+
+**Host 2, a builder-only machine of the owner** (each page read
+2026-12-14). It has two forms:
+
+- **A custom environment of the Copilot cloud agent.** This is the
+  default of the GitHub Copilot path on a private target (The GitHub
+  Copilot path, below).
+- **A builder-only pool of single-use self-hosted runners,** for the
+  Claude Code GitHub Action builder. It is never a default. The owner
+  chooses it only when the owner decides that the allowance of the other
+  hosts is too small. The pool is never shared with the target's CI: its
+  runner labels are used only by builder workflows, and the CI workflows
+  never name them. The settings file of the target names these labels.
   The builder workflow puts them in `runs-on`. The settings file has no
   such field yet, and this branch changes no schema
   (SF-SETTINGS-BUILDER-RUNNER-1).
-- In the registry, `runsOn` `github-hosted-runner` names host 1. Whether
-  host 2 needs its own `runsOn` value is decided in
-  SF-SETTINGS-BUILDER-RUNNER-1.
 
-**Host 2, the owner's own self-hosted runner** (each page read
-2026-12-14):
+The rules for both forms:
 
 - GitHub's billing page lists self-hosted runners as usage that "remains
   free independently and does not reduce the included compute usage"
   (https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+  The page does not name a custom environment of the Copilot cloud agent.
 - GitHub's page says that "self-hosted runners should almost never be used
   for public repositories on GitHub". They "can be persistently
   compromised by untrusted code in a workflow"
   (https://docs.github.com/en/actions/reference/security/secure-use).
 - So the factory uses host 2 for a private target only.
-- The runner machine holds no credential of the owner: no `gh` sign-in, no
-  browser session, no key. The job gets only its own short-lived token.
+- The machine holds no credential of the owner: no `gh` sign-in, no
+  browser session, no key.
+- A machine that builds never runs CI, and a CI runner never builds. A
+  builder could leave a change on a reused machine, and the next CI run
+  on that machine would then not prove the commit.
 - One-job runners are preferred. A just-in-time runner performs "at most
   one job before being automatically removed" (the same page).
-- That the factory's builder works on a self-hosted runner is not measured
-  (SF-SELF-HOSTED-BUILDER-SANDBOX-1).
+- That the factory's builder works on a builder-only pool is not measured
+  (SF-SELF-HOSTED-BUILDER-SANDBOX-1). That the Copilot cloud agent works
+  in a custom environment is not measured (SF-COPILOT-CUSTOM-ENV-PROBE-1).
 
 **Host 3, Anthropic's cloud** (https://code.claude.com/docs/en/security, read
 2026-12-14):
 
-- A cloud session runs "in an isolated, Anthropic-managed VM".
-- "GitHub credentials are stored encrypted on Anthropic's servers and
-  never enter the session VM." The VM holds "a short-lived credential
-  scoped to that session". An Anthropic proxy attaches the GitHub
-  credential on the server side.
+- A cloud session runs in an isolated sandbox that Anthropic manages.
+- "GitHub credentials are stored encrypted on Anthropic's servers" and
+  never go into the session's sandbox. The sandbox holds "a short-lived
+  credential scoped to that session". An Anthropic proxy attaches the
+  GitHub credential on the server side.
 - The proxy "rejects branch deletions and pushes of anything other than a
   branch". GitHub applies the branch rules "to the GitHub access you
   connected", and "A rule that access can bypass doesn't block a session's
@@ -3273,25 +3309,37 @@ read 2026-12-14):
   A session also "uses one premium request per session, multiplied by the
   model's rate"
   (https://docs.github.com/en/copilot/concepts/billing/copilot-requests).
-- **It can run on a self-hosted runner, with limits**
-  (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/customize-the-agent-environment):
-  - The setting "applies only when Copilot runs on GitHub Actions", not to
-    "sessions that run in a cloud sandbox".
-  - "We recommend that you only use Copilot cloud agent with ephemeral,
-    single-use runners that are not reused for multiple jobs." "Most
-    customers set this up using ARC (Actions Runner Controller) or the
-    GitHub Actions Runner Scale Set Client." The file
-    `copilot-setup-steps.yml` names the scale set in `runs-on`.
-  - "The firewall is not compatible with self-hosted runners." The owner
-    disables the integrated firewall in the repository settings, and the
-    runner allows the outbound hosts that the page names.
-  - "Copilot cloud agent is only compatible with Ubuntu x64 and Windows
-    64-bit runners."
-- **So on a private target with no paid minutes,** the Copilot cloud agent
-  needs the owner's own single-use runner, with Ubuntu x64 or Windows 64-bit.
-- **Open for that target:**
-  1. Whether the factory's Copilot jobs run on such a runner of the owner.
-     Not measured (SF-COPILOT-AGENT-SELF-HOSTED-1).
+- **On a private target, it runs in a custom environment** (the owner's
+  decision of 2026-12-14: no builder of a private target depends on
+  included minutes). GitHub's page
+  (https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/create-a-custom-environment,
+  read 2026-12-14) says:
+  - "A custom environment is a Linux machine or codespace running the
+    Copilot host, `copilotd`".
+  - "You need a Linux machine and npm or Homebrew to install the
+    prerelease version of Copilot CLI".
+  - "You are responsible for the machine, its workspace and tools, and
+    keeping the host running and up to date."
+  - The page does not say whether a session in a custom environment uses
+    GitHub Actions minutes, what it bills, or which GitHub identity makes
+    its pushes. Each of these is not verified.
+- **So the factory's design is a builder-only Linux machine** of the
+  owner, which runs `copilotd` and never runs CI (host 2). It holds no
+  credential of the owner apart from what `copilotd` needs; what that is,
+  is not verified.
+- **A self-hosted Actions runner is not the Copilot path of a private
+  target.** GitHub's other page
+  (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/customize-the-agent-environment,
+  read 2026-12-14) says that the runner setting "applies only when Copilot
+  runs on GitHub Actions". It recommends "ephemeral, single-use runners",
+  says "The firewall is not compatible with self-hosted runners", and
+  supports only "Ubuntu x64 and Windows 64-bit runners". The factory does
+  not use this form, because a session on GitHub Actions can depend on
+  the Actions allowance.
+- **Open for a private target:**
+  1. Whether a factory job runs in a custom environment, whether it uses
+     any GitHub Actions minutes, and which GitHub identity makes its
+     pushes. Not measured (SF-COPILOT-CUSTOM-ENV-PROBE-1).
   2. Its CI. The CI runs of its pull request waited with
      `action_required`, because the repository setting "Require approval
      for workflow runs" for the Copilot cloud agent was on (measured,
@@ -3379,7 +3427,8 @@ read 2026-12-14):
 - Standard GitHub-hosted runners are free in a public repository.
 - Self-hosted runners are on the list of usage that "remains free
   independently and does not reduce the included compute usage". The
-  owner's own machine and its power are the owner's cost.
+  owner's own machine and its power are the owner's cost. The page does
+  not name a custom environment of the Copilot cloud agent.
 - A Claude cloud session uses the owner's Claude plan and no GitHub Actions
   minutes (the Claude cloud builder runs in Anthropic's cloud, not on a
   runner; SF-CLOUD-BUILDER-1).
@@ -3396,7 +3445,8 @@ read 2026-12-14):
   multiplied by the model's rate"
   (https://docs.github.com/en/copilot/concepts/billing/copilot-requests).
   Its compute draws on the GitHub account's monthly allowance, as GitHub
-  Actions compute does (The GitHub Copilot path, above).
+  Actions compute does (The GitHub Copilot path, above). For a custom
+  environment, what it uses is not verified (SF-COPILOT-CUSTOM-ENV-PROBE-1).
 
 **What is not built, and where it is:**
 
@@ -3404,12 +3454,13 @@ read 2026-12-14):
   record (SF-ACTION-BUILDER-1).
 - The probe that a builder on a runner, or in Anthropic's cloud, cannot change
   a setting, a rule or a secret (SF-ACTION-BUILDER-SANDBOX-1).
-- The settings field for the labels of the owner's self-hosted runner
+- The settings field for the labels of the owner's builder-only runner
+  pool, which refuses a label that a CI workflow uses
   (SF-SETTINGS-BUILDER-RUNNER-1).
-- A sandbox run of the builder on a self-hosted runner that holds no
-  credential of the owner (SF-SELF-HOSTED-BUILDER-SANDBOX-1).
-- A sandbox run of the factory's Copilot jobs on the owner's own
-  single-use runner (SF-COPILOT-AGENT-SELF-HOSTED-1).
+- A sandbox run of the builder on a builder-only single-use runner that
+  holds no credential of the owner (SF-SELF-HOSTED-BUILDER-SANDBOX-1).
+- A sandbox run of a Copilot cloud agent job in a custom environment on a
+  temporary builder-only Linux machine (SF-COPILOT-CUSTOM-ENV-PROBE-1).
 - Both paths at the same time, each within its own plan's limit
   (SF-ROUTE-PATHS-1, SF-TOOL-PARITY-1).
 - A start of the Copilot cloud agent that needs no PC. Today the command on
@@ -4337,7 +4388,7 @@ Stages, each passing before the next:
    - cloud scheduled tasks as coordinator: a label and a pull request event each wake it; the last CI job's label wakes it; it merges at a named commit and is refused when the head moved; two events at once do not both act on one job; the hourly run picks up a missed event; one version of 15 items stays inside the limits (all six pass, or the coordinator is the Function);
    - the coordinator fires the decider cloud scheduled task and the answer comes back through GitHub; the same through the Claude API; the same through GitHub Copilot CLI (to prove: where it runs, and that its answers stay inside the fixed set);
    - a Claude cloud builder as a cloud scheduled task and through Managed Agents builds one item to a pull request; the cheaper one that works is used;
-   - the Claude Code GitHub Action builder, the default Claude builder since 2026-12-14, builds one item to a pull request on a GitHub-hosted runner, and its push starts CI (SF-ACTION-BUILDER-1); the same builder on a self-hosted runner that holds no credential of the owner (SF-SELF-HOSTED-BUILDER-SANDBOX-1); a probe shows that it cannot change a setting, a rule or a secret of the target (SF-ACTION-BUILDER-SANDBOX-1); the Copilot cloud agent starts with no PC (SF-COPILOT-AGENT-START-NO-PC-1);
+   - the Claude Code GitHub Action builder, the default Claude builder since 2026-12-14, builds one item to a pull request on a GitHub-hosted runner, and its push starts CI (SF-ACTION-BUILDER-1); the same builder on a builder-only single-use runner that holds no credential of the owner and never runs CI (SF-SELF-HOSTED-BUILDER-SANDBOX-1); a Copilot cloud agent job in a custom environment on a temporary builder-only Linux machine (SF-COPILOT-CUSTOM-ENV-PROBE-1); a probe shows that it cannot change a setting, a rule or a secret of the target (SF-ACTION-BUILDER-SANDBOX-1); the Copilot cloud agent starts with no PC (SF-COPILOT-AGENT-START-NO-PC-1);
    - the review bake-off: the cloud scheduled task reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the cloud scheduled task finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
    - assigning an issue starts the Copilot cloud agent;
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;
@@ -4671,7 +4722,7 @@ Content-Security-Policy. These things are different:
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | Decided by the owner, choice A (recorded 2026-11-30): the command on the PC makes the call, with `gh` as the owner. It is the one measured way, and it needs no secret. Since 2026-12-14 choice A is only for an owner who turns a PC work type on. The default needs a start with no PC, which is open (SF-COPILOT-AGENT-START-NO-PC-1), so the two sandbox probes are no longer optional (SF-COPILOT-AGENT-START-PROBE-1). |
-| Where builders run (section 7, Where builders run by default; SF-BUILDER-HOST-1) | Decided 2026-12-14 by the owner. A builder never runs on the owner's PC by default. Its host is a choice for each target, of three: a GitHub-hosted runner (the default for a public target), the owner's own self-hosted runner (the default for a private target that has one; private targets only), or Anthropic's cloud (the Claude cloud builder, on the owner's Claude plan). On a runner, an owner with Claude gets the Claude Code GitHub Action builder, signed in with the plan key `CLAUDE_CODE_OAUTH_TOKEN`. An owner with only GitHub Copilot gets the Copilot cloud agent. The PC runs only the app by default. A PC builder is a work type that the owner turns on, after a warning that it runs with the owner's own GitHub sign-in and rights. The switch of `gh` on the PC to a fine-grained token (decided 2026-12-11) is no longer a step for every owner: a `gh` sign-in is for the whole PC, so it changes every other project of the owner. |
+| Where builders run (section 7, Where builders run by default; SF-BUILDER-HOST-1) | Decided 2026-12-14 by the owner. A builder never runs on the owner's PC by default. Its host is a choice for each target, of three: a GitHub-hosted runner (the default for a public target), a builder-only machine of the owner (private targets only), or Anthropic's cloud (the Claude cloud builder, on the owner's Claude plan). A builder never runs on a runner that runs the target's CI. On a private target, no builder depends on included GitHub Actions minutes: the Claude builder runs in Anthropic's cloud, and the Copilot cloud agent runs in a custom environment on a builder-only Linux machine. A builder-only pool of single-use self-hosted runners is the owner's choice, only when the other hosts are too small. On a public target, an owner with Claude gets the Claude Code GitHub Action builder, signed in with the plan key `CLAUDE_CODE_OAUTH_TOKEN`. An owner with only GitHub Copilot gets the Copilot cloud agent. The PC runs only the app by default. A PC builder is a work type that the owner turns on, after a warning that it runs with the owner's own GitHub sign-in and rights. The switch of `gh` on the PC to a fine-grained token (decided 2026-12-11) is no longer a step for every owner: a `gh` sign-in is for the whole PC, so it changes every other project of the owner. |
 | Which builder takes a risky job or a complex job when no PC builder is on (section 7, routing; SF-ROUTE-BUILDER-HOST-1) | not decided. On 2026-11-30 the owner decided that a risky job never goes to a cloud builder (SF-JOB-FACTS-1), and the default of the setting `complexity` sends a complex job only to the PC. With no PC builder on, both wait. The recommendation: after SF-ACTION-BUILDER-SANDBOX-1 passes, let the builder of the target's host (a runner or Anthropic's cloud) take both. The guard still asks for the security pass on a risky path. |
 | The source of the factory's structure and terms (section 3b; SF-LOOPS-DESIGN-1) | Decided 2026-12-03 by the owner: the engineering post that section 3b names is the factory's official source, and the factory uses its terms. The owner's words: "it should influence the design & framework fully as its official... the terminology should align". |
 | Where the owner stands in the loops (section 3b, The owner's role) | Decided 2026-12-03 by the owner: the factory starts at the end state of the source. No person reads code at the seam. The owner says what "done" means when the decider is not sure, says yes or no to proposed rules, and answers judgement questions. The owner's words: "i want to start at the end state... I'm not a dev and cannot read code anyway so me looking at something means nothing. I want to be the judgement/decision in plain terms not review code." |

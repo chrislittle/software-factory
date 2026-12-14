@@ -90,7 +90,7 @@ item's table decides whether a target has both paths.
 ## Added 2026-12-14 (SF-BUILDER-HOST-1)
 
 The builder host is now a choice for each target: a GitHub-hosted runner,
-the owner's own self-hosted runner, or Anthropic's cloud, and never the PC
+a builder-only machine of the owner (never a CI runner), or Anthropic's cloud, and never the PC
 by default (design section 7, Where builders run by default). Both paths
 run at the same time, each within its own plan's limit. The parity table
 needs a row for each host:
@@ -98,5 +98,6 @@ needs a row for each host:
 - Claude: the Claude Code GitHub Action builder on a runner
   (SF-ACTION-BUILDER-1), and the Claude cloud builder in Anthropic's cloud
   (SF-CLOUD-BUILDER-1).
-- GitHub Copilot: the Copilot cloud agent. GitHub says it can run on a single-use self-hosted
-  runner; a factory job on one is not measured (SF-COPILOT-AGENT-SELF-HOSTED-1).
+- GitHub Copilot: the Copilot cloud agent. On a private target it runs in a
+  custom environment on a builder-only Linux machine; a factory job there is
+  not measured (SF-COPILOT-CUSTOM-ENV-PROBE-1).

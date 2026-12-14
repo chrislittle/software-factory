@@ -24,7 +24,7 @@ Three facts make the probe needed:
 - A deleted secret's credential "stays valid" (the same Claude page).
 
 The Claude cloud builder in Anthropic's cloud (host 3) is in this item too.
-Claude's page says that GitHub credentials "never enter the session VM",
+Claude's page says that GitHub credentials never go into the session's sandbox,
 and that GitHub applies the branch rules "to the GitHub access you
 connected" (https://code.claude.com/docs/en/security, read 2026-12-14). So
 the session acts with the owner's connected access through the Claude

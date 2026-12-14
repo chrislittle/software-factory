@@ -46,10 +46,13 @@ stays a choice.
   never takes the job from text in a `${{ }}` inside a `run:` step.
 - The builder uses `GITHUB_TOKEN` or the Claude GitHub App token, never a
   personal access token.
-- The workflow runs on a GitHub-hosted runner, or on the owner's own
-  self-hosted runner when the settings file names its labels (design
-  section 7, host 2; SF-SETTINGS-BUILDER-RUNNER-1). A public target never
-  gets a self-hosted runner.
+- The workflow runs on a GitHub-hosted runner of a public target. On a
+  private target it runs only on a builder-only pool of single-use
+  self-hosted runners that the owner chose and whose labels the settings
+  file names (design section 7, host 2; SF-SETTINGS-BUILDER-RUNNER-1). It
+  never runs on a runner that runs the target's CI, and never on a
+  GitHub-hosted runner of a private target. A public target never gets a
+  self-hosted runner.
 - The builder writes its end record as the factory's builders do, and the
   coordinator reads it (Pester tests with mutation checks for each rule
   the code adds).

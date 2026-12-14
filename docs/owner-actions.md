@@ -256,8 +256,9 @@ and what waits for it.
       rights. The build session tells you when it is done. Then the line
       Worker admin rights of `Test-SfFactoryReady` says Passed.
     - Since 2026-12-14, no builder runs on your PC by default. A builder
-      runs on a GitHub-hosted runner, on your own self-hosted runner, or in
-      Anthropic's cloud (design section 7, Where builders run by default). The
+      runs on a GitHub-hosted runner, on a machine of yours that only builds
+      and never runs CI, or in Anthropic's cloud (design section 7, Where
+      builders run by default). The
       wait above is then only for a target where you turn a PC builder on.
       For a target with no PC builder, this action waits for
       SF-ACTION-BUILDER-SANDBOX-1. That probe shows whether such a builder

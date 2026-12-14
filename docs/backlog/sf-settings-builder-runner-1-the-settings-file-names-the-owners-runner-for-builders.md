@@ -1,21 +1,23 @@
-# SF-SETTINGS-BUILDER-RUNNER-1: the settings file names the labels of the owner's self-hosted runner for builders
+# SF-SETTINGS-BUILDER-RUNNER-1: the settings file names the labels of the owner's builder-only runner pool
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: schema and code.
 
-> **Open board** | Open work | 124 | **SF-SETTINGS-BUILDER-RUNNER-1** | **A target cannot say that its builders run on the owner's own self-hosted runner: the settings file has no field for the runner labels** |
+> **Open board** | Open work | 124 | **SF-SETTINGS-BUILDER-RUNNER-1** | **A target cannot say that its builders run on a builder-only pool of the owner's runners: the settings file has no field for those labels** |
 
 ## What is wrong
 
-The owner decided on 2026-12-14 that a builder of a private target can run
-on the owner's own self-hosted runner, and that this host is the default
-when the target has one (design section 7, Where builders run by default,
-host 2; SF-BUILDER-HOST-1). The builder workflow puts the runner labels in
-`runs-on`.
+The owner decided on 2026-12-14 that a builder never runs on a runner that
+runs the target's CI. A builder of a private target may run on a
+builder-only pool of single-use self-hosted runners of the owner, which
+never runs CI. That pool is never a default: the owner chooses it only
+when the allowance of the other hosts is too small (design section 7,
+Where builders run by default, host 2; SF-BUILDER-HOST-1). The builder
+workflow puts the pool's runner labels in `runs-on`.
 
 The settings file (schema `target-settings`) has no field for those
 labels. Its CI runners entries are for CI, and design rule 3 keeps the
-target's own CI runners for CI, except for this case. The registry's
-`runsOn` has `github-hosted-runner` and no value for a self-hosted runner.
+target's own CI runners for CI only. The registry's `runsOn` has
+`github-hosted-runner` and no value for a self-hosted runner.
 
 ## What it must prove
 
@@ -24,6 +26,11 @@ target's own CI runners for CI, except for this case. The registry's
 - The schema change bumps `schemaVersion`, with an entry in
   `docs/schema-changes.md`, a sample, a move for the old version, and a
   test. Check the next version against the other open branches first.
+- A reader refuses a builder label that is also a CI runner label of the
+  same settings file, or a label that a CI workflow of the target names in
+  `runs-on`. The job waits for the owner, and the reason names the label.
+  A CI workflow that cannot be read makes the check Not known, never a
+  pass.
 - A reader refuses the field on a public target, by name, because GitHub
   says that self-hosted runners "should almost never be used for public
   repositories" (https://docs.github.com/en/actions/reference/security/secure-use,

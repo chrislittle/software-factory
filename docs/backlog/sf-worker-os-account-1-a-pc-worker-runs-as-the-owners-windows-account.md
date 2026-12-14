@@ -29,7 +29,7 @@ no browser session and holds only the limited token.
 
 The owner decided on 2026-12-14 that no builder runs on the owner's PC by
 default (design section 7, Where builders run by default;
-SF-BUILDER-HOST-1). A builder runs on a GitHub-hosted runner, on the
-owner's own self-hosted runner, or in Anthropic's cloud. So by default no
+SF-BUILDER-HOST-1). A builder runs on a GitHub-hosted runner, on a
+builder-only machine of the owner, or in Anthropic's cloud. So by default no
 worker runs as the owner's Windows account. This item applies only to an
 owner who turns a PC builder on.

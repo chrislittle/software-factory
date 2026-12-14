@@ -23,7 +23,7 @@ This reverses or keeps a decision of the owner, so the owner decides
 
 | Choice | What happens |
 |---|---|
-| A (recommended): after SF-ACTION-BUILDER-SANDBOX-1 passes, the builder of the target's host (a GitHub-hosted runner, the owner's self-hosted runner, or Anthropic's cloud) can take a risky job and a complex job | No job waits for the PC. A risky job still gets the security pass, and the guard still checks it. The probe shows whether that builder can change a rule or read a secret. |
+| A (recommended): after SF-ACTION-BUILDER-SANDBOX-1 passes, the builder of the target's host (a GitHub-hosted runner, a builder-only machine of the owner, or Anthropic's cloud) can take a risky job and a complex job | No job waits for the PC. A risky job still gets the security pass, and the guard still checks it. The probe shows whether that builder can change a rule or read a secret. |
 | B: keep both rules | A risky job and a complex job wait until the owner turns a PC builder on. |
 | C: a complex job can go to a runner; a risky job stays on the PC | A risky job waits until the owner turns a PC builder on. |
 

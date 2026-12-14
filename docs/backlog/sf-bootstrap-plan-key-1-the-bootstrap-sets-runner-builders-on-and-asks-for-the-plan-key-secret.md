@@ -24,12 +24,16 @@ actions has no step for the secret.
 ## What it must prove
 
 - The plan chooses the builder host by the rules of design section 7, Where
-  builders run by default: a GitHub-hosted runner for a public target; the
-  owner's own self-hosted runner for a private target that names one
-  (SF-SETTINGS-BUILDER-RUNNER-1); for a private target with neither, it
-  names a GitHub-hosted runner (within the included compute) and
-  Anthropic's cloud with their costs, and the owner chooses with a
-  parameter. It never chooses a self-hosted runner for a public target.
+  builders run by default: a GitHub-hosted runner for a public target. For
+  a private target, no builder depends on included GitHub Actions minutes:
+  the Claude builder runs in Anthropic's cloud, and the Copilot cloud agent
+  runs in a custom environment on a builder-only Linux machine of the owner
+  (SF-COPILOT-CUSTOM-ENV-PROBE-1). A builder-only pool of single-use
+  self-hosted runners is used only when the owner names it with a
+  parameter (SF-SETTINGS-BUILDER-RUNNER-1). The plan never puts a builder on
+  a runner that runs the target's CI, never puts a builder of a private
+  target on a GitHub-hosted runner, and never chooses a self-hosted runner
+  for a public target.
 - With each `-Tools` choice, a plan of the bootstrap has no PC work type on,
   unless the owner turns it on with a parameter of the command (never a
   keyboard prompt, hard rule 6).
