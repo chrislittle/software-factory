@@ -366,6 +366,51 @@ function Get-SfRouteStep {
     & $unreadable
 }
 
+function Get-SfFactsStep {
+    <#
+        The step at To sort (design section 4, The intake step;
+        SF-ROUTE-INPUTS-1), from the facts document Get-SfJobFactsWrite gave
+        (add, needsOwner, reason):
+        - needsOwner: the job waits for the owner with the reason. The labels
+          to add go in the same label call as factory:needs-owner, after it
+          in the list, so a stop never leaves facts with no wait.
+        - labels to add and no owner: the step writes them, then the status.
+        - nothing to add: the job waits at To sort. The answer is the reason
+          (a string) for the caller's wait that writes no status, or, when
+          -OwnerShown (the status comment still shows a wait for the owner),
+          a wait that writes the status again without the wait.
+        A document of any other shape, a label outside the five job fact
+        labels, or two labels of one kind is Not known (hard rule 13).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][object]$Facts, [Parameter()][bool]$OwnerShown = $false)
+    $unreadable = { Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' -Reason 'Not known: the coordinator did not read the job facts.' }
+    if ($Facts -isnot [System.Collections.IDictionary]) { return (& $unreadable) }
+    $why = $Facts['reason']
+    $owner = $Facts['needsOwner']
+    $list = $Facts['add']
+    if ($why -isnot [string] -or -not $why -or $owner -isnot [bool] -or ($null -ne $list -and $list -isnot [System.Collections.IList])) { return (& $unreadable) }
+    $add = @($list | Where-Object { $null -ne $_ })
+    $allowed = @('scope:one-job', 'scope:feature', 'complexity:simple', 'complexity:complex', 'risk:risky')
+    if (@($add | Where-Object { $_ -isnot [string] -or $allowed -cnotcontains $_ }).Count) { return (& $unreadable) }
+    $kinds = @($add | ForEach-Object { $_.Split(':')[0] })
+    if (@($kinds | Sort-Object -Unique).Count -ne $kinds.Count) { return (& $unreadable) }
+
+    if ($owner) {
+        $waits = Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' -Reason $why
+        if ($add.Count -and $waits.Reason -ceq $why) {
+            $flag = @($waits.Actions | Where-Object { $_['do'] -ceq 'labels' -and @($_['add']) -ccontains 'factory:needs-owner' })
+            if ($flag.Count) { $flag[0]['add'] = [string[]](@($flag[0]['add']) + $add) }
+        }
+        return $waits
+    }
+    if ($add.Count) {
+        return (Build-SfNextStepResult -Context $Context -Step 'write-facts' -Reason $why -Actions @([ordered]@{ do = 'labels'; add = [string[]]$add; remove = @() }))
+    }
+    if ($OwnerShown) { return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason $why) }
+    $why
+}
+
 function Get-SfNextStep {
     <#
     .SYNOPSIS
@@ -436,6 +481,10 @@ function Get-SfNextStep {
         the answer of Get-SfJobRouting (result = chosen|waits|not-known;
         workType; needsOwner; reason; SF-ROUTE-1). Missing there, it is Not
         known. A route step writes the worker:<type> label and the status.
+        One more key is read only at To sort: facts, the answer of
+        Get-SfJobFactsWrite (add; needsOwner; reason; SF-ROUTE-INPUTS-1).
+        Missing there, it is Not known. A write-facts step writes the job
+        fact labels and the status; the job stays at To sort.
         Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
         Actions (in the order the coordinator does them) and Status (the
         job-status document, or $null when it may not be written).
@@ -586,8 +635,10 @@ function Get-SfNextStep {
 
     if ($problem -and -not $state) { return (& $notKnown $problem) }
 
-    # The states the step table does not move.
-    $still = @{ 'to-sort' = 'The decider sorts the item first.'; 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
+    # The states the step table does not move. At To sort it writes only the
+    # job facts (SF-ROUTE-INPUTS-1): the decider's intake answer moves the
+    # job to Ready (SF-DECIDER-1, not built).
+    $still = @{ 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
     # A state the step table does not move still starts the count of failed
     # reads again: a run whose reads all work writes 0 (design section 14.1;
     # review finding 2). The rest of the status comment stays as it was.
@@ -602,7 +653,18 @@ function Get-SfNextStep {
         }
         [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = $reset; Status = $resetDoc }
     }
-    if ($state -in 'to-sort', 'stopped') { return (& $nothing $still[$state]) }
+    if ($state -eq 'to-sort') {
+        # The intake step (design section 4, The intake step;
+        # SF-ROUTE-INPUTS-1): a status comment or labels that cannot be read
+        # are Not known, as at every state that the step table moves.
+        if ($read.Result -eq 'not-known') { return (& $notKnown $read.Reason) }
+        if ($problem) { return (& $notKnown $problem) }
+        $factsStep = Get-SfFactsStep -Context $ctx -Facts $(if ($Job.Contains('facts')) { $Job['facts'] } else { $null }) `
+            -OwnerShown ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true)
+        if ($factsStep -is [string]) { return (& $nothing $factsStep) }
+        return $factsStep
+    }
+    if ($state -eq 'stopped') { return (& $nothing $still[$state]) }
     if ($state -eq 'merged' -and ($read.Result -ne 'ok' -or $read.Status['state'] -cne 'merged')) {
         # A run that stopped after the Merged label and before the status
         # write: the status comment still shows CI. If the pull request is

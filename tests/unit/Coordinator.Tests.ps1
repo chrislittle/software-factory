@@ -4323,6 +4323,166 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         }
     }
 }
+# SF-ROUTE-INPUTS-1 (design section 4, The intake step): at To sort the
+# coordinator writes the job fact labels from the risk rules and the
+# decider's answers. The decider is not built (SF-DECIDER-1), so the reader
+# of its answer, Get-SfJobFactsAnswerText, gives none; the tests mock it to
+# give an answer.
+Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE-INPUTS-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:sortItem = 'docs/backlog/sf-demo-1-a-demo-item.md'
+        $script:sortAnswer = '{"schemaVersion":1,"issue":7,"item":"SF-DEMO-1","scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"simple","reason":"r"},"risk":{"answer":"normal","reason":"r"}}'
+        function New-SfSortGitHub {
+            <# The model with job 7 at To sort, no job fact label, and its item file on main. #>
+            param([string]$Paths = 'docs/demo.md')
+            $g = New-SfFakeGitHub
+            $i = $g.issues['7']
+            $i.labels.Clear()
+            $i.labels.Add('factory:to-sort')
+            $i.body = "The item file is $script:sortItem."
+            $g.files[$script:sortItem] = "# SF-DEMO-1: a demo item`n`n**OPEN.** Filed 2026-12-14. Kind: code.`n`n> **Paths** | $Paths |`n> **Needs** | none |`n"
+            $g
+        }
+        function Get-SfLabelPosts { param($Gh) @($Gh.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/labels' }) }
+        function Invoke-SfSortLife {
+            <# One run stopped before its Nth write (0: no stop), then later runs until a run changes nothing. #>
+            param([int]$KillAt = 0)
+            $g = New-SfSortGitHub
+            Use-SfFakeGitHub $g
+            $g.killAt = $KillAt
+            $null = Invoke-SfRun
+            $g.dead = $false
+            $g.killAt = 0
+            for ($n = 0; $n -lt 6; $n++) {
+                $g.clock = $g.clock.AddMinutes(31)
+                $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g)
+                $null = Invoke-SfRun
+                $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g)
+                if ($before -eq $after) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
+            }
+            throw "the job did not settle after the stop at write $KillAt"
+        }
+    }
+
+    Context 'the decider answers' {
+        BeforeEach { Mock -ModuleName SoftwareFactory Get-SfJobFactsAnswerText { $script:sortAnswer } }
+
+        It 'one run writes the scope and complexity labels in one call, then the status; the job stays at To sort, and no worker starts' {
+            $gh = New-SfSortGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+            @(Get-SfLabelPosts $gh).Count | Should -Be 1
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            (Get-SfStatusDoc $gh).state | Should -BeExactly 'to-sort'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator wrote the job facts. Scope: one job. Complexity: Simple.'
+            # The item file was read from the default branch, by its path.
+            @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/contents/$script:sortItem" }).Count | Should -BeGreaterThan 0
+            Should -Invoke -ModuleName SoftwareFactory Get-SfJobFactsAnswerText -ParameterFilter { $Job -eq 7 }
+        }
+
+        It 'a risky Paths entry: risk:risky is written beside the decider''s facts, though the decider says normal' {
+            $gh = New-SfSortGitHub -Paths '.github/workflows/ci.yml'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,risk:risky,scope:one-job'
+        }
+
+        It 'a second run writes nothing: every fact is on the job ticket' {
+            $gh = New-SfSortGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $writes = $gh.writes
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $r = Invoke-SfRun
+            $gh.writes | Should -Be $writes
+            $r.Summary | Should -BeLike '*The job facts are on the job ticket.*'
+        }
+
+        It 'a read of the item file that GitHub does not answer is a failed read: no fact label, and the job waits for the next run' {
+            $gh = New-SfSortGitHub
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like "*contents/$script:sortItem" }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the item file*'
+        }
+
+        It 'a reader of the answer that throws is a failed read: no fact label' {
+            Mock -ModuleName SoftwareFactory Get-SfJobFactsAnswerText { throw 'GitHub did not answer.' }
+            $gh = New-SfSortGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the answer of the decider*'
+        }
+
+        Context 'kill and resume at every write (hard rule 3)' {
+            BeforeAll {
+                # A BeforeAll runs before the BeforeEach mock: it needs its own.
+                Mock -ModuleName SoftwareFactory Get-SfJobFactsAnswerText { $script:sortAnswer }
+                $script:sortClean = Invoke-SfSortLife
+            }
+
+            It 'the first run makes 4 writes: claim, labels, status, release' {
+                $g = New-SfSortGitHub
+                Use-SfFakeGitHub $g
+                $null = Invoke-SfRun
+                $g.writes | Should -Be 4
+            }
+
+            It 'a run stopped before write <K> ends in the clean end state: each fact label once' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+                $w = Invoke-SfSortLife -KillAt $K
+                Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $script:sortClean)
+                Get-SfLabelsSorted $w | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+                $lines = @(Get-SfLockLines $w)
+                if ($K -le 2) {
+                    $lines[-1] | Should -BeExactly 'release job 7'
+                    Get-SfStatusBody $w | Should -BeExactly (Get-SfStatusBody $script:sortClean)
+                }
+                else {
+                    # The stopped run wrote the labels. Every later run reads
+                    # each fact on the job ticket, has nothing to write, and
+                    # posts no claim: the stopped run's claim stays until a
+                    # later claim takes it over as stale (design section 5).
+                    $lines.Count | Should -Be 1
+                    $lines[0] | Should -BeLike 'claim job 7*'
+                    if ($K -eq 3) { Get-SfStatusBody $w | Should -BeNullOrEmpty }
+                }
+            }
+        }
+    }
+
+    It 'no answer from the decider (not built): the owner flag and the facts the rules give in one label call; the reason names each fact' {
+        $gh = New-SfSortGitHub -Paths '.github/workflows/ci.yml'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort,risk:risky'
+        @(Get-SfLabelPosts $gh).Count | Should -Be 1
+        $doc = Get-SfStatusDoc $gh
+        $doc.needsOwner | Should -BeTrue
+        $doc.reason | Should -BeExactly 'Scope: Not known. The decider gave no answer. Complexity: Not known. The decider gave no answer. The coordinator wrote the other job facts.'
+    }
+
+    It 'the owner wrote the labels and removed the flag: the next run writes the status without the wait, and reads no decider' {
+        $gh = New-SfSortGitHub
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        foreach ($l in 'scope:one-job', 'complexity:complex') { $gh.issues['7'].labels.Add($l) }
+        [void]$gh.issues['7'].labels.Remove('factory:needs-owner')
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $null = Invoke-SfRun
+        $doc = Get-SfStatusDoc $gh
+        $doc.needsOwner | Should -BeFalse
+        $doc.reason | Should -BeExactly 'The job facts are on the job ticket. The job waits for the intake answer of the decider.'
+        Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:complex,factory:to-sort,scope:one-job'
+    }
+}
+
 # SF-WORKER-START-CLOUD-1 (design section 7, How a worker starts, the place
 # anthropic-cloud). A cloud scheduled task starts on an issue event, and a
 # comment is not one. The start record is a comment, and the step writes its

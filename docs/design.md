@@ -755,6 +755,12 @@ joins them: one merge closes the issue and marks the item DONE.
   `> **Needs** | none |` or `> **Needs** | pc-tools, local-suite |` names what
   the job needs beyond a cloud builder (`pc-tools`: a tool that only the PC
   has; `local-suite`: a local suite run). The job facts are labels (below).
+- The writer of the item file writes the Paths and Needs lines: the owner,
+  or the agent that files the item, and the planner for a child item
+  (section 4a). The backlog README that the bootstrap writes, and the user
+  guide, show the two lines. The coordinator never writes the item file. It
+  reads the Paths line at intake for the risk rules, and both lines at
+  routing (SF-ROUTE-INPUTS-1).
 
 **The job facts** (the owner's decisions of 2026-11-30 and 2026-12-05;
 SF-JOB-FACTS-1). Three facts about a job replace the size label. Each fact
@@ -767,10 +773,11 @@ has a written rule, and the owner can read and change it.
 | Complexity | simple / complex | `complexity:simple` or `complexity:complex` | the decider, from the definitions in the settings file |
 
 - **The one writer.** The coordinator writes the three labels at intake,
-  for each job ticket, a child item of a feature too (SF-ROUTE-INPUTS-1,
-  not built). It applies the risk rules, reads the decider's answers, and
-  writes the labels. The decider writes only its answers and its reasons.
-  Until that step is built, a person writes the labels.
+  for each job ticket, a child item of a feature too (SF-ROUTE-INPUTS-1).
+  It applies the risk rules, reads the decider's answers, and writes the
+  labels. The decider writes only its answers and its reasons. A person can
+  still write a label, and the coordinator never replaces a label that is on
+  the job ticket. The intake step, below, gives the rules.
 - **The words.** The owner reads "Simple" and "Complex" (the owner's
   decision of 2026-12-05). The label values are the same words.
 - **Risk: the rules first.** A job is risky when a Paths entry is on a risky
@@ -787,13 +794,58 @@ has a written rule, and the owner can read and change it.
 - **Not known.** No scope label, or two, is Not known. For a job with the
   scope one job, no complexity label, or two, is Not known too. A label
   value outside the fixed words is Not known. A job with a fact that is Not
-  known waits for the owner. If the decider is not sure, the coordinator
-  writes no label, and the job waits for the owner (hard rule 13).
+  known waits for the owner. If the decider is not sure of a fact, the
+  coordinator writes no label for that fact, and the job waits for the owner
+  (hard rule 13).
 - A scope or complexity label name compares with no case when routing
   looks for it, so such a label in capitals is never missed. Its value must
   then be one of the fixed words, with its case. A `risk:` label still
   compares with its case, in routing and in the step table
   (SF-RISK-LABEL-CASE-1).
+
+**The intake step** (SF-ROUTE-INPUTS-1; `Get-SfJobFactsWrite` and the
+step table at To sort). The coordinator does it for a job at To sort, in
+each run that steps the job:
+
+- **Only a fact with no label.** A scope or complexity label that is on the
+  job ticket stays, whoever wrote it. Two labels of one kind, or a value
+  outside the fixed words, is Not known: the coordinator writes no label,
+  and the job waits for the owner.
+- **The decider's answers** are one document in the schema
+  `job-facts-answer`, for one job ticket and its item. The coordinator reads
+  them only when the scope label is missing, or the complexity label of one
+  job is missing.
+- **Scope and complexity** come from the decider's answer. A feature gets no
+  complexity label and no risk label: its child items get their own facts.
+- **Risk.** A `risk:` label on the job ticket stays. Else the rules: a Paths
+  entry on a risky path makes the coordinator write `risk:risky`. Else the
+  decider's answer, only when the coordinator read it: risky writes the
+  label, and normal writes none. If the coordinator cannot read the Paths
+  line or the risky paths, the risk is Not known, unless the decider says
+  risky.
+- **Not sure.** No answer, an answer outside the fixed set, a document that
+  the schema refuses, or a document for another job ticket or item is "not
+  sure" for each fact. For a fact with a not sure answer, the coordinator
+  writes no label, and the job waits for the owner. The reason names each
+  fact that is Not known. The labels that the coordinator can write go in
+  the same label call as `factory:needs-owner`.
+- **The owner's answer.** The owner writes the missing labels and removes
+  `factory:needs-owner`. Then the scope and complexity labels are on the job
+  ticket, so the coordinator does not read the decider again. The risk
+  rules still apply.
+- **All facts written.** The job waits at To sort for the decider's intake
+  answer, eligible or not for the factory (SF-DECIDER-1). Nothing moves the
+  job to Ready yet. If the status comment still shows a wait for the owner,
+  the coordinator writes it again without the wait.
+- **Safe to run again** (hard rule 3). The step reads the labels fresh and
+  adds only the labels that are missing. Adding a label that is on the job
+  ticket changes nothing. A run that stops after the label call adds no
+  label in the next run.
+- **Not built yet.** The decider (SF-DECIDER-1): until it is built, the
+  coordinator has no answer to read, and each job at To sort with a missing
+  fact waits for the owner. The hourly run does not step a job at To sort,
+  so only an event on the job ticket starts the step
+  (SF-INTAKE-HOURLY-1).
 
 **What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
 holds the sentences in the field `doneMeans` (schema `job-status`
@@ -2693,7 +2745,10 @@ The judgement steps all have a fixed set of answers:
   (SF-JOB-FACTS-1).
 - For the steps Scope and Difficulty, the decider writes only its answers
   and its reasons. The coordinator writes the labels of the job facts
-  (section 4, The job facts), so each label has one writer.
+  (section 4, The job facts), so each label has one writer. The answers
+  are one document in the schema `job-facts-answer`: the scope, the
+  complexity and the risk, each with its answer and a one-line reason. The
+  risk answer is normal, risky or not sure (section 4, The intake step).
 - For the step Routing, the rules of section 7 choose first. The decider
   answers only a tie, and only with one of the tied work types. The
   coordinator reads any other answer as "not sure". So the decider cannot

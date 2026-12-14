@@ -1,8 +1,8 @@
 # SF-ROUTE-INPUTS-1: nothing writes the job fact labels or the Paths and Needs lines, so each new job waits for the owner at routing
 
-**OPEN.** Filed 2026-11-29 by SF-ROUTE-1. Kind: code.
+**DONE 2026-12-14.** PR: feat/sf-route-inputs-1-intake-facts. Filed 2026-11-29 by SF-ROUTE-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 18 | **SF-ROUTE-INPUTS-1** | **Each new job waits for the owner at routing until a person writes its scope and complexity labels and its Paths and Needs lines** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-ROUTE-INPUTS-1** | 2026-12-14. **The coordinator writes the scope, complexity and risk labels at To sort, from the risk rules and the decider's answers.** |
 
 ## What is wrong
 
@@ -50,3 +50,63 @@ Design section 4b: the decider also writes the priority label at intake
 design decision, which part writes the job facts, must give the same answer
 for a child item of a feature, because each child item gets its own
 difficulty (design section 7, The difficulty of a job).
+
+## Done (2026-12-14)
+
+**The decision.** The coordinator is the one writer of the job fact labels,
+at To sort, for each job ticket, a child item of a feature too. Design
+section 4 has a new block, The intake step, and section 6 names the
+decider's answer document. The writer of the item file writes the Paths
+and Needs lines (the owner, the agent that files the item, or the planner
+for a child item). The bootstrap's backlog README and the user guide
+already show both lines. The coordinator never writes the item file.
+
+**What changed.**
+
+- A new schema, `job-facts-answer` v1, with a sample and an entry in
+  `docs/schema-changes.md`: the decider's answers for one job ticket and
+  item. The scope is one-job, feature or not-sure; the complexity is
+  simple, complex or not-sure; the risk is normal, risky or not-sure; each
+  with a one-line reason.
+- `Private/steps/JobFacts.ps1`: `ConvertFrom-SfJobFactsAnswer` reads the
+  document. No answer, text that is not JSON, a document that the schema
+  refuses, another schema version (by its number), or a document for
+  another job ticket or item is "not sure" for each fact.
+  `Get-SfJobFactsWrite` gives the labels to add, the owner flag and the
+  reason. It writes only a fact with no label. It reads the decider only
+  for a missing scope or complexity. A feature gets only its scope label.
+  The risk rules come first (`Get-SfItemPathsRisk`, the rule that routing
+  uses, now one function for both), and the decider can only raise the
+  risk. Rules that cannot be read are Not known unless the decider says
+  risky. Two labels of one kind are Not known, with the words of routing.
+- The step table at To sort (`Get-SfFactsStep`): a write-facts step adds
+  the labels, then writes the status, and the job stays at To sort. When
+  the owner is needed, the labels go in the same label call as
+  `factory:needs-owner`, after it. When every fact is on the job ticket,
+  the job waits; a status comment that still shows the owner wait is
+  written again without it. A facts document that is missing or that the
+  step table cannot read is Not known.
+- The coordinator reads, at To sort, the item file from the default
+  branch, main's settings and the decider's answer
+  (`Get-SfJobFactsAnswerText`, which gives none until SF-DECIDER-1). A
+  failed read of the item file or of the answer is a failed read.
+- `docs/architecture.md`, and a section "Added 2026-12-14" in SF-DECIDER-1
+  that says what the decider must give.
+
+**Not done here, and why.** The coordinator does not track the job fact
+labels that it set, as it tracks a work type label (`Labeled`). A label
+that GitHub lists late makes the next read add the same labels again,
+which changes nothing on GitHub.
+
+**Tests.** `tests/unit/JobFacts.Tests.ps1` (new, 50): the schema's fixed
+sets are the reader's sets; each form of not sure; each writer rule; each
+written label fed to `Get-SfJobRouteFacts`, which reads it with its case;
+a risky job by the rules gets `risk:risky` when the decider says normal;
+324 combinations with never two labels of one kind. `StepTable.Tests.ps1`:
+a Describe for To sort (each step, each unreadable document, the owner
+flag already set) and a kill-resume life with the real writer, with an
+answer and with none. `Coordinator.Tests.ps1`: a Describe for To sort
+(one label call, the risky path, a second run writes nothing, failed
+reads, no answer, the owner's labels) and a kill-resume at each of the 4
+writes. Changed on purpose: the To sort cases of `StepTable.Tests.ps1` and
+`DoneMeans.Tests.ps1` give a facts document, because To sort now needs one.
