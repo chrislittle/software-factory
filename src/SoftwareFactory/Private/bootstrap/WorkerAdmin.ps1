@@ -75,10 +75,15 @@ function Get-SfWorkerAdminLine {
     $value = if ($State) { [string]$State['State'] } else { '' }
     switch -CaseSensitive ($value) {
         'no-admin' {
-            return (New-SfReadyLine -Check $check -Result 'Passed' -Detail "The account that gh uses on this PC has no admin rights on $Repository through its token. GitHub refused its token the read of the Actions settings, which needs the permission Administration. A PC worker uses that account, so it cannot change a ruleset or an environment of $Repository.")
+            # Review round 1: the check reads only the sign-in of the gh that
+            # ran it. A worker started with another token is not covered
+            # (SF-WORKER-ADMIN-SCOPE-1).
+            return (New-SfReadyLine -Check $check -Result 'Passed' -Detail "The account that gh used for this check has no admin rights on $Repository through its token. GitHub refused its token the read of the Actions settings, which needs the permission Administration. This check does not cover a worker that starts with another token or another account.")
         }
         'admin' {
-            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "The account that gh uses on this PC has admin rights on $Repository. GitHub gave its token the Actions settings. A PC worker uses that account, so it can change a ruleset or an environment, and read the merge key. Sign gh in with a fine-grained personal access token that has no Administration permission. The factory's docs/owner-actions.md, action 15, gives the steps.")
+            # Review round 1: a 200 proves the read (Administration, read)
+            # only. That a token with read alone gets 200 is not measured.
+            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "The account that gh used for this check can read the Actions settings of $Repository. That read needs the permission Administration, so the account can have admin rights. A PC worker with the same sign-in of gh can then change a ruleset or an environment, and read the merge key. Sign gh in with a fine-grained personal access token that has no Administration permission. The factory's docs/owner-actions.md, action 15, gives the steps.")
         }
         'not-known' {
             $why = if ($State['Reason']) { [string]$State['Reason'] } else { 'GitHub did not answer the read of the Actions settings.' }

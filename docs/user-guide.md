@@ -510,8 +510,9 @@ Reviewer identity is Missing when the reviewer posts as an account that a builde
 Merge identity is Passed only when GitHub lets one GitHub App alone change the default branch, and only by a pull request.
 When it is Missing, any account with write access can merge past the guard. The guard is a rule of the factory, not a rule of GitHub.
 Passed does not stop a worker that uses an account with admin rights on the target. That worker can change the rules or take the App's key ([the item](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md)).
-Worker admin rights is Passed only when the account that `gh` uses on your PC has no admin rights on the target. A PC worker uses that account.
-When it is Missing, a PC worker can change the rules of the target. Do not make the merge GitHub App before this line is Passed.
+Worker admin rights is Passed only when the account that `gh` used for the check has no admin rights on the target.
+It does not check a worker that starts with another token or another account.
+When it is Missing, a PC worker with the same sign-in of `gh` can change the rules of the target. Do not make the merge GitHub App before this line is Passed.
 Work-type scripts is Missing when a work type that is on has no start, status or stop script in the target.
 The line names each work type and each path. The bootstrap writes no script yet, so this line is Missing after a new install.
 

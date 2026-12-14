@@ -611,6 +611,9 @@ function Get-SfBranchProtectionAction {
             if ($missing.Count -or -not $bypass.Count) { $line += " The rule does not have these: $($missing -join ', '). Add them to a branch rule of $Branch." }
             if ($bypass.Count) {
                 $line += " $($bypass -join ' ') Only the factory's merge GitHub App may bypass the rules of $Branch, and only for pull requests. Remove each other bypass from the rules of $Branch."
+                # SF-WORKER-ADMIN-TOKEN-1, review round 1: the merge GitHub
+                # App waits until no PC worker has admin rights (action 14).
+                $line += " The factory's docs/owner-actions.md, action 14, gives the steps for the merge GitHub App. Start action 14 only when the line Worker admin rights of Test-SfFactoryReady is Passed."
             }
             foreach ($note in $notes) { $line += " $note" }
             if ($Protection['Reason']) { $line += " Not known: $([string]$Protection['Reason'])" }

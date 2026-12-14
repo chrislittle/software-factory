@@ -204,7 +204,9 @@ function Get-SfMergeIdentityLine {
         say it is not known when the read did not say no-admin. The line
         stays Passed: the rules of GitHub are there, and the line Worker
         admin rights is Missing or Not known beside it. The words that send
-        the owner to action 14 say that it waits for that line.
+        the owner to action 14 say that it waits for that line: each Missing
+        line that names the merge GitHub App (no-rule, nobody, others)
+        carries $steps (review round 1 of SF-WORKER-ADMIN-TOKEN-1).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Branch, [System.Collections.IDictionary]$Protection, [AllowNull()][System.Collections.IDictionary]$WorkerAdmin)
@@ -220,7 +222,7 @@ function Get-SfMergeIdentityLine {
             if (-not (Test-SfGitHubAppId $appId)) { break }
             $adminState = if ($WorkerAdmin) { [string]$WorkerAdmin['State'] } else { '' }
             $adminWords = if ($adminState -ceq 'no-admin') { '' }
-            elseif ($adminState -ceq 'admin') { ' The account that gh uses on this PC has admin rights on the target. A PC worker uses that account, so it can change this ruleset or read the App''s key. Then the App protects nothing.' }
+            elseif ($adminState -ceq 'admin') { ' The account that gh used for this check can read the Actions settings of the target, so it can have admin rights. A PC worker with the same sign-in of gh can then change this ruleset or read the App''s key. Then the App protects nothing.' }
             else { ' The factory does not know if a PC worker has admin rights on the target. Such a worker can change this ruleset or read the App''s key.' }
             return (New-SfReadyLine -Check $check -Result 'Passed' -Detail "Only the GitHub App with id $appId can change $Branch, and only by a pull request. Make sure that this App is the factory's merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account.$adminWords")
         }
@@ -229,11 +231,11 @@ function Get-SfMergeIdentityLine {
             return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "$first $open $steps")
         }
         'nobody' {
-            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "A ruleset rule limits who can change $Branch, and no account can bypass it. GitHub says that then no account can push to $Branch. No sandbox run has measured yet that this also stops each merge, also of the factory's merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.")
+            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "A ruleset rule limits who can change $Branch, and no account can bypass it. GitHub says that then no account can push to $Branch. No sandbox run has measured yet that this also stops each merge, also of the factory's merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only. $steps")
         }
         'others' {
             $named = @($state['Others'] | Where-Object { $_ } | ForEach-Object { [string]$_ })
-            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ((@($named) + "Only the factory's merge GitHub App may bypass the rule that limits who can change $Branch, and only for pull requests.") -join ' '))
+            return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ((@($named) + "Only the factory's merge GitHub App may bypass the rule that limits who can change $Branch, and only for pull requests. $steps") -join ' '))
         }
         'not-known' {
             $why = if ($state['Reason']) { [string]$state['Reason'] } else { 'GitHub did not say who can change the default branch past its rules.' }

@@ -391,14 +391,14 @@ Describe 'Test-SfFactoryReady: the merge identity line (SF-MERGE-IDENTITY-BYPASS
     It 'says Missing when nobody can bypass the rule, and says that the refusal of a merge is not measured' {
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'nobody' } }) 'Merge identity'
         $line.Result | Should -BeExactly 'Missing'
-        $line.Detail | Should -BeExactly 'A ruleset rule limits who can change main, and no account can bypass it. GitHub says that then no account can push to main. No sandbox run has measured yet that this also stops each merge, also of the factory''s merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only.'
+        $line.Detail | Should -BeExactly 'A ruleset rule limits who can change main, and no account can bypass it. GitHub says that then no account can push to main. No sandbox run has measured yet that this also stops each merge, also of the factory''s merge GitHub App. Let only the merge GitHub App bypass it, for pull requests only. The factory''s docs/owner-actions.md, action 14, gives the steps. Start action 14 only when the line Worker admin rights is Passed.'
     }
 
     It 'says Missing for other bypass actors, and names each one' {
         $others = @('The ruleset "r" lets the user with id 8 bypass it.', 'The ruleset "r" lets deploy keys bypass it.')
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Protection @{ State = 'protected'; Reason = $null; MergeIdentity = @{ State = 'others'; Others = $others } }) 'Merge identity'
         $line.Result | Should -BeExactly 'Missing'
-        $line.Detail | Should -BeExactly 'The ruleset "r" lets the user with id 8 bypass it. The ruleset "r" lets deploy keys bypass it. Only the factory''s merge GitHub App may bypass the rule that limits who can change main, and only for pull requests.'
+        $line.Detail | Should -BeExactly 'The ruleset "r" lets the user with id 8 bypass it. The ruleset "r" lets deploy keys bypass it. Only the factory''s merge GitHub App may bypass the rule that limits who can change main, and only for pull requests. The factory''s docs/owner-actions.md, action 14, gives the steps. Start action 14 only when the line Worker admin rights is Passed.'
     }
 
     It 'says Not known with the reason of the read' {
@@ -470,7 +470,7 @@ Describe 'Test-SfFactoryReady: the line Worker admin rights (SF-WORKER-ADMIN-TOK
     It 'the merge identity stays Passed, and says that a PC worker has admin rights and can change the ruleset' {
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget -Admin @{ State = 'admin'; Reason = '' }) 'Merge identity'
         $line.Result | Should -BeExactly 'Passed'
-        $line.Detail | Should -BeExactly 'Only the GitHub App with id 23456 can change main, and only by a pull request. Make sure that this App is the factory''s merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account. The account that gh uses on this PC has admin rights on the target. A PC worker uses that account, so it can change this ruleset or read the App''s key. Then the App protects nothing.'
+        $line.Detail | Should -BeExactly 'Only the GitHub App with id 23456 can change main, and only by a pull request. Make sure that this App is the factory''s merge GitHub App. No sandbox run has measured yet that GitHub refuses a merge by another account. The account that gh used for this check can read the Actions settings of the target, so it can have admin rights. A PC worker with the same sign-in of gh can then change this ruleset or read the App''s key. Then the App protects nothing.'
     }
 
     It 'the merge identity stays Passed, and says that it is not known if a PC worker has admin rights: <Case>' -ForEach @(

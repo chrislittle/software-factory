@@ -80,13 +80,17 @@ Describe 'Get-SfWorkerAdminLine: the readiness line Worker admin rights' {
         $line = Get-SfTestAdminLine @{ State = 'no-admin'; Reason = '' }
         $line.Check | Should -BeExactly 'Worker admin rights'
         $line.Result | Should -BeExactly 'Passed'
-        $line.Detail | Should -BeExactly 'The account that gh uses on this PC has no admin rights on contoso/app through its token. GitHub refused its token the read of the Actions settings, which needs the permission Administration. A PC worker uses that account, so it cannot change a ruleset or an environment of contoso/app.'
+        # Review round 1: the check reads only the sign-in of the gh that
+        # ran it, so the words say that and nothing about other workers.
+        $line.Detail | Should -BeExactly 'The account that gh used for this check has no admin rights on contoso/app through its token. GitHub refused its token the read of the Actions settings, which needs the permission Administration. This check does not cover a worker that starts with another token or another account.'
     }
 
     It 'says Missing when the token has admin rights, and sends the owner to action 15' {
         $line = Get-SfTestAdminLine @{ State = 'admin'; Reason = '' }
         $line.Result | Should -BeExactly 'Missing'
-        $line.Detail | Should -BeExactly 'The account that gh uses on this PC has admin rights on contoso/app. GitHub gave its token the Actions settings. A PC worker uses that account, so it can change a ruleset or an environment, and read the merge key. Sign gh in with a fine-grained personal access token that has no Administration permission. The factory''s docs/owner-actions.md, action 15, gives the steps.'
+        # Review round 1: a 200 proves the read only (Administration, read),
+        # so the words say "can have admin rights", not more.
+        $line.Detail | Should -BeExactly 'The account that gh used for this check can read the Actions settings of contoso/app. That read needs the permission Administration, so the account can have admin rights. A PC worker with the same sign-in of gh can then change a ruleset or an environment, and read the merge key. Sign gh in with a fine-grained personal access token that has no Administration permission. The factory''s docs/owner-actions.md, action 15, gives the steps.'
     }
 
     It 'says Not known with the reason of the read' {

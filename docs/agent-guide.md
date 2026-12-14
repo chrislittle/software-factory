@@ -244,7 +244,7 @@ Four results that an owner sees after the merge of the bootstrap pull request:
 - The line of the work-type scripts is Missing. The install writes no start, status or stop script yet ([the item](backlog/sf-worktype-scripts-bootstrap-1-the-bootstrap-writes-the-scripts.md)).
 - Branch protection can be Not known. GitHub refused both reads of the rules for a private repository of a GitHub Free account (measured 2026-11-29, in the design).
 - The line of the merge identity is Missing after every install, or Not known when GitHub refuses the read of the rules. The install makes no GitHub App and no ruleset. The factory's docs/owner-actions.md, action 14, gives the owner's steps. That action waits for [the item about admin rights of workers](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md). The owner starts it only when the line of the worker admin rights is Passed. An agent never does action 14 on a real target.
-- The line of the worker admin rights is Missing while `gh` on the PC uses an account with admin rights on the target. A PC worker uses that account. The factory's docs/owner-actions.md, action 15, gives the owner's steps. Never change the sign-in of `gh` yourself: it changes every session on the PC.
+- The line of the worker admin rights is Missing while the account that `gh` uses can read the Actions settings of the target. Then that account can have admin rights, and a PC worker with the same sign-in can use them. The factory's docs/owner-actions.md, action 15, gives the owner's steps. Never change the sign-in of `gh` yourself: it changes every session on the PC.
 
 ## Before the owner merges the bootstrap pull request
 

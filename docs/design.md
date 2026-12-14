@@ -2140,8 +2140,8 @@ admin rights (section 13, The readiness check). It reads the Actions
 settings with the account that `gh` uses, and says Passed for the 403 above,
 Missing for 200, and Not known for any other answer. While that line is not
 Passed, the Passed words of the merge identity say so. The bootstrap's
-step for the merge GitHub App, and the readiness line that sends the owner
-to action 14, say that action 14 waits for this line.
+step for the merge GitHub App, and every readiness line that names that
+App, say that action 14 waits for this line.
 
 Not done yet: the switch of `gh` on the PC to this token. It waits for
 SF-CI-RESULT-READ-SANDBOX-1, and the owner is told first that it changes
@@ -4510,9 +4510,11 @@ The owner publishes it with his own key; no build session publishes it
   bypass actors of every active branch ruleset count
   (SF-READY-BYPASS-SCOPE-1). That can say Missing where only the App can
   change main. It never says Passed where another account can.
-  The Missing line for no rule sends the owner to docs/owner-actions.md,
-  action 14, and says: start it only when the line Worker admin rights is
-  Passed. When the line Worker admin rights is not Passed, the Passed words
+  Each Missing line that names the merge GitHub App (no rule, nobody can
+  bypass, another actor can bypass) sends the owner to
+  docs/owner-actions.md, action 14, and says: start it only when the line
+  Worker admin rights is Passed. The branch protection line that names a
+  bypass says the same. When the line Worker admin rights is not Passed, the Passed words
   of the merge identity say that a PC worker has admin rights, or that the
   factory does not know. Such a worker can change the ruleset or read the
   App's key. The merge identity stays Passed, because the rules of GitHub
@@ -4522,8 +4524,16 @@ The owner publishes it with his own key; no build session publishes it
   with the account that `gh` uses on the PC:
   - Passed for HTTP 403 with the message "Resource not accessible by
     personal access token": the token has no Administration permission.
-  - Missing for HTTP 200 with the Actions settings: the token has admin
-    rights. The line sends the owner to docs/owner-actions.md, action 15.
+    The line covers only the sign-in of the `gh` that ran the check, not a
+    worker that starts with another token or account.
+  - Missing for HTTP 200 with the Actions settings: the token can read
+    them, so it can have admin rights. That a token with Administration,
+    read only also gets 200 is not measured. The line sends the owner to
+    docs/owner-actions.md, action 15.
+  - What the check does not cover (SF-WORKER-ADMIN-SCOPE-1): an account
+    with the write role, whose answer is not measured and stays Not known;
+    and the permissions Environments, Secrets and Variables, which this
+    read does not see.
   - Not known for any other answer: another 403 message, a 404, an error,
     no answer, or a 200 with no settings object. Never Passed.
   The check never reads the repository's `permissions.admin`: it says
