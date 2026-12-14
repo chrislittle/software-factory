@@ -139,3 +139,29 @@ needs the decider and the move to Ready (SF-DECIDER-1).
 **Not closed here.** SF-ROUTE-RISK-LABEL-1: a job whose item names a risky
 path now gets `risk:risky` at intake, but a job whose branch changes a
 risky path that its item did not name still gets no label.
+
+### Review round 1 (2026-12-14)
+
+The independent review said FIX FIRST.
+
+- **MUST FIX: the status said a risky job needs no security pass.** The
+  intake step built the status from the labels before its own label call.
+  When the call added `risk:risky`, the status comment written in the same
+  step said `security.needed = false`, and no later run at To sort wrote it
+  again. Fixed: `Get-SfFactsStep` builds the status from a copy of the
+  context with `securityNeeded` set when it adds `risk:risky`, as the route
+  step does with the work type. This is done on the write-facts path and on
+  the owner-wait path. The scope and complexity labels feed no field of the
+  status. Tests: one step-table test for each path, and the coordinator's
+  risky-Paths test and no-answer test now read `security.needed` from the
+  written status. Mutation checks: 4 applied, 4 caught (each path built
+  from the old context, the flag never set, the flag set for any label).
+- **NOTE: a stop after the label call loses why the job waits.** When the
+  decider is not sure only of the risk and the Paths rules say normal, a
+  stop before the status write leaves "The job waits for the owner." with no
+  reason. The owner flag stays, so the job does not move. Filed as
+  SF-INTAKE-OWNER-REASON-1, not fixed here: the fix is a design choice in
+  section 4, of the same family as SF-OWNER-WAIT-REASON-1.
+- **Full suite after the fixes.** `./tools/Invoke-SfTests.ps1` on
+  2026-12-14, with main (85863f5) in the branch: the analyzer clean, 4650
+  Pester tests passed, 0 failed, 1 skipped, and 9 node test files passed.
