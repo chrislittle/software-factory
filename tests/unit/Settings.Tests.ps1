@@ -156,7 +156,7 @@ Describe 'target settings: the sample reads' {
 
     It 'reads the sample for the sandbox and gives back its values' {
         $s = Read-SfTargetSettings -Json $script:sampleText
-        $s.schemaVersion | Should -Be 6
+        $s.schemaVersion | Should -Be 7
         # SF-JOB-FACTS-1: the sample writes the places of a complex job, and
         # leaves the places of a simple job to the default.
         @($s.complexity.complex.runsOn) | Should -Be @('pc')
@@ -175,7 +175,10 @@ Describe 'target settings: the sample reads' {
         @($s.release.laterSteps).Count | Should -Be 4
         $s.release.laterSteps[2].startedBy | Should -Be 'owner'
         $s.coordinator.lockIssue | Should -Be 1
-        @($s.trustedSources).Count | Should -Be 5
+        @($s.trustedSources).Count | Should -Be 6
+        # SF-DECIDER-1: the decider source, a GitHub App of its own.
+        $s.trustedSources[5].kind | Should -BeExactly 'decider'
+        $s.trustedSources[5].login | Should -BeExactly 'contoso-decider[bot]'
         $s.trustedSources[0].performedViaGitHubApp | Should -Be 'claude'
         # SF-FAIL-BEFORE-PASS-AFTER-1: the test record source and the paths
         # that need no test record.
@@ -306,9 +309,9 @@ Describe 'target settings: the reader and the schema say the same thing' {
         ($found -join '; ') | Should -BeLike '*.extra: in the reader, not in the schema*'
     }
 
-    It 'the schema version is const 5, and the reader names the same version' {
-        $script:schema['properties']['schemaVersion']['const'] | Should -Be 6
-        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 6
+    It 'the schema version is const 7, and the reader names the same version' {
+        $script:schema['properties']['schemaVersion']['const'] | Should -Be 7
+        (Read-SfTargetSettings -Json $script:minimalText).schemaVersion | Should -Be 7
     }
 
     It 'the schema refuses a field it does not know, at the top and inside' {
@@ -350,15 +353,16 @@ Describe 'target settings: the reader refuses what it cannot read' {
     }
 
     It 'refuses a file with schema version <Version>' -ForEach @(
-        @{ Version = 7;     Want = '*schema version 7. The factory reads only versions 2, 3, 4, 5 and 6.' }
-        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2, 3, 4, 5 and 6.' }
-        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2, 3, 4, 5 and 6.' }
-        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2, 3, 4, 5 and 6.' }
-        @{ Version = '4';   Want = '*schema version "4". The factory reads only versions 2, 3, 4, 5 and 6.' }
-        @{ Version = '5';   Want = '*schema version "5". The factory reads only versions 2, 3, 4, 5 and 6.' }
-        @{ Version = '6';   Want = '*schema version "6". The factory reads only versions 2, 3, 4, 5 and 6.' }
-        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2, 3, 4, 5 and 6.' }
-        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2, 3, 4, 5 and 6.' }
+        @{ Version = 8;     Want = '*schema version 8. The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = 0;     Want = '*schema version 0. The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = '2';   Want = '*schema version "2". The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = '3';   Want = '*schema version "3". The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = '4';   Want = '*schema version "4". The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = '5';   Want = '*schema version "5". The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = '6';   Want = '*schema version "6". The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = '7';   Want = '*schema version "7". The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = 2.5;   Want = '*schema version 2.5. The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
+        @{ Version = '1';   Want = '*schema version "1". The factory reads only versions 2, 3, 4, 5, 6 and 7.' }
     ) {
         # A text "1" is not the number 1: the schema refuses it too.
         $doc = Set-SfField -Doc (Get-SfSample) -FieldPath 'schemaVersion' -Value $Version
@@ -367,23 +371,23 @@ Describe 'target settings: the reader refuses what it cannot read' {
 
     It 'names nothing but the version when the version is unknown: it never guesses at the other fields' {
         $doc = Get-SfSample
-        $doc['schemaVersion'] = 7
+        $doc['schemaVersion'] = 8
         $doc.Remove('ciRunners')
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeLike '*schema version 7*'
+        $err | Should -BeLike '*schema version 8*'
         $err | Should -Not -BeLike '*ciRunners*'
     }
 
     # SF-FAIL-BEFORE-PASS-AFTER-1: version 3 added the testRecord field and
     # the trusted source kind testRecord. A version 2 file with neither is
     # still read; a version 2 file with one of them is refused by name.
-    It 'reads a version 2 file with no part of version 3, as version 6 with no test record source and no list' {
+    It 'reads a version 2 file with no part of version 3, as version 7 with no test record source and no list' {
         $doc = Get-SfSample -Text $script:minimalText
         $doc['schemaVersion'] = 2
         $doc['trustedSources'] = @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 6
+        $s.schemaVersion | Should -Be 7
         Get-SfGamingSwitch -Settings $s | Should -BeFalse
         @($s.trustedSources | ForEach-Object { $_.kind }) | Should -Be @('reviewer')
         # No testRecord section: the reader gives none, and the check is off.
@@ -415,15 +419,17 @@ Describe 'target settings: the reader refuses what it cannot read' {
     # SF-GAMING-REVIEW-1: version 4 added the gamingCheck field. A version 2
     # or 3 file with no gamingCheck is still read, with the check off; a
     # version 2 or 3 file with the field is refused by name.
-    It 'reads a version 3 file with no gamingCheck, as version 6 with the gaming check off' {
+    It 'reads a version 3 file with no gamingCheck, as version 7 with the gaming check off' {
         $doc = Get-SfSample
+        # SF-DECIDER-1: the sample's decider source is of version 7.
+        $doc['trustedSources'] = @($doc['trustedSources'] | Where-Object { $_['kind'] -ne 'decider' })
         $doc['schemaVersion'] = 3
         $doc.Remove('gamingCheck')
         $doc.Remove('complexity')
         # SF-TEST-RECORD-WRITER-1: the sample's test command and test patterns are of version 6.
         $doc['testRecord'].Remove('testCommand'); $doc['testRecord'].Remove('testPaths')
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 6
+        $s.schemaVersion | Should -Be 7
         $s.gamingCheck | Should -BeFalse
         Get-SfGamingSwitch -Settings $s | Should -BeFalse
     }
@@ -448,14 +454,16 @@ Describe 'target settings: the reader refuses what it cannot read' {
     # SF-JOB-FACTS-1: version 5 added the complexity field. A version 2, 3
     # or 4 file with no complexity is still read, with the defaults; a file
     # of an older version with the field is refused by name.
-    It 'reads a version 4 file with no complexity, as version 6 with the defaults of each complexity' {
+    It 'reads a version 4 file with no complexity, as version 7 with the defaults of each complexity' {
         $doc = Get-SfSample
+        # SF-DECIDER-1: the sample's decider source is of version 7.
+        $doc['trustedSources'] = @($doc['trustedSources'] | Where-Object { $_['kind'] -ne 'decider' })
         $doc['schemaVersion'] = 4
         $doc.Remove('complexity')
         # SF-TEST-RECORD-WRITER-1: the sample's test command and test patterns are of version 6.
         $doc['testRecord'].Remove('testCommand'); $doc['testRecord'].Remove('testPaths')
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        $s.schemaVersion | Should -Be 6
+        $s.schemaVersion | Should -Be 7
         @($s.complexity.complex.runsOn) | Should -Be @('pc')
         @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
     }
@@ -522,7 +530,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         foreach ($name in 'owners', 'controlIssue', 'versionInWork') { $doc.Remove($name) }
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2, 3, 4, 5 and 6. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
+        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2, 3, 4, 5, 6 and 7. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
     }
 
     It 'refuses a file with no schema version' {
@@ -583,7 +591,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         @{ What = 'an Azure region in upper case';   FieldPath = 'coordinator.azureRegion';          Value = 'West US';  Want = '*(coordinator.azureRegion) must be a text of the form*' }
         @{ What = 'one text for a list of patterns'; FieldPath = 'risk.layer2ScanPaths';             Value = 'infra/**'; Want = '*(risk.layer2ScanPaths) must be a list of path patterns.*' }
         @{ What = 'a number in a list of patterns';  FieldPath = 'risk.layer2ScanPaths';             Value = @(7);       Want = '*(risk.layer2ScanPaths`[0`]) must be a text.*' }
-        @{ What = 'a trusted source of no kind the factory knows'; FieldPath = 'trustedSources[0].kind'; Value = 'builder'; Want = '*(trustedSources`[0`].kind) must be one of: coordinator, reviewer, securityReviewer, layer2ScanRecord, testRecord.*' }
+        @{ What = 'a trusted source of no kind the factory knows'; FieldPath = 'trustedSources[0].kind'; Value = 'builder'; Want = '*(trustedSources`[0`].kind) must be one of: coordinator, reviewer, securityReviewer, layer2ScanRecord, testRecord, decider.*' }
         @{ What = 'a login with a space';            FieldPath = 'trustedSources[0].login';          Value = 'contoso owner'; Want = '*(trustedSources`[0`].login) must be a text of the form*' }
         @{ What = 'an app name in upper case';       FieldPath = 'trustedSources[0].performedViaGitHubApp'; Value = 'Claude'; Want = '*(trustedSources`[0`].performedViaGitHubApp) must be a text of the form*' }
         @{ What = 'no owner';                        FieldPath = 'owners';                           Value = @();        Want = '*the owners (owners) must be a list of texts with at least 1 entry.*' }

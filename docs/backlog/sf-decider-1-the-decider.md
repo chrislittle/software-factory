@@ -131,3 +131,50 @@ schema `job-facts-answer` v1. This item must give:
   is "not sure", and the job waits for the owner at once;
 - the move from To sort to Ready by the intake answer. Until then a job
   with every job fact waits at To sort.
+
+## Progress (2026-12-14, branch feat/sf-decider-1)
+
+The item stays OPEN: the routine path, the Claude API path, the Copilot
+CLI path and stage 3 are not proven, and nothing asks the decider yet.
+
+**What was built.** Design sections 4 (The intake step), 5 (One identity
+for each role, a Decider row), 6 (How the coordinator reads the decider's
+answer, The question record), 9 and 13 changed first.
+
+- **The parser** (`ConvertFrom-SfJobFactsAnswer`, from SF-ROUTE-INPUTS-1)
+  accepts only the fixed set. New tests in `tests/unit/JobFacts.Tests.ps1`:
+  an empty answer, two answers in one, an answer with a space after it, and
+  an answer that is a list are each not sure. With the tests that were
+  there (no answer, an unknown answer, another case, an extra field), the
+  first point of What it must prove on the parser is proven.
+- **The reader** `Get-SfJobFactsAnswer` (`Private/steps/DeciderAnswer.ps1`)
+  replaces `Get-SfJobFactsAnswerText`. It counts an answer comment only
+  from a trusted source of the new kind `decider`
+  (`Test-SfTrustedCommentAuthor`, the rule of every record reader). A
+  decider source whose login an owner, `github-actions[bot]`, a coordinator
+  source or a source of another kind uses counts for nothing, whoever
+  merges (`Get-SfDeciderRefusedLogin`, built on `Get-SfOtherRoleLogin`). An
+  edited answer, an answer the reader cannot read, and two answers that do
+  not agree are Not known. Agreeing answers give the newest.
+- **The comment forms.** `New-SfJobFactsAnswerComment` writes the answer
+  comment (one block between two markers, as the status comment), and
+  `New-SfDeciderAskRecord` the coordinator's question record.
+- **The wait while the decider runs.** A question record from a
+  coordinator source, less than 30 minutes old, with no answer: the job
+  waits at To sort with "The decider runs. The job waits for its answer.",
+  not for the owner, and the run writes nothing. After 30 minutes, each
+  fact that needs the decider is Not known with "The decider did not
+  answer in 30 minutes.", and the job waits for the owner.
+- **Settings version 7** (a schema change): the trusted source kind
+  `decider`, the refusal by name of a decider source in an older version,
+  the move `ConvertTo-SfSettingsVersion7`, the samples and the app's demo
+  data. Entry in docs/schema-changes.md.
+- **The coordinator** reads the decider through `Get-SfJobFactsAnswer`,
+  with the trusted sources, the owners, its own sources and its clock.
+
+**Filed for what is left:** SF-DECIDER-FIRE-1 (the coordinator asks and
+starts the decider), SF-DECIDER-PROMPT-1 (the decider writes the answer
+comment), SF-DECIDER-SOURCE-1 (the decider's own identity),
+SF-DECIDER-SANDBOX-1 (the sandbox run), SF-INTAKE-READY-1 (the move from To
+sort to Ready by the intake answer: it needs a new answer field and its own
+kill-resume test, so it is its own pull request).

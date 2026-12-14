@@ -240,23 +240,6 @@ function Get-SfJobItemId {
     $null
 }
 
-function Get-SfJobFactsAnswerText {
-    <#
-        The decider's answers about the job facts of one job ticket, as JSON
-        text in the schema job-facts-answer, or $null when there is none
-        (design section 4, The intake step; SF-ROUTE-INPUTS-1). It reads the
-        comments the job reader already has: no call leaves the process.
-        The decider is not built (SF-DECIDER-1), so no comment holds an
-        answer yet, and this gives $null: each job at To sort with a missing
-        fact waits for the owner. SF-DECIDER-1 writes the reader: the answer
-        of a trusted decider source only, the newest one, and Not known for
-        two that do not agree. A reader that throws is a failed read.
-    #>
-    [CmdletBinding()]
-    param([Parameter()][AllowNull()][object[]]$Comments, [Parameter(Mandatory)][long]$Job)
-    $null
-}
-
 function Get-SfCoordinatorMergeCall {
     <#
         The step table's mergeCall from the settings file's mergeCall
@@ -879,8 +862,9 @@ function ConvertTo-SfCoordinatorJob {
         comment names; SF-COORDINATOR-GUARD-1), and at Ready with no work type label
         itemFile (@{ path; found; text }, the item file from the default
         branch), itemError and settings (Read-SfTargetSettings) for routing
-        (SF-ROUTE-1), and at To sort the same with factsAnswer (the
-        decider's answers, or $null) and factsAnswerError for the job facts
+        (SF-ROUTE-1), and at To sort the same with factsAnswer (what
+        Get-SfJobFactsAnswer read: Result, Text, Cause; SF-DECIDER-1) and
+        factsAnswerError for the job facts
         (SF-ROUTE-INPUTS-1) (design section 5, How the coordinator reads
         a job; SF-STEP-INPUT-1). A part that a state needs
         (Get-SfJobReadNeed) and that -Read does not hold is Not known.
@@ -1026,8 +1010,11 @@ function ConvertTo-SfCoordinatorJob {
         if ($Read['factsAnswerError']) { $failedReads.Add('the answer of the decider') }
         if (-not $Read['itemError'] -and -not $Read['factsAnswerError']) {
             $itemFile = if ($Read.Contains('itemFile')) { $Read['itemFile'] } else { $null }
-            $answer = if ($Read.Contains('factsAnswer')) { $Read['factsAnswer'] } else { $null }
-            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -Answer $answer
+            # The read of the decider (Get-SfJobFactsAnswer; SF-DECIDER-1). A
+            # read that -Read does not hold is not sure for each fact that
+            # the decider gives, never "no answer".
+            $deciderRead = if ($Read.Contains('factsAnswer')) { $Read['factsAnswer'] } else { $null }
+            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead
         }
     }
 

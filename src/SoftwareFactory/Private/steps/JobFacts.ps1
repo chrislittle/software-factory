@@ -4,8 +4,11 @@
 # The coordinator is the one writer of the labels scope:one-job or
 # scope:feature, complexity:simple or complexity:complex, and risk:risky. The
 # decider writes only its answers, one document in the schema
-# job-facts-answer (SF-DECIDER-1 builds the decider and the reader of its
-# comment). The rules, each with its test in tests/unit/JobFacts.Tests.ps1:
+# job-facts-answer. Get-SfJobFactsAnswer (DeciderAnswer.ps1, SF-DECIDER-1)
+# reads it from a trusted decider comment. The rules, each with its test in
+# tests/unit/JobFacts.Tests.ps1 or tests/unit/DeciderAnswer.Tests.ps1:
+#   - While the decider runs (a question less than 30 minutes old and no
+#     answer), the job waits at To sort with no label and not for the owner.
 #   - Only a fact with no label is written. A label on the job ticket stays,
 #     whoever wrote it, so the owner's own label is the answer. Two labels of
 #     one kind, or a value outside the fixed words, is Not known.
@@ -91,7 +94,13 @@ function Get-SfJobFactsWrite {
         labels). -ItemFile: @{ path; found; text }, the item file from the
         default branch, or $null. -Settings: what Read-SfTargetSettings gave
         back, or $null. -Answer: the decider's answers as JSON text, or $null
-        when there is none.
+        when there is none. -DeciderRead: what Get-SfJobFactsAnswer read
+        from the job ticket's comments (Result, Text, Cause; SF-DECIDER-1).
+        When it is given, -Answer is not read: answer gives its Text; waits
+        gives a wait at To sort with its Cause, no label and no owner, when
+        the decider is read; none and not-known make each fact that the
+        decider gives not sure, with the Cause; any other read is not sure
+        too.
         Returns the step table's facts document: add (the labels to add, at
         most one of each kind), needsOwner, and reason (a plain sentence).
         - A scope or complexity label on the job ticket stays, and the
@@ -112,7 +121,8 @@ function Get-SfJobFactsWrite {
         [Parameter()][AllowNull()][object]$Issue,
         [Parameter()][AllowNull()][object]$ItemFile,
         [Parameter()][AllowNull()][object]$Settings,
-        [Parameter()][AllowNull()][AllowEmptyString()][object]$Answer
+        [Parameter()][AllowNull()][AllowEmptyString()][object]$Answer,
+        [Parameter()][AllowNull()][object]$DeciderRead
     )
     $notKnown = { param($why) [ordered]@{ add = [string[]]@(); needsOwner = $true; reason = $why } }
     $labels = @()
@@ -145,7 +155,24 @@ function Get-SfJobFactsWrite {
     # ---- the decider: read only for a missing scope or complexity ----
     $decider = $null
     if (-not $scope -or ($scope -ceq 'one-job' -and -not $complexity)) {
-        $decider = ConvertFrom-SfJobFactsAnswer -Json $Answer -Issue $number -Item (Get-SfJobItemId -Title $title)
+        # The read of the decider's comments (Get-SfJobFactsAnswer;
+        # SF-DECIDER-1), when the caller gives one: an answer is read as
+        # its text; while the decider runs, the job waits at To sort and no
+        # label is written; anything else is not sure, with its cause.
+        $readCause = $null
+        if ($PSBoundParameters.ContainsKey('DeciderRead')) {
+            $Answer = $null
+            $result = if ($null -ne $DeciderRead -and $null -ne $DeciderRead.PSObject.Properties['Result']) { [string]$DeciderRead.Result } else { $null }
+            $said = if ($null -ne $DeciderRead -and $null -ne $DeciderRead.PSObject.Properties['Cause'] -and $DeciderRead.Cause -is [string] -and $DeciderRead.Cause) { $DeciderRead.Cause } else { $null }
+            switch -CaseSensitive ($result) {
+                'answer' { $Answer = $DeciderRead.Text }
+                'waits' { if ($said) { return [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = $said } } }
+                { $_ -cin 'none', 'not-known' } { $readCause = $said }
+            }
+            if ($result -cne 'answer' -and -not $readCause) { $readCause = 'The coordinator could not read the answer of the decider.' }
+        }
+        $decider = if ($readCause) { [pscustomobject]@{ Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; Cause = $readCause } }
+        else { ConvertFrom-SfJobFactsAnswer -Json $Answer -Issue $number -Item (Get-SfJobItemId -Title $title) }
     }
     $cause = if ($null -ne $decider -and $decider.Cause) { $decider.Cause } else { 'The decider is not sure.' }
     $add = [System.Collections.Generic.List[string]]::new()
