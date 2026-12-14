@@ -27,7 +27,10 @@ function Invoke-SfAppSnapshotRead {
         One GET through Invoke-SfGitHubCall, which retries it (SF-RETRY-1).
         Gives back Ok, NotFound, Reason and Data.
         With -Paginate, gh follows every page and --slurp puts the pages in
-        one array; Data is then the items of every page. A failed call never
+        one array; Data is then the items of every page. With -PageField,
+        each page is an object that holds its items in that field: a page
+        with no such list, or a count that is not GitHub's total_count, is a
+        failed read (ConvertFrom-SfPagedList). A failed call never
         throws for an answer: the reason names GitHub's HTTP status, or says
         that GitHub did not answer, with what gh said.
     #>
@@ -50,13 +53,22 @@ function Invoke-SfAppSnapshotRead {
     $outText = $answer.Text
     try { $data = $outText | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 100 -ErrorAction Stop }
     catch { return [pscustomobject]@{ Ok = $false; NotFound = $false; Reason = 'GitHub gave an answer that is not JSON.'; Data = $null } }
-    if ($Paginate) {
-        # Each page is an array of items, or an object that holds them in one
-        # field (workflow runs: workflow_runs; jobs: jobs).
+    if ($Paginate -and $PageField) {
+        # Each page is an object that holds the items in one field (workflow
+        # runs: workflow_runs; jobs: jobs). The merge proof's rule
+        # (ConvertFrom-SfPagedList): a page with no such list, or fewer items
+        # than the total, is a failed read, never a shorter list
+        # (SF-APP-CI-READ-WORDS-1). Before, a jobs page with no jobs field
+        # showed as "no CI result job yet".
+        $list = ConvertFrom-SfPagedList -Pages @($data) -ItemField $PageField -ReadName "GET $Path"
+        if (-not $list.Ok) { return [pscustomobject]@{ Ok = $false; NotFound = $false; Reason = $list.Reason; Data = $null } }
+        $data = $list.Items
+    }
+    elseif ($Paginate) {
+        # Each page is an array of items.
         $items = [System.Collections.Generic.List[object]]::new()
         foreach ($page in @($data)) {
-            $pageItems = if ($PageField) { $page[$PageField] } else { $page }
-            foreach ($item in @($pageItems)) { if ($null -ne $item) { $items.Add($item) } }
+            foreach ($item in @($page)) { if ($null -ne $item) { $items.Add($item) } }
         }
         $data = $items.ToArray()
     }
@@ -149,7 +161,8 @@ function Read-SfAppSnapshotReads {
           commit of each one that says "Closes #<issue>" for a job ticket:
           the workflow runs of that commit, and the jobs of each run, all
           pages (SF-CI-RESULT-READ-1; design section 5, How the factory
-          reads CI result). GitHub refuses the check runs of a commit to a
+          reads CI result). A page with no list of runs or jobs is a failed
+          read (SF-APP-CI-READ-WORDS-1). GitHub refuses the check runs of a commit to a
           fine-grained personal access token, so they are not read.
         A read that fails is a failed read with GitHub's answer as the
         reason; the other reads go on.
