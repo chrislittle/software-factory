@@ -96,3 +96,6 @@ stand-in limit.
   time limit in the page yet.
 - SF-APP-PICKER-READ-1: the repository picker shows the old list, and
   Apply uses the old source, while a new source reads.
+
+**Full suite.** `./tools/Invoke-SfTests.ps1` after `origin/main` was merged:
+4733 Pester tests passed, 0 failed, 1 skipped; 10 node test files passed.
