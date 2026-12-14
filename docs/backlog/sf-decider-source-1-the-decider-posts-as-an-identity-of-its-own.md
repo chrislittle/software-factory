@@ -134,3 +134,11 @@ Built in the branch `feat/sf-decider-source-1`:
      `docs/sf-builder-host-1-github-default` to merge.
   Gates: Ledger, SourceHygiene, FactoryWords, NoLiveIdentifiers,
   ProductNames and ReadmeQuickStart passed.
+- Fix 4 of review round 1 (2026-12-14): main came in with SF-BUILDER-HOST-1
+  (merge 3daec66). Two conflicts in docs/design.md and one in
+  docs/agent-guide.md were resolved with both sides kept. The decider text
+  now points to design section 7, Where builders run by default. It says
+  that the builder-only pool is not the owner's PC. Section 5 and action 16
+  say that the key waits for SF-WORKER-ADMIN-TOKEN-1 only while a work type
+  on the PC is on, as action 14 now says. The full suite passed: 4845
+  Pester tests, 0 failed, 1 skipped; the node tests passed.
