@@ -442,9 +442,9 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $actions = @($plan.YourActions)
         $wrote = @($actions | Where-Object { $_ -match '^Check the trusted sources' })
         $wrote | Should -BeExactly @('Check the trusted sources in .factory/settings.json. The bootstrap wrote contoso-owner through the Claude GitHub App for the coordinator, the reviewer and the security reviewer. It wrote contoso-owner with no GitHub App for the layer-2 scan record.')
-        $shared = @($actions | Where-Object { $_ -match 'which builders also use' })
+        $shared = @($actions | Where-Object { $_ -match 'which a builder, the coordinator or the decider also uses' })
         $shared | Should -BeExactly @((@(
-                    'The reviewer and the security reviewer post as contoso-owner, which builders also use. While you press merge, this works.'
+                    'The reviewer and the security reviewer post as contoso-owner, which a builder, the coordinator or the decider also uses. While you press merge, this works.'
                     'Before you let the factory merge by itself, make one GitHub App for the reviewer and the security reviewer.'
                     'Put its login and its GitHub App name in both sources. The factory''s docs/owner-actions.md, action 11, gives the steps.'
                 ) -join ' '))
@@ -455,9 +455,9 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) | ConvertFrom-Json -AsHashtable
         $doc.factoryMergesByItself = $true
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
-        $shared = @($plan.YourActions | Where-Object { $_ -match 'which builders also use' })
+        $shared = @($plan.YourActions | Where-Object { $_ -match 'which a builder, the coordinator or the decider also uses' })
         $shared.Count | Should -Be 1
-        $shared[0] | Should -Match '^The reviewer and the security reviewer post as contoso-owner, which builders also use\. The factory merges by itself, so the guard refuses their verdicts\. Before you let'
+        $shared[0] | Should -Match '^The reviewer and the security reviewer post as contoso-owner, which a builder, the coordinator or the decider also uses\. The factory merges by itself, so the guard refuses their verdicts\. Before you let'
     }
 
     It 'an owner''s version 2 settings file with the reviewer and the security reviewer on their own GitHub App: no line about a shared account' {
@@ -466,8 +466,52 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         foreach ($src in @($doc.trustedSources | Where-Object { $_.kind -in 'reviewer', 'securityReviewer' })) { $src.login = 'contoso-review[bot]'; $src.performedViaGitHubApp = 'contoso-review' }
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
         $plan.Stop | Should -BeFalse
-        @($plan.YourActions | Where-Object { $_ -match 'which builders also use' }).Count | Should -Be 0
+        @($plan.YourActions | Where-Object { $_ -match 'which a builder, the coordinator or the decider also uses' }).Count | Should -Be 0
         @($plan.YourActions | Where-Object { $_ -match 'Add trusted sources for the reviewer' }).Count | Should -Be 0
+    }
+
+    # SF-DECIDER-SOURCE-1 (design section 5, The decider's identity): Your
+    # actions says when the settings file has no decider source, and when
+    # its decider source posts as an account that another role uses. The
+    # rule is the reader's own (Get-SfDeciderRefusedLogin).
+    It 'with -Tools <Choice>, the bootstrap writes no decider source, and Your actions says so once' -ForEach @(
+        @{ Choice = 'claude' }
+        @{ Choice = 'both' }
+    ) {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice $Choice
+        $doc = (Get-SfPlanFile $plan '.factory/settings.json').text | ConvertFrom-Json -AsHashtable
+        @($doc.trustedSources | Where-Object { $_.kind -eq 'decider' }).Count | Should -Be 0
+        $said = @($plan.YourActions | Where-Object { $_ -match 'trusted source for the decider|^The decider source' })
+        $said | Should -BeExactly @((@(
+                    '.factory/settings.json has no trusted source for the decider. No comment counts as an answer of the decider.'
+                    'Each new job with a missing job fact waits for you.'
+                    'Make a decider GitHub App of its own. The factory''s docs/owner-actions.md, action 16, gives the steps.'
+                ) -join ' '))
+    }
+
+    It 'an owner''s settings file with a decider GitHub App of its own: no line about the decider' {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) | ConvertFrom-Json -AsHashtable
+        @($doc.trustedSources | Where-Object { $_.kind -eq 'decider' -and $_.login -eq 'contoso-decider[bot]' }).Count | Should -Be 1
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
+        $plan.Stop | Should -BeFalse
+        @($plan.YourActions | Where-Object { $_ -match 'trusted source for the decider|^The decider source' }).Count | Should -Be 0
+    }
+
+    It 'an owner''s settings file whose decider source posts as <What>: Your actions names the login, once' -ForEach @(
+        @{ What = 'the owner, through the GitHub App claude: a decider in a cloud scheduled task'; Login = 'Contoso-Owner'; App = 'claude' }
+        @{ What = 'the login of the reviewer GitHub App'; Login = 'CONTOSO-REVIEW[bot]'; App = 'contoso-decider' }
+        @{ What = 'github-actions[bot]'; Login = 'github-actions[bot]'; App = 'github-actions' }
+    ) {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) | ConvertFrom-Json -AsHashtable
+        foreach ($src in @($doc.trustedSources | Where-Object { $_.kind -in 'reviewer', 'securityReviewer' })) { $src.login = 'contoso-review[bot]'; $src.performedViaGitHubApp = 'contoso-review' }
+        foreach ($src in @($doc.trustedSources | Where-Object { $_.kind -eq 'decider' })) { $src.login = $Login; $src.performedViaGitHubApp = $App }
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
+        $said = @($plan.YourActions | Where-Object { $_ -match '^The decider source' })
+        $said | Should -BeExactly @((@(
+                    "The decider source posts as $Login, which another role of the factory also uses. The coordinator counts no answer from it."
+                    'Make a decider GitHub App of its own. The factory''s docs/owner-actions.md, action 16, gives the steps.'
+                ) -join ' '))
+        @($plan.YourActions | Where-Object { $_ -match 'has no trusted source for the decider' }).Count | Should -Be 0
     }
 
     It 'a fresh -Tools claude settings file and a routine SHIP: the guard allows while the owner presses merge, asks for the test record only with a testRecord section, and refuses when the factory merges by itself' {
@@ -497,7 +541,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $proof.settings.factoryMergesByItself = $true
         $refuse = Test-SfMergeAllowed -ProofJson (ConvertTo-Json $proof -Depth 30) | ConvertFrom-Json -AsHashtable
         $refuse.decision | Should -Be 'refuse'
-        @($refuse.reasons | ForEach-Object { $_.text }) | Should -Contain 'Review: the verdict comes from an account that a builder or the coordinator can also use.'
+        @($refuse.reasons | ForEach-Object { $_.text }) | Should -Contain 'Review: the verdict comes from an account that a builder, the coordinator or the decider can also use.'
     }
 
     It 'writes no trusted source with <Case>, and keeps the action' -ForEach @(
@@ -871,7 +915,7 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
         foreach ($src in @($doc.trustedSources | Where-Object { $_.kind -eq 'testRecord' })) { $src.login = 'Contoso-Owner'; $src.performedViaGitHubApp = 'claude' }
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = (ConvertTo-Json $doc -Depth 20) }) -Choice 'claude'
         $said = @($plan.YourActions | Where-Object { $_ -match '^The test record source' })
-        $said | Should -BeExactly @("The test record source posts as Contoso-Owner, which builders also use. $Now Before you let the factory merge by itself, give the part that writes the test record a GitHub App of its own.")
+        $said | Should -BeExactly @("The test record source posts as Contoso-Owner, which a builder, the coordinator or the decider also uses. $Now Before you let the factory merge by itself, give the part that writes the test record a GitHub App of its own.")
         @($plan.YourActions | Where-Object { $_ -match 'The reviewer and the security reviewer post as' }).Count | Should -Be 0
         # With no testRecord section the check is off, and the source counts for nothing.
         $doc.Remove('testRecord')

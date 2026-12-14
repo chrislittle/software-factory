@@ -1176,7 +1176,7 @@ the guard tests make to its class.
 | version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
 | releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
 | testRecord | no record; a `PROVEN` record for another head commit; a `PASSES ON BASE`, `FAILS ON HEAD` or `NO TEST` record | the test record step | The step table asks for the test record run, or sends the job back to the builder (The test record step, below). |
-| testRecord | every other refusal | needs the owner | A source that is not trusted, an account that a builder can also use, another base commit, or a verdict outside the four: no step of the factory clears it. |
+| testRecord | every other refusal | needs the owner | A source that is not trusted, an account that another role can also use, another base commit, or a verdict outside the four: no step of the factory clears it. |
 | gaming | every refusal | needs the owner | The guard gives these only when main's settings file has `gamingCheck` true. No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
 
@@ -1367,8 +1367,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     merge proof, below). It counts only from a trusted source of the kind
     `testRecord` in main's settings. A builder's report of its own test runs
     is not a test record. When the factory merges by itself, a test record
-    from an account that a builder or the coordinator can also use does not
-    count (One identity for each role, below).
+    from an account that a builder, the coordinator or the decider can also
+    use does not count (One identity for each role, below).
   - **What writes it** (SF-TEST-RECORD-WRITER-1; decided 2026-12-05, the
     owner can reverse it). The test record workflow of the target,
     `.github/workflows/factory-test-record.yml`, writes it. The coordinator
@@ -1575,8 +1575,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
       answer outside the two fixed answers.
 
     When the factory merges by itself, an answer from an account that a
-    builder or the coordinator can also use does not count, as for every
-    record (One identity for each role, below).
+    builder, the coordinator or the decider can also use does not count, as
+    for every record (One identity for each role, below).
   - **The model family.** The guard does not read the model family. The
     status comment says when the builder of the job and the reviewer are of
     one model family (section 7, The model family of a work type). That is a
@@ -1835,10 +1835,11 @@ itself needs proof from rules alone.
 - **Built (SF-VERDICT-SOURCE-1):** when `factoryMergesByItself` is true, the
   guard refuses a review, a security pass or a layer-2 scan record whose login
   is also another role's login. Those logins are each login in `owners` (the
-  builder), `github-actions[bot]` (any workflow) and the login of each
-  coordinator source. The compare ignores case, as GitHub logins do. The
-  reason says: "Review: the verdict comes from an account that a builder or
-  the coordinator can also use."
+  builder), `github-actions[bot]` (any workflow), the login of each
+  coordinator source and the login of each decider source (the decider:
+  SF-DECIDER-SOURCE-1, The decider's identity, below). The compare ignores
+  case, as GitHub logins do. The reason says: "Review: the verdict comes from
+  an account that a builder, the coordinator or the decider can also use."
 - When `factoryMergesByItself` is false, the guard accepts these records as
   before. The owner presses merge, and the owner's press is the check.
 - The layer-2 scan record is the owner's own comment today. So when the
@@ -1865,7 +1866,7 @@ itself needs proof from rules alone.
 | Reviewer | the owner's login, GitHub App `claude` | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
 | Security reviewer | as the reviewer | as the reviewer | the reviewer GitHub App | none more |
 | Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | an identity of its own, with a token on the coordinator's host; never the merge GitHub App (The merge identity, below) | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
-| Decider | none: no decider writes an answer yet (SF-DECIDER-PROMPT-1) | the login and GitHub App of the answer comment, a trusted source of the kind `decider` whose login no other role uses (section 6, How the coordinator reads the decider's answer) | a decider GitHub App of the owner | SF-DECIDER-SOURCE-1 |
+| Decider | none: no decider writes an answer yet (SF-DECIDER-PROMPT-1) | the login and GitHub App of the answer comment, a trusted source of the kind `decider` whose login no other role uses (section 6, How the coordinator reads the decider's answer) | the decider GitHub App of the owner, its key in an environment secret that only the decider workflow on the default branch can use (The decider's identity, below) | make the App and its installation now; the key and the environment later (docs/owner-actions.md, action 16) |
 | Test record writer | none: no install runs it (SF-TEST-RECORD-APP-1) | the login and GitHub App of the record comment, a trusted source of the kind `testRecord` | the test record GitHub App, with its key in an environment secret that only the default branch can use; an administrator can bypass that rule by default, so it is safe only after SF-WORKER-ADMIN-TOKEN-1 (The test record, What writes it) | make the App, its key, its installation and the environment (SF-TEST-RECORD-APP-1) |
 | Merger | the owner, with the merge command | the merge call carries the guard's commit id; GitHub's merge event names the account | the merge GitHub App, only in the merge job of the merge workflow, the one bypass actor of a ruleset on the default branch (The merge identity, below) | SF-MERGE-IDENTITY-BYPASS-1, SF-MERGE-WORKFLOW-1 and SF-ACTIONS-HOST-MERGE-1 |
 
@@ -1941,6 +1942,120 @@ comments carry an identity that a builder cannot use is not verified.
 - What is built today needs no setup. It refuses a shared identity only when
   the factory merges by itself. SF-REVIEWER-APP-1 builds the reviewer's use
   of the App after the owner makes it.
+
+### The decider's identity (SF-DECIDER-SOURCE-1)
+
+**The problem.** The coordinator counts a decider answer only from a trusted
+source of the kind `decider` whose login no other role can post as (section
+6, How the coordinator reads the decider's answer). A cloud scheduled task
+posts as the owner's login through the GitHub App `claude` (measured, the
+table in Where it runs). A builder posts the same way. So a decider in a
+cloud scheduled task is not a trusted decider source: each answer of it is
+Not known, and the job waits for the owner.
+
+**The decision** (2026-12-14; the owner can reverse it):
+
+- The decider's identity is one GitHub App of the owner, the decider GitHub
+  App. It is not the reviewer GitHub App, not the merge GitHub App and not
+  the coordinator's identity. One GitHub App gives one identity for all its
+  uses (One identity for each role, above). So a decider answer and a
+  verdict from one App could not be told apart.
+- Its permissions: Contents, read (the item file); Issues, read and write
+  (the job ticket and the answer comment); Metadata, read. No other
+  permission. GitHub lists the call that makes an issue comment under
+  Issues, write and under Pull requests, write, and does not say which one
+  is enough (Permissions required for GitHub Apps,
+  https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps,
+  read 2026-12-14). On an issue, Issues, write is the candidate. That it is
+  enough is not measured.
+- It has no webhook: the owner clears **Active**. It is installed on the
+  target only ("Only select repositories").
+- Issues, write also lets a token of the App write labels: GitHub lists the
+  label calls under Issues, write too (the same page). The decider writes
+  no label (section 4, The job facts). A builder can already write labels
+  with the owner's account. So the App gives no write that a builder does
+  not have.
+- **The key is never in a prompt or a session.** The decider follows the
+  plan of the reviewer (option (a), above; SF-REVIEWER-APP-1). The decider
+  workflow `.github/workflows/factory-decider.yml` of the target runs from
+  the default branch. One job references the GitHub Actions environment
+  `factory-decider`. The environment allows the default branch only. It
+  holds the App's private key in the environment secret
+  `FACTORY_DECIDER_KEY`, and the App's id in the environment variable
+  `FACTORY_DECIDER_APP_ID`. A step makes an installation token for the
+  target only. The job gives that token to the Claude Code GitHub Action
+  in `github_token`: "Token for GitHub operations. When omitted, the Claude
+  Code GitHub Action authenticates as the Claude GitHub App"
+  (https://code.claude.com/docs/en/github-actions.md, read 2026-12-14). The
+  model reads the job ticket and writes the answer comment with that token.
+  It never gets the key.
+- The token is for 1 hour, and its requests "are attributed to the app"
+  (Authenticating as a GitHub App installation, read 2026-11-29). The model
+  holds the token while it runs. A token taken from a run can write a wrong
+  answer for up to 1 hour. A decider answer is never proof for the guard
+  (design rule 5): the worst it does is a wrong job fact, which a reviewer,
+  CI and the guard still check. It never merges.
+- The Claude Code GitHub Action needs a Claude credential as a secret of
+  the target: `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` for a Claude
+  subscription (the same page). The owner adds it. Each run uses GitHub
+  Actions minutes, and Claude use (the same page, Manage costs). The spend
+  limits of the settings file cover the Claude API; they do not cover
+  GitHub Actions minutes (section 13).
+- **What starts the workflow** is for SF-DECIDER-FIRE-1 and
+  SF-DECIDER-WORKFLOW-1 to choose. The two candidates, from Events that
+  trigger workflows (read 2026-12-14):
+  - `workflow_dispatch`, sent by the coordinator. It needs the file on the
+    default branch, but "Once a workflow has run at least once, you can
+    dispatch it against any branch or tag". There `GITHUB_SHA` is the "Last
+    commit on the `GITHUB_REF` branch or tag". So a dispatch on a job branch
+    runs the job branch's copy, and only the branch rule of the environment
+    keeps the key from it (as for the merge workflow, The merge identity,
+    below).
+  - `issue_comment`, on the question record. The page says `GITHUB_SHA` is
+    the "Last commit on default branch" for this event. So the copy of the
+    default branch runs. The Claude Code GitHub Action refuses a bot actor
+    "unless you list it in `allowed_bots`" (the Claude Code page, Who can
+    trigger runs). A coordinator that posts as `github-actions[bot]` needs
+    that list.
+- **Why not the cloud scheduled task.** The key must be where the model
+  cannot read it. The model of a cloud scheduled task runs every command of
+  its session. No page read gives a cloud scheduled task a secret that its
+  model cannot read: not verified. So a key there is a key in a session
+  (CLAUDE.md: never handle a private key).
+- **When the key can go in.** GitHub says: "If you are using GitHub Free,
+  environment secrets are only available in public repositories"
+  (Deployments and environments,
+  https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments,
+  read 2026-12-14). So the key waits for a public target, or GitHub Pro or
+  Team. The same page says: "By default, administrators can bypass the
+  protection rules". A PC worker with the owner's admin rights can change
+  the environment and read the key (The merge identity, below). So the key
+  also waits for SF-WORKER-ADMIN-TOKEN-1. The App and its installation can
+  come first: they hold no secret.
+- The settings file names the App as a trusted source:
+  `{ "kind": "decider", "login": "<decider-app-slug>[bot]",
+  "performedViaGitHubApp": "<decider-app-slug>" }`. The bootstrap writes no
+  decider source: it does not know the App.
+
+**Not measured** (each is for the sandbox, SF-DECIDER-SOURCE-1, What it
+must prove):
+
+- the login `<decider-app-slug>[bot]` of a comment made with the App's
+  installation token. The form `<slug>[bot]` is measured for
+  `github-actions[bot]` only (One identity for each role, above);
+- that the branch rule of the environment `factory-decider` keeps the key
+  from a run of a job branch or of a tag;
+- that GitHub Free has no environment secrets in a private repository. The
+  page says so; no sandbox run measured it for this environment.
+
+**Built** (SF-DECIDER-SOURCE-1): the guard's list of other roles has the
+login of each decider source, so the guard refuses a review, a security
+pass, a layer-2 scan record or a test record from it when the factory
+merges by itself (One identity for each role, above). The readiness line
+Decider identity (section 13, The readiness check). Two lines of Your
+actions of the bootstrap (section 13, step 6). The owner's steps:
+docs/owner-actions.md, action 16. Not built: the decider workflow
+(SF-DECIDER-WORKFLOW-1).
 
 ### The merge identity (SF-MERGE-IDENTITY-BYPASS-1)
 
@@ -2675,8 +2790,8 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   the account and the GitHub App of the comment, and its link. For the CI
   result it prints that GitHub Actions ran the `CI result` job, and the link
   of the run (a job has no account). When a record's account is one that a
-  builder or the coordinator can also use (`Get-SfOtherRoleLogin`), it adds
-  one line that says so. These lines change no refusal of the guard.
+  builder, the coordinator or the decider can also use
+  (`Get-SfOtherRoleLogin`), it adds one line that says so. These lines change no refusal of the guard.
 - It reads the job fresh from GitHub with the merge proof reads, and runs the
   guard on the pull request's head. The job ticket must be at CI.
 - On the guard's allow, it makes the merge call with that commit id. If a
@@ -2789,6 +2904,11 @@ The judgement steps all have a fixed set of answers:
   comment) or "not sure", and that change wakes the coordinator. A "not
   sure" item waits for the owner. The decider writes no label (section 4,
   The job facts).
+  A cloud scheduled task posts as the owner through the GitHub App
+  `claude`, as a builder does. So its answers count for nothing (below).
+  The decider model can stay the same; the answer must go to GitHub with
+  the decider GitHub App's token, from the decider workflow on the default
+  branch (section 5, The decider's identity; SF-DECIDER-WORKFLOW-1).
 - **How the coordinator reads the decider's answer** (SF-DECIDER-1;
   `Get-SfJobFactsAnswer`). The answer is a comment on the job ticket. It
   holds one fenced json block between the lines
@@ -2809,7 +2929,14 @@ The judgement steps all have a fixed set of answers:
     a builder posts as the owner, so a decider that posts as the owner
     cannot be told apart from a builder (section 5, One identity for each
     role). The answers of that source are Not known, and the job waits
-    for the owner. A decider identity of its own is SF-DECIDER-SOURCE-1.
+    for the owner. The decider's identity of its own is the decider GitHub
+    App (section 5, The decider's identity; SF-DECIDER-SOURCE-1). The rule
+    holds the other way too: when the factory merges by itself, the guard
+    refuses a review, a security pass, a layer-2 scan record or a test
+    record whose login is the login of a decider source
+    (`Get-SfOtherRoleLogin` lists the decider logins). The reader takes the
+    decider sources out of that list for itself, so no decider is refused
+    for its own login.
   - **An answer that was changed is Not known.** An edit keeps the
     comment's author, so `updated_at` must be `created_at`, as for a
     record (section 5).
@@ -4466,6 +4593,13 @@ The steps:
      gives null for the version in work. The bootstrap makes the control
      issue itself (below, The install for a new owner).
    - Read the line about the branch protection of the default branch (below).
+   - Read the line about the decider (SF-DECIDER-SOURCE-1; section 5, The
+     decider's identity). The bootstrap writes no decider source. So the
+     line says that no comment counts as an answer of the decider, and that
+     each new job with a missing job fact waits for the owner. When the
+     settings file has a decider source on an account that another role
+     uses, the line names the login and says that the coordinator counts no
+     answer from it. Both lines point to docs/owner-actions.md, action 16.
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
 
@@ -4625,7 +4759,8 @@ The owner publishes it with his own key; no build session publishes it
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
-  merge identity and the worker admin rights, it says Passed, Missing or
+  decider identity, the merge identity and the worker admin rights, it says
+  Passed, Missing or
   Not known. The scripts are Missing when a work
   type that is on does not have its start, status or stop script in the
   target, and the line names each one (section 7, How a worker starts). Branch protection is Passed only when the rules have all three
@@ -4633,9 +4768,14 @@ The owner publishes it with his own key; no build session publishes it
   not have one of them, or an account can bypass it, and the line names each
   one. The reviewer identity is Missing when the settings
   file has no reviewer or no security reviewer source, or when such a source
-  uses a login that a builder or the coordinator can use (the logins of
-  `Get-SfOtherRoleLogin`: each owner, `github-actions[bot]` and each
-  coordinator login; section 5, One identity for each role). The coordinator is
+  uses a login that a builder, the coordinator or the decider can use (the
+  logins of `Get-SfOtherRoleLogin`: each owner, `github-actions[bot]`, each
+  coordinator login and each decider login; section 5, One identity for each
+  role). The decider identity (SF-DECIDER-SOURCE-1; section 5, The decider's
+  identity) is Missing when the settings file has no decider source, or when
+  a decider source uses a login that another role can use (the reader's own
+  list, `Get-SfDeciderRefusedLogin`); it is Passed otherwise. The bootstrap
+  writes no decider source, so this line is Missing after an install. The coordinator is
   Missing when more than one coordinator is on, and the GitHub Actions
   coordinator is Missing without its workflow or `factory-commit.txt`.
   The merge identity (SF-MERGE-IDENTITY-BYPASS-1; section 5, The merge

@@ -88,12 +88,16 @@ function Get-SfDeciderRefusedLogin {
         (each owner, github-actions[bot], each coordinator source) and the
         login of each trusted source of another kind (a reviewer, a security
         reviewer, the layer-2 scan record, the test record). Each comes once.
+        Get-SfOtherRoleLogin also lists the decider logins, for the guard
+        (SF-DECIDER-SOURCE-1): it gets the sources of the other kinds only,
+        so no decider is refused for its own login.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter()][AllowNull()][object[]]$TrustedSources, [Parameter()][AllowNull()][string[]]$Owners)
     $found = [System.Collections.Generic.List[string]]::new()
-    $roles = Get-SfOtherRoleLogin -Settings ([pscustomobject]@{ owners = @($Owners); trustedSources = @($TrustedSources) })
+    $others = @(@($TrustedSources) | Where-Object { -not ($_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'decider') })
+    $roles = Get-SfOtherRoleLogin -Settings ([pscustomobject]@{ owners = @($Owners); trustedSources = $others })
     foreach ($login in @($roles)) { if ($login -and -not $found.Contains($login)) { $found.Add($login) } }
     foreach ($source in @($TrustedSources)) {
         if ($source -is [System.Collections.IDictionary] -and $source['kind'] -cne 'decider' -and $source['login'] -is [string] -and $source['login'] -and -not $found.Contains($source['login'])) {

@@ -506,7 +506,9 @@ Test-SfFactoryReady -Repository <owner>/<repo>
 It says Passed, Missing or Not known for each part of the factory in the target.
 The Settings file line names the schema version of the file. It also says if the test record check and the gaming check are on or off.
 Branch protection is Passed only when the rules of the default branch require a pull request and the status check CI result, and block force pushes.
-Reviewer identity is Missing when the reviewer posts as an account that a builder or the coordinator also uses.
+Reviewer identity is Missing when the reviewer posts as an account that a builder, the coordinator or the decider also uses.
+Decider identity is Missing when the settings file has no decider source, or when the decider posts as an account that another role also uses.
+Then no comment counts as an answer of the decider, and each new job with a missing job fact waits for you. [The owner's steps](owner-actions.md), action 16, make a decider GitHub App.
 Merge identity is Passed only when GitHub lets one GitHub App alone change the default branch, and only by a pull request.
 When it is Missing, any account with write access can merge past the guard. The guard is a rule of the factory, not a rule of GitHub.
 Passed does not stop a worker that uses an account with admin rights on the target. That worker can change the rules or take the App's key ([the item](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md)).

@@ -398,6 +398,101 @@ and what waits for it.
 
     - What waits: the probe of SF-WORKER-ADMIN-TOKEN-1, then action 14.
 
+16. **Make the decider GitHub App and install it; the key comes later**
+    (SF-DECIDER-SOURCE-1, design section 5, The decider's identity).
+    - What was found: the decider answers the job facts of each new job.
+      The coordinator counts an answer only from an account that no other
+      role uses. A cloud scheduled task posts as your GitHub user, as a
+      builder does. So today no decider answer counts, and each new job with
+      a missing job fact waits for you.
+    - The plan: one GitHub App of yours is the decider's identity. A
+      workflow on main makes a token of the App and writes the answer with
+      it. Only that workflow can read the App's key.
+    - This action has two parts. Do part 1 now. Part 2 waits.
+    - Part 1 makes the App and installs it on the target. It holds no
+      secret.
+    - **Do not start part 2 yet.** Part 2 puts the App's key in the target.
+      It waits for two things:
+      - a public target, or GitHub Pro or Team for a private target. GitHub
+        Free has environment secrets only in public repositories (GitHub,
+        Deployments and environments, read 2026-12-14);
+      - SF-WORKER-ADMIN-TOKEN-1. A worker on your PC uses your account,
+        which is an admin of the repository. Such a worker can change the
+        setting that guards the key and read the key. The build session
+        tells you when the line Worker admin rights of `Test-SfFactoryReady`
+        says Passed.
+    - Use a new App for the decider. Do not use the reviewer App of action
+      11 or the merge App of action 14. The guard refuses a verdict from the
+      decider's account when the factory merges by itself.
+    - The build session never handles the key. Only you hold it.
+
+    Part 1, A. Make the App (GitHub, Registering a GitHub App, read
+    2026-11-29):
+
+    1. On GitHub, click your profile picture. Then click **Settings**.
+    2. In the left sidebar, click **Developer settings**. Then click **GitHub Apps**.
+    3. Click **New GitHub App**.
+    4. In **GitHub App name**, type `<your-login>-factory-decider`. GitHub
+       says: "The name cannot be longer than 34 characters." Write the name down.
+    5. In **Homepage URL**, type the URL of the target repository.
+    6. Clear **Active** under **Webhook**. Then the App gets no webhook events.
+    7. Under **Repository permissions**, set **Contents** to **Read-only**.
+       The decider reads the item file.
+    8. Set **Issues** to **Read and write**. The decider reads the job
+       ticket and writes its answer as a comment.
+    9. **Metadata** is **Read-only** by itself. Keep every other permission
+       at **No access**.
+    10. Under **Where can this GitHub App be installed?**, select **Only on this account**.
+    11. Click **Create GitHub App**.
+    12. Write down the **App ID** of the new App.
+
+    Part 1, B. Install the App on the target (GitHub, Installing your own
+    GitHub App, read 2026-11-29):
+
+    13. On the **Edit** page of the App, click **Install App**.
+    14. Click **Install** next to your account.
+    15. Select **Only select repositories**. Then select the target repository only.
+    16. Click **Install**.
+    17. In the build session, give the App name and the App ID. Do not give
+        a key: there is none yet.
+
+    Part 2. Put the key where only the decider workflow can read it. Start
+    it only when both conditions above are met (GitHub, Managing private
+    keys for GitHub Apps, read 2026-11-29; Deployments and environments,
+    read 2026-12-14):
+
+    18. On the **Edit** page of the App, in the left sidebar, click
+        **Credentials**. Then click **Key pairs**. Click **New key**. Your PC
+        gets a PEM file.
+    19. In the target repository, click **Settings**. In the left sidebar,
+        click **Environments**. Then click **New environment**.
+    20. Type `factory-decider`. Then click **Configure environment**.
+    21. In **Deployment branches and tags**, select **Selected branches and tags**.
+    22. Click **Add deployment branch or tag rule**. In **Ref type**, keep **Branch**.
+        Do not select **Tag**. Type `main`. Click **Add rule**.
+    23. Clear **Allow administrators to bypass configured protection rules**.
+    24. Under **Environment secrets**, click **Add environment secret**. In
+        the name, type `FACTORY_DECIDER_KEY`. In the value, paste all the
+        text of the PEM file. Click **Add secret**.
+    25. Under **Environment variables**, click **Add environment variable**.
+        In the name, type `FACTORY_DECIDER_APP_ID`. In the value, type the
+        App ID of step 12. Click **Add variable**.
+    26. Delete the PEM file from your PC. If you need a key again, make a new key.
+    27. Tell the build session that part 2 is done. Do not give the key.
+
+    - After part 2, the build session writes the App as the `decider`
+      source of the settings file: the login `<decider-app-slug>[bot]` and
+      the GitHub App `<decider-app-slug>`. Then the line Decider identity of
+      `Test-SfFactoryReady` says Passed.
+    - Not verified: the login of a comment that the App writes, and that the
+      branch rule of step 22 keeps the key from a run on a job branch. The
+      sandbox run of SF-DECIDER-SOURCE-1 measures both.
+    - If a worker had admin rights at any time while the key existed, make a
+      new key and delete the old one (step 18, and **Delete** next to the
+      old key on the same page).
+    - What waits: SF-DECIDER-WORKFLOW-1 (the decider workflow), the sandbox
+      run of SF-DECIDER-SOURCE-1, and each job fact that the decider gives.
+
 ## Done
 
 - 2026-11-29: the owner made software-factory public. Measured after: the

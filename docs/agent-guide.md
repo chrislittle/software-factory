@@ -239,11 +239,12 @@ The health check reads the target. It changes nothing.
 7. For each other line that is Not known, say what the check could not read. Do not say that it passed, and do not say that it failed.
 8. Change nothing. If the owner wants a repair, that is the install task: show the plan first.
 
-Four results that an owner sees after the merge of the bootstrap pull request:
+Five results that an owner sees after the merge of the bootstrap pull request:
 
 - The line of the work-type scripts is Missing. The install writes no start, status or stop script yet ([the item](backlog/sf-worktype-scripts-bootstrap-1-the-bootstrap-writes-the-scripts.md)).
 - Branch protection can be Not known. GitHub refused both reads of the rules for a private repository of a GitHub Free account (measured 2026-11-29, in the design).
 - The line of the merge identity is Missing after every install, or Not known when GitHub refuses the read of the rules. The install makes no GitHub App and no ruleset. The factory's docs/owner-actions.md, action 14, gives the owner's steps. That action waits for [the item about admin rights of workers](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md). The owner starts it only when the line of the worker admin rights is Passed. An agent never does action 14 on a real target.
+- The line of the decider identity is Missing after every install. The install writes no decider source, because the decider needs a GitHub App that only the owner can make. The factory's docs/owner-actions.md, action 16, gives the owner's steps. An agent never makes the App or handles its key.
 - The line of the worker admin rights is Missing while the account that `gh` uses can read the Actions settings of the target. Then that account can have admin rights, and a PC worker with the same sign-in can use them. The factory's docs/owner-actions.md, action 15, gives the owner's steps. Never change the sign-in of `gh` yourself: it changes every session on the PC.
 
 ## Before the owner merges the bootstrap pull request
@@ -259,6 +260,7 @@ The readiness check reads the default branch of the target. The settings file an
 | Coordinator | Not known | The check reads the coordinator from the registry. |
 | Work-type scripts | Not known | The check reads the work types from the registry. |
 | Reviewer identity | Not known | The check reads the reviewer from the settings file. |
+| Decider identity | Not known | The check reads the decider from the settings file. |
 | CI result job | Missing | Only when the plan adds the job, or a new CI workflow. The job is then in the pull request. |
 
 The open pull request explains each of these lines. Tell the owner that fact with each line.

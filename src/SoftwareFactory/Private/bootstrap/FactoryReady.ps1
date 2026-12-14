@@ -28,7 +28,8 @@ function Get-SfFactoryReadiness {
         registry, the control issue, the CI result job, branch protection,
         the coordinator (chosen, built, and its settings), the scripts of the
         work types that are on (SF-WORKTYPE-SCRIPTS-1), the reviewer
-        identity (SF-READY-PROOF-1), the merge identity
+        identity (SF-READY-PROOF-1), the decider identity
+        (SF-DECIDER-SOURCE-1), the merge identity
         (SF-MERGE-IDENTITY-BYPASS-1) and the worker admin rights
         (SF-WORKER-ADMIN-TOKEN-1). -WorkerAdmin: the answer of
         Get-SfWorkerAdminState, or $null when it was not read (Not known).
@@ -41,7 +42,7 @@ function Get-SfFactoryReadiness {
         [AllowNull()][string]$ControlIssueState,
         [AllowNull()][System.Collections.IDictionary]$WorkerAdmin
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Merge identity', 'Worker admin rights'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Worker admin rights'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -179,9 +180,47 @@ function Get-SfFactoryReadiness {
 
     Get-SfReviewerIdentityLine -Settings $settings
 
+    Get-SfDeciderIdentityLine -Settings $settings
+
     Get-SfMergeIdentityLine -Branch $branch -Protection $Protection -WorkerAdmin $WorkerAdmin
 
     Get-SfWorkerAdminLine -Repository ([string]$Target['repository']) -State $WorkerAdmin
+}
+
+function Get-SfDeciderIdentityLine {
+    <#
+        The readiness line about the decider's identity (SF-DECIDER-SOURCE-1;
+        design section 5, The decider's identity; section 6, How the
+        coordinator reads the decider's answer). -Settings: what
+        Read-SfTargetSettings read, or $null when it was not read (Not
+        known).
+
+        Missing when the settings file has no decider source: no comment
+        counts as an answer of the decider, and each new job with a missing
+        job fact waits for the owner. Missing when a decider source uses a
+        login that another role can post as: the reader's own list
+        (Get-SfDeciderRefusedLogin), compared without case as the reader
+        does. The coordinator counts no answer from such a source. Passed
+        otherwise. This line refuses nothing.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][object]$Settings)
+    $check = 'Decider identity'
+    if ($null -eq $Settings) { return (New-SfReadyLine -Check $check -Result 'Not known' -Detail 'The settings file was not read.') }
+    $go = "Make a decider GitHub App of its own. The factory's docs/owner-actions.md, action 16, gives the steps."
+    $logins = @(@($Settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'decider' } | ForEach-Object { [string]$_['login'] } | Select-Object -Unique)
+    if (-not $logins.Count) {
+        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job with a missing job fact waits for the owner. ' + $go))
+    }
+    $refused = @(Get-SfDeciderRefusedLogin -TrustedSources @($Settings.trustedSources) -Owners @($Settings.owners))
+    $shared = @($logins | Where-Object { $refused -contains $_ })
+    if ($shared.Count) {
+        $that = if ($shared.Count -gt 1) { 'those accounts' } else { 'that account' }
+        $them = if ($shared.Count -gt 1) { 'them' } else { 'it' }
+        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail "The decider source posts as $($shared -join ' and '). Another role of the factory can also post as $that. The coordinator counts no answer from $them. $go")
+    }
+    $that = if ($logins.Count -gt 1) { 'those accounts' } else { 'that account' }
+    New-SfReadyLine -Check $check -Result 'Passed' -Detail "The decider posts as $($logins -join ' and '). The settings file gives $that to no other role."
 }
 
 function Get-SfMergeIdentityLine {
@@ -253,9 +292,10 @@ function Get-SfReviewerIdentityLine {
         read (Not known).
 
         Missing when the settings file has no reviewer or no security
-        reviewer source, or when such a source uses a login that a builder or
-        the coordinator can also post as (Get-SfOtherRoleLogin: each owner,
-        github-actions[bot] and each coordinator login). The compare ignores
+        reviewer source, or when such a source uses a login that a builder,
+        the coordinator or the decider can also post as (Get-SfOtherRoleLogin:
+        each owner, github-actions[bot], each coordinator login and each
+        decider login; the decider since SF-DECIDER-SOURCE-1). The compare ignores
         case, as the guard's does. With the test record check on, the same
         holds for the test record source. Passed otherwise. This line refuses
         nothing: the guard's own rule (factoryMergesByItself) is unchanged.
@@ -280,7 +320,7 @@ function Get-SfReviewerIdentityLine {
     $shared = @($logins | Where-Object { $otherRoles -contains $_ })
     if ($shared.Count) {
         $that = if ($shared.Count -gt 1) { 'those accounts' } else { 'that account' }
-        $words.Add("The reviewer or the security reviewer posts as $($shared -join ' and '). A builder or the coordinator can also post as $that.")
+        $words.Add("The reviewer or the security reviewer posts as $($shared -join ' and '). A builder, the coordinator or the decider can also post as $that.")
         $words.Add("Make one GitHub App for the reviewer and the security reviewer. The factory's docs/owner-actions.md, action 11, gives the steps.")
     }
     # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: with the test record check
@@ -295,10 +335,10 @@ function Get-SfReviewerIdentityLine {
         $sharedTest = @($testLogins | Where-Object { $otherRoles -contains $_ })
         if ($sharedTest.Count) {
             $thatTest = if ($sharedTest.Count -gt 1) { 'those accounts' } else { 'that account' }
-            $words.Add("The test record source posts as $($sharedTest -join ' and '). A builder or the coordinator can also post as $thatTest. Give the part that writes the test record a GitHub App of its own.")
+            $words.Add("The test record source posts as $($sharedTest -join ' and '). A builder, the coordinator or the decider can also post as $thatTest. Give the part that writes the test record a GitHub App of its own.")
         }
     }
     if ($words.Count) { return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ($words -join ' ')) }
     $that = if ($logins.Count -gt 1) { 'those accounts' } else { 'that account' }
-    New-SfReadyLine -Check $check -Result 'Passed' -Detail "The reviewer and the security reviewer post as $($logins -join ' and '). The settings file gives $that to no builder or coordinator."
+    New-SfReadyLine -Check $check -Result 'Passed' -Detail "The reviewer and the security reviewer post as $($logins -join ' and '). The settings file gives $that to no builder, coordinator or decider."
 }
