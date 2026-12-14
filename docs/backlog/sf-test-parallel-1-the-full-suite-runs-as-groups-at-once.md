@@ -27,8 +27,8 @@ and rules of this repository.
 - The run fails when a group fails, when a group ends with no result, when a
   group does not finish in its time limit, and when a file is missing from
   the merged result, runs twice, or was not asked for.
-- Each group runs in its own pwsh process with no window, and with its own
-  temporary folder.
+- Each group runs in its own pwsh process with no window, and each test
+  file in its own TestDrive.
 - The Pester version pin, the install check and the gates stay as before.
 - A test that shared a temporary folder with other test processes no longer
   does.
@@ -53,7 +53,7 @@ What changed:
   stopped at the time limit, a file missing from the merged result, a file
   that ran twice or was not asked for, and a run where no test passed.
 - `tools/Invoke-SfTests.ps1` sends a folder to the new tool, with the Pester
-  version it pins. One file still runs in its own process, as before. The
+  version it pins. One file still runs in the runner's own process, as before. The
   Pester install check, the pin and the gates did not change. New
   parameters: `-Groups` and `-ShowTimings`.
 - `tools/Update-SfTestTimings.ps1` (new) writes `tests/test-timings.json` from
