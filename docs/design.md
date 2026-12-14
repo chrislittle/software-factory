@@ -4515,9 +4515,9 @@ The owner publishes it with his own key; no build session publishes it
   docs/owner-actions.md, action 14, and says: start it only when the line
   Worker admin rights is Passed. The branch protection line that names a
   bypass says the same. When the line Worker admin rights is not Passed, the Passed words
-  of the merge identity say that a PC worker has admin rights, or that the
-  factory does not know. Such a worker can change the ruleset or read the
-  App's key. The merge identity stays Passed, because the rules of GitHub
+  of the merge identity say that the account gh used for the check can have
+  admin rights, or that the factory does not know. A worker with admin
+  rights can change the ruleset or read the App's key. The merge identity stays Passed, because the rules of GitHub
   are there.
   The worker admin rights (SF-WORKER-ADMIN-TOKEN-1; section 5, The
   worker's token on the PC) read `GET repos/<o>/<r>/actions/permissions`
