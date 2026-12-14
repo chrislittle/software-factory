@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "gamingCheck": true,
   "complexity": {
     "simple": {
@@ -127,6 +127,11 @@
       "kind": "testRecord",
       "login": "contoso-test-runner[bot]",
       "performedViaGitHubApp": "contoso-test-runner"
+    },
+    {
+      "kind": "decider",
+      "login": "contoso-decider[bot]",
+      "performedViaGitHubApp": "contoso-decider"
     }
   ],
   "owners": [

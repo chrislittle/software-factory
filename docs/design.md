@@ -814,7 +814,15 @@ each run that steps the job:
 - **The decider's answers** are one document in the schema
   `job-facts-answer`, for one job ticket and its item. The coordinator reads
   them only when the scope label is missing, or the complexity label of one
-  job is missing.
+  job is missing. It reads them only from a comment of a trusted decider
+  source (section 6, How the coordinator reads the decider's answer).
+- **The decider runs.** When the coordinator asked the decider less than
+  30 minutes ago, and no answer is on the job ticket, the job waits at To
+  sort. It does not wait for the owner, and the coordinator writes no
+  label. After 30 minutes with no answer, each fact that needs the decider
+  is Not known, and the job waits for the owner. Only a run of the
+  coordinator after the 30 minutes sees it: an event on the job ticket, or
+  the hourly run once it steps a job at To sort (SF-INTAKE-HOURLY-1).
 - **Scope and complexity** come from the decider's answer. A feature gets no
   complexity label and no risk label: its child items get their own facts.
 - **Risk.** A `risk:` label on the job ticket stays. Else the rules: a Paths
@@ -841,11 +849,14 @@ each run that steps the job:
   adds only the labels that are missing. Adding a label that is on the job
   ticket changes nothing. A run that stops after the label call adds no
   label in the next run.
-- **Not built yet.** The decider (SF-DECIDER-1): until it is built, the
-  coordinator has no answer to read, and each job at To sort with a missing
-  fact waits for the owner. The hourly run does not step a job at To sort,
-  so only an event on the job ticket starts the step
-  (SF-INTAKE-HOURLY-1).
+- **Not built yet.** The reader of the decider's answer and the wait while
+  the decider runs are built (SF-DECIDER-1). Nothing asks the decider yet:
+  the coordinator does not post the question record or start the decider
+  (SF-DECIDER-FIRE-1), and no decider writes the answer comment
+  (SF-DECIDER-PROMPT-1). So each job at To sort with a missing fact waits
+  for the owner. The hourly run does not step a job at To sort, so only an
+  event on the job ticket starts the step (SF-INTAKE-HOURLY-1). The move
+  from To sort to Ready by the intake answer is SF-INTAKE-READY-1.
 
 **What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
 holds the sentences in the field `doneMeans` (schema `job-status`
@@ -1854,6 +1865,7 @@ itself needs proof from rules alone.
 | Reviewer | the owner's login, GitHub App `claude` | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
 | Security reviewer | as the reviewer | as the reviewer | the reviewer GitHub App | none more |
 | Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | an identity of its own, with a token on the coordinator's host; never the merge GitHub App (The merge identity, below) | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
+| Decider | none: no decider writes an answer yet (SF-DECIDER-PROMPT-1) | the login and GitHub App of the answer comment, a trusted source of the kind `decider` whose login no other role uses (section 6, How the coordinator reads the decider's answer) | a decider GitHub App of the owner | SF-DECIDER-SOURCE-1 |
 | Test record writer | none: no install runs it (SF-TEST-RECORD-APP-1) | the login and GitHub App of the record comment, a trusted source of the kind `testRecord` | the test record GitHub App, with its key in an environment secret that only the default branch can use; an administrator can bypass that rule by default, so it is safe only after SF-WORKER-ADMIN-TOKEN-1 (The test record, What writes it) | make the App, its key, its installation and the environment (SF-TEST-RECORD-APP-1) |
 | Merger | the owner, with the merge command | the merge call carries the guard's commit id; GitHub's merge event names the account | the merge GitHub App, only in the merge job of the merge workflow, the one bypass actor of a ruleset on the default branch (The merge identity, below) | SF-MERGE-IDENTITY-BYPASS-1, SF-MERGE-WORKFLOW-1 and SF-ACTIONS-HOST-MERGE-1 |
 
@@ -2773,9 +2785,55 @@ The judgement steps all have a fixed set of answers:
   SF-MERGE-PROOF-2).
 - First choice: a Claude Code cloud scheduled task, "Factory intake decider", on the
   owner's Claude plan. The coordinator fires it with the item ID; the cloud scheduled task
-  reads the item, writes its answer and a one-line reason to GitHub (a label
-  and a comment) or "not sure", and that change wakes the coordinator. A "not
-  sure" item waits for the owner.
+  reads the item, writes its answer and a one-line reason to GitHub (a
+  comment) or "not sure", and that change wakes the coordinator. A "not
+  sure" item waits for the owner. The decider writes no label (section 4,
+  The job facts).
+- **How the coordinator reads the decider's answer** (SF-DECIDER-1;
+  `Get-SfJobFactsAnswer`). The answer is a comment on the job ticket. It
+  holds one fenced json block between the lines
+  `<!-- software-factory:job-facts-answer -->` and
+  `<!-- /software-factory:job-facts-answer -->`, as the status comment
+  holds its block (`New-SfJobFactsAnswerComment` writes it). The rules:
+  - **Only a trusted decider source.** A comment counts only when its login
+    and its GitHub App match a trusted source of the kind `decider` in the
+    settings file (`Test-SfTrustedCommentAuthor`, the rule of every record
+    reader; section 5). A comment from any other account counts for
+    nothing: a stranger, a worker, or the job's own builder.
+  - **The decider has its own identity.** A decider source whose login is
+    an account that another role can post as counts for nothing. Those
+    accounts are each login in `owners`, `github-actions[bot]`, and the
+    login of each trusted source of another kind (`Get-SfOtherRoleLogin`,
+    and the reviewer, security reviewer, layer-2 scan record and test
+    record sources). The compare ignores case. This holds whoever merges:
+    a builder posts as the owner, so a decider that posts as the owner
+    cannot be told apart from a builder (section 5, One identity for each
+    role). The answers of that source are Not known, and the job waits
+    for the owner. A decider identity of its own is SF-DECIDER-SOURCE-1.
+  - **An answer that was changed is Not known.** An edit keeps the
+    comment's author, so `updated_at` must be `created_at`, as for a
+    record (section 5).
+  - **Two answers that do not agree are Not known.** The coordinator
+    compares the job ticket, the item and the three answers of each
+    trusted answer. If they agree, it reads the newest one.
+  - **A comment of a trusted decider source that the reader cannot read**
+    (no block, two blocks, text that is not JSON) is Not known, never left
+    out.
+- **The question record.** The coordinator asks the decider with a comment
+  on the job ticket. Its one marker line is
+  `<!-- software-factory:decider-ask job=<number> item=<ITEM-ID> -->`
+  (`New-SfDeciderAskRecord`). It counts only from a coordinator source,
+  only when its item is the item ID of the job ticket's title, and only
+  when nobody changed it after it was made (`updated_at` equals
+  `created_at`). Any other question record counts for nothing. A
+  coordinator source is an account that a builder can also post as: the
+  forged question is a known gap (SF-DECIDER-FIRE-1).
+  The newest one for the job gives the time of the question (its
+  `created_at`, which GitHub sets). While the question is less than 30
+  minutes old, and no answer is there, the decider runs: the job waits at
+  To sort, and not for the owner. A question with no time that the
+  coordinator can read is Not known. Nothing posts the question record yet
+  (SF-DECIDER-FIRE-1).
 - Second choice: the Claude API, paid from the plan's monthly API credit. On
   the owner's current plan, the credit is $200 a month.
 - Third choice, to prove: GitHub Copilot CLI, for an owner with no Claude. It
@@ -3851,8 +3909,9 @@ holds:
 - the spend limits (CLAUDE.md hard rule 7);
 - the trusted sources: the GitHub login and GitHub App of each account whose
   comments count as the coordinator, the reviewer, the security reviewer,
-  the layer-2 scan record and the test record (section 5). A comment from
-  any other account counts for nothing;
+  the layer-2 scan record, the test record and the decider (section 5;
+  section 6, How the coordinator reads the decider's answer). A comment
+  from any other account counts for nothing;
 - the `testRecord` section (section 5, The test record). With the section,
   the guard asks for a test record; with no section, the check is off. The
   section holds the paths that need no test record,
@@ -4492,7 +4551,9 @@ The owner publishes it with his own key; no build session publishes it
   the sources `factory-sandbox` works with. No Copilot source is measured.
   When the GitHub Actions coordinator is on, the coordinator's source is
   `github-actions[bot]` through the GitHub App `github-actions` instead, for
-  every `-Tools` choice (section 14.5).
+  every `-Tools` choice (section 14.5). The bootstrap writes no decider
+  source: no account that it knows is the decider's own (section 6;
+  SF-DECIDER-SOURCE-1).
 - **The reviewer's identity** (SF-VERDICT-SOURCE-1). The owner's login is a
   builder's login too (section 5, One identity for each role). The file has
   `factoryMergesByItself` false, so the reviewer sources work while the

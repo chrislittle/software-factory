@@ -9,6 +9,33 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## target-settings v6 -> v7 (2026-12-14, SF-DECIDER-1)
+
+**Change.** `schemaVersion` is 7. A trusted source can have the kind
+`decider`: the account whose comment is the decider's answer about the job
+facts (design section 6, How the coordinator reads the decider's answer).
+The descriptions of `schemaVersion` and `trustedSources` say so. The owner
+writes the source. The bootstrap writes none: no account that it knows is
+the decider's own (SF-DECIDER-SOURCE-1). The sample names one decider
+GitHub App. `Read-SfTargetSettings` gives back version 7.
+
+**Why.** The coordinator reads the decider's answer from a comment, and a
+comment counts only from a trusted source of its kind (design section 5).
+A security pass found that the reader must never take an answer from a
+stranger, a worker or the job's own builder. So the decider needs a kind
+of its own, and a decider source whose login another role uses counts for
+nothing.
+
+**Old documents.** The reader still reads versions 2 to 6: a version 6
+file is a version 7 file with no decider source. A file of version 2 to 6
+with a decider source is refused by name: "Set schemaVersion to 7." The
+bootstrap's move runs a version 6 file to version 7 and changes the version
+number only (`ConvertTo-SfSettingsVersion7`). The demo data of the app
+moved to version 7. The tests: `tests/unit/DeciderAnswer.Tests.ps1` (the
+kind, the refusal by name, the move, version 8 refused),
+`tests/unit/Settings.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
+samples).
+
 ## job-facts-answer v1 new (2026-12-14, SF-ROUTE-INPUTS-1)
 
 **Change.** A new schema, `schemas/job-facts-answer.schema.json`, with a

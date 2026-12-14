@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v5, as
+        The fields of the target settings file, schema target-settings v7, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,
@@ -141,7 +141,7 @@ function Get-SfTargetSettingsField {
         # carries the owner's GitHub user with performed_via_github_app
         # "claude". No default: the accounts are the target's own.
         @{ Name = 'trustedSources'; Kind = 'objects'; Required = $true; Words = 'the trusted sources'; Fields = @(
-                @{ Name = 'kind'; Kind = 'enum'; Values = @('coordinator', 'reviewer', 'securityReviewer', 'layer2ScanRecord', 'testRecord'); Required = $true; Words = 'the kind of a trusted source' }
+                @{ Name = 'kind'; Kind = 'enum'; Values = @('coordinator', 'reviewer', 'securityReviewer', 'layer2ScanRecord', 'testRecord', 'decider'); Required = $true; Words = 'the kind of a trusted source' }
                 @{ Name = 'login'; Kind = 'string'; Pattern = '^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?$'; Form = '<login>, or <app>[bot] for a GitHub App'; Required = $true; Words = 'the login of a trusted source' }
                 @{ Name = 'performedViaGitHubApp'; Kind = 'string'; Pattern = '^[a-z0-9-]+$'; Form = 'the GitHub App name in lower-case letters, digits and dashes, such as claude'; Nullable = $true; Required = $true; Words = 'the GitHub App of a trusted source' }
             )

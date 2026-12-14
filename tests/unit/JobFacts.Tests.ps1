@@ -139,6 +139,11 @@ Describe 'ConvertFrom-SfJobFactsAnswer: the decider''s answers, or not sure' {
     It 'a document the schema refuses (<What>): each fact is not sure' -ForEach @(
         @{ What = 'an answer outside the fixed set'; Change = @{ Scope = 'maybe' } }
         @{ What = 'an answer in other case'; Change = @{ Complexity = 'Simple' } }
+        # SF-DECIDER-1, What it must prove: an empty or an extra answer.
+        @{ What = 'an empty answer'; Change = @{ Scope = '' } }
+        @{ What = 'two answers in one'; Change = @{ Scope = 'one-job, feature' } }
+        @{ What = 'an answer with a space after it'; Change = @{ Risk = 'normal ' } }
+        @{ What = 'an answer that is a list'; Change = @{ Change = @{ scope = @{ answer = @('one-job', 'feature'); reason = 'r' } } } }
         @{ What = 'an extra field'; Change = @{ Change = @{ priority = 'top' } } }
         @{ What = 'no reason'; Change = @{ Change = @{ risk = @{ answer = 'normal' } } } }
         @{ What = 'an issue number too big for the schema'; Change = @{ Change = @{ issue = 99999999999 } } }

@@ -7,8 +7,8 @@
   "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources", "owners", "controlIssue", "versionInWork"],
   "properties": {
     "schemaVersion": {
-      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). Version 5 added complexity (SF-JOB-FACTS-1). Version 6 added testRecord.testCommand and testRecord.testPaths (SF-TEST-RECORD-WRITER-1). The reader still reads versions 2, 3, 4 and 5: a version 2 document is a version 6 document with none of these parts, a version 3 document is a version 6 document with no gamingCheck, no complexity and neither testRecord field of version 6, a version 4 document is a version 6 document with no complexity and neither field, and a version 5 document is a version 6 document with neither field.",
-      "const": 6
+      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). Version 5 added complexity (SF-JOB-FACTS-1). Version 6 added testRecord.testCommand and testRecord.testPaths (SF-TEST-RECORD-WRITER-1). Version 7 added the trusted source kind decider (SF-DECIDER-1). The reader still reads versions 2, 3, 4, 5 and 6: a version 2 document is a version 7 document with none of these parts, a version 3 document is a version 7 document with no gamingCheck, no complexity, neither testRecord field of version 6 and no decider source, a version 4 document is a version 7 document with no complexity, neither field and no decider source, a version 5 document is a version 7 document with neither field and no decider source, and a version 6 document is a version 7 document with no decider source.",
+      "const": 7
     },
     "risk": {
       "description": "The risky paths. Each entry is a path pattern from the root of the repository: ** is any number of folders, * is any characters in one folder or file name, ? is one character. Case is ignored.",
@@ -188,14 +188,14 @@
       "default": "not-decided"
     },
     "trustedSources": {
-      "description": "The accounts whose comments count as the factory's own: the coordinator (its lock claims), the reviewer and the security reviewer (their verdicts), the layer-2 scan record and the test record. A comment from any other account counts for nothing (design section 5). A routine's comment carries the owner's GitHub user with performed_via_github_app claude (measured).",
+      "description": "The accounts whose comments count as the factory's own: the coordinator (its lock claims), the reviewer and the security reviewer (their verdicts), the layer-2 scan record, the test record, and the decider (its answers about the job facts; design section 6, How the coordinator reads the decider's answer). A comment from any other account counts for nothing (design section 5). A decider source whose login another role can post as counts for nothing. A routine's comment carries the owner's GitHub user with performed_via_github_app claude (measured).",
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["kind", "login", "performedViaGitHubApp"],
         "properties": {
-          "kind": { "description": "What a comment from this source counts as.", "enum": ["coordinator", "reviewer", "securityReviewer", "layer2ScanRecord", "testRecord"] },
+          "kind": { "description": "What a comment from this source counts as.", "enum": ["coordinator", "reviewer", "securityReviewer", "layer2ScanRecord", "testRecord", "decider"] },
           "login": { "description": "The GitHub login the comment carries, or <app>[bot] for a GitHub App.", "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\[bot\\])?$" },
           "performedViaGitHubApp": { "description": "The GitHub App name in the comment's performed_via_github_app, or null for a comment made with no GitHub App.", "type": ["string", "null"], "minLength": 1, "pattern": "^[a-z0-9-]+$" }
         }

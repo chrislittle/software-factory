@@ -131,3 +131,116 @@ schema `job-facts-answer` v1. This item must give:
   is "not sure", and the job waits for the owner at once;
 - the move from To sort to Ready by the intake answer. Until then a job
   with every job fact waits at To sort.
+
+## Progress (2026-12-14, branch feat/sf-decider-1)
+
+The item stays OPEN: the routine path, the Claude API path, the Copilot
+CLI path and stage 3 are not proven, and nothing asks the decider yet.
+
+**What was built.** Design sections 4 (The intake step), 5 (One identity
+for each role, a Decider row), 6 (How the coordinator reads the decider's
+answer, The question record), 9 and 13 changed first.
+
+- **The parser** (`ConvertFrom-SfJobFactsAnswer`, from SF-ROUTE-INPUTS-1)
+  accepts only the fixed set. New tests in `tests/unit/JobFacts.Tests.ps1`:
+  an empty answer, two answers in one, an answer with a space after it, and
+  an answer that is a list are each not sure. With the tests that were
+  there (no answer, an unknown answer, another case, an extra field), the
+  first point of What it must prove on the parser is proven.
+- **The reader** `Get-SfJobFactsAnswer` (`Private/steps/DeciderAnswer.ps1`)
+  replaces `Get-SfJobFactsAnswerText`. It counts an answer comment only
+  from a trusted source of the new kind `decider`
+  (`Test-SfTrustedCommentAuthor`, the rule of every record reader). A
+  decider source whose login an owner, `github-actions[bot]`, a coordinator
+  source or a source of another kind uses counts for nothing, whoever
+  merges (`Get-SfDeciderRefusedLogin`, built on `Get-SfOtherRoleLogin`). An
+  edited answer, an answer the reader cannot read, and two answers that do
+  not agree are Not known. Agreeing answers give the newest.
+- **The comment forms.** `New-SfJobFactsAnswerComment` writes the answer
+  comment (one block between two markers, as the status comment), and
+  `New-SfDeciderAskRecord` the coordinator's question record.
+- **The wait while the decider runs.** A question record from a
+  coordinator source, less than 30 minutes old, with no answer: the job
+  waits at To sort with "The decider runs. The job waits for its answer.",
+  not for the owner, and the run writes nothing. After 30 minutes, each
+  fact that needs the decider is Not known with "The decider did not
+  answer in 30 minutes.", and the job waits for the owner.
+- **Settings version 7** (a schema change): the trusted source kind
+  `decider`, the refusal by name of a decider source in an older version,
+  the move `ConvertTo-SfSettingsVersion7`, the samples and the app's demo
+  data. Entry in docs/schema-changes.md.
+- **The coordinator** reads the decider through `Get-SfJobFactsAnswer`,
+  with the trusted sources, the owners, its own sources and its clock.
+
+**Tests.** `tests/unit/DeciderAnswer.Tests.ps1` (new, 61 cases: settings
+version 7, the refused logins, the two comment forms, the trust rules, the
+wait, and `Get-SfJobFactsWrite` with the read). `tests/unit/Coordinator.Tests.ps1`:
+the To sort tests read a real answer comment of the sample's decider
+source in place of a mock; an answer from the owner (as a builder posts)
+or a stranger counts for nothing; a question 5 minutes old makes a run
+that writes nothing; 31 minutes makes the job wait for the owner; and a
+kill-resume test (hard rule 3) stops the run after the answer at each of
+its writes, and each life ends with each fact label once and no owner
+flag. The tests of the settings version (Settings, Bootstrap,
+InstallNovice, TestRecordWriter, FactoryReady, Guard) were rewritten to
+version 7 on purpose.
+
+**Mutation checks: 17 applied, 17 caught.** M1 the trusted decider author
+check removed; M2 a decider source shared with another role counts; M3 the
+logins of other source kinds left out; M4 an edited answer counts; M5 two
+answers that do not agree read as the newest; M6 the oldest answer read;
+M7 the wait ends at 30 minutes and one more; M8 a question from any account
+counts; M9 a question for another job counts; M10 the oldest question gives
+the time; M11 the wait removed from `Get-SfJobFactsWrite`; M12 the cause of
+the read not used; M13 a version 6 file with a decider source read; M14 the
+kind decider not known to the reader (Settings.Tests.ps1); M15 the
+coordinator gives the reader no coordinator source (Coordinator.Tests.ps1);
+M16 the move to version 7 not run; M17 no clock read as a wait.
+
+**Full suite** after main was merged in (2026-12-14): 4810 passed, 0
+failed, 1 skipped; the node tests passed.
+
+**Filed for what is left:** SF-DECIDER-FIRE-1 (the coordinator asks and
+starts the decider), SF-DECIDER-PROMPT-1 (the decider writes the answer
+comment), SF-DECIDER-SOURCE-1 (the decider's own identity),
+SF-DECIDER-SANDBOX-1 (the sandbox run), SF-INTAKE-READY-1 (the move from To
+sort to Ready by the intake answer: it needs a new answer field and its own
+kill-resume test, so it is its own pull request).
+
+### Review findings (2026-12-14) and what was done
+
+The independent review said FIX FIRST. Each finding:
+
+1. **docs/architecture.md section 3.7 had the old settings words**
+   (version 6, five kinds of trusted source, "reads versions 2 to 6", "no
+   decider code exists"). Fixed: version 7, the kind `decider`, versions 2
+   to 7, and what is built (the reader and the wait; nothing fires the
+   decider yet). A grep of all of docs/ found no other old words; the
+   mentions of version 6 that remain say what version 6 added, and are true.
+2. **The help of `Get-SfTargetSettingsField` said `target-settings` v5.**
+   It was out of date before this branch (version 6 did not change it). It
+   now says v7.
+3. **The question record did not check its item or an edit.** Fixed:
+   `Get-SfJobFactsAnswer` takes `-Item` (the item ID of the job ticket's
+   title, from `Read-SfCoordinatorJob`). A question record counts only when
+   its item is that item, and only when `updated_at` equals `created_at`.
+   Design section 6 (The question record) says so. Tests: three items that
+   do not match (another item, an item whose ID starts the same, no item in
+   the title), the item that matches, three edits (a later edit time, no
+   edit time, an edit time of another type), a changed new question beside
+   an old one, and a coordinator run with a question for another item.
+4. **A builder can forge the question record** (it posts as a coordinator
+   source). Not fixed here: it is the trust gap of
+   SF-COORDINATOR-IDENTITY-1. Added to SF-DECIDER-FIRE-1, with a What it
+   must prove line.
+5. **The guard does not refuse a decider login** (`Get-SfOtherRoleLogin`).
+   Added to SF-DECIDER-SOURCE-1, with a What it must prove line.
+
+**Mutation checks of the fix round: 4 applied, 4 caught.** M18 a question
+for another item counts; M19 the edit check of the question removed; M20 a
+question with a later edit time counts; M21 the coordinator gives the
+reader no item (Coordinator.Tests.ps1). M9 was changed to the new line and
+run again: caught.
+
+**Full suite of the fix round** (2026-12-14, main had not moved): 4819
+passed, 0 failed, 1 skipped; the node tests passed.
