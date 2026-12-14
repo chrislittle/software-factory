@@ -118,3 +118,37 @@ New items:
   not make. In CI the tool runs half the runner's processors as groups.
 - SF-TEST-PATH-LENGTH-1: the PC worker start tests fail when the temporary
   folder path is 12 or more characters longer.
+
+Review round 1 (SHIP, with 3 notes; each is fixed in this pull request):
+
+1. A parent that stops left its groups running with no limit. Now the parent
+   waits in slices of 500 ms inside a try/finally. A stop (Ctrl+C, or a host
+   that stops the script) lands between two slices, and the finally stops
+   every group that still runs. A parent that is killed runs no finally, so
+   each group watches its parent once a second and ends itself when the
+   parent is gone. The start time keeps a new process with the same id from
+   being read as the parent. Measured on the way: `Kill($true)` refuses a
+   tree that holds the calling process, so the group ends itself alone. A
+   process that one of its tests started ends by that test's own time limit.
+   Tests: a parent killed from outside, and a parent stopped in a runspace
+   of the test process; the group is gone in each case, and the stop takes
+   less than 15 s.
+2. A failed run printed only 4 lines of each error. Now a failed run prints
+   the whole message and the script stack trace of each failure, and what
+   each group wrote to its error output, before the run folder is removed.
+   Tests: `Format-SfFailureDetail` with planted data, and a run whose test
+   throws a message of 6 lines and writes to its error output.
+3. A group passed unless Pester said Failed. Now only Passed passes a group.
+   A group whose files hold no test fails with its own sentence. Pester
+   5.9.1 calls that case Passed: measured 2026-12-14 with an empty Describe
+   and with a file that has no Describe. A group of skipped-only or
+   inconclusive-only tests passes, as before. Tests: the results NotRun,
+   Inconclusive and an empty result; a group with no test; a run with a
+   skipped-only and an inconclusive-only file.
+
+Mutation checks of round 1: 10 applied, 10 caught. The group's watch of its
+parent removed; the finally that stops the groups removed; one long wait in
+place of the slices; only Failed fails a group; a group with no test
+accepted; a skipped-only group read as no test; the details not printed; the
+group's error output not printed; the detail of a failed test not kept; the
+stack trace dropped.
