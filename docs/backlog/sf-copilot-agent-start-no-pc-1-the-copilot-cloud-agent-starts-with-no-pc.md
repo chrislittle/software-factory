@@ -1,8 +1,8 @@
 # SF-COPILOT-AGENT-START-NO-PC-1: the Copilot cloud agent starts with no PC
 
-**OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: design and code, after a probe. Built 2026-12-15 on branch `feat/sf-copilot-agent-start-no-pc-1-cloud-start`; it stays open until the token probe passes and the sandbox run is done.
+**OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: design and code, after a probe. Built 2026-12-15 on branch `feat/sf-copilot-agent-start-no-pc-1-cloud-start`; it stays open until the token probe passes and the sandbox runs with both coordinators are done.
 
-> **Open board** | Stage 1: pieces | 24 | **SF-COPILOT-AGENT-START-NO-PC-1** | **A factory workflow starts the Copilot cloud agent with the owner's token; the token probe and one sandbox run are left** |
+> **Open board** | Stage 1: pieces | 24 | **SF-COPILOT-AGENT-START-NO-PC-1** | **A factory workflow starts the Copilot cloud agent with the owner's token; the token probe and two sandbox runs are left** |
 
 ## What is wrong
 
@@ -158,3 +158,76 @@ of its body (`CloudWorkerStart.Tests.ps1`, 104).
   GitHub Actions minutes on a private target.
 - SF-COPILOT-AGENT-START-BOOTSTRAP-1: the bootstrap writes the workflow and
   asks the owner for the token and the secret.
+
+## Review round 1 (2026-12-15)
+
+The independent review found 2 MUST FIX and 4 notes. Each is fixed in this
+branch:
+
+1. **Design section 3a did not say that the Copilot-only owner's builder
+   does not start.** The GitHub Actions coordinator writes the label with
+   `GITHUB_TOKEN`, and that starts no run. Fixed: section 3a says it, and
+   points at SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1. "What it must
+   prove" above now needs a sandbox run with the GitHub Actions coordinator
+   too. ACTIONS-COORDINATOR-1 records the candidate way (`workflow_dispatch`
+   to this workflow, which needs `actions: write` or a probe; not verified).
+2. **An expired or missing token gave a green run that said nothing.**
+   Fixed: the step ends with exit code 1 when the start failed or is Not
+   known (`Outcome`, `ExitCode`). A run with nothing to start stays green.
+   A Not known start still writes no end record. When GitHub answered a call
+   of the run with HTTP 401, the log says that the token can be expired or
+   missing. With no `GH_TOKEN`, the run makes no call and is red. The log
+   never holds the token. SF-COPILOT-AGENT-START-TOKEN-EXPIRY-1 now says
+   this true behaviour.
+3. **Round 2: an answer that names Copilot is no proof of a new start
+   while Copilot is an assignee already.** Fixed: the start script reads the
+   assignees first. While `Copilot` is an assignee, or when the read fails,
+   it answers Not known and makes no call. A remove-then-add is not proven
+   safe, so the factory does not do it. The design says so, and
+   SF-WORKER-START-GITHUB-1 now holds the round 2 start.
+4. **The help of `Get-SfWorkerStartLabel` and `Get-SfStartLabelRepair`
+   named only Anthropic's cloud.** Fixed: both name the label of the
+   Copilot cloud agent.
+5. **A label from an account with the triage role loaded the secret into a
+   run.** Fixed: the first step has no token. It runs
+   `Test-SfCopilotStartSender` on the settings file of the checkout (the
+   sparse checkout is now `.factory`). Only an owner or the login of a
+   coordinator source writes `allowed=true`, and only then does the step
+   with the token run. Another account gets a green run. No settings file
+   or no sender is a red run. That `github.event.sender.login` is the
+   account that added the label is not verified from GitHub's page:
+   SF-COPILOT-AGENT-START-TOKEN-PROBE-1 now measures it.
+6. **`Invoke-SfCloudWorkerStart.ps1` had no final newline.** Fixed.
+
+**Tests:** 30 more in `CopilotAgentStart.Tests.ps1` (89 in all): the exit
+code of each outcome, the 401 line at the settings read, the claim post and
+the start script answer, the missing and the blank token, the assignee read
+(Copilot assigned, another login, a failed read, no list), the sender check
+(owner, coordinator, triage, reviewer source, login case, no sender, no
+settings file, a settings file that is not valid), and the workflow (the
+sender step with no token, the `if` of the step with the token, both exit
+codes, the checkout of `.factory`).
+
+**Mutation checks: 33 applied, 32 caught, 1 equivalent.** Each against
+`CopilotAgentStart.Tests.ps1`, restored after, with a clean `git status`:
+
+- the exit code: `failed` green; `not-known` green;
+- the outcome: a reason that starts "Not known" read as nothing; a start
+  script path that is not a `.ps1` file read as nothing; refused or failed
+  read as nothing; an answer that cannot be read read as nothing
+  (EQUIVALENT: `ConvertFrom-SfWorkerScriptResult` starts each such reason
+  with "Not known:", so the default gives `not-known` too);
+- HTTP 401: the note never sets; not noted at the settings read; not noted
+  at the claim post; the reason of the start script not read; no line in
+  the report; not passed to the report;
+- the token: no check of `GH_TOKEN`; a blank token passes;
+- the assignees: a call while Copilot is assigned; a call after a failed
+  read; the login compared with no case; no list read as no assignee; the
+  read of another issue;
+- the sender: an owner refused; the coordinator refused; any kind of source
+  allowed; the login compared with no case; no check of an empty sender; a
+  refusal is red; no settings file is green; the settings not passed to the
+  rule;
+- the workflow: the step with the token has no `if`; its exit code dropped;
+  the sender step gets the secret; `allowed=true` always written; no
+  settings file in the checkout; the exit code of the check dropped.
