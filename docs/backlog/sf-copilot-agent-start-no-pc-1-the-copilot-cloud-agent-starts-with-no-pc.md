@@ -41,7 +41,9 @@ Claude part in the GitHub Copilot path. The decision, in design section 7
   (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api,
   read 2026-12-15). It is the GitHub Actions secret
   `FACTORY_COPILOT_START_TOKEN`. The owner picks its expiry date, and the
-  factory warns before it expires.
+  factory warns before it expires. (Changed by the security pass of review
+  round 1: the secret lives in the environment `factory-copilot-start`,
+  never in the repository. See below.)
 - The reasons: one path for each lane (the Copilot lane stays in GitHub,
   the Claude lane in Anthropic's cloud); one way to build and test, not
   two; a token for one repository is narrower than Claude's connected

@@ -277,6 +277,11 @@ An owner with only GitHub Copilot has these limits in version 1:
   `GITHUB_TOKEN`, and a label from `GITHUB_TOKEN` starts no workflow run
   (section 7, How the Copilot cloud agent starts). So no job of this owner
   gets a builder until SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1 is done.
+- The token of that start lives only in the GitHub Actions environment
+  `factory-copilot-start`, which allows only the default branch. A private
+  target on GitHub Free has no environment secrets, so there the Copilot
+  cloud agent cannot start with no PC (section 7, How the Copilot cloud
+  agent starts). The readiness line Copilot start says so.
 - The decider is Copilot CLI after its probe passes. Until then, every item
   at intake waits for the owner.
 - The reviewers are Copilot code review and the Copilot CLI reviewer, after
@@ -4559,16 +4564,61 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
   read and write of actions, contents, issues and pull requests
   (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api,
   read 2026-12-15). The owner picks its expiry date.
-- The owner keeps the token as the GitHub Actions secret
-  `FACTORY_COPILOT_START_TOKEN` of the target. Only the one step that runs
-  the command gets it, as `GH_TOKEN`. The job's own `GITHUB_TOKEN` gets
-  `contents: read` only.
-- **Who added the label.** An account with the triage role can add a label.
-  So the first step of the job has no token. It runs
+- **The environment (the security pass of review round 1).** The owner
+  keeps the token as the secret `FACTORY_COPILOT_START_TOKEN` of the GitHub
+  Actions environment `factory-copilot-start` of the target, never as a
+  repository secret. Any account with write access can read a repository
+  secret (section 14.5). A model worker can push a workflow to its own
+  branch: the Claude builders through the App's Workflows write, the
+  Copilot cloud agent with no approval of its workflow runs. With the token
+  it could act as the owner: post the owner's signals (the pause, a release
+  stop, the owner fields of the merge proof), and merge where the owner can
+  bypass a rule. That is a merge outside the guard (CLAUDE.md hard rule 12).
+- The environment allows only the default branch: its deployment branches
+  are "Selected branches and tags", with one rule of the type branch, the
+  default branch. Only the job `start` references it, and only its last
+  step gets the token, as `GH_TOKEN`. The job `check` has no environment
+  and no token. The job's own `GITHUB_TOKEN` gets `contents: read` only.
+- GitHub's page says: "Secrets stored in an environment are only available
+  to workflow jobs that reference the environment". "Selected branches and
+  tags: Only branches and tags that match your specified name patterns can
+  deploy to the environment". The rule is matched against the run's
+  `GITHUB_REF`. It does not say in words that a job of another branch gets
+  no secret (Deployments and environments,
+  https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments,
+  read 2026-12-15). So that is not verified:
+  SF-COPILOT-AGENT-START-TOKEN-PROBE-1 measures that a workflow on a job
+  branch gets no secret. An `issues` event runs on the default branch
+  (section 14.5), so the start itself passes the rule.
+- "By default, administrators can bypass the protection rules" (same page).
+  A worker with the owner's admin rights can change the branch rule. So the
+  same wait as for the key of the merge GitHub App applies while a work type
+  on the PC is on (SF-WORKER-ADMIN-TOKEN-1; The merge identity, above).
+- **A private target on GitHub Free.** "If you are using GitHub Free,
+  environment secrets are only available in public repositories" (same
+  page). There the token has no safe place, so the Copilot cloud agent
+  cannot start with no PC on that target. A public target, or GitHub Pro,
+  Team or Enterprise, has environments.
+- **How the factory knows.** The factory cannot read the owner's GitHub
+  plan. It reads the environment itself, through the boundary
+  (`Get-SfCopilotStartEnvironmentState`): the environment, its branch rules
+  (GitHub REST "Get an environment" and "List deployment branch policies",
+  read 2026-12-15), the secret of the environment, and a repository secret
+  of the same name. The pages list no answer for an environment that is not
+  there; the factory reads HTTP 404 as missing, which is not verified.
+  `Get-SfCopilotStartEnvironmentDecision` says ready, missing or not-known.
+  An environment that exists with that rule shows that the plan has
+  environments. The readiness line **Copilot start** (section 13) says
+  Missing with each reason, and names the private-repository limit when
+  the target is private. The bootstrap writes the workflow only when the
+  decision is ready (`Test-SfCopilotStartWorkflowAllowed`;
+  SF-COPILOT-AGENT-START-BOOTSTRAP-1). Today the bootstrap does not write
+  it at all. The owner's steps are docs/owner-actions.md, action 17.- **Who added the label.** An account with the triage role can add a label.
+  So the first job, `check`, has no token. It runs
   `Test-SfCopilotStartSender` on the settings file of the checkout, with
   the login that the event names as the sender
   (`github.event.sender.login`). Only an owner or the login of a
-  coordinator source lets the step with the token run. Any other account
+  coordinator source lets the job `start` run. Any other account
   gets a green run that starts nothing. No settings file, or no sender, is
   Not known, and the run is red. That the `sender` of an `issues: labeled`
   event is the account that added the label is not verified from GitHub's
@@ -4581,14 +4631,10 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
   log says that the token can be expired or missing. With no `GH_TOKEN`
   (a secret that is not set), the run makes no call and is red. The log
   never shows the token.
-- **The risk of the secret.** Any user with write access to a repository
-  can read every secret of that repository (section 14.5). So each account
-  with write access to the target can act with this token, as the owner,
-  on the target repository. With contents write, such an account could
-  push as the owner. Whether the token can pass a rule of `main` that the
-  owner can bypass, and so merge outside the guard, is not verified
-  (SF-COPILOT-AGENT-START-TOKEN-PROBE-1).
-- Each comment of the command (the claim, and an end record with `failed`)
+- **The risk that is left.** An account that can change the environment
+  (an admin) can read the token, as for every environment secret. Whether
+  the token can pass a rule of `main` that the owner can bypass is not
+  verified (SF-COPILOT-AGENT-START-TOKEN-PROBE-1).- Each comment of the command (the claim, and an end record with `failed`)
   then carries the owner's account, which the coordinator accepts for a
   builder (`Test-SfWorkerEndAuthor`).
 - The workflow reads no pull request and no issue text. The event gives it
@@ -5188,7 +5234,7 @@ Content-Security-Policy. These things are different:
 | A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
-| What makes the call that starts the Copilot cloud agent (section 7, How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-DECISION-1, SF-COPILOT-AGENT-START-NO-PC-1) | Decided 2026-12-15 by the owner: one way for every owner, inside GitHub. The coordinator adds the label `start:copilot-cloud-agent`, and a factory workflow of the target makes the call with a fine-grained personal access token. The owner makes the token for the target repository only, with the permissions of GitHub's page, and picks its expiry date. The token is the GitHub Actions secret `FACTORY_COPILOT_START_TOKEN`, and the factory warns before it expires. The reasons: one path for each lane (the GitHub Copilot lane stays in GitHub, the Claude lane in Anthropic's cloud); one way to build and test, not two; and a token for one repository is narrower than Claude's connected GitHub access, which reaches every repository that the owner granted. The probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1); the owner rejected the Claude task because it mixes the two paths. Not proven: the token from a workflow, and whether the Copilot Business or Enterprise limit applies (SF-COPILOT-AGENT-START-TOKEN-PROBE-1). Choice A of 2026-11-30, the command on the PC with `gh` as the owner, stays only as an opt-in for an owner who turns PC builders on. |
+| What makes the call that starts the Copilot cloud agent (section 7, How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-DECISION-1, SF-COPILOT-AGENT-START-NO-PC-1) | Decided 2026-12-15 by the owner: one way for every owner, inside GitHub. The coordinator adds the label `start:copilot-cloud-agent`, and a factory workflow of the target makes the call with a fine-grained personal access token. The owner makes the token for the target repository only, with the permissions of GitHub's page, and picks its expiry date. The token is the secret `FACTORY_COPILOT_START_TOKEN` of the GitHub Actions environment `factory-copilot-start`, which allows only the default branch, never a repository secret (the security pass of review round 1, 2026-12-15); a private target on GitHub Free has no environment secrets, so there the agent cannot start with no PC. The factory warns before the token expires. The reasons: one path for each lane (the GitHub Copilot lane stays in GitHub, the Claude lane in Anthropic's cloud); one way to build and test, not two; and a token for one repository is narrower than Claude's connected GitHub access, which reaches every repository that the owner granted. The probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1); the owner rejected the Claude task because it mixes the two paths. Not proven: the token from a workflow, and whether the Copilot Business or Enterprise limit applies (SF-COPILOT-AGENT-START-TOKEN-PROBE-1). Choice A of 2026-11-30, the command on the PC with `gh` as the owner, stays only as an opt-in for an owner who turns PC builders on. |
 | Where builders run (section 7, Where builders run by default; SF-BUILDER-HOST-1) | Decided 2026-12-14 by the owner. A builder never runs on the owner's PC by default. Its host is a choice for each target, of three: a GitHub-hosted runner, a builder-only runner pool of the owner (private targets only), or Anthropic's cloud. The default Claude builder of every target, public or private, is the Claude cloud builder in Anthropic's cloud, on the owner's Claude plan (one way, nothing special unless it is needed). A builder never runs on a runner that runs the target's CI. A private target never depends on included GitHub Actions minutes. On a public target the Copilot cloud agent runs on a GitHub-hosted runner. On a private target it runs on the owner's builder-only pool of ephemeral single-use self-hosted runners (Ubuntu x64), never the CI runners. A small starter makes one fresh machine for each job, and its credential stays in Azure Key Vault. The Claude builder uses that pool only when the owner chooses it. The Copilot cloud agent's custom environment was considered and rejected: its machine runs all the time, its host is a prerelease, and it holds a Copilot sign-in. The Claude Code GitHub Action builder, signed in with the plan key `CLAUDE_CODE_OAUTH_TOKEN`, is the second choice of Claude builder. An owner with only GitHub Copilot gets the Copilot cloud agent. The goal is that no worker of any role runs on the PC by default and the PC runs only the app; today the catalogue still sets PC builders and the Claude reviewers on the PC (SF-BOOTSTRAP-PLAN-KEY-1, SF-REVIEWERS-OFF-PC-1). A PC work type is a work type that the owner turns on, after a warning that it runs with the owner's own GitHub sign-in and rights. The switch of `gh` on the PC to a fine-grained token (decided 2026-12-11) is no longer a step for every owner: a `gh` sign-in is for the whole PC, so it changes every other project of the owner. |
 | Which builder takes a risky job or a complex job when no PC builder is on (section 7, Which builder takes a risky job or a complex job; SF-ROUTE-BUILDER-HOST-1) | Decided 2026-12-15 by the owner: choice A of SF-ROUTE-BUILDER-HOST-1. It replaces the decision of 2026-11-30 that a risky job never goes to a cloud builder (SF-JOB-FACTS-1). A probe must show that a builder of a host cannot change a rule or read a secret. After that probe, the builder of that host takes risky jobs and complex jobs. A risky job still gets the security pass, and the guard still checks it. Probe 6 of SF-ACTION-BUILDER-SANDBOX-1 showed this for Anthropic's cloud on 2026-12-15. So a risky job and a complex job can go to a builder on the PC or in Anthropic's cloud. The runner hosts wait for their probe (SF-ROUTE-RUNNER-HOST-1). |
 | The source of the factory's structure and terms (section 3b; SF-LOOPS-DESIGN-1) | Decided 2026-12-03 by the owner: the engineering post that section 3b names is the factory's official source, and the factory uses its terms. The owner's words: "it should influence the design & framework fully as its official... the terminology should align". |
@@ -5512,7 +5558,8 @@ The owner publishes it with his own key; no build session publishes it
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
-  decider identity, the merge identity and the worker admin rights, it says
+  decider identity, the merge identity, the Copilot start and the worker
+  admin rights, it says
   Passed, Missing or
   Not known. The scripts are Missing when a work
   type that is on does not have its start, status or stop script in the
@@ -5589,6 +5636,17 @@ The owner publishes it with his own key; no build session publishes it
     no answer, or a 200 with no settings object. Never Passed.
   The check never reads the repository's `permissions.admin`: it says
   true for the fine-grained token too (section 5, Measured).
+  The Copilot start (SF-COPILOT-AGENT-START-NO-PC-1; section 7, How the
+  Copilot cloud agent starts, The environment) comes after the merge
+  identity. It is Passed when the Copilot cloud agent is off, with no read.
+  When it is on, the check reads the environment `factory-copilot-start`,
+  its branch rules, its secret and a repository secret of the same name:
+  - Passed when the environment allows only the default branch, holds the
+    secret, and the repository has no secret of that name;
+  - Missing with each reason, and the words of the private-repository
+    limit when the target is private. It sends the owner to
+    docs/owner-actions.md, action 17;
+  - Not known when a read failed, or the rules fill more than one page.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29

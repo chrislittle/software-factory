@@ -30,8 +30,10 @@ Make one fine-grained personal access token:
 2. Give it read of metadata, and read and write of actions, contents,
    issues and pull requests.
 3. Pick a short expiry date.
-4. Keep it as the GitHub Actions secret `FACTORY_COPILOT_START_TOKEN` of the
-   sandbox.
+4. Keep it as the secret `FACTORY_COPILOT_START_TOKEN` of the GitHub Actions
+   environment `factory-copilot-start` of the sandbox, which allows only the
+   default branch (docs/owner-actions.md, action 17). Never as a repository
+   secret.
 
 ## What it must prove
 
@@ -57,6 +59,12 @@ Make one fine-grained personal access token:
   account that added the label. Record it for the coordinator's label and
   for a label that another account adds by hand: that run must stay green,
   skip the step with the token, and start nothing.
+- The environment keeps the token from another branch: a workflow pushed
+  to a job branch that references `factory-copilot-start` gets no secret
+  (record what GitHub does: the job waits, fails, or runs with an empty
+  value). A workflow with no environment gets no secret either. A run on a
+  tag named like the default branch is refused too. Record the readiness
+  line Copilot start before and after the environment is made.
 - An expired or missing token: the run is red, and its log has the line
   about HTTP 401 or the missing secret. Remove the secret for one run to
   measure it.

@@ -755,6 +755,18 @@ Describe 'the workflow template factory-copilot-start.yml' {
             }
             $blocks.ToArray()
         }
+        function Get-SfTestJobs {
+            <# The text of each job under jobs:, by its key, in file order. #>
+            param([string]$Text)
+            $body = $Text.Substring($Text.IndexOf("`njobs:`n") + 7)
+            $jobs = [ordered]@{}
+            $name = $null
+            foreach ($line in $body.Split("`n")) {
+                if ($line -match '^  ([a-z][a-z0-9-]*):\s*$') { $name = $Matches[1]; $jobs[$name] = ''; continue }
+                if ($name) { $jobs[$name] += $line + "`n" }
+            }
+            $jobs
+        }
     }
 
     It 'the text is the template file, with LF line ends, and the label of the start label writer' {
@@ -795,23 +807,32 @@ Describe 'the workflow template factory-copilot-start.yml' {
         }
     }
 
-    It 'the first step checks who added the label, with no token, and only its answer true lets the step with the token run' {
-        $steps = [regex]::Split($script:wf, '(?m)^      - ') | Select-Object -Skip 1
-        $sender = @($steps | Where-Object { $_ -match 'Test-SfCopilotStartSender' })
-        $sender.Count | Should -Be 1
-        $sender[0] | Should -Match '(?m)^        id: sender$'
-        $sender[0] | Should -Not -Match 'secrets\.|GH_TOKEN'
-        $sender[0] | Should -Match '(?m)^          SF_SENDER: \$\{\{ github\.event\.sender\.login \}\}$'
-        $start = @($steps | Where-Object { $_ -match 'Invoke-SfCopilotAgentStart' })
-        $start.Count | Should -Be 1
-        $start[0] | Should -Match '(?m)^        if: steps\.sender\.outputs\.allowed == ''true''$'
-        $start[0] | Should -Match 'secrets\.FACTORY_COPILOT_START_TOKEN'
-        # The sender step comes before the step with the token.
-        $script:wf.IndexOf('Test-SfCopilotStartSender') | Should -BeLessThan $script:wf.IndexOf('secrets.FACTORY_COPILOT_START_TOKEN')
-        # The checkout holds the settings file that the check reads.
-        $script:wf | Should -Match '(?m)^          sparse-checkout: \.factory$'
+    It 'the job check holds the sender step, with no environment and no token; only its answer true lets the job start run' {
+        $jobs = Get-SfTestJobs -Text $script:wf
+        @($jobs.Keys) | Should -Be @('check', 'start')
+        $check = $jobs['check']
+        $check | Should -Match 'Test-SfCopilotStartSender'
+        $check | Should -Match '(?m)^        id: sender$'
+        $check | Should -Not -Match 'secrets\.|GH_TOKEN|environment:'
+        $check | Should -Match '(?m)^          SF_SENDER: \$\{\{ github\.event\.sender\.login \}\}$'
+        $check | Should -Match '(?m)^      allowed: \$\{\{ steps\.sender\.outputs\.allowed \}\}$'
+        $start = $jobs['start']
+        $start | Should -Match 'Invoke-SfCopilotAgentStart'
+        $start | Should -Match '(?m)^    needs: check$'
+        $start | Should -Match '(?m)^    if: needs\.check\.outputs\.allowed == ''true''$'
+        # Each job checks out the settings file and the module copy.
+        @([regex]::Matches($script:wf, '(?m)^          sparse-checkout: \.factory$')).Count | Should -Be 2
     }
 
+    It 'the token is a secret of the environment factory-copilot-start: only the job that references it names the secret' {
+        $jobs = Get-SfTestJobs -Text $script:wf
+        $env = InModuleScope SoftwareFactory { Get-SfCopilotStartEnvironmentName }
+        $jobs['start'] | Should -Match ('(?m)^    environment: ' + [regex]::Escape($env) + '$')
+        $jobs['start'] | Should -Match 'secrets\.FACTORY_COPILOT_START_TOKEN'
+        foreach ($name in @($jobs.Keys | Where-Object { $_ -cne 'start' })) { $jobs[$name] | Should -Not -Match 'secrets\.' }
+        # The environment is set on the job, never only on a step.
+        @([regex]::Matches($script:wf, '(?m)^\s*environment:')).Count | Should -Be 1
+    }
     It 'the sender step writes allowed=true only when the check allows, and ends with the exit code of the check' {
         $blocks = @(Get-SfTestRunBlocks -Text $script:wf)
         $check = @($blocks | Where-Object { $_ -match 'Test-SfCopilotStartSender' })[0]

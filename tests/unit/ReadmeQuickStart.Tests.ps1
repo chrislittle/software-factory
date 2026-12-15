@@ -1526,8 +1526,9 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # is Missing before the merge. Only branch protection is left out.
         # SF-DECIDER-SOURCE-1 added the line Decider identity. It reads the
         # settings file, so it is Not known before the merge, and the table
-        # has its row.
-        $rows.Count | Should -Be 9
+        # has its row. SF-COPILOT-AGENT-START-NO-PC-1 added the line Copilot
+        # start. It reads the registry, so it is Not known before the merge.
+        $rows.Count | Should -Be 10
         $lines = InModuleScope SoftwareFactory {
             $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
             $plan = New-SfBootstrapPlan -Target $target -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
@@ -1540,7 +1541,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # SF-WORKER-ADMIN-TOKEN-1 added the line Worker admin rights. It
         # reads the account that gh uses, not a file of the pull request, so
         # the table leaves it out too.
-        $lines.Count | Should -Be 12
+        $lines.Count | Should -Be 13
         foreach ($row in $rows) {
             $line = @($lines | Where-Object { $_.Check -ceq $row.Line })
             $line.Count | Should -Be 1 -Because "the readiness check has the line $($row.Line)"

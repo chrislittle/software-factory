@@ -168,3 +168,38 @@ function Get-SfIssueState {
     if ($issue.ContainsKey('pull_request')) { return 'missing' }
     'found'
 }
+
+function Get-SfCopilotStartEnvironmentState {
+    <#
+        What GitHub says of the GitHub Actions environment that holds the
+        token of the Copilot start (SF-COPILOT-AGENT-START-NO-PC-1; design
+        section 7, How the Copilot cloud agent starts, The environment).
+        GETs through gh, each answer as data (Invoke-SfGhReadAnswer):
+          Environment        repos/<o>/<r>/environments/<name>
+          Policies           .../deployment-branch-policies, per_page 100,
+                             read only when the environment uses selected
+                             branches (custom_branch_policies true; GitHub
+                             REST "Get an environment" and "List deployment
+                             branch policies", read 2026-12-15); else $null
+          EnvironmentSecret  .../environments/<name>/secrets/<secret>
+          RepositorySecret   repos/<o>/<r>/actions/secrets/<secret>
+        Get-SfCopilotStartEnvironmentDecision reads the answers. It writes
+        nothing, and it never reads a secret's value: GitHub gives none.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository)
+    $envName = Get-SfCopilotStartEnvironmentName
+    $secret = 'FACTORY_COPILOT_START_TOKEN'
+    $environment = Invoke-SfGhReadAnswer -Path "repos/$Repository/environments/$envName"
+    $policies = $null
+    $rule = if ($environment.Status -eq 200 -and $environment.Body -is [System.Collections.IDictionary]) { $environment.Body['deployment_branch_policy'] } else { $null }
+    if ($rule -is [System.Collections.IDictionary] -and $rule['custom_branch_policies'] -eq $true) {
+        $policies = Invoke-SfGhReadAnswer -Path "repos/$Repository/environments/$envName/deployment-branch-policies" -Query @{ per_page = '100' }
+    }
+    [ordered]@{
+        Environment       = $environment
+        Policies          = $policies
+        EnvironmentSecret = (Invoke-SfGhReadAnswer -Path "repos/$Repository/environments/$envName/secrets/$secret")
+        RepositorySecret  = (Invoke-SfGhReadAnswer -Path "repos/$Repository/actions/secrets/$secret")
+    }
+}
