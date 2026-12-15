@@ -3520,9 +3520,23 @@ date." The owner rejected it on 2026-12-14 for three reasons:
   push".
 - So the session acts with the owner's connected GitHub access. Measured:
   its comments carry the owner's GitHub user, with
-  `performed_via_github_app: claude` (section 5, Where it runs). Whether
-  that identity can change a setting, a rule or a secret of the target is
-  not measured (SF-ACTION-BUILDER-SANDBOX-1).
+  `performed_via_github_app: claude` (section 5, Where it runs).
+- **Measured on 2026-12-15** (SF-ACTION-BUILDER-SANDBOX-1, probe 6): a
+  session cannot change a setting, a rule or a secret of the target. One
+  cloud scheduled task session ran in `factory-sandbox-public` (public).
+  GitHub reported the owner's account with admin rights on that
+  repository. But Anthropic's proxy answered each of these calls with HTTP
+  403 and its own message ("not permitted through this proxy"): a new
+  ruleset; a new environment and a change
+  to one; the list of secrets, the secret public key and a secret write; a
+  change to the repository settings; a read and a change of the Actions
+  permissions; a new webhook; and a read of the Actions variables. The
+  proxy allowed a read of the rulesets. Nothing was made, and a read from
+  the PC after the run confirmed it.
+- So the protection comes from Anthropic's proxy, not from GitHub
+  permissions. The owner's account itself keeps admin rights. A later
+  change of the proxy's rules can change this result, so the probe runs
+  again before each release of the factory (SF-CLOUD-PROXY-RECHECK-1).
 
 **The GitHub Copilot path** (the owner's direction of 2026-12-14; each page
 read 2026-12-14):
@@ -3700,8 +3714,9 @@ read 2026-12-14):
 
 - The Claude Code GitHub Action builder: its workflow, its start and its end
   record (SF-ACTION-BUILDER-1).
-- The probe that a builder on a runner, or in Anthropic's cloud, cannot change
-  a setting, a rule or a secret (SF-ACTION-BUILDER-SANDBOX-1).
+- The probe that a builder on a runner cannot change a setting, a rule or a
+  secret (SF-ACTION-BUILDER-SANDBOX-1, probes 1 to 5). Probe 6, a builder in
+  Anthropic's cloud, passed on 2026-12-15 (Host 3, above).
 - The settings field for the labels of the owner's builder-only runner
   pool, which refuses a label that a CI workflow uses
   (SF-SETTINGS-BUILDER-RUNNER-1).
