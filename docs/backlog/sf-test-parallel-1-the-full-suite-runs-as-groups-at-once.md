@@ -152,3 +152,34 @@ place of the slices; only Failed fails a group; a group with no test
 accepted; a skipped-only group read as no test; the details not printed; the
 group's error output not printed; the detail of a failed test not kept; the
 stack trace dropped.
+
+Re-check of round 1 (FIX FIRST, one must-fix and one note; both are fixed in
+this pull request):
+
+1. Must-fix: each group compared its parent's start time with exact
+   equality. On Linux, .NET works out a start time from the boot time that
+   each process reads for itself, so two processes read one parent 0.4 to
+   2.8 ms apart (the reviewer measured it in WSL Ubuntu, pwsh on .NET
+   10.0.12). Every group on Linux ended itself in its first second, so CI on
+   ubuntu-latest could never pass. Now `Test-SfSameParent` takes two reads
+   less than half a second apart as the same parent. The watch thread runs
+   the text of that one function. Tests: reads 0, 0.4 ms, 2.8 ms and just
+   under half a second apart are the same parent; half a second and a
+   minute apart are not. Proof on Linux (WSL Ubuntu, pwsh 7.6.6 on .NET
+   10.0.12): a two-file run with the exact compare ended with "0 passed, 3
+   failed" and both groups without a result; the same run with this fix gave
+   "2 passed, 0 failed". The whole `PesterParallel.Tests.ps1` file passed
+   there too, 69 of 69, with the tests of a killed and a stopped parent.
+2. Note: the rule "a group whose files hold no test fails" judged a group,
+   so a file with no test passed when it shared a group. Now each group
+   lists each file with no test, from Pester's result for that file, and
+   each such file fails the run with its own line. A file that threw while
+   Pester read it is in the list of files that could not run, not here.
+   Tests: planted data with two such files in a group with passed tests;
+   `ConvertTo-SfGroupResult` lists a file with no test and not a file with
+   only a skipped test; a real run with the file in a group of its own and
+   in a group with a passing file.
+
+Mutation checks of the re-check: 4 applied, 4 caught. The exact compare back;
+no file listed as one with no test; a skipped-only file listed as one with
+no test; the list not judged.
