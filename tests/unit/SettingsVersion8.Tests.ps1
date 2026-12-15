@@ -8,7 +8,8 @@
 #   keeps its old meaning: the PC only.
 # - A file of version 8 that does not give it gets the PC and Anthropic's
 #   cloud.
-# - The reader reads versions 2 to 8 and refuses 9 by its number.
+# - The reader reads versions 2 to 9 (SF-MERGE-WORKFLOW-1 added 9) and refuses 10
+#   by its number.
 # - The bootstrap's move of a version 7 file to version 8 writes the old
 #   default into the file when the file did not give it, so the move never
 #   changes what the file means.
@@ -59,27 +60,29 @@ AfterAll {
 
 Describe 'settings version 8: the default places of a complex job, by version (hard rule 1)' {
 
-    It 'the schema is version 8, and its default is the places of the newest case of the fixture' {
-        $script:schema.properties.schemaVersion.const | Should -Be 8
+    # SF-MERGE-WORKFLOW-1 moved the newest version to 9 on purpose. Version 9
+    # changed no default, so the newest case has the default of version 8.
+    It 'the schema is version 9, and its default is the places of the newest case of the fixture' {
+        $script:schema.properties.schemaVersion.const | Should -Be 9
         $newest = @($script:fixture.cases | Sort-Object { $_.schemaVersion })[-1]
-        $newest.schemaVersion | Should -Be 8
+        $newest.schemaVersion | Should -Be 9
         @($script:schema.properties.complexity.properties.complex.properties.runsOn.default) | Should -Be @($newest.complexRunsOn)
         @($newest.complexRunsOn) | Should -Be @('pc', 'anthropic-cloud')
     }
 
-    It 'the fixture covers each version the reader reads, 2 to 8, and names 1 and 9 as not read' {
-        @($script:fixture.cases | ForEach-Object { [int]$_.schemaVersion }) | Should -Be @(2, 3, 4, 5, 6, 7, 8)
-        @($script:fixture.notRead) | Should -Be @(1, 9)
-        @($script:fixture.cases).Count | Should -Be 7
+    It 'the fixture covers each version the reader reads, 2 to 9, and names 1 and 10 as not read' {
+        @($script:fixture.cases | ForEach-Object { [int]$_.schemaVersion }) | Should -Be @(2, 3, 4, 5, 6, 7, 8, 9)
+        @($script:fixture.notRead) | Should -Be @(1, 10)
+        @($script:fixture.cases).Count | Should -Be 8
     }
 
     It 'version <Version>: the default places of a complex job are the fixture''s' -ForEach $script:versionCases {
         @(Get-SfDefaultPlace -Version $Version) | Should -Be $Places
     }
 
-    It 'version <Version> with no complexity: the reader fills the fixture''s places, and gives back version 8' -ForEach $script:versionCases {
+    It 'version <Version> with no complexity: the reader fills the fixture''s places, and gives back version 9' -ForEach $script:versionCases {
         $s = Read-SfTargetSettings -Json (New-SfMinimal -Version $Version)
-        $s.schemaVersion | Should -Be 8
+        $s.schemaVersion | Should -Be 9
         @($s.complexity.complex.runsOn) | Should -Be $Places
         # The default of a simple job did not change in version 8.
         @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
@@ -110,11 +113,11 @@ Describe 'settings version 8: the default places of a complex job, by version (h
         @($s.complexity.complex.runsOn) | Should -Be $Given
     }
 
-    It 'refuses version <Version> by its number, and names the versions it reads' -ForEach @(@{ Version = 9 }, @{ Version = 0 }) {
-        { Read-SfTargetSettings -Json (New-SfMinimal -Version $Version) } | Should -Throw -ExpectedMessage "The settings file is refused. The settings file has schema version $Version. The factory reads only versions 2, 3, 4, 5, 6, 7 and 8."
+    It 'refuses version <Version> by its number, and names the versions it reads' -ForEach @(@{ Version = 10 }, @{ Version = 0 }) {
+        { Read-SfTargetSettings -Json (New-SfMinimal -Version $Version) } | Should -Throw -ExpectedMessage "The settings file is refused. The settings file has schema version $Version. The factory reads only versions 2, 3, 4, 5, 6, 7, 8 and 9."
     }
 
-    It 'has no default for version <_>: the reader refuses it, so no default is guessed' -ForEach @(1, 9) {
+    It 'has no default for version <_>: the reader refuses it, so no default is guessed' -ForEach @(1, 10) {
         { Get-SfDefaultPlace -Version $_ } | Should -Throw -ExpectedMessage "*schema version $_*"
     }
 }
@@ -163,15 +166,17 @@ Describe 'settings version 8: the move of a version 7 file keeps what the file m
         Move-SfToEight -Text (New-SfMinimal -Version 7) | Should -BeExactly $moved
     }
 
-    It 'the moves of a version 6 file reach version 8, with the PC as the complex places' {
+    It 'the moves of a version 6 file reach version 9, with the PC as the complex places' {
         $newest = InModuleScope SoftwareFactory -Parameters @{ t = (New-SfMinimal -Version 6) } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' }
         $doc = $newest | ConvertFrom-Json -AsHashtable
-        $doc.schemaVersion | Should -Be 8
+        $doc.schemaVersion | Should -Be 9
         @($doc.complexity.complex.runsOn) | Should -Be @('pc')
     }
 
-    It 'a version 8 text comes back from the moves as it is' {
-        $v8 = New-SfMinimal -Version 8
-        InModuleScope SoftwareFactory -Parameters @{ t = $v8 } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' } | Should -BeExactly $v8
+    # SF-MERGE-WORKFLOW-1: version 9 is the newest now, so a version 9 text
+    # comes back as it is.
+    It 'a version 9 text comes back from the moves as it is' {
+        $v9 = New-SfMinimal -Version 9
+        InModuleScope SoftwareFactory -Parameters @{ t = $v9 } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' } | Should -BeExactly $v9
     }
 }

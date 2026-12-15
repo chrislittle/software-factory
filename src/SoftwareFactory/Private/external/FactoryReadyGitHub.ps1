@@ -185,21 +185,60 @@ function Get-SfCopilotStartEnvironmentState {
           RepositorySecret   repos/<o>/<r>/actions/secrets/<secret>
         Get-SfCopilotStartEnvironmentDecision reads the answers. It writes
         nothing, and it never reads a secret's value: GitHub gives none.
+        The reads are those of Get-SfActionsEnvironmentState, which the merge
+        environment uses too (the security pass of SF-MERGE-WORKFLOW-1).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository)
-    $envName = Get-SfCopilotStartEnvironmentName
-    $secret = 'FACTORY_COPILOT_START_TOKEN'
-    $environment = Invoke-SfGhReadAnswer -Path "repos/$Repository/environments/$envName"
+    Get-SfActionsEnvironmentState -Repository $Repository -Environment (Get-SfCopilotStartEnvironmentName) -Secret 'FACTORY_COPILOT_START_TOKEN'
+}
+
+function Get-SfMergeEnvironmentState {
+    <#
+        What GitHub says of the GitHub Actions environment factory-merge that
+        holds the key of the merge GitHub App (design section 5, The merge
+        identity; the security pass of SF-MERGE-WORKFLOW-1). The reads of
+        Get-SfActionsEnvironmentState. Get-SfMergeEnvironmentLine reads the
+        answers. It writes nothing, and it never reads the key: GitHub gives
+        no secret's value.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository)
+    Get-SfActionsEnvironmentState -Repository $Repository -Environment (Get-SfMergeEnvironmentName) -Secret (Get-SfMergeKeySecretName)
+}
+
+function Get-SfActionsEnvironmentState {
+    <#
+        What GitHub says of one GitHub Actions environment that holds one
+        secret. GETs through gh, each answer as data (Invoke-SfGhReadAnswer):
+          Environment        repos/<o>/<r>/environments/<name>
+          Policies           .../deployment-branch-policies, per_page 100,
+                             read only when the environment uses selected
+                             branches (custom_branch_policies true; GitHub
+                             REST "Get an environment" and "List deployment
+                             branch policies", read 2026-12-15); else $null
+          EnvironmentSecret  .../environments/<name>/secrets/<secret>
+          RepositorySecret   repos/<o>/<r>/actions/secrets/<secret>
+        Get-SfEnvironmentKeyDecision reads the answers.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9._-]+$')][string]$Environment,
+        [Parameter(Mandatory)][ValidatePattern('^[A-Z0-9_]+$')][string]$Secret
+    )
+    $envName = $Environment
+    $secretName = $Secret
+    $environmentAnswer = Invoke-SfGhReadAnswer -Path "repos/$Repository/environments/$envName"
     $policies = $null
-    $rule = if ($environment.Status -eq 200 -and $environment.Body -is [System.Collections.IDictionary]) { $environment.Body['deployment_branch_policy'] } else { $null }
+    $rule = if ($environmentAnswer.Status -eq 200 -and $environmentAnswer.Body -is [System.Collections.IDictionary]) { $environmentAnswer.Body['deployment_branch_policy'] } else { $null }
     if ($rule -is [System.Collections.IDictionary] -and $rule['custom_branch_policies'] -eq $true) {
         $policies = Invoke-SfGhReadAnswer -Path "repos/$Repository/environments/$envName/deployment-branch-policies" -Query @{ per_page = '100' }
     }
     [ordered]@{
-        Environment       = $environment
+        Environment       = $environmentAnswer
         Policies          = $policies
-        EnvironmentSecret = (Invoke-SfGhReadAnswer -Path "repos/$Repository/environments/$envName/secrets/$secret")
-        RepositorySecret  = (Invoke-SfGhReadAnswer -Path "repos/$Repository/actions/secrets/$secret")
+        EnvironmentSecret = (Invoke-SfGhReadAnswer -Path "repos/$Repository/environments/$envName/secrets/$secretName")
+        RepositorySecret  = (Invoke-SfGhReadAnswer -Path "repos/$Repository/actions/secrets/$secretName")
     }
 }

@@ -269,7 +269,8 @@ const BY_VERSION = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/co
 test('the default places of a complex job follow the version of the settings file, as the fixture says', () => {
   let n = 0;
   for (const c of BY_VERSION.cases) { eq(app.complexPlaceDefault(c.schemaVersion), c.complexRunsOn, 'version ' + c.schemaVersion); n++; }
-  eq(n, 7, 'every case ran');
+  // SF-MERGE-WORKFLOW-1 added version 9 on purpose.
+  eq(n, 8, 'every case ran');
   const newest = BY_VERSION.cases[BY_VERSION.cases.length - 1];
   eq(newest.complexRunsOn, global.COMPLEXITY_DEFAULTS.complex.runsOn, 'the newest version has the default of the page and the schema');
   for (const v of BY_VERSION.notRead.concat([null, undefined, '7', 7.5, true])) { eq(app.complexPlaceDefault(v), null, 'no default for ' + JSON.stringify(v)); }
@@ -293,7 +294,8 @@ test('a version 7 file shows the PC only for a complex job; a version 8 file sho
 
 test('a settings file of a version the page does not know: the default places of a complex job are Not known', () => {
   const s = JSON.parse(JSON.stringify(SETTINGS));
-  s.schemaVersion = 9;
+  // SF-MERGE-WORKFLOW-1: version 9 is read now; 10 is the first one past it.
+  s.schemaVersion = 10;
   delete s.complexity;
   const by = byKey(app.complexityRows(repo(s)).rows);
   eq(by.complex.places, null, 'Not known, never a guess');

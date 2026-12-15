@@ -19,6 +19,12 @@
     not-decided for mergeCall. It needs gh, signed in to an account that can
     merge in the target.
 
+    When mergeCall is merge-workflow (SF-MERGE-WORKFLOW-1), it does not
+    merge. On the guard's allow it asks the merge workflow of the target for
+    the merge call, with one dispatch, and prints the link of the run. It
+    sends no second dispatch while a run for the same commit waits or runs.
+    Then gh needs an account that can start a workflow in the target.
+
 .PARAMETER Repository
     The target, as <owner>/<name>.
 
@@ -44,4 +50,4 @@ Import-Module $moduleFile -Force
 
 $run = Invoke-SfJobMerge -Repository $Repository -Job $Job -PullRequest $PullRequest
 foreach ($line in $run.Lines) { Write-Output $line }
-if ($run.Outcome -notin 'merged', 'finished', 'nothing-to-do') { exit 1 }
+if ($run.Outcome -notin 'merged', 'finished', 'nothing-to-do', 'dispatched', 'running') { exit 1 }

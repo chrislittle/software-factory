@@ -127,9 +127,12 @@ Describe 'the coordinator workflow template: the lock, the token and the pins' {
         )
     }
 
-    It 'GITHUB_TOKEN gets exactly issues write, pull-requests read, contents read and actions read' {
+    # SF-MERGE-WORKFLOW-1 changed actions read to actions write on purpose:
+    # the coordinator sends the dispatch to the merge workflow (design
+    # section 14.5). Nothing else changed.
+    It 'GITHUB_TOKEN gets exactly issues write, pull-requests read, contents read and actions write' {
         $block = Get-SfYamlBlock -Lines $script:lines -Key 'permissions'
-        @($block | ForEach-Object Trim | Sort-Object) | Should -Be @('actions: read', 'contents: read', 'issues: write', 'pull-requests: read')
+        @($block | ForEach-Object Trim | Sort-Object) | Should -Be @('actions: write', 'contents: read', 'issues: write', 'pull-requests: read')
         @($script:lines | Where-Object { $_.Trim() -ceq 'permissions:' }).Count | Should -Be 1 -Because 'no job widens the token'
     }
 

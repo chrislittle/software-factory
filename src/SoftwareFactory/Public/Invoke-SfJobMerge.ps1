@@ -25,8 +25,26 @@ function Invoke-SfJobMerge {
         call finds the pull request merged and only finishes the labels and
         the status comment. It never makes a second merge call.
 
-        Returns Outcome (merged, finished, nothing-to-do, refused or
-        not-known), Commit and Lines (plain sentences for the owner).
+        SF-MERGE-WORKFLOW-1 (design section 5, The merge identity): when the
+        settings file on main says mergeCall merge-workflow, the owner's run
+        holds no token of the merge GitHub App and makes no merge call. On
+        the guard's allow it reads the runs of the merge workflow on the head
+        of the default branch, and sends one dispatch only when no run for
+        this job, pull request and commit waits or runs. Then it reads the
+        runs and the pull request again, and says what it found. The merge
+        workflow runs this command with -MergeJob and -Commit: the guard runs
+        again there, and the merge job makes the merge call.
+
+        Returns Outcome (merged, finished, nothing-to-do, refused,
+        not-known, dispatched or running), Commit and Lines (plain sentences
+        for the owner).
+    .PARAMETER MergeJob
+        The merge job of the merge workflow runs the command. It merges only
+        when mergeCall is merge-workflow and the head of the pull request is
+        -Commit.
+    .PARAMETER Commit
+        With -MergeJob: the commit of the dispatch, the head commit that the
+        guard of the asking part allowed.
     .EXAMPLE
         Invoke-SfJobMerge -Repository contoso/app -Job 7 -PullRequest 12
     #>
@@ -34,15 +52,21 @@ function Invoke-SfJobMerge {
     param(
         [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
         [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$Job,
-        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$PullRequest
+        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$PullRequest,
+        [switch]$MergeJob,
+        [ValidatePattern('^[0-9a-f]{40}$')][string]$Commit
     )
+    if ($MergeJob -and -not $Commit) {
+        return [pscustomobject]@{ Outcome = 'not-known'; Commit = $null; Lines = @('Not known: the merge job needs the commit of the dispatch.', 'Nothing changed.') }
+    }
+    $mode = if ($MergeJob) { 'merge-job' } else { 'owner' }
     $answers = Read-SfMergeProofAnswer -Repository $Repository -PullRequest $PullRequest -JobIssue $Job
     $proof = New-SfMergeProof -Answers $answers
     $proofJson = ConvertTo-Json -InputObject $proof -Depth 64 -Compress
     $decision = ConvertFrom-Json -InputObject (Test-SfMergeAllowed -ProofJson $proofJson) -AsHashtable
     # The plan reads the proof as the guard read it: as JSON, not as the live object.
     $proofRead = ConvertFrom-Json -InputObject $proofJson -AsHashtable -NoEnumerate
-    $plan = Get-SfMergeCommandPlan -Repository $Repository -Answers $answers -Proof $proofRead -Decision $decision -Job $Job -PullRequest $PullRequest
+    $plan = Get-SfMergeCommandPlan -Repository $Repository -Answers $answers -Proof $proofRead -Decision $decision -Job $Job -PullRequest $PullRequest -Mode $mode -AskedCommit $Commit
 
     $lines = [System.Collections.Generic.List[string]]::new()
     foreach ($line in $plan.Lines) { $lines.Add($line) }
@@ -50,6 +74,11 @@ function Invoke-SfJobMerge {
     if ($plan.Outcome -in 'refused', 'not-known', 'nothing-to-do') { return (& $done $plan.Outcome) }
 
     $short = Get-SfShortCommit $plan.Commit
+    if ($plan.Outcome -eq 'dispatch') {
+        $run = Send-SfMergeWorkflowAsk -Repository $Repository -Job $Job -PullRequest $PullRequest -Commit $plan.Commit -Branch $plan.Dispatch.Branch -MainHead $plan.Dispatch.MainHead -Runs $answers['mainWorkflowRuns']
+        foreach ($line in $run.Lines) { $lines.Add($line) }
+        return (& $done $run.Outcome)
+    }
     if ($plan.Outcome -eq 'merge') {
         # The merge call carries the commit the guard allowed (hard rule 12).
         # A throw from the boundary is Not known: GitHub may have taken the call.

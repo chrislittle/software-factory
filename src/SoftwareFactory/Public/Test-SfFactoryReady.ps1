@@ -73,5 +73,13 @@ function Test-SfFactoryReady {
         try { $copilotStart = Get-SfCopilotStartEnvironmentState -Repository $Repository }
         catch { $copilotStart = $null }
     }
-    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState -WorkerAdmin $workerAdmin -CopilotStart $copilotStart
+    # The security pass of SF-MERGE-WORKFLOW-1: the environment that holds
+    # the key of the merge GitHub App, read only when the target has the
+    # merge workflow. A read that throws is Not known.
+    $mergeEnvironment = $null
+    if (@($target['paths']) -ccontains (Get-SfMergeWorkflowPath)) {
+        try { $mergeEnvironment = Get-SfMergeEnvironmentState -Repository $Repository }
+        catch { $mergeEnvironment = $null }
+    }
+    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState -WorkerAdmin $workerAdmin -CopilotStart $copilotStart -MergeEnvironment $mergeEnvironment
 }

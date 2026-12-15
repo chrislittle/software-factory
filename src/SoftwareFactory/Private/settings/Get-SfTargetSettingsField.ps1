@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v8, as
+        The fields of the target settings file, schema target-settings v9, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,
@@ -137,8 +137,9 @@ function Get-SfTargetSettingsField {
         # Which tool fills each role is in the work-type registry (design
         # section 7), not here. Who makes the merge call is a decision the owner
         # makes for each target (design section 5); until then it is not
-        # decided.
-        @{ Name = 'mergeCall'; Kind = 'enum'; Values = @('not-decided', 'coordinator-routine', 'azure-functions', 'owner-command'); Required = $false; Default = 'not-decided'; Words = 'who makes the merge call' }
+        # decided. Version 9 added merge-workflow (SF-MERGE-WORKFLOW-1): the
+        # merge workflow, with the merge GitHub App, makes the call.
+        @{ Name = 'mergeCall'; Kind = 'enum'; Values = @('not-decided', 'coordinator-routine', 'azure-functions', 'owner-command', 'merge-workflow');Required = $false; Default = 'not-decided'; Words = 'who makes the merge call' }
         # The accounts whose comments count as the factory's own (design
         # section 5: the lock counts only the coordinator's comments; on a
         # public repository anybody can comment). Measured: a routine's comment

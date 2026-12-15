@@ -9,6 +9,44 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## target-settings v8 -> v9 (2026-12-15, SF-MERGE-WORKFLOW-1)
+
+**Change.** `schemaVersion` is 9. The field `mergeCall` has one more value,
+`merge-workflow`: the merge workflow of the target makes the merge call,
+with the token of the merge GitHub App (design section 5, The merge
+identity). `mergeCall` `merge-workflow` needs `factoryMergesByItself` true:
+the schema has a rule for it (an `if`/`then` in `allOf`), and the reader
+refuses the file by name. That rule came from the security pass of the same
+branch; version 9 was not released yet, so it is part of version 9. No
+other field, type, pattern or default changed. The bootstrap
+writes version 9 with no `mergeCall`, so a new target stays at
+`not-decided`. The three samples are version 9. `Read-SfTargetSettings`
+gives back version 9.
+
+**Why.** After the merge identity ruleset is on, only the merge GitHub App
+can merge. The merge workflow is the one job that holds its token. The
+owner chooses it for each target in the settings file, so the file needs a
+value that names it. A new value changes what a file can say, so the
+version goes up (hard rule 1). The merge workflow merges with no press of
+the owner. With `factoryMergesByItself` false, the guard takes a SHIP from
+an account the builders share, because the owner's press is the check
+(design section 5, One identity for each role). So a builder could post
+SHIP for its own commit and the merge workflow would merge it. The rule
+closes that: "The value merge-workflow of who makes the merge call
+(mergeCall) needs factoryMergesByItself true. The merge workflow merges
+with no press of the owner." The merge job and the coordinator check it
+again.
+
+**Old documents.** The reader still reads versions 2 to 8. A file of
+version 2 to 8 is a version 9 file with no `mergeCall` of `merge-workflow`.
+A file of version 2 to 8 with `mergeCall` `merge-workflow` is refused by
+name: "The settings file has schema version N, and it has the mergeCall
+value merge-workflow of version 9. Set schemaVersion to 9." A version 9 file
+has the defaults of version 8 (`Get-SfComplexPlaceDefault`; the app's
+`complexPlaceDefault`). The bootstrap's move of a version 8 file to version 9
+(`ConvertTo-SfSettingsVersion9`) changes the version number only. The app
+shows "The merge workflow, with the merge GitHub App" for the new value.
+
 ## target-settings v7 -> v8 (2026-12-15, SF-ROUTE-BUILDER-HOST-1)
 
 **Change.** `schemaVersion` is 8. The default of

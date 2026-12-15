@@ -34,7 +34,10 @@ function Get-SfFactoryReadiness {
         token; SF-COPILOT-AGENT-START-NO-PC-1) and the worker admin rights
         (SF-WORKER-ADMIN-TOKEN-1). -CopilotStart: the answers of
         Get-SfCopilotStartEnvironmentState, or $null (Not known when the
-        Copilot cloud agent is on). -WorkerAdmin: the answer of
+        Copilot cloud agent is on). -MergeEnvironment: the answers of
+        Get-SfMergeEnvironmentState, or $null (Not known when the target has
+        the merge workflow; the security pass of SF-MERGE-WORKFLOW-1). The
+        line Merge environment comes after Copilot start. -WorkerAdmin: the answer of
         Get-SfWorkerAdminState, or $null when it was not read (Not known).
     #>
     [CmdletBinding()]
@@ -44,9 +47,10 @@ function Get-SfFactoryReadiness {
         [System.Collections.IDictionary]$Protection,
         [AllowNull()][string]$ControlIssueState,
         [AllowNull()][System.Collections.IDictionary]$WorkerAdmin,
-        [AllowNull()][System.Collections.IDictionary]$CopilotStart
+        [AllowNull()][System.Collections.IDictionary]$CopilotStart,
+        [AllowNull()][System.Collections.IDictionary]$MergeEnvironment
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Worker admin rights'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Worker admin rights'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -62,10 +66,10 @@ function Get-SfFactoryReadiness {
     else {
         try {
             $settings = Read-SfTargetSettings -Json ([string]$Target['files'][$settingsPath])
-            # The reader reads versions 2 to 8 (SF-FAIL-BEFORE-PASS-AFTER-1,
+            # The reader reads versions 2 to 9 (SF-FAIL-BEFORE-PASS-AFTER-1,
             # SF-GAMING-REVIEW-1, SF-JOB-FACTS-1, SF-TEST-RECORD-WRITER-1,
-            # SF-DECIDER-1, SF-ROUTE-BUILDER-HOST-1), and its result always
-            # says 8. The line
+            # SF-DECIDER-1, SF-ROUTE-BUILDER-HOST-1, SF-MERGE-WORKFLOW-1), and
+            # its result always says 9. The line
             # names the version of the file, which the reader accepted.
             $fileVersion = (ConvertFrom-Json -InputObject ([string]$Target['files'][$settingsPath]) -AsHashtable)['schemaVersion']
             # The same line says if the test record check is on (design
@@ -193,6 +197,11 @@ function Get-SfFactoryReadiness {
     # Copilot start lives only in an environment that allows only the default
     # branch. -CopilotStart: the answers of Get-SfCopilotStartEnvironmentState.
     Get-SfCopilotStartLine -Registry $registry -State $CopilotStart -DefaultBranch $branch -Private $Target['private']
+
+    # The security pass of SF-MERGE-WORKFLOW-1: the key of the merge GitHub
+    # App lives only in the environment factory-merge, which allows only the
+    # default branch.
+    Get-SfMergeEnvironmentLine -HasWorkflow ($paths -ccontains (Get-SfMergeWorkflowPath)) -State $MergeEnvironment -DefaultBranch $branch -Private $Target['private']
 
     Get-SfWorkerAdminLine -Repository ([string]$Target['repository']) -State $WorkerAdmin
 }

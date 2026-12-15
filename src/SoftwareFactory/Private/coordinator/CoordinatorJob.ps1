@@ -254,12 +254,30 @@ function Get-SfCoordinatorMergeCall {
           coordinator's trusted identity is shared with other cloud
           scheduled tasks until SF-COORDINATOR-SOURCE-1 and
           SF-VERDICT-SOURCE-1 close;
+        - merge-workflow (SF-MERGE-WORKFLOW-1) gives merge-workflow on the
+          GitHub Actions coordinator (-Lock none): it sends a dispatch to the
+          merge workflow with GITHUB_TOKEN. On a cloud scheduled task (-Lock
+          comments) it gives owner-command: the owner's merge command sends
+          the dispatch. Anthropic's proxy refused writes outside the allowed
+          git operations (SF-ACTION-BUILDER-SANDBOX-1, measured 2026-12-15),
+          and a dispatch through it is not measured, so the cloud scheduled
+          task never sends one. With -MergesByItself not true it gives
+          owner-command on every host: the merge workflow merges with no
+          press of the owner, and the guard then takes a SHIP from an
+          account the builders share (the security pass of
+          SF-MERGE-WORKFLOW-1; the reader refuses that file too);
         - anything else gives not-known.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$MergeCallSetting)
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$MergeCallSetting,
+        [ValidateSet('comments', 'none', IgnoreCase = $false)][string]$Lock = 'comments',
+        # factoryMergesByItself of the settings file: only $true lets the merge workflow merge.
+        [Parameter()][AllowNull()][object]$MergesByItself = $null
+    )
     switch -CaseSensitive ($MergeCallSetting) {
+        'merge-workflow' { if ($Lock -ceq 'none' -and $MergesByItself -is [bool] -and $MergesByItself) { return 'merge-workflow' }; return 'owner-command' }
         'owner-command' { return 'owner-command' }
         'not-decided' { return 'owner-command' }
         'azure-functions' { return 'not-allowed' }

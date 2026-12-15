@@ -389,6 +389,9 @@ test('Settings and Version rules come from the settings file; a value not set sa
     'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.', 'the coordinator refuses the merge call');
   entry.settings.document.mergeCall = 'owner-command';
   eq(Object.fromEntries(app.settingsRows(entry).rows)['Who makes the merge call'], 'Your merge command', 'the merge command');
+  // SF-MERGE-WORKFLOW-1: settings version 9 added merge-workflow.
+  entry.settings.document.mergeCall = 'merge-workflow';
+  eq(Object.fromEntries(app.settingsRows(entry).rows)['Who makes the merge call'], 'The merge workflow, with the merge GitHub App', 'the merge workflow');
   const sampleRepo = repo(true);
   const vs = app.versionLimitRows(sampleRepo);
   eq(vs.rows[0][1], 'Not set. The default of the design applies.', 'the snapshot sample sets no limit');

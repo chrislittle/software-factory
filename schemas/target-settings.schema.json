@@ -7,8 +7,8 @@
   "required": ["schemaVersion", "risk", "paidTests", "ciRunners", "release", "factoryMergesByItself", "spendLimits", "trustedSources", "owners", "controlIssue", "versionInWork"],
   "properties": {
     "schemaVersion": {
-      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). Version 5 added complexity (SF-JOB-FACTS-1). Version 6 added testRecord.testCommand and testRecord.testPaths (SF-TEST-RECORD-WRITER-1). Version 7 added the trusted source kind decider (SF-DECIDER-1). Version 8 changed the default of complexity.complex.runsOn from the PC only to the PC and Anthropic's cloud (SF-ROUTE-BUILDER-HOST-1). The reader still reads versions 2, 3, 4, 5, 6 and 7: a version 2 document is a version 8 document with none of these parts, a version 3 document is a version 8 document with no gamingCheck, no complexity, neither testRecord field of version 6 and no decider source, a version 4 document is a version 8 document with no complexity, neither field and no decider source, a version 5 document is a version 8 document with neither field and no decider source, and a version 6 document is a version 8 document with no decider source. A document of version 2 to 7 that does not give complexity.complex.runsOn keeps its old default, the PC only.",
-      "const": 8
+      "description": "The version of this schema. A reader refuses a version it does not know. Version 3 added testRecord and the trusted source kind testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gamingCheck (SF-GAMING-REVIEW-1). Version 5 added complexity (SF-JOB-FACTS-1). Version 6 added testRecord.testCommand and testRecord.testPaths (SF-TEST-RECORD-WRITER-1). Version 7 added the trusted source kind decider (SF-DECIDER-1). Version 8 changed the default of complexity.complex.runsOn from the PC only to the PC and Anthropic's cloud (SF-ROUTE-BUILDER-HOST-1). Version 9 added the mergeCall value merge-workflow (SF-MERGE-WORKFLOW-1). The reader still reads versions 2, 3, 4, 5, 6, 7 and 8: a version 2 document is a version 9 document with none of these parts, a version 3 document is a version 9 document with no gamingCheck, no complexity, neither testRecord field of version 6, no decider source and no mergeCall merge-workflow, a version 4 document is a version 9 document with no complexity, neither field, no decider source and no mergeCall merge-workflow, a version 5 document is a version 9 document with neither field, no decider source and no mergeCall merge-workflow, a version 6 document is a version 9 document with no decider source and no mergeCall merge-workflow, and a version 7 or 8 document is a version 9 document with no mergeCall merge-workflow. A document of version 2 to 7 that does not give complexity.complex.runsOn keeps its old default, the PC only.",
+      "const": 9
     },
     "risk": {
       "description": "The risky paths. Each entry is a path pattern from the root of the repository: ** is any number of folders, * is any characters in one folder or file name, ? is one character. Case is ignored.",
@@ -166,7 +166,7 @@
       "default": 1
     },
     "factoryMergesByItself": {
-      "description": "true: the factory merges after the guard. false: the owner presses merge. The owner's decision (design section 12); no default.",
+      "description": "true: the factory merges after the guard. false: the owner presses merge. The owner's decision (design section 12); no default. mergeCall merge-workflow needs true: the merge workflow merges with no press of the owner, and with false the guard takes a SHIP from an account the builders share (SF-MERGE-WORKFLOW-1).",
       "type": "boolean"
     },
     "spendLimits": {
@@ -183,8 +183,8 @@
       }
     },
     "mergeCall": {
-      "description": "Who makes the merge call (design section 5, Who makes the merge call): not decided yet, the coordinator routine, the Azure Functions app, or the owner's merge command. Which tool fills each role is in the work-type registry, not here.",
-      "enum": ["not-decided", "coordinator-routine", "azure-functions", "owner-command"],
+      "description": "Who makes the merge call (design section 5, Who makes the merge call): not decided yet, the coordinator routine, the Azure Functions app, the owner's merge command, or the merge workflow of the target with the merge GitHub App (version 9; SF-MERGE-WORKFLOW-1; it needs factoryMergesByItself true). Which tool fills each role is in the work-type registry, not here.",
+      "enum": ["not-decided", "coordinator-routine", "azure-functions", "owner-command", "merge-workflow"],
       "default": "not-decided"
     },
     "trustedSources": {
@@ -235,6 +235,10 @@
         "properties": { "release": { "required": ["laterSteps"], "properties": { "laterSteps": { "contains": { "required": ["repository"], "properties": { "repository": { "const": "public" } } } } } } }
       },
       "then": { "properties": { "release": { "required": ["publicRepository"], "properties": { "publicRepository": { "type": "string" } } } } }
+    },
+    {
+      "if": { "required": ["mergeCall"], "properties": { "mergeCall": { "const": "merge-workflow" } } },
+      "then": { "properties": { "factoryMergesByItself": { "const": true } } }
     }
   ],
   "$defs": {

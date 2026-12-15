@@ -31,6 +31,7 @@
         'Test-SfCopilotStartSender'
         'Test-SfFactoryReady'
         'Test-SfMergeAllowed'
+        'Test-SfMergeJobStart'
         'Test-SfRiskyPath'
     )
     CmdletsToExport   = @()

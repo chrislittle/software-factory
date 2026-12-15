@@ -1530,8 +1530,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
       work only in a public repository (the same page), and every sandbox
       repository is private (section 14.5). So the bootstrap writes no
       `testRecord` section and no `testRecord` source, and the check stays
-      off. The GitHub Actions coordinator's workflow has `actions: read`
-      only. Whether that lets it send a dispatch is not verified. The
+      off. The GitHub Actions coordinator's workflow has `actions: write`
+      since SF-MERGE-WORKFLOW-1, for the dispatch to the merge workflow.
+      That a dispatch with it works is not measured. The
       workflow file, the bootstrap's part and that permission are
       SF-TEST-RECORD-WORKFLOW-1. The App and its environment are
       SF-TEST-RECORD-APP-1. The run in `factory-sandbox` is
@@ -1683,7 +1684,7 @@ Why (SF-WORKER-ADMIN-TOKEN-1, measured 2026-12-11 on the sandbox): GitHub
 refuses `commits/{sha}/check-runs` to a fine-grained personal access token
 with HTTP 403. The answer names Checks, read, and a fine-grained token cannot
 have it. The two calls above need Actions, read, which that token has. The
-GitHub Actions coordinator's workflow has `actions: read` and no
+GitHub Actions coordinator's workflow has `actions: write` (SF-MERGE-WORKFLOW-1) and no
 `checks: read` (section 14.5), so these calls fit its permissions too. That
 the workflow's token reads them is not measured yet.
 
@@ -2174,7 +2175,10 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
   runs no model, and no code from a job branch.
 - The merge job refuses to run unless its commit (`GITHUB_SHA`) is the
   current head of the default branch, read from GitHub at the start of the
-  job, or the factory pin of section 15 when one names it. A re-run "will
+  job. The factory pin of section 15 names a commit of the factory, not a
+  commit of the target, and the settings file has no pin yet
+  (SF-FACTORY-PIN-1). So the head of the default branch is the one commit
+  that is allowed. A re-run "will
   also use the same `GITHUB_SHA` (commit SHA) and `GITHUB_REF` (git ref)" as
   the first run, up to 30 days later (Re-running workflows and jobs, read
   2026-12-05). Without this check, a re-run of an old run would merge with
@@ -2183,6 +2187,17 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
 - The guard runs in that job again, on the head of the pull request. The
   merge call carries the commit id that the guard allowed. So any part can
   ask for a merge, and only a merge that the guard allows happens.
+- `mergeCall` `merge-workflow` needs `factoryMergesByItself` true (the
+  security pass of SF-MERGE-WORKFLOW-1). The merge workflow merges with no
+  press of the owner. With `factoryMergesByItself` false, the guard takes a
+  SHIP from an account that the builders share, because the owner's press
+  is the check (One identity for each role, above). Then a builder could
+  post SHIP for its own commit, and the merge job would merge it. So three
+  parts refuse it: the settings reader and the schema refuse the file, the
+  merge job refuses to merge, and the coordinator gives the step table
+  `owner-command`. The owner sets `factoryMergesByItself` true only after
+  the reviewer and the security reviewer post from GitHub Apps that no
+  builder uses.
 - No worker and no model session is given the key or a token of the merge
   GitHub App. After SF-WORKER-ADMIN-TOKEN-1, a worker holds an account with
   no admin rights on the target, or the Claude GitHub App with the owner's
@@ -2246,9 +2261,9 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
 
 | Host | Who asks for the merge | Who holds the token of the merge GitHub App |
 |---|---|---|
-| The owner's PC, the merge command | The merge command. Today it makes the merge call with the owner's account. After the ruleset, GitHub refuses that call (not measured). Then it sends `workflow_dispatch` for the merge workflow on the default branch, with the job and the pull request (SF-MERGE-WORKFLOW-1, not built). | The merge job only. The PC holds no key and no token of the App. |
-| The coordinator in a cloud scheduled task | The same dispatch, if the cloud proxy lets that POST through (not verified). Until then, `coordinator-routine` stays refused (Get-SfCoordinatorMergeCall). | The merge job only. A cloud scheduled task is a model session. |
-| The GitHub Actions coordinator | The same dispatch, with `GITHUB_TOKEN`. A dispatch made with `GITHUB_TOKEN` starts a run (section 14.5). | The merge job only. The coordinator's own job never references the environment. This replaces the App token in the coordinator's job (SF-ACTIONS-HOST-MERGE-1). |
+| The owner's PC, the merge command | The merge command. With `mergeCall` `owner-command` or `not-decided` it makes the merge call with the owner's account. After the ruleset, GitHub refuses that call (not measured). With `mergeCall` `merge-workflow` it makes no merge call: on the guard's allow it sends `workflow_dispatch` for the merge workflow on the default branch, with the job, the pull request and the head commit (built, SF-MERGE-WORKFLOW-1). | The merge job only. The PC holds no key and no token of the App. |
+| The coordinator in a cloud scheduled task | Nothing. With `mergeCall` `merge-workflow` it gives the step table `owner-command`, so the job waits for the owner's merge command. On 2026-12-15 Anthropic's proxy refused writes outside the allowed git operations (SF-ACTION-BUILDER-SANDBOX-1). A dispatch POST through that proxy is not measured, so the cloud scheduled task never sends one. `coordinator-routine` stays refused (Get-SfCoordinatorMergeCall). | The merge job only. A cloud scheduled task is a model session. |
+| The GitHub Actions coordinator | The same dispatch, with `GITHUB_TOKEN`, when `mergeCall` is `merge-workflow` (built, SF-MERGE-WORKFLOW-1). That `GITHUB_TOKEN` has `actions: write` for it (section 14.5). A dispatch made with `GITHUB_TOKEN` starts a run (section 14.5). | The merge job only. The coordinator's own job never references the environment. This replaces the App token in the coordinator's job (SF-ACTIONS-HOST-MERGE-1). |
 | The Azure Functions app (not built) | The app. | The app asks Key Vault to sign, and the key stays in Key Vault (Merging, above). No model runs there. |
 
 **What stays open:**
@@ -2276,10 +2291,105 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
 - The sandbox probe is the proof that is left (SF-MERGE-IDENTITY-BYPASS-1,
   What it must prove).
 
+**The merge workflow, as built** (SF-MERGE-WORKFLOW-1, 2026-12-15). The
+bootstrap writes `.github/workflows/factory-merge.yml` from the template
+`Templates/bootstrap/factory-merge.yml`, with the GitHub Actions
+coordinator, because the merge job runs the merge command from the same
+module copy in `.factory/module/`:
+
+- It starts on `workflow_dispatch` only, with three required inputs: `job`,
+  `pull-request` and `commit`. Its `run-name` holds all three
+  (`Factory merge: job <n>, pull request <p>, commit <sha>`), so a part
+  finds the run of one ask by its name (`Get-SfMergeRunName`).
+- Its `GITHUB_TOKEN` has `contents: read` and nothing else. One concurrency
+  group for the repository, with `cancel-in-progress: false` and
+  `queue: max`: one merge at a time, and a waiting run is never replaced.
+- One job, `merge`, with the environment `factory-merge`, a job condition
+  that the ref is the default branch, and a time limit of 15 minutes.
+- Its steps, in order: the checkout of `.factory/module/` only, with
+  `persist-credentials: false`; the first step, which refuses unless the run
+  is on the head of the default branch (`Test-SfMergeJobStart`, with the
+  rule `Get-SfMergeJobStartDecision`); the token step
+  `actions/create-github-app-token`, pinned by its full commit SHA, for the
+  current repository only, with Contents write, Pull requests read, Issues
+  write and Actions read; the merge command, `Invoke-SfJobMerge -MergeJob
+  -Commit <commit>`.
+- The first step reads the default branch and its head with `GITHUB_TOKEN`
+  through the boundary reads `Read-SfCoordinatorDefaultBranch` and
+  `Read-SfCoordinatorBranchHead`. It refuses an input that is not a whole
+  number (job, pull request) or a full commit id, a ref that is not
+  `refs/heads/<default branch>` (a job branch, a tag named `main`), and a
+  commit that is not the head now (a re-run, or a run that waited while
+  main moved). A read that fails is Not known. Each refusal ends the job
+  before the token step.
+- The inputs reach each script only through environment variables. No
+  `${{ }}` is inside a script. No step checks out a job branch. No step
+  runs a model.
+- In the merge job, the merge command merges only when `mergeCall` is
+  `merge-workflow`, and only when the head of the pull request is the
+  commit of the dispatch. The guard runs again there.
+- The ask, for each part that sends a dispatch (`Get-SfMergeRunAsk`): read
+  the runs of the head of the default branch (GET `actions/runs` with
+  `head_sha`, every page). A run of the merge workflow for the same job,
+  pull request and commit that is not completed: no dispatch. No such run:
+  one dispatch, never sent again in that run (section 14.1). A run that
+  ended while the job is still at CI: the GitHub Actions coordinator stops
+  the step and the job waits for the owner; the owner's merge command sends
+  one new dispatch, because the owner's run is the decision.
+- The owner's removal of `factory:needs-owner` answers that stop. The
+  coordinator reads the events of the job ticket (`Read-SfJobIssueEvents`)
+  and the time an owner last removed the label
+  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). A
+  run that ended stops the step only when GitHub made it after that time.
+  So the job asks once more, and a new run that ends with no merge stops
+  it again. A read of the events that fails is Not known, and the step
+  stops.
+- A dispatch of the GitHub Actions coordinator with no answer is a wait,
+  not a stop: the run line says Not known, and the next run reads the
+  runs before it asks again. GitHub's 4xx answer stops the step with
+  GitHub's reason. The run line says what the ask did: it waits for an
+  open run, it asked, or Not known.
+- The owner's merge command reads the runs and the pull request again after
+  the dispatch. Only a new run answers the dispatch: a run of the same ask
+  whose id was not in the list before. A run that ended before the
+  dispatch is never given as its run. A dispatch that GitHub answered with
+  HTTP 4xx and that lists no new run is refused, with GitHub's reason. A
+  dispatch with no answer and no new run is Not known. A dispatch that
+  GitHub took with no new run listed yet says that the new run is Not
+  known. The next run reads the runs before it sends.
+- The first step takes job and pull-request only from 1 to
+  [int]::MaxValue, the range of the merge command's parameters.
+- The guard's check that main is green reads only the runs of the CI
+  workflow, so the merge job's own run on the head of main does not make
+  main red.
+
+The sources (read 2026-12-15): the dispatch takes `ref`, "a branch or tag
+name", and at most 25 inputs, and answers 200 with `workflow_run_id`,
+`run_url` and `html_url` (GitHub REST, Workflows, Create a workflow dispatch
+event). `run-name` "can include expressions and can reference the" `github`
+and `inputs` contexts (Workflow syntax). Each permission that a workflow
+does not name is `none` (Workflow syntax). The token action
+`actions/create-github-app-token` v3.4.0 has the inputs `app-id`
+(deprecated, "Use 'client-id' instead."), `private-key`, `owner`,
+`repositories` and `permission-<name>`; with no `owner` and no
+`repositories`, the token is for the current repository (its `action.yml`
+at commit `f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc`).
+
+Not measured: that a dispatch with `GITHUB_TOKEN` needs `actions: write` (the
+REST page read gives no permission for the call); the `head_sha` of a
+`workflow_dispatch` run (the design takes it as the head of the ref); the
+`display_title` of a run whose `run-name` has inputs; the edit of the
+coordinator's status comment by the merge GitHub App; and that Contents,
+write with Pull requests, read is enough for the merge call (PUT) with the
+token of the merge GitHub App. The sandbox probes of
+SF-MERGE-WORKFLOW-1 measure the rest (What it must prove).
+
 **Built** (SF-MERGE-IDENTITY-BYPASS-1): the readiness line Merge identity
 (section 13). SF-WORKER-ADMIN-TOKEN-1 added the line Worker admin rights
-beside it (The worker's token on the PC, below). Not built: the merge workflow and the merge command's
-dispatch (SF-MERGE-WORKFLOW-1).
+beside it (The worker's token on the PC, below). SF-MERGE-WORKFLOW-1 built
+the merge workflow, the merge command's dispatch, the GitHub Actions
+coordinator's dispatch and the `mergeCall` value `merge-workflow` (settings
+version 9). Its sandbox probes are not run yet.
 
 ### The worker's token on the PC (SF-WORKER-ADMIN-TOKEN-1)
 
@@ -2784,6 +2894,16 @@ the head commit.
     coordinator's trusted identity is shared with other cloud scheduled tasks
     until SF-COORDINATOR-SOURCE-1 and SF-VERDICT-SOURCE-1 close. The reason
     tells the owner to set `mergeCall` to `owner-command`.
+  - `mergeCall` `merge-workflow` (settings version 9; SF-MERGE-WORKFLOW-1):
+    on the GitHub Actions coordinator (`-Lock none`) the step table gives
+    `ask-merge-run`. The job stays at CI with no `factory:needs-owner`
+    label, and the coordinator asks the merge workflow for the merge call by
+    the ask of The merge identity, above. After the ask, the run does no
+    more steps for the job. A merge run that ended while the job is at CI
+    stops the step, and the job waits for the owner. On a cloud scheduled
+    task (`-Lock comments`) the value gives `owner-command`: the owner's
+    merge command sends the dispatch. The pause stops the ask, as it stops
+    a worker start.
 - No code path in the coordinator makes a PUT. The merge action of the step
   table still throws in the coordinator, and only the merge command calls
   `Invoke-SfGitHubMergeCall`.
@@ -2852,8 +2972,10 @@ owner can choose:
   the target's `.claude/settings.json` did not stop the refusal, and claude.ai
   has no documented control for it, so this way does not work today;
 - the Azure Functions app makes it with the factory's GitHub App;
-- the merge workflow makes it with the merge GitHub App, when any part asks
-  for it (The merge identity, above; not built, SF-MERGE-WORKFLOW-1);
+- the merge workflow makes it with the merge GitHub App, when the owner's
+  merge command or the GitHub Actions coordinator asks for it (`mergeCall`
+  `merge-workflow`; The merge identity, above; built, SF-MERGE-WORKFLOW-1,
+  and its sandbox probes are not run yet);
 - the owner runs the factory's merge command on a PC, which runs the guard
   and merges at the commit it names (SF-MERGE-COMMAND-1, below; GitHub's
   merge button names no commit, so it is not one of the ways).
@@ -2876,6 +2998,15 @@ on a PC. The run is the owner's decision, so nothing asks a question.
 - It merges only when `mergeCall` in main's settings is `owner-command` or
   `not-decided`. When the coordinator cloud scheduled task or the Azure Functions app
   makes the merge call, it refuses: two parts would merge one job.
+- When `mergeCall` is `merge-workflow` (SF-MERGE-WORKFLOW-1), it makes no
+  merge call and writes no label and no status comment. On the guard's
+  allow it asks the merge workflow, by the ask of The merge identity,
+  above: no second dispatch while a run for the same job, pull request and
+  commit waits or runs. The outcome is `dispatched` or `running`, and
+  `tools/Merge-SfJob.ps1` ends with exit 0 for both. The merge job runs the
+  same command with `-MergeJob -Commit <commit>`: it merges only when
+  `mergeCall` is `merge-workflow` and the head of the pull request is that
+  commit.
 - It refuses unless the pull request's head branch is `factory/job-<Job>`
   and the head repository is the target itself, not a fork
   (SF-READY-PROOF-1). The job ticket and the pull request then belong
@@ -5558,7 +5689,8 @@ The owner publishes it with his own key; no build session publishes it
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
-  decider identity, the merge identity, the Copilot start and the worker
+  decider identity, the merge identity, the Copilot start, the merge
+  environment and the worker
   admin rights, it says
   Passed, Missing or
   Not known. The scripts are Missing when a work
@@ -5647,6 +5779,16 @@ The owner publishes it with his own key; no build session publishes it
     limit when the target is private. It sends the owner to
     docs/owner-actions.md, action 17;
   - Not known when a read failed, or the rules fill more than one page.
+  The merge environment (the security pass of SF-MERGE-WORKFLOW-1; section
+  5, The merge identity) comes after the Copilot start. The environment
+  `factory-merge` holds the key of the merge GitHub App, and its branch rule
+  is the one thing that keeps the key from a run of a job branch that
+  changes the merge workflow. The line is Passed, with no read, when the
+  target has no merge workflow on its default branch. Else the check reads
+  the environment, its branch rules, the secret `FACTORY_MERGE_KEY` and a
+  repository secret of the same name, with the same rule as the Copilot
+  start (`Get-SfEnvironmentKeyDecision`): Passed, Missing with each reason
+  (it sends the owner to docs/owner-actions.md, action 14), or Not known.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29
@@ -6033,6 +6175,15 @@ holds:
   runs on pull requests, or one cannot be read), or when the name could leave
   its quotes in the YAML. A workflow file the target has already is never
   changed; when its text is not the template's, Your actions says so.
+- `.github/workflows/factory-merge.yml`, the merge workflow, from the
+  template `Templates/bootstrap/factory-merge.yml` with no change
+  (SF-MERGE-WORKFLOW-1; section 5, The merge identity). It runs the merge
+  command from the same module copy. A merge workflow the target has
+  already is never changed; when its text is not the template's, Your
+  actions says so. One Your actions line says that it merges nothing until
+  the owner does action 14 of docs/owner-actions.md and sets `mergeCall`
+  to `merge-workflow`. A target with no GitHub Actions coordinator gets no
+  merge workflow, because it has no module copy (SF-MERGE-WORKFLOW-COPY-1).
 - The module copy: every file of `src/SoftwareFactory/` and `schemas/` at
   the commit the factory clone is at (`HEAD`), read with local `git`
   (`rev-parse`, `ls-tree`, `cat-file`), never from the working tree. So the
@@ -6141,10 +6292,15 @@ and its write (SF-BOOTSTRAP-BASE-RACE-1).
   false` and `queue: max`. Two events never run the coordinator together.
   This group is the lock, so the run takes no comment lock.
 - Its `GITHUB_TOKEN` has `issues: write`, `pull-requests: read`,
-  `contents: read` and `actions: read`, and nothing else. Every permission
+  `contents: read` and `actions: write`, and nothing else. Every permission
   that the file does not name is `none`
   (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
-  read 2026-11-29).
+  read 2026-11-29). `actions: write` replaced `actions: read` for the
+  dispatch to the merge workflow (SF-MERGE-WORKFLOW-1). With it, the token
+  can also re-run, cancel or dispatch any workflow of the target. A re-run
+  of an old merge run gets no token of the merge GitHub App: the first step
+  of the merge job refuses a commit that is not the head of the default
+  branch (section 5, The merge identity).
 - Each action is pinned by its full commit SHA, with the version as a
   comment (AGENTS.md section 3).
 - Event text reaches the run only through environment variables, never

@@ -359,6 +359,42 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
+    # SF-MERGE-WORKFLOW-1 (design section 5, The merge identity): on the
+    # GitHub Actions coordinator, mergeCall merge-workflow gives the step
+    # table merge-workflow. The coordinator asks the merge workflow for the
+    # merge call with one dispatch, and the job stays at CI with no owner
+    # label: the merge job runs the guard again and merges.
+    It 'the guard allows the head, and the merge workflow makes the merge call: asks the merge workflow, stays at CI, no merge call of its own' {
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'merge-workflow'; paused = $false; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -BeExactly 'ask-merge-run'
+        $out.Wait | Should -BeFalse
+        $out.NeedsOwner | Should -BeFalse
+        $out.Reason | Should -BeExactly "The guard allowed the merge at commit $script:C. The coordinator asks the merge workflow for the merge call."
+        Get-SfDoOrder $out | Should -BeExactly 'ask-merge-run,write-status'
+        $ask = (Get-SfDo $out 'ask-merge-run')[0]
+        $ask.commit | Should -BeExactly $script:C
+        $ask.pullRequest | Should -Be 11
+        (Get-SfDo $out 'merge').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0 -Because 'a needs-owner label would make the guard of the merge job refuse'
+        $out.Status.state | Should -BeExactly 'ci'
+        $out.Status.merge | Should -BeNullOrEmpty
+    }
+
+    It 'the merge workflow makes the merge call, and the pull request has no number: Not known, no ask' {
+        $job = New-SfCiJob @{ mergeCall = 'merge-workflow'; paused = $false; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        $job.pullRequest.number = $null
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not name the pull request for the merge workflow.'
+        (Get-SfDo $out 'ask-merge-run').Count | Should -Be 0
+    }
+
+    It 'the merge workflow makes the merge call, and the pause is <What>: no ask' -ForEach @(@{ What = 'on'; Paused = $true; Step = 'wait' }, @{ What = 'not known'; Paused = $null; Step = 'wait-for-owner' }) {
+        $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'merge-workflow'; paused = $Paused; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
+        $out.Step | Should -BeExactly $Step
+        (Get-SfDo $out 'ask-merge-run').Count | Should -Be 0
+    }
+
     It 'the guard allows the head, and the settings say the coordinator makes the merge call: it does not, and the job waits for the owner' {
         $out = Get-SfStep (New-SfCiJob @{ mergeCall = 'refused'; repository = 'contoso/target'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
         $out.Step | Should -BeExactly 'wait-for-owner'

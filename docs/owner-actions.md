@@ -280,8 +280,19 @@ and what waits for it.
       public, or your account must have GitHub Pro (action 7). GitHub Free
       has no environment secrets in a private repository.
     - Do not make the ruleset of part D on a real target yet. Part D on a
-      real target waits for SF-MERGE-WORKFLOW-1. Until then, GitHub refuses
-      the merge command.
+      real target waits for the sandbox probes of SF-MERGE-WORKFLOW-1. The
+      merge workflow `.github/workflows/factory-merge.yml` is built, and the
+      bootstrap adds it with the GitHub Actions coordinator. After part D,
+      make these changes in `.factory/settings.json`, in this order, in one
+      pull request:
+      1. Make sure that the reviewer and the security reviewer in
+         `trustedSources` post from GitHub Apps that no builder uses.
+      2. Set `factoryMergesByItself` to `true`.
+      3. Set `mergeCall` to `merge-workflow`, with `schemaVersion` 9.
+      The merge workflow merges with no press of yours. With
+      `factoryMergesByItself` false, the factory refuses the settings file.
+      Then the merge command asks the merge workflow, and GitHub refuses no
+      merge of the factory.
     - The build session never handles the key. You hold it only until step 27.
       After that, only the environment holds it, when no worker has admin
       rights.
@@ -339,6 +350,10 @@ and what waits for it.
         In the name, type `FACTORY_MERGE_APP_ID`. In the value, type the App ID
         of step 14. Click **Add variable**.
     27. Delete the PEM file from your PC. If you need a key again, make a new key.
+
+    After Part C, run the readiness check. When the merge workflow is on
+    main, the line **Merge environment** must say Passed. If it says
+    Missing, do what the line says.
 
     Part D. Let only the App change main (GitHub, Creating rulesets for a
     repository, read 2026-12-05). Make two rulesets:

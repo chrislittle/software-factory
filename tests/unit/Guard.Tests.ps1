@@ -300,9 +300,9 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.Remove('settings') } }
         # SF-TEST-RECORD-WRITER-1: version 6 was the newest. SF-DECIDER-1: version 7 was.
-        # SF-ROUTE-BUILDER-HOST-1: version 8 is.
-        @{ What = 'the settings reader refuses settings version 9, one past the newest'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
-           Change = { param($pr) $pr.settings.schemaVersion = 9 } }
+        # SF-ROUTE-BUILDER-HOST-1: version 8 is. SF-MERGE-WORKFLOW-1: version 9 is.
+        @{ What = 'the settings reader refuses settings version 10, one past the newest'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
+           Change = { param($pr) $pr.settings.schemaVersion = 10 } }
         # SF-GAMING-REVIEW-1: a version 3 file cannot switch the gaming check on.
         @{ What = 'the settings reader refuses settings version 3 with gamingCheck of version 4'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings.schemaVersion = 3 } }

@@ -229,11 +229,14 @@ function Build-SfNextStepResult {
         [AllowNull()][System.Collections.IDictionary]$BaseStatus = $null
     )
     # The ask for a test record run stops in the same way
-    # (SF-TEST-RECORD-WRITER-1): it starts a workflow run on the target.
+    # (SF-TEST-RECORD-WRITER-1): it starts a workflow run on the target. So
+    # does the ask for a merge run (SF-MERGE-WORKFLOW-1).
     $starts = @($Actions | Where-Object { $_['do'] -ceq 'start-worker' }).Count
-    $asks = @($Actions | Where-Object { $_['do'] -ceq 'ask-test-run' }).Count
+    $asks = @($Actions | Where-Object { $_['do'] -cin 'ask-test-run', 'ask-merge-run' }).Count
     if (($starts -or $asks) -and -not ($Context['paused'] -is [bool] -and $Context['paused'] -eq $false)) {
-        $none = if ($starts) { 'The coordinator starts no worker.' } else { 'The coordinator asks for no test record run.' }
+        $none = if ($starts) { 'The coordinator starts no worker.' }
+        elseif (@($Actions | Where-Object { $_['do'] -ceq 'ask-merge-run' }).Count) { 'The coordinator asks the merge workflow for no merge call.' }
+        else { 'The coordinator asks for no test record run.' }
         if ($Context['paused'] -is [bool] -and $Context['paused']) {
             return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason "The factory is paused. $none")
         }
@@ -464,7 +467,9 @@ function Get-SfNextStep {
                          coordinator, which does not make the call: the job
                          waits for the owner), allowed (the part that runs
                          this step makes the call: the coordinator never
-                         gives it), or not-known
+                         gives it), merge-workflow (the GitHub Actions
+                         coordinator asks the merge workflow for the merge
+                         call: SF-MERGE-WORKFLOW-1), or not-known
           paused         the pause on the control issue by the owner-only
                          rule (Get-SfControlLabelState): $true, $false, or
                          $null when not known. A step that would start a
@@ -504,6 +509,8 @@ function Get-SfNextStep {
         coordinator runs the guard for that commit and runs this step again
         with its decision); ask-test-run (commit: the coordinator finds or
         asks for the test record run on that commit; SF-TEST-RECORD-WRITER-1);
+        ask-merge-run (commit, pullRequest: the coordinator finds or asks for
+        the run of the merge workflow; SF-MERGE-WORKFLOW-1);
         merge (commit: the merge call carries it); write-status (status).
 
         The step read-wait (a failed read) writes the status comment first,
@@ -951,7 +958,7 @@ function Get-SfNextStep {
             # guard runs again on the head at that moment and the merge call
             # carries that commit. A push in between changes the head, and CI
             # starts again on it.
-            if ($Job['mergeCall'] -cnotin 'allowed', 'not-allowed', 'owner-command', 'refused') { return (& $notKnown 'Not known: the settings do not say who makes the merge call.') }
+            if ($Job['mergeCall'] -cnotin 'allowed', 'not-allowed', 'owner-command', 'refused', 'merge-workflow') { return (& $notKnown 'Not known: the settings do not say who makes the merge call.') }
             if ($Job['mergeCall'] -ceq 'not-allowed') {
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason "The guard allowed the merge at commit $short. The job waits for the merge call.")
             }
@@ -970,6 +977,22 @@ function Get-SfNextStep {
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait' `
                         -Reason ("The guard allowed the merge at commit $branchHead. The owner makes the merge call with the merge command. " +
                             "Run: tools/Merge-SfJob.ps1 -Repository $repoName -Job $($Job['issue']) -PullRequest $prNumber"))
+            }
+            if ($Job['mergeCall'] -ceq 'merge-workflow') {
+                # SF-MERGE-WORKFLOW-1 (design section 5, The merge identity):
+                # the GitHub Actions coordinator asks the merge workflow for
+                # the merge call, with one dispatch for this pull request
+                # and this commit. The job stays at CI with NO needs-owner
+                # label: the merge job runs the guard again on the head of
+                # the pull request, and that guard refuses a job with the
+                # label. The coordinator makes no merge call of its own.
+                $prNumber = $pr['number']
+                if (($prNumber -isnot [int] -and $prNumber -isnot [long]) -or $prNumber -lt 1) {
+                    return (& $notKnown 'Not known: the coordinator could not name the pull request for the merge workflow.')
+                }
+                return (Build-SfNextStepResult -Context $ctx -Step 'ask-merge-run' `
+                        -Reason "The guard allowed the merge at commit $branchHead. The coordinator asks the merge workflow for the merge call." `
+                        -Actions @([ordered]@{ do = 'ask-merge-run'; commit = $branchHead; pullRequest = [long]$prNumber }))
             }
             if ($Job['mergeCall'] -ceq 'refused') {
                 # The settings say the coordinator makes the merge call. It

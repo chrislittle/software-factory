@@ -1227,7 +1227,8 @@ function riskyJobPlace(runsOn) {
 function complexPlaceDefault(version) {
   if (!Number.isInteger(version)) { return null; }
   if (version >= 2 && version <= 7) { return ['pc']; }
-  if (version === 8) { return COMPLEXITY_DEFAULTS.complex.runsOn.slice(); }
+  // Version 9 (SF-MERGE-WORKFLOW-1) changed no default.
+  if (version === 8 || version === 9) { return COMPLEXITY_DEFAULTS.complex.runsOn.slice(); }
   return null;
 }
 
@@ -1291,6 +1292,7 @@ function settingsRows(entry) {
   const mergeCall = d.mergeCall === undefined || d.mergeCall === 'not-decided' ? 'Not decided'
     : d.mergeCall === 'azure-functions' ? 'The Azure Functions app'
       : d.mergeCall === 'owner-command' ? 'Your merge command'
+      : d.mergeCall === 'merge-workflow' ? 'The merge workflow, with the merge GitHub App'
         : /^coordinator-/.test(String(d.mergeCall)) ? 'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.' : 'Not known';
   const rows = [
     ['The factory merges by itself', d.factoryMergesByItself === true ? 'Yes' : d.factoryMergesByItself === false ? 'No' : 'Not known'],

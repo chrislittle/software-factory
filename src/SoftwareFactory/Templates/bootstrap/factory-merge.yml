@@ -1,0 +1,107 @@
+name: Factory merge
+
+# The merge workflow of the Software Factory (design section 5, The merge
+# identity). Its one job is the only job that holds a token of the merge
+# GitHub App. It runs the factory's merge command from the module copy in
+# .factory/module/ of the default branch: the guard runs again on the head of
+# the pull request, and the merge call carries the commit that the guard
+# allowed. It runs no model, and it checks out no job branch.
+#
+# Each part of the factory asks for a merge with workflow_dispatch on the
+# default branch. The key is the secret FACTORY_MERGE_KEY of the environment
+# factory-merge, and only the default branch can use that environment
+# (docs/owner-actions.md, action 14).
+#
+# A re-run keeps the commit of its first run. So the first step refuses a run
+# whose commit is not the head of the default branch now, before the token
+# step: an old run never gets the key with an old merge command and an old
+# guard.
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'The job ticket: its issue number'
+        required: true
+      pull-request:
+        description: 'The pull request of the job: its number'
+        required: true
+      commit:
+        description: 'The head commit of the pull request that the guard allowed'
+        required: true
+
+# The name of each run holds the job ticket, the pull request and the commit.
+# The factory finds the run of one ask by this name.
+run-name: 'Factory merge: job ${{ inputs.job }}, pull request ${{ inputs.pull-request }}, commit ${{ inputs.commit }}'
+
+# Every permission this file does not name is none. GITHUB_TOKEN only reads:
+# the merge command uses the token of the merge GitHub App.
+permissions:
+  contents: read
+
+# One merge at a time for the repository. A run in progress is never
+# cancelled, and up to 100 runs wait in first-in-first-out order.
+concurrency:
+  group: factory-merge-${{ github.repository }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  merge:
+    name: Merge
+    # Only the default branch: its workflow file and its module copy.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: factory-merge
+    steps:
+      - name: Check out the factory module copy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .factory/module
+
+      # The inputs reach each script only through environment variables.
+      - name: Refuse a run that is not on the head of the default branch
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_RUN_COMMIT: ${{ github.sha }}
+          SF_RUN_REF: ${{ github.ref }}
+          SF_JOB: ${{ inputs.job }}
+          SF_PULL_REQUEST: ${{ inputs.pull-request }}
+          SF_COMMIT: ${{ inputs.commit }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $start = Test-SfMergeJobStart -Repository $env:SF_REPOSITORY -RunCommit $env:SF_RUN_COMMIT -RunRef $env:SF_RUN_REF -Job $env:SF_JOB -PullRequest $env:SF_PULL_REQUEST -Commit $env:SF_COMMIT
+          $start.Lines
+          if (-not $start.Allowed) { exit 1 }
+
+      # With no owner and no repositories, the token is for this repository
+      # only.
+      - name: Make a token of the merge GitHub App for this repository only
+        id: merge-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.FACTORY_MERGE_APP_ID }}
+          private-key: ${{ secrets.FACTORY_MERGE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
+          permission-issues: write
+          permission-actions: read
+
+      - name: Run the merge command
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.merge-token.outputs.token }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_JOB: ${{ inputs.job }}
+          SF_PULL_REQUEST: ${{ inputs.pull-request }}
+          SF_COMMIT: ${{ inputs.commit }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $run = Invoke-SfJobMerge -Repository $env:SF_REPOSITORY -Job $env:SF_JOB -PullRequest $env:SF_PULL_REQUEST -MergeJob -Commit $env:SF_COMMIT
+          $run.Lines
+          if ($run.Outcome -notin 'merged', 'finished', 'nothing-to-do') { exit 1 }

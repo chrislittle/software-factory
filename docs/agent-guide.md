@@ -268,6 +268,8 @@ The open pull request explains each of these lines. Tell the owner that fact wit
 The install is not wrong, and a second run of the install tool changes nothing. Do not offer one.
 If the target had a job named `CI result` before the install, that line does not depend on the merge.
 The lines of branch protection, of the merge identity and of the worker admin rights do not depend on the merge.
+The line Merge environment says Passed before the merge, because the merge workflow is only in the pull request.
+After the merge, that line says Missing until the owner does action 14 of docs/owner-actions.md.
 After the merge, the owner can copy the health check prompt again.
 
 ## How you end each task
