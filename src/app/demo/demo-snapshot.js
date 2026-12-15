@@ -1113,7 +1113,8 @@ window.SF_DEMO_SNAPSHOT = {
             "complex": {
               "definition": "The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.",
               "runsOn": [
-                "pc"
+                "pc",
+                "anthropic-cloud"
               ]
             }
           },
@@ -1287,7 +1288,9 @@ window.SF_DEMO_SNAPSHOT = {
               "product": "A Claude Code cloud scheduled task or Claude Managed Agents",
               "model": "Claude Opus 5.5",
               "runsOn": "anthropic-cloud",
-              "canDo": [],
+              "canDo": [
+                "risky-path"
+              ],
               "ciRunners": [
                 "ubuntu-latest"
               ],

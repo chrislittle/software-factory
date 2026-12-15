@@ -158,8 +158,9 @@ Describe 'target settings: the sample reads' {
         $s = Read-SfTargetSettings -Json $script:sampleText
         $s.schemaVersion | Should -Be 7
         # SF-JOB-FACTS-1: the sample writes the places of a complex job, and
-        # leaves the places of a simple job to the default.
-        @($s.complexity.complex.runsOn) | Should -Be @('pc')
+        # leaves the places of a simple job to the default. SF-ROUTE-BUILDER-HOST-1:
+        # the sample writes the new default of a complex job.
+        @($s.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud')
         @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
         $s.complexity.simple.definition | Should -BeLike 'The item says exactly what to change.*'
         # SF-GAMING-REVIEW-1: the sample turns the gaming check on.
@@ -464,7 +465,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $doc['testRecord'].Remove('testCommand'); $doc['testRecord'].Remove('testPaths')
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
         $s.schemaVersion | Should -Be 7
-        @($s.complexity.complex.runsOn) | Should -Be @('pc')
+        @($s.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud')
         @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
     }
 
@@ -947,11 +948,12 @@ Describe 'target settings: defaults only where the design names one' {
 
     It 'fills the definitions and the places of each complexity into a file that leaves them out (SF-JOB-FACTS-1)' {
         # Design section 9: a simple job may go to the PC, a GitHub-hosted
-        # runner or Anthropic's cloud; a complex job goes only to the PC.
+        # runner or Anthropic's cloud; a complex job may go to the PC or
+        # Anthropic's cloud (SF-ROUTE-BUILDER-HOST-1, decided 2026-12-15).
         # The definitions are the text of the schema's defaults.
         $s = Read-SfTargetSettings -Json $script:minimalText
         @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
-        @($s.complexity.complex.runsOn) | Should -Be @('pc')
+        @($s.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud')
         $s.complexity.simple.definition | Should -BeExactly $script:schema['properties']['complexity']['properties']['simple']['properties']['definition']['default']
         $s.complexity.complex.definition | Should -BeExactly $script:schema['properties']['complexity']['properties']['complex']['properties']['definition']['default']
         $s.complexity.simple.definition | Should -Not -Be $s.complexity.complex.definition
@@ -959,9 +961,11 @@ Describe 'target settings: defaults only where the design names one' {
 
     It 'fills the other values of complexity when the file gives only one' {
         $doc = Get-SfSample -Text $script:minimalText
-        $doc['complexity'] = @{ complex = @{ runsOn = @('pc', 'anthropic-cloud') } }
+        # SF-ROUTE-BUILDER-HOST-1: the value disagrees with the default of a
+        # complex job (the PC and Anthropic's cloud), so the test shows the read.
+        $doc['complexity'] = @{ complex = @{ runsOn = @('pc') } }
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
-        @($s.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud')
+        @($s.complexity.complex.runsOn) | Should -Be @('pc')
         $s.complexity.complex.definition | Should -BeLike 'The change needs a design choice*'
         @($s.complexity.simple.runsOn) | Should -Be @('pc', 'github-hosted-runner', 'anthropic-cloud')
     }

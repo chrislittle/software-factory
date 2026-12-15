@@ -1,0 +1,14 @@
+{
+  "about": "One rule, two readers (AGENTS.md section 1, item 7): the places where a builder may take a risky job (design section 7, Which builder takes a risky job or a complex job; SF-ROUTE-BUILDER-HOST-1). tests/unit/Registry.Tests.ps1 holds Get-SfRiskyJobPlace and Select-SfWorkType to it, and tests/js/app-job-facts.test.js holds the app's RISKY_JOB_PLACES and riskyJobPlace to it. Each case is one runsOn value of the work-types schema; risky true means a builder there may take a risky job.",
+  "places": ["pc", "anthropic-cloud"],
+  "cases": [
+    { "runsOn": "pc", "risky": true },
+    { "runsOn": "anthropic-cloud", "risky": true },
+    { "runsOn": "github-hosted-runner", "risky": false },
+    { "runsOn": "azure-functions", "risky": false },
+    { "runsOn": "owner-session", "risky": false },
+    { "runsOn": "to-prove", "risky": false },
+    { "runsOn": "PC", "risky": false },
+    { "runsOn": "Anthropic-Cloud", "risky": false }
+  ]
+}

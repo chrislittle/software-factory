@@ -565,9 +565,18 @@ const COMPLEXITY_DEFAULTS = {
   },
   complex: {
     definition: 'The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.',
-    runsOn: ['pc']
+    runsOn: ['pc', 'anthropic-cloud']
   }
 };
+
+/* The places where a builder may take a risky job (design section 7, Which
+ * builder takes a risky job or a complex job; SF-ROUTE-BUILDER-HOST-1). The
+ * module's Get-SfRiskyJobPlace holds the same list: routing gives a risky job
+ * to no builder at another place, whatever its canDo says
+ * (SF-RISKY-PC-ONLY-1). tests/fixtures/risky-job-places.json holds both. */
+const RISKY_JOB_PLACES = [
+  'pc', 'anthropic-cloud'
+];
 
 /* The places a builder of a job of one complexity may run. Only the places
  * that the settings schema allows: any other value is Not known. */
@@ -1175,7 +1184,7 @@ function workTypeRows(entry, board) {
     runsOn: RUNS_ON_WORDS[t.runsOn] || 'Not known', ci: Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'None',
     running: running(t.key), limit: limitWords(t.limit), limitReason: t.limit && t.limit.reason ? String(t.limit.reason) : null,
     state: t.on === true ? 'On' : t.on === false ? 'Off' : 'Not known', proof: proofWords[t.proof] || 'Not known',
-    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder')),
+    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder'), t.runsOn),
     roles: Array.isArray(t.roles) ? t.roles.slice() : []
   });
   const groups = ROLE_GROUPS.map(g => ({
@@ -1191,10 +1200,20 @@ function workTypeRows(entry, board) {
  * takes every job with no special need; "None" beside "Gets jobs" read as
  * "takes no job" (review round 2 of SF-JOB-FACTS-1). Only a builder gets a job
  * from routing: a work type that is not a builder keeps an empty list, and
- * the work type panel says why. */
-function canDoWords(list, builder) {
-  const words = (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c)).map(c => CAN_DO_WORDS[c] || String(c));
+ * the work type panel says why. A builder whose place may not take a risky
+ * job never gets one, so its list shows no risky job, whatever canDo says
+ * (SF-ROUTE-BUILDER-HOST-1). */
+function canDoWords(list, builder, runsOn) {
+  const words = (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c))
+    .filter(c => !(builder === true && c === 'risky-path' && !riskyJobPlace(runsOn)))
+    .map(c => CAN_DO_WORDS[c] || String(c));
   return words.length || builder !== true ? words : ['Any job with no special need'];
+}
+
+/* Whether a builder that runs at this place may take a risky job: the same
+ * rule as the module's Get-SfRiskyJobPlace. The compare holds the case. */
+function riskyJobPlace(runsOn) {
+  return typeof runsOn === 'string' && RISKY_JOB_PLACES.includes(runsOn);
 }
 
 /* The complexities of a job (design section 4, The job facts): for simple and
@@ -1239,7 +1258,7 @@ function routingRows(entry) {
       else if (t.proof === 'to-prove' && t.ownerAcceptsUnproven !== true) { skipped = 'Routing skips it: no probe measured it, and the owner did not accept that.'; }
       return {
         key: String(t.key), order: Number.isInteger(t.order) ? t.order : null, name: String(t.name || t.key),
-        canDo: canDoWords(t.canDo, true),
+        canDo: canDoWords(t.canDo, true, t.runsOn),
         state: t.on === true ? 'On' : 'Off', skipped
       };
     });
@@ -1775,7 +1794,8 @@ function sRouting(m) {
   const r = routingRows(m.entry);
   const s = docOf(m.entry, 'settings');
   const head = '<div class="sh"><h1>Routing rules</h1><p>The builder with the lowest order that can take a job, and is on, gets it. ' +
-    'The builder must also run where the settings file lets the job\'s complexity run. A builder that routing skips gets no job. A feature goes to no builder. It waits for you.</p></div>';
+    'The builder must also run where the settings file lets the job\'s complexity run. A risky job goes only to a builder on your PC or in Anthropic\'s cloud. ' +
+    'A builder that routing skips gets no job. A feature goes to no builder. It waits for you.</p></div>';
   const c = complexityRows(m.entry);
   const notSet = '<br><span class="note">Not set. The default applies.</span>';
   const cBody = c.rows.map(x => '<tr><td><b>' + esc(x.name) + '</b></td>' +

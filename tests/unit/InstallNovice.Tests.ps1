@@ -576,7 +576,8 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $moved.Contains('testRecord') | Should -BeFalse
         $moved.Contains('gamingCheck') | Should -BeFalse
         $moved.Contains('complexity') | Should -BeFalse
-        @($s.complexity.complex.runsOn) | Should -Be @('pc')
+        # The default of a complex job (SF-ROUTE-BUILDER-HOST-1).
+        @($s.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud')
         $s.gamingCheck | Should -BeFalse
         @($moved.trustedSources | Where-Object { $_.kind -ceq 'testRecord' }).Count | Should -Be 0
         @($s.owners) | Should -BeExactly @('contoso-owner')

@@ -127,10 +127,27 @@ Describe 'routing a ready job: each kind of builder (Get-SfJobRouting)' {
         (Get-SfRoute -Registry $reg).workType | Should -Be $script:cloud
     }
 
-    It 'a complex job goes to the PC builder' {
+    It 'a complex job goes to the PC builder while the Claude cloud builder is not usable' {
         $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:complex'))
         $r.result | Should -Be 'chosen'
         $r.workType | Should -Be $script:pcClaude
+    }
+
+    # SF-ROUTE-BUILDER-HOST-1: the sample settings let a complex job run on
+    # the PC and in Anthropic's cloud.
+    It 'a complex job goes to the Claude cloud builder when the owner accepts it' {
+        $reg = New-SfRegistry @{ $script:cloud = @{ ownerAcceptsUnproven = $true } }
+        $r = Get-SfRoute -Registry $reg -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:complex'))
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:cloud
+    }
+
+    It 'a job on a risky path goes to the Claude cloud builder when the owner accepts it, never to the Copilot coding agent' {
+        $reg = New-SfRegistry @{ $script:cloud = @{ ownerAcceptsUnproven = $true } }
+        $text = New-SfItemText -Paths 'docs/a.md, src/SoftwareFactory/Private/external/X.ps1'
+        $r = Get-SfRoute -Registry $reg -ItemFile @{ path = $script:itemPath; found = $true; text = $text }
+        $r.result | Should -Be 'chosen'
+        $r.workType | Should -Be $script:cloud
     }
 
     It 'a job whose Needs line says <Need> goes to the PC builder' -ForEach @(@{ Need = 'pc-tools' }, @{ Need = 'local-suite' }, @{ Need = 'pc-tools, local-suite' }) {
@@ -310,12 +327,18 @@ Describe 'routing a ready job: the three job facts (SF-JOB-FACTS-1)' {
         $r.needsOwner | Should -BeTrue
     }
 
-    It 'the default places: a <Complexity> job goes to <Want>' -ForEach @(
-        @{ Complexity = 'simple'; Want = 'copilot-coding-agent' }
-        @{ Complexity = 'complex'; Want = 'claude-code-pc-builder' }
+    # SF-ROUTE-BUILDER-HOST-1: the default lets a complex job run on the PC
+    # and in Anthropic's cloud, never on a GitHub-hosted runner.
+    It 'the default places: a <Complexity> job goes to <Want> (Claude cloud builder accepted: <Accept>)' -ForEach @(
+        @{ Complexity = 'simple'; Accept = $false; Want = 'copilot-coding-agent' }
+        @{ Complexity = 'simple'; Accept = $true; Want = 'copilot-coding-agent' }
+        @{ Complexity = 'complex'; Accept = $false; Want = 'claude-code-pc-builder' }
+        @{ Complexity = 'complex'; Accept = $true; Want = 'claude-cloud-builder' }
     ) {
         $own = New-SfSettingsWith @{}
-        (Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels $script:labelsOf[$Complexity])).workType | Should -Be $Want
+        @($own.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud')
+        $reg = if ($Accept) { New-SfRegistry @{ $script:cloud = @{ ownerAcceptsUnproven = $true } } } else { $script:registry }
+        (Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels $script:labelsOf[$Complexity])).workType | Should -Be $Want
     }
 
     It 'the setting complexity is the routing map: a complex job that may run on a GitHub-hosted runner goes to the Copilot coding agent' {
@@ -337,26 +360,53 @@ Describe 'routing a ready job: the three job facts (SF-JOB-FACTS-1)' {
         (Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels $script:labelsOf['simple'])).workType | Should -Be $script:cloud
     }
 
-    # The places do not keep a risky job on the PC: canDo does. In the sample
-    # registry only the PC builders can take a risky job (SF-RISKY-PC-ONLY-1
-    # makes that a rule that no registry can change).
-    It 'a risky complex job whose places allow the cloud goes to the PC builder: in the sample registry only PC builders can take a risky job' {
+    # The places of the setting do not decide where a risky job goes. The
+    # code does (SF-ROUTE-BUILDER-HOST-1, SF-RISKY-PC-ONLY-1): only a builder
+    # on the PC or in Anthropic's cloud, whatever canDo says. The Copilot
+    # coding agent is first in order and the places allow it here.
+    It 'a risky complex job whose places allow every host goes to the PC builder while the Claude cloud builder is not usable, never to the Copilot coding agent' {
         $own = New-SfSettingsWith @{ complex = @{ runsOn = @('github-hosted-runner', 'anthropic-cloud', 'pc') } }
         $r = Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels ($script:labelsOf['complex'] + 'risk:risky'))
         $r.workType | Should -Be $script:pcClaude
     }
 
+    It 'a risky complex job whose places allow every host goes to the Claude cloud builder when the owner accepts it' {
+        $reg = New-SfRegistry @{ $script:cloud = @{ ownerAcceptsUnproven = $true } }
+        $own = New-SfSettingsWith @{ complex = @{ runsOn = @('github-hosted-runner', 'anthropic-cloud', 'pc') } }
+        $r = Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels ($script:labelsOf['complex'] + 'risk:risky'))
+        $r.workType | Should -Be $script:cloud
+    }
+
+    It 'a risky job and a Copilot coding agent that lists risky-path: the agent never gets it, and with no builder on the PC or in Anthropic''s cloud the job waits for the owner' {
+        # Every other builder is taken out: a builder that is off still counts
+        # as one that can take the job, and the reason would name it.
+        $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+        $doc.workTypes = @($doc.workTypes | Where-Object { $_.key -notin @($script:cloud, $script:pcClaude, $script:pcCopilot) })
+        $entry = @($doc.workTypes | Where-Object { $_.key -eq $script:agent })[0]
+        $entry.canDo = @('risky-path'); $entry.proof = 'proven'
+        $read = InModuleScope SoftwareFactory -Parameters @{ j = ($doc | ConvertTo-Json -Depth 10) } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j }
+        $read.Result | Should -Be 'ok'
+        $reg = $read.Registry
+        $own = New-SfSettingsWith @{ simple = @{ runsOn = @('github-hosted-runner', 'anthropic-cloud', 'pc') } }
+        $r = Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels ($script:labelsOf['simple'] + 'risk:risky'))
+        $r.result | Should -Be 'waits'
+        $r.needsOwner | Should -BeTrue
+        $r.workType | Should -BeNullOrEmpty
+        $r.reason | Should -BeExactly 'The job waits for the owner. A risky job runs only on the owner''s PC or in Anthropic''s cloud. No work type there can take it.'
+        # The same job with no risk: the agent takes it.
+        (Get-SfRoute -Settings $own -Registry $reg -Issue (New-SfIssue -Labels $script:labelsOf['simple'])).workType | Should -Be $script:agent
+    }
+
     It 'builders can take the job, but none runs on an allowed place: the job waits for the owner, and the reason names the places' {
-        $own = New-SfSettingsWith @{ complex = @{ runsOn = @('anthropic-cloud') } }
-        # The job is risky, so canDo leaves only the PC builders: no cloud
-        # builder of the sample registry can take a risky job. The places
-        # allow only Anthropic's cloud, so the places filter then takes out
-        # each PC builder. The reason names the places.
+        $own = New-SfSettingsWith @{ complex = @{ runsOn = @('github-hosted-runner') } }
+        # The job is risky, so the builders on the PC and in Anthropic's cloud
+        # stay. The places allow only a GitHub-hosted runner, so the places
+        # filter then takes out each of them. The reason names the places.
         $r = Get-SfRoute -Settings $own -Issue (New-SfIssue -Labels ($script:labelsOf['complex'] + 'risk:risky'))
         $r.result | Should -Be 'waits'
         $r.needsOwner | Should -BeTrue
         $r.workType | Should -BeNullOrEmpty
-        $r.reason | Should -BeExactly 'The job waits for the owner. The settings file lets a complex job run only in Anthropic''s cloud. No work type there can take it.'
+        $r.reason | Should -BeExactly 'The job waits for the owner. The settings file lets a complex job run only on a GitHub-hosted runner. No work type there can take it.'
     }
 
     It 'the reason names each place of the list: two places, and a job that needs a PC tool' {
@@ -625,11 +675,14 @@ Describe 'routing a ready job: a fact that cannot be read is Not known' {
 }
 
 Describe 'a job that only a not-built work type can take (SF-ROUTE-NOT-BUILT-1)' {
+    # SF-ROUTE-BUILDER-HOST-1: a complex job may go to the Claude cloud builder
+    # now, so each job here also needs a tool that only the PC has: only the
+    # PC builders can take it, as before.
 
     It 'one not-built type: the factory cannot build it, and the job does not wait for the owner' {
         # Only the Claude Code builder on the PC can take a complex job here.
         $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'not-built' }; $script:pcCopilot = @{ on = $false; proof = 'not-built' } }
-        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }
+        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $true; needsLocalSuite = $false }
         $r.Result | Should -Be 'waits'
         $r.WorkType | Should -BeNullOrEmpty
         $r.NeedsOwner | Should -BeFalse
@@ -645,28 +698,28 @@ Describe 'a job that only a not-built work type can take (SF-ROUTE-NOT-BUILT-1)'
         $pc.proof = 'not-built'
         $read = InModuleScope SoftwareFactory -Parameters @{ j = ($doc | ConvertTo-Json -Depth 10) } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j }
         $read.Result | Should -Be 'ok'
-        $r = Select-SfType $read.Registry @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }
+        $r = Select-SfType $read.Registry @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $true; needsLocalSuite = $false }
         $r.NeedsOwner | Should -BeFalse
         $r.Reason | Should -BeExactly 'The factory cannot build this job yet. Only the Claude Code builder on the PC can take it, and it is not built.'
     }
 
     It 'one not-built type and one to-prove type: the job waits for the owner, who can accept the second' {
         $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'not-built' } }
-        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }
+        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $true; needsLocalSuite = $false }
         $r.NeedsOwner | Should -BeTrue
         $r.Reason | Should -BeExactly 'The job waits for the owner. The work types that can take it are the Claude Code builder on the PC (not built), the GitHub Copilot CLI builder on the PC (on but not proven). To start the job, the factory builds the Claude Code builder on the PC; or the owner accepts the GitHub Copilot CLI builder on the PC, or its probe passes.'
     }
 
     It 'one not-built type and one type that is only off: the job waits, not for the owner' {
         $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'not-built' }; $script:pcCopilot = @{ on = $false; proof = 'proven' } }
-        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }
+        $r = Select-SfType $reg @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $true; needsLocalSuite = $false }
         $r.NeedsOwner | Should -BeFalse
         $r.Reason | Should -BeExactly 'The job waits. The work types that can take it are the Claude Code builder on the PC (not built), the GitHub Copilot CLI builder on the PC (off). To start the job, the factory builds the Claude Code builder on the PC; or set the GitHub Copilot CLI builder on the PC on.'
     }
 
     It 'routing passes the not-built answer on: a wait, not an owner wait' {
         $reg = New-SfRegistry @{ $script:pcClaude = @{ proof = 'not-built' }; $script:pcCopilot = @{ on = $false; proof = 'not-built' } }
-        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:complex')) -Registry $reg
+        $r = Get-SfRoute -Issue (New-SfIssue -Labels @('factory:ready', 'scope:one-job', 'complexity:complex')) -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Needs 'pc-tools') } -Registry $reg
         $r.result | Should -Be 'waits'
         $r.needsOwner | Should -BeFalse
         $r.reason | Should -BeLike 'The factory cannot build this job yet.*'

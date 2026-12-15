@@ -87,7 +87,7 @@ function Get-SfTargetSettingsField {
                 }
                 @{ Name = 'complex'; Kind = 'object'; Required = $false; Words = 'the rule of a complex job'; Fields = @(
                         @{ Name = 'definition'; Kind = 'string'; Required = $false; Default = 'The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.'; Words = 'the definition of a complex job' }
-                        @{ Name = 'runsOn'; Kind = 'strings'; MinItems = 1; Pattern = $placePattern; Form = $placeForm; Required = $false; Default = @('pc'); Words = 'the places of a complex job' }
+                        @{ Name = 'runsOn'; Kind = 'strings'; MinItems = 1; Pattern = $placePattern; Form = $placeForm; Required = $false; Default = @('pc', 'anthropic-cloud'); Words = 'the places of a complex job' }
                     )
                 }
             )
