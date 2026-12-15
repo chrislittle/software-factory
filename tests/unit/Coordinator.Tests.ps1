@@ -5043,7 +5043,7 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
                 Mock Read-SfCoordinatorDefaultBranch { $script:mwCalls.Add('branch'); if ($script:mwWorld.bf) { throw 'GitHub answered HTTP 500 for GET repos/contoso/target.' }; 'trunk' }
                 Mock Read-SfCoordinatorBranchHead { $script:mwCalls.Add("head $Branch"); if ($script:mwWorld.nh) { return $null }; $script:mwWorld.m }
                 Mock Read-SfMergeRuns { $script:mwCalls.Add("list $Commit"); if ($script:mwWorld.lf) { throw 'GitHub answered HTTP 502.' }; if ($script:mwWorld.ln) { return 'not a list' }; , @($script:mwWorld.runs) }
-                Mock Send-SfMergeDispatch {
+                Mock Request-SfMergeWorkflowRun {
                     $script:mwCalls.Add("dispatch $Branch $Job $PullRequest $Commit")
                     if ($script:mwWorld.df) { throw 'GitHub answered HTTP 422 for POST repos/contoso/target/actions/workflows/factory-merge.yml/dispatches.' }
                     if ($script:mwWorld.tf) {
@@ -5138,9 +5138,9 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
             Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { 'main' }
             Mock -ModuleName SoftwareFactory Read-SfCoordinatorBranchHead { 'c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7' }
             Mock -ModuleName SoftwareFactory Read-SfMergeRuns { , @() }
-            Mock -ModuleName SoftwareFactory Send-SfMergeDispatch { }
+            Mock -ModuleName SoftwareFactory Request-SfMergeWorkflowRun { }
             $r = Invoke-SfRun
-            Should -Invoke -ModuleName SoftwareFactory Send-SfMergeDispatch -Times 1 -Exactly
+            Should -Invoke -ModuleName SoftwareFactory Request-SfMergeWorkflowRun -Times 1 -Exactly
             [string]$r.Jobs[0] | Should -BeLike '*The next run reads the merge workflow run.*'
             (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
         }

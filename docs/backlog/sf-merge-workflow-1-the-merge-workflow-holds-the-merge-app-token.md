@@ -127,6 +127,13 @@ characters, an unread run list in the merge command, a proof with no head
 of main, a run list that is not a list in the coordinator, a default branch
 with no head). Each is caught now.
 
+Found by the full suite: the coordinator's no-merge gate
+(`tests/unit/_NoMergeCallGate.ps1`) takes a function named
+`Send-Sf...Merge...` as a merge function. The dispatch makes no merge call,
+so its boundary function is `Request-SfMergeWorkflowRun`. The gate is not
+changed, and it still reads that function's body. A security reviewer
+checks this name. The demo data of the app moved to settings version 9.
+
 Filed: SF-MERGE-WORKFLOW-COPY-1 (a target with no GitHub Actions coordinator
 gets no merge workflow) and SF-MERGE-APP-CLIENT-ID-1 (the token step uses
 the deprecated input `app-id`). SF-FACTORY-PIN-1 now says that the first

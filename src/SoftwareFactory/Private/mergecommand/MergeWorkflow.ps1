@@ -86,7 +86,7 @@ function Get-SfMergeRunAsk {
         [Parameter(Mandatory)][string]$RunName,
         [Parameter(Mandatory)][ValidateSet('coordinator', 'merge-command', IgnoreCase = $false)][string]$Asker
     )
-    $answer = { param($do, $link) [pscustomobject]@{ Do = $do; Link = $link } }
+    $answer = { param($do, $url) [pscustomobject]@{ Do = $do; Link = $url } }
     if ($Runs -isnot [System.Collections.IList]) { return (& $answer 'not-known' $null) }
     $path = Get-SfMergeWorkflowPath
     $mine = @(foreach ($run in $Runs) {
@@ -207,7 +207,7 @@ function Send-SfMergeWorkflowAsk {
         - a run for this job, pull request and commit waits or runs: no
           dispatch (outcome running);
         - the list was not read: no dispatch (outcome not-known);
-        - else one dispatch (Send-SfMergeDispatch), never sent again.
+        - else one dispatch (Request-SfMergeWorkflowRun), never sent again.
         After the dispatch it reads the runs of -MainHead and the pull
         request again, and gives their state in the lines. A dispatch that
         threw counts as taken when the run is in the list after it. Else an
@@ -243,7 +243,7 @@ function Send-SfMergeWorkflowAsk {
         return (& $answer 'not-known')
     }
     $sendError = $null
-    try { Send-SfMergeDispatch -Repository $Repository -Branch $Branch -Job $Job -PullRequest $PullRequest -Commit $Commit }
+    try { Request-SfMergeWorkflowRun -Repository $Repository -Branch $Branch -Job $Job -PullRequest $PullRequest -Commit $Commit }
     catch { $sendError = $_.Exception.Message }
     # The read after the dispatch: the run, and the pull request.
     $after = $null

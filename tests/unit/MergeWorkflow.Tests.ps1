@@ -507,10 +507,10 @@ Describe 'the merge run of one job and commit: a dispatch goes only when no run 
     It 'the owner''s run with a list that was not read: Not known, no dispatch and no read after (Send-SfMergeWorkflowAsk)' {
         $out = InModuleScope SoftwareFactory -Parameters @{ c = $script:prHead } {
             param($c)
-            Mock Send-SfMergeDispatch { throw 'The test allows no dispatch.' }
+            Mock Request-SfMergeWorkflowRun { throw 'The test allows no dispatch.' }
             Mock Read-SfMergeRuns { throw 'The test allows no read.' }
             Send-SfMergeWorkflowAsk -Repository 'contoso/target' -Job 7 -PullRequest 16 -Commit $c -Branch 'main' -MainHead ('c' * 40) -Runs $null
-            Should -Invoke Send-SfMergeDispatch -Times 0 -Exactly
+            Should -Invoke Request-SfMergeWorkflowRun -Times 0 -Exactly
             Should -Invoke Read-SfMergeRuns -Times 0 -Exactly
         }
         $out.Outcome | Should -BeExactly 'not-known'

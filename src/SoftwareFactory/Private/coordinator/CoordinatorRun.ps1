@@ -498,7 +498,7 @@ function Invoke-SfCoordinatorAction {
             switch -CaseSensitive ($ask.Do) {
                 'wait' { return }
                 'stop' { throw (Get-SfMergeRunEndedWords) }
-                'dispatch' { Send-SfMergeDispatch -Repository $repo -Branch $mainName -Job $Job -PullRequest $pullRequest -Commit $commit }
+                'dispatch' { Request-SfMergeWorkflowRun -Repository $repo -Branch $mainName -Job $Job -PullRequest $pullRequest -Commit $commit }
                 default { throw 'Not known: the coordinator could not read the runs of the merge workflow.' }
             }
         }

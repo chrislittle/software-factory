@@ -1036,7 +1036,7 @@ window.SF_DEMO_SNAPSHOT = {
       "settings": {
         "result": "ok",
         "document": {
-          "schemaVersion": 8,
+          "schemaVersion": 9,
           "risk": {
             "securityPassPaths": [
               ".github/**",

@@ -1274,7 +1274,7 @@ Describe 'the merge command and the merge workflow (SF-MERGE-WORKFLOW-1)' {
             param([string]$Answer = 'listed')
             $script:dispatchAnswer = $Answer
             $script:dispatches = [System.Collections.Generic.List[string]]::new()
-            Mock -ModuleName SoftwareFactory Send-SfMergeDispatch {
+            Mock -ModuleName SoftwareFactory Request-SfMergeWorkflowRun {
                 $script:dispatches.Add("$Repository $Branch $Job $PullRequest $Commit")
                 if ($script:dispatchAnswer -in 'listed', 'lost') { Add-SfMwRun -Answers $script:world -Id (8900 + $script:dispatches.Count) }
                 if ($script:dispatchAnswer -eq 'lost') { throw 'The call to GitHub ended with no answer.' }

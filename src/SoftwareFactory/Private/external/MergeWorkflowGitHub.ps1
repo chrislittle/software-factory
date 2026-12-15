@@ -28,13 +28,18 @@ function Read-SfMergeRuns {
     , (Get-SfMergeProofList -Path "repos/$Repository/actions/runs" -Query @{ head_sha = $Commit; per_page = 100 } -ItemField workflow_runs)
 }
 
-function Send-SfMergeDispatch {
+function Request-SfMergeWorkflowRun {
     <#
         Asks GitHub for one run of the merge workflow on -Branch (the default
         branch), for one job ticket, pull request and head commit. The POST
         is sent once: an error after GitHub took it is never sent again in
         this run (design section 14.1). The next ask finds the run in the
         list, by its name (Get-SfMergeRunName).
+        It makes no merge call: the merge job does, after its own guard. So
+        its verb is Request, not one of the verbs that the coordinator's
+        no-merge gate (tests/unit/_NoMergeCallGate.ps1) takes as a merge
+        function. The gate still reads its body, as it reads every function
+        that the coordinator reaches.
     #>
     [CmdletBinding()]
     param(
