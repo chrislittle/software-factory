@@ -990,9 +990,24 @@ Describe 'the script templates of the Claude cloud builder' {
     }
 
     It 'the runner leaves no file behind' {
+        # SF-TEST-PARALLEL-1: the runner writes in the temporary folder that
+        # .NET gives. A count of that shared folder met the folders of other
+        # test processes that ran at the same time, so this test gives the
+        # runner a temporary folder of its own and counts only that one.
         $in = New-SfTestInputJson
-        $before = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter 'sf-worker-script-*').Count
-        $null = Invoke-SfTestTemplate -Name start -InputJson $in
-        @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter 'sf-worker-script-*').Count | Should -Be $before
+        $own = Join-Path $TestDrive ('temp-' + [guid]::NewGuid().ToString('n'))
+        $null = [System.IO.Directory]::CreateDirectory($own)
+        $saved = @{}
+        foreach ($name in 'TMP', 'TEMP', 'TMPDIR') { $saved[$name] = [System.Environment]::GetEnvironmentVariable($name); [System.Environment]::SetEnvironmentVariable($name, $own) }
+        try {
+            # The runner must really write here, or the count below proves nothing.
+            [System.IO.Path]::GetTempPath().TrimEnd('\', '/') | Should -BeExactly $own.TrimEnd('\', '/')
+            $answer = Invoke-SfTestTemplate -Name start -InputJson $in
+            $answer.ExitCode | Should -Be 0
+            @(Get-ChildItem -LiteralPath $own -Directory -Filter 'sf-worker-script-*').Count | Should -Be 0
+        }
+        finally {
+            foreach ($name in 'TMP', 'TEMP', 'TMPDIR') { [System.Environment]::SetEnvironmentVariable($name, $(if ($null -eq $saved[$name]) { [NullString]::Value } else { $saved[$name] })) }
+        }
     }
 }
