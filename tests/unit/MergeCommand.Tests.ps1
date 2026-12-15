@@ -1332,8 +1332,32 @@ Describe 'the merge command and the merge workflow (SF-MERGE-WORKFLOW-1)' {
         Use-SfMcWorld -World (New-SfMwAnswers)
         Use-SfMwDispatch -Answer 'late'
         $run = Invoke-SfMc
+        # Review round 1, finding 1: GitHub took the dispatch, and no new run
+        # is listed yet. The lines never say that the run is known.
         $run.Outcome | Should -BeExactly 'dispatched'
-        $run.Lines | Should -Contain 'GitHub does not list the run yet. Read the runs of the merge workflow on GitHub.'
+        $run.Lines | Should -Contain "GitHub took the dispatch to the merge workflow at commit $(($script:head).Substring(0, 7))."
+        $run.Lines | Should -Contain 'Not known: GitHub does not list the new run yet. Read the runs of the merge workflow on GitHub.'
+        ($run.Lines -join ' ') | Should -Not -BeLike '*asked the merge workflow*'
+    }
+
+    # Review round 1, finding 1: a run that ended before this dispatch is
+    # never this dispatch's run.
+    It 'the owner''s run after a run that ended for this commit: GitHub <What>' -ForEach @(
+        @{ What = 'refuses the dispatch (HTTP 422): refused, with GitHub''s reason'; Answer = 'refused'; Outcome = 'refused'; Has = 'GitHub answered HTTP 422 for POST repos/contoso/factory-sandbox/actions/workflows/factory-merge.yml/dispatches.' }
+        @{ What = 'takes it and lists no new run yet: the new run is Not known'; Answer = 'late'; Outcome = 'dispatched'; Has = 'Not known: GitHub does not list the new run yet. Read the runs of the merge workflow on GitHub.' }
+        @{ What = 'gives no answer and lists no new run: Not known'; Answer = 'no-answer'; Outcome = 'not-known'; Has = 'Not known: GitHub did not confirm the dispatch to the merge workflow.' }
+        @{ What = 'takes it, lists the new run, and the answer is lost: the new run''s link'; Answer = 'lost'; Outcome = 'dispatched'; Has = 'The merge workflow run: https://github.com/contoso/factory-sandbox/actions/runs/8901' }
+    ) {
+        $answers = New-SfMwAnswers
+        Add-SfMwRun -Answers $answers -Status 'completed' -Id 8801
+        Use-SfMcWorld -World $answers
+        Use-SfMwDispatch -Answer $Answer
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly $Outcome
+        $run.Lines | Should -Contain $Has
+        $script:dispatches.Count | Should -Be 1
+        ($run.Lines -join ' ') | Should -Not -BeLike '*actions/runs/8801*' -Because 'the run that ended before the dispatch is not its run'
+        if ($Answer -ne 'lost') { ($run.Lines -join ' ') | Should -Not -BeLike '*asked the merge workflow*' }
     }
 
     It 'the owner''s run: a run for the same job, pull request and commit is <Status>: no second dispatch, and the lines give its link' -ForEach @(@{ Status = 'queued' }, @{ Status = 'in_progress' }) {

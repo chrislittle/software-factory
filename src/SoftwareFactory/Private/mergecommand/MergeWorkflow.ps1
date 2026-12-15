@@ -79,26 +79,103 @@ function Get-SfMergeRunAsk {
           The owner's run of the merge command is the decision (hard rule 6),
           and it read the runs first, so the dispatch is not blind.
         - not-known: the list was not read. No dispatch (hard rule 13).
+
+        -After (coordinator only; review round 1 of SF-MERGE-WORKFLOW-1): the
+        time an owner last removed factory:needs-owner from the job ticket
+        (Get-SfOwnerLabelRemovedTime). A run that ended counts for stop only
+        when GitHub made it after that time, or when its time is not
+        readable. So the owner's removal lets the job ask again, once: the
+        stop of a run that ended before the removal does not come back.
     #>
     [CmdletBinding()]
     param(
         [Parameter()][AllowNull()][object]$Runs,
         [Parameter(Mandatory)][string]$RunName,
-        [Parameter(Mandatory)][ValidateSet('coordinator', 'merge-command', IgnoreCase = $false)][string]$Asker
+        [Parameter(Mandatory)][ValidateSet('coordinator', 'merge-command', IgnoreCase = $false)][string]$Asker,
+        [Parameter()][AllowNull()][Nullable[datetime]]$After
     )
     $answer = { param($do, $url) [pscustomobject]@{ Do = $do; Link = $url } }
-    if ($Runs -isnot [System.Collections.IList]) { return (& $answer 'not-known' $null) }
-    $path = Get-SfMergeWorkflowPath
-    $mine = @(foreach ($run in $Runs) {
-            if ($run -isnot [System.Collections.IDictionary]) { continue }
-            if ($run['path'] -cne $path -or $run['event'] -cne 'workflow_dispatch' -or $run['display_title'] -cne $RunName) { continue }
-            $run
-        })
-    $link = { param($run) if ($run['html_url'] -is [string] -and $run['html_url'] -cmatch '^https://\S+$') { $run['html_url'] } else { $null } }
+    $mine = Get-SfMergeRunsNamed -Runs $Runs -RunName $RunName
+    if ($null -eq $mine) { return (& $answer 'not-known' $null) }
     $open = @($mine | Where-Object { $_['status'] -cne 'completed' })
-    if ($open.Count) { return (& $answer 'wait' (& $link $open[0])) }
-    if ($mine.Count -and $Asker -ceq 'coordinator') { return (& $answer 'stop' (& $link $mine[0])) }
+    if ($open.Count) { return (& $answer 'wait' (Get-SfMergeRunLink $open[0])) }
+    $ended = @($mine | Where-Object {
+            if ($null -eq $After) { return $true }
+            $made = ConvertTo-SfControlEventTime $_['created_at']
+            ($null -eq $made -or $made -gt ([datetime]$After).ToUniversalTime())
+        })
+    if ($ended.Count -and $Asker -ceq 'coordinator') { return (& $answer 'stop' (Get-SfMergeRunLink $ended[0])) }
     & $answer 'dispatch' $null
+}
+
+function Get-SfMergeRunsNamed {
+    <#
+        The runs of the merge workflow for one ask, from a run list as GitHub
+        gives it: the path is the merge workflow, the event is
+        workflow_dispatch, and the name (display_title) is -RunName. $null
+        when the list is not a list (Not known); an empty list when no run
+        counts.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Runs, [Parameter(Mandatory)][string]$RunName)
+    if ($Runs -isnot [System.Collections.IList]) { return $null }
+    $path = Get-SfMergeWorkflowPath
+    $mine = [System.Collections.Generic.List[object]]::new()
+    foreach ($run in $Runs) {
+        if ($run -isnot [System.Collections.IDictionary]) { continue }
+        if ($run['path'] -cne $path -or $run['event'] -cne 'workflow_dispatch' -or $run['display_title'] -cne $RunName) { continue }
+        $mine.Add($run)
+    }
+    , $mine.ToArray()
+}
+
+function Get-SfMergeRunLink {
+    <# The html_url of one run, or $null when it is not an https link. #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Run)
+    if ($Run -is [System.Collections.IDictionary] -and $Run['html_url'] -is [string] -and $Run['html_url'] -cmatch '^https://\S+$') { return $Run['html_url'] }
+    $null
+}
+
+function Get-SfOwnerLabelRemovedTime {
+    <#
+        The time an owner last removed one label from an issue, from the
+        issue's events (every page), for the merge workflow ask of the
+        coordinator (review round 1 of SF-MERGE-WORKFLOW-1).
+
+        The rules of an owner's event are the ones of Get-SfControlLabelState:
+        the actor's login is one of -Owners (with its case), and the event was
+        not made through a GitHub App (performed_via_github_app is null). A
+        label name compares with no case.
+
+        Returns Known and Time. Time is $null when no owner removed the
+        label. Known is $false when the events or the owners are not read,
+        or when an event that can be of this label is not in GitHub's shape
+        (no label name, no id, no time, no performed_via_github_app).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object]$Events,
+        [Parameter()][AllowNull()][string[]]$Owners,
+        [Parameter(Mandatory)][string]$Name
+    )
+    $unknown = [pscustomobject]@{ Known = $false; Time = $null }
+    if ($Events -isnot [System.Collections.IList] -or $null -eq $Owners) { return $unknown }
+    $newest = $null
+    foreach ($issueEvent in $Events) {
+        if ($issueEvent -isnot [System.Collections.IDictionary] -or $issueEvent['event'] -isnot [string]) { return $unknown }
+        $kind = $issueEvent['event']
+        if ($kind -cne 'labeled' -and $kind -cne 'unlabeled') { continue }
+        $labelName = if ($issueEvent['label'] -is [System.Collections.IDictionary]) { $issueEvent['label']['name'] } else { $null }
+        if ($labelName -isnot [string]) { return $unknown }
+        if ($labelName -ine $Name -or $kind -cne 'unlabeled') { continue }
+        $time = ConvertTo-SfControlEventTime $issueEvent['created_at']
+        if ($null -eq $time -or -not $issueEvent.Contains('performed_via_github_app')) { return $unknown }
+        $login = if ($issueEvent['actor'] -is [System.Collections.IDictionary] -and $issueEvent['actor']['login'] -is [string]) { $issueEvent['actor']['login'] } else { $null }
+        $byOwner = ($null -ne $login -and $Owners -ccontains $login -and $null -eq $issueEvent['performed_via_github_app'])
+        if ($byOwner -and ($null -eq $newest -or $time -gt $newest)) { $newest = $time }
+    }
+    [pscustomobject]@{ Known = $true; Time = $newest }
 }
 
 function Get-SfMergeRunEndedWords {
@@ -116,8 +193,8 @@ function Get-SfMergeJobInputProblem {
     <#
         The sentence that refuses one input of the merge workflow, or $null
         when the three are good. job and pull-request are whole numbers from
-        1, with at most 10 digits, so no cast can overflow; commit is a full
-        commit id in lower case.
+        1 to [int]::MaxValue, the range of the merge command's parameters;
+        commit is a full commit id in lower case.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -127,8 +204,11 @@ function Get-SfMergeJobInputProblem {
         [Parameter()][AllowNull()][AllowEmptyString()][string]$Commit
     )
     $number = '^[1-9][0-9]{0,9}$'
-    if ($Job -cnotmatch $number) { return 'The merge job refuses the input job.' }
-    if ($PullRequest -cnotmatch $number) { return 'The merge job refuses the input pull-request.' }
+    # The merge command takes -Job and -PullRequest as [int], so a number
+    # past [int]::MaxValue is refused here, before the token step.
+    $isInt = { param($text) $text -cmatch $number -and [long]$text -le [int]::MaxValue }
+    if (-not (& $isInt $Job)) { return 'The merge job refuses the input job.' }
+    if (-not (& $isInt $PullRequest)) { return 'The merge job refuses the input pull-request.' }
     if ($Commit -cnotmatch '^[0-9a-f]{40}$') { return 'The merge job refuses the input commit.' }
     $null
 }
@@ -148,8 +228,8 @@ function Get-SfMergeJobStartDecision {
         as text.
 
         Allowed only when all hold:
-        - job and pull-request are whole numbers from 1, with at most 10
-          digits; commit is a full commit id in lower case;
+        - job and pull-request are whole numbers from 1 to [int]::MaxValue;
+          commit is a full commit id in lower case;
         - the default branch and its head are known;
         - RunRef is refs/heads/<default branch>: a dispatch on a job branch or
           on a tag named main is refused (GITHUB_REF is the "Branch or tag
@@ -209,8 +289,11 @@ function Send-SfMergeWorkflowAsk {
         - the list was not read: no dispatch (outcome not-known);
         - else one dispatch (Request-SfMergeWorkflowRun), never sent again.
         After the dispatch it reads the runs of -MainHead and the pull
-        request again, and gives their state in the lines. A dispatch that
-        threw counts as taken when the run is in the list after it. Else an
+        request again, and gives their state in the lines. Only a NEW run
+        answers this dispatch: a run of this ask whose id was not in -Runs.
+        A run that ended before the dispatch is never given as its run. A
+        dispatch that threw counts as taken when a new run is in the list
+        after it. Else an
         HTTP 4xx answer is refused, and any other failure is Not known: the
         next run of the merge command reads the runs first, so it never sends
         a second dispatch for a run that GitHub took (CLAUDE.md hard rule 3).
@@ -242,17 +325,28 @@ function Send-SfMergeWorkflowAsk {
         $lines.Add('Nothing changed.')
         return (& $answer 'not-known')
     }
+    # The runs of this ask that GitHub listed before the dispatch. Only a run
+    # that is not one of them answers this dispatch: a run that ended before
+    # it is never this dispatch's run (review round 1 of SF-MERGE-WORKFLOW-1).
+    $before = [System.Collections.Generic.HashSet[long]]::new()
+    # A plain assignment keeps the list a list (the function gives it as one object).
+    $prior = Get-SfMergeRunsNamed -Runs $Runs -RunName $runName
+    if ($null -ne $prior) {
+        foreach ($run in $prior) {
+            if ($run['id'] -is [int] -or $run['id'] -is [long]) { $null = $before.Add([long]$run['id']) }
+        }
+    }
     $sendError = $null
     try { Request-SfMergeWorkflowRun -Repository $Repository -Branch $Branch -Job $Job -PullRequest $PullRequest -Commit $Commit }
     catch { $sendError = $_.Exception.Message }
-    # The read after the dispatch: the run, and the pull request.
-    $after = $null
+    # The read after the dispatch: a new run, and the pull request.
+    $new = $null
     try {
-        $listed = Read-SfMergeRuns -Repository $Repository -Commit $MainHead
-        $after = Get-SfMergeRunAsk -Runs $listed -RunName $runName -Asker coordinator
+        $named = Get-SfMergeRunsNamed -Runs (Read-SfMergeRuns -Repository $Repository -Commit $MainHead) -RunName $runName
+        if ($null -ne $named) { $new = @($named | Where-Object { ($_['id'] -is [int] -or $_['id'] -is [long]) -and -not $before.Contains([long]$_['id']) }) }
     }
-    catch { $after = $null }
-    $seen = ($null -ne $after -and $after.Do -cin 'wait', 'stop')
+    catch { $new = $null }
+    $seen = ($null -ne $new -and $new.Count -gt 0)
     if ($null -ne $sendError -and -not $seen) {
         if ($sendError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') {
             $lines.Add('GitHub refused the dispatch to the merge workflow. Nothing merged.')
@@ -264,10 +358,19 @@ function Send-SfMergeWorkflowAsk {
         $lines.Add('Run the merge command again. It reads the runs before it sends a dispatch.')
         return (& $answer 'not-known')
     }
-    $lines.Add("The merge command asked the merge workflow for the merge call at commit $short.")
-    if ($seen -and $after.Link) { $lines.Add("The merge workflow run: $($after.Link)") }
-    elseif ($null -eq $after) { $lines.Add('Not known: the merge command could not read the runs of the merge workflow after the dispatch.') }
-    else { $lines.Add('GitHub does not list the run yet. Read the runs of the merge workflow on GitHub.') }
+    if ($seen) {
+        $lines.Add("The merge command asked the merge workflow for the merge call at commit $short.")
+        $runLink = Get-SfMergeRunLink $new[0]
+        if ($runLink) { $lines.Add("The merge workflow run: $runLink") } else { $lines.Add('GitHub gave no link of the new run.') }
+    }
+    else {
+        # GitHub answered the dispatch with no error, and lists no new run
+        # yet: the dispatch is taken, and its run is not known yet. No old
+        # run is given as its run.
+        $lines.Add("GitHub took the dispatch to the merge workflow at commit $short.")
+        if ($null -eq $new) { $lines.Add('Not known: the merge command could not read the runs of the merge workflow after the dispatch.') }
+        else { $lines.Add('Not known: GitHub does not list the new run yet. Read the runs of the merge workflow on GitHub.') }
+    }
     $pull = $null
     try { $pull = Read-SfCoordinatorPullRequest -Repository $Repository -PullRequest $PullRequest } catch { $pull = $null }
     if ($pull -isnot [System.Collections.IDictionary]) { $lines.Add("Not known: the merge command could not read pull request #$PullRequest again.") }

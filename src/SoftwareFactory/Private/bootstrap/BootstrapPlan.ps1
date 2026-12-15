@@ -649,7 +649,8 @@ function ConvertTo-SfSettingsVersion9 {
     (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
 }
 
-function ConvertTo-SfSettingsNewestVersion {    <#
+function ConvertTo-SfSettingsNewestVersion {
+    <#
         Runs the moves of the settings file in order, from the version of
         the text to version 9, the version this factory writes (design
         section 15): version 1 to 2 (ConvertTo-SfSettingsVersion2, with the

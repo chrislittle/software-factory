@@ -52,3 +52,16 @@ function Request-SfMergeWorkflowRun {
     $file = Get-SfMergeWorkflowFile
     Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/actions/workflows/$file/dispatches" -Body @{ ref = $Branch; inputs = @{ job = [string]$Job; 'pull-request' = [string]$PullRequest; commit = $Commit } }
 }
+
+function Read-SfJobIssueEvents {
+    <#
+        Every issue event of one job ticket, every page (GET
+        repos/{owner}/{repo}/issues/{n}/events, the read of the control
+        issue's events in Read-SfCoordinatorPause). The coordinator reads who
+        last removed factory:needs-owner (Get-SfOwnerLabelRemovedTime). A
+        failed read throws: the caller says Not known.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][long]$Issue)
+    , (Get-SfMergeProofList -Path "repos/$Repository/issues/$Issue/events" -Query @{ per_page = 100 })
+}

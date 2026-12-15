@@ -2315,10 +2315,29 @@ module copy in `.factory/module/`:
   ended while the job is still at CI: the GitHub Actions coordinator stops
   the step and the job waits for the owner; the owner's merge command sends
   one new dispatch, because the owner's run is the decision.
+- The owner's removal of `factory:needs-owner` answers that stop. The
+  coordinator reads the events of the job ticket (`Read-SfJobIssueEvents`)
+  and the time an owner last removed the label
+  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). A
+  run that ended stops the step only when GitHub made it after that time.
+  So the job asks once more, and a new run that ends with no merge stops
+  it again. A read of the events that fails is Not known, and the step
+  stops.
+- A dispatch of the GitHub Actions coordinator with no answer is a wait,
+  not a stop: the run line says Not known, and the next run reads the
+  runs before it asks again. GitHub's 4xx answer stops the step with
+  GitHub's reason. The run line says what the ask did: it waits for an
+  open run, it asked, or Not known.
 - The owner's merge command reads the runs and the pull request again after
-  the dispatch, and prints the link of the run. A dispatch that GitHub
-  answered with HTTP 4xx and that no run shows is refused. Any other
-  failure is Not known, and the next run reads the runs before it sends.
+  the dispatch. Only a new run answers the dispatch: a run of the same ask
+  whose id was not in the list before. A run that ended before the
+  dispatch is never given as its run. A dispatch that GitHub answered with
+  HTTP 4xx and that lists no new run is refused, with GitHub's reason. A
+  dispatch with no answer and no new run is Not known. A dispatch that
+  GitHub took with no new run listed yet says that the new run is Not
+  known. The next run reads the runs before it sends.
+- The first step takes job and pull-request only from 1 to
+  [int]::MaxValue, the range of the merge command's parameters.
 - The guard's check that main is green reads only the runs of the CI
   workflow, so the merge job's own run on the head of main does not make
   main red.
@@ -2338,8 +2357,10 @@ at commit `f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc`).
 Not measured: that a dispatch with `GITHUB_TOKEN` needs `actions: write` (the
 REST page read gives no permission for the call); the `head_sha` of a
 `workflow_dispatch` run (the design takes it as the head of the ref); the
-`display_title` of a run whose `run-name` has inputs; and the edit of the
-coordinator's status comment by the merge GitHub App. The sandbox probes of
+`display_title` of a run whose `run-name` has inputs; the edit of the
+coordinator's status comment by the merge GitHub App; and that Contents,
+write with Pull requests, read is enough for the merge call (PUT) with the
+token of the merge GitHub App. The sandbox probes of
 SF-MERGE-WORKFLOW-1 measure the rest (What it must prove).
 
 **Built** (SF-MERGE-IDENTITY-BYPASS-1): the readiness line Merge identity

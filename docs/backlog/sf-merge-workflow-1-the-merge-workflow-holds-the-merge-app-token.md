@@ -2,14 +2,16 @@
 
 **OPEN.** Filed 2026-12-05 by SF-MERGE-IDENTITY-BYPASS-1. Kind: code, schema and probe.
 
-> **Open board** | Stage 1: pieces | 103 | **SF-MERGE-WORKFLOW-1** | **No part can merge after the merge identity ruleset is on: the merge workflow and the merge command's request to it are not built** |
+> **Open board** | Stage 1: pieces | 103 | **SF-MERGE-WORKFLOW-1** | **The merge workflow and the dispatch to it are built; the sandbox measurements of the merge workflow are not run yet** |
 
 ## What it is
 
 Design section 5, The merge identity, decides that one job holds a token of
 the merge GitHub App: the merge job of `.github/workflows/factory-merge.yml`
 on the default branch, with the environment `factory-merge`. Every host asks
-that job to merge with `workflow_dispatch`. None of it is built.
+that job to merge with `workflow_dispatch`. All of it is built (Built
+(2026-12-15), below). The sandbox measurements of What it must prove are
+not run yet: they are what is left.
 
 What happens now: when the owner makes the ruleset with "Restrict updates"
 (docs/owner-actions.md, action 14, part D), GitHub refuses the merge call of

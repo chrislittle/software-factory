@@ -1523,6 +1523,68 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $line | Should -BeLike '*The job waits: The guard allowed the merge at commit*'
     }
 
+    # SF-MERGE-WORKFLOW-1, review round 1, finding 2: the whole job, with the
+    # real step table, the real guard and the coordinator run. A merge run
+    # that ended stops the job and sets factory:needs-owner; the guard then
+    # refuses; the owner removes the label; the next run asks the merge
+    # workflow again, once, and does not stop again on the old run. Each
+    # run is also run a second time (kill-resume, hard rule 3).
+    It 'whole job, mergeCall merge-workflow: an ended merge run stops the job once; after the owner removes factory:needs-owner the job asks again and moves on' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead -MergeCall 'merge-workflow'
+        # The guard reads the job's labels as they are on the model of GitHub.
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson {
+            New-SfProofJson -Change { param($p) $p.labels = @(@($p.labels) + @(@($script:gh.issues['7'].labels) | Where-Object { $_ -ceq 'factory:needs-owner' })) }
+        }
+        Mock -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall { throw 'the coordinator made the merge call' }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { 'main' }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorBranchHead { 'c' * 40 }
+        $script:wjName = InModuleScope SoftwareFactory { Get-SfMergeRunName -Job 7 -PullRequest 11 -Commit ('d' * 40) }
+        $script:wjRuns = [System.Collections.Generic.List[object]]::new()
+        $script:wjRuns.Add(@{ id = 301; path = '.github/workflows/factory-merge.yml'; event = 'workflow_dispatch'; display_title = $script:wjName; status = 'completed'; conclusion = 'failure'
+                created_at = '2026-11-29T10:00:00Z'; html_url = 'https://github.com/contoso/target/actions/runs/301' })
+        $script:wjEvents = [System.Collections.Generic.List[object]]::new()
+        $script:wjDispatches = 0
+        Mock -ModuleName SoftwareFactory Read-SfMergeRuns { , @($script:wjRuns) }
+        Mock -ModuleName SoftwareFactory Read-SfJobIssueEvents { , @($script:wjEvents) }
+        Mock -ModuleName SoftwareFactory Request-SfMergeWorkflowRun {
+            $script:wjDispatches++
+            $script:wjRuns.Add(@{ id = 400 + $script:wjDispatches; path = '.github/workflows/factory-merge.yml'; event = 'workflow_dispatch'; display_title = $script:wjName; status = 'queued'; conclusion = $null
+                    created_at = '2026-11-29T13:00:00Z'; html_url = "https://github.com/contoso/target/actions/runs/$(400 + $script:wjDispatches)" })
+        }
+
+        # 1. The run that ended stops the job, and the job waits for the owner.
+        $null = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $script:wjDispatches | Should -Be 0
+        (Get-SfStatusDoc $gh).reason | Should -BeLike 'The merge workflow ran for the head commit*'
+        # Kill-resume: the same run again. The guard refuses (the label), and nothing else changes.
+        $null = Invoke-SfRun
+        @($gh.issues['7'].labels | Where-Object { $_ -ceq 'factory:needs-owner' }).Count | Should -Be 1
+        $script:wjDispatches | Should -Be 0
+
+        # 2. The owner removes the label: the coordinator reads the owner's unlabeled event.
+        [void]$gh.issues['7'].labels.Remove('factory:needs-owner')
+        $script:wjEvents.Add(@{ id = 9001; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-11-29T11:00:00Z'; performed_via_github_app = $null })
+        $line = Invoke-SfRun
+        $script:wjDispatches | Should -Be 1 -Because 'the run that ended came before the owner''s removal, so the job asks again'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        [string]$line.Jobs[0] | Should -BeLike '*The coordinator asked the merge workflow for the merge call.*'
+        # Kill-resume: the same run again. The new run waits: no second dispatch, no stop.
+        $line = Invoke-SfRun
+        $script:wjDispatches | Should -Be 1
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        [string]$line.Jobs[0] | Should -BeLike '*A run of the merge workflow for this commit waits or runs.*'
+
+        # 3. The new run ends with no merge: it came after the owner's removal, so the job stops again.
+        $script:wjRuns[1].status = 'completed'; $script:wjRuns[1].conclusion = 'failure'
+        $line = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner' -Because ([string]$line.Jobs[0])
+        $script:wjDispatches | Should -Be 1
+        @($gh.calls | Where-Object { $_ -like 'PUT *' }).Count | Should -Be 0
+    }
+
     # SF-SECURITY-PASS-STALL-1 changed two rows: no later run clears a failed
     # CI result on main or a review that is not SHIP, so the job now waits
     # for the owner (design section 5, Which refusals clear by themselves).
@@ -5031,21 +5093,26 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
                 stops the first ask after GitHub took the dispatch, and runs it
                 again. Returns Threw (the message, or $null) and the calls.
             #>
-            param([object[]]$Runs = @(), [switch]$ListFails, [switch]$DispatchFails, [switch]$BranchFails, [switch]$NoHead, [switch]$TakeThenFail, [switch]$Keep, [switch]$ListNotList)
-            InModuleScope SoftwareFactory -Parameters @{ runs = $Runs; lf = [bool]$ListFails; df = [bool]$DispatchFails; bf = [bool]$BranchFails; nh = [bool]$NoHead; tf = [bool]$TakeThenFail; keep = [bool]$Keep; h = $script:mwHead; m = $script:mwMain; ln = [bool]$ListNotList } {
-                param($runs, $lf, $df, $bf, $nh, $tf, $keep, $h, $m, $ln)
+            param([object[]]$Runs = @(), [switch]$ListFails, [switch]$DispatchFails, [switch]$BranchFails, [switch]$NoHead, [switch]$TakeThenFail, [switch]$Keep, [switch]$ListNotList,
+                [object[]]$Events = @(), [switch]$EventsFail, [switch]$NoAnswer)
+            InModuleScope SoftwareFactory -Parameters @{ runs = $Runs; lf = [bool]$ListFails; df = [bool]$DispatchFails; bf = [bool]$BranchFails; nh = [bool]$NoHead; tf = [bool]$TakeThenFail; keep = [bool]$Keep; h = $script:mwHead; m = $script:mwMain; ln = [bool]$ListNotList
+                ev = $Events; ef = [bool]$EventsFail; na = [bool]$NoAnswer } {
+                param($runs, $lf, $df, $bf, $nh, $tf, $keep, $h, $m, $ln, $ev, $ef, $na)
                 if (-not $keep) {
                     $script:mwCalls = [System.Collections.Generic.List[string]]::new()
                     $script:mwWorld = @{ runs = [System.Collections.Generic.List[object]]::new() }
                     foreach ($r in $runs) { $script:mwWorld.runs.Add($r) }
                 }
                 $script:mwWorld.lf = $lf; $script:mwWorld.df = $df; $script:mwWorld.bf = $bf; $script:mwWorld.nh = $nh; $script:mwWorld.tf = $tf; $script:mwWorld.m = $m; $script:mwWorld.ln = $ln
+                $script:mwWorld.ev = @($ev); $script:mwWorld.ef = $ef; $script:mwWorld.na = $na
+                Mock Read-SfJobIssueEvents { $script:mwCalls.Add("events $Issue"); if ($script:mwWorld.ef) { throw 'GitHub answered HTTP 502.' }; , @($script:mwWorld.ev) }
                 Mock Read-SfCoordinatorDefaultBranch { $script:mwCalls.Add('branch'); if ($script:mwWorld.bf) { throw 'GitHub answered HTTP 500 for GET repos/contoso/target.' }; 'trunk' }
                 Mock Read-SfCoordinatorBranchHead { $script:mwCalls.Add("head $Branch"); if ($script:mwWorld.nh) { return $null }; $script:mwWorld.m }
                 Mock Read-SfMergeRuns { $script:mwCalls.Add("list $Commit"); if ($script:mwWorld.lf) { throw 'GitHub answered HTTP 502.' }; if ($script:mwWorld.ln) { return 'not a list' }; , @($script:mwWorld.runs) }
                 Mock Request-SfMergeWorkflowRun {
                     $script:mwCalls.Add("dispatch $Branch $Job $PullRequest $Commit")
                     if ($script:mwWorld.df) { throw 'GitHub answered HTTP 422 for POST repos/contoso/target/actions/workflows/factory-merge.yml/dispatches.' }
+                    if ($script:mwWorld.na) { throw 'The call to GitHub ended with no answer.' }
                     if ($script:mwWorld.tf) {
                         # GitHub took the dispatch, and the answer was lost.
                         $script:mwWorld.runs.Add(@{ id = 601; path = '.github/workflows/factory-merge.yml'; event = 'workflow_dispatch'; status = 'queued'; conclusion = $null
@@ -5053,18 +5120,23 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
                         throw 'The call to GitHub ended with no answer.'
                     }
                 }
-                $ctx = @{ Repository = 'contoso/target' }
+                $ctx = @{ Repository = 'contoso/target'; Owners = [string[]]@('contoso-owner') }
                 $read = [pscustomobject]@{ Job = [ordered]@{ issue = 7 } }
                 $threw = $null
                 try { Invoke-SfCoordinatorAction -Context $ctx -Job 7 -Read $read -Action ([ordered]@{ do = 'ask-merge-run'; commit = $h; pullRequest = [long]16 }) }
                 catch { $threw = $_.Exception.Message }
-                [pscustomobject]@{ Threw = $threw; Calls = @($script:mwCalls) }
+                [pscustomobject]@{ Threw = $threw; Calls = @($script:mwCalls); MergeAsk = $ctx['MergeAsk'] }
             }
         }
         function New-SfMwRun {
-            param([string]$Status = 'queued', [long]$Job = 7, [long]$PullRequest = 16, [string]$Commit = $script:mwHead)
+            param([string]$Status = 'queued', [long]$Job = 7, [long]$PullRequest = 16, [string]$Commit = $script:mwHead, [string]$Made = '2026-12-15T10:00:00Z')
             $name = InModuleScope SoftwareFactory -Parameters @{ j = $Job; p = $PullRequest; c = $Commit } { param($j, $p, $c) Get-SfMergeRunName -Job $j -PullRequest $p -Commit $c }
-            @{ id = 99; path = '.github/workflows/factory-merge.yml'; event = 'workflow_dispatch'; display_title = $name; status = $Status; conclusion = $(if ($Status -eq 'completed') { 'failure' } else { $null }); html_url = 'https://github.com/contoso/target/actions/runs/99' }
+            @{ id = 99; path = '.github/workflows/factory-merge.yml'; event = 'workflow_dispatch'; display_title = $name; status = $Status; conclusion = $(if ($Status -eq 'completed') { 'failure' } else { $null }); html_url = 'https://github.com/contoso/target/actions/runs/99'; created_at = $Made }
+        }
+        # One label event of the job ticket, in GitHub's shape.
+        function New-SfMwLabelEvent {
+            param([string]$Kind = 'unlabeled', [string]$Label = 'factory:needs-owner', [string]$Login = 'contoso-owner', [string]$At = '2026-12-15T11:00:00Z', $App = $null, [long]$Id = 5001)
+            @{ id = $Id; event = $Kind; label = @{ name = $Label }; actor = @{ login = $Login }; created_at = $At; performed_via_github_app = $App }
         }
     }
 
@@ -5119,15 +5191,93 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
     }
 
     It 'kill-resume: GitHub took the dispatch and the answer was lost; the step runs again, finds the run, and sends no second dispatch (hard rule 3)' {
+        # Review round 1: a dispatch with no answer is a wait (Not known),
+        # never a stop: no needs-owner label for a lost answer.
         $first = Invoke-SfAskMergeRun -TakeThenFail
-        $first.Threw | Should -Not -BeNullOrEmpty
+        $first.Threw | Should -BeNullOrEmpty
+        $first.MergeAsk | Should -BeExactly 'not-known'
         $again = Invoke-SfAskMergeRun -Keep
+        $again.MergeAsk | Should -BeExactly 'waits'
         $again.Threw | Should -BeNullOrEmpty
         @($again.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 1 -Because 'the one dispatch is the first one; the second ask finds its run and waits'
     }
 
+    # Review round 1, finding 2: the owner's removal of factory:needs-owner
+    # is the answer to a stop. A run that ended before it no longer stops
+    # the job; a run made after it does.
+    It 'a run that ended before an owner removed factory:needs-owner: one new dispatch, no stop' {
+        $out = Invoke-SfAskMergeRun -Runs @((New-SfMwRun -Status 'completed')) -Events @((New-SfMwLabelEvent -Kind 'labeled' -At '2026-12-15T10:30:00Z' -Login 'contoso-coordinator' -Id 5000), (New-SfMwLabelEvent))
+        $out.Threw | Should -BeNullOrEmpty
+        $out.MergeAsk | Should -BeExactly 'asked'
+        @($out.Calls) | Should -Be @('branch', 'head trunk', "list $script:mwMain", 'events 7', "dispatch trunk 7 16 $script:mwHead")
+    }
+
+    It 'a run that ended, and no owner removed the label after it (<What>): the step stops, and no dispatch goes' -ForEach @(
+        @{ What = 'no label event'; Events = @() }
+        @{ What = 'the owner removed it before the run'; Events = @(@{ id = 5001; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T09:00:00Z'; performed_via_github_app = $null }) }
+        @{ What = 'another account removed it'; Events = @(@{ id = 5001; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-other' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }) }
+        @{ What = 'the owner''s login through a GitHub App'; Events = @(@{ id = 5001; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = @{ slug = 'claude' } }) }
+        @{ What = 'the owner removed another label'; Events = @(@{ id = 5001; event = 'unlabeled'; label = @{ name = 'factory:ci' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }) }
+    ) {
+        $out = Invoke-SfAskMergeRun -Runs @((New-SfMwRun -Status 'completed')) -Events $Events
+        $out.Threw | Should -BeExactly 'The merge workflow ran for the head commit, and the pull request is not merged. Read the log of the run on GitHub. Then run the merge command, or push a new commit to the pull request.'
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+    }
+
+    It 'the label events are not readable (<What>): the step stops as Not known, and no dispatch goes' -ForEach @(
+        @{ What = 'a failed read'; Fail = $true; Events = @() }
+        @{ What = 'an event of the label with no time'; Fail = $false; Events = @(@{ id = 5001; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; performed_via_github_app = $null }) }
+    ) {
+        $out = Invoke-SfAskMergeRun -Runs @((New-SfMwRun -Status 'completed')) -Events $Events -EventsFail:$Fail
+        $out.Threw | Should -Not -BeNullOrEmpty
+        if (-not $Fail) { $out.Threw | Should -BeExactly 'Not known: the coordinator could not read who removed factory:needs-owner from the job ticket.' }
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+    }
+
+    It 'the events are read only for a run that ended: no read when no run counts' {
+        $out = Invoke-SfAskMergeRun
+        @($out.Calls | Where-Object { $_ -like 'events *' }).Count | Should -Be 0
+    }
+
+    It 'a dispatch with no answer: a wait (Not known), no stop; GitHub''s 4xx answer stops the step with GitHub''s reason' {
+        $lost = Invoke-SfAskMergeRun -NoAnswer
+        $lost.Threw | Should -BeNullOrEmpty
+        $lost.MergeAsk | Should -BeExactly 'not-known'
+        @($lost.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 1
+        $refused = Invoke-SfAskMergeRun -DispatchFails
+        $refused.Threw | Should -BeExactly 'GitHub refused the dispatch to the merge workflow. GitHub answered HTTP 422 for POST repos/contoso/target/actions/workflows/factory-merge.yml/dispatches.'
+    }
+
+    It 'the run line says what the ask did (<Ask>), never that it asks when it waits' -ForEach @(
+        @{ Ask = 'waits'; Want = 'The guard allowed the merge at commit c. A run of the merge workflow for this commit waits or runs. The next run reads it.' }
+        @{ Ask = 'asked'; Want = 'The guard allowed the merge at commit c. The coordinator asked the merge workflow for the merge call. The next run reads the merge workflow run.' }
+        @{ Ask = 'not-known'; Want = 'The guard allowed the merge at commit c. Not known: GitHub did not confirm the dispatch to the merge workflow. The next run reads the runs before it asks again.' }
+        @{ Ask = ''; Want = 'The guard allowed the merge at commit c. Not known: the coordinator could not say what the ask of the merge workflow did.' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ a = $Ask } { param($a) Get-SfMergeAskRunWords -Ask $a -Commit 'c' } | Should -BeExactly $Want
+    }
+
     Context 'in a run' {
         AfterEach { Complete-SfFakeGitHubTest }
+
+        It 'a run whose ask waits: the run line says that it waits, not that it asks' {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } {
+                [pscustomobject]@{ Step = 'ask-merge-run'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'ask-merge-run'; commit = ('3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'); pullRequest = [long]16 }); Status = $null }
+            }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { 'main' }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorBranchHead { 'c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7' }
+            $script:waitRunName = InModuleScope SoftwareFactory { Get-SfMergeRunName -Job 7 -PullRequest 16 -Commit '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c' }
+            Mock -ModuleName SoftwareFactory Read-SfMergeRuns {
+                , @(@{ id = 1; path = '.github/workflows/factory-merge.yml'; event = 'workflow_dispatch'; display_title = $script:waitRunName; status = 'queued'; html_url = 'https://github.com/contoso/target/actions/runs/1' })
+            }
+            Mock -ModuleName SoftwareFactory Request-SfMergeWorkflowRun { throw 'no dispatch in this test' }
+            $r = Invoke-SfRun
+            [string]$r.Jobs[0] | Should -BeLike '*A run of the merge workflow for this commit waits or runs. The next run reads it.*'
+            [string]$r.Jobs[0] | Should -Not -BeLike '*asks the merge workflow*'
+            [string]$r.Jobs[0] | Should -Not -BeLike '*asked the merge workflow*'
+        }
 
         It 'after the ask the run does no more steps for the job: one dispatch, even when GitHub lists the run late' {
             $gh = New-SfFakeGitHub

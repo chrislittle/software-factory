@@ -111,9 +111,17 @@ BeforeAll {
         @{ id = $Id; path = $Path; event = $RunEvent; display_title = $name; status = $Status; conclusion = $(if ($Status -eq 'completed') { $(if ($Conclusion) { $Conclusion } else { 'success' }) } else { $null }); html_url = "https://github.com/contoso/target/actions/runs/$Id"; head_sha = $script:mainHead }
     }
     function Get-SfAsk {
-        param([AllowNull()]$Runs, [string]$Asker = 'coordinator')
+        param([AllowNull()]$Runs, [string]$Asker = 'coordinator', $After = $null)
         $name = InModuleScope SoftwareFactory -Parameters @{ c = $script:prHead } { param($c) Get-SfMergeRunName -Job 7 -PullRequest 16 -Commit $c }
-        InModuleScope SoftwareFactory -Parameters @{ r = $Runs; n = $name; a = $Asker } { param($r, $n, $a) Get-SfMergeRunAsk -Runs $r -RunName $n -Asker $a }
+        InModuleScope SoftwareFactory -Parameters @{ r = $Runs; n = $name; a = $Asker; t = $After } { param($r, $n, $a, $t) Get-SfMergeRunAsk -Runs $r -RunName $n -Asker $a -After $t }
+    }
+    function Get-SfRemoved {
+        param([AllowNull()]$Events, [AllowNull()][string[]]$Owners = @('contoso-owner'))
+        InModuleScope SoftwareFactory -Parameters @{ e = $Events; o = $Owners } { param($e, $o) Get-SfOwnerLabelRemovedTime -Events $e -Owners $o -Name 'factory:needs-owner' }
+    }
+    function New-SfLabelEvent {
+        param([string]$Kind = 'unlabeled', [string]$Label = 'factory:needs-owner', [string]$Login = 'contoso-owner', [string]$At = '2026-12-15T11:00:00Z', $App = $null, [long]$Id = 7001)
+        @{ id = $Id; event = $Kind; label = @{ name = $Label }; actor = @{ login = $Login }; created_at = $At; performed_via_github_app = $App }
     }
     function New-SfSettingsText {
         <# The minimal sample with the given version and mergeCall. #>
@@ -407,6 +415,8 @@ Describe 'the first step of the merge job: it refuses a run off the head of the 
         @{ What = 'a full commit id (upper case)'; Change = @{ Commit = 'E0B7D4C2A8E5F1B3D6A9C0E2F4B7D8A1C3F6C1A9' }; Name = 'commit' }
         @{ What = 'a full commit id (a branch name)'; Change = @{ Commit = 'main' }; Name = 'commit' }
         @{ What = 'a full commit id (41 characters)'; Change = @{ Commit = 'e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c3f6c1a90' }; Name = 'commit' }
+        @{ What = 'an issue number the merge command can take (job past [int]::MaxValue)'; Change = @{ Job = '2147483648' }; Name = 'job' }
+        @{ What = 'a pull request number the merge command can take (past [int]::MaxValue)'; Change = @{ PullRequest = '9999999999' }; Name = 'pull-request' }
         @{ What = 'a full commit id (with more text)'; Change = @{ Commit = 'e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c3f6c1a9; exit 0' }; Name = 'commit' }
     ) {
         $d = Get-SfStartDecision $Change
@@ -502,6 +512,49 @@ Describe 'the merge run of one job and commit: a dispatch goes only when no run 
 
     It 'a list that was not read is Not known: no dispatch (<What>)' -ForEach @(@{ What = 'null'; Runs = $null }, @{ What = 'a text'; Runs = 'runs' }) {
         (Get-SfAsk -Runs $Runs).Do | Should -BeExactly 'not-known'
+    }
+
+    It 'the largest number the merge command takes passes the input check: <What>' -ForEach @(@{ What = 'job'; Job = '2147483647'; PullRequest = '16' }, @{ What = 'pull-request'; Job = '7'; PullRequest = '2147483647' }) {
+        InModuleScope SoftwareFactory -Parameters @{ j = $Job; p = $PullRequest; c = $script:prHead } { param($j, $p, $c) Get-SfMergeJobInputProblem -Job $j -PullRequest $p -Commit $c } | Should -BeNullOrEmpty
+    }
+
+    # Review round 1, finding 2: a run that ended counts for the coordinator's
+    # stop only when GitHub made it after the owner's removal of the label.
+    It 'with -After: a run that ended <What>' -ForEach @(
+        @{ What = 'before the time does not stop the job: dispatch'; Made = '2026-12-15T10:00:00Z'; Want = 'dispatch' }
+        @{ What = 'after the time stops the job'; Made = '2026-12-15T12:00:00Z'; Want = 'stop' }
+        @{ What = 'at a time that is not readable stops the job'; Made = 'no time'; Want = 'stop' }
+    ) {
+        $run = New-SfMergeRun -Status 'completed' -Conclusion 'failure'
+        $run.created_at = $Made
+        (Get-SfAsk -Runs @($run) -After ([datetime]::Parse('2026-12-15T11:00:00Z', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind))).Do | Should -BeExactly $Want
+        (Get-SfAsk -Runs @($run)).Do | Should -BeExactly 'stop' -Because 'with no owner removal, each run that ended counts'
+    }
+
+    It 'the time an owner removed factory:needs-owner: <What>' -ForEach @(
+        @{ What = 'no event'; Events = @(); Known = $true; Time = $null }
+        @{ What = 'the owner removed it'; Events = @(@{ id = 1; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }); Known = $true; Time = '2026-12-15T11:00:00Z' }
+        @{ What = 'the newest of two removals'; Events = @(@{ id = 2; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T13:00:00Z'; performed_via_github_app = $null }, @{ id = 1; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }); Known = $true; Time = '2026-12-15T13:00:00Z' }
+        @{ What = 'a label name in capitals'; Events = @(@{ id = 1; event = 'unlabeled'; label = @{ name = 'Factory:Needs-Owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }); Known = $true; Time = '2026-12-15T11:00:00Z' }
+        @{ What = 'the owner set it (labeled)'; Events = @(@{ id = 1; event = 'labeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }); Known = $true; Time = $null }
+        @{ What = 'another account removed it'; Events = @(@{ id = 1; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-other' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }); Known = $true; Time = $null }
+        @{ What = 'the owner''s login in other case'; Events = @(@{ id = 1; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'Contoso-Owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }); Known = $true; Time = $null }
+        @{ What = 'through a GitHub App'; Events = @(@{ id = 1; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = @{ slug = 'claude' } }); Known = $true; Time = $null }
+        @{ What = 'the owner removed another label'; Events = @(@{ id = 1; event = 'unlabeled'; label = @{ name = 'factory:ci' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }); Known = $true; Time = $null }
+        @{ What = 'an event with no time: Not known'; Events = @(@{ id = 1; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; performed_via_github_app = $null }); Known = $false; Time = $null }
+        @{ What = 'an event with no performed_via_github_app: Not known'; Events = @(@{ id = 1; event = 'unlabeled'; label = @{ name = 'factory:needs-owner' }; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z' }); Known = $false; Time = $null }
+        @{ What = 'a label event with no label name: Not known'; Events = @(@{ id = 1; event = 'unlabeled'; actor = @{ login = 'contoso-owner' }; created_at = '2026-12-15T11:00:00Z'; performed_via_github_app = $null }); Known = $false; Time = $null }
+        @{ What = 'an event not in GitHub''s shape: Not known'; Events = @('unlabeled'); Known = $false; Time = $null }
+        @{ What = 'a list that was not read: Not known'; Events = $null; Known = $false; Time = $null }
+    ) {
+        $r = Get-SfRemoved -Events $Events
+        $r.Known | Should -Be $Known
+        if ($null -eq $Time) { $r.Time | Should -BeNullOrEmpty }
+        else { ([datetime]$r.Time).ToUniversalTime().ToString('o') | Should -BeExactly ([datetime]::Parse($Time, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime().ToString('o')) }
+    }
+
+    It 'the time an owner removed factory:needs-owner: no owners read is Not known' {
+        (Get-SfRemoved -Events @() -Owners $null).Known | Should -BeFalse
     }
 
     It 'the owner''s run with a list that was not read: Not known, no dispatch and no read after (Send-SfMergeWorkflowAsk)' {
