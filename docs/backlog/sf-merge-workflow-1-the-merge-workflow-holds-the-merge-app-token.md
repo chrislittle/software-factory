@@ -73,3 +73,61 @@ What to build:
   branch and the `display_title` of its `run-name`; and the merge GitHub
   App can edit the coordinator's status comment. Each is measured in the
   sandbox. The design takes each as true and says that it is not measured.
+
+## Built (2026-12-15)
+
+Branch `feat/sf-merge-workflow-1-merge-workflow`. The item stays OPEN: the
+sandbox measurements of What it must prove are not run. Those are a dispatch
+on a job branch or on a tag named `main` (no key), a re-run after main moved
+(it stops), the bypass probe with this workflow, and the facts that the
+build took as true (added above). No GitHub call was made, and no key or
+secret was touched.
+
+What changed:
+
+- The template `Templates/bootstrap/factory-merge.yml`. The bootstrap writes
+  it with the GitHub Actions coordinator, and a Your actions line points at
+  action 14. It starts on `workflow_dispatch` only, with the inputs job,
+  pull-request and commit, and a `run-name` that holds all three. Its
+  `GITHUB_TOKEN` has `contents: read` only. One concurrency group, no
+  cancel, and a queue. One job, with the environment `factory-merge` and
+  the default branch only.
+- The first step (`Test-SfMergeJobStart`, `Get-SfMergeJobStartDecision`)
+  reads the default branch and its head through the boundary reads of the
+  coordinator. It refuses a bad input, an unknown head, a ref that is not
+  the default branch, and a commit that is not the head now. The token step
+  comes after it, pinned by its full commit SHA, for this repository only.
+  The inputs reach the scripts through environment variables only. No job
+  branch is checked out. No model runs.
+- Settings version 9: the `mergeCall` value `merge-workflow`. The reader
+  reads 2 to 9. A version 2 to 8 file with the new value is refused by name.
+  The samples, the app and the fixture follow. docs/schema-changes.md has
+  the entry.
+- The merge command: with `merge-workflow` the owner's run sends one
+  dispatch on the guard's allow, never while a run for the same job, pull
+  request and commit waits or runs. It reads the runs and the pull request
+  after. In the merge job (`-MergeJob -Commit`) it merges only with
+  `merge-workflow` and only at the commit of the dispatch.
+- The GitHub Actions coordinator: the step `ask-merge-run`, one dispatch
+  with `GITHUB_TOKEN` (`actions: write`). A run that ended stops the step.
+  The pause stops the ask. A cloud scheduled task gets `owner-command` for
+  the same value, and sends no dispatch.
+- The design, sections 5 and 14.5, and docs/owner-actions.md action 14.
+
+Tests: `tests/unit/MergeWorkflow.Tests.ps1` (88), and new tests in
+MergeCommand (kill-resume of a lost dispatch answer), Coordinator
+(kill-resume of `ask-merge-run`), StepTable, ActionsBootstrap, ActionsHost
+and the node tests. The tests that pinned version 8 as the newest now pin
+version 9, each with a comment.
+
+Mutation checks: 48 applied, 48 caught. The first run left 7 alive: 2 hit
+the wrong text (the coordinator's `actions: write`, the `-Lock` of the
+mapping) and were aimed again; 5 needed new tests (a commit input of 41
+characters, an unread run list in the merge command, a proof with no head
+of main, a run list that is not a list in the coordinator, a default branch
+with no head). Each is caught now.
+
+Filed: SF-MERGE-WORKFLOW-COPY-1 (a target with no GitHub Actions coordinator
+gets no merge workflow) and SF-MERGE-APP-CLIENT-ID-1 (the token step uses
+the deprecated input `app-id`). SF-FACTORY-PIN-1 now says that the first
+step allows no pin.
