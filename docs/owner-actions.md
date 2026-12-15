@@ -351,6 +351,10 @@ and what waits for it.
         of step 14. Click **Add variable**.
     27. Delete the PEM file from your PC. If you need a key again, make a new key.
 
+    After Part C, run the readiness check. When the merge workflow is on
+    main, the line **Merge environment** must say Passed. If it says
+    Missing, do what the line says.
+
     Part D. Let only the App change main (GitHub, Creating rulesets for a
     repository, read 2026-12-05). Make two rulesets:
 

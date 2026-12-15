@@ -5689,7 +5689,8 @@ The owner publishes it with his own key; no build session publishes it
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
-  decider identity, the merge identity, the Copilot start and the worker
+  decider identity, the merge identity, the Copilot start, the merge
+  environment and the worker
   admin rights, it says
   Passed, Missing or
   Not known. The scripts are Missing when a work
@@ -5778,6 +5779,16 @@ The owner publishes it with his own key; no build session publishes it
     limit when the target is private. It sends the owner to
     docs/owner-actions.md, action 17;
   - Not known when a read failed, or the rules fill more than one page.
+  The merge environment (the security pass of SF-MERGE-WORKFLOW-1; section
+  5, The merge identity) comes after the Copilot start. The environment
+  `factory-merge` holds the key of the merge GitHub App, and its branch rule
+  is the one thing that keeps the key from a run of a job branch that
+  changes the merge workflow. The line is Passed, with no read, when the
+  target has no merge workflow on its default branch. Else the check reads
+  the environment, its branch rules, the secret `FACTORY_MERGE_KEY` and a
+  repository secret of the same name, with the same rule as the Copilot
+  start (`Get-SfEnvironmentKeyDecision`): Passed, Missing with each reason
+  (it sends the owner to docs/owner-actions.md, action 14), or Not known.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29

@@ -211,8 +211,22 @@ The security pass said FIX FIRST. Each finding, and what was done:
      passes the setting. The merge-workflow test world now has its review
      from a reviewer GitHub App of its own, so the guard still allows.
 2. **NOTE (Low): no readiness line reads the branch rule of the
-   environment factory-merge.** The Copilot start branch (pull request
-   124), which adds the environment read, was not on main. Filed as
-   SF-MERGE-ENV-READY-1; no code was copied.
+   environment factory-merge.** Fixed after the Copilot start branch (pull
+   request 124) merged into main. Its environment read and its rule became
+   one shared read (`Get-SfActionsEnvironmentState`, in the boundary) and
+   one shared rule (`Get-SfEnvironmentKeyDecision`). The Copilot start
+   keeps its names and words, and its tests pass unchanged. The new
+   readiness line **Merge environment** comes after Copilot start: Passed
+   with no read when the target has no merge workflow on main; else
+   Passed only when `factory-merge` allows only the default branch and
+   holds `FACTORY_MERGE_KEY`, and the repository has no secret of that
+   name; Missing with each reason (to action 14); Not known when a read
+   failed. Docs: design section 13, the agent guide (the line is Passed
+   before the bootstrap pull request merges), owner action 14 (check the
+   line after Part C). Tests: tests/unit/MergeEnvironment.Tests.ps1 (the
+   line, the boundary paths, the read only with the workflow, the order).
+   An item SF-MERGE-ENV-READY-1 was filed first, while pull request 124
+   was open; it was never on main, and this branch removes it.
 
-Mutation checks of the security pass: 7 applied, 7 caught.
+Mutation checks of the security pass: 7 applied, 7 caught (the merge-call
+rule). The readiness line: see below.

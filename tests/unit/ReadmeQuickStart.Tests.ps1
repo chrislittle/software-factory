@@ -1540,8 +1540,12 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # does not depend on the merge either, and the table leaves it out.
         # SF-WORKER-ADMIN-TOKEN-1 added the line Worker admin rights. It
         # reads the account that gh uses, not a file of the pull request, so
-        # the table leaves it out too.
-        $lines.Count | Should -Be 13
+        # the table leaves it out too. The security pass of
+        # SF-MERGE-WORKFLOW-1 added the line Merge environment. Before the
+        # merge the merge workflow is only in the pull request, so the line
+        # is Passed and the table leaves it out; the guide says so below it.
+        $lines.Count | Should -Be 14
+        @($lines | Where-Object Check -ceq 'Merge environment')[0].Result | Should -BeExactly 'Passed'
         foreach ($row in $rows) {
             $line = @($lines | Where-Object { $_.Check -ceq $row.Line })
             $line.Count | Should -Be 1 -Because "the readiness check has the line $($row.Line)"
