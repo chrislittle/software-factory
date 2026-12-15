@@ -65,6 +65,14 @@ Make one fine-grained personal access token:
   value). A workflow with no environment gets no secret either. A run on a
   tag named like the default branch is refused too. Record the readiness
   line Copilot start before and after the environment is made.
+- The rights of the readiness reads (review of the security fix,
+  SF-COPILOT-AGENT-START-NO-PC-1): with a sign-in that has fewer rights,
+  record what GitHub answers (404 or 403) for the read of the repository
+  secret and of the environment secret. The line Copilot start must never
+  say Passed when a 404 comes from missing rights.
+- Before the sandbox run, run `Test-SfFactoryReady` and record that the
+  line Copilot start says Passed. The bootstrap does not write the
+  workflow yet, so the sandbox gets it by hand.
 - An expired or missing token: the run is red, and its log has the line
   about HTTP 401 or the missing secret. Remove the secret for one run to
   measure it.
