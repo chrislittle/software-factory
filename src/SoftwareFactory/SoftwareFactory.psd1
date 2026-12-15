@@ -28,6 +28,7 @@
         'Publish-SfTestRecord'
         'Read-SfTargetSettings'
         'Start-SfApp'
+        'Test-SfCopilotStartSender'
         'Test-SfFactoryReady'
         'Test-SfMergeAllowed'
         'Test-SfRiskyPath'

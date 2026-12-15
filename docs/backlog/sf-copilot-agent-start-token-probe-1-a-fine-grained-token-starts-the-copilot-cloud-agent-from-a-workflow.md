@@ -51,6 +51,15 @@ Make one fine-grained personal access token:
 - The risk of design section 7: can this token push to `main`, or pass a
   rule of `main` that the owner can bypass? Probe with a branch that is
   thrown away, and never merge.
+- The check of who added the label (review round 1 of
+  SF-COPILOT-AGENT-START-NO-PC-1): the sparse checkout of `.factory` gives
+  the run `.factory/settings.json`, and `github.event.sender.login` is the
+  account that added the label. Record it for the coordinator's label and
+  for a label that another account adds by hand: that run must stay green,
+  skip the step with the token, and start nothing.
+- An expired or missing token: the run is red, and its log has the line
+  about HTTP 401 or the missing secret. Remove the secret for one run to
+  measure it.
 - What the probe used: GitHub Actions minutes, and Copilot credits.
 - A probe that could not run is Not known, never a fail.
 - Cleanup: the token revoked, the secret removed, the issues and pull

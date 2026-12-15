@@ -64,9 +64,13 @@ Claude part in the GitHub Copilot path. The decision, in design section 7
 - The token probe passes (SF-COPILOT-AGENT-START-TOKEN-PROBE-1). Left.
 - A sandbox run: one job at Ready starts the Copilot cloud agent with the
   owner's PC off, through the label, the workflow and the token. Left: it
-  needs the owner's token in the sandbox, the workflow and the scripts on
-  the sandbox's default branch, and the cloud scheduled task coordinator.
-  The session runs it.
+  needs the owner's token in the sandbox, and the workflow and the scripts
+  on the sandbox's default branch. The session runs it.
+- The owner's decision is one way for every owner, and an owner with only
+  GitHub Copilot has the GitHub Actions coordinator. So the item stays
+  OPEN until a sandbox run with the GitHub Actions coordinator passes too
+  (SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1). A run with the cloud
+  scheduled task coordinator alone does not close it.
 
 ## Built so far (2026-12-15)
 

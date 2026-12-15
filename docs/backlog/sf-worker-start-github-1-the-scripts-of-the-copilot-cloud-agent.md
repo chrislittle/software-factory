@@ -48,6 +48,15 @@ session while Copilot is still an assignee (not verified). The PC start is
 only an opt-in for PC builders, and the PC command does not run these
 scripts.
 
+Review round 1 of SF-COPILOT-AGENT-START-NO-PC-1 added a rule: the start
+script reads the assignees first. While `Copilot` is an assignee, it answers
+Not known and makes no call, because an answer that names `Copilot` cannot
+show a new start. So a round 2 builder of the Copilot cloud agent does not
+start yet. This item must give round 2 a start that can be proven: for
+example, the end of round 1 removes the assignee, or a measured answer
+shows a new session. A remove-then-add in the start script is not proven
+safe to run again.
+
 ## Note from SF-WORKER-START-PC-1 (2026-12-05)
 
 SF-WORKER-START-PC-1 listed the call that starts the Copilot cloud agent

@@ -8,8 +8,9 @@
 # the owner's fine-grained personal access token. The start script of the work
 # type assigns the job ticket to the Copilot cloud agent.
 #
-# Pure, but for Get-SfCopilotAgentScriptAnswer: it makes the one call through
-# the boundary function Add-SfCopilotAgentAssignee.
+# Pure, but for Get-SfCopilotAgentScriptAnswer: it reads the job ticket
+# (Read-SfCoordinatorIssue) and makes the one call (Add-SfCopilotAgentAssignee),
+# both through the boundary folder.
 
 function Test-SfCopilotAgentWorkType {
     <#
@@ -88,6 +89,20 @@ function Get-SfCopilotAgentAssignResult {
     & $res 'failed' "GitHub answered HTTP $status, and Copilot is not an assignee of the job ticket. The Copilot cloud agent did not start."
 }
 
+function Test-SfCopilotAgentAssigned {
+    <#
+        Whether Copilot is an assignee of a job ticket, as GitHub gives the
+        issue: $true, $false, or $null when the issue has no list of
+        assignees (Not known). The login compares with its case, as in
+        Get-SfCopilotAgentAssignResult.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Issue)
+    if ($Issue -isnot [System.Collections.IDictionary] -or $null -eq $Issue['assignees']) { return $null }
+    $logins = @(@($Issue['assignees']) | Where-Object { $_ -is [System.Collections.IDictionary] } | ForEach-Object { [string]$_['login'] })
+    [bool]($logins -ccontains 'Copilot')
+}
+
 function Get-SfCopilotAgentScriptAnswer {
     <#
         The answer of one script of the Copilot cloud agent, before the call.
@@ -96,9 +111,11 @@ function Get-SfCopilotAgentScriptAnswer {
         boundary folder) runs only for a start that this function allows,
         for the repository and the job ticket of the input.
 
-        start   refused for another work type or another kind; else the call,
-                read by Get-SfCopilotAgentAssignResult. A call that throws is
-                Not known: it can come after GitHub took the call.
+        start   refused for another work type or another kind; Not known with
+                no call when the read of the job ticket fails or Copilot is
+                an assignee already; else the call, read by
+                Get-SfCopilotAgentAssignResult. A call that throws is Not
+                known: it can come after GitHub took the call.
         status  not-known: nothing reads the events of the agent yet
                 (SF-WORKER-START-GITHUB-1).
         stop    failed: no call that stops the agent is verified.
@@ -116,25 +133,84 @@ function Get-SfCopilotAgentScriptAnswer {
     }
     if ([string]$InputDocument['workType'] -cne $WorkType) { return (& $res 'refused' "This script starts only the work type $WorkType.") }
     if ([string]$InputDocument['kind'] -cne 'builder') { return (& $res 'refused' 'This script starts only a builder.') }
+    # Read the assignees first. When Copilot is an assignee already (round 2,
+    # or an assignment by hand), an answer that names Copilot is no proof of
+    # a new start: the run cannot tell, so it is Not known and makes no call
+    # (review round 1 of SF-COPILOT-AGENT-START-NO-PC-1; design section 7).
+    $repository = [string]$InputDocument['repository']
+    $job = [long]$InputDocument['job']
+    $assigned = $null
+    try { $assigned = Test-SfCopilotAgentAssigned -Issue (Read-SfCoordinatorIssue -Repository $repository -Issue $job) }
+    catch { $assigned = $null }
+    if ($null -eq $assigned) { return (& $res 'not-known' 'Not known: the script could not read the assignees of the job ticket. It made no call.') }
+    if ($assigned) { return (& $res 'not-known' 'Not known: Copilot is an assignee of the job ticket already, so the answer of a new call cannot show a new start. The script made no call.') }
     $answer = $null
     try { $answer = Add-SfCopilotAgentAssignee -Repository ([string]$InputDocument['repository']) -Issue ([long]$InputDocument['job']) }
     catch { return (& $res 'not-known' 'Not known: the call that starts the Copilot cloud agent did not run to its end.') }
     Get-SfCopilotAgentAssignResult -Answer $answer
 }
 
+function Get-SfCopilotStartSenderDecision {
+    <#
+    .SYNOPSIS
+        Whether the account that added the start label may let the workflow
+        run load the token (review round 1 of SF-COPILOT-AGENT-START-NO-PC-1).
+    .DESCRIPTION
+        -Settings: the settings file from Read-SfTargetSettings, or $null when
+        it could not be read. -Sender: the login that the event names as the
+        account that added the label.
+
+        Allowed are the accounts that the factory already trusts for a
+        start: the login of a coordinator source in trustedSources (the
+        coordinator writes the label) and an owner (who can add the label by
+        hand). A login compares with its case, as the trusted sources do.
+        Any other account (an account with only the triage role, a reviewer
+        source) is refused: the run stays green and never loads the token.
+        A settings file that could not be read, or no sender, is Not known:
+        the run is red.
+
+        Returns Allowed, ExitCode and Report (the lines for the log).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object]$Settings,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$Sender
+    )
+    $tail = 'The run does not use the token and starts no worker.'
+    $deny = { param($why, $code) [pscustomobject]@{ Allowed = $false; ExitCode = $code; Report = [string[]]@('Start: no', "$why $tail") } }
+    if ($null -eq $Settings) { return (& $deny 'Not known: the run could not read the settings file (.factory/settings.json).' 1) }
+    if ([string]::IsNullOrWhiteSpace($Sender)) { return (& $deny 'Not known: the event names no account that added the label.' 1) }
+    $coordinatorLogins = @(@($Settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'coordinator' } | ForEach-Object { [string]$_['login'] })
+    $owners = @(@($Settings.owners) | ForEach-Object { [string]$_ })
+    if (($coordinatorLogins -ccontains $Sender) -or ($owners -ccontains $Sender)) {
+        return [pscustomobject]@{ Allowed = $true; ExitCode = 0; Report = [string[]]@("The label was added by $Sender. The run starts the next step.") }
+    }
+    & $deny "The label was added by $Sender. That account is not an owner or the coordinator." 0
+}
+
 function Get-SfCopilotAgentStartReport {
     <#
         The lines that Invoke-SfCopilotAgentStart prints in the log of the
         workflow run. The first line is "Start: yes" or "Start: no".
+        -Http401: GitHub answered a call of the run with HTTP 401, so the
+        last line says that the token can be expired or missing. No line
+        holds the token.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param(
         [Parameter()][AllowNull()][string]$Reason,
         [Parameter()][AllowNull()][System.Collections.IDictionary]$Worker,
-        [Parameter()][long]$Job = 0
+        [Parameter()][long]$Job = 0,
+        [Parameter()][switch]$Http401
     )
-    if ($Reason) { return [string[]]@('Start: no', "$Reason The run starts no worker.") }
+    if ($Reason) {
+        $lines = [System.Collections.Generic.List[string]]::new()
+        $lines.Add('Start: no')
+        $lines.Add("$Reason The run starts no worker.")
+        if ($Http401) { $lines.Add('GitHub answered HTTP 401. The token in the secret FACTORY_COPILOT_START_TOKEN can be expired or missing. Make a new token and save it in that secret.') }
+        return [string[]]$lines.ToArray()
+    }
     [string[]]@(
         'Start: yes'
         "The Copilot cloud agent started for job ticket issue $Job."

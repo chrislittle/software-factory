@@ -18,6 +18,25 @@ never starts. With the cloud scheduled task coordinator, the label carries
 the owner's account, and the event starts the run (not measured for this
 workflow; SF-COPILOT-AGENT-START-TOKEN-PROBE-1).
 
+This is the default coordinator of an owner with only GitHub Copilot
+(design section 3a). So, until this item is done, no job of that owner gets
+a builder.
+
+## A candidate way (from review round 1 of SF-COPILOT-AGENT-START-NO-PC-1)
+
+The coordinator sends `workflow_dispatch` to `factory-copilot-start.yml`,
+with the issue number as an input. Design section 14.5 says that an event
+made with `GITHUB_TOKEN` starts no new run, except `workflow_dispatch` and
+`repository_dispatch`
+(https://docs.github.com/en/actions/concepts/security/github_token). Design
+section 5 says that the dispatch of a workflow needs Actions, write, and that
+the coordinator workflow has `actions: read` only; whether that lets it send
+a dispatch is not verified (SF-TEST-RECORD-WORKFLOW-1). So this way needs
+`actions: write` for the coordinator, or a probe. Not verified. A
+`workflow_dispatch` run takes the branch that the caller chooses (design
+section 14.5), so the workflow needs the same default-branch condition as
+the coordinator workflow.
+
 ## What it must prove
 
 - A way for the GitHub Actions coordinator: for example a

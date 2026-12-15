@@ -26,6 +26,12 @@ BeforeAll {
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
 
+    # The command needs GH_TOKEN, as the workflow sets it from the secret.
+    # Here it is a placeholder: no call can leave the process.
+    $script:savedToken = $env:GH_TOKEN
+    $script:tokenValue = 'sf-test-placeholder-value'
+    $env:GH_TOKEN = $script:tokenValue
+
     $script:repo = 'contoso/target'
     $script:copilot = 'copilot-coding-agent'
     $script:settingsText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
@@ -80,6 +86,9 @@ BeforeAll {
             pause     = 'off'
             script    = { param($inputJson) New-SfTestScriptAnswer -InputJson $inputJson -Result 'started' }
             calls     = 0
+            # 'settings' or 'claim': that call throws as the boundary does
+            # when GitHub answers HTTP 401 (Invoke-SfGitHubRest).
+            fail401   = ''
         }
     }
     function Add-SfTestComment {
@@ -117,6 +126,7 @@ BeforeAll {
             $h.calls++
             if ($h.calls -gt 500) { throw 'The model reached its call limit: the run does not stop.' }
             if ($h.dead) { throw "GitHub did not answer the read of ${Path}: the run stopped." }
+            if ($h.fail401 -ceq 'settings') { throw 'GitHub answered HTTP 401 for GET repos/contoso/target.' }
             if (-not $h.files.ContainsKey($Path)) { throw "GitHub answered HTTP 404 for GET repos/contoso/target/contents/$Path." }
             [string]$h.files[$Path]
         }
@@ -137,6 +147,7 @@ BeforeAll {
         Mock -ModuleName SoftwareFactory Add-SfCoordinatorComment {
             $h = $script:hub
             Step-SfTestHub -Hub $h -What 'the post of a comment'
+            if ($h.fail401 -ceq 'claim') { throw 'GitHub answered HTTP 401 for POST repos/contoso/target/issues/7/comments.' }
             Copy-SfTestValue (Add-SfTestComment -Hub $h -Body $Body -Login $h.poster.login -App $h.poster.app)
         }
         Mock -ModuleName SoftwareFactory Get-SfMergeProofList {
@@ -173,6 +184,7 @@ BeforeAll {
 }
 
 AfterAll {
+    $env:GH_TOKEN = $script:savedToken
     Unblock-SfExternalCalls
 }
 
@@ -277,6 +289,9 @@ Describe 'the work of the scripts of the Copilot cloud agent (Invoke-SfCopilotAg
         Mock -ModuleName SoftwareFactory Add-SfCopilotAgentAssignee { $script:assignCalls++; $script:assignAnswer }
         $script:assignCalls = 0
         $script:assignAnswer = New-SfTestAnswer -Status 201 -Text (New-SfTestAssignedText -Logins @('Copilot', 'contoso-owner'))
+        # The read of the job ticket before the call: no assignee yet.
+        $script:issueDoc = @{ number = 7; assignees = @() }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue { if ($null -eq $script:issueDoc) { throw 'GitHub did not answer GET repos/contoso/target/issues/7: the run stopped.' }; Copy-SfTestValue $script:issueDoc }
     }
     BeforeAll {
     function Invoke-SfTestScript {
@@ -296,6 +311,41 @@ Describe 'the work of the scripts of the Copilot cloud agent (Invoke-SfCopilotAg
         $r.Read.Document['result'] | Should -BeExactly 'started'
         $script:assignCalls | Should -Be 1
         Should -Invoke -ModuleName SoftwareFactory Add-SfCopilotAgentAssignee -Times 1 -Exactly -ParameterFilter { $Repository -ceq 'contoso/target' -and $Issue -eq 7 }
+    }
+
+    It 'start: reads the job ticket before the call, for its own repository and job ticket' {
+        $null = Invoke-SfTestScript -Script start -InputJson (New-SfTestInputJson)
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorIssue -Times 1 -Exactly -ParameterFilter { $Repository -ceq 'contoso/target' -and $Issue -eq 7 }
+    }
+
+    It 'start: Copilot is an assignee already, so an answer that names Copilot proves no start: Not known, and no call (round 2)' {
+        $script:issueDoc = @{ number = 7; assignees = @(@{ login = 'contoso-owner' }, @{ login = 'Copilot' }) }
+        $r = Invoke-SfTestScript -Script start -InputJson (New-SfTestInputJson)
+        $r.Read.Document['result'] | Should -BeExactly 'not-known'
+        $r.Read.Document['reason'] | Should -BeExactly 'Not known: Copilot is an assignee of the job ticket already, so the answer of a new call cannot show a new start. The script made no call.'
+        $script:assignCalls | Should -Be 0
+    }
+
+    It 'start: another assignee does not stop the call' {
+        $script:issueDoc = @{ number = 7; assignees = @(@{ login = 'contoso-owner' }, @{ login = 'copilot' }) }
+        $r = Invoke-SfTestScript -Script start -InputJson (New-SfTestInputJson)
+        $r.Read.Document['result'] | Should -BeExactly 'started'
+        $script:assignCalls | Should -Be 1
+    }
+
+    It 'start: a read of the job ticket that fails is Not known, and makes no call' {
+        $script:issueDoc = $null
+        $r = Invoke-SfTestScript -Script start -InputJson (New-SfTestInputJson)
+        $r.Read.Document['result'] | Should -BeExactly 'not-known'
+        $r.Read.Document['reason'] | Should -BeExactly 'Not known: the script could not read the assignees of the job ticket. It made no call.'
+        $script:assignCalls | Should -Be 0
+    }
+
+    It 'start: a job ticket with no list of assignees is Not known, and makes no call' {
+        $script:issueDoc = @{ number = 7 }
+        $r = Invoke-SfTestScript -Script start -InputJson (New-SfTestInputJson)
+        $r.Read.Document['result'] | Should -BeExactly 'not-known'
+        $script:assignCalls | Should -Be 0
     }
 
     It 'start: the answer of GitHub decides: <Name>' -ForEach @(
@@ -388,7 +438,7 @@ Describe 'one run of the Copilot start command (Invoke-SfCopilotAgentStart)' {
         @{ Name = 'a job that is stopped'; Setup = { param($h) $null = Add-SfTestComment -Hub $h -Body (New-SfTestStartBody); $h.issue.labels = @('factory:stopped', 'round:1') } }
         @{ Name = 'a closed job ticket'; Setup = { param($h) $null = Add-SfTestComment -Hub $h -Body (New-SfTestStartBody); $h.issue.state = 'closed' } }
         @{ Name = 'the factory is paused'; Setup = { param($h) $null = Add-SfTestComment -Hub $h -Body (New-SfTestStartBody); $h.pause = 'on' } }
-        @{ Name = 'the pause is Not known'; Setup = { param($h) $null = Add-SfTestComment -Hub $h -Body (New-SfTestStartBody); $h.pause = 'fail' } }
+        @{ Name = 'the pause is Not known'; Exit = 1; Setup = { param($h) $null = Add-SfTestComment -Hub $h -Body (New-SfTestStartBody); $h.pause = 'fail' } }
         @{ Name = 'the lock issue'; Issue = '1'; Setup = { param($h) } }
         @{ Name = 'no issue'; Issue = 'none'; Setup = { param($h) } }
     ) {
@@ -401,6 +451,98 @@ Describe 'one run of the Copilot start command (Invoke-SfCopilotAgentStart)' {
         $run.Report.Count | Should -Be 2
         $run.Report[1] | Should -Match 'The run starts no worker\.$'
         $script:h.comments.Count | Should -Be $before
+        $script:h.steps | Should -Be 0
+        # Nothing to start is a green run; a Not known read is a red run.
+        $run.ExitCode | Should -Be $(if ($Exit) { $Exit } else { 0 })
+    }
+
+    It 'a run that started the agent ends green (exit code 0)' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        (Invoke-SfTestRun).ExitCode | Should -Be 0
+    }
+
+    It 'a run whose claim lost to another run ends green: nothing more to start' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $null = Invoke-SfTestRun
+        (Invoke-SfTestRun).ExitCode | Should -Be 0
+    }
+
+    It 'the start script answers <Result>: the run ends red (exit code 1)' -ForEach @(@{ Result = 'refused' }, @{ Result = 'failed' }, @{ Result = 'not-known' }) {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:answer = $Result
+        $script:h.script = { param($inputJson) New-SfTestScriptAnswer -InputJson $inputJson -Result $script:answer -Reason 'GitHub refused the call.' }
+        $run = Invoke-SfTestRun
+        $run.ExitCode | Should -Be 1
+        $run.Report -join ' ' | Should -Not -Match 'expired'
+    }
+
+    It 'a start script that exits with an error and writes no answer: the run ends red, with no end record' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:h.script = { param($inputJson) [pscustomobject]@{ ExitCode = 1; Json = $null } }
+        $run = Invoke-SfTestRun
+        $run.ExitCode | Should -Be 1
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+    }
+
+    It 'a start script whose path is not a .ps1 file under .factory/ ends red' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $reg = $script:h.files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable
+        @($reg['workTypes'] | Where-Object { $_['key'] -ceq $script:copilot })[0]['scripts']['start'] = '.factory/work-types/copilot-coding-agent/start.sh'
+        $script:h.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 20
+        $run = Invoke-SfTestRun
+        $run.Start | Should -BeFalse
+        $run.Report[1] | Should -Match 'is not a \.ps1 file under \.factory/\.'
+        $run.ExitCode | Should -Be 1
+        $script:h.steps | Should -Be 0
+    }
+
+    It 'the settings file cannot be read (HTTP 404): red, Not known, nothing posted, and no word about the token' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:h.files.Remove('.factory/settings.json')
+        $run = Invoke-SfTestRun
+        $run.ExitCode | Should -Be 1
+        $run.Report[1] | Should -BeExactly 'Not known: the run could not read the settings file (.factory/settings.json). The run starts no worker.'
+        $run.Report.Count | Should -Be 2
+        $script:h.steps | Should -Be 0
+    }
+
+    It 'GitHub answers HTTP 401 at <Name>: red, no end record, and the log says the token can be expired or missing' -ForEach @(
+        @{ Name = 'the read of the settings file'; Fail = 'settings' }
+        @{ Name = 'the post of the claim'; Fail = 'claim' }
+    ) {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:h.fail401 = $Fail
+        $run = Invoke-SfTestRun
+        $run.Start | Should -BeFalse
+        $run.ExitCode | Should -Be 1
+        $run.Report[-1] | Should -BeExactly 'GitHub answered HTTP 401. The token in the secret FACTORY_COPILOT_START_TOKEN can be expired or missing. Make a new token and save it in that secret.'
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        ($run.Report -join "`n").Contains($script:tokenValue) | Should -BeFalse
+    }
+
+    It 'the start script answers failed after HTTP 401: red, the end record with failed, and the log names the token' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:h.script = { param($inputJson) New-SfTestScriptAnswer -InputJson $inputJson -Result 'failed' -Reason 'GitHub refused the call that starts the Copilot cloud agent with HTTP 401. Check the token FACTORY_COPILOT_START_TOKEN and its expiry date.' }
+        $run = Invoke-SfTestRun
+        $run.ExitCode | Should -Be 1
+        $run.Report[-1] | Should -Match '^GitHub answered HTTP 401\. '
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 1
+    }
+
+    It 'GH_TOKEN is <Name>: red, no call to GitHub, and the log names the secret' -ForEach @(
+        @{ Name = 'empty'; Value = '' }
+        @{ Name = 'blank'; Value = '   ' }
+    ) {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        try {
+            $env:GH_TOKEN = $Value
+            $run = Invoke-SfTestRun
+        }
+        finally { $env:GH_TOKEN = $script:tokenValue }
+        $run.Start | Should -BeFalse
+        $run.ExitCode | Should -Be 1
+        $run.Report | Should -Be @('Start: no', 'Not known: the secret FACTORY_COPILOT_START_TOKEN is missing or empty in this run. The run starts no worker.')
+        $script:h.calls | Should -Be 0
         $script:h.steps | Should -Be 0
     }
 
@@ -440,6 +582,62 @@ Describe 'one run of the Copilot start command (Invoke-SfCopilotAgentStart)' {
         $run = Invoke-SfTestRun
         $run.Start | Should -BeFalse
         @(Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+    }
+}
+
+Describe 'who added the label: only an owner or the coordinator gets the token (Test-SfCopilotStartSender)' {
+    BeforeAll {
+        # The settings with three different logins, so each rule can fail
+        # alone: the owner, the coordinator source and a reviewer source.
+        $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+        $doc['owners'] = @('contoso-owner')
+        foreach ($s in $doc['trustedSources']) {
+            if ($s['kind'] -ceq 'coordinator') { $s['login'] = 'contoso-coordinator' }
+            else { $s['login'] = 'contoso-reviewer' }
+        }
+        $script:senderSettings = Join-Path $TestDrive 'sender-settings.json'
+        [System.IO.File]::WriteAllText($script:senderSettings, ($doc | ConvertTo-Json -Depth 20))
+    }
+
+    It 'the sample settings with three logins is a valid settings file' {
+        { InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText($script:senderSettings) } { param($t) $null = Read-SfTargetSettings -Json $t } } | Should -Not -Throw
+    }
+
+    It 'allows <Sender>: <Name>' -ForEach @(
+        @{ Name = 'an owner'; Sender = 'contoso-owner' }
+        @{ Name = 'the login of the coordinator source'; Sender = 'contoso-coordinator' }
+    ) {
+        $check = Test-SfCopilotStartSender -SettingsPath $script:senderSettings -Sender $Sender
+        $check.Allowed | Should -BeTrue
+        $check.ExitCode | Should -Be 0
+        $check.Report | Should -Be @("The label was added by $Sender. The run starts the next step.")
+    }
+
+    It 'refuses <Sender>, and the run stays green: <Name>' -ForEach @(
+        @{ Name = 'an account that can only add labels'; Sender = 'contoso-triage' }
+        @{ Name = 'the login of a reviewer source'; Sender = 'contoso-reviewer' }
+        @{ Name = 'an owner login in another case (logins compare with their case, as the trusted sources do)'; Sender = 'Contoso-Owner' }
+    ) {
+        $check = Test-SfCopilotStartSender -SettingsPath $script:senderSettings -Sender $Sender
+        $check.Allowed | Should -BeFalse
+        $check.ExitCode | Should -Be 0
+        $check.Report | Should -Be @('Start: no', "The label was added by $Sender. That account is not an owner or the coordinator. The run does not use the token and starts no worker.")
+    }
+
+    It 'Not known, and a red run: <Name>' -ForEach @(
+        @{ Name = 'no sender'; Sender = ''; File = 'good'; Words = 'Not known: the event names no account that added the label.' }
+        @{ Name = 'no settings file'; Sender = 'contoso-owner'; File = 'none'; Words = 'Not known: the run could not read the settings file (.factory/settings.json).' }
+        @{ Name = 'a settings file that is not valid'; Sender = 'contoso-owner'; File = 'bad'; Words = 'Not known: the run could not read the settings file (.factory/settings.json).' }
+    ) {
+        $path = switch ($File) {
+            'good' { $script:senderSettings }
+            'none' { Join-Path $TestDrive 'no-such-settings.json' }
+            'bad' { $b = Join-Path $TestDrive 'bad-settings.json'; [System.IO.File]::WriteAllText($b, '{ "schemaVersion": 1 }'); $b }
+        }
+        $check = Test-SfCopilotStartSender -SettingsPath $path -Sender $Sender
+        $check.Allowed | Should -BeFalse
+        $check.ExitCode | Should -Be 1
+        $check.Report | Should -Be @('Start: no', "$Words The run does not use the token and starts no worker.")
     }
 }
 
@@ -597,11 +795,42 @@ Describe 'the workflow template factory-copilot-start.yml' {
         }
     }
 
+    It 'the first step checks who added the label, with no token, and only its answer true lets the step with the token run' {
+        $steps = [regex]::Split($script:wf, '(?m)^      - ') | Select-Object -Skip 1
+        $sender = @($steps | Where-Object { $_ -match 'Test-SfCopilotStartSender' })
+        $sender.Count | Should -Be 1
+        $sender[0] | Should -Match '(?m)^        id: sender$'
+        $sender[0] | Should -Not -Match 'secrets\.|GH_TOKEN'
+        $sender[0] | Should -Match '(?m)^          SF_SENDER: \$\{\{ github\.event\.sender\.login \}\}$'
+        $start = @($steps | Where-Object { $_ -match 'Invoke-SfCopilotAgentStart' })
+        $start.Count | Should -Be 1
+        $start[0] | Should -Match '(?m)^        if: steps\.sender\.outputs\.allowed == ''true''$'
+        $start[0] | Should -Match 'secrets\.FACTORY_COPILOT_START_TOKEN'
+        # The sender step comes before the step with the token.
+        $script:wf.IndexOf('Test-SfCopilotStartSender') | Should -BeLessThan $script:wf.IndexOf('secrets.FACTORY_COPILOT_START_TOKEN')
+        # The checkout holds the settings file that the check reads.
+        $script:wf | Should -Match '(?m)^          sparse-checkout: \.factory$'
+    }
+
+    It 'the sender step writes allowed=true only when the check allows, and ends with the exit code of the check' {
+        $blocks = @(Get-SfTestRunBlocks -Text $script:wf)
+        $check = @($blocks | Where-Object { $_ -match 'Test-SfCopilotStartSender' })[0]
+        $check | Should -Match 'Test-SfCopilotStartSender -SettingsPath \./\.factory/settings\.json -Sender \$env:SF_SENDER'
+        $check | Should -Match 'if \(\$check\.Allowed -eq \$true\) \{ ''allowed=true'' \| Add-Content -LiteralPath \$env:GITHUB_OUTPUT \}'
+        $check | Should -Match '(?m)^\s*exit \$check\.ExitCode\s*$'
+    }
+
+    It 'the start step ends with the exit code of the run, so a run that is Not known or failed is red' {
+        $blocks = @(Get-SfTestRunBlocks -Text $script:wf)
+        $start = @($blocks | Where-Object { $_ -match 'Invoke-SfCopilotAgentStart' })[0]
+        $start | Should -Match '(?m)^\s*exit \$run\.ExitCode\s*$'
+    }
+
     It 'no run: block holds event text: the issue number reaches the command only through an environment variable' {
         $blocks = @(Get-SfTestRunBlocks -Text $script:wf)
-        $blocks.Count | Should -Be 1
-        $blocks[0] | Should -Not -Match '\$\{\{'
-        $blocks[0] | Should -Match 'Invoke-SfCopilotAgentStart -Repository \$env:SF_REPOSITORY -Issue \$env:SF_EVENT_ISSUE -WorkType copilot-coding-agent'
+        $blocks.Count | Should -Be 2
+        foreach ($b in $blocks) { $b | Should -Not -Match '\$\{\{' }
+        ($blocks -join "`n") | Should -Match 'Invoke-SfCopilotAgentStart -Repository \$env:SF_REPOSITORY -Issue \$env:SF_EVENT_ISSUE -WorkType copilot-coding-agent'
         $script:wf | Should -Match '(?m)^          SF_EVENT_ISSUE: \$\{\{ github\.event\.issue\.number \}\}$'
         # The workflow reads no pull request and no text of the issue.
         $script:wf | Should -Not -Match 'pull_request|issue\.title|issue\.body|comment\.body|head_ref'

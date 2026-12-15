@@ -31,8 +31,14 @@
 function Get-SfWorkerStartLabel {
     <#
         The label that the coordinator writes after the start record of a
-        worker in Anthropic's cloud: start:<kind>. $null for every other
-        place, where no cloud scheduled task waits for a label event.
+        worker that an issue event starts:
+          - a worker in Anthropic's cloud: start:<kind>, for a builder, a
+            reviewer or a security reviewer;
+          - the builder of the Copilot cloud agent (Test-SfCopilotAgentWorkType):
+            start:copilot-cloud-agent (Get-SfCopilotAgentStartLabel). Any
+            other kind of that work type gets no label.
+        $null for every other place and kind, where nothing waits for a
+        label event.
 
         Why a label: a cloud scheduled task starts on an issue event, and
         the start record is a comment. The cloud scheduled tasks page does
@@ -65,9 +71,11 @@ function Get-SfWorkerStartLabel {
 
 function Get-SfStartLabelRepair {
     <#
-        The start labels that a job ticket lacks: one for each worker that
-        runs in Anthropic's cloud while the job ticket has no start:<kind>
-        label. The coordinator writes the label after the start record. A run
+        The start labels that a job ticket lacks: one for each running worker
+        that Get-SfWorkerStartLabel gives a label (a worker in Anthropic's
+        cloud, start:<kind>; the builder of the Copilot cloud agent,
+        start:copilot-cloud-agent) while the job ticket has no such label.
+        The coordinator writes the label after the start record. A run
         that stops between the two leaves a start record that no label event
         follows, and this repair writes the label in the next run
         (CLAUDE.md hard rule 3).

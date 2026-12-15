@@ -272,6 +272,11 @@ An owner with only GitHub Copilot has these limits in version 1:
   (SF-ACTIONS-BOOTSTRAP-1, SF-TOOLS-COPILOT-1). The Azure Functions app is
   not built. The registry marks it `not-built`, and no owner can accept it
   (section 14.7, SF-INSTALL-NOVICE-1).
+- The builder is the Copilot cloud agent. It does not start yet for this
+  owner. The coordinator of this owner writes the start label with
+  `GITHUB_TOKEN`, and a label from `GITHUB_TOKEN` starts no workflow run
+  (section 7, How the Copilot cloud agent starts). So no job of this owner
+  gets a builder until SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1 is done.
 - The decider is Copilot CLI after its probe passes. Until then, every item
   at intake waits for the owner.
 - The reviewers are Copilot code review and the Copilot CLI reviewer, after
@@ -4542,6 +4547,12 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
   `started` only when GitHub's answer names the assignee `Copilot`. A 4xx
   answer is `failed`. No answer, or a 5xx answer, is Not known: GitHub can
   have taken the call.
+- Before the call, the script reads the assignees of the job ticket. When
+  `Copilot` is an assignee already (round 2, or an assignment by hand), an
+  answer that names `Copilot` cannot show a new start. So the script
+  answers Not known and makes no call. A read that fails is Not known too.
+  A remove-then-add of the assignee is not proven safe, so the factory does
+  not do it (SF-WORKER-START-GITHUB-1).
 - The token is a fine-grained personal access token that the owner makes.
   It is for the target repository only. It has the permissions that
   GitHub's page names for an assignment to Copilot: read of metadata, and
@@ -4552,6 +4563,24 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
   `FACTORY_COPILOT_START_TOKEN` of the target. Only the one step that runs
   the command gets it, as `GH_TOKEN`. The job's own `GITHUB_TOKEN` gets
   `contents: read` only.
+- **Who added the label.** An account with the triage role can add a label.
+  So the first step of the job has no token. It runs
+  `Test-SfCopilotStartSender` on the settings file of the checkout, with
+  the login that the event names as the sender
+  (`github.event.sender.login`). Only an owner or the login of a
+  coordinator source lets the step with the token run. Any other account
+  gets a green run that starts nothing. No settings file, or no sender, is
+  Not known, and the run is red. That the `sender` of an `issues: labeled`
+  event is the account that added the label is not verified from GitHub's
+  page in this item (SF-COPILOT-AGENT-START-TOKEN-PROBE-1 measures it).
+- **A red run when the start is not done.** The step ends with exit code 1
+  when the start failed or is Not known, so the owner sees a failed run in
+  GitHub Actions. A run with nothing to start is green. A Not known start
+  writes no end record: the time limit of the work type ends the wait
+  (section 14.3). When GitHub answered a call of the run with HTTP 401, the
+  log says that the token can be expired or missing. With no `GH_TOKEN`
+  (a secret that is not set), the run makes no call and is red. The log
+  never shows the token.
 - **The risk of the secret.** Any user with write access to a repository
   can read every secret of that repository (section 14.5). So each account
   with write access to the target can act with this token, as the owner,
@@ -4563,8 +4592,8 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
   then carries the owner's account, which the coordinator accepts for a
   builder (`Test-SfWorkerEndAuthor`).
 - The workflow reads no pull request and no issue text. The event gives it
-  only the issue number. A label that another account adds starts a run
-  that finds no new start record, and starts nothing.
+  only the issue number and the login of the sender. An owner's label with
+  no new start record starts nothing.
 - One run at a time for each job ticket: the workflow's `concurrency` group
   names the issue, and a run in progress is never cancelled.
 - The factory warns before the token expires. Whether GitHub gives a
@@ -4594,16 +4623,20 @@ What is not proven or not built:
   verified (SF-COPILOT-AGENT-START-TOKEN-PROBE-1).
 - A label from the GitHub Actions coordinator starts no run: it writes with
   `GITHUB_TOKEN` (The identity of a builder on a runner, above). So this
-  start needs the cloud scheduled task coordinator today
+  start needs the cloud scheduled task coordinator today. The GitHub
+  Actions coordinator is the coordinator of an owner with only GitHub
+  Copilot (section 3a), so that owner's builder does not start yet. A
+  candidate way, not verified: the coordinator sends `workflow_dispatch` to
+  this workflow
   (SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1).
 - The workflow runs on `ubuntu-latest`. On a private target that uses the
   included GitHub Actions minutes, which a private target must not depend
   on (SF-COPILOT-AGENT-START-PRIVATE-MINUTES-1).
 - The bootstrap does not write the workflow, and Your actions does not ask
   for the token and the secret yet (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
-- Whether a second assignment in round 2 starts a new session, while
-  Copilot is still an assignee from round 1, is not verified
-  (SF-WORKER-START-GITHUB-1).
+- A round 2 builder of the Copilot cloud agent does not start while
+  `Copilot` is still an assignee from round 1: the script answers Not known
+  (above). How a round 2 starts is SF-WORKER-START-GITHUB-1.
 - The PC start (choice A) is only an opt-in for an owner who turns PC
   builders on. The PC command does not run the scripts of this work type
   (SF-WORKER-START-GITHUB-1).

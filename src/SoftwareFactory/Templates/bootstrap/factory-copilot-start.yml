@@ -8,7 +8,8 @@ name: Factory Copilot start
 #
 # An issues event runs the workflow file of the default branch, so a job
 # branch cannot change this file for it. The run reads no pull request and no
-# text of the issue: the event gives the command only the issue number.
+# text of the issue: the event gives the commands only the issue number and
+# the login of the account that added the label.
 on:
   issues:
     types: [labeled]
@@ -29,20 +30,38 @@ concurrency:
 jobs:
   start:
     name: Start the Copilot cloud agent
-    # Only the factory's own label starts the job. A label that another
-    # account adds starts a run that finds no new start record.
+    # Only the factory's own label starts the job.
     if: github.event.label.name == '<start-label>'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Check out the factory module copy
+      # The checkout holds the module copy and the settings file.
+      - name: Check out the factory folder
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .factory/module
+          sparse-checkout: .factory
 
-      # Event values reach the script only through environment variables.
+      # An account with the triage role can add a label. This step has no
+      # token: only an owner or the coordinator lets the next step load it.
+      - name: Check who added the label
+        id: sender
+        shell: pwsh
+        env:
+          SF_SENDER: ${{ github.event.sender.login }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $check = Test-SfCopilotStartSender -SettingsPath ./.factory/settings.json -Sender $env:SF_SENDER
+          $check.Report
+          if ($check.Allowed -eq $true) { 'allowed=true' | Add-Content -LiteralPath $env:GITHUB_OUTPUT }
+          exit $check.ExitCode
+
+      # Event values reach the script only through environment variables. A
+      # start that failed or is Not known ends the step with exit code 1, so
+      # the run is red in GitHub Actions.
       - name: Start the Copilot cloud agent
+        if: steps.sender.outputs.allowed == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.FACTORY_COPILOT_START_TOKEN }}
@@ -53,3 +72,4 @@ jobs:
           Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
           $run = Invoke-SfCopilotAgentStart -Repository $env:SF_REPOSITORY -Issue $env:SF_EVENT_ISSUE -WorkType copilot-coding-agent
           $run.Report
+          exit $run.ExitCode

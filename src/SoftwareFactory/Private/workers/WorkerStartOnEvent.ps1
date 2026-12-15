@@ -41,9 +41,13 @@ function Invoke-SfWorkerStartOnEvent {
         The run writes at most four comments: 3 claims, and the end record
         with failed. It writes no label, and it never moves a job.
     .OUTPUTS
-        Started ($true only when the start script answered started), Reason
-        (one plain sentence when nothing started), Worker (the start record),
-        Entry (the registry entry) and Job.
+        Started ($true only when the start script answered started), Outcome
+        (started; nothing: there was nothing to start; failed: a start
+        script answered refused or failed, or the work type cannot start;
+        not-known: a read, a write or the start script gave no answer),
+        Http401 ($true when GitHub answered a call of the run with HTTP 401),
+        Reason (one plain sentence when nothing started), Worker (the start
+        record), Entry (the registry entry) and Job.
     #>
     [CmdletBinding()]
     param(
@@ -53,13 +57,24 @@ function Invoke-SfWorkerStartOnEvent {
         [Parameter(Mandatory)][ValidateSet('anthropic-cloud', 'copilot-workflow', IgnoreCase = $false)][string]$Place,
         [Parameter()][AllowNull()][System.Collections.IDictionary]$ScriptEnvironment
     )
-    $no = { param([string]$why) [pscustomobject]@{ Started = $false; Reason = $why; Worker = $null; Entry = $null; Job = [long]0 } }
+    # Outcome: nothing (nothing to start, a green run), failed or not-known
+    # (a red run of the factory workflow; SF-COPILOT-AGENT-START-NO-PC-1,
+    # review round 1). A reason that starts with "Not known" is not-known.
+    # Http401: a call that GitHub answered with HTTP 401 (an expired or a
+    # missing token; Invoke-SfGitHubRest names the status in its error).
+    $seen = @{ Http401 = $false }
+    $note = { param($err) if ([string]$err.Exception.Message -cmatch '\bHTTP 401\b') { $seen.Http401 = $true } }
+    $no = {
+        param([string]$why, [string]$outcome)
+        if (-not $outcome) { $outcome = if ($why -clike 'Not known*') { 'not-known' } else { 'nothing' } }
+        [pscustomobject]@{ Started = $false; Outcome = $outcome; Http401 = $seen.Http401; Reason = $why; Worker = $null; Entry = $null; Job = [long]0 }
+    }
     if ($Issue -ceq 'none') { return (& $no 'No issue started this run.') }
     $job = [long]$Issue
 
     # ---- 1. the settings file and the registry, from the default branch ----
     try { $settingsText = Read-SfCoordinatorTargetFile -Repository $Repository -Path '.factory/settings.json' }
-    catch { return (& $no 'Not known: the run could not read the settings file (.factory/settings.json).') }
+    catch { & $note $_; return (& $no 'Not known: the run could not read the settings file (.factory/settings.json).') }
     try { $settings = Read-SfTargetSettings -Json $settingsText }
     catch { return (& $no "Not known: $($_.Exception.Message)") }
     $sources = @(@($settings.trustedSources) | Where-Object { $_['kind'] -ceq 'coordinator' })
@@ -69,7 +84,7 @@ function Invoke-SfWorkerStartOnEvent {
         $reg = ConvertFrom-SfWorkTypeRegistry -Json (Read-SfCoordinatorTargetFile -Repository $Repository -Path '.factory/work-types.json')
         if ($reg.Result -eq 'ok') { $registry = $reg.Registry }
     }
-    catch { $registry = $null }
+    catch { & $note $_; $registry = $null }
     if ($null -eq $registry) { return (& $no 'Not known: the run could not read the work-type registry (.factory/work-types.json).') }
 
     # Neither the lock issue nor the control issue is ever a job ticket.
@@ -82,8 +97,8 @@ function Invoke-SfWorkerStartOnEvent {
         param([long]$claimId)
         $issueDoc = $null
         $comments = $null
-        try { $issueDoc = Read-SfCoordinatorIssue -Repository $Repository -Issue $job } catch { $issueDoc = $null }
-        try { $comments = Read-SfCoordinatorComments -Repository $Repository -Issue $job } catch { $comments = $null }
+        try { $issueDoc = Read-SfCoordinatorIssue -Repository $Repository -Issue $job } catch { & $note $_; $issueDoc = $null }
+        try { $comments = Read-SfCoordinatorComments -Repository $Repository -Issue $job } catch { & $note $_; $comments = $null }
         Get-SfCloudWorkerStartDecision -Issue $issueDoc -Comments $comments -WorkType $WorkType -Registry $registry -ClaimId $claimId -Place $Place `
             -CoordinatorSources $sources -TrustedSources @($settings.trustedSources) -Owners ([string[]]@($settings.owners))
     }
@@ -112,20 +127,20 @@ function Invoke-SfWorkerStartOnEvent {
 
         # ---- 3. everything the start needs, before any write ----
         try { $inputJson = New-SfWorkerScriptInput -ScriptName start -Repository $Repository -Job $job -StartRecord $worker }
-        catch { return (& $no $_.Exception.Message) }
+        catch { return (& $no $_.Exception.Message 'failed') }
         $scriptPath = [string]$entry['scripts']['start']
         if (-not (Test-SfWorkerScriptPath -Path $scriptPath)) {
-            return (& $no "The start script of the work type $($entry['name']) ($scriptPath) is not a .ps1 file under .factory/.")
+            return (& $no "The start script of the work type $($entry['name']) ($scriptPath) is not a .ps1 file under .factory/." 'failed')
         }
         try { $scriptText = Read-SfCoordinatorTargetFile -Repository $Repository -Path $scriptPath }
-        catch { return (& $no "Not known: the run could not read the start script ($scriptPath) from the default branch.") }
+        catch { & $note $_; return (& $no "Not known: the run could not read the start script ($scriptPath) from the default branch.") }
 
         # ---- 4. the claim: two events at once start one worker ----
         try {
             $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimLine -Worker $worker -Token (New-SfLockToken))
             $claimId = [long]$posted['id']
         }
-        catch { return (& $no 'Not known: the run could not post its claim on the job ticket.') }
+        catch { & $note $_; return (& $no 'Not known: the run could not post its claim on the job ticket.') }
         Wait-SfCoordinatorSeconds -Seconds (Get-SfCoordinatorLimits).ClaimWaitSeconds
         $second = & $decide $claimId
         if ($second.Result -ceq 'start') {
@@ -145,10 +160,10 @@ function Invoke-SfWorkerStartOnEvent {
     try { $ran = Invoke-SfWorkerScript -ScriptText $scriptText -InputJson $inputJson -Environment $ScriptEnvironment }
     catch { return (& $no 'Not known: the run could not run the start script. It wrote no end record.') }
     $read = ConvertFrom-SfWorkerScriptResult -Json $ran.Json -ExitCode $ran.ExitCode -InputJson $inputJson
-    if ($read.Result -cne 'ok') { return (& $no "$($read.Reason) The run wrote no end record.") }
+    if ($read.Result -cne 'ok') { return (& $no "$($read.Reason) The run wrote no end record." 'not-known') }
     switch -CaseSensitive ([string]$read.Document['result']) {
         'started' {
-            return [pscustomobject]@{ Started = $true; Reason = $null; Worker = $worker; Entry = $entry; Job = $job }
+            return [pscustomobject]@{ Started = $true; Outcome = 'started'; Http401 = $false; Reason = $null; Worker = $worker; Entry = $entry; Job = $job }
         }
         'already-running' { return (& $no 'A worker of this kind, round and start commit runs already.') }
         { $_ -cin 'refused', 'failed' } {
@@ -156,11 +171,15 @@ function Invoke-SfWorkerStartOnEvent {
             # failed (design section 7). The reason is text from a script: it
             # is shown, never obeyed.
             $answerWord = [string]$read.Document['result']
+            # The start script of the Copilot cloud agent names HTTP 401 in
+            # its reason (Get-SfCopilotAgentAssignResult). The reason only
+            # sets the hint in the log; it never moves the job.
+            if ([string]$read.Document['reason'] -cmatch '\bHTTP 401\b') { $seen.Http401 = $true }
             $endBody = (New-SfWorkerEndLine -Kind ([string]$worker['kind']) -Round ([int]$worker['round']) -StartCommit ([string]$worker['startCommit']) -Result failed) +
                 "`n`nThe start script of the $kindWord answered $answerWord. Its reason: $([string]$read.Document['reason'])`n"
             try { $null = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body $endBody }
-            catch { return (& $no "The start script answered $answerWord. Not known: the run could not write the end record.") }
-            return (& $no "The start script answered $answerWord. The run wrote the end record with failed.")
+            catch { & $note $_; return (& $no "The start script answered $answerWord. Not known: the run could not write the end record." 'not-known') }
+            return (& $no "The start script answered $answerWord. The run wrote the end record with failed." 'failed')
         }
     }
     & $no 'Not known: the start script could not tell if the worker started. The run wrote no end record.'
