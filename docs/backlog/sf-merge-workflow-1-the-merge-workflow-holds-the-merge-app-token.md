@@ -229,4 +229,4 @@ The security pass said FIX FIRST. Each finding, and what was done:
    was open; it was never on main, and this branch removes it.
 
 Mutation checks of the security pass: 7 applied, 7 caught (the merge-call
-rule). The readiness line: see below.
+rule), and 12 applied, 12 caught for the readiness line (the shared rule, the line, the read and its wiring).
