@@ -1,0 +1,95 @@
+name: Factory Copilot start
+
+# The Software Factory start of the Copilot cloud agent (design section 7,
+# How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-NO-PC-1). The
+# coordinator adds the label below after the start record of the job. This
+# workflow then runs the factory's module from the pinned copy in
+# .factory/module/ of the default branch. It runs no model.
+#
+# An issues event runs the workflow file of the default branch, so a job
+# branch cannot change this file for it. The run reads no pull request and no
+# text of the issue: the event gives the commands only the issue number and
+# the login of the account that added the label.
+on:
+  issues:
+    types: [labeled]
+
+# The job's own GITHUB_TOKEN gets only a read of the files. Every call to
+# GitHub uses the owner's fine-grained personal access token
+# FACTORY_COPILOT_START_TOKEN, in the one step that needs it.
+permissions:
+  contents: read
+
+# One run at a time for each job ticket. A run in progress is never
+# cancelled: the claim of the factory module keeps a second run from a second
+# start.
+concurrency:
+  group: factory-copilot-start-${{ github.repository }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  # An account with the triage role can add a label. This job has no
+  # environment and no token: only an owner or the coordinator lets the
+  # next job run.
+  check:
+    name: Check who added the label
+    # Only the factory's own label starts the run.
+    if: github.event.label.name == '<start-label>'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      allowed: ${{ steps.sender.outputs.allowed }}
+    steps:
+      # The checkout holds the module copy and the settings file.
+      - name: Check out the factory folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .factory
+
+      - name: Check who added the label
+        id: sender
+        shell: pwsh
+        env:
+          SF_SENDER: ${{ github.event.sender.login }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $check = Test-SfCopilotStartSender -SettingsPath ./.factory/settings.json -Login $env:SF_SENDER
+          $check.Report
+          if ($check.Allowed -eq $true) { 'allowed=true' | Add-Content -LiteralPath $env:GITHUB_OUTPUT }
+          exit $check.ExitCode
+
+  # The token is a secret of the environment factory-copilot-start, never a
+  # repository secret: any account with write access can read a repository
+  # secret. The environment allows only the default branch, so a workflow
+  # that a worker pushes to a job branch cannot get the token.
+  start:
+    name: Start the Copilot cloud agent
+    needs: check
+    if: needs.check.outputs.allowed == 'true'
+    environment: factory-copilot-start
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the factory folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .factory
+
+      # Event values reach the script only through environment variables. A
+      # start that failed or is Not known ends the step with exit code 1, so
+      # the run is red in GitHub Actions.
+      - name: Start the Copilot cloud agent
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_COPILOT_START_TOKEN }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_EVENT_ISSUE: ${{ github.event.issue.number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $run = Invoke-SfCopilotAgentStart -Repository $env:SF_REPOSITORY -Issue $env:SF_EVENT_ISSUE -WorkType copilot-coding-agent
+          $run.Report
+          exit $run.ExitCode

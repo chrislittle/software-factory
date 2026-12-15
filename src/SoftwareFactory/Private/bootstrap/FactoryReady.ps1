@@ -30,8 +30,11 @@ function Get-SfFactoryReadiness {
         work types that are on (SF-WORKTYPE-SCRIPTS-1), the reviewer
         identity (SF-READY-PROOF-1), the decider identity
         (SF-DECIDER-SOURCE-1), the merge identity
-        (SF-MERGE-IDENTITY-BYPASS-1) and the worker admin rights
-        (SF-WORKER-ADMIN-TOKEN-1). -WorkerAdmin: the answer of
+        (SF-MERGE-IDENTITY-BYPASS-1), the Copilot start (the environment of its
+        token; SF-COPILOT-AGENT-START-NO-PC-1) and the worker admin rights
+        (SF-WORKER-ADMIN-TOKEN-1). -CopilotStart: the answers of
+        Get-SfCopilotStartEnvironmentState, or $null (Not known when the
+        Copilot cloud agent is on). -WorkerAdmin: the answer of
         Get-SfWorkerAdminState, or $null when it was not read (Not known).
     #>
     [CmdletBinding()]
@@ -40,9 +43,10 @@ function Get-SfFactoryReadiness {
         [string]$ReadError = '',
         [System.Collections.IDictionary]$Protection,
         [AllowNull()][string]$ControlIssueState,
-        [AllowNull()][System.Collections.IDictionary]$WorkerAdmin
+        [AllowNull()][System.Collections.IDictionary]$WorkerAdmin,
+        [AllowNull()][System.Collections.IDictionary]$CopilotStart
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Worker admin rights'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Worker admin rights'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -184,6 +188,11 @@ function Get-SfFactoryReadiness {
     Get-SfDeciderIdentityLine -Settings $settings
 
     Get-SfMergeIdentityLine -Branch $branch -Protection $Protection -WorkerAdmin $WorkerAdmin
+
+    # SF-COPILOT-AGENT-START-NO-PC-1 (security pass): the token of the
+    # Copilot start lives only in an environment that allows only the default
+    # branch. -CopilotStart: the answers of Get-SfCopilotStartEnvironmentState.
+    Get-SfCopilotStartLine -Registry $registry -State $CopilotStart -DefaultBranch $branch -Private $Target['private']
 
     Get-SfWorkerAdminLine -Repository ([string]$Target['repository']) -State $WorkerAdmin
 }

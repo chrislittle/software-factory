@@ -22,6 +22,14 @@ read 2026-11-30). The `GITHUB_TOKEN` of a workflow is not a user token.
 | B: a personal access token of the owner as a secret of a GitHub Actions workflow in the target | The owner makes the token and the secret. | Any account with write access can read a repository secret (design section 14.5). An environment secret needs a public repository or a paid plan. |
 | C: the cloud scheduled task coordinator makes the call | A probe: whether the call works from a cloud scheduled task is not measured. | The coordinator then makes a call that starts a worker, which the design gives to no coordinator today. |
 
+## Replaced on 2026-12-15
+
+The owner decided on 2026-12-15 that a factory workflow makes the call with
+a fine-grained personal access token of the owner, for every owner (design
+section 7, How the Copilot cloud agent starts; section 12;
+SF-COPILOT-AGENT-START-NO-PC-1). Choice A stays only as an opt-in for an
+owner who turns PC builders on.
+
 ## Decided
 
 The owner chose A. It needs no secret and no new token.

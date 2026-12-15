@@ -532,6 +532,41 @@ and what waits for it.
     - What waits: SF-DECIDER-WORKFLOW-1 (the decider workflow), the sandbox
       run of SF-DECIDER-SOURCE-1, and each job fact that the decider gives.
 
+17. **Keep the token that starts the Copilot cloud agent in an environment
+    that only the default branch can use** (SF-COPILOT-AGENT-START-NO-PC-1,
+    design section 7, How the Copilot cloud agent starts, The environment).
+    - What was found: any account with write access can read a repository
+      secret. A worker can push a workflow to its own branch and read it.
+      With your token, it could act as you and merge past the guard.
+    - **Do not keep the token as a repository secret.** If you made
+      `FACTORY_COPILOT_START_TOKEN` as a repository secret, delete it
+      (Settings, Secrets and variables, Actions, Repository secrets).
+    - **Do not start this action yet on a target where a work type on your
+      PC is on.** An admin can change the environment. The same wait as
+      action 14 applies (SF-WORKER-ADMIN-TOKEN-1).
+    - The steps, in the target on GitHub:
+      1. Open Settings, then Environments, then New environment.
+      2. Type the name `factory-copilot-start`, then click Configure
+         environment.
+      3. Under Deployment branches and tags, select Selected branches and
+         tags.
+      4. Click Add deployment branch or tag rule. Select the type Branch,
+         type the name of the default branch (for example `main`), and click
+         Add rule. Add no other rule.
+      5. Under Environment secrets, click Add environment secret. Type the
+         name `FACTORY_COPILOT_START_TOKEN`, paste the token, and click Add
+         secret.
+      6. Run `Test-SfFactoryReady -Repository <owner>/<repo>`. The line
+         Copilot start must say Passed.
+    - A private target on GitHub Free has no environment secrets. There the
+      Copilot cloud agent cannot start with no PC. Make the target public,
+      or use GitHub Pro, Team or Enterprise, or use a PC builder.
+    - Not verified: that a workflow on a job branch gets no secret of the
+      environment. SF-COPILOT-AGENT-START-TOKEN-PROBE-1 measures it in the
+      sandbox first.
+    - What waits: every start of the Copilot cloud agent with no PC, and the
+      sandbox run of SF-COPILOT-AGENT-START-NO-PC-1.
+
 ## Done
 
 - 2026-11-29: the owner made software-factory public. Measured after: the

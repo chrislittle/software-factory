@@ -31,8 +31,14 @@
 function Get-SfWorkerStartLabel {
     <#
         The label that the coordinator writes after the start record of a
-        worker in Anthropic's cloud: start:<kind>. $null for every other
-        place, where no cloud scheduled task waits for a label event.
+        worker that an issue event starts:
+          - a worker in Anthropic's cloud: start:<kind>, for a builder, a
+            reviewer or a security reviewer;
+          - the builder of the Copilot cloud agent (Test-SfCopilotAgentWorkType):
+            start:copilot-cloud-agent (Get-SfCopilotAgentStartLabel). Any
+            other kind of that work type gets no label.
+        $null for every other place and kind, where nothing waits for a
+        label event.
 
         Why a label: a cloud scheduled task starts on an issue event, and
         the start record is a comment. The cloud scheduled tasks page does
@@ -40,11 +46,22 @@ function Get-SfWorkerStartLabel {
         label does. So the label event after the start record is the event
         that finds the start record on the job ticket. It is never proof: the run reads the
         job ticket fresh.
+
+        The Copilot cloud agent gets start:copilot-cloud-agent for its
+        builder (SF-COPILOT-AGENT-START-NO-PC-1): the factory workflow
+        factory-copilot-start.yml of the target runs on that label event. A
+        label of its own keeps the two paths apart, so a Claude cloud task
+        never runs for a Copilot job, and the workflow never for a Claude job.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter()][AllowNull()][object]$Entry, [Parameter(Mandatory)][string]$Kind)
-    if ($Entry -isnot [System.Collections.IDictionary] -or $Entry['runsOn'] -cne 'anthropic-cloud') { return $null }
+    if ($Entry -isnot [System.Collections.IDictionary]) { return $null }
+    if (Test-SfCopilotAgentWorkType -Entry $Entry) {
+        if ($Kind -ceq 'builder') { return (Get-SfCopilotAgentStartLabel) }
+        return $null
+    }
+    if ($Entry['runsOn'] -cne 'anthropic-cloud') { return $null }
     # The kinds of Get-SfWorkerScriptKind, written out: the coordinator calls
     # this function, and its allow-list gate lets no Get-Command through. A
     # test holds the two lists together.
@@ -54,9 +71,11 @@ function Get-SfWorkerStartLabel {
 
 function Get-SfStartLabelRepair {
     <#
-        The start labels that a job ticket lacks: one for each worker that
-        runs in Anthropic's cloud while the job ticket has no start:<kind>
-        label. The coordinator writes the label after the start record. A run
+        The start labels that a job ticket lacks: one for each running worker
+        that Get-SfWorkerStartLabel gives a label (a worker in Anthropic's
+        cloud, start:<kind>; the builder of the Copilot cloud agent,
+        start:copilot-cloud-agent) while the job ticket has no such label.
+        The coordinator writes the label after the start record. A run
         that stops between the two leaves a start record that no label event
         follows, and this repair writes the label in the next run
         (CLAUDE.md hard rule 3).
@@ -161,8 +180,9 @@ function Get-SfWorkerClaims {
 function Get-SfCloudWorkerStartDecision {
     <#
     .SYNOPSIS
-        Says whether a run in Anthropic's cloud starts a worker for one job
-        ticket and one work type.
+        Says whether a run in Anthropic's cloud, or a run of the factory
+        workflow of the Copilot cloud agent (-Place copilot-workflow),
+        starts a worker for one job ticket and one work type.
     .DESCRIPTION
         -Issue: the job ticket as GitHub gives it, or $null when the read
         failed. -Comments: every comment of it, or $null when the read
@@ -194,7 +214,11 @@ function Get-SfCloudWorkerStartDecision {
         [Parameter()][AllowNull()][object[]]$CoordinatorSources,
         [Parameter()][AllowNull()][object[]]$TrustedSources,
         [Parameter()][AllowNull()][string[]]$Owners,
-        [Parameter()][long]$ClaimId = 0
+        [Parameter()][long]$ClaimId = 0,
+        # The place of the run: anthropic-cloud, the cloud scheduled task of
+        # a Claude cloud work type; copilot-workflow, the factory workflow
+        # that starts the Copilot cloud agent (SF-COPILOT-AGENT-START-NO-PC-1).
+        [Parameter()][ValidateSet('anthropic-cloud', 'copilot-workflow', IgnoreCase = $false)][string]$Place = 'anthropic-cloud'
     )
     $answer = { param($result, $why, $worker, $entry) [pscustomobject]@{ Result = $result; Reason = $why; Worker = $worker; Entry = $entry; Lost = $false } }
 
@@ -206,7 +230,10 @@ function Get-SfCloudWorkerStartDecision {
     if ($entries.Count -ne 1) { return (& $answer 'nothing' "The registry has no work type $WorkType." $null $null) }
     $entry = $entries[0]
     $name = [string]$entry['name']
-    if ($entry['runsOn'] -cne 'anthropic-cloud') { return (& $answer 'nothing' "The work type $name does not run in Anthropic's cloud." $null $entry) }
+    if ($Place -ceq 'copilot-workflow') {
+        if (-not (Test-SfCopilotAgentWorkType -Entry $entry)) { return (& $answer 'nothing' "The work type $name is not the Copilot cloud agent." $null $entry) }
+    }
+    elseif ($entry['runsOn'] -cne 'anthropic-cloud') { return (& $answer 'nothing' "The work type $name does not run in Anthropic's cloud." $null $entry) }
 
     # ---- the job ticket, read fresh ----
     if ($Issue -isnot [System.Collections.IDictionary]) { return (& $answer 'not-known' 'Not known: the run could not read the job ticket.' $null $entry) }
