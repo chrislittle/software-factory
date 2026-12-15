@@ -286,3 +286,5 @@ secret; a failed read read as ready; not-known before missing; the private
 words when not known; the gate open for not-known; the on flag ignored;
 the read when the agent is off; no line; `private` not passed; the rules
 read for every environment; no repository secret read.
+
+Full suite after a merge of `origin/main`: 5111 passed, 0 failed, 1 skipped; node tests 10 files passed.
