@@ -1576,6 +1576,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $script:wjDispatches | Should -Be 1
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
         [string]$line.Jobs[0] | Should -BeLike '*A run of the merge workflow for this commit waits or runs.*'
+        [string]$line.Jobs[0] | Should -Not -BeLike '*The coordinator asks the merge workflow*' -Because 'the run waits for the open run; it asks nothing'
 
         # 3. The new run ends with no merge: it came after the owner's removal, so the job stops again.
         $script:wjRuns[1].status = 'completed'; $script:wjRuns[1].conclusion = 'failure'
