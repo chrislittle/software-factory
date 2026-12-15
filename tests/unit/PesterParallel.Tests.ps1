@@ -389,10 +389,10 @@ Describe 'the run: groups in their own processes, and one verdict' {
 Describe 'the verdict of one group: only Passed passes (review of SF-TEST-PARALLEL-1)' {
     BeforeAll {
         function New-SfVerdictData {
-            param([int]$Passed = 0, [int]$Skipped = 0, [string]$Run = 'Passed', [int]$Total = 1)
+            param([int]$Passed = 0, [int]$Skipped = 0, [string]$Run = 'Passed', [string[]]$Empty = @())
             [ordered]@{
                 passed = $Passed; failed = 0; skipped = $Skipped; tests = @(); files = @(); blocks = @(); fileErrors = @(); seconds = @()
-                run = [ordered]@{ result = $Run; failedContainers = 0; total = $Total }
+                run = [ordered]@{ result = $Run; failedContainers = 0 }; empty = $Empty
             } | ConvertTo-Json -Depth 6 | ConvertFrom-Json
         }
     }
@@ -407,10 +407,22 @@ Describe 'the verdict of one group: only Passed passes (review of SF-TEST-PARALL
         $v.Failures[0].name | Should -Match '^group 1: Pester gave the result'
     }
 
-    It 'fails a group whose files hold no test, though Pester says Passed' {
-        $v = Measure-SfGroupResult -Group (New-SfVerdictData -Total 0) -Label 'group 2'
-        $v.Failed | Should -Be 1
-        $v.Failures[0].name | Should -BeExactly 'group 2: its files hold no test, so the group proves nothing'
+    It 'fails each file that holds no test, though the group has passed tests and Pester says Passed' {
+        $v = Measure-SfGroupResult -Group (New-SfVerdictData -Passed 3 -Empty @('C:\t\E.Tests.ps1', 'C:\t\F.Tests.ps1')) -Label 'group 2'
+        $v.Failed | Should -Be 2
+        @($v.Failures.name) | Should -Be @('holds no test, so it proves nothing: E.Tests.ps1', 'holds no test, so it proves nothing: F.Tests.ps1')
+    }
+
+    It 'ConvertTo-SfGroupResult lists a file with no test, and not a file with only a skipped test' {
+        $c = {
+            param($Item, $Total, $Result)
+            [pscustomobject]@{ Item = $Item; Result = $Result; ErrorRecord = @(); FailedCount = 0; PassedCount = 0; TotalCount = $Total
+                Duration = [timespan]::FromSeconds(1); DiscoveryDuration = [timespan]::Zero }
+        }
+        $result = [pscustomobject]@{ PassedCount = 1; FailedCount = 0; SkippedCount = 1; Result = 'Passed'; FailedContainersCount = 0; Failed = @(); FailedBlocks = @()
+            Containers = @((& $c 'C:\t\E.Tests.ps1' 0 'NotRun'), (& $c 'C:\t\S.Tests.ps1' 1 'Skipped'), (& $c 'C:\t\A.Tests.ps1' 1 'Passed')) }
+        $doc = ConvertTo-SfGroupResult -Result $result | ConvertTo-Json -Depth 6 | ConvertFrom-Json
+        @($doc.empty) | Should -Be @('C:\t\E.Tests.ps1')
     }
 
     It 'passes a group whose only tests are skipped, or only inconclusive' {
@@ -418,10 +430,13 @@ Describe 'the verdict of one group: only Passed passes (review of SF-TEST-PARALL
         (Measure-SfGroupResult -Group (New-SfVerdictData) -Label 'g').Failed | Should -Be 0
     }
 
-    It 'a run: a group of a file with no test fails; groups of a skipped-only and an inconclusive-only file pass' {
+    It 'a run: a file with no test fails <Note>; a skipped-only and an inconclusive-only file pass' -ForEach @(
+        @{ Groups = '1'; Note = 'in a group with a passing file' }
+        @{ Groups = '2'; Note = 'in a group of its own' }
+    ) {
         $empty = New-SfTestSuite @{ 'A.Tests.ps1' = $script:passing; 'E.Tests.ps1' = "Describe 'e' { }" }
-        $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', $empty, '-Groups', '2', '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
-        $r.Text | Should -Match 'FAIL group \d \(1 files\): its files hold no test'
+        $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', $empty, '-Groups', $Groups, '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
+        $r.Text | Should -Match 'FAIL holds no test, so it proves nothing: E\.Tests\.ps1'
         $r.ExitCode | Should -Be 1
         $quiet = New-SfTestSuite @{
             'A.Tests.ps1' = $script:passing
@@ -465,6 +480,26 @@ Describe 'a failed run prints each whole error (review of SF-TEST-PARALLEL-1)' {
         $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', $dir, '-Groups', '1', '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
         $r.ExitCode | Should -Be 0
         $r.Text | Should -Not -Match '----'
+    }
+}
+
+Describe 'Test-SfSameParent: the parent start time, read in another process (review of SF-TEST-PARALLEL-1)' {
+    It 'is the same parent when the two reads are <What>' -ForEach @(
+        @{ What = 'equal (Windows)'; Diff = 0 }
+        @{ What = '0.4 ms apart (Linux)'; Diff = 3775 }
+        @{ What = '2.8 ms apart, the other way (Linux)'; Diff = -27565 }
+        @{ What = 'just under half a second apart'; Diff = 4999999 }
+    ) {
+        $start = 639328884698134919
+        Test-SfSameParent -Expected $start -Actual ($start + $Diff) | Should -BeTrue
+    }
+
+    It 'is not the same parent when the two reads are <What>' -ForEach @(
+        @{ What = 'half a second apart'; Diff = 5000000 }
+        @{ What = 'a minute apart, the other way'; Diff = -600000000 }
+    ) {
+        $start = 639328884698134919
+        Test-SfSameParent -Expected $start -Actual ($start + $Diff) | Should -BeFalse
     }
 }
 

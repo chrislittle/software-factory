@@ -231,6 +231,25 @@ function Get-SfErrorDetail {
     (@($parts) -join "`n").Trim()
 }
 
+function Test-SfSameParent {
+    <#
+    .SYNOPSIS
+        True when a process start time read in the group (-Actual, UTC
+        ticks) is the parent's start time that the parent gave (-Expected):
+        the two are less than half a second apart.
+    .DESCRIPTION
+        Review of SF-TEST-PARALLEL-1 (re-check): on Linux .NET works out a
+        process start time from the boot time that each process reads for
+        itself, so two processes read one parent's start time 0.4 to 2.8 ms
+        apart (measured in WSL Ubuntu, pwsh on .NET 10). An exact compare
+        made every group on Linux end itself in its first second. Half a
+        second still tells the parent from a new process that got its id: a
+        process id is not given again that fast.
+    #>
+    param([Parameter(Mandatory)][long]$Expected, [Parameter(Mandatory)][long]$Actual)
+    [Math]::Abs($Expected - $Actual) -lt 5000000
+}
+
 function Format-SfFailureDetail {
     <#
     .SYNOPSIS
@@ -275,9 +294,13 @@ function ConvertTo-SfGroupResult {
         passed     = $Result.PassedCount
         failed     = $Result.FailedCount
         skipped    = $Result.SkippedCount
-        # total: every test Pester found, of every result. A group whose
-        # files hold no test at all says so (Measure-SfGroupResult).
-        run        = [ordered]@{ result = [string]$Result.Result; failedContainers = [int]$Result.FailedContainersCount; total = [int]$Result.TotalCount }
+        run        = [ordered]@{ result = [string]$Result.Result; failedContainers = [int]$Result.FailedContainersCount }
+        # Each file that holds no test at all, read per file, so the verdict
+        # does not depend on which files share a group. Pester calls such a
+        # file NotRun and the run Passed (measured 2026-12-14 with Pester
+        # 5.9.1: a file with an empty Describe, and a file with no Describe).
+        # A file that threw while Pester read it is in "files" already.
+        empty      = @($Result.Containers | Where-Object { [int]$_.TotalCount -eq 0 -and $_.Result -ne 'Failed' -and -not @($_.ErrorRecord).Count } | ForEach-Object { [string]$_.Item })
         tests      = @($Result.Failed | ForEach-Object {
                 [ordered]@{ name = $_.ExpandedPath; why = Get-SfFirstLines ([string]$_.ErrorRecord.Exception.Message); detail = Get-SfErrorDetail -Records $_.ErrorRecord } })
         # A file whose discovery or set-up threw has no failed TEST to show:
@@ -310,9 +333,9 @@ function Measure-SfGroupResult {
         A failed file counts as one failure. A failed block or a file-level
         error is a reason only: the tests it failed are counted already. A
         group whose result from Pester is not Passed, or that has a failed
-        container, is a failure even when nothing else names one. So is a
-        group whose files hold no test, and a result with no run record,
-        which cannot be judged.
+        container, is a failure even when nothing else names one. So is each
+        file that holds no test, and a result with no run record, which
+        cannot be judged.
     #>
     param([Parameter(Mandatory)]$Group, [Parameter(Mandatory)][string]$Label)
     $failures = [System.Collections.Generic.List[object]]::new()
@@ -328,17 +351,16 @@ function Measure-SfGroupResult {
         }
         $failures.Add([pscustomobject]@{ name = $name; why = $f.why; detail = $f.detail }); $failed++
     }
+    # A file with no test proves nothing. A file that holds only skipped or
+    # only inconclusive tests has a test, and passes.
+    foreach ($e in @($Group.empty)) {
+        if (-not $e) { continue }
+        $failures.Add([pscustomobject]@{ name = "holds no test, so it proves nothing: $(Split-Path ([string]$e) -Leaf)"; why = @() }); $failed++
+    }
     foreach ($b in @($Group.blocks)) { if ($b) { $failures.Add([pscustomobject]@{ name = "set-up or clean-up failed: $($b.name)"; why = $b.why; detail = $b.detail }) } }
     foreach ($f in @($Group.fileErrors)) { if ($f) { $failures.Add([pscustomobject]@{ name = "set-up or clean-up failed in $(Split-Path ([string]$f.name) -Leaf)"; why = $f.why; detail = $f.detail }) } }
     if (-not $Group.run) {
         $failures.Add([pscustomobject]@{ name = "$Label gave a result with no run record, so the run cannot be judged"; why = @() }); $failed++
-    }
-    elseif ($failed -eq 0 -and $Group.run.PSObject.Properties.Name -contains 'total' -and [int]$Group.run.total -eq 0) {
-        # Every file of the group holds no test. Pester calls that Passed
-        # (measured 2026-12-14 with Pester 5.9.1: a file with an empty
-        # Describe, and a file with no Describe). A file that holds only
-        # skipped or only inconclusive tests has a test, and passes.
-        $failures.Add([pscustomobject]@{ name = "${Label}: its files hold no test, so the group proves nothing"; why = @() }); $failed++
     }
     elseif ($failed -eq 0 -and ([string]$Group.run.result -ne 'Passed' -or [int]$Group.run.failedContainers -gt 0)) {
         # Only Passed passes: Failed, NotRun or a result that a new Pester
@@ -432,13 +454,16 @@ if ($GroupFile) {
     # the same id.
     if ($ParentId) {
         $watcher = [powershell]::Create()
+        # The watch runs in a runspace of its own, so it gets the text of
+        # Test-SfSameParent, not the function: one rule, in one place.
         $null = $watcher.AddScript({
-                param([int]$Id, [long]$Ticks)
+                param([int]$Id, [long]$Ticks, [string]$SameText)
+                $same = [scriptblock]::Create($SameText)
                 while ($true) {
                     $alive = $false
                     try {
                         $parent = [System.Diagnostics.Process]::GetProcessById($Id)
-                        $alive = (-not $parent.HasExited) -and $parent.StartTime.ToUniversalTime().Ticks -eq $Ticks
+                        $alive = (-not $parent.HasExited) -and (& $same $Ticks $parent.StartTime.ToUniversalTime().Ticks)
                     }
                     catch { $alive = $false }
                     # Kill($true) refuses a tree that holds the calling
@@ -448,7 +473,7 @@ if ($GroupFile) {
                     if (-not $alive) { [System.Diagnostics.Process]::GetCurrentProcess().Kill() }
                     Start-Sleep -Seconds 1
                 }
-            }).AddArgument($ParentId).AddArgument($ParentStartTicks)
+            }).AddArgument($ParentId).AddArgument($ParentStartTicks).AddArgument(${function:Test-SfSameParent}.ToString())
         $null = $watcher.BeginInvoke()
     }
     Import-Module Pester -RequiredVersion $PesterVersion -Force
