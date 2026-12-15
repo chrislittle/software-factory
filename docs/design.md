@@ -3789,9 +3789,9 @@ What these decide:
   a schedule is a scheduled task of Claude.
 - A Claude cloud worker starts by the GitHub trigger on issue events, not by
   the API trigger (SF-CLOUD-WORKER-START-DECISION-1).
-- The part on the PC makes the call that starts the Copilot cloud agent,
-  with `gh` as the owner (choice A of SF-COPILOT-AGENT-START-DECISION-1).
-  Since 2026-12-14 the default must not need the PC (Where builders run by
+- Until 2026-12-15 the part on the PC made the call that starts the Copilot
+  cloud agent, with `gh` as the owner (choice A of
+  SF-COPILOT-AGENT-START-DECISION-1). Since 2026-12-14 the default must not need the PC (Where builders run by
   default, above). The owner decided on 2026-12-15 that a factory workflow
   in the target makes the call, with a fine-grained personal access token
   that the owner makes (How the Copilot cloud agent starts, below;
