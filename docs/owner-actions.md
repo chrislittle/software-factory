@@ -267,7 +267,9 @@ and what waits for it.
     - When no work type on your PC is on, this action waits for the proof
       of each builder of the target:
       - a Claude builder: SF-ACTION-BUILDER-SANDBOX-1 shows whether it can
-        change a rule or read a secret;
+        change a rule or read a secret. For the Claude cloud builder in
+        Anthropic's cloud, this passed on 2026-12-15 (probe 6). For a
+        Claude builder on a runner, probes 1 to 5 are still to run;
       - the Copilot cloud agent: SF-COPILOT-RUNNER-PROBE-1 and
         SF-COPILOT-AGENT-1 show the same. Its pull requests and commits
         carry your GitHub user.
