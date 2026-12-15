@@ -3660,8 +3660,11 @@ read 2026-12-14):
      for workflow runs" for the Copilot cloud agent was on (measured,
      SF-COPILOT-AGENT-1). The owner switched it off in `factory-sandbox`
      (docs/owner-actions.md, Done). Each target needs the same setting.
-  3. A start call that does not need the owner's sign-in on the PC
-     (SF-COPILOT-AGENT-START-PROBE-1, SF-COPILOT-AGENT-START-NO-PC-1).
+  3. A start call that does not need the owner's sign-in on the PC. A
+     Claude cloud scheduled task can make it, and a workflow's
+     `GITHUB_TOKEN` cannot (measured 2026-12-15,
+     SF-COPILOT-AGENT-START-PROBE-1). The start is built in
+     SF-COPILOT-AGENT-START-NO-PC-1.
 
 **Why** (each page read 2026-12-14). Products that run an agent with no
 person present run it in a place of the vendor, with an identity of its
@@ -3840,11 +3843,12 @@ What these decide:
   the API trigger (SF-CLOUD-WORKER-START-DECISION-1).
 - The part on the PC makes the call that starts the Copilot cloud agent,
   with `gh` as the owner (choice A of SF-COPILOT-AGENT-START-DECISION-1).
-  Two sandbox probes can find a way that needs no PC
-  (SF-COPILOT-AGENT-START-PROBE-1). Since 2026-12-14 the default must not
-  need the PC (Where builders run by default, above). So a start with no PC
-  is an open item, and those probes are no longer optional
-  (SF-COPILOT-AGENT-START-NO-PC-1). Choice A stays for an owner who turns a
+  Since 2026-12-14 the default must not need the PC (Where builders run by
+  default, above). The two sandbox probes of 2026-12-15 found one way: a
+  Claude cloud scheduled task can make the call, and a workflow's
+  `GITHUB_TOKEN` cannot (section 7, A GitHub-hosted runner;
+  SF-COPILOT-AGENT-START-PROBE-1). The start with no PC is built in
+  SF-COPILOT-AGENT-START-NO-PC-1. Choice A stays for an owner who turns a
   PC work type on.
 
 An earlier text of this section read the first quote as a decision against
@@ -4476,13 +4480,27 @@ products: the Copilot cloud agent, and Copilot code review.
   a personal access token or a GitHub App user-to-server token"
   (https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api,
   read 2026-11-30). The `GITHUB_TOKEN` of a workflow is not a user token.
-  The command on the PC makes the call, with `gh` as the owner: the one
-  measured way (decided, section 12; SF-COPILOT-AGENT-START-DECISION-1).
-  Whether GitHub refuses the call with a `GITHUB_TOKEN` is not measured.
-  SF-COPILOT-AGENT-START-PROBE-1: probe 1 measures that call, and probe 2
-  the call from a Claude cloud scheduled task. Since 2026-12-14 no PC work
-  type is on by default, so the default needs a start with no PC. That is
-  an open item (SF-COPILOT-AGENT-START-NO-PC-1), and it needs the probe.
+  The command on the PC makes the call, with `gh` as the owner
+  (decided, section 12; SF-COPILOT-AGENT-START-DECISION-1).
+- **Measured on 2026-12-15** in `factory-sandbox-public`
+  (SF-COPILOT-AGENT-START-PROBE-1):
+  - Probe 1, a workflow with its own `GITHUB_TOKEN`: GitHub refused the
+    call with HTTP 403 "Forbidden". It refused it with the permissions
+    `issues: write` alone, and again with `issues: write` and
+    `pull-requests: write`, which GitHub's answer header names. No
+    assignee was added. So a workflow with `GITHUB_TOKEN` cannot start the
+    Copilot cloud agent.
+  - Probe 2, a Claude cloud scheduled task session (the owner's connected
+    GitHub access through Anthropic's proxy): GitHub accepted the call
+    with HTTP 201. The timeline shows the assignment by the owner's
+    account. GitHub also added the owner's account as an assignee. The
+    Copilot cloud agent opened a draft pull request 10 seconds later,
+    recorded `copilot_work_started` 54 seconds after the call, and
+    `copilot_work_finished` 47 seconds after that.
+  - So a part in Anthropic's cloud can start the Copilot cloud agent with
+    no PC. SF-COPILOT-AGENT-START-NO-PC-1 builds that start. The Copilot
+    path then needs a Claude account for its start; an owner with only
+    GitHub Copilot needs another way, which is in the same item.
 - The same page gives the call an `agent_assignment` object with `model`,
   `base_branch` and `custom_instructions`. That is the place for
   SF-MODEL-CHOICE-1.
@@ -5048,7 +5066,7 @@ Content-Security-Policy. These things are different:
 | A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
-| What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | Decided by the owner, choice A (recorded 2026-11-30): the command on the PC makes the call, with `gh` as the owner. It is the one measured way, and it needs no secret. Since 2026-12-14 choice A is only for an owner who turns a PC work type on. The default needs a start with no PC, which is open (SF-COPILOT-AGENT-START-NO-PC-1), so the two sandbox probes are no longer optional (SF-COPILOT-AGENT-START-PROBE-1). |
+| What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | Decided by the owner, choice A (recorded 2026-11-30): the command on the PC makes the call, with `gh` as the owner. It is the one measured way, and it needs no secret. Since 2026-12-14 choice A is only for an owner who turns a PC work type on. The default needs a start with no PC (SF-COPILOT-AGENT-START-NO-PC-1). The two sandbox probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1). |
 | Where builders run (section 7, Where builders run by default; SF-BUILDER-HOST-1) | Decided 2026-12-14 by the owner. A builder never runs on the owner's PC by default. Its host is a choice for each target, of three: a GitHub-hosted runner, a builder-only runner pool of the owner (private targets only), or Anthropic's cloud. The default Claude builder of every target, public or private, is the Claude cloud builder in Anthropic's cloud, on the owner's Claude plan (one way, nothing special unless it is needed). A builder never runs on a runner that runs the target's CI. A private target never depends on included GitHub Actions minutes. On a public target the Copilot cloud agent runs on a GitHub-hosted runner. On a private target it runs on the owner's builder-only pool of ephemeral single-use self-hosted runners (Ubuntu x64), never the CI runners. A small starter makes one fresh machine for each job, and its credential stays in Azure Key Vault. The Claude builder uses that pool only when the owner chooses it. The Copilot cloud agent's custom environment was considered and rejected: its machine runs all the time, its host is a prerelease, and it holds a Copilot sign-in. The Claude Code GitHub Action builder, signed in with the plan key `CLAUDE_CODE_OAUTH_TOKEN`, is the second choice of Claude builder. An owner with only GitHub Copilot gets the Copilot cloud agent. The goal is that no worker of any role runs on the PC by default and the PC runs only the app; today the catalogue still sets PC builders and the Claude reviewers on the PC (SF-BOOTSTRAP-PLAN-KEY-1, SF-REVIEWERS-OFF-PC-1). A PC work type is a work type that the owner turns on, after a warning that it runs with the owner's own GitHub sign-in and rights. The switch of `gh` on the PC to a fine-grained token (decided 2026-12-11) is no longer a step for every owner: a `gh` sign-in is for the whole PC, so it changes every other project of the owner. |
 | Which builder takes a risky job or a complex job when no PC builder is on (section 7, Which builder takes a risky job or a complex job; SF-ROUTE-BUILDER-HOST-1) | Decided 2026-12-15 by the owner: choice A of SF-ROUTE-BUILDER-HOST-1. It replaces the decision of 2026-11-30 that a risky job never goes to a cloud builder (SF-JOB-FACTS-1). A probe must show that a builder of a host cannot change a rule or read a secret. After that probe, the builder of that host takes risky jobs and complex jobs. A risky job still gets the security pass, and the guard still checks it. Probe 6 of SF-ACTION-BUILDER-SANDBOX-1 showed this for Anthropic's cloud on 2026-12-15. So a risky job and a complex job can go to a builder on the PC or in Anthropic's cloud. The runner hosts wait for their probe (SF-ROUTE-RUNNER-HOST-1). |
 | The source of the factory's structure and terms (section 3b; SF-LOOPS-DESIGN-1) | Decided 2026-12-03 by the owner: the engineering post that section 3b names is the factory's official source, and the factory uses its terms. The owner's words: "it should influence the design & framework fully as its official... the terminology should align". |

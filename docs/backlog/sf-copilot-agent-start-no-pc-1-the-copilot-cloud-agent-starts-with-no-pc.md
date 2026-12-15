@@ -21,6 +21,17 @@ work.
 SF-COPILOT-AGENT-START-PROBE-1 holds the two probes (a workflow, a Claude
 cloud scheduled task). This item builds the way that a probe proves.
 
+## Measured on 2026-12-15 (SF-COPILOT-AGENT-START-PROBE-1)
+
+A Claude cloud scheduled task started the Copilot cloud agent with one REST
+call (HTTP 201), and the agent worked the issue. A workflow's `GITHUB_TOKEN`
+was refused (HTTP 403), with `issues: write` and `pull-requests: write`. So
+the way to build is a start in Anthropic's cloud, like the Claude cloud
+builder's start (design section 7, How a worker starts). That way needs a
+Claude account. For an owner with only GitHub Copilot, the start with no PC
+is still open: the item names a way, or asks the owner (a user token
+stored as a secret is the owner's decision).
+
 ## What it must prove
 
 - SF-COPILOT-AGENT-START-PROBE-1 is done, or the design says why no probe
