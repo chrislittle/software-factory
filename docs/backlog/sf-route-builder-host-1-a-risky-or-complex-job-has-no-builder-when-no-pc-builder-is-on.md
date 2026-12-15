@@ -184,6 +184,26 @@ and for each value with no default; the screen for versions 5, 7 and 8; Not
 known for version 9. Tests that named version 7 as the newest now name 8,
 each with a comment. Each new test failed before the code.
 
-**Round 1 mutation checks: MUTATION_COUNT.**
+**Round 1 mutation checks: 16 applied, 16 caught.**
 
-MUTATION_TABLE
+| Mutation | Result |
+|---|---|
+| R1 the reader refuses version 8 | caught (SettingsVersion8 7, Settings 296) |
+| R2 the reader does not put the old default back | caught (SettingsVersion8 12, Settings 1) |
+| R3 the reader treats version 7 as new | caught (SettingsVersion8 5) |
+| R4 the reader writes over the complex places that an old file gives | caught (SettingsVersion8 3) |
+| R5 the reader gives back version 7 | caught (SettingsVersion8 7, Settings 5) |
+| R6 version 8 gets the old default (`Get-SfComplexPlaceDefault`) | caught (SettingsVersion8 1) |
+| R7 an unknown version gets a guessed default | caught (SettingsVersion8 2) |
+| R8 the move writes no complexity into a file that has none | caught (SettingsVersion8 2, InstallNovice 9) |
+| R9 the move adds no complex rule when the file has only simple | caught (SettingsVersion8 1) |
+| R10 the move adds no places to a complex rule without them | caught (SettingsVersion8 1) |
+| R11 the moves stop at version 7 | caught (SettingsVersion8 1, InstallNovice 9) |
+| R12 the bootstrap writes version 7 | caught (Bootstrap 2, InstallNovice 1) |
+| R13 the schema stays version 7 | caught (SettingsVersion8 1, Settings 20, InstallNovice 2) |
+| R14 the app gives an old file the new default | caught (node 3) |
+| R15 the app guesses a default for an unknown version | caught (node 2) |
+| R16 the screen uses the version 8 default for every file | caught (node 3) |
+
+The full suite after `origin/main` was merged: 4985 passed, 0 failed, 1
+skipped; the 10 node files passed.
