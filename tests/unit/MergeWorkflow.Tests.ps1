@@ -406,6 +406,8 @@ Describe 'the first step of the merge job: it refuses a run off the head of the 
         @{ What = 'a full commit id (short)'; Change = @{ Commit = 'e0b7d4c' }; Name = 'commit' }
         @{ What = 'a full commit id (upper case)'; Change = @{ Commit = 'E0B7D4C2A8E5F1B3D6A9C0E2F4B7D8A1C3F6C1A9' }; Name = 'commit' }
         @{ What = 'a full commit id (a branch name)'; Change = @{ Commit = 'main' }; Name = 'commit' }
+        @{ What = 'a full commit id (41 characters)'; Change = @{ Commit = 'e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c3f6c1a90' }; Name = 'commit' }
+        @{ What = 'a full commit id (with more text)'; Change = @{ Commit = 'e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c3f6c1a9; exit 0' }; Name = 'commit' }
     ) {
         $d = Get-SfStartDecision $Change
         $d.Allowed | Should -BeFalse
@@ -500,6 +502,19 @@ Describe 'the merge run of one job and commit: a dispatch goes only when no run 
 
     It 'a list that was not read is Not known: no dispatch (<What>)' -ForEach @(@{ What = 'null'; Runs = $null }, @{ What = 'a text'; Runs = 'runs' }) {
         (Get-SfAsk -Runs $Runs).Do | Should -BeExactly 'not-known'
+    }
+
+    It 'the owner''s run with a list that was not read: Not known, no dispatch and no read after (Send-SfMergeWorkflowAsk)' {
+        $out = InModuleScope SoftwareFactory -Parameters @{ c = $script:prHead } {
+            param($c)
+            Mock Send-SfMergeDispatch { throw 'The test allows no dispatch.' }
+            Mock Read-SfMergeRuns { throw 'The test allows no read.' }
+            Send-SfMergeWorkflowAsk -Repository 'contoso/target' -Job 7 -PullRequest 16 -Commit $c -Branch 'main' -MainHead ('c' * 40) -Runs $null
+            Should -Invoke Send-SfMergeDispatch -Times 0 -Exactly
+            Should -Invoke Read-SfMergeRuns -Times 0 -Exactly
+        }
+        $out.Outcome | Should -BeExactly 'not-known'
+        @($out.Lines) | Should -Be @('Not known: the merge command could not read the runs of the merge workflow.', 'Nothing changed.')
     }
 
     It 'an asker it does not know is refused' {

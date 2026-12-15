@@ -1306,6 +1306,28 @@ Describe 'the merge command and the merge workflow (SF-MERGE-WORKFLOW-1)' {
         $run.Lines | Should -Contain 'Pull request #16 is open. The merge job merges it when the guard allows it again.'
     }
 
+    It 'the owner''s run: a proof with <What>: Not known, and no dispatch' -ForEach @(
+        @{ What = 'no head of main'; Value = $null }
+        @{ What = 'a head of main that is not a full commit'; Value = 'main' }
+    ) {
+        # Get-SfMcGuard mocks the GitHub reads with these answers; the plan
+        # then gets the answers as the merge command reads them.
+        (Get-SfMcGuard (New-SfMwAnswers)).decision | Should -BeExactly 'allow'
+        $plan = InModuleScope SoftwareFactory -Parameters @{ v = $Value } {
+            param($v)
+            $a = Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7
+            $proof = New-SfMergeProof -Answers $a
+            $json = ConvertTo-Json -InputObject $proof -Depth 64 -Compress
+            $decision = ConvertFrom-Json -InputObject (Test-SfMergeAllowed -ProofJson $json) -AsHashtable
+            $read = ConvertFrom-Json -InputObject $json -AsHashtable -NoEnumerate
+            $decision['decision'] | Should -BeExactly 'allow' -Because 'the guard allows, so only the plan''s own check can stop the dispatch'
+            $read['mainHeadCommit'] = $v
+            Get-SfMergeCommandPlan -Repository 'contoso/factory-sandbox' -Answers $a -Proof $read -Decision $decision -Job 7 -PullRequest 16
+        }
+        $plan.Outcome | Should -BeExactly 'not-known'
+        $plan.Lines | Should -Contain 'Not known: the merge command could not read the head of the default branch.'
+    }
+
     It 'the owner''s run: GitHub does not list the run yet after the dispatch: the lines say so' {
         Use-SfMcWorld -World (New-SfMwAnswers)
         Use-SfMwDispatch -Answer 'late'

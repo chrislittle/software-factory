@@ -5031,18 +5031,18 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
                 stops the first ask after GitHub took the dispatch, and runs it
                 again. Returns Threw (the message, or $null) and the calls.
             #>
-            param([object[]]$Runs = @(), [switch]$ListFails, [switch]$DispatchFails, [switch]$BranchFails, [switch]$NoHead, [switch]$TakeThenFail, [switch]$Keep)
-            InModuleScope SoftwareFactory -Parameters @{ runs = $Runs; lf = [bool]$ListFails; df = [bool]$DispatchFails; bf = [bool]$BranchFails; nh = [bool]$NoHead; tf = [bool]$TakeThenFail; keep = [bool]$Keep; h = $script:mwHead; m = $script:mwMain } {
-                param($runs, $lf, $df, $bf, $nh, $tf, $keep, $h, $m)
+            param([object[]]$Runs = @(), [switch]$ListFails, [switch]$DispatchFails, [switch]$BranchFails, [switch]$NoHead, [switch]$TakeThenFail, [switch]$Keep, [switch]$ListNotList)
+            InModuleScope SoftwareFactory -Parameters @{ runs = $Runs; lf = [bool]$ListFails; df = [bool]$DispatchFails; bf = [bool]$BranchFails; nh = [bool]$NoHead; tf = [bool]$TakeThenFail; keep = [bool]$Keep; h = $script:mwHead; m = $script:mwMain; ln = [bool]$ListNotList } {
+                param($runs, $lf, $df, $bf, $nh, $tf, $keep, $h, $m, $ln)
                 if (-not $keep) {
                     $script:mwCalls = [System.Collections.Generic.List[string]]::new()
                     $script:mwWorld = @{ runs = [System.Collections.Generic.List[object]]::new() }
                     foreach ($r in $runs) { $script:mwWorld.runs.Add($r) }
                 }
-                $script:mwWorld.lf = $lf; $script:mwWorld.df = $df; $script:mwWorld.bf = $bf; $script:mwWorld.nh = $nh; $script:mwWorld.tf = $tf; $script:mwWorld.m = $m
+                $script:mwWorld.lf = $lf; $script:mwWorld.df = $df; $script:mwWorld.bf = $bf; $script:mwWorld.nh = $nh; $script:mwWorld.tf = $tf; $script:mwWorld.m = $m; $script:mwWorld.ln = $ln
                 Mock Read-SfCoordinatorDefaultBranch { $script:mwCalls.Add('branch'); if ($script:mwWorld.bf) { throw 'GitHub answered HTTP 500 for GET repos/contoso/target.' }; 'trunk' }
                 Mock Read-SfCoordinatorBranchHead { $script:mwCalls.Add("head $Branch"); if ($script:mwWorld.nh) { return $null }; $script:mwWorld.m }
-                Mock Read-SfMergeRuns { $script:mwCalls.Add("list $Commit"); if ($script:mwWorld.lf) { throw 'GitHub answered HTTP 502.' }; , @($script:mwWorld.runs) }
+                Mock Read-SfMergeRuns { $script:mwCalls.Add("list $Commit"); if ($script:mwWorld.lf) { throw 'GitHub answered HTTP 502.' }; if ($script:mwWorld.ln) { return 'not a list' }; , @($script:mwWorld.runs) }
                 Mock Send-SfMergeDispatch {
                     $script:mwCalls.Add("dispatch $Branch $Job $PullRequest $Commit")
                     if ($script:mwWorld.df) { throw 'GitHub answered HTTP 422 for POST repos/contoso/target/actions/workflows/factory-merge.yml/dispatches.' }
@@ -5098,6 +5098,18 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
         $out = Invoke-SfAskMergeRun -BranchFails:$Branch -ListFails:$List -NoHead:$NoHead
         $out.Threw | Should -Not -BeNullOrEmpty
         @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+    }
+
+    It 'no head of the default branch: the step stops as Not known before it reads the runs' {
+        $out = Invoke-SfAskMergeRun -NoHead
+        $out.Threw | Should -BeExactly 'Not known: GitHub gave no head commit for the branch trunk.'
+        @($out.Calls) | Should -Be @('branch', 'head trunk')
+    }
+
+    It 'a run list that is not a list: the step stops as Not known, and no dispatch goes' {
+        $out = Invoke-SfAskMergeRun -ListNotList
+        $out.Threw | Should -BeExactly 'Not known: the coordinator could not read the runs of the merge workflow.'
+        @($out.Calls) | Should -Be @('branch', 'head trunk', "list $script:mwMain")
     }
 
     It 'a dispatch that fails is sent once, never again in the step, and the step stops' {
