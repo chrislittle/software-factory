@@ -40,4 +40,16 @@ time.
 - Tests: `tests/unit/PcWorkerProcess.Tests.ps1`, 7 tests with a stand-in
   process that ends between the reads. Each failed before the code (the
   function did not exist) and passes after it.
-- Mutation checks: see the section below.
+- Mutation checks: 4 applied, 4 caught (`PcWorkerProcess.Tests.ps1`; the
+  file restored and `git status` clean after each):
+  - M1, no second read of `HasExited` after `Refresh`: the two race tests
+    failed ("The start time of process 4242 cannot be read." was thrown).
+  - M2, a running process with no start time returns $null: the two Not
+    known tests failed (no exception was thrown).
+  - M3, no compare of the start time: "started at another time" failed (the
+    process came back).
+  - M4, no first read of `HasExited`: "ended at the first read" failed (the
+    process came back), and the two race tests failed.
+- The existing PC worker tests (`PcWorkerScript.Tests.ps1`, 92 tests,
+  real local processes) pass.
+- Found on the way: nothing new.
