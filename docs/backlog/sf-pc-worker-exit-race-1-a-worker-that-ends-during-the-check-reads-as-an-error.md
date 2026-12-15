@@ -14,8 +14,10 @@ code: the status script reads failed" failed on Linux with "You cannot call
 a method on a null-valued expression" in `Get-SfPcWorkerProcessHandle`.
 
 The cause: the check read `HasExited` (false), then the process ended,
-then the check read `StartTime`. .NET gave no start time, and the next call
-on it threw. A process that ended is not running, so the right answer is
+then the check read `StartTime`. The read failed, and PowerShell (with no
+strict mode) gives `$null` for a .NET property getter that throws (measured
+by the review on 2026-12-15 with pwsh 7). The next call on that `$null`
+threw. A process that ended is not running, so the right answer is
 "not running". With the error, the status script says Not known (or
 failed) for a worker that had just ended, and the test failed some of the
 time.
@@ -53,3 +55,24 @@ time.
 - The existing PC worker tests (`PcWorkerScript.Tests.ps1`, 92 tests,
   real local processes) pass.
 - Found on the way: nothing new.
+
+**Independent review, round 1: FIX FIRST, 1 must fix.**
+
+- MUST FIX: no test covered the catch around `Refresh` and the second
+  `HasExited`. That catch keeps "cannot read" unknown. Changed to "ended",
+  it would let a running worker read as not running, and no test failed
+  (the reviewer's mutation). Fixed: a test with a stand-in whose `Refresh`
+  throws; the read must throw and dispose. Mutation M5, that catch says
+  "ended": applied, caught (the new test failed, no exception thrown).
+  8 tests now.
+- NOTE: no test holds `Get-SfPcWorkerProcessHandle` to the new function.
+  `GetProcessById` cannot be faked, and the link is one line. The tests
+  cover `Select-SfPcWorkerProcess` only, not the handle path.
+- NOTE: with a real process, a `StartTime` read never throws in
+  PowerShell: it gives `$null`. So the `throw $readError` line runs only
+  with a stand-in. It stays as a guard for strict mode.
+- NOTE: on Windows the reviewer measured that `StartTime` of a process
+  object stays readable after the process ends. There the same window gives
+  "running" for one check, and the next check is right.
+- Not verified: a real process of another user, and CI on Linux before the
+  merge.
