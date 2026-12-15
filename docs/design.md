@@ -3153,7 +3153,9 @@ it (section 5, Merging).
   a change of the repository settings, a change of the Actions permissions
   and a new webhook. It refused these reads with HTTP 403 too: the secret
   list, the secret public key, the Actions permissions and the Actions
-  variables. It allowed the read of the ruleset list (Host 3, below).
+  variables. It allowed the read of the ruleset list (Host 3, below). The
+  protection comes from Anthropic's proxy, so the probe runs again before
+  each release of the factory (SF-CLOUD-PROXY-RECHECK-1).
 - So today a risky job and a complex job can go to a builder whose `runsOn`
   is `pc` or `anthropic-cloud`.
 - A builder on a GitHub-hosted runner (host 1) or on the owner's
