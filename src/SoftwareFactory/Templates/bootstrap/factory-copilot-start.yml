@@ -1,0 +1,55 @@
+name: Factory Copilot start
+
+# The Software Factory start of the Copilot cloud agent (design section 7,
+# How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-NO-PC-1). The
+# coordinator adds the label below after the start record of the job. This
+# workflow then runs the factory's module from the pinned copy in
+# .factory/module/ of the default branch. It runs no model.
+#
+# An issues event runs the workflow file of the default branch, so a job
+# branch cannot change this file for it. The run reads no pull request and no
+# text of the issue: the event gives the command only the issue number.
+on:
+  issues:
+    types: [labeled]
+
+# The job's own GITHUB_TOKEN gets only a read of the files. Every call to
+# GitHub uses the owner's fine-grained personal access token
+# FACTORY_COPILOT_START_TOKEN, in the one step that needs it.
+permissions:
+  contents: read
+
+# One run at a time for each job ticket. A run in progress is never
+# cancelled: the claim of the factory module keeps a second run from a second
+# start.
+concurrency:
+  group: factory-copilot-start-${{ github.repository }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  start:
+    name: Start the Copilot cloud agent
+    # Only the factory's own label starts the job. A label that another
+    # account adds starts a run that finds no new start record.
+    if: github.event.label.name == '<start-label>'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the factory module copy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .factory/module
+
+      # Event values reach the script only through environment variables.
+      - name: Start the Copilot cloud agent
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_COPILOT_START_TOKEN }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_EVENT_ISSUE: ${{ github.event.issue.number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $run = Invoke-SfCopilotAgentStart -Repository $env:SF_REPOSITORY -Issue $env:SF_EVENT_ISSUE -WorkType copilot-coding-agent
+          $run.Report

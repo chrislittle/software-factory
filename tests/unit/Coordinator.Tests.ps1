@@ -4654,6 +4654,24 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
         @($g.calls | Where-Object { $_ -like '*start%3A*' }).Count | Should -Be 0
     }
 
+    It 'writes start:copilot-cloud-agent after the start record of the Copilot cloud agent, and no start:builder (SF-COPILOT-AGENT-START-NO-PC-1)' {
+        $g = New-SfFakeGitHub
+        Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', 'worker:copilot-coding-agent')
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        @(Get-SfStarts $g).Count | Should -Be 1
+        @(Get-SfStarts $g)[0].body.Split("`n")[0] | Should -BeExactly 'start worker builder round 1 commit none type copilot-coding-agent'
+        Get-SfJobWrites $g | Should -Be @(
+            'POST repos/contoso/target/issues/7/labels'
+            'DELETE repos/contoso/target/issues/7/labels/factory%3Aready'
+            'DELETE repos/contoso/target/issues/7/labels/start%3Acopilot-cloud-agent'
+            'POST repos/contoso/target/issues/7/comments'
+            'POST repos/contoso/target/issues/7/labels'
+            'POST repos/contoso/target/issues/7/comments'
+        )
+        @($g.issues['7'].labels | Where-Object { $_ -clike 'start:*' }) | Should -Be @('start:copilot-cloud-agent')
+    }
+
     It 'a start label left from an earlier round is removed and written again, so GitHub makes a new label event' {
         # A run stopped after the label write of Building: no builder started,
         # and the label of an earlier start is still on the job ticket.

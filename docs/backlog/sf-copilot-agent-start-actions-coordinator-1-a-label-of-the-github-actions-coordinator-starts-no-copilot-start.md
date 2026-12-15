@@ -1,0 +1,30 @@
+# SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1: a label of the GitHub Actions coordinator starts no Copilot start workflow
+
+**OPEN.** Filed 2026-12-15 by SF-COPILOT-AGENT-START-NO-PC-1. Kind: design, then code or a probe.
+
+> **Open board** | Stage 1: pieces | 26 | **SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1** | **With the GitHub Actions coordinator, the start label of the Copilot cloud agent starts no workflow run** |
+
+## What is wrong
+
+The factory workflow `factory-copilot-start.yml` runs on the label event of
+`start:copilot-cloud-agent` (design section 7, How the Copilot cloud agent
+starts). The GitHub Actions coordinator writes its labels with
+`GITHUB_TOKEN`. GitHub's page says that "events triggered by the
+`GITHUB_TOKEN` will not create a new workflow run", with some exceptions
+(https://docs.github.com/en/actions/concepts/security/github_token, read
+2026-12-14; design section 7, The identity of a builder on a runner). So
+with that coordinator, the label starts no run, and the Copilot cloud agent
+never starts. With the cloud scheduled task coordinator, the label carries
+the owner's account, and the event starts the run (not measured for this
+workflow; SF-COPILOT-AGENT-START-TOKEN-PROBE-1).
+
+## What it must prove
+
+- A way for the GitHub Actions coordinator: for example a
+  `workflow_dispatch` or `repository_dispatch` from the coordinator, if the
+  page lists it as an exception, or the coordinator workflow that runs the
+  start itself. Each fact from a page with its date, or a sandbox run.
+- A test that the coordinator of each host gives the start an event that
+  runs the workflow, and a mutation check.
+- Until then, the design and Your actions say that the Copilot start needs
+  the cloud scheduled task coordinator.

@@ -19,6 +19,8 @@
         'Invoke-SfBootstrap'
         'Invoke-SfCloudWorkerStart'
         'Invoke-SfCoordinatorRun'
+        'Invoke-SfCopilotAgentScript'
+        'Invoke-SfCopilotAgentStart'
         'Invoke-SfJobMerge'
         'Invoke-SfPcWorkerRun'
         'Invoke-SfPcWorkerScript'
