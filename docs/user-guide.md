@@ -255,6 +255,7 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 ![The Work types screen of the demo. A table of builders with their product, model, where each runs, the CI runners, the open jobs, the limit and the state.](images/guide/work-types.png)
 
 - Each row shows the product, the model, where it runs, the CI runners, the open jobs now and the limit.
+- The model is a label for now. The factory does not give it to the tool yet. Each tool uses the model that is set in the tool itself. [Coming](backlog/sf-model-choice-1-the-owner-model-choice-takes-effect.md).
 - **On** means that the work type is on in the registry.
 - **To prove** means that no probe measured the work type yet.
 - Click **Details** to open the work type panel with every fact of that work type.

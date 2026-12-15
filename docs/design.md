@@ -3105,6 +3105,26 @@ CI runners in its settings file (section 9), not from the factory.
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
 
+**The model is a label for now** (SF-MODEL-LABEL-DOCS-1). The Model column
+above, and the field `model` of each registry entry, say which model a work
+type is meant to use. No code of the factory reads that field to start a
+worker, and no start gives a model to its tool. So each tool uses the model
+that is set in the tool itself:
+
+- a Claude cloud scheduled task: the model in the task's settings on
+  claude.ai;
+- Claude Code on the PC: the `model` line of the agent file, or the default
+  of Claude Code;
+- the Copilot cloud agent: Auto, when the assignment call names no model;
+- GitHub Copilot CLI: the model that the organization setting fixes
+  (measured, SF-COPILOT-CLI-1).
+
+SF-MODEL-CHOICE-1 lists the documentation page of each tool, read 2026-11-30,
+and makes the field take effect. Until then, the app and the user guide must
+not show the model as the model that runs (SF-APP-HONEST-1). One rule reads
+the field today: the model family of a work type (below). It gives the owner
+a fact, and it starts no worker.
+
 **Reviews are the most doubtful part.** The cloud scheduled tasks documentation describes
 tasks, not reviews. A review needs the target's rules (CLAUDE.md, AGENTS.md, the
 review skills), the reviewer agent definition, the review-traps skill (in the
