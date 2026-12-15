@@ -261,6 +261,7 @@ The readiness check reads the default branch of the target. The settings file an
 | Work-type scripts | Not known | The check reads the work types from the registry. |
 | Reviewer identity | Not known | The check reads the reviewer from the settings file. |
 | Decider identity | Not known | The check reads the decider from the settings file. |
+| Copilot start | Not known | The check reads from the registry whether the Copilot cloud agent is on. |
 | CI result job | Missing | Only when the plan adds the job, or a new CI workflow. The job is then in the pull request. |
 
 The open pull request explains each of these lines. Tell the owner that fact with each line.

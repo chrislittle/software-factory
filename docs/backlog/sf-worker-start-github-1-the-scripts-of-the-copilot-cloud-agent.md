@@ -33,6 +33,30 @@ This item builds the scripts on the contract of SF-WORKTYPE-SCRIPTS-1:
 - A mutation check for each rule.
 - One sandbox run: a job from Ready to Review with the Copilot cloud agent.
 
+## Note from SF-COPILOT-AGENT-START-NO-PC-1 (2026-12-15)
+
+The owner decided on 2026-12-15 that a factory workflow makes the start
+call, with the owner's fine-grained token, not the command on the PC (design
+section 7, How the Copilot cloud agent starts). SF-COPILOT-AGENT-START-NO-PC-1
+built the start: the label `start:copilot-cloud-agent`, the workflow
+template, `Invoke-SfCopilotAgentStart`, and the three script templates. Its
+claim gives the kill-resume proof of the first point above. Its status
+script answers `not-known` and its stop script answers `failed`. What stays
+here: the status from the agent's events, the end record, the branch, the
+model, the review, and whether a second assignment in round 2 starts a new
+session while Copilot is still an assignee (not verified). The PC start is
+only an opt-in for PC builders, and the PC command does not run these
+scripts.
+
+Review round 1 of SF-COPILOT-AGENT-START-NO-PC-1 added a rule: the start
+script reads the assignees first. While `Copilot` is an assignee, it answers
+Not known and makes no call, because an answer that names `Copilot` cannot
+show a new start. So a round 2 builder of the Copilot cloud agent does not
+start yet. This item must give round 2 a start that can be proven: for
+example, the end of round 1 removes the assignee, or a measured answer
+shows a new session. A remove-then-add in the start script is not proven
+safe to run again.
+
 ## Note from SF-WORKER-START-PC-1 (2026-12-05)
 
 SF-WORKER-START-PC-1 listed the call that starts the Copilot cloud agent

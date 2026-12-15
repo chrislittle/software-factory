@@ -14,7 +14,10 @@ function Test-SfFactoryReady {
         the factory's merge GitHub App change the default branch
         (SF-MERGE-IDENTITY-BYPASS-1), and the worker admin rights: whether
         the account that gh uses on this PC has admin rights on the target
-        (SF-WORKER-ADMIN-TOKEN-1).
+        (SF-WORKER-ADMIN-TOKEN-1), and the Copilot start: whether the token
+        of the Copilot cloud agent lives only in the environment
+        factory-copilot-start, which allows only the default branch
+        (SF-COPILOT-AGENT-START-NO-PC-1).
 
         It only reads, through the boundary: the same reads as the bootstrap
         (Read-SfBootstrapTarget), the branch protection, the control issue
@@ -56,5 +59,19 @@ function Test-SfFactoryReady {
     $workerAdmin = $null
     try { $workerAdmin = Get-SfWorkerAdminState -Repository $Repository }
     catch { $workerAdmin = @{ State = 'not-known'; Reason = "GitHub did not answer. $($_.Exception.Message)" } }
-    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState -WorkerAdmin $workerAdmin
+    # SF-COPILOT-AGENT-START-NO-PC-1 (security pass): the environment that
+    # holds the token of the Copilot start, read only when the registry has
+    # the Copilot cloud agent on. A read that throws is Not known.
+    $copilotStart = $null
+    $copilotOn = $false
+    try {
+        $reg = ConvertFrom-SfWorkTypeRegistry -Json ([string]$target['files']['.factory/work-types.json'])
+        if ($reg.Result -eq 'ok') { $copilotOn = [bool]@($reg.Registry['workTypes'] | Where-Object { $_['on'] -eq $true -and (Test-SfCopilotAgentWorkType -Entry $_) }).Count }
+    }
+    catch { $copilotOn = $false }
+    if ($copilotOn) {
+        try { $copilotStart = Get-SfCopilotStartEnvironmentState -Repository $Repository }
+        catch { $copilotStart = $null }
+    }
+    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState -WorkerAdmin $workerAdmin -CopilotStart $copilotStart
 }

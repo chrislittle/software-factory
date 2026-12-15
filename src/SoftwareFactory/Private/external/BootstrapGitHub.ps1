@@ -56,7 +56,8 @@ function Read-SfBootstrapTarget {
     .SYNOPSIS
         Reads what the bootstrap plan needs from the target, through the REST interface.
     .DESCRIPTION
-        Returns repository, defaultBranch, hasCommits, paths (every file),
+        Returns repository, defaultBranch, private (the private field of the
+        repository, or $null), hasCommits, paths (every file),
         files (the text of the workflows, the factory files and the backlog
         files), labels, issues (open, not pull requests), and
         openBootstrapPullRequest (with its author, commits, parent and files),
@@ -169,6 +170,8 @@ function Read-SfBootstrapTarget {
     @{
         repository               = $Repository
         defaultBranch            = $branch
+        # A bool, or $null when GitHub gave none (never read as public).
+        private                  = $(if ($repo['private'] -is [bool]) { $repo['private'] } else { $null })
         hasCommits               = $hasCommits
         paths                    = $paths
         files                    = $files
