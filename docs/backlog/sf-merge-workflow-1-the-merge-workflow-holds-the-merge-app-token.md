@@ -177,3 +177,42 @@ The independent review said FIX FIRST. Each finding, and what was done:
 Mutation checks of round 1: 17 applied, 17 caught (two needed better test
 data first: the order of two removals, and a wait line with the real
 reason). The 48 of the first build stay caught.
+
+## Security pass (2026-12-15)
+
+The security pass said FIX FIRST. Each finding, and what was done:
+
+1. **MUST FIX (High): mergeCall merge-workflow merged with
+   factoryMergesByItself false.** The merge workflow merges with no press
+   of the owner. With factoryMergesByItself false, the guard takes a SHIP
+   from an account the builders share, because the owner's press is the
+   check (design section 5). So a builder could post SHIP for its own head
+   as the shared account, and the merge job would merge it: a merge proved
+   by a model (CLAUDE.md hard rule 12). Fixed in three parts:
+   - `Read-SfTargetSettings` refuses the file by name: "The value
+     merge-workflow of who makes the merge call (mergeCall) needs
+     factoryMergesByItself true. The merge workflow merges with no press of
+     the owner." The schema has the same rule (an `if`/`then` in `allOf`).
+     Version 9 was not released, so the rule is part of version 9
+     (docs/schema-changes.md).
+   - The merge job (`-Mode merge-job`) refuses, before any merge call,
+     when the settings it reads on main do not have factoryMergesByItself
+     true.
+   - `Get-SfCoordinatorMergeCall` gives `owner-command` unless mergeCall is
+     merge-workflow, the lock is none, and factoryMergesByItself is the
+     boolean true. `Invoke-SfCoordinatorRun` gives it the setting.
+   - Docs: design section 5 (The merge identity) says why. Owner action 14
+     gives the order: reviewer Apps first, then factoryMergesByItself true,
+     then mergeCall merge-workflow. The bootstrap's Your actions line says
+     the same.
+   - Tests: the reader and the schema refuse false and accept true; the
+     merge job refuses false and a missing value; the mapping for each
+     value (true, false, none, the string "true", each lock); the run
+     passes the setting. The merge-workflow test world now has its review
+     from a reviewer GitHub App of its own, so the guard still allows.
+2. **NOTE (Low): no readiness line reads the branch rule of the
+   environment factory-merge.** The Copilot start branch (pull request
+   124), which adds the environment read, was not on main. Filed as
+   SF-MERGE-ENV-READY-1; no code was copied.
+
+Mutation checks of the security pass: 7 applied, 7 caught.
