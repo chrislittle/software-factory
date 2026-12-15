@@ -235,3 +235,54 @@ codes, the checkout of `.factory`).
   settings file in the checkout; the exit code of the check dropped.
 
 PSScriptAnalyzer named the first parameter name of the sender check an automatic variable, so the parameter is `-Login`. The 8 sender mutations ran again on the renamed code: 8 caught. Full suite after a merge of `origin/main`: 5075 passed, 0 failed, 1 skipped; node tests 10 files passed.
+
+## Security pass of review round 1 (2026-12-15)
+
+**The finding (MUST FIX, Medium):** the owner's token was a repository
+secret. Any account with write access can read a repository secret (design
+section 14.5). A model worker can push a workflow to its own branch (the
+Claude builders through the App's Workflows write; the Copilot cloud agent
+with no approval of its runs). With the token it could act as the owner:
+post the owner's signals, and merge where the owner can bypass a rule. That
+is a merge outside the guard.
+
+**What changed:**
+
+- The workflow has two jobs. The job `check` has no environment and no
+  token. The job `start` needs it, runs only when it says `allowed=true`,
+  and references the environment `factory-copilot-start`. Only that job
+  names the secret.
+- `Get-SfCopilotStartEnvironmentState` (boundary) reads the environment,
+  its branch rules, its secret and a repository secret of the same name.
+  `Get-SfCopilotStartEnvironmentDecision` says ready only when the
+  environment allows one rule, the default branch, of the type branch,
+  holds the secret, and no repository secret has that name. A failed read
+  is not-known, never ready.
+- The readiness line Copilot start (after Merge identity) says Passed,
+  Missing with each reason, or Not known. It names the limit of a private
+  target on GitHub Free. The factory knows the plan only through the
+  environment: an environment with that rule shows that the plan has one.
+  `Read-SfBootstrapTarget` now gives the repository's `private` field.
+- `Test-SfCopilotStartWorkflowAllowed` is the gate that the bootstrap must
+  use (SF-COPILOT-AGENT-START-BOOTSTRAP-1). The bootstrap does not write
+  the workflow today; a test fails if any code takes the workflow text
+  without the gate.
+- Design sections 3a, 7, 12 and 13, docs/owner-actions.md action 17, the
+  agent guide's table, TOKEN-PROBE-1 (it measures that a workflow on a job
+  branch gets no secret) and BOOTSTRAP-1 say it.
+
+**Tests:** `CopilotStartEnvironment.Tests.ps1` (new, 35), and 2 rewritten
+template tests in `CopilotAgentStart.Tests.ps1`. The counts of
+`FactoryReady.Tests.ps1` and `ReadmeQuickStart.Tests.ps1` now hold the new
+line.
+
+**Mutation checks: 22 applied, 22 caught** (S6 survived at first; a test
+for both flags true was added, and it is caught now): the job `start` with
+no environment; the job `check` with the secret; the job `start` with no
+`if`; no environment read as not-known; every branch allowed; protected
+branches ignored; more than one rule; the rule name with no case; a tag
+rule; a second page ignored; no secret in the environment; a repository
+secret; a failed read read as ready; not-known before missing; the private
+words when not known; the gate open for not-known; the on flag ignored;
+the read when the agent is off; no line; `private` not passed; the rules
+read for every environment; no repository secret read.
