@@ -52,7 +52,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
-          $check = Test-SfCopilotStartSender -SettingsPath ./.factory/settings.json -Sender $env:SF_SENDER
+          $check = Test-SfCopilotStartSender -SettingsPath ./.factory/settings.json -Login $env:SF_SENDER
           $check.Report
           if ($check.Allowed -eq $true) { 'allowed=true' | Add-Content -LiteralPath $env:GITHUB_OUTPUT }
           exit $check.ExitCode

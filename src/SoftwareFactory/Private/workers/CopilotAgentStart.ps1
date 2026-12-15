@@ -157,7 +157,7 @@ function Get-SfCopilotStartSenderDecision {
         run load the token (review round 1 of SF-COPILOT-AGENT-START-NO-PC-1).
     .DESCRIPTION
         -Settings: the settings file from Read-SfTargetSettings, or $null when
-        it could not be read. -Sender: the login that the event names as the
+        it could not be read. -Login: the login that the event names as the
         account that added the label.
 
         Allowed are the accounts that the factory already trusts for a
@@ -174,18 +174,18 @@ function Get-SfCopilotStartSenderDecision {
     [CmdletBinding()]
     param(
         [Parameter()][AllowNull()][object]$Settings,
-        [Parameter()][AllowNull()][AllowEmptyString()][string]$Sender
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$Login
     )
     $tail = 'The run does not use the token and starts no worker.'
     $deny = { param($why, $code) [pscustomobject]@{ Allowed = $false; ExitCode = $code; Report = [string[]]@('Start: no', "$why $tail") } }
     if ($null -eq $Settings) { return (& $deny 'Not known: the run could not read the settings file (.factory/settings.json).' 1) }
-    if ([string]::IsNullOrWhiteSpace($Sender)) { return (& $deny 'Not known: the event names no account that added the label.' 1) }
+    if ([string]::IsNullOrWhiteSpace($Login)) { return (& $deny 'Not known: the event names no account that added the label.' 1) }
     $coordinatorLogins = @(@($Settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'coordinator' } | ForEach-Object { [string]$_['login'] })
     $owners = @(@($Settings.owners) | ForEach-Object { [string]$_ })
-    if (($coordinatorLogins -ccontains $Sender) -or ($owners -ccontains $Sender)) {
-        return [pscustomobject]@{ Allowed = $true; ExitCode = 0; Report = [string[]]@("The label was added by $Sender. The run starts the next step.") }
+    if (($coordinatorLogins -ccontains $Login) -or ($owners -ccontains $Login)) {
+        return [pscustomobject]@{ Allowed = $true; ExitCode = 0; Report = [string[]]@("The label was added by $Login. The run starts the next step.") }
     }
-    & $deny "The label was added by $Sender. That account is not an owner or the coordinator." 0
+    & $deny "The label was added by $Login. That account is not an owner or the coordinator." 0
 }
 
 function Get-SfCopilotAgentStartReport {

@@ -603,38 +603,38 @@ Describe 'who added the label: only an owner or the coordinator gets the token (
         { InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText($script:senderSettings) } { param($t) $null = Read-SfTargetSettings -Json $t } } | Should -Not -Throw
     }
 
-    It 'allows <Sender>: <Name>' -ForEach @(
-        @{ Name = 'an owner'; Sender = 'contoso-owner' }
-        @{ Name = 'the login of the coordinator source'; Sender = 'contoso-coordinator' }
+    It 'allows <Login>: <Name>' -ForEach @(
+        @{ Name = 'an owner'; Login = 'contoso-owner' }
+        @{ Name = 'the login of the coordinator source'; Login = 'contoso-coordinator' }
     ) {
-        $check = Test-SfCopilotStartSender -SettingsPath $script:senderSettings -Sender $Sender
+        $check = Test-SfCopilotStartSender -SettingsPath $script:senderSettings -Login $Login
         $check.Allowed | Should -BeTrue
         $check.ExitCode | Should -Be 0
-        $check.Report | Should -Be @("The label was added by $Sender. The run starts the next step.")
+        $check.Report | Should -Be @("The label was added by $Login. The run starts the next step.")
     }
 
-    It 'refuses <Sender>, and the run stays green: <Name>' -ForEach @(
-        @{ Name = 'an account that can only add labels'; Sender = 'contoso-triage' }
-        @{ Name = 'the login of a reviewer source'; Sender = 'contoso-reviewer' }
-        @{ Name = 'an owner login in another case (logins compare with their case, as the trusted sources do)'; Sender = 'Contoso-Owner' }
+    It 'refuses <Login>, and the run stays green: <Name>' -ForEach @(
+        @{ Name = 'an account that can only add labels'; Login = 'contoso-triage' }
+        @{ Name = 'the login of a reviewer source'; Login = 'contoso-reviewer' }
+        @{ Name = 'an owner login in another case (logins compare with their case, as the trusted sources do)'; Login = 'Contoso-Owner' }
     ) {
-        $check = Test-SfCopilotStartSender -SettingsPath $script:senderSettings -Sender $Sender
+        $check = Test-SfCopilotStartSender -SettingsPath $script:senderSettings -Login $Login
         $check.Allowed | Should -BeFalse
         $check.ExitCode | Should -Be 0
-        $check.Report | Should -Be @('Start: no', "The label was added by $Sender. That account is not an owner or the coordinator. The run does not use the token and starts no worker.")
+        $check.Report | Should -Be @('Start: no', "The label was added by $Login. That account is not an owner or the coordinator. The run does not use the token and starts no worker.")
     }
 
     It 'Not known, and a red run: <Name>' -ForEach @(
-        @{ Name = 'no sender'; Sender = ''; File = 'good'; Words = 'Not known: the event names no account that added the label.' }
-        @{ Name = 'no settings file'; Sender = 'contoso-owner'; File = 'none'; Words = 'Not known: the run could not read the settings file (.factory/settings.json).' }
-        @{ Name = 'a settings file that is not valid'; Sender = 'contoso-owner'; File = 'bad'; Words = 'Not known: the run could not read the settings file (.factory/settings.json).' }
+        @{ Name = 'no sender'; Login = ''; File = 'good'; Words = 'Not known: the event names no account that added the label.' }
+        @{ Name = 'no settings file'; Login = 'contoso-owner'; File = 'none'; Words = 'Not known: the run could not read the settings file (.factory/settings.json).' }
+        @{ Name = 'a settings file that is not valid'; Login = 'contoso-owner'; File = 'bad'; Words = 'Not known: the run could not read the settings file (.factory/settings.json).' }
     ) {
         $path = switch ($File) {
             'good' { $script:senderSettings }
             'none' { Join-Path $TestDrive 'no-such-settings.json' }
             'bad' { $b = Join-Path $TestDrive 'bad-settings.json'; [System.IO.File]::WriteAllText($b, '{ "schemaVersion": 1 }'); $b }
         }
-        $check = Test-SfCopilotStartSender -SettingsPath $path -Sender $Sender
+        $check = Test-SfCopilotStartSender -SettingsPath $path -Login $Login
         $check.Allowed | Should -BeFalse
         $check.ExitCode | Should -Be 1
         $check.Report | Should -Be @('Start: no', "$Words The run does not use the token and starts no worker.")
@@ -815,7 +815,7 @@ Describe 'the workflow template factory-copilot-start.yml' {
     It 'the sender step writes allowed=true only when the check allows, and ends with the exit code of the check' {
         $blocks = @(Get-SfTestRunBlocks -Text $script:wf)
         $check = @($blocks | Where-Object { $_ -match 'Test-SfCopilotStartSender' })[0]
-        $check | Should -Match 'Test-SfCopilotStartSender -SettingsPath \./\.factory/settings\.json -Sender \$env:SF_SENDER'
+        $check | Should -Match 'Test-SfCopilotStartSender -SettingsPath \./\.factory/settings\.json -Login \$env:SF_SENDER'
         $check | Should -Match 'if \(\$check\.Allowed -eq \$true\) \{ ''allowed=true'' \| Add-Content -LiteralPath \$env:GITHUB_OUTPUT \}'
         $check | Should -Match '(?m)^\s*exit \$check\.ExitCode\s*$'
     }

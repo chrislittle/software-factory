@@ -19,12 +19,12 @@ function Test-SfCopilotStartSender {
     .OUTPUTS
         An object with Allowed, ExitCode and Report (the lines for the log).
     .EXAMPLE
-        Test-SfCopilotStartSender -SettingsPath ./.factory/settings.json -Sender contoso-owner
+        Test-SfCopilotStartSender -SettingsPath ./.factory/settings.json -Login contoso-owner
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$SettingsPath,
-        [Parameter()][AllowEmptyString()][string]$Sender
+        [Parameter()][AllowEmptyString()][string]$Login
     )
     $settings = $null
     try {
@@ -34,5 +34,5 @@ function Test-SfCopilotStartSender {
         $settings = Read-SfTargetSettings -Json ([System.IO.File]::ReadAllText($full))
     }
     catch { $settings = $null }
-    Get-SfCopilotStartSenderDecision -Settings $settings -Sender $Sender
+    Get-SfCopilotStartSenderDecision -Settings $settings -Login $Login
 }
