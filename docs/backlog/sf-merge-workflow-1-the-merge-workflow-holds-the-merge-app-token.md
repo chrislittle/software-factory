@@ -140,3 +140,40 @@ Filed: SF-MERGE-WORKFLOW-COPY-1 (a target with no GitHub Actions coordinator
 gets no merge workflow) and SF-MERGE-APP-CLIENT-ID-1 (the token step uses
 the deprecated input `app-id`). SF-FACTORY-PIN-1 now says that the first
 step allows no pin.
+
+## Review round 1 (2026-12-15)
+
+The independent review said FIX FIRST. Each finding, and what was done:
+
+1. **MUST FIX: after a refused dispatch, the merge command said that it
+   asked, with the link of an old run.** The read after the dispatch took a
+   run that ended before it as the answer. Fixed: only a new run (an id not
+   in the list before the dispatch) answers the dispatch. A 4xx with no new
+   run is refused, with GitHub's reason. No answer and no new run is Not
+   known. GitHub's answer with no new run listed yet says that the new run
+   is Not known. No old run is given as the run. Tests: four cases after a
+   run that ended (refused, taken and not listed, no answer, lost answer).
+2. **MUST FIX: a run that ended set factory:needs-owner again after each
+   owner removal.** Fixed: the coordinator reads the job ticket's events
+   (`Read-SfJobIssueEvents`) and the time an owner last removed the label
+   (`Get-SfOwnerLabelRemovedTime`, with the owner rules of the pause
+   label). A run that ended stops the step only when GitHub made it after
+   that time. A dispatch with no answer is now a wait (Not known), not a
+   stop. GitHub's 4xx answer still stops the step. Tests: the whole job
+   with the real step table, the real guard and the coordinator run (stop,
+   the guard refuses, the owner removes the label, one new dispatch, a new
+   run that ends stops again), with each run run twice (kill-resume).
+3. **MUST FIX: the board line and the item said nothing is built.** Fixed.
+4. **NOTE: the first step took numbers that the merge command's `[int]`
+   cannot take.** Fixed: job and pull-request go from 1 to
+   [int]::MaxValue, before the token step.
+5. **NOTE: the design did not say that Contents write is not measured for
+   the merge call with the App token.** Added to the Not measured list.
+6. **NOTE: a help block on the line of its function.** Fixed.
+7. **NOTE: the run line said that the coordinator asks when it waits.**
+   Fixed: the run line says what the ask did (it waits, it asked, or Not
+   known).
+
+Mutation checks of round 1: 17 applied, 17 caught (two needed better test
+data first: the order of two removals, and a wait line with the real
+reason). The 48 of the first build stay caught.
