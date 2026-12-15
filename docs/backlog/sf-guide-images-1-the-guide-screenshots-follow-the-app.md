@@ -39,3 +39,6 @@ Two things can go wrong:
   local file, or `Start-SfApp -Demo`), with a planted test.
 - One run of the tool on a changed screen gives a new picture, and the
   owner sees the change in the pull request.
+- `docs/images/guide/routing-rules.png` shows the Routing rules screen
+  after SF-ROUTE-BUILDER-HOST-1: the risky job sentence, and the complex
+  places of the PC and Anthropic's cloud.

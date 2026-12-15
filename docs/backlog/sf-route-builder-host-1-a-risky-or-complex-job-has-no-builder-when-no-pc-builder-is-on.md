@@ -74,7 +74,8 @@ not built.
   the reader (`Get-SfTargetSettingsField`), the schema's `default` and the
   description of `complexity`, the sample `target-settings.json`, the app's
   `COMPLEXITY_DEFAULTS`, and the demo data (`tools/Update-SfAppDemo.ps1` run).
-  `schemaVersion` stays 7; `docs/schema-changes.md` says why.
+  This is settings version 8 (review round 1, below); a file of version 2
+  to 7 keeps the PC only.
 - The catalogue and both registry samples give `risky-path` to the Claude
   cloud builder. It is still to prove (SF-CLOUD-BUILDER-1), so routing uses it
   only when the owner accepts it.
@@ -136,6 +137,53 @@ place, and the sentence on the screen. Each new test failed before the code.
 - The guide picture `docs/images/guide/routing-rules.png` still shows the
   Claude cloud builder with no risky job and a complex job on the PC only.
   SF-GUIDE-IMAGES-1 (open) makes the guide pictures again from the demo.
-- Design section 7, "What is not built, and where it is", still lists this
-  item. Another open branch owns that list, so this branch does not change
-  it.
+- Design section 7, "What is not built, and where it is": review round 1
+  took this item off the list, after the branch that owned the list merged.
+
+**Review round 1 (2026-12-15).** The independent review said FIX FIRST.
+Each finding, and what was done:
+
+- MUST FIX 1, hard rule 1: the new default kept `schemaVersion` 7, so an
+  old file changed its meaning with no version step. Fixed: the settings
+  schema is version 8. The reader reads versions 2 to 8 and refuses 9 by
+  its number. `Get-SfComplexPlaceDefault` (new) gives the PC only for a
+  file of version 2 to 7 that does not give the complex places, and the PC
+  and Anthropic's cloud for version 8. The reader puts the old default back
+  for an old file. The bootstrap writes version 8. Its new move
+  `ConvertTo-SfSettingsVersion8` writes `["pc"]` into a version 7 file that
+  does not give the places, so the moved file means the same. The three
+  samples and the demo data are version 8. The app's `complexPlaceDefault`
+  (new) shows the default of the file's version, and Not known for a
+  version it does not know. `tests/fixtures/complex-places-by-version.json`
+  holds the module and the app to one rule. `docs/schema-changes.md` has a
+  normal `v7 -> v8` entry, and the exception paragraph and the third
+  heading form are gone. Design sections 7 and 9 say the default is by
+  version.
+- SHOULD FIX 2: the user guide said that a builder on a runner never gets
+  a risky job. A `worker:` label set by hand skips routing, so that was not
+  true. The guide now says that routing never gives one, and that a label
+  set by hand skips the check. SF-ROUTE-PIN-1's What it must prove now
+  says that a pinned type is checked against `Get-SfRiskyJobPlace`.
+- Note 3: this item is off the design's "What is not built" list.
+- Note 4: SF-GUIDE-IMAGES-1 names `docs/images/guide/routing-rules.png`.
+- Note 5: `schemas/work-types.schema.json` is not changed. SF-ROUTE-RUNNER-HOST-1
+  says that the `canDo` description must name the place rule at that
+  schema's next version step.
+
+Round 1 tests. `tests/unit/SettingsVersion8.Tests.ps1` (new): the schema is
+version 8 and its default is the fixture's newest case; the default of each
+version 2 to 8; the reader's default for each version with no complexity,
+with complexity but no complex places, and with the places given; versions 9
+and 0 refused with the exact sentence; no default for versions 1 and 9; the
+move of a version 7 file with no complexity, with a part of it, and with the
+places given (each read the same before and after); the move refuses a text
+of another version and gives the same text twice; the moves of a version 6
+file reach version 8; a version 8 text comes back as it is.
+`tests/js/app-job-facts.test.js`: `complexPlaceDefault` for each fixture case
+and for each value with no default; the screen for versions 5, 7 and 8; Not
+known for version 9. Tests that named version 7 as the newest now name 8,
+each with a comment. Each new test failed before the code.
+
+**Round 1 mutation checks: MUTATION_COUNT.**
+
+MUTATION_TABLE

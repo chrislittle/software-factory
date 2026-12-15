@@ -91,7 +91,9 @@ test('a settings file of version 4 has no setting complexity: the defaults apply
     eq(x.definitionSet, false, x.key + ' definition not set');
     eq(x.placesSet, false, x.key + ' places not set');
   }
-  eq(byKey(r.rows).complex.places, ['Your PC', 'Anthropic\'s cloud'], 'the default lets a complex job run on the PC and in Anthropic\'s cloud (SF-ROUTE-BUILDER-HOST-1)');
+  // SF-ROUTE-BUILDER-HOST-1, review round 1: a file of version 4 keeps the
+  // old default of a complex job, the PC only. Version 8 changed it.
+  eq(byKey(r.rows).complex.places, ['Your PC'], 'the default of version 4 lets a complex job run on the PC only');
 });
 
 test('a value the app cannot read is Not known, never the default', () => {
@@ -255,6 +257,47 @@ test('the Routing rules screen says where a risky job may go', () => {
   const html = app.sRouting({ entry: repo(SETTINGS) });
   // The head is fixed text of the page, not data, so it is not escaped.
   ok(html.includes('A risky job goes only to a builder on your PC or in Anthropic\'s cloud.'), 'the rule, in words');
+});
+
+/* SF-ROUTE-BUILDER-HOST-1, review round 1: settings version 8 changed the
+ * default places of a complex job. A file of version 2 to 7 that does not
+ * give them keeps the PC only. One fixture holds the module's
+ * Get-SfComplexPlaceDefault and the page's complexPlaceDefault to the same
+ * rule. A version the reader does not read has no default: Not known. */
+const BY_VERSION = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/complex-places-by-version.json'), 'utf8'));
+
+test('the default places of a complex job follow the version of the settings file, as the fixture says', () => {
+  let n = 0;
+  for (const c of BY_VERSION.cases) { eq(app.complexPlaceDefault(c.schemaVersion), c.complexRunsOn, 'version ' + c.schemaVersion); n++; }
+  eq(n, 7, 'every case ran');
+  const newest = BY_VERSION.cases[BY_VERSION.cases.length - 1];
+  eq(newest.complexRunsOn, global.COMPLEXITY_DEFAULTS.complex.runsOn, 'the newest version has the default of the page and the schema');
+  for (const v of BY_VERSION.notRead.concat([null, undefined, '7', 7.5, true])) { eq(app.complexPlaceDefault(v), null, 'no default for ' + JSON.stringify(v)); }
+});
+
+test('a version 7 file shows the PC only for a complex job; a version 8 file shows the PC and Anthropic\'s cloud', () => {
+  for (const [version, words] of [[7, ['Your PC']], [5, ['Your PC']], [8, ['Your PC', 'Anthropic\'s cloud']]]) {
+    const s = JSON.parse(JSON.stringify(SETTINGS));
+    s.schemaVersion = version;
+    s.complexity = { simple: { definition: 'One file.' } };
+    const by = byKey(app.complexityRows(repo(s)).rows);
+    eq(by.complex.places, words, 'version ' + version);
+    eq(by.complex.placesSet, false, 'version ' + version + ': the default applies');
+    eq(by.simple.places, ['Your PC', 'A GitHub-hosted runner', 'Anthropic\'s cloud'], 'version ' + version + ': the simple default did not change');
+  }
+  const given = JSON.parse(JSON.stringify(SETTINGS));
+  given.schemaVersion = 7;
+  given.complexity = { complex: { runsOn: ['anthropic-cloud'] } };
+  eq(byKey(app.complexityRows(repo(given)).rows).complex.places, ['Anthropic\'s cloud'], 'a version 7 file that gives the places keeps them');
+});
+
+test('a settings file of a version the page does not know: the default places of a complex job are Not known', () => {
+  const s = JSON.parse(JSON.stringify(SETTINGS));
+  s.schemaVersion = 9;
+  delete s.complexity;
+  const by = byKey(app.complexityRows(repo(s)).rows);
+  eq(by.complex.places, null, 'Not known, never a guess');
+  ok(app.sRouting({ entry: repo(s) }).includes('Not known'), 'the screen says Not known');
 });
 
 run('app job facts');

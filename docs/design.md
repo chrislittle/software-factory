@@ -3173,7 +3173,11 @@ it (section 5, Merging).
   fixture holds both (`tests/fixtures/risky-job-places.json`).
 - **A complex job: the default of a setting.** The default of the setting
   `complexity` lets a complex job run on the PC and in Anthropic's cloud.
-  The owner can change the setting for a target.
+  The owner can change the setting for a target. This is the default of
+  settings version 8. A settings file of version 2 to 7 that does not give
+  the places keeps its old default, the PC only, so a new factory module
+  never moves an old target's complex jobs (hard rule 1;
+  `tests/fixtures/complex-places-by-version.json`).
 - Since 2026-12-14 no PC builder is on by default (Where builders run by
   default, below). So with the defaults, the Claude cloud builder takes a
   risky job and a complex job. The catalogue gives it `risky-path` in its
@@ -3357,7 +3361,9 @@ the places where a builder may run (`runsOn`, with the words of the
 registry's field `runsOn`). Routing leaves out each builder whose `runsOn`
 is not in the list for the job's complexity. The defaults: a simple job may
 go to the PC, a GitHub-hosted runner or Anthropic's cloud; a complex job
-may go to the PC or Anthropic's cloud (SF-ROUTE-BUILDER-HOST-1). If
+may go to the PC or Anthropic's cloud (settings version 8;
+SF-ROUTE-BUILDER-HOST-1). A settings file of version 2 to 7 keeps the old
+default of a complex job, the PC only. If
 builders can take the job but none runs on an allowed place, the job waits
 for the owner, and the reason names the places.
 
@@ -3789,8 +3795,6 @@ read 2026-12-14):
   role is on (SF-WORKER-ADMIN-PC-ONLY-1).
 - The reviewer and the security reviewer off the PC, on the hosts of the
   builders (SF-REVIEWERS-OFF-PC-1).
-- Which builder takes a risky job or a complex job when no PC builder is on
-  (SF-ROUTE-BUILDER-HOST-1, the owner's decision).
 - The reviewers. The Claude reviewers of the catalogue still run on the
   PC. A reviewer on a runner is to prove (SF-CLAUDE-ACTION-REVIEWER-1), and
   a reviewer in Anthropic's cloud too (SF-CLOUD-REVIEWERS-1).
@@ -4669,8 +4673,9 @@ The reader fills a default only where this document names one:
 - the merge call: not decided (section 5);
 - each definition of `complexity`, and its places: the PC, a GitHub-hosted
   runner and Anthropic's cloud for simple, and the PC and Anthropic's cloud
-  for complex (section 7; the complex default changed on 2026-12-15,
-  SF-ROUTE-BUILDER-HOST-1). The definitions are the text of the schema's
+  for complex (section 7; the complex default changed on 2026-12-15 in
+  settings version 8, SF-ROUTE-BUILDER-HOST-1; a file of version 2 to 7
+  keeps the PC only). The definitions are the text of the schema's
   defaults.
 
 Every other setting is required. For those settings, the default of design

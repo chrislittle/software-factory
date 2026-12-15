@@ -3,43 +3,47 @@
 One entry for each new schema and each schema change, newest first. The form is
 in the schemas-and-contracts skill: a heading `## <schema> v1 new (<date>,
 <ITEM-ID>)` or `## <schema> vN -> vM (<date>, <ITEM-ID>)`, then the paragraphs
-**Change.**, **Why.** and **Old documents.** A change of a `default` and of
-descriptions only, which every document of the version still meets, keeps
-the version: its
-heading says `## <schema> vN, a new default (<date>, <ITEM-ID>)`, and
-**Change.** says why the version stays.
+**Change.**, **Why.** and **Old documents.**
 
 The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
-## target-settings v7, a new default (2026-12-15, SF-ROUTE-BUILDER-HOST-1)
+## target-settings v7 -> v8 (2026-12-15, SF-ROUTE-BUILDER-HOST-1)
 
-**Change.** The default of `complexity.complex.runsOn` is now `["pc",
-"anthropic-cloud"]`, not `["pc"]`. The description of `complexity` says
-that the places never open a place for a risky job. `Read-SfTargetSettings`
-fills the new default, and the app's `COMPLEXITY_DEFAULTS` shows it. The
-sample `target-settings.json` writes the new default. `schemaVersion` stays
-7: no field, type, pattern or required list changed, so every document that
-version 7 accepted is still accepted, and no document is refused. A version
-8 would make an older factory module refuse files that it reads correctly,
-and would need a move in each target for no field.
+**Change.** `schemaVersion` is 8. The default of
+`complexity.complex.runsOn` is now `["pc", "anthropic-cloud"]`, not
+`["pc"]`. No field, type or pattern changed. The description of
+`complexity` says that the places never open a place for a risky job. The
+bootstrap writes version 8 with no `complexity`, so a new target takes the
+new default. The three samples are version 8, and the sample
+`target-settings.json` writes the new places. `Read-SfTargetSettings` gives
+back version 8.
 
 **Why.** The owner decided on 2026-12-15 that a builder in Anthropic's cloud
 takes complex jobs and risky jobs (design section 12; choice A of
 SF-ROUTE-BUILDER-HOST-1). Probe 6 of SF-ACTION-BUILDER-SANDBOX-1 showed that
 such a builder cannot change a rule or read a secret. Since 2026-12-14 no PC
 builder is on by default, so with the old default a complex job got no
-builder.
+builder. A changed default changes what a file means, so the version goes
+up (hard rule 1).
 
-**Old documents.** A file that writes `complexity.complex.runsOn` keeps its
-places. A file that leaves it out, of any version that the reader reads,
-now lets a complex job run on the PC and in Anthropic's cloud. The bootstrap
-writes no `complexity`, so each installed target takes the new default. The
-tests: `tests/unit/Settings.Tests.ps1` (the default, the reader's default
-equal to the schema's), `tests/unit/Registry.Tests.ps1` and
-`tests/unit/Route.Tests.ps1` (routing of a complex job), and
-`tests/js/app-job-facts.test.js` (the app's defaults equal to the schema's).
+**Old documents.** The reader still reads versions 2 to 7. A file of
+version 2 to 7 that does not give `complexity.complex.runsOn` keeps its old
+meaning: a complex job runs on the PC only (`Get-SfComplexPlaceDefault`).
+The app shows the default of the file's version (`complexPlaceDefault`),
+and Not known for a version it does not know. A file that gives the places
+keeps them. The bootstrap's move of a version 7 file to version 8
+(`ConvertTo-SfSettingsVersion8`) writes `["pc"]` as the complex places when
+the file does not give them, so the moved file means the same. The owner
+removes the value to take the new default. The demo data of the app moved
+to version 8. The tests: `tests/unit/SettingsVersion8.Tests.ps1` (the
+default of each version, version 9 refused, the move),
+`tests/js/app-job-facts.test.js` (the page's default of each version), both
+held to `tests/fixtures/complex-places-by-version.json`;
+`tests/unit/Settings.Tests.ps1` (the reader's default equal to the
+schema's), `tests/unit/Registry.Tests.ps1` and `tests/unit/Route.Tests.ps1`
+(routing of a complex job).
 
 ## target-settings v6 -> v7 (2026-12-14, SF-DECIDER-1)
 

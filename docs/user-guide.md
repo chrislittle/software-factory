@@ -272,11 +272,12 @@ Routing rules shows which builder gets a job.
 - The builder with the lowest order that can take a job, and is on, gets it.
 - The builder must also run where the settings file lets the job's complexity run.
 - A feature goes to no builder. It waits for you.
-- A risky job goes only to a builder on your PC or in Anthropic's cloud. A builder on a runner never gets a risky job.
-- By default, a complex job may go to a builder on your PC or in Anthropic's cloud. The settings file can change that.
+- Routing gives a risky job only to a builder on your PC or in Anthropic's cloud. Routing never gives a risky job to a builder on a runner.
+- If you set the `worker:` label of a job by hand, routing does not choose the builder. Then this check does not run.
+- By default, a complex job may go to a builder on your PC or in Anthropic's cloud. A settings file of version 7 or older lets a complex job go only to your PC. The settings file can change that.
 - **Can take** lists what each builder can take: a risky job, a tool that only the PC has, or a local suite run. "A risky job" shows only for a builder on your PC or in Anthropic's cloud.
 - "Any job with no special need" means a job that is not risky, needs no tool that only the PC has, and needs no local suite run. The settings file must also let the complexity of the job run on that builder.
-- **The complexity of a job** shows the definition of simple and of complex, and where a builder of each may run. The settings file holds them. "Not set" means that the default applies.
+- **The complexity of a job** shows the definition of simple and of complex, and where a builder of each may run. The settings file holds them. "Not set" means that the default of the file's version applies.
 - **Gets jobs** means that routing gives jobs to this builder.
 - A builder that routing skips shows the reason, for example "no probe measured it, and the owner did not accept that".
 - **Risky paths** come from the settings file. A job that changes a risky path gets a security pass.

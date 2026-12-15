@@ -47,3 +47,9 @@ first).
   reader, the app, the samples and `docs/schema-changes.md` say the new
   default, with a test of each.
 - A host whose probe did not pass stays out, with a test.
+- When `schemas/work-types.schema.json` next bumps its version, the
+  description of `canDo` says that the place rule of a risky job
+  (`Get-SfRiskyJobPlace`) overrides `risky-path`.
+- A change of the default of `complexity` is a new settings version, as
+  version 8 was (`docs/schema-changes.md`). A file of an older version keeps
+  its old default.

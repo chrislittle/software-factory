@@ -275,10 +275,10 @@ It holds what is special to one target.
   - the trusted sources and the owners. A trusted source has a kind: `coordinator`, `reviewer`, `securityReviewer`, `layer2ScanRecord`, `testRecord` or `decider` (version 7);
   - `testRecord`: with this section, the guard's test record check is on. It can list paths whose jobs need no test record. It gives the test command (`testCommand`) and the test patterns (`testPaths`) of the test record workflow (version 6);
   - `gamingCheck`: with `true`, the guard's gaming check is on;
-  - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run;
+  - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run. Version 8 changed the default places of a complex job; an older file keeps the PC only;
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
-- **Rules.** The reader reads versions 2 to 7. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Rules.** The reader reads versions 2 to 8. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
 - **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (88).
 
 ### 3.8 The install, or bootstrap

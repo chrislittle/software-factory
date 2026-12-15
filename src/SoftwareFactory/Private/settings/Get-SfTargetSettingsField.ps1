@@ -79,6 +79,10 @@ function Get-SfTargetSettingsField {
         # complexity may run, in the words of the registry's runsOn. Each
         # value has the default that design section 9 names.
         # Get-SfComplexityPlace is the one reader of the places.
+        # SF-ROUTE-BUILDER-HOST-1: the default of the complex places is the
+        # default of version 8. A file of version 2 to 7 keeps its old
+        # default: Read-SfTargetSettings puts it back from
+        # Get-SfComplexPlaceDefault.
         @{ Name = 'complexity'; Kind = 'object'; Required = $false; Words = 'the complexity rules'; Fields = @(
                 @{ Name = 'simple'; Kind = 'object'; Required = $false; Words = 'the rule of a simple job'; Fields = @(
                         @{ Name = 'definition'; Kind = 'string'; Required = $false; Default = 'The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round.'; Words = 'the definition of a simple job' }
