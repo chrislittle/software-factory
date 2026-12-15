@@ -236,6 +236,42 @@ Describe 'the files of the GitHub Actions coordinator in the bootstrap pull requ
         $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude'
         Get-SfPlanFile $plan $script:workflowPath | Should -BeNullOrEmpty
         @(Get-SfModuleFiles $plan).Count | Should -Be 0
+        Get-SfPlanFile $plan '.github/workflows/factory-merge.yml' | Should -BeNullOrEmpty
+    }
+
+    # SF-MERGE-WORKFLOW-1 (design section 5, The merge identity): the merge
+    # workflow runs the merge command from the same module copy, so the
+    # bootstrap writes it with the GitHub Actions coordinator.
+    It 'writes the merge workflow from its template, with the coordinator workflow' {
+        $plan = Get-SfCopilotPlan
+        $f = Get-SfPlanFile $plan '.github/workflows/factory-merge.yml'
+        $f.change | Should -Be 'add'
+        $f.text | Should -BeExactly (InModuleScope SoftwareFactory { Get-SfMergeWorkflowText })
+        $f.text | Should -Not -Match "`r"
+    }
+
+    It 'Your actions says when the merge workflow merges: after action 14, and with mergeCall merge-workflow' {
+        $line = @((Get-SfCopilotPlan).YourActions | Where-Object { $_ -match 'factory-merge\.yml' })
+        $line.Count | Should -Be 1
+        $line[0] | Should -BeExactly (@(
+                'The bootstrap adds the merge workflow .github/workflows/factory-merge.yml. It holds the token of the merge GitHub App.'
+                'It merges nothing until you do action 14 of the factory''s docs/owner-actions.md.'
+                'Then set mergeCall in .factory/settings.json to merge-workflow, with schemaVersion 9.'
+            ) -join ' ')
+        foreach ($s in @($line[0] -split '(?<=\.) ')) { @($s -split ' ').Count | Should -BeLessOrEqual 20 -Because $s }
+        @((Get-SfPlan (New-SfTestTarget) -Choice 'claude').YourActions | Where-Object { $_ -match 'factory-merge\.yml' }).Count | Should -Be 0
+    }
+
+    It 'never writes over a merge workflow the target has, and says when it differs; the same text plans nothing' {
+        $mine = (InModuleScope SoftwareFactory { Get-SfMergeWorkflowText }).Replace('timeout-minutes: 15', 'timeout-minutes: 30')
+        $files = @{ 'README.md' = "# A`n"; '.github/workflows/factory-merge.yml' = $mine }
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files)
+        Get-SfPlanFile $plan '.github/workflows/factory-merge.yml' | Should -BeNullOrEmpty
+        ($plan.YourActions -join "`n") | Should -Match '\.github/workflows/factory-merge\.yml is not the factory''s merge workflow\. The bootstrap does not change it\.'
+        $same = @{ 'README.md' = "# A`n"; '.github/workflows/factory-merge.yml' = (InModuleScope SoftwareFactory { Get-SfMergeWorkflowText }) }
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $same)
+        Get-SfPlanFile $plan '.github/workflows/factory-merge.yml' | Should -BeNullOrEmpty
+        ($plan.YourActions -join "`n") | Should -Not -Match 'is not the factory''s merge workflow'
     }
 
     It 'with the GitHub Actions coordinator off, never needs the factory source' {

@@ -2,7 +2,7 @@ function Read-SfTargetSettings {
     <#
     .SYNOPSIS
         Reads the JSON text of a target's settings file (schema
-        target-settings v8, and v2, v3, v4, v5, v6 and v7), or refuses it with every
+        target-settings v9, and v2, v3, v4, v5, v6, v7 and v8), or refuses it with every
         reason, in plain sentences.
     .DESCRIPTION
         Design section 9 and design rule 10: the settings file holds what is
@@ -15,31 +15,34 @@ function Read-SfTargetSettings {
         It refuses, by throwing one error that starts with "The settings file
         is refused.":
         - an empty text, text that is not JSON, or JSON that is not an object;
-        - no schemaVersion, or a schemaVersion other than 2, 3, 4, 5, 6, 7 or 8. Then it
+        - no schemaVersion, or a schemaVersion other than 2, 3, 4, 5, 6, 7, 8 or 9. Then it
           names nothing else: the fields of a version it does not know are
           not read. A version 1 file gets one more sentence: the three fields
           to add (owners, controlIssue, versionInWork; SF-MERGE-PROOF-2);
         - a version 2 file that holds a part of version 3: the testRecord
           field, or a trusted source of the kind testRecord
           (SF-FAIL-BEFORE-PASS-AFTER-1). A version 2 file with neither is
-          read as version 8;
+          read as version 9;
         - a version 2 or 3 file that holds the gamingCheck field of version 4
           (SF-GAMING-REVIEW-1). A version 3 file with no gamingCheck is read
-          as version 8, with the gaming check off;
+          as version 9, with the gaming check off;
         - a version 2, 3 or 4 file that holds the complexity field of version
           5 (SF-JOB-FACTS-1). A version 4 file with no complexity is read as
-          version 8, with the defaults of each complexity;
+          version 9, with the defaults of each complexity;
         - a version 3, 4 or 5 file whose testRecord section holds testCommand
           or testPaths of version 6 (SF-TEST-RECORD-WRITER-1). A version 5
-          file with neither is read as version 8;
+          file with neither is read as version 9;
         - a version 2 to 6 file with a trusted source of the kind decider of
           version 7 (SF-DECIDER-1). A version 6 file with none is read as
-          version 8;
+          version 9;
         Version 8 (SF-ROUTE-BUILDER-HOST-1) changed only the default of the
         places of a complex job (complexity.complex.runsOn). A file of
         version 2 to 7 that does not give them keeps its old default, the
         PC only (Get-SfComplexPlaceDefault). A version 7 file is read as
-        version 8 with that value;
+        version 9 with that value;
+        - a version 2 to 8 file with the mergeCall value merge-workflow of
+          version 9 (SF-MERGE-WORKFLOW-1). A version 8 file with another
+          value is read as version 9;
         - a testCommand with no {testFile} item, with two, or with
           {testFile} as its first item;
         - each required field that is missing or null, each field it does not
@@ -85,8 +88,8 @@ function Read-SfTargetSettings {
     if ($docKeys -cnotcontains 'schemaVersion') { & $refuse 'The settings file does not give its schema version (schemaVersion).' }
     $version = $doc['schemaVersion']
     $whole = if ($version -is [bool]) { $null } else { ConvertTo-SfSettingsWhole $version }
-    if ($whole -ne 2 -and $whole -ne 3 -and $whole -ne 4 -and $whole -ne 5 -and $whole -ne 6 -and $whole -ne 7 -and $whole -ne 8) {
-        $said = "The settings file has schema version $(ConvertTo-Json -InputObject $version -Compress). The factory reads only versions 2, 3, 4, 5, 6, 7 and 8."
+    if ($whole -ne 2 -and $whole -ne 3 -and $whole -ne 4 -and $whole -ne 5 -and $whole -ne 6 -and $whole -ne 7 -and $whole -ne 8 -and $whole -ne 9) {
+        $said = "The settings file has schema version $(ConvertTo-Json -InputObject $version -Compress). The factory reads only versions 2, 3, 4, 5, 6, 7, 8 and 9."
         # Version 1 is the form the factory wrote before SF-MERGE-PROOF-2:
         # the owner adds the three new fields, and nothing is guessed.
         if ($whole -eq 1) { & $refuse @($said, 'Add owners, controlIssue and versionInWork, and set schemaVersion to 2.') }
@@ -138,6 +141,13 @@ function Read-SfTargetSettings {
     if ($whole -lt 7 -and (Test-SfSettingsList $listed) -and @($listed | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'decider' }).Count) {
         $later.Add("The settings file has schema version $whole, and it has a trusted source of the kind decider of version 7.")
         $needs = 7
+    }
+    # Version 9 (SF-MERGE-WORKFLOW-1) added the mergeCall value
+    # merge-workflow: a file of an older version is a version 9 file with
+    # another value, after a check that it has not that value.
+    if ($whole -lt 9 -and $doc['mergeCall'] -ceq 'merge-workflow') {
+        $later.Add("The settings file has schema version $whole, and it has the mergeCall value merge-workflow of version 9.")
+        $needs = 9
     }
     if ($later.Count) { & $refuse @($later.ToArray() + "Set schemaVersion to $needs.") }
 
@@ -199,7 +209,7 @@ function Read-SfTargetSettings {
     # none (its default), so Test-SfGamingCheckOn reads it as off.
     # The complexity field is always given back, with the default of each
     # value the file does not give (Get-SfTargetSettingsField).
-    $result = [ordered]@{ schemaVersion = 8 }
+    $result = [ordered]@{ schemaVersion = 9 }
     foreach ($key in $values.Keys) {
         if ($key -ceq 'testRecord' -and $docKeys -cnotcontains 'testRecord') { continue }
         $result[$key] = $values[$key]

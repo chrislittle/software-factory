@@ -1226,3 +1226,224 @@ Describe 'SR-01: the merge command says who wrote each proof' {
         $script:writes.Count | Should -Be 0
     }
 }
+
+# SF-MERGE-WORKFLOW-1 (design section 5, The merge identity). With mergeCall
+# merge-workflow the merge command on the PC holds no token of the merge
+# GitHub App: on the guard's allow it sends one dispatch to the merge
+# workflow, and then reads the run and the pull request. It never sends a
+# second dispatch while a run for the same job, pull request and commit
+# waits or runs. In the merge job (-MergeJob) the same command makes the
+# merge call, only when mergeCall is merge-workflow and the head of the pull
+# request is the commit of the dispatch.
+Describe 'the merge command and the merge workflow (SF-MERGE-WORKFLOW-1)' {
+
+    BeforeAll {
+        $script:mwPath = '.github/workflows/factory-merge.yml'
+        function New-SfMwAnswers {
+            <# The answers of the allow, with mergeCall merge-workflow in settings of version 9. #>
+            param([string]$MergeCall = 'merge-workflow')
+            $answers = New-SfMcAnswers
+            $settings = Get-SfTestSettings $answers
+            $settings.schemaVersion = 9
+            $settings.mergeCall = $MergeCall
+            Set-SfTestSettings -Answers $answers -Settings $settings
+            $answers
+        }
+        function Add-SfMwRun {
+            <# One run of the merge workflow in the list of main's head, as GitHub lists it. #>
+            param([System.Collections.IDictionary]$Answers, [string]$Status = 'queued', [long]$Id = 8801, [string]$Commit = $script:head)
+            $name = InModuleScope SoftwareFactory -Parameters @{ c = $Commit } { param($c) Get-SfMergeRunName -Job 7 -PullRequest 16 -Commit $c }
+            $pages = @($Answers[$script:keys.mainRuns])
+            $last = $pages[$pages.Count - 1]
+            $last.workflow_runs = @($last.workflow_runs) + @{ id = $Id; run_attempt = 1; path = $script:mwPath; event = 'workflow_dispatch'; display_title = $name; status = $Status
+                conclusion = $(if ($Status -eq 'completed') { 'failure' } else { $null }); head_sha = $script:mainHead; html_url = "https://github.com/contoso/factory-sandbox/actions/runs/$Id" }
+            $pages[0].total_count = [int]$pages[0].total_count + 1
+            # The merge proof reads the jobs of every run of main's head: the
+            # one job of the merge workflow, named Merge.
+            $Answers["$script:repo/actions/runs/$Id/jobs?filter=latest&per_page=100"] = @(@{ total_count = 1; jobs = @(@{ id = $Id * 10; run_id = $Id; run_attempt = 1; head_sha = $script:mainHead; name = 'Merge'; status = $(if ($Status -eq 'completed') { 'completed' } else { $Status })
+                            conclusion = $(if ($Status -eq 'completed') { 'failure' } else { $null }); html_url = "https://github.com/contoso/factory-sandbox/actions/runs/$Id/job/$($Id * 10)" }) })
+        }
+        function Use-SfMwDispatch {
+            <#
+                Mocks the dispatch. -Answer: listed (GitHub takes it, and the
+                run is in the list after), late (GitHub takes it, and does not
+                list the run yet), lost (GitHub takes it, lists it, and the
+                answer is lost), refused (HTTP 422, nothing listed), or
+                no-answer (no answer, nothing listed).
+            #>
+            param([string]$Answer = 'listed')
+            $script:dispatchAnswer = $Answer
+            $script:dispatches = [System.Collections.Generic.List[string]]::new()
+            Mock -ModuleName SoftwareFactory Send-SfMergeDispatch {
+                $script:dispatches.Add("$Repository $Branch $Job $PullRequest $Commit")
+                if ($script:dispatchAnswer -in 'listed', 'lost') { Add-SfMwRun -Answers $script:world -Id (8900 + $script:dispatches.Count) }
+                if ($script:dispatchAnswer -eq 'lost') { throw 'The call to GitHub ended with no answer.' }
+                if ($script:dispatchAnswer -eq 'refused') { throw 'GitHub answered HTTP 422 for POST repos/contoso/factory-sandbox/actions/workflows/factory-merge.yml/dispatches.' }
+                if ($script:dispatchAnswer -eq 'no-answer') { throw 'The call to GitHub ended with no answer.' }
+            }
+        }
+        function Invoke-SfMergeJobRun {
+            param([string]$Commit = $script:head)
+            Invoke-SfJobMerge -Repository 'contoso/factory-sandbox' -Job 7 -PullRequest 16 -MergeJob -Commit $Commit
+        }
+    }
+
+    It 'the answers really give the guard''s allow with mergeCall merge-workflow in a version 9 settings file' {
+        (Get-SfMcGuard (New-SfMwAnswers)).decision | Should -BeExactly 'allow'
+    }
+
+    It 'the owner''s run: on the allow, one dispatch to the merge workflow on the default branch, with the job, the pull request and the head; no merge call, no label, no status comment' {
+        Use-SfMcWorld -World (New-SfMwAnswers)
+        Use-SfMwDispatch
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'dispatched'
+        $run.Commit | Should -BeExactly $script:head
+        @($script:dispatches) | Should -Be @("contoso/factory-sandbox main 7 16 $script:head")
+        $script:writes.Count | Should -Be 0 -Because 'the merge job makes the merge call and writes the labels and the status comment'
+        $run.Lines | Should -Contain "The guard allowed the merge at commit $(($script:head).Substring(0, 7))."
+        $run.Lines | Should -Contain "The merge command asked the merge workflow for the merge call at commit $(($script:head).Substring(0, 7))."
+        $run.Lines | Should -Contain 'The merge workflow run: https://github.com/contoso/factory-sandbox/actions/runs/8901'
+        $run.Lines | Should -Contain 'Pull request #16 is open. The merge job merges it when the guard allows it again.'
+    }
+
+    It 'the owner''s run: GitHub does not list the run yet after the dispatch: the lines say so' {
+        Use-SfMcWorld -World (New-SfMwAnswers)
+        Use-SfMwDispatch -Answer 'late'
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'dispatched'
+        $run.Lines | Should -Contain 'GitHub does not list the run yet. Read the runs of the merge workflow on GitHub.'
+    }
+
+    It 'the owner''s run: a run for the same job, pull request and commit is <Status>: no second dispatch, and the lines give its link' -ForEach @(@{ Status = 'queued' }, @{ Status = 'in_progress' }) {
+        $answers = New-SfMwAnswers
+        Add-SfMwRun -Answers $answers -Status $Status -Id 8801
+        Use-SfMcWorld -World $answers
+        Use-SfMwDispatch
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'running'
+        $script:dispatches.Count | Should -Be 0
+        $script:writes.Count | Should -Be 0
+        $run.Lines | Should -Contain 'A run of the merge workflow for this commit waits or runs: https://github.com/contoso/factory-sandbox/actions/runs/8801'
+        $run.Lines | Should -Contain 'The merge command sends no second dispatch.'
+    }
+
+    It 'the owner''s run: a run that ended for this commit, and the job is still at CI: the owner''s run sends one new dispatch' {
+        $answers = New-SfMwAnswers
+        Add-SfMwRun -Answers $answers -Status 'completed' -Id 8801
+        Use-SfMcWorld -World $answers
+        Use-SfMwDispatch
+        (Invoke-SfMc).Outcome | Should -BeExactly 'dispatched'
+        $script:dispatches.Count | Should -Be 1
+    }
+
+    It 'the owner''s run: GitHub refuses the dispatch (HTTP 422) and lists no run: refused, and the lines say what to check' {
+        Use-SfMcWorld -World (New-SfMwAnswers)
+        Use-SfMwDispatch -Answer 'refused'
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:dispatches.Count | Should -Be 1
+        $run.Lines | Should -Contain 'GitHub refused the dispatch to the merge workflow. Nothing merged.'
+        $run.Lines | Should -Contain 'Make sure that .github/workflows/factory-merge.yml is on the branch main.'
+    }
+
+    It 'the owner''s run: the dispatch has no answer and no run is listed: Not known, and the lines say to run the command again' {
+        Use-SfMcWorld -World (New-SfMwAnswers)
+        Use-SfMwDispatch -Answer 'no-answer'
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $run.Lines | Should -Contain 'Not known: GitHub did not confirm the dispatch to the merge workflow.'
+        $run.Lines | Should -Contain 'Run the merge command again. It reads the runs before it sends a dispatch.'
+    }
+
+    It 'kill-resume: the answer of the dispatch is lost after GitHub took it; the run again finds the run and sends no second dispatch (hard rule 3)' {
+        Use-SfMcWorld -World (New-SfMwAnswers)
+        Use-SfMwDispatch -Answer 'lost'
+        $first = Invoke-SfMc
+        $first.Outcome | Should -BeExactly 'dispatched' -Because 'the run is in the list after the dispatch, so GitHub took it'
+        $again = Invoke-SfMc
+        $again.Outcome | Should -BeExactly 'running'
+        $script:dispatches.Count | Should -Be 1
+        $script:writes.Count | Should -Be 0
+    }
+
+    It 'the owner''s run: the guard refuses: no dispatch' {
+        $answers = New-SfMwAnswers
+        Set-SfMcLabels $answers @('factory:ci', 'round:1', 'worker:pc-claude', 'factory:needs-owner')
+        Use-SfMcWorld -World $answers
+        Use-SfMwDispatch
+        (Invoke-SfMc).Outcome | Should -BeExactly 'refused'
+        $script:dispatches.Count | Should -Be 0
+    }
+
+    It 'the owner''s run: the pull request is merged: no dispatch, and the labels and the status comment are finished' {
+        $answers = New-SfMwAnswers
+        $answers[$script:keys.pull].merged = $true
+        $answers[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $answers
+        Use-SfMwDispatch
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        $script:dispatches.Count | Should -Be 0
+        @($script:writes | Where-Object What -EQ 'merge').Count | Should -Be 0
+    }
+
+    It 'the merge job: merges at the commit of the dispatch when mergeCall is merge-workflow, then the labels and the status comment' {
+        Use-SfMcWorld -World (New-SfMwAnswers)
+        Use-SfMwDispatch
+        $run = Invoke-SfMergeJobRun
+        $run.Outcome | Should -BeExactly 'merged'
+        @($script:writes | ForEach-Object What) -join ',' | Should -BeExactly 'merge,add,remove,status'
+        @($script:writes | Where-Object What -EQ 'merge')[0].Commit | Should -BeExactly $script:head
+        $script:dispatches.Count | Should -Be 0 -Because 'the merge job never sends a dispatch'
+    }
+
+    It 'the merge job: its own run, in progress on the head of main, does not make main red for the guard' {
+        # The merge job runs on the head of main, so its own run is in the
+        # list of main's runs that the guard reads. The guard reads only the
+        # runs of the CI workflow.
+        $answers = New-SfMwAnswers
+        Add-SfMwRun -Answers $answers -Status 'in_progress' -Id 8801
+        Use-SfMcWorld -World $answers
+        Use-SfMwDispatch
+        (Invoke-SfMergeJobRun).Outcome | Should -BeExactly 'merged'
+    }
+
+    It 'the merge job: mergeCall is <Value>: refuses, and merges nothing' -ForEach @(@{ Value = 'owner-command' }, @{ Value = 'not-decided' }, @{ Value = 'coordinator-routine' }, @{ Value = 'azure-functions' }) {
+        Use-SfMcWorld -World (New-SfMwAnswers -MergeCall $Value)
+        Use-SfMwDispatch
+        $run = Invoke-SfMergeJobRun
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly "The settings file on main says that mergeCall is $Value."
+        $run.Lines[1] | Should -BeExactly 'The merge job merges only when mergeCall is merge-workflow.'
+    }
+
+    It 'the merge job: the head of the pull request is not the commit of the dispatch: refuses, and merges nothing' {
+        Use-SfMcWorld -World (New-SfMwAnswers)
+        Use-SfMwDispatch
+        $run = Invoke-SfMergeJobRun -Commit $script:older
+        $run.Outcome | Should -BeExactly 'refused'
+        $script:writes.Count | Should -Be 0
+        $run.Lines[0] | Should -BeExactly "The head of pull request #16 is commit $(($script:head).Substring(0, 7)). The merge workflow was asked for commit $(($script:older).Substring(0, 7))."
+    }
+
+    It 'the merge job with no commit: Not known, and nothing is read or written' {
+        Use-SfMcWorld -World (New-SfMwAnswers)
+        $run = Invoke-SfJobMerge -Repository 'contoso/factory-sandbox' -Job 7 -PullRequest 16 -MergeJob
+        $run.Outcome | Should -BeExactly 'not-known'
+        $script:writes.Count | Should -Be 0
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubRest -Times 0 -Exactly
+    }
+
+    It 'a version 8 settings file with mergeCall merge-workflow is not read: Not known, no dispatch and no merge' {
+        $answers = New-SfMwAnswers
+        $settings = Get-SfTestSettings $answers
+        $settings.schemaVersion = 8
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        Use-SfMcWorld -World $answers
+        Use-SfMwDispatch
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeIn @('refused', 'not-known')
+        $script:dispatches.Count | Should -Be 0
+        $script:writes.Count | Should -Be 0
+    }
+}

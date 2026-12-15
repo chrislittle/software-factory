@@ -67,3 +67,9 @@ What to build:
 - A re-run of an old merge run, after main moved, stops at the first step
   and gets no token, measured. A Pester test of the template holds the
   step before the token step, with a mutation check.
+- Added 2026-12-15 by the build: a dispatch with the `GITHUB_TOKEN` of the
+  GitHub Actions coordinator (`actions: write`) starts the merge workflow;
+  the run of a dispatch has the `head_sha` of the head of the default
+  branch and the `display_title` of its `run-name`; and the merge GitHub
+  App can edit the coordinator's status comment. Each is measured in the
+  sandbox. The design takes each as true and says that it is not measured.

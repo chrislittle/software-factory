@@ -218,7 +218,16 @@ function Get-SfMergeCommandPlan {
           job is not at CI, the pull request is closed, or another part makes
           the merge call);
         - not-known: a read failed or an answer is outside its known set;
-          nothing is written.
+          nothing is written;
+        - dispatch (SF-MERGE-WORKFLOW-1): the guard allowed, and mergeCall
+          is merge-workflow, in the owner's run (-Mode owner). The merge
+          command sends a dispatch to the merge workflow, and writes
+          nothing. Dispatch then holds Branch (the default branch) and
+          MainHead (its head commit, where the merge workflow runs).
+        -Mode merge-job is the merge command in the merge job of the merge
+        workflow. It merges only when mergeCall is merge-workflow, and only
+        when the head of an open pull request is -AskedCommit, the commit of
+        the dispatch.
         StatusBody is $null when no status comment is written. A job ticket
         with no status comment from the coordinator gets none from the merge
         command: the coordinator writes its own on its next run (the step
@@ -232,13 +241,16 @@ function Get-SfMergeCommandPlan {
         [Parameter(Mandatory)][System.Collections.IDictionary]$Proof,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Decision,
         [Parameter(Mandatory)][int]$Job,
-        [Parameter(Mandatory)][int]$PullRequest
+        [Parameter(Mandatory)][int]$PullRequest,
+        [ValidateSet('owner', 'merge-job', IgnoreCase = $false)][string]$Mode = 'owner',
+        [AllowNull()][AllowEmptyString()][string]$AskedCommit
     )
     $result = {
-        param($outcome, [string[]]$lines, $commit = $null, $add = @(), $remove = @(), $body = $null, $commentId = $null)
+        param($outcome, [string[]]$lines, $commit = $null, $add = @(), $remove = @(), $body = $null, $commentId = $null, $dispatch = $null)
         [pscustomobject]@{
             Outcome = $outcome; Commit = $commit; Lines = @($lines)
             AddLabels = @($add); RemoveLabels = @($remove); StatusBody = $body; StatusCommentId = $commentId
+            Dispatch = $dispatch
         }
     }
     $notKnown = { param($why) & $result 'not-known' @($why, 'Nothing changed.') }
@@ -284,11 +296,17 @@ function Get-SfMergeCommandPlan {
     # (not-decided: the coordinator then leaves the job at CI). When another
     # part makes the merge call, a second part would merge beside it.
     $mergeCall = [string]$settings.mergeCall
+    # SF-MERGE-WORKFLOW-1: the merge job makes the merge call only when the
+    # settings on main say the merge workflow makes it. With merge-workflow
+    # the owner's run makes no merge call: it asks the merge workflow.
+    if ($Mode -ceq 'merge-job' -and $mergeCall -cne 'merge-workflow') {
+        return (& $refused @("The settings file on main says that mergeCall is $mergeCall.", 'The merge job merges only when mergeCall is merge-workflow.'))
+    }
     $otherPart = @{ 'coordinator-routine' = 'the coordinator routine'; 'azure-functions' = 'the Azure Functions app' }
     if ($otherPart.ContainsKey($mergeCall)) {
         return (& $refused @("The settings file on main says that $($otherPart[$mergeCall]) makes the merge call.", 'The merge command merges only when mergeCall is owner-command or not-decided.'))
     }
-    if ($mergeCall -cnotin 'owner-command', 'not-decided') { return (& $notKnown 'Not known: the settings file on main does not say who makes the merge call.') }
+    if ($mergeCall -cnotin 'owner-command', 'not-decided', 'merge-workflow') { return (& $notKnown 'Not known: the settings file on main does not say who makes the merge call.') }
 
     # ---- the job ticket: labels and status comment ----
     if ($Answers['labels'] -isnot [System.Collections.IList]) { return (& $notKnown 'Not known: the merge command could not read the labels of the job ticket.') }
@@ -360,6 +378,13 @@ function Get-SfMergeCommandPlan {
         return (& $refused @("The job is at $(Get-SfMergeCommandStateWord $labelState.State).", 'The merge command merges a job at CI only.'))
     }
 
+    # The merge job merges only the commit of its dispatch: the guard of the
+    # part that asked allowed that commit. A push after the ask is refused.
+    if ($Mode -ceq 'merge-job' -and $AskedCommit -cne $head) {
+        $askedShort = if (Test-SfMergeProofCommit $AskedCommit) { Get-SfShortCommit $AskedCommit } else { "'$AskedCommit'" }
+        return (& $refused "The head of pull request #$PullRequest is commit $short. The merge workflow was asked for commit $askedShort.")
+    }
+
     # ---- the guard: allow for this exact head, or no merge ----
     if ($Decision['decision'] -ceq 'refuse') {
         $reasonLines = @($Decision['reasons'] | ForEach-Object { [string]$_['text'] })
@@ -368,6 +393,21 @@ function Get-SfMergeCommandPlan {
     if ($Decision['decision'] -cne 'allow') { return (& $notKnown 'Not known: the guard decision is not allow or refuse.') }
     if ($Decision['headCommit'] -cne $head -or $Decision['pullRequest'] -ne $PullRequest) {
         return (& $notKnown 'Not known: the guard decision is not for the head commit of this pull request.')
+    }
+
+    # SF-MERGE-WORKFLOW-1: the owner's run asks the merge workflow, which
+    # runs on the head of the default branch. It writes nothing itself.
+    if ($mergeCall -ceq 'merge-workflow' -and $Mode -ceq 'owner') {
+        $defaultBranch = Get-SfMergeProofValue -Object $pull -Keys 'base', 'repo', 'default_branch'
+        $mainHead = $Proof['mainHeadCommit']
+        if ($defaultBranch -isnot [string] -or -not $defaultBranch -or -not (Test-SfMergeProofCommit $mainHead)) {
+            return (& $notKnown 'Not known: the merge command could not read the head of the default branch.')
+        }
+        $askLines = [System.Collections.Generic.List[string]]::new()
+        $askLines.Add("The guard allowed the merge at commit $short.")
+        foreach ($line in (Get-SfMergeCommandProofLines -Answers $Answers -Proof $Proof -Settings $settings -Head $head)) { $askLines.Add($line) }
+        $askLines.Add('The settings file on main says that the merge workflow makes the merge call.')
+        return (& $result 'dispatch' $askLines.ToArray() $head @() @() $null $null ([pscustomobject]@{ Branch = $defaultBranch; MainHead = $mainHead }))
     }
 
     # Everything written after the merge is known before it.

@@ -360,14 +360,14 @@ Describe 'Test-SfFactoryReady' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $doc = $t.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
         $doc.Contains('gamingCheck') | Should -BeFalse -Because 'the bootstrap writes no gamingCheck'
-        # SF-ROUTE-BUILDER-HOST-1: the bootstrap writes version 8.
-        $doc.schemaVersion | Should -Be 8
+        # SF-MERGE-WORKFLOW-1: the bootstrap writes version 9.
+        $doc.schemaVersion | Should -Be 9
         foreach ($case in @(@{ Value = $true; Words = $script:gamingOn }, @{ Value = $false; Words = $script:gamingOff })) {
             $doc.gamingCheck = $case.Value
             $t.files['.factory/settings.json'] = $doc | ConvertTo-Json -Depth 10
             $line = Get-SfLine (Invoke-SfReady $t) 'Settings file'
             $line.Result | Should -Be 'Passed'
-            $line.Detail | Should -BeExactly ".factory/settings.json has schema version 8, and the reader accepts it. $script:testRecordOff $($case.Words)"
+            $line.Detail | Should -BeExactly ".factory/settings.json has schema version 9, and the reader accepts it. $script:testRecordOff $($case.Words)"
         }
     }
 

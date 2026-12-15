@@ -280,8 +280,12 @@ and what waits for it.
       public, or your account must have GitHub Pro (action 7). GitHub Free
       has no environment secrets in a private repository.
     - Do not make the ruleset of part D on a real target yet. Part D on a
-      real target waits for SF-MERGE-WORKFLOW-1. Until then, GitHub refuses
-      the merge command.
+      real target waits for the sandbox probes of SF-MERGE-WORKFLOW-1. The
+      merge workflow `.github/workflows/factory-merge.yml` is built, and the
+      bootstrap adds it with the GitHub Actions coordinator. After part D,
+      set `mergeCall` in `.factory/settings.json` to `merge-workflow`, with
+      `schemaVersion` 9. Then the merge command asks the merge workflow,
+      and GitHub refuses no merge of the factory.
     - The build session never handles the key. You hold it only until step 27.
       After that, only the environment holds it, when no worker has admin
       rights.

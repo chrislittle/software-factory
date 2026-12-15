@@ -104,7 +104,7 @@ function Invoke-SfCoordinatorRun {
         # The settings as Read-SfTargetSettings gave them: routing reads the
         # risky paths (design section 7; SF-ROUTE-1).
         Settings   = $settings
-        MergeCall  = Get-SfCoordinatorMergeCall -MergeCallSetting ([string]$settings.mergeCall)
+        MergeCall  = Get-SfCoordinatorMergeCall -MergeCallSetting ([string]$settings.mergeCall) -Lock $Lock
         Limits     = $limits
         Started    = $started
     }

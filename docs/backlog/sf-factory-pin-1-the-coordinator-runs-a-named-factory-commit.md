@@ -29,6 +29,14 @@ SF-FACTORY-RELEASES-1 holds the release practice. This item is the pin
 alone. The deployed prompt is pasted by hand into claude.ai, and no check
 compares it with the reviewed file. That check is part of this item.
 
+Added 2026-12-15 (SF-MERGE-WORKFLOW-1): the first step of the merge
+workflow allows only the head of the target's default branch
+(`Get-SfMergeJobStartDecision`). The design asked it to allow the factory
+pin too. A pin names a factory commit, not a target commit, so the step
+allows no pin today. When this item adds the pin, it decides whether the
+merge job allows another commit, and changes that rule with a test and a
+mutation check.
+
 ## What it must prove
 
 - The design change in `docs/design.md` first, and a settings schema change

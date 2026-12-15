@@ -28,6 +28,7 @@
         'Start-SfApp'
         'Test-SfFactoryReady'
         'Test-SfMergeAllowed'
+        'Test-SfMergeJobStart'
         'Test-SfRiskyPath'
     )
     CmdletsToExport   = @()

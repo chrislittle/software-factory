@@ -29,12 +29,14 @@ on:
         required: false
         default: 'none'
 
-# Every permission this file does not name is none.
+# Every permission this file does not name is none. actions: write sends the
+# dispatch to the merge workflow (SF-MERGE-WORKFLOW-1); the merge job refuses a
+# run that is not on the head of the default branch.
 permissions:
   issues: write
   pull-requests: read
   contents: read
-  actions: read
+  actions: write
 
 # The lock: one run at a time for the repository. A run in progress is never
 # cancelled, and up to 100 runs wait in first-in-first-out order.

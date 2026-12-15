@@ -5011,3 +5011,126 @@ Describe 'the coordinator: the test record run (SF-TEST-RECORD-WRITER-1)' {
         }
     }
 }
+
+# SF-MERGE-WORKFLOW-1 (design section 5, The merge identity): the GitHub
+# Actions coordinator asks the merge workflow for the merge call. ask-merge-run
+# finds the run for the job, the pull request and the commit by its name,
+# among the runs of the head of the default branch, or sends one dispatch.
+# It never sends a second dispatch while a run waits or runs, and it never
+# sends one after a run ended: the job then waits for the owner.
+Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
+
+    BeforeAll {
+        $script:mwHead = '3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'
+        $script:mwMain = 'c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7'
+        function Invoke-SfAskMergeRun {
+            <#
+                Runs the ask-merge-run action alone, with the boundary mocked.
+                The world lives in the module's script scope, so a second call
+                with -Keep sees what the first one left: the kill-resume test
+                stops the first ask after GitHub took the dispatch, and runs it
+                again. Returns Threw (the message, or $null) and the calls.
+            #>
+            param([object[]]$Runs = @(), [switch]$ListFails, [switch]$DispatchFails, [switch]$BranchFails, [switch]$NoHead, [switch]$TakeThenFail, [switch]$Keep)
+            InModuleScope SoftwareFactory -Parameters @{ runs = $Runs; lf = [bool]$ListFails; df = [bool]$DispatchFails; bf = [bool]$BranchFails; nh = [bool]$NoHead; tf = [bool]$TakeThenFail; keep = [bool]$Keep; h = $script:mwHead; m = $script:mwMain } {
+                param($runs, $lf, $df, $bf, $nh, $tf, $keep, $h, $m)
+                if (-not $keep) {
+                    $script:mwCalls = [System.Collections.Generic.List[string]]::new()
+                    $script:mwWorld = @{ runs = [System.Collections.Generic.List[object]]::new() }
+                    foreach ($r in $runs) { $script:mwWorld.runs.Add($r) }
+                }
+                $script:mwWorld.lf = $lf; $script:mwWorld.df = $df; $script:mwWorld.bf = $bf; $script:mwWorld.nh = $nh; $script:mwWorld.tf = $tf; $script:mwWorld.m = $m
+                Mock Read-SfCoordinatorDefaultBranch { $script:mwCalls.Add('branch'); if ($script:mwWorld.bf) { throw 'GitHub answered HTTP 500 for GET repos/contoso/target.' }; 'trunk' }
+                Mock Read-SfCoordinatorBranchHead { $script:mwCalls.Add("head $Branch"); if ($script:mwWorld.nh) { return $null }; $script:mwWorld.m }
+                Mock Read-SfMergeRuns { $script:mwCalls.Add("list $Commit"); if ($script:mwWorld.lf) { throw 'GitHub answered HTTP 502.' }; , @($script:mwWorld.runs) }
+                Mock Send-SfMergeDispatch {
+                    $script:mwCalls.Add("dispatch $Branch $Job $PullRequest $Commit")
+                    if ($script:mwWorld.df) { throw 'GitHub answered HTTP 422 for POST repos/contoso/target/actions/workflows/factory-merge.yml/dispatches.' }
+                    if ($script:mwWorld.tf) {
+                        # GitHub took the dispatch, and the answer was lost.
+                        $script:mwWorld.runs.Add(@{ id = 601; path = '.github/workflows/factory-merge.yml'; event = 'workflow_dispatch'; status = 'queued'; conclusion = $null
+                                display_title = (Get-SfMergeRunName -Job $Job -PullRequest $PullRequest -Commit $Commit); html_url = 'https://github.com/contoso/target/actions/runs/601' })
+                        throw 'The call to GitHub ended with no answer.'
+                    }
+                }
+                $ctx = @{ Repository = 'contoso/target' }
+                $read = [pscustomobject]@{ Job = [ordered]@{ issue = 7 } }
+                $threw = $null
+                try { Invoke-SfCoordinatorAction -Context $ctx -Job 7 -Read $read -Action ([ordered]@{ do = 'ask-merge-run'; commit = $h; pullRequest = [long]16 }) }
+                catch { $threw = $_.Exception.Message }
+                [pscustomobject]@{ Threw = $threw; Calls = @($script:mwCalls) }
+            }
+        }
+        function New-SfMwRun {
+            param([string]$Status = 'queued', [long]$Job = 7, [long]$PullRequest = 16, [string]$Commit = $script:mwHead)
+            $name = InModuleScope SoftwareFactory -Parameters @{ j = $Job; p = $PullRequest; c = $Commit } { param($j, $p, $c) Get-SfMergeRunName -Job $j -PullRequest $p -Commit $c }
+            @{ id = 99; path = '.github/workflows/factory-merge.yml'; event = 'workflow_dispatch'; display_title = $name; status = $Status; conclusion = $(if ($Status -eq 'completed') { 'failure' } else { $null }); html_url = 'https://github.com/contoso/target/actions/runs/99' }
+        }
+    }
+
+    It 'no run for the job, the pull request and the commit: one dispatch on the default branch that GitHub names, after the runs of its head are read' {
+        $out = Invoke-SfAskMergeRun -Runs @((New-SfMwRun -Job 8), (New-SfMwRun -Commit ('e' * 40)))
+        $out.Threw | Should -BeNullOrEmpty
+        @($out.Calls) | Should -Be @('branch', 'head trunk', "list $script:mwMain", "dispatch trunk 7 16 $script:mwHead")
+    }
+
+    It 'a run that is <Status>: the job waits, and no dispatch goes' -ForEach @(@{ Status = 'queued' }, @{ Status = 'in_progress' }, @{ Status = 'waiting' }) {
+        $out = Invoke-SfAskMergeRun -Runs @((New-SfMwRun -Status $Status))
+        $out.Threw | Should -BeNullOrEmpty
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+    }
+
+    It 'a run that ended, and the job is still at CI: the step stops with the words for the owner, and no dispatch goes' {
+        $out = Invoke-SfAskMergeRun -Runs @((New-SfMwRun -Status 'completed'))
+        $out.Threw | Should -BeExactly 'The merge workflow ran for the head commit, and the pull request is not merged. Read the log of the run on GitHub. Then run the merge command, or push a new commit to the pull request.'
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+        $words = InModuleScope SoftwareFactory -Parameters @{ f = $out.Threw } { param($f) Get-SfCoordinatorActionWords -Action @{ do = 'ask-merge-run' } -Failure $f }
+        $words | Should -BeExactly "$($out.Threw) The step stopped."
+        (InModuleScope SoftwareFactory { Get-SfCoordinatorActionWords -Action @{ do = 'ask-merge-run' } -Failure 'GitHub answered HTTP 500.' }) |
+            Should -BeExactly 'The coordinator could not ask the merge workflow for the merge call. The step stopped.'
+    }
+
+    It 'a read that fails (<What>): the step stops, and no dispatch goes' -ForEach @(
+        @{ What = 'the default branch'; Branch = $true; List = $false; NoHead = $false }
+        @{ What = 'the run list'; Branch = $false; List = $true; NoHead = $false }
+        @{ What = 'no head of the default branch'; Branch = $false; List = $false; NoHead = $true }
+    ) {
+        $out = Invoke-SfAskMergeRun -BranchFails:$Branch -ListFails:$List -NoHead:$NoHead
+        $out.Threw | Should -Not -BeNullOrEmpty
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+    }
+
+    It 'a dispatch that fails is sent once, never again in the step, and the step stops' {
+        $out = Invoke-SfAskMergeRun -DispatchFails
+        $out.Threw | Should -Not -BeNullOrEmpty
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 1
+    }
+
+    It 'kill-resume: GitHub took the dispatch and the answer was lost; the step runs again, finds the run, and sends no second dispatch (hard rule 3)' {
+        $first = Invoke-SfAskMergeRun -TakeThenFail
+        $first.Threw | Should -Not -BeNullOrEmpty
+        $again = Invoke-SfAskMergeRun -Keep
+        $again.Threw | Should -BeNullOrEmpty
+        @($again.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 1 -Because 'the one dispatch is the first one; the second ask finds its run and waits'
+    }
+
+    Context 'in a run' {
+        AfterEach { Complete-SfFakeGitHubTest }
+
+        It 'after the ask the run does no more steps for the job: one dispatch, even when GitHub lists the run late' {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } {
+                [pscustomobject]@{ Step = 'ask-merge-run'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'ask-merge-run'; commit = ('3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c'); pullRequest = [long]16 }); Status = $null }
+            }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorDefaultBranch { 'main' }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorBranchHead { 'c7d2e8f1a4b6c9d0e3f5a7b2c4d6e8f0a1b3c5d7' }
+            Mock -ModuleName SoftwareFactory Read-SfMergeRuns { , @() }
+            Mock -ModuleName SoftwareFactory Send-SfMergeDispatch { }
+            $r = Invoke-SfRun
+            Should -Invoke -ModuleName SoftwareFactory Send-SfMergeDispatch -Times 1 -Exactly
+            [string]$r.Jobs[0] | Should -BeLike '*The next run reads the merge workflow run.*'
+            (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+        }
+    }
+}

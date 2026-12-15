@@ -61,6 +61,12 @@ function Get-SfCoordinatorActionWords {
         $finishedWords = Get-SfTestRecordRunFinishedWords
         if ($Failure.StartsWith($finishedWords)) { return "$finishedWords The step stopped." }
     }
+    # The merge run ended for the head commit and the pull request is still
+    # open (SF-MERGE-WORKFLOW-1): the owner reads that sentence.
+    if ([string]$Action['do'] -ceq 'ask-merge-run' -and $Failure) {
+        $endedWords = Get-SfMergeRunEndedWords
+        if ($Failure.StartsWith($endedWords)) { return "$endedWords The step stopped." }
+    }
     # The start record is written and the start label is not (design section
     # 7; SF-WORKER-START-CLOUD-1): "could not start" would be false.
     if ([string]$Action['do'] -ceq 'start-worker' -and $Failure) {
@@ -75,6 +81,7 @@ function Get-SfCoordinatorActionWords {
         'open-pull-request' { 'open the pull request' }
         'ask-guard' { 'ask the guard' }
         'ask-test-run' { 'ask for the test record run' }
+        'ask-merge-run' { 'ask the merge workflow for the merge call' }
         'merge' { 'make the merge call' }
         default { 'do a step' }
     }
@@ -461,6 +468,40 @@ function Invoke-SfCoordinatorAction {
             }
             Send-SfTestRecordDispatch -Repository $repo -Branch $mainName -Job $Job -HeadCommit $commit
         }
+        'ask-merge-run' {
+            # SF-MERGE-WORKFLOW-1 (design section 5, The merge identity): the
+            # GitHub Actions coordinator asks the merge workflow for the
+            # merge call. Only that host gets this action: on a cloud
+            # scheduled task mergeCall merge-workflow gives owner-command
+            # (Get-SfCoordinatorMergeCall). The run of the merge workflow for
+            # this job, pull request and commit is found by its name, among
+            # the runs of the head of the default branch, read now: the
+            # merge job runs only on that commit.
+            # - a run that is not completed: the job waits for it;
+            # - a run that ended, and the pull request is still at CI: the
+            #   step stops, and the job waits for the owner. A second
+            #   dispatch for the same commit would end the same way;
+            # - no run: one dispatch. The POST is never retried (design
+            #   section 14.1), and the run does no more steps for the job
+            #   after it, so a run that GitHub lists late is not asked for
+            #   twice in one run.
+            # A failed read throws before the dispatch.
+            $commit = [string]$Action['commit']
+            $pullRequest = [long]$Action['pullRequest']
+            $mainName = Read-SfCoordinatorDefaultBranch -Repository $repo
+            $mainHead = Read-SfCoordinatorBranchHead -Repository $repo -Branch $mainName
+            if ($mainHead -cnotmatch '^[0-9a-f]{40}$') { throw "Not known: GitHub gave no head commit for the branch $mainName." }
+            $runName = Get-SfMergeRunName -Job $Job -PullRequest $pullRequest -Commit $commit
+            # The list comes as one object: a plain assignment keeps it a list.
+            $allRuns = Read-SfMergeRuns -Repository $repo -Commit $mainHead
+            $ask = Get-SfMergeRunAsk -Runs $allRuns -RunName $runName -Asker coordinator
+            switch -CaseSensitive ($ask.Do) {
+                'wait' { return }
+                'stop' { throw (Get-SfMergeRunEndedWords) }
+                'dispatch' { Send-SfMergeDispatch -Repository $repo -Branch $mainName -Job $Job -PullRequest $pullRequest -Commit $commit }
+                default { throw 'Not known: the coordinator could not read the runs of the merge workflow.' }
+            }
+        }
         # The coordinator never makes the merge call (SF-COORDINATOR-GUARD-1;
         # design section 5, How the coordinator asks the guard): no setting
         # gives the step table mergeCall allowed (Get-SfCoordinatorMergeCall).
@@ -722,7 +763,8 @@ function Invoke-SfCoordinatorJobRound {
             try { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read }
             catch { $failed = Get-SfCoordinatorActionWords -Action $a -Failure $_.Exception.Message; break }
             if ($a.do -eq 'start-worker') { $started = $true }
-            if ($a.do -eq 'ask-test-run') { $asked = $true }
+            if ($a.do -eq 'ask-test-run') { $asked = 'The next run reads the test record run.' }
+            if ($a.do -eq 'ask-merge-run') { $asked = 'The next run reads the merge workflow run.' }
             # A status write is skipped when the status comment is not known.
             if ($a.do -eq 'write-status' -and $read.StatusKnown) { $wroteStatus = $true }
         }
@@ -755,7 +797,8 @@ function Invoke-SfCoordinatorJobRound {
             # After the ask for a test record run the run does no more steps
             # for this job: GitHub may list a new run late, and a second ask
             # in this run would send a second dispatch (SF-TEST-RECORD-WRITER-1).
-            $outcome = "$($next.Reason) The next run reads the test record run."
+            # The ask for a merge run stops in the same way (SF-MERGE-WORKFLOW-1).
+            $outcome = "$($next.Reason) $asked"
             break
         }
       }
