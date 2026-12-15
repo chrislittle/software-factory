@@ -49,7 +49,8 @@ The factory has four places.
   No reviewer posted a record in a run yet ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
 
 The GitHub Copilot cloud agent (formerly Copilot coding agent) and GitHub Copilot code review are choices in the registry.
-No factory code assigns a job to the GitHub Copilot cloud agent or asks GitHub Copilot code review for a review yet.
+A factory workflow of the target assigns a job to the GitHub Copilot cloud agent with the owner's fine-grained token. It is built and not proven ([SF-COPILOT-AGENT-START-NO-PC-1](backlog/sf-copilot-agent-start-no-pc-1-the-copilot-cloud-agent-starts-with-no-pc.md), [SF-COPILOT-AGENT-START-TOKEN-PROBE-1](backlog/sf-copilot-agent-start-token-probe-1-a-fine-grained-token-starts-the-copilot-cloud-agent-from-a-workflow.md)).
+No factory code asks GitHub Copilot code review for a review yet.
 [SF-COPILOT-AGENT-1](backlog/sf-copilot-agent-1-copilot-coding-agent.md) and [SF-REVIEW-BAKEOFF-1](backlog/sf-review-bakeoff-1-where-reviewers-run.md) prove them.
 
 ## 2. How a job moves through the code

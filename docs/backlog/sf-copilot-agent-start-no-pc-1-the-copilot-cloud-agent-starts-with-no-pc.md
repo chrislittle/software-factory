@@ -115,6 +115,34 @@ cloud agent".
   branch takes target-settings v9, so the warning is its own item
   (SF-COPILOT-AGENT-START-TOKEN-EXPIRY-1).
 
+**Tests.** `tests/unit/CopilotAgentStart.Tests.ps1` (59 tests: the work
+type and its label, the repair, the answer of the call, the call itself,
+the script command, the start command with a model of GitHub, a kill-resume
+test at each write, the three templates run for real in a child pwsh against
+a stub module, and the workflow template). `tests/unit/Coordinator.Tests.ps1`
+(1 new test: the coordinator writes `start:copilot-cloud-agent` after the
+start record). The tests of the Claude cloud start still pass after the move
+of its body (`CloudWorkerStart.Tests.ps1`, 104).
+
+**Mutation checks: 30 applied, 30 caught.** Each against
+`CopilotAgentStart.Tests.ps1`, restored after, with a clean `git status`:
+
+- the work type: no `needs` term; no `runsOn` term;
+- the answer: every 2xx is `started`; the login compared with no case; a
+  4xx is Not known; no answer is `failed`; a 5xx is `failed`; an answer that
+  cannot be read is `started`;
+- the script: no work type check; no kind check; a throw is `failed`; an
+  input it refuses exits 0;
+- the label: for every kind of the agent; no Copilot branch; another label;
+- the decision: no place check; the command with the place of the cloud;
+  no `SF_MODULE_PATH`; the environment not passed to the script;
+- the call: another assignee; another path;
+- the workflow: `issues: write`; `cancel-in-progress: true`;
+  `persist-credentials: true`; the issue number in the `run:` text; one more
+  event; the secret in the job's env;
+- the templates: start calls status; stop of another work type; a failed
+  import exits 0.
+
 **New items filed:**
 
 - SF-COPILOT-AGENT-START-TOKEN-PROBE-1: the sandbox probe of the token.
