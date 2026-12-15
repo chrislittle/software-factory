@@ -28,6 +28,18 @@ tasks, not reviews.
   reviewer's own `Verdict:` line is mapped by a fixed rule to SHIP or fix on
   the head commit it read; a review with no verdict line has no verdict, and
   the job waits for the owner; a push after the review makes it old.
+- Copilot code review runs at two effort levels on the same branches: Max
+  and Adaptive. GitHub's page says that Adaptive lets Copilot choose Lite,
+  Balanced or Max for each pull request from its complexity and risk, and
+  that Adaptive and Max are in public preview. The page estimates about
+  $0.25 for a review at Lite, $1.50 at Balanced and $10 at Max
+  (https://docs.github.com/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review,
+  read 2026-12-15). The table records, for each branch and each level, the
+  findings and the cost. It also records the level that Adaptive chose, if
+  the review shows it (not verified). If Adaptive passes the same rule as
+  Max, Adaptive becomes the default effort level of the Copilot reviewer,
+  because it costs less. The effort becomes a field of the work type in
+  SF-MODEL-CHOICE-1.
 - A Copilot CLI reviewer with the security-review skill reviews the risky-path
   branches. If it passes, it is the security reviewer choice for an owner with
   no Claude; until then, a risky-path job of that owner waits for the owner.
