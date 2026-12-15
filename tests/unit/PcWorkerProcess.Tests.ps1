@@ -19,8 +19,8 @@ BeforeAll {
     # the last value repeats. -Start is the start time, or 'throw' when the
     # read throws as .NET does for a process that ended.
     function New-SfFakeProcess {
-        param([bool[]]$Exited, $Start)
-        $fake = [pscustomobject]@{ Id = 4242; Reads = 0; Disposed = $false; Refreshed = $false }
+        param([bool[]]$Exited, $Start, [switch]$RefreshThrows)
+        $fake = [pscustomobject]@{ Id = 4242; Reads = 0; Disposed = $false; Refreshed = $false; RefreshThrows = [bool]$RefreshThrows }
         $fake | Add-Member -MemberType NoteProperty -Name ExitedList -Value $Exited
         $fake | Add-Member -MemberType NoteProperty -Name StartValue -Value $Start
         $fake | Add-Member -MemberType ScriptProperty -Name HasExited -Value {
@@ -32,7 +32,10 @@ BeforeAll {
             if ($this.StartValue -eq 'throw') { throw [System.InvalidOperationException]::new('No process is associated with this object.') }
             $this.StartValue
         }
-        $fake | Add-Member -MemberType ScriptMethod -Name Refresh -Value { $this.Refreshed = $true }
+        $fake | Add-Member -MemberType ScriptMethod -Name Refresh -Value {
+            $this.Refreshed = $true
+            if ($this.RefreshThrows) { throw [System.ComponentModel.Win32Exception]::new(5, 'Access is denied.') }
+        }
         $fake | Add-Member -MemberType ScriptMethod -Name Dispose -Value { $this.Disposed = $true }
         $fake
     }
@@ -70,6 +73,16 @@ Describe 'Select-SfPcWorkerProcess: a process that ends while it is read' {
     It 'a process that still runs and whose start time cannot be read throws, so the caller says Not known' {
         $p = New-SfFakeProcess -Exited @($false) -Start 'throw'
         { Invoke-SfSelect -Process $p } | Should -Throw
+        $p.Disposed | Should -BeTrue
+    }
+
+    It 'a process whose state cannot be read again after Refresh throws, so the caller says Not known, never not running' {
+        # Review round 1: the catch around Refresh and the second HasExited
+        # is the rule that keeps "cannot read" unknown. Without this test,
+        # that catch could say "ended" and no test would fail.
+        $p = New-SfFakeProcess -Exited @($false) -Start $null -RefreshThrows
+        { Invoke-SfSelect -Process $p } | Should -Throw '*start time*'
+        $p.Refreshed | Should -BeTrue
         $p.Disposed | Should -BeTrue
     }
 
