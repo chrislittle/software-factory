@@ -1,8 +1,8 @@
 # SF-RISKY-PC-ONLY-1: a risky job reaches a cloud builder when the registry gives risky-path to that builder
 
-**OPEN.** Filed 2026-12-05 by SF-JOB-FACTS-1 (review round 1). Kind: code.
+**DONE 2026-12-15.** PR: feat/sf-route-builder-host-1-cloud-builders-take-hard-jobs. Filed 2026-12-05 by SF-JOB-FACTS-1 (review round 1). Kind: code.
 
-> **Open board** | Open work | 119 | **SF-RISKY-PC-ONLY-1** | **A risky job can go to a cloud builder: only the registry's canDo keeps it on the PC, and the owner can change canDo** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-RISKY-PC-ONLY-1** | 2026-12-15. **A risky job goes only to a builder on the PC or in Anthropic's cloud, whatever the registry's canDo says** |
 
 ## What is wrong
 
@@ -42,3 +42,34 @@ review only.
 - If the reader refuses such an entry: a test of the refusal reason, by
   name, and the app shows the registry as Not known with that reason.
 - A mutation check: remove the rule, and the tests fail.
+
+## Done (2026-12-15)
+
+Built in the branch of SF-ROUTE-BUILDER-HOST-1, which needed the same rule.
+The owner's decision of 2026-12-15 (choice A of SF-ROUTE-BUILDER-HOST-1)
+changed the rule this item asked for: a risky job may now go to a builder in
+Anthropic's cloud as well as on the PC, because probe 6 of
+SF-ACTION-BUILDER-SANDBOX-1 showed that such a builder cannot change a rule
+or read a secret. So this item is re-scoped from "PC only" to "the PC or
+Anthropic's cloud".
+
+- **The design.** Section 7, Which builder takes a risky job or a complex
+  job: the rule holds whatever the registry and the settings say. The
+  registry reader still reads an entry at another place that lists
+  `risky-path`; routing never uses it for a risky job.
+- **The code.** `Select-SfWorkType` keeps, for a risky job, only builders
+  whose `runsOn` is in `Get-SfRiskyJobPlace` (`pc`, `anthropic-cloud`). The
+  filter runs before the places of the setting `complexity`. With none left,
+  the job waits for the owner, and the reason says where a risky job runs.
+- **The guard's gap** that this item named is not changed here: a job that
+  only the decider made risky changes no risky path, so the guard asks for
+  no security pass. Such a job can now be built in Anthropic's cloud. Filed
+  as SF-GUARD-RISK-LABEL-1.
+- **Tests and mutations.** In `tests/unit/Registry.Tests.ps1` and
+  `tests/unit/Route.Tests.ps1`: a builder that lists `risky-path` at each
+  `runsOn` of the work-types schema (`github-hosted-runner`,
+  `azure-functions`, `owner-session`, `to-prove`) never gets a risky job;
+  with a PC builder on, the PC builder takes it; with none, the job waits for
+  the owner with the exact reason. Mutations M1 to M4 of SF-ROUTE-BUILDER-HOST-1
+  (filter removed, a runner added, Anthropic's cloud taken out, the owner flag
+  off): each caught.

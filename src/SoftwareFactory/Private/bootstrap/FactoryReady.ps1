@@ -58,9 +58,10 @@ function Get-SfFactoryReadiness {
     else {
         try {
             $settings = Read-SfTargetSettings -Json ([string]$Target['files'][$settingsPath])
-            # The reader reads versions 2 to 7 (SF-FAIL-BEFORE-PASS-AFTER-1,
+            # The reader reads versions 2 to 8 (SF-FAIL-BEFORE-PASS-AFTER-1,
             # SF-GAMING-REVIEW-1, SF-JOB-FACTS-1, SF-TEST-RECORD-WRITER-1,
-            # SF-DECIDER-1), and its result always says 7. The line
+            # SF-DECIDER-1, SF-ROUTE-BUILDER-HOST-1), and its result always
+            # says 8. The line
             # names the version of the file, which the reader accepted.
             $fileVersion = (ConvertFrom-Json -InputObject ([string]$Target['files'][$settingsPath]) -AsHashtable)['schemaVersion']
             # The same line says if the test record check is on (design

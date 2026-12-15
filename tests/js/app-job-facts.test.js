@@ -24,7 +24,7 @@ const SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/target-settin
 
 const lifted = liftPage(PAGE);
 const app = lifted.app;
-for (const c of ['COMPLEXITY_DEFAULTS', 'RUNS_ON_WORDS', 'CAN_DO_WORDS']) {
+for (const c of ['COMPLEXITY_DEFAULTS', 'RUNS_ON_WORDS', 'CAN_DO_WORDS', 'RISKY_JOB_PLACES']) {
   if (!lifted.consts.includes(c)) { throw new Error('the page has no table ' + c); }
 }
 
@@ -62,7 +62,8 @@ test('each complexity shows its definition and its places from the settings file
   eq(SETTINGS.complexity.simple.runsOn, undefined, 'the sample sets no simple places');
   eq(by.simple.places, ['Your PC', 'A GitHub-hosted runner', 'Anthropic\'s cloud'], 'the default places, in words');
   eq(by.simple.placesSet, false, 'the default applies');
-  eq(by.complex.places, ['Your PC'], 'the sample keeps a complex job on the PC');
+  // SF-ROUTE-BUILDER-HOST-1: the sample writes the new default of a complex job.
+  eq(by.complex.places, ['Your PC', 'Anthropic\'s cloud'], 'the sample lets a complex job run on the PC and in Anthropic\'s cloud');
   eq(by.complex.placesSet, true, 'set in the file');
 });
 
@@ -90,7 +91,9 @@ test('a settings file of version 4 has no setting complexity: the defaults apply
     eq(x.definitionSet, false, x.key + ' definition not set');
     eq(x.placesSet, false, x.key + ' places not set');
   }
-  eq(byKey(r.rows).complex.places, ['Your PC'], 'the default keeps a complex job on the PC');
+  // SF-ROUTE-BUILDER-HOST-1, review round 1: a file of version 4 keeps the
+  // old default of a complex job, the PC only. Version 8 changed it.
+  eq(byKey(r.rows).complex.places, ['Your PC'], 'the default of version 4 lets a complex job run on the PC only');
 });
 
 test('a value the app cannot read is Not known, never the default', () => {
@@ -207,6 +210,94 @@ test('an empty canDo says the builder takes any job with no special need, never 
   old.schemaVersion = 2;
   old.workTypes.find(x => x.key === 'copilot-coding-agent').canDo = ['size-S', 'size-M'];
   eq(app.routingRows(repo(SETTINGS, old)).rows.find(x => x.key === 'copilot-coding-agent').canDo, [WORDS], 'only sizes: the words');
+});
+
+/* SF-ROUTE-BUILDER-HOST-1 (the owner's decision of 2026-12-15) and
+ * SF-RISKY-PC-ONLY-1: routing gives a risky job only to a builder on the PC
+ * or in Anthropic's cloud, whatever canDo says. The module holds the rule in
+ * Get-SfRiskyJobPlace; one fixture holds the module and the page to it. The
+ * Routing rules screen must not say that a builder at another place takes a
+ * risky job. */
+const RISKY = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/risky-job-places.json'), 'utf8'));
+
+test('the risky job places of the page are the places of the fixture', () => {
+  eq(global.RISKY_JOB_PLACES, RISKY.places, 'the places');
+  eq(RISKY.places, ['pc', 'anthropic-cloud'], 'the fixture holds the decision of 2026-12-15');
+  let n = 0;
+  for (const c of RISKY.cases) { eq(app.riskyJobPlace(c.runsOn), c.risky, c.runsOn); n++; }
+  eq(n, 8, 'every case ran');
+  eq(app.riskyJobPlace(undefined), false, 'no place is no risky job');
+});
+
+/* A registry where the Copilot coding agent lists risky-path and runs at the
+ * given place. */
+function riskyAgent(runsOn) {
+  const reg = JSON.parse(JSON.stringify(REGISTRY));
+  const a = reg.workTypes.find(t => t.key === 'copilot-coding-agent');
+  a.canDo = ['risky-path'];
+  a.runsOn = runsOn;
+  return reg;
+}
+
+test('Can take says "A risky job" only for a builder on the PC or in Anthropic\'s cloud', () => {
+  const rows = byKey(app.routingRows(repo(SETTINGS)).rows);
+  ok(rows['claude-cloud-builder'].canDo.includes('A risky job'), 'the Claude cloud builder takes a risky job');
+  ok(rows['claude-code-pc-builder'].canDo.includes('A risky job'), 'a PC builder takes a risky job');
+  for (const c of RISKY.cases.filter(x => /^[a-z-]+$/.test(x.runsOn))) {
+    const e = repo(SETTINGS, riskyAgent(c.runsOn));
+    const agent = app.routingRows(e).rows.find(x => x.key === 'copilot-coding-agent');
+    eq(agent.canDo.includes('A risky job'), c.risky, 'routing rules, ' + c.runsOn);
+    if (!c.risky) { eq(agent.canDo, ['Any job with no special need'], 'routing rules, ' + c.runsOn + ': no risky job, so no special need'); }
+    const t = app.workTypeRows(e, app.boardOf(e)).groups.flatMap(g => g.rows).find(x => x.key === 'copilot-coding-agent');
+    eq(t.canDo.includes('A risky job'), c.risky, 'work types, ' + c.runsOn);
+  }
+});
+
+test('the Routing rules screen says where a risky job may go', () => {
+  const html = app.sRouting({ entry: repo(SETTINGS) });
+  // The head is fixed text of the page, not data, so it is not escaped.
+  ok(html.includes('A risky job goes only to a builder on your PC or in Anthropic\'s cloud.'), 'the rule, in words');
+});
+
+/* SF-ROUTE-BUILDER-HOST-1, review round 1: settings version 8 changed the
+ * default places of a complex job. A file of version 2 to 7 that does not
+ * give them keeps the PC only. One fixture holds the module's
+ * Get-SfComplexPlaceDefault and the page's complexPlaceDefault to the same
+ * rule. A version the reader does not read has no default: Not known. */
+const BY_VERSION = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/complex-places-by-version.json'), 'utf8'));
+
+test('the default places of a complex job follow the version of the settings file, as the fixture says', () => {
+  let n = 0;
+  for (const c of BY_VERSION.cases) { eq(app.complexPlaceDefault(c.schemaVersion), c.complexRunsOn, 'version ' + c.schemaVersion); n++; }
+  eq(n, 7, 'every case ran');
+  const newest = BY_VERSION.cases[BY_VERSION.cases.length - 1];
+  eq(newest.complexRunsOn, global.COMPLEXITY_DEFAULTS.complex.runsOn, 'the newest version has the default of the page and the schema');
+  for (const v of BY_VERSION.notRead.concat([null, undefined, '7', 7.5, true])) { eq(app.complexPlaceDefault(v), null, 'no default for ' + JSON.stringify(v)); }
+});
+
+test('a version 7 file shows the PC only for a complex job; a version 8 file shows the PC and Anthropic\'s cloud', () => {
+  for (const [version, words] of [[7, ['Your PC']], [5, ['Your PC']], [8, ['Your PC', 'Anthropic\'s cloud']]]) {
+    const s = JSON.parse(JSON.stringify(SETTINGS));
+    s.schemaVersion = version;
+    s.complexity = { simple: { definition: 'One file.' } };
+    const by = byKey(app.complexityRows(repo(s)).rows);
+    eq(by.complex.places, words, 'version ' + version);
+    eq(by.complex.placesSet, false, 'version ' + version + ': the default applies');
+    eq(by.simple.places, ['Your PC', 'A GitHub-hosted runner', 'Anthropic\'s cloud'], 'version ' + version + ': the simple default did not change');
+  }
+  const given = JSON.parse(JSON.stringify(SETTINGS));
+  given.schemaVersion = 7;
+  given.complexity = { complex: { runsOn: ['anthropic-cloud'] } };
+  eq(byKey(app.complexityRows(repo(given)).rows).complex.places, ['Anthropic\'s cloud'], 'a version 7 file that gives the places keeps them');
+});
+
+test('a settings file of a version the page does not know: the default places of a complex job are Not known', () => {
+  const s = JSON.parse(JSON.stringify(SETTINGS));
+  s.schemaVersion = 9;
+  delete s.complexity;
+  const by = byKey(app.complexityRows(repo(s)).rows);
+  eq(by.complex.places, null, 'Not known, never a guess');
+  ok(app.sRouting({ entry: repo(s) }).includes('Not known'), 'the screen says Not known');
 });
 
 run('app job facts');

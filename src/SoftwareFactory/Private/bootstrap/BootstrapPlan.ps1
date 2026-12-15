@@ -12,8 +12,8 @@
 #
 # SF-INSTALL-NOVICE-1 added: the -Tools choice, the proof not-built, the
 # control issue (found here, made by the pull request step), the move of a
-# version 1 settings file to the newest version (version 7 since
-# SF-DECIDER-1), default trusted sources, and one Your
+# version 1 settings file to the newest version (version 8 since
+# SF-ROUTE-BUILDER-HOST-1), default trusted sources, and one Your
 # actions line about branch protection. The catalogue entry's needs and
 # agentFile replace the fixed lists this file held.
 #
@@ -259,15 +259,17 @@ function New-SfBootstrapSettingsText {
         [object[]]$TrustedSources = @()
     )
     $doc = [ordered]@{
-        # Version 7 (SF-DECIDER-1), with no gamingCheck: the
+        # Version 8 (SF-ROUTE-BUILDER-HOST-1), with no gamingCheck: the
         # gaming check stays off until the owner switches it on. No
         # complexity: the defaults of design section 9 apply until the owner
         # writes one. No testRecord section: no install runs the test record
         # workflow yet, so the check stays off (design section 5, The test
         # record, Not in the install today; SF-TEST-RECORD-APP-1). No decider
         # source: no account that the bootstrap knows is the decider's own
-        # (design section 6; SF-DECIDER-SOURCE-1).
-        schemaVersion         = 7
+        # (design section 6; SF-DECIDER-SOURCE-1). With no complexity, a
+        # complex job may run on the PC and in Anthropic's cloud, the
+        # default of version 8.
+        schemaVersion         = 8
         risk                  = [ordered]@{ securityPassPaths = @('.github/**', '.factory/**'); layer2ScanPaths = @() }
         paidTests             = @()
         ciRunners             = @($CiRunners)
@@ -564,17 +566,69 @@ function ConvertTo-SfSettingsVersion7 {
     (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
 }
 
+function ConvertTo-SfSettingsVersion8 {
+    <#
+        A version 7 settings file moved to version 8 (SF-ROUTE-BUILDER-HOST-1;
+        design section 15, one move for each schema version step). Version 8
+        changed one default: the places of a complex job
+        (complexity.complex.runsOn) are the PC and Anthropic's cloud, not the
+        PC only. A version 7 file that does not give them means the PC only,
+        so the move writes that value into the file: the moved file means
+        what the old file meant (Get-SfComplexPlaceDefault). The owner
+        removes the value to take the new default.
+
+        A file that gives the places keeps them, and the move changes the
+        version number only. A complexity value that is not an object is
+        left as it is, for the reader to refuse by name.
+
+        Every field stays as the owner wrote it, in the order he wrote it;
+        a complexity field that the file did not have comes last. Two runs
+        give the same text, as ConvertTo-SfSettingsVersion7. A text that is
+        not of version 7 is refused: the move never guesses.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Text)
+    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
+    $version = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
+    if ($null -eq $version -or ($version.Value -isnot [long] -and $version.Value -isnot [int]) -or $version.Value -ne 7) {
+        throw 'The settings text is not of schema version 7. The move to version 8 does not change it.'
+    }
+    $oldPlaces = Get-SfComplexPlaceDefault -SchemaVersion 7
+    $doc = [ordered]@{}
+    # Two plain assignments, not an if expression: an if expression unrolls
+    # a list, so an empty list would become null and a list of one a text.
+    foreach ($prop in @($read.PSObject.Properties)) {
+        $doc[$prop.Name] = $prop.Value
+        if ($prop.Name -ceq 'schemaVersion') { $doc[$prop.Name] = 8 }
+    }
+    if (-not $doc.Contains('complexity')) {
+        $doc['complexity'] = [ordered]@{ complex = [ordered]@{ runsOn = $oldPlaces } }
+    }
+    elseif ($doc['complexity'] -is [pscustomobject]) {
+        $complex = $doc['complexity'].PSObject.Properties['complex']
+        if ($null -eq $complex) {
+            $doc['complexity'] | Add-Member -NotePropertyName 'complex' -NotePropertyValue ([ordered]@{ runsOn = $oldPlaces })
+        }
+        elseif ($complex.Value -is [pscustomobject] -and $null -eq $complex.Value.PSObject.Properties['runsOn']) {
+            $complex.Value | Add-Member -NotePropertyName 'runsOn' -NotePropertyValue $oldPlaces
+        }
+    }
+    (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+}
+
 function ConvertTo-SfSettingsNewestVersion {
     <#
         Runs the moves of the settings file in order, from the version of
-        the text to version 7, the version this factory writes (design
+        the text to version 8, the version this factory writes (design
         section 15): version 1 to 2 (ConvertTo-SfSettingsVersion2, with the
         values its rules give), then 2 to 3 (ConvertTo-SfSettingsVersion3),
         then 3 to 4 (ConvertTo-SfSettingsVersion4, SF-GAMING-REVIEW-1),
         then 4 to 5 (ConvertTo-SfSettingsVersion5, SF-JOB-FACTS-1), then 5
         to 6 (ConvertTo-SfSettingsVersion6, SF-TEST-RECORD-WRITER-1), then
-        6 to 7 (ConvertTo-SfSettingsVersion7, SF-DECIDER-1).
-        A text of version 7 comes back as it is. A text of any other
+        6 to 7 (ConvertTo-SfSettingsVersion7, SF-DECIDER-1), then 7 to 8
+        (ConvertTo-SfSettingsVersion8, SF-ROUTE-BUILDER-HOST-1).
+        A text of version 8 comes back as it is. A text of any other
         version, or of none, has no move: the function stops and names it.
         The caller reads the result with Read-SfTargetSettings.
     #>
@@ -589,8 +643,8 @@ function ConvertTo-SfSettingsNewestVersion {
     $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
     $field = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
     $version = if ($null -ne $field -and ($field.Value -is [long] -or $field.Value -is [int])) { $field.Value } else { $null }
-    if ($null -eq $version -or $version -lt 1 -or $version -gt 7) {
-        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 7.'
+    if ($null -eq $version -or $version -lt 1 -or $version -gt 8) {
+        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 8.'
     }
     $moved = $Text
     if ($version -eq 1) {
@@ -613,7 +667,11 @@ function ConvertTo-SfSettingsNewestVersion {
         $moved = ConvertTo-SfSettingsVersion6 -Text $moved
         $version = 6
     }
-    if ($version -eq 6) { $moved = ConvertTo-SfSettingsVersion7 -Text $moved }
+    if ($version -eq 6) {
+        $moved = ConvertTo-SfSettingsVersion7 -Text $moved
+        $version = 7
+    }
+    if ($version -eq 7) { $moved = ConvertTo-SfSettingsVersion8 -Text $moved }
     $moved
 }
 
@@ -961,12 +1019,12 @@ function New-SfBootstrapPlan {
     }
 
     # The settings file: the target's own when it has one, else a new one.
-    # A version 1 file is moved to version 7 in the pull request, through
-    # versions 2, 3, 4, 5 and 6 (SF-INSTALL-NOVICE-1; the moves run in order,
+    # A version 1 file is moved to version 8 in the pull request, through
+    # versions 2, 3, 4, 5, 6 and 7 (SF-INSTALL-NOVICE-1; the moves run in order,
     # ConvertTo-SfSettingsNewestVersion): every reader refuses version 1,
     # and the three new fields of version 2 have values the bootstrap knows.
-    # A version 2, 3, 4, 5, 6 or 7 file is the owner's, and the bootstrap never
-    # changes it: the reader reads versions 2 to 7, and the update job of
+    # A version 2, 3, 4, 5, 6, 7 or 8 file is the owner's, and the bootstrap never
+    # changes it: the reader reads versions 2 to 8, and the update job of
     # design section 15 runs the moves (SF-FACTORY-UPDATE-JOB-1).
     $settingsPath = '.factory/settings.json'
     $newSettings = $paths -notcontains $settingsPath
@@ -1007,7 +1065,7 @@ function New-SfBootstrapPlan {
     catch {
         if ($newSettings) { throw "The bootstrap made a settings file its reader refuses: $($_.Exception.Message)" }
         if ($isVersion1) {
-            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 7, but the reader refuses the result. $($_.Exception.Message)")
+            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 8, but the reader refuses the result. $($_.Exception.Message)")
         }
         else { $stopReasons.Add("The settings file $settingsPath of $repo cannot be read. $($_.Exception.Message)") }
         return (& $stopped $roleCheck)
@@ -1239,7 +1297,7 @@ function New-SfBootstrapPlan {
     if ($isVersion1) {
         # Say which pull request moves it: none while the branch is in the way.
         $mover = if ($open) { "The bootstrap pull request #$($open['number'])" } elseif ($branchInTheWay) { 'The next bootstrap pull request' } else { 'The pull request' }
-        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 7. The owner is $ownerLogin, and no version is in work.")
+        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 8. The owner is $ownerLogin, and no version is in work.")
     }
 
     # The control issue (SF-INSTALL-NOVICE-1): the pull request step makes

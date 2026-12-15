@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 7,
+  "schemaVersion": 8,
   "gamingCheck": true,
   "complexity": {
     "simple": {
@@ -8,7 +8,8 @@
     "complex": {
       "definition": "The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.",
       "runsOn": [
-        "pc"
+        "pc",
+        "anthropic-cloud"
       ]
     }
   },

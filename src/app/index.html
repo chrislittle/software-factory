@@ -557,7 +557,9 @@ const CAN_DO_WORDS = {
 
 /* The defaults of the setting complexity (schemas/target-settings.schema.json;
  * design section 4, The job facts). tests/js/app-job-facts.test.js holds them
- * to the schema's defaults. */
+ * to the schema's defaults. They are the defaults of settings version 8: a
+ * file of an older version has the PC only as the default places of a
+ * complex job (complexPlaceDefault; SF-ROUTE-BUILDER-HOST-1). */
 const COMPLEXITY_DEFAULTS = {
   simple: {
     definition: 'The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round.',
@@ -565,9 +567,18 @@ const COMPLEXITY_DEFAULTS = {
   },
   complex: {
     definition: 'The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.',
-    runsOn: ['pc']
+    runsOn: ['pc', 'anthropic-cloud']
   }
 };
+
+/* The places where a builder may take a risky job (design section 7, Which
+ * builder takes a risky job or a complex job; SF-ROUTE-BUILDER-HOST-1). The
+ * module's Get-SfRiskyJobPlace holds the same list: routing gives a risky job
+ * to no builder at another place, whatever its canDo says
+ * (SF-RISKY-PC-ONLY-1). tests/fixtures/risky-job-places.json holds both. */
+const RISKY_JOB_PLACES = [
+  'pc', 'anthropic-cloud'
+];
 
 /* The places a builder of a job of one complexity may run. Only the places
  * that the settings schema allows: any other value is Not known. */
@@ -1175,7 +1186,7 @@ function workTypeRows(entry, board) {
     runsOn: RUNS_ON_WORDS[t.runsOn] || 'Not known', ci: Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'None',
     running: running(t.key), limit: limitWords(t.limit), limitReason: t.limit && t.limit.reason ? String(t.limit.reason) : null,
     state: t.on === true ? 'On' : t.on === false ? 'Off' : 'Not known', proof: proofWords[t.proof] || 'Not known',
-    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder')),
+    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder'), t.runsOn),
     roles: Array.isArray(t.roles) ? t.roles.slice() : []
   });
   const groups = ROLE_GROUPS.map(g => ({
@@ -1191,16 +1202,39 @@ function workTypeRows(entry, board) {
  * takes every job with no special need; "None" beside "Gets jobs" read as
  * "takes no job" (review round 2 of SF-JOB-FACTS-1). Only a builder gets a job
  * from routing: a work type that is not a builder keeps an empty list, and
- * the work type panel says why. */
-function canDoWords(list, builder) {
-  const words = (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c)).map(c => CAN_DO_WORDS[c] || String(c));
+ * the work type panel says why. A builder whose place may not take a risky
+ * job never gets one, so its list shows no risky job, whatever canDo says
+ * (SF-ROUTE-BUILDER-HOST-1). */
+function canDoWords(list, builder, runsOn) {
+  const words = (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c))
+    .filter(c => !(builder === true && c === 'risky-path' && !riskyJobPlace(runsOn)))
+    .map(c => CAN_DO_WORDS[c] || String(c));
   return words.length || builder !== true ? words : ['Any job with no special need'];
+}
+
+/* Whether a builder that runs at this place may take a risky job: the same
+ * rule as the module's Get-SfRiskyJobPlace. The compare holds the case. */
+function riskyJobPlace(runsOn) {
+  return typeof runsOn === 'string' && RISKY_JOB_PLACES.includes(runsOn);
+}
+
+/* The default places of a complex job, by the schema version of the settings
+ * file (design section 9; SF-ROUTE-BUILDER-HOST-1): the same rule as the
+ * module's Get-SfComplexPlaceDefault, held to
+ * tests/fixtures/complex-places-by-version.json. Version 8 changed the
+ * default; a file of version 2 to 7 keeps the PC only. Any other version has
+ * no default the page knows: null, Not known. */
+function complexPlaceDefault(version) {
+  if (!Number.isInteger(version)) { return null; }
+  if (version >= 2 && version <= 7) { return ['pc']; }
+  if (version === 8) { return COMPLEXITY_DEFAULTS.complex.runsOn.slice(); }
+  return null;
 }
 
 /* The complexities of a job (design section 4, The job facts): for simple and
  * complex, the definition and where a builder of it may run, from the setting
  * complexity of the settings file. A value the file does not give takes the
- * schema's default, and says so (definitionSet, placesSet false). A value the
+ * default of the file's version (complexPlaceDefault), and says so (definitionSet, placesSet false). A value the
  * app cannot read is null: Not known, never the default (hard rule 13). */
 function complexityRows(entry) {
   const s = docOf(entry, 'settings');
@@ -1218,7 +1252,8 @@ function complexityRows(entry) {
     const run = rule === undefined ? undefined : rule.runsOn;
     const definition = def === undefined ? COMPLEXITY_DEFAULTS[key].definition : (typeof def === 'string' && def.trim() ? def : null);
     const runOk = Array.isArray(run) && run.length > 0 && run.every(p => COMPLEXITY_PLACES.includes(p));
-    const places = run === undefined ? COMPLEXITY_DEFAULTS[key].runsOn.map(p => RUNS_ON_WORDS[p]) : (runOk ? run.map(p => RUNS_ON_WORDS[p]) : null);
+    const fallback = key === 'complex' ? complexPlaceDefault(s.doc.schemaVersion) : COMPLEXITY_DEFAULTS[key].runsOn;
+    const places = run === undefined ? (fallback === null ? null : fallback.map(p => RUNS_ON_WORDS[p])) : (runOk ? run.map(p => RUNS_ON_WORDS[p]) : null);
     return { key, name, definition, definitionSet: def !== undefined, places, placesSet: run !== undefined };
   });
   return { known: true, why: null, rows };
@@ -1239,7 +1274,7 @@ function routingRows(entry) {
       else if (t.proof === 'to-prove' && t.ownerAcceptsUnproven !== true) { skipped = 'Routing skips it: no probe measured it, and the owner did not accept that.'; }
       return {
         key: String(t.key), order: Number.isInteger(t.order) ? t.order : null, name: String(t.name || t.key),
-        canDo: canDoWords(t.canDo, true),
+        canDo: canDoWords(t.canDo, true, t.runsOn),
         state: t.on === true ? 'On' : 'Off', skipped
       };
     });
@@ -1775,7 +1810,8 @@ function sRouting(m) {
   const r = routingRows(m.entry);
   const s = docOf(m.entry, 'settings');
   const head = '<div class="sh"><h1>Routing rules</h1><p>The builder with the lowest order that can take a job, and is on, gets it. ' +
-    'The builder must also run where the settings file lets the job\'s complexity run. A builder that routing skips gets no job. A feature goes to no builder. It waits for you.</p></div>';
+    'The builder must also run where the settings file lets the job\'s complexity run. A risky job goes only to a builder on your PC or in Anthropic\'s cloud. ' +
+    'A builder that routing skips gets no job. A feature goes to no builder. It waits for you.</p></div>';
   const c = complexityRows(m.entry);
   const notSet = '<br><span class="note">Not set. The default applies.</span>';
   const cBody = c.rows.map(x => '<tr><td><b>' + esc(x.name) + '</b></td>' +
