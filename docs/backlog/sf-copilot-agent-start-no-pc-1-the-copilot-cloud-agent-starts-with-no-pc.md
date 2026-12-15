@@ -231,3 +231,5 @@ codes, the checkout of `.factory`).
 - the workflow: the step with the token has no `if`; its exit code dropped;
   the sender step gets the secret; `allowed=true` always written; no
   settings file in the checkout; the exit code of the check dropped.
+
+PSScriptAnalyzer named the first parameter name of the sender check an automatic variable, so the parameter is `-Login`. The 8 sender mutations ran again on the renamed code: 8 caught. Full suite after a merge of `origin/main`: 5075 passed, 0 failed, 1 skipped; node tests 10 files passed.
