@@ -124,11 +124,17 @@ BeforeAll {
         @{ id = $Id; event = $Kind; label = @{ name = $Label }; actor = @{ login = $Login }; created_at = $At; performed_via_github_app = $App }
     }
     function New-SfSettingsText {
-        <# The minimal sample with the given version and mergeCall. #>
-        param([int]$Version, [string]$MergeCall)
+        <#
+            The minimal sample with the given version and mergeCall. With
+            merge-workflow, factoryMergesByItself is true unless -ByItself
+            gives another value (the security pass: merge-workflow needs it).
+        #>
+        param([int]$Version, [string]$MergeCall, $ByItself = 'auto')
         $doc = ConvertFrom-Json -InputObject $script:minimalText -AsHashtable -NoEnumerate -Depth 20
         $doc['schemaVersion'] = $Version
         if ($MergeCall) { $doc['mergeCall'] = $MergeCall }
+        if ($ByItself -is [string] -and $ByItself -ceq 'auto') { if ($MergeCall -ceq 'merge-workflow') { $doc['factoryMergesByItself'] = $true } }
+        else { $doc['factoryMergesByItself'] = $ByItself }
         ConvertTo-Json -InputObject $doc -Depth 20
     }
 }
@@ -613,6 +619,26 @@ Describe 'settings version 9: the mergeCall value merge-workflow (hard rule 1)' 
             Should -Throw -ExpectedMessage "*schema version $Version, and it has the mergeCall value merge-workflow of version 9. Set schemaVersion to 9."
     }
 
+    # The security pass of SF-MERGE-WORKFLOW-1: the merge workflow merges with
+    # no press of the owner, so mergeCall merge-workflow needs
+    # factoryMergesByItself true. The reader and the schema refuse the rest.
+    It 'refuses mergeCall merge-workflow with factoryMergesByItself <What>, by name; the schema refuses it too' -ForEach @(@{ What = 'false'; Value = $false }) {
+        $json = New-SfSettingsText -Version 9 -MergeCall 'merge-workflow' -ByItself $Value
+        { Read-SfTargetSettings -Json $json } | Should -Throw -ExpectedMessage '*The value merge-workflow of who makes the merge call (mergeCall) needs factoryMergesByItself true. The merge workflow merges with no press of the owner.*'
+        $tjErrors = $null
+        $ok = Test-Json -Json $json -Schema ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json'))) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
+        ($ok -and -not @($tjErrors).Count) | Should -BeFalse
+    }
+
+    It 'reads mergeCall merge-workflow with factoryMergesByItself true; the schema accepts it, and another mergeCall with false' {
+        foreach ($json in (New-SfSettingsText -Version 9 -MergeCall 'merge-workflow' -ByItself $true), (New-SfSettingsText -Version 9 -MergeCall 'owner-command' -ByItself $false)) {
+            { Read-SfTargetSettings -Json $json } | Should -Not -Throw
+            $tjErrors = $null
+            $ok = Test-Json -Json $json -Schema ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json'))) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
+            ($ok -and -not @($tjErrors).Count) | Should -BeTrue
+        }
+    }
+
     It 'refuses version 10 by its number' {
         { Read-SfTargetSettings -Json (New-SfSettingsText -Version 10) } | Should -Throw -ExpectedMessage '*The factory reads only versions 2, 3, 4, 5, 6, 7, 8 and 9.'
     }
@@ -638,18 +664,25 @@ Describe 'settings version 9: the mergeCall value merge-workflow (hard rule 1)' 
 
 Describe 'the coordinator''s mergeCall for each host (Get-SfCoordinatorMergeCall)' {
 
-    It 'mergeCall <Setting> with the lock <Lock> gives <Want>' -ForEach @(
-        @{ Setting = 'merge-workflow'; Lock = 'none'; Want = 'merge-workflow' }
-        @{ Setting = 'merge-workflow'; Lock = 'comments'; Want = 'owner-command' }
-        @{ Setting = 'owner-command'; Lock = 'none'; Want = 'owner-command' }
-        @{ Setting = 'not-decided'; Lock = 'none'; Want = 'owner-command' }
-        @{ Setting = 'azure-functions'; Lock = 'none'; Want = 'not-allowed' }
-        @{ Setting = 'coordinator-routine'; Lock = 'none'; Want = 'refused' }
-        @{ Setting = 'coordinator-routine'; Lock = 'comments'; Want = 'refused' }
-        @{ Setting = 'Merge-Workflow'; Lock = 'none'; Want = 'not-known' }
-        @{ Setting = ''; Lock = 'none'; Want = 'not-known' }
+    It 'mergeCall <Setting> with the lock <Lock> and factoryMergesByItself <ByItself> gives <Want>' -ForEach @(
+        @{ Setting = 'merge-workflow'; Lock = 'none'; ByItself = $true; Want = 'merge-workflow' }
+        @{ Setting = 'merge-workflow'; Lock = 'none'; ByItself = $false; Want = 'owner-command' }
+        @{ Setting = 'merge-workflow'; Lock = 'none'; ByItself = $null; Want = 'owner-command' }
+        @{ Setting = 'merge-workflow'; Lock = 'none'; ByItself = 'true'; Want = 'owner-command' }
+        @{ Setting = 'merge-workflow'; Lock = 'comments'; ByItself = $true; Want = 'owner-command' }
+        @{ Setting = 'owner-command'; Lock = 'none'; ByItself = $true; Want = 'owner-command' }
+        @{ Setting = 'not-decided'; Lock = 'none'; ByItself = $true; Want = 'owner-command' }
+        @{ Setting = 'azure-functions'; Lock = 'none'; ByItself = $true; Want = 'not-allowed' }
+        @{ Setting = 'coordinator-routine'; Lock = 'none'; ByItself = $true; Want = 'refused' }
+        @{ Setting = 'coordinator-routine'; Lock = 'comments'; ByItself = $false; Want = 'refused' }
+        @{ Setting = 'Merge-Workflow'; Lock = 'none'; ByItself = $true; Want = 'not-known' }
+        @{ Setting = ''; Lock = 'none'; ByItself = $true; Want = 'not-known' }
     ) {
-        InModuleScope SoftwareFactory -Parameters @{ s = $Setting; l = $Lock } { param($s, $l) Get-SfCoordinatorMergeCall -MergeCallSetting $s -Lock $l } | Should -BeExactly $Want
+        InModuleScope SoftwareFactory -Parameters @{ s = $Setting; l = $Lock; b = $ByItself } { param($s, $l, $b) Get-SfCoordinatorMergeCall -MergeCallSetting $s -Lock $l -MergesByItself $b } | Should -BeExactly $Want
+    }
+
+    It 'with no factoryMergesByItself given, merge-workflow gives owner-command' {
+        InModuleScope SoftwareFactory { Get-SfCoordinatorMergeCall -MergeCallSetting 'merge-workflow' -Lock none } | Should -BeExactly 'owner-command'
     }
 
     It 'the coordinator run gives its own lock to the mapping, so a cloud scheduled task never sends the dispatch' {
@@ -657,6 +690,6 @@ Describe 'the coordinator''s mergeCall for each host (Get-SfCoordinatorMergeCall
         # the mapping of its own lock. Read it from the source, code only.
         . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
         $code = Get-SfCodeOnly -Path (Join-Path $script:repoRoot 'src/SoftwareFactory/Public/Invoke-SfCoordinatorRun.ps1')
-        @([regex]::Matches($code, 'Get-SfCoordinatorMergeCall\s+-MergeCallSetting\s+\(\[string\]\$settings\.mergeCall\)\s+-Lock\s+\$Lock')).Count | Should -Be 1
+        @([regex]::Matches($code, 'Get-SfCoordinatorMergeCall\s+-MergeCallSetting\s+\(\[string\]\$settings\.mergeCall\)\s+-Lock\s+\$Lock\s+-MergesByItself\s+\$settings\.factoryMergesByItself')).Count | Should -Be 1
     }
 }

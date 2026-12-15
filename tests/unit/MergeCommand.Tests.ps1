@@ -1246,6 +1246,15 @@ Describe 'the merge command and the merge workflow (SF-MERGE-WORKFLOW-1)' {
             $settings = Get-SfTestSettings $answers
             $settings.schemaVersion = 9
             $settings.mergeCall = $MergeCall
+            # The security pass: merge-workflow needs factoryMergesByItself
+            # true. Then the guard takes no SHIP from an account the builders
+            # share, so the review comes from a reviewer GitHub App of its own
+            # (as in SR-01).
+            if ($MergeCall -ceq 'merge-workflow') {
+                $settings.factoryMergesByItself = $true
+                foreach ($s in $settings.trustedSources) { if ($s.kind -eq 'reviewer') { $s.login = 'contoso-review[bot]'; $s.performedViaGitHubApp = 'contoso-review' } }
+                foreach ($c in $answers[$script:jobKeys.comments][0]) { if ($c.id -eq 9000000001) { $c.user.login = 'contoso-review[bot]'; $c.performed_via_github_app.slug = 'contoso-review' } }
+            }
             Set-SfTestSettings -Answers $answers -Settings $settings
             $answers
         }
@@ -1326,6 +1335,28 @@ Describe 'the merge command and the merge workflow (SF-MERGE-WORKFLOW-1)' {
         }
         $plan.Outcome | Should -BeExactly 'not-known'
         $plan.Lines | Should -Contain 'Not known: the merge command could not read the head of the default branch.'
+    }
+
+    # The security pass of SF-MERGE-WORKFLOW-1, the second layer: the merge
+    # job refuses settings with factoryMergesByItself not true, also when a
+    # reader lets them through (the reader refuses them first).
+    It 'the merge job: settings with factoryMergesByItself <What> are refused, and nothing merges' -ForEach @(@{ What = 'false'; Value = $false }, @{ What = 'missing'; Value = $null }) {
+        (Get-SfMcGuard (New-SfMwAnswers)).decision | Should -BeExactly 'allow'
+        $plan = InModuleScope SoftwareFactory -Parameters @{ v = $Value; c = $script:head } {
+            param($v, $c)
+            $a = Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7
+            $proof = New-SfMergeProof -Answers $a
+            $json = ConvertTo-Json -InputObject $proof -Depth 64 -Compress
+            $decision = ConvertFrom-Json -InputObject (Test-SfMergeAllowed -ProofJson $json) -AsHashtable
+            $read = ConvertFrom-Json -InputObject $json -AsHashtable -NoEnumerate
+            $real = (ConvertFrom-SfMergeProofSettingsFile -File $a['settingsFile']).Read
+            $real.mergeCall | Should -BeExactly 'merge-workflow'
+            $real.factoryMergesByItself = $v
+            Mock ConvertFrom-SfMergeProofSettingsFile { [pscustomobject]@{ Read = $real } }
+            Get-SfMergeCommandPlan -Repository 'contoso/factory-sandbox' -Answers $a -Proof $read -Decision $decision -Job 7 -PullRequest 16 -Mode merge-job -AskedCommit $c
+        }
+        $plan.Outcome | Should -BeExactly 'refused'
+        $plan.Lines | Should -Contain 'The merge job merges only when factoryMergesByItself is true.'
     }
 
     It 'the owner''s run: GitHub does not list the run yet after the dispatch: the lines say so' {

@@ -2177,6 +2177,17 @@ has both. So today the guard is a rule of the factory, not a rule of GitHub.
 - The guard runs in that job again, on the head of the pull request. The
   merge call carries the commit id that the guard allowed. So any part can
   ask for a merge, and only a merge that the guard allows happens.
+- `mergeCall` `merge-workflow` needs `factoryMergesByItself` true (the
+  security pass of SF-MERGE-WORKFLOW-1). The merge workflow merges with no
+  press of the owner. With `factoryMergesByItself` false, the guard takes a
+  SHIP from an account that the builders share, because the owner's press
+  is the check (One identity for each role, above). Then a builder could
+  post SHIP for its own commit, and the merge job would merge it. So three
+  parts refuse it: the settings reader and the schema refuse the file, the
+  merge job refuses to merge, and the coordinator gives the step table
+  `owner-command`. The owner sets `factoryMergesByItself` true only after
+  the reviewer and the security reviewer post from GitHub Apps that no
+  builder uses.
 - No worker and no model session is given the key or a token of the merge
   GitHub App. After SF-WORKER-ADMIN-TOKEN-1, a worker holds an account with
   no admin rights on the target, or the Claude GitHub App with the owner's

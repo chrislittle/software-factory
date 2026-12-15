@@ -302,6 +302,13 @@ function Get-SfMergeCommandPlan {
     if ($Mode -ceq 'merge-job' -and $mergeCall -cne 'merge-workflow') {
         return (& $refused @("The settings file on main says that mergeCall is $mergeCall.", 'The merge job merges only when mergeCall is merge-workflow.'))
     }
+    # The security pass of SF-MERGE-WORKFLOW-1: the merge job merges with no
+    # press of the owner. With factoryMergesByItself false the guard takes a
+    # SHIP from an account the builders share. The reader refuses that file
+    # too; this check holds when a reader change lets it through.
+    if ($Mode -ceq 'merge-job' -and $settings.factoryMergesByItself -ne $true) {
+        return (& $refused @('The settings file on main does not say that the factory merges by itself (factoryMergesByItself).', 'The merge job merges only when factoryMergesByItself is true.'))
+    }
     $otherPart = @{ 'coordinator-routine' = 'the coordinator routine'; 'azure-functions' = 'the Azure Functions app' }
     if ($otherPart.ContainsKey($mergeCall)) {
         return (& $refused @("The settings file on main says that $($otherPart[$mergeCall]) makes the merge call.", 'The merge command merges only when mergeCall is owner-command or not-decided.'))

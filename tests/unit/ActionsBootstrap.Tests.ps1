@@ -256,7 +256,8 @@ Describe 'the files of the GitHub Actions coordinator in the bootstrap pull requ
         $line[0] | Should -BeExactly (@(
                 'The bootstrap adds the merge workflow .github/workflows/factory-merge.yml. It holds the token of the merge GitHub App.'
                 'It merges nothing until you do action 14 of the factory''s docs/owner-actions.md.'
-                'Then set mergeCall in .factory/settings.json to merge-workflow, with schemaVersion 9.'
+                'Then set factoryMergesByItself to true in .factory/settings.json.'
+                'Then set mergeCall to merge-workflow, with schemaVersion 9.'
             ) -join ' ')
         foreach ($s in @($line[0] -split '(?<=\.) ')) { @($s -split ' ').Count | Should -BeLessOrEqual 20 -Because $s }
         @((Get-SfPlan (New-SfTestTarget) -Choice 'claude').YourActions | Where-Object { $_ -match 'factory-merge\.yml' }).Count | Should -Be 0

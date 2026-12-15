@@ -283,9 +283,16 @@ and what waits for it.
       real target waits for the sandbox probes of SF-MERGE-WORKFLOW-1. The
       merge workflow `.github/workflows/factory-merge.yml` is built, and the
       bootstrap adds it with the GitHub Actions coordinator. After part D,
-      set `mergeCall` in `.factory/settings.json` to `merge-workflow`, with
-      `schemaVersion` 9. Then the merge command asks the merge workflow,
-      and GitHub refuses no merge of the factory.
+      make these changes in `.factory/settings.json`, in this order, in one
+      pull request:
+      1. Make sure that the reviewer and the security reviewer in
+         `trustedSources` post from GitHub Apps that no builder uses.
+      2. Set `factoryMergesByItself` to `true`.
+      3. Set `mergeCall` to `merge-workflow`, with `schemaVersion` 9.
+      The merge workflow merges with no press of yours. With
+      `factoryMergesByItself` false, the factory refuses the settings file.
+      Then the merge command asks the merge workflow, and GitHub refuses no
+      merge of the factory.
     - The build session never handles the key. You hold it only until step 27.
       After that, only the environment holds it, when no worker has admin
       rights.

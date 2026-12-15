@@ -169,6 +169,13 @@ function Read-SfTargetSettings {
         @($values['release']['laterSteps'] | Where-Object { $_ -and $_['repository'] -ceq 'public' }).Count) {
         $refusals.Add('A later release step is in the public repository. The settings file does not give the public repository (release.publicRepository).')
     }
+    # SF-MERGE-WORKFLOW-1 (security pass): the merge workflow merges with no
+    # press of the owner. With factoryMergesByItself false the guard takes a
+    # SHIP from an account the builders share, because the owner's press is
+    # the check (design section 5). So merge-workflow needs true.
+    if ($values['mergeCall'] -ceq 'merge-workflow' -and $values['factoryMergesByItself'] -ne $true) {
+        $refusals.Add('The value merge-workflow of who makes the merge call (mergeCall) needs factoryMergesByItself true. The merge workflow merges with no press of the owner.')
+    }
     $paidNames = @($values['paidTests'] | Where-Object { $_ -and $_['name'] } | ForEach-Object { $_['name'] })
     # Case is ignored here: two names that differ only in case would be read
     # as one paid test by a person, so they are refused too.

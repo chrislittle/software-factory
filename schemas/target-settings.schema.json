@@ -166,7 +166,7 @@
       "default": 1
     },
     "factoryMergesByItself": {
-      "description": "true: the factory merges after the guard. false: the owner presses merge. The owner's decision (design section 12); no default.",
+      "description": "true: the factory merges after the guard. false: the owner presses merge. The owner's decision (design section 12); no default. mergeCall merge-workflow needs true: the merge workflow merges with no press of the owner, and with false the guard takes a SHIP from an account the builders share (SF-MERGE-WORKFLOW-1).",
       "type": "boolean"
     },
     "spendLimits": {
@@ -183,7 +183,7 @@
       }
     },
     "mergeCall": {
-      "description": "Who makes the merge call (design section 5, Who makes the merge call): not decided yet, the coordinator routine, the Azure Functions app, the owner's merge command, or the merge workflow of the target with the merge GitHub App (version 9; SF-MERGE-WORKFLOW-1). Which tool fills each role is in the work-type registry, not here.",
+      "description": "Who makes the merge call (design section 5, Who makes the merge call): not decided yet, the coordinator routine, the Azure Functions app, the owner's merge command, or the merge workflow of the target with the merge GitHub App (version 9; SF-MERGE-WORKFLOW-1; it needs factoryMergesByItself true). Which tool fills each role is in the work-type registry, not here.",
       "enum": ["not-decided", "coordinator-routine", "azure-functions", "owner-command", "merge-workflow"],
       "default": "not-decided"
     },
@@ -235,6 +235,10 @@
         "properties": { "release": { "required": ["laterSteps"], "properties": { "laterSteps": { "contains": { "required": ["repository"], "properties": { "repository": { "const": "public" } } } } } } }
       },
       "then": { "properties": { "release": { "required": ["publicRepository"], "properties": { "publicRepository": { "type": "string" } } } } }
+    },
+    {
+      "if": { "required": ["mergeCall"], "properties": { "mergeCall": { "const": "merge-workflow" } } },
+      "then": { "properties": { "factoryMergesByItself": { "const": true } } }
     }
   ],
   "$defs": {

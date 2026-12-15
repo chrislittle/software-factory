@@ -1318,7 +1318,8 @@ function New-SfBootstrapPlan {
         $actions.Add((@(
                     "The bootstrap adds the merge workflow $(Get-SfMergeWorkflowPath). It holds the token of the merge GitHub App."
                     'It merges nothing until you do action 14 of the factory''s docs/owner-actions.md.'
-                    'Then set mergeCall in .factory/settings.json to merge-workflow, with schemaVersion 9.'
+                    'Then set factoryMergesByItself to true in .factory/settings.json.'
+                    'Then set mergeCall to merge-workflow, with schemaVersion 9.'
                 ) -join ' '))
         switch ($mergeWorkflowPlan.State) {
             'differs' { $actions.Add($mergeWorkflowPlan.Sentence) }

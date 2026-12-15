@@ -14,7 +14,11 @@ and SF-REGISTRY-1 (`work-types`).
 **Change.** `schemaVersion` is 9. The field `mergeCall` has one more value,
 `merge-workflow`: the merge workflow of the target makes the merge call,
 with the token of the merge GitHub App (design section 5, The merge
-identity). No other field, type, pattern or default changed. The bootstrap
+identity). `mergeCall` `merge-workflow` needs `factoryMergesByItself` true:
+the schema has a rule for it (an `if`/`then` in `allOf`), and the reader
+refuses the file by name. That rule came from the security pass of the same
+branch; version 9 was not released yet, so it is part of version 9. No
+other field, type, pattern or default changed. The bootstrap
 writes version 9 with no `mergeCall`, so a new target stays at
 `not-decided`. The three samples are version 9. `Read-SfTargetSettings`
 gives back version 9.
@@ -23,7 +27,15 @@ gives back version 9.
 can merge. The merge workflow is the one job that holds its token. The
 owner chooses it for each target in the settings file, so the file needs a
 value that names it. A new value changes what a file can say, so the
-version goes up (hard rule 1).
+version goes up (hard rule 1). The merge workflow merges with no press of
+the owner. With `factoryMergesByItself` false, the guard takes a SHIP from
+an account the builders share, because the owner's press is the check
+(design section 5, One identity for each role). So a builder could post
+SHIP for its own commit and the merge workflow would merge it. The rule
+closes that: "The value merge-workflow of who makes the merge call
+(mergeCall) needs factoryMergesByItself true. The merge workflow merges
+with no press of the owner." The merge job and the coordinator check it
+again.
 
 **Old documents.** The reader still reads versions 2 to 8. A file of
 version 2 to 8 is a version 9 file with no `mergeCall` of `merge-workflow`.

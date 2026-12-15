@@ -261,17 +261,23 @@ function Get-SfCoordinatorMergeCall {
           the dispatch. Anthropic's proxy refused writes outside the allowed
           git operations (SF-ACTION-BUILDER-SANDBOX-1, measured 2026-12-15),
           and a dispatch through it is not measured, so the cloud scheduled
-          task never sends one;
+          task never sends one. With -MergesByItself not true it gives
+          owner-command on every host: the merge workflow merges with no
+          press of the owner, and the guard then takes a SHIP from an
+          account the builders share (the security pass of
+          SF-MERGE-WORKFLOW-1; the reader refuses that file too);
         - anything else gives not-known.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)][AllowEmptyString()][string]$MergeCallSetting,
-        [ValidateSet('comments', 'none', IgnoreCase = $false)][string]$Lock = 'comments'
+        [ValidateSet('comments', 'none', IgnoreCase = $false)][string]$Lock = 'comments',
+        # factoryMergesByItself of the settings file: only $true lets the merge workflow merge.
+        [Parameter()][AllowNull()][object]$MergesByItself = $null
     )
     switch -CaseSensitive ($MergeCallSetting) {
-        'merge-workflow' { if ($Lock -ceq 'none') { return 'merge-workflow' }; return 'owner-command' }
+        'merge-workflow' { if ($Lock -ceq 'none' -and $MergesByItself -is [bool] -and $MergesByItself) { return 'merge-workflow' }; return 'owner-command' }
         'owner-command' { return 'owner-command' }
         'not-decided' { return 'owner-command' }
         'azure-functions' { return 'not-allowed' }
