@@ -158,9 +158,40 @@ function Get-SfPcWorkerProcessHandle {
     $process = $null
     try { $process = [System.Diagnostics.Process]::GetProcessById($Id) }
     catch [System.ArgumentException] { return $null }
-    if ($process.HasExited) { $process.Dispose(); return $null }
-    if ([long]$process.StartTime.ToUniversalTime().Ticks -ne $StartTicks) { $process.Dispose(); return $null }
-    $process
+    Select-SfPcWorkerProcess -Process $process -StartTicks $StartTicks
+}
+
+function Select-SfPcWorkerProcess {
+    <#
+        -Process when it still runs and started at -StartTicks, else $null.
+        Throws only when a process that still runs has a start time that
+        cannot be read: the caller says Not known.
+
+        SF-PC-WORKER-EXIT-RACE-1: a process can end between the read of
+        HasExited and the read of StartTime. .NET then gives no start time
+        (on Linux, CI on main on 2026-12-15: the read gave $null, and the
+        next call on it threw). A process that ended is not running, so the
+        answer is $null, never an error. The check reads HasExited again
+        after Refresh to tell that case from a start time that cannot be
+        read for another reason.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Process, [Parameter(Mandatory)][long]$StartTicks)
+    if ($Process.HasExited) { $Process.Dispose(); return $null }
+    $processId = $Process.Id
+    $startTime = $null
+    $readError = $null
+    try { $startTime = $Process.StartTime } catch { $readError = $_ }
+    if ($null -eq $startTime) {
+        $exited = $false
+        try { $Process.Refresh(); $exited = [bool]$Process.HasExited } catch { $exited = $false }
+        $Process.Dispose()
+        if ($exited) { return $null }
+        if ($null -ne $readError) { throw $readError }
+        throw "The start time of process $processId cannot be read."
+    }
+    if ([long]$startTime.ToUniversalTime().Ticks -ne $StartTicks) { $Process.Dispose(); return $null }
+    $Process
 }
 
 function Test-SfPcWorkerProcess {
