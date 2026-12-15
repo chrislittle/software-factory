@@ -4621,7 +4621,7 @@ target wait for the owner.
 | `factory-sandbox` | a small practice project: a few PowerShell functions with Pester tests, a quick CI on GitHub-hosted runners (a minute or two a run), about 20 made-up items in the factory's item format, its own GitHub App and cloud scheduled tasks |
 | `factory-sandbox-public` | plays the public repository, to prove a release across two repositories |
 | `factory-sandbox-new` | an empty repository (made 2026-11-29 with the owner's approval), to prove the bootstrap into a new project |
-| the first real target | not touched until cut-over |
+| the first real target | not touched until cut-over; a small target first (section 12, The order of the real targets) |
 
 The three sandbox repositories are private. The owner made `software-factory`
 public on 2026-11-29 (`docs/owner-actions.md`, Done). That changes two things
@@ -4653,7 +4653,7 @@ Stages, each passing before the next:
 2. **Flows, end to end:** intake to merged; a feature of 4 children from design to feature review (section 4a); sent back by review; CI fails; 3 rounds then waits; main red stops merging; pause; two events at once; a day with the PC off; a version fills and overflows; a full release to `factory-sandbox-public`.
 3. **The decider measured** on a read-only copy of a real repository's done items whose outcome is known.
 4. **The app** pointed at the sandbox through its repository picker.
-5. **Cut-over** to the first real target, chosen by the owner: the bootstrap puts the factory into it, then a first batch of 10.
+5. **Cut-over** to the first real target, chosen by the owner: the bootstrap puts the factory into it, then a first batch of 10. The first real target is small, and it starts from a design (section 12, The order of the real targets). A large target of the owner comes only after the factory works the small one.
 
 Three pieces of section 3b are part of stage 1, because the first end-to-end
 run needs them (section 14.10): what "done" means (SF-DONE-MEANS-1), the
@@ -4994,6 +4994,7 @@ Content-Security-Policy. These things are different:
 | Whether a Patch update of a target starts with no question (section 15, How a target learns of a newer release) | no: the factory asks for each update, until the owner changes this in the settings file |
 | Whether the factory repository locks each release with GitHub's immutable releases (section 15, What a release holds) | yes, if its GitHub plan has the setting; not verified |
 | Whether the factory becomes a target of itself (section 15; SF-FACTORY-OWN-TARGET-1) | the owner's choice at cut-over (section 10) |
+| The order of the real targets (section 10, stage 5; SF-FIRST-TARGET-ORDER-1) | Decided 2026-12-14 by the owner. The first real target is small: a new repository, or a small existing project of the owner. A large and complex project of the owner comes only after the factory works the small target well. The reason: when a job fails in a complex project with CI that is not reliable, nobody can tell whether the factory or the project caused it. The first test starts from a design, not from a backlog written by hand: the owner gives the factory a design for a new repository, and the factory builds it. Not decided: whether that new repository is public or private, and the owner makes it. The recommendation: public, because GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
 | Any decision of section 14 | each one stands until the owner reverses it |
 
 ## 13. The bootstrap: putting the factory into a repository
