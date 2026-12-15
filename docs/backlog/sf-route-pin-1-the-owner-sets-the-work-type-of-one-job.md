@@ -38,3 +38,7 @@ canDo) starts anyway.
   is not in the registry, it cannot take the job, or it is at its limit. Each
   gives a plain reason, and the job waits for the owner.
 - The choice never passes a builder limit.
+- A pinned type is checked against the place rule of a risky job
+  (`Get-SfRiskyJobPlace`), not only against its `canDo`. A risky job pinned
+  to a builder at another place waits for the owner, with a test
+  (SF-ROUTE-BUILDER-HOST-1, review round 1).

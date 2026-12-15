@@ -365,14 +365,17 @@ Describe 'the bootstrap plan: a new repository' {
     # SF-FAIL-BEFORE-PASS-AFTER-1: a new settings file is version 3.
     # SF-GAMING-REVIEW-1: version 4. SF-JOB-FACTS-1: version 5, with no
     # complexity. SF-TEST-RECORD-WRITER-1: version 6, still with no
-    # testRecord section. SF-DECIDER-1: version 7 now, with no decider
-    # source. The version is read from the text, because the reader's
-    # result always says 7.
-    It 'writes settings version 7: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
+    # testRecord section. SF-DECIDER-1: version 7, with no decider
+    # source. SF-ROUTE-BUILDER-HOST-1: version 8 now, still with no
+    # complexity, so a complex job may run on the PC and in Anthropic's
+    # cloud. The version is read from the text, because the reader's
+    # result always says 8.
+    It 'writes settings version 8: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
         $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
         $settings = Read-SfTargetSettings -Json $text
-        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 7
+        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 8
         ($text | ConvertFrom-Json -AsHashtable).Contains('complexity') | Should -BeFalse -Because 'the bootstrap writes no complexity: the defaults of design section 9 apply'
+        @($settings.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud') -Because 'a new file is version 8, with its default'
         ($text | ConvertFrom-Json -AsHashtable).Contains('gamingCheck') | Should -BeFalse -Because 'the bootstrap writes no gamingCheck: the owner switches the gaming check on when the reviewers write the line'
         $settings.gamingCheck | Should -BeFalse
         ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no testRecord section, so the test record check is off until the test record workflow and its GitHub App are in the install (SF-TEST-RECORD-APP-1)'
@@ -1058,7 +1061,7 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
         $plan.Stop | Should -BeTrue
         ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
-        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 7, but the reader refuses the result'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 8, but the reader refuses the result'
     }
 }
 

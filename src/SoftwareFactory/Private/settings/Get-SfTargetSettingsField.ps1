@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v7, as
+        The fields of the target settings file, schema target-settings v8, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,
@@ -79,6 +79,10 @@ function Get-SfTargetSettingsField {
         # complexity may run, in the words of the registry's runsOn. Each
         # value has the default that design section 9 names.
         # Get-SfComplexityPlace is the one reader of the places.
+        # SF-ROUTE-BUILDER-HOST-1: the default of the complex places is the
+        # default of version 8. A file of version 2 to 7 keeps its old
+        # default: Read-SfTargetSettings puts it back from
+        # Get-SfComplexPlaceDefault.
         @{ Name = 'complexity'; Kind = 'object'; Required = $false; Words = 'the complexity rules'; Fields = @(
                 @{ Name = 'simple'; Kind = 'object'; Required = $false; Words = 'the rule of a simple job'; Fields = @(
                         @{ Name = 'definition'; Kind = 'string'; Required = $false; Default = 'The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round.'; Words = 'the definition of a simple job' }
@@ -87,7 +91,7 @@ function Get-SfTargetSettingsField {
                 }
                 @{ Name = 'complex'; Kind = 'object'; Required = $false; Words = 'the rule of a complex job'; Fields = @(
                         @{ Name = 'definition'; Kind = 'string'; Required = $false; Default = 'The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test.'; Words = 'the definition of a complex job' }
-                        @{ Name = 'runsOn'; Kind = 'strings'; MinItems = 1; Pattern = $placePattern; Form = $placeForm; Required = $false; Default = @('pc'); Words = 'the places of a complex job' }
+                        @{ Name = 'runsOn'; Kind = 'strings'; MinItems = 1; Pattern = $placePattern; Form = $placeForm; Required = $false; Default = @('pc', 'anthropic-cloud'); Words = 'the places of a complex job' }
                     )
                 }
             )

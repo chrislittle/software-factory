@@ -3133,15 +3133,59 @@ minutes). The review bake-off (section 10) decides where reviewers run, and
 which reviewer tools find what the Claude reviewer on the PC finds.
 
 Routing (first match wins; a type that is off is skipped): a feature → no
-builder, the job waits for the owner (section 4a); a tool only the PC has, a
-local suite run or a risky job → a PC builder that is on; a simple job that
-is not risky → the Copilot cloud agent, then the Claude cloud builder; a
-complex job → a PC builder. Since 2026-12-14 no PC builder is on by
-default (Where builders run by default, below). So with the defaults, a
-risky job and a complex job get no builder. Each waits, and its reason
-says that only a PC builder can take it and that it is off (the rule
-below). Whether a builder on a runner or in Anthropic's cloud can take such a job is the owner's
-decision (section 12; SF-ROUTE-BUILDER-HOST-1). These rules come from the data of the entries
+builder, the job waits for the owner (section 4a); a tool only the PC has or
+a local suite run → a PC builder that is on; a risky job → a builder on the
+PC or in Anthropic's cloud that is on; a simple job that is not risky → the
+Copilot cloud agent, then the Claude cloud builder; a complex job → a
+builder on the PC or in Anthropic's cloud.
+
+**Which builder takes a risky job or a complex job** (the owner's decision
+of 2026-12-15, section 12; SF-ROUTE-BUILDER-HOST-1). A probe must show that
+a builder of a host cannot change a rule or read a secret of the target.
+After that probe, the builder of that host takes risky jobs and complex
+jobs. A risky job still gets the security pass, and the guard still checks
+it (section 5, Merging).
+
+- Host 3, Anthropic's cloud, has that probe. Probe 6 of
+  SF-ACTION-BUILDER-SANDBOX-1 ran on 2026-12-15 in `factory-sandbox-public`,
+  from a Claude cloud scheduled task session. Anthropic's proxy refused each
+  write with HTTP 403: a new ruleset, a new or changed environment, a secret,
+  a change of the repository settings, a change of the Actions permissions
+  and a new webhook. It refused these reads with HTTP 403 too: the secret
+  list, the secret public key, the Actions permissions and the Actions
+  variables. It allowed the read of the ruleset list (Host 3, below). The
+  protection comes from Anthropic's proxy, so the probe runs again before
+  each release of the factory (SF-CLOUD-PROXY-RECHECK-1).
+- So today a risky job and a complex job can go to a builder whose `runsOn`
+  is `pc` or `anthropic-cloud`.
+- A builder on a GitHub-hosted runner (host 1) or on the owner's
+  builder-only runner pool (host 2) gets no risky job and, by default, no
+  complex job. Probes 1 to 5 of SF-ACTION-BUILDER-SANDBOX-1 need the Claude
+  Code GitHub Action builder, which is not built. When a runner host passes
+  its probe, SF-ROUTE-RUNNER-HOST-1 adds it.
+- **A risky job: a rule in the code.** Routing gives a risky job only to a
+  builder whose `runsOn` is `pc` or `anthropic-cloud`
+  (`Get-SfRiskyJobPlace`), whatever the registry and the settings say. A
+  builder at any other place never gets a risky job, also when its `canDo`
+  lists `risky-path` (SF-RISKY-PC-ONLY-1). If builders can take the job but
+  none runs at one of these places, the job waits for the owner. The reason
+  says where a risky job may run. The app holds the same list, and one
+  fixture holds both (`tests/fixtures/risky-job-places.json`).
+- **A complex job: the default of a setting.** The default of the setting
+  `complexity` lets a complex job run on the PC and in Anthropic's cloud.
+  The owner can change the setting for a target. This is the default of
+  settings version 8. A settings file of version 2 to 7 that does not give
+  the places keeps its old default, the PC only, so a new factory module
+  never moves an old target's complex jobs (hard rule 1;
+  `tests/fixtures/complex-places-by-version.json`).
+- Since 2026-12-14 no PC builder is on by default (Where builders run by
+  default, below). So with the defaults, the Claude cloud builder takes a
+  risky job and a complex job. The catalogue gives it `risky-path` in its
+  `canDo`. It is to prove (SF-CLOUD-BUILDER-1), so routing uses it only
+  when the owner set it on knowingly (the rule below). Until then, such a
+  job waits, and its reason says what each builder needs.
+
+These rules come from the data of the entries
 and of the setting `complexity`: the first builder in the routing order that
 is on, can take the job, and runs on a place that the setting allows for the
 job's complexity gets it. A type
@@ -3223,7 +3267,7 @@ rule that leaves one path chooses it.
    a builder may run (SF-JOB-FACTS-1). So one setting holds the routing
    map and the path, never two settings that can disagree. The default for
    each is "either". A job takes the path of its complexity. A risky job
-   still goes to a PC builder on that path.
+   still goes to a builder on the PC or in Anthropic's cloud on that path.
 3. **Tool limits.** A path has room when its work type is below its limit
    in the registry, and its tool is below the owner's spend limit in the
    settings file. A path with no room is left out while the other path has
@@ -3252,9 +3296,9 @@ rule that leaves one path chooses it.
   known never counts as room, as no room, or as a record.
 - The coordinator reads each record from the job tickets on GitHub, never
   from a session or a file of its own (design rule 4).
-- No path rule changes a gate. A risky job goes to a PC builder and gets the
-  security pass on each path, and the guard reads the same proof for each
-  path (section 5, Merging).
+- No path rule changes a gate. A risky job goes to a builder on the PC or in
+  Anthropic's cloud and gets the security pass on each path, and the guard
+  reads the same proof for each path (section 5, Merging).
 - The status comment of the job says which rule chose the path, in one
   plain sentence.
 
@@ -3317,8 +3361,18 @@ the places where a builder may run (`runsOn`, with the words of the
 registry's field `runsOn`). Routing leaves out each builder whose `runsOn`
 is not in the list for the job's complexity. The defaults: a simple job may
 go to the PC, a GitHub-hosted runner or Anthropic's cloud; a complex job
-goes only to the PC. If builders can take the job but none runs on an
-allowed place, the job waits for the owner, and the reason names the places.
+may go to the PC or Anthropic's cloud (settings version 8;
+SF-ROUTE-BUILDER-HOST-1). A settings file of version 2 to 7 keeps the old
+default of a complex job, the PC only. If
+builders can take the job but none runs on an allowed place, the job waits
+for the owner, and the reason names the places.
+
+Before the places of the complexity, routing leaves out each builder that
+cannot take a risky job: for a risky job, each builder whose `runsOn` is not
+`pc` or `anthropic-cloud` (`Get-SfRiskyJobPlace`; Which builder takes a
+risky job or a complex job, above). If no builder is left, the job waits for
+the owner: "The job waits for the owner. A risky job runs only on the
+owner's PC or in Anthropic's cloud. No work type there can take it."
 
 A fact the coordinator cannot read is Not known, and the job waits for the
 owner: no scope label or two, no complexity label or two, a label value
@@ -3348,16 +3402,18 @@ case ignored:
 
 So with `src/**/external/**`, every entry under `src` is risky. A pattern
 with no literal head (`**/secrets/**`, `*.pem`) makes every entry risky:
-each such job goes to a PC builder. That is strict on purpose. The guard
+each such job goes to a builder on the PC or in Anthropic's cloud. That is
+strict on purpose. The guard
 still reads the real changed files at the merge.
 
 The floor of risky paths (section 5, Merging) counts for routing too, so
-a job whose Paths line names `CLAUDE.md` or `.claude/agents` goes to a PC
-builder. The floor patterns that start with `**/` (`**/CLAUDE.md`,
+a job whose Paths line names `CLAUDE.md` or `.claude/agents` is risky: it
+goes to a builder on the PC or in Anthropic's cloud. The floor patterns that start with `**/` (`**/CLAUDE.md`,
 `**/AGENTS.md` and the others) have no literal head, so they count by
 rules 1 and 2 only. By rule 4 they would make every job risky. A job that
 names only a folder, and changes a
-`CLAUDE.md` in it, can go to a cloud builder. The guard still refuses its
+`CLAUDE.md` in it, is not risky for routing: it can go to a builder on a
+GitHub-hosted runner. The guard still refuses its
 merge without the security pass.
 
 - On a chosen type, the step writes the `worker:<type>` label and then the
@@ -3742,8 +3798,6 @@ read 2026-12-14):
   role is on (SF-WORKER-ADMIN-PC-ONLY-1).
 - The reviewer and the security reviewer off the PC, on the hosts of the
   builders (SF-REVIEWERS-OFF-PC-1).
-- Which builder takes a risky job or a complex job when no PC builder is on
-  (SF-ROUTE-BUILDER-HOST-1, the owner's decision).
 - The reviewers. The Claude reviewers of the catalogue still run on the
   PC. A reviewer on a runner is to prove (SF-CLAUDE-ACTION-REVIEWER-1), and
   a reviewer in Anthropic's cloud too (SF-CLOUD-REVIEWERS-1).
@@ -4636,8 +4690,11 @@ The reader fills a default only where this document names one:
 - one repository with no later release steps (above);
 - the merge call: not decided (section 5);
 - each definition of `complexity`, and its places: the PC, a GitHub-hosted
-  runner and Anthropic's cloud for simple, and the PC for complex
-  (section 7). The definitions are the text of the schema's defaults.
+  runner and Anthropic's cloud for simple, and the PC and Anthropic's cloud
+  for complex (section 7; the complex default changed on 2026-12-15 in
+  settings version 8, SF-ROUTE-BUILDER-HOST-1; a file of version 2 to 7
+  keeps the PC only). The definitions are the text of the schema's
+  defaults.
 
 Every other setting is required. For those settings, the default of design
 rule 10 comes from the bootstrap: it reads the target or asks the owner
@@ -5011,7 +5068,7 @@ Content-Security-Policy. These things are different:
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7; SF-COPILOT-AGENT-START-DECISION-1) | Decided by the owner, choice A (recorded 2026-11-30): the command on the PC makes the call, with `gh` as the owner. It is the one measured way, and it needs no secret. Since 2026-12-14 choice A is only for an owner who turns a PC work type on. The default needs a start with no PC (SF-COPILOT-AGENT-START-NO-PC-1). The two sandbox probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1). |
 | Where builders run (section 7, Where builders run by default; SF-BUILDER-HOST-1) | Decided 2026-12-14 by the owner. A builder never runs on the owner's PC by default. Its host is a choice for each target, of three: a GitHub-hosted runner, a builder-only runner pool of the owner (private targets only), or Anthropic's cloud. The default Claude builder of every target, public or private, is the Claude cloud builder in Anthropic's cloud, on the owner's Claude plan (one way, nothing special unless it is needed). A builder never runs on a runner that runs the target's CI. A private target never depends on included GitHub Actions minutes. On a public target the Copilot cloud agent runs on a GitHub-hosted runner. On a private target it runs on the owner's builder-only pool of ephemeral single-use self-hosted runners (Ubuntu x64), never the CI runners. A small starter makes one fresh machine for each job, and its credential stays in Azure Key Vault. The Claude builder uses that pool only when the owner chooses it. The Copilot cloud agent's custom environment was considered and rejected: its machine runs all the time, its host is a prerelease, and it holds a Copilot sign-in. The Claude Code GitHub Action builder, signed in with the plan key `CLAUDE_CODE_OAUTH_TOKEN`, is the second choice of Claude builder. An owner with only GitHub Copilot gets the Copilot cloud agent. The goal is that no worker of any role runs on the PC by default and the PC runs only the app; today the catalogue still sets PC builders and the Claude reviewers on the PC (SF-BOOTSTRAP-PLAN-KEY-1, SF-REVIEWERS-OFF-PC-1). A PC work type is a work type that the owner turns on, after a warning that it runs with the owner's own GitHub sign-in and rights. The switch of `gh` on the PC to a fine-grained token (decided 2026-12-11) is no longer a step for every owner: a `gh` sign-in is for the whole PC, so it changes every other project of the owner. |
-| Which builder takes a risky job or a complex job when no PC builder is on (section 7, routing; SF-ROUTE-BUILDER-HOST-1) | not decided. On 2026-11-30 the owner decided that a risky job never goes to a cloud builder (SF-JOB-FACTS-1), and the default of the setting `complexity` sends a complex job only to the PC. With no PC builder on, both wait. The recommendation: after SF-ACTION-BUILDER-SANDBOX-1 passes, let the builder of the target's host (a runner or Anthropic's cloud) take both. The guard still asks for the security pass on a risky path. |
+| Which builder takes a risky job or a complex job when no PC builder is on (section 7, Which builder takes a risky job or a complex job; SF-ROUTE-BUILDER-HOST-1) | Decided 2026-12-15 by the owner: choice A of SF-ROUTE-BUILDER-HOST-1. It replaces the decision of 2026-11-30 that a risky job never goes to a cloud builder (SF-JOB-FACTS-1). A probe must show that a builder of a host cannot change a rule or read a secret. After that probe, the builder of that host takes risky jobs and complex jobs. A risky job still gets the security pass, and the guard still checks it. Probe 6 of SF-ACTION-BUILDER-SANDBOX-1 showed this for Anthropic's cloud on 2026-12-15. So a risky job and a complex job can go to a builder on the PC or in Anthropic's cloud. The runner hosts wait for their probe (SF-ROUTE-RUNNER-HOST-1). |
 | The source of the factory's structure and terms (section 3b; SF-LOOPS-DESIGN-1) | Decided 2026-12-03 by the owner: the engineering post that section 3b names is the factory's official source, and the factory uses its terms. The owner's words: "it should influence the design & framework fully as its official... the terminology should align". |
 | Where the owner stands in the loops (section 3b, The owner's role) | Decided 2026-12-03 by the owner: the factory starts at the end state of the source. No person reads code at the seam. The owner says what "done" means when the decider is not sure, says yes or no to proposed rules, and answers judgement questions. The owner's words: "i want to start at the end state... I'm not a dev and cannot read code anyway so me looking at something means nothing. I want to be the judgement/decision in plain terms not review code." |
 | What the outer loop reads (section 3b, The outer loop) | Decided 2026-12-03 by the owner: the feedback sources are a list in the settings file of each target, and an issue from any account is one of them. The owner's words: "make sure that outer loop is flexible... an outer feedback ... would also include issues that someone in the community files in github issues". |

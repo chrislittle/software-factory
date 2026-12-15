@@ -2,17 +2,20 @@
 #
 # The rules of section 7, first match wins, a type that is off is skipped:
 #   0. a feature -> no builder: the job waits for the owner (section 4a);
-#   1. a tool only the PC has, a local suite run or a risky job -> a PC
-#      builder that is on;
+#   1. a tool only the PC has or a local suite run -> a PC builder that is
+#      on; a risky job -> a builder on the PC or in Anthropic's cloud that is
+#      on (SF-ROUTE-BUILDER-HOST-1, decided 2026-12-15);
 #   2. a simple job that is not risky -> the Copilot coding agent, then the
 #      Claude cloud builder;
-#   3. a complex job -> a PC builder.
-# The rules are not written here by type. Each builder entry says what it can
-# take (canDo), where it runs (runsOn) and its place in the routing order
-# (order). The setting complexity of the settings file says where a builder
-# of each complexity may run (SF-JOB-FACTS-1; the defaults: anywhere for a
-# simple job, the PC for a complex job). The registry's sample gives the
-# cloud types the lower orders and only the PC builders the PC needs. So the
+#   3. a complex job -> a builder on the PC or in Anthropic's cloud.
+# The rules are not written here by type, except one: the places of a risky
+# job are a rule of the code (Get-SfRiskyJobPlace, SF-RISKY-PC-ONLY-1). Each
+# builder entry says what it can take (canDo), where it runs (runsOn) and its
+# place in the routing order (order). The setting complexity of the settings
+# file says where a builder of each complexity may run (SF-JOB-FACTS-1; the
+# defaults: anywhere for a simple job, the PC and Anthropic's cloud for a
+# complex job). The registry's sample gives the cloud types the lower orders
+# and only the PC builders the PC needs. So the
 # first entry in order that can take the job, runs on an allowed place and is
 # on is the section 7 answer, and a new entry changes nothing else (design
 # rule 9). tests/unit/Registry.Tests.ps1 and tests/unit/Route.Tests.ps1 hold
@@ -65,6 +68,25 @@ function Get-SfPlaceText {
     $said = @($Places | ForEach-Object { if ($words.ContainsKey($_)) { $words[$_] } else { 'on a place that is Not known' } })
     if ($said.Count -le 1) { return ($said -join '') }
     (($said[0..($said.Count - 2)]) -join ', ') + ' or ' + $said[-1]
+}
+
+function Get-SfRiskyJobPlace {
+    <#
+        The places where a builder may take a risky job (design section 7,
+        Which builder takes a risky job or a complex job; the owner's decision
+        of 2026-12-15, SF-ROUTE-BUILDER-HOST-1), in the words of the
+        registry's runsOn. A probe showed for each place that its builder
+        cannot change a rule or read a secret of the target: the PC is the
+        owner's own, and probe 6 of SF-ACTION-BUILDER-SANDBOX-1 measured
+        Anthropic's cloud. A runner host joins only when its probe passes
+        (SF-ROUTE-RUNNER-HOST-1). The rule holds whatever canDo and the
+        settings say (SF-RISKY-PC-ONLY-1). tests/fixtures/risky-job-places.json
+        holds this list and the app's RISKY_JOB_PLACES to one list.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+    , [string[]]@('pc', 'anthropic-cloud')
 }
 
 function Get-SfComplexityPlace {
@@ -182,11 +204,21 @@ function Select-SfWorkType {
     if (-not $capable.Count) {
         return (& $answer 'waits' $null $true 'The job waits for the owner. No work type in the registry can take a job like this.')
     }
+    # A risky job goes only to a builder on the PC or in Anthropic's cloud
+    # (SF-ROUTE-BUILDER-HOST-1, the owner's decision of 2026-12-15). This is a
+    # rule of the code, not of the data: a builder at any other place that
+    # lists risky-path in its canDo still never gets a risky job
+    # (SF-RISKY-PC-ONLY-1). It runs before the places of the settings, so the
+    # setting complexity cannot open another place for a risky job.
+    if ($Job['risky']) {
+        $riskyPlaces = Get-SfRiskyJobPlace
+        $capable = @($capable | Where-Object { $riskyPlaces -ccontains [string]$_['runsOn'] })
+        if (-not $capable.Count) {
+            return (& $answer 'waits' $null $true ("The job waits for the owner. A risky job runs only $(Get-SfPlaceText -Places $riskyPlaces). No work type there can take it."))
+        }
+    }
     # Only a builder that runs on a place the settings allow for the job's
-    # complexity (SF-JOB-FACTS-1). The places do not decide where a risky job
-    # goes: canDo does. A risky job stays on the PC only while the registry
-    # gives risky-path to PC builders alone. An owner can give it to a cloud
-    # builder, and then a risky job can go there (SF-RISKY-PC-ONLY-1).
+    # complexity (SF-JOB-FACTS-1).
     $capable = @($capable | Where-Object { $places -ccontains [string]$_['runsOn'] })
     if (-not $capable.Count) {
         return (& $answer 'waits' $null $true ("The job waits for the owner. The settings file lets a $complexity job run only $(Get-SfPlaceText -Places $places). No work type there can take it."))
