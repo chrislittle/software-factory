@@ -1,8 +1,10 @@
 # SF-COPILOT-AGENT-START-PROBE-1: two sandbox probes say what can make the call that starts the Copilot cloud agent
 
-**OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: probe, in the sandbox only. Optional since SF-PC-CHOICE-1; needed again since 2026-12-14 (SF-BUILDER-HOST-1): the default must not need the PC.
+**DONE 2026-12-15.** PR: docs/sf-copilot-agent-start-probe-1-results.
 
-> **Open board** | Open work | 64 | **SF-COPILOT-AGENT-START-PROBE-1** | **A target with no PC work type cannot start the Copilot cloud agent, and nobody has measured whether a workflow or a cloud scheduled task can** |
+Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: probe, in the sandbox only. Optional since SF-PC-CHOICE-1; needed again since 2026-12-14 (SF-BUILDER-HOST-1): the default must not need the PC.
+
+> **Open board** | Closed since this list was last checked | 1 | **SF-COPILOT-AGENT-START-PROBE-1** | 2026-12-15. **A Claude cloud scheduled task can start the Copilot cloud agent; a workflow's GITHUB_TOKEN cannot.** |
 
 ## What it is
 
@@ -51,3 +53,55 @@ builders run by default; SF-BUILDER-HOST-1). The Copilot cloud agent is the
 default builder of an owner with only GitHub Copilot. So the default needs
 a start with no PC, and this probe is needed first.
 SF-COPILOT-AGENT-START-NO-PC-1 builds the way that a probe proves.
+
+## Done (2026-12-15)
+
+The owner said yes to both probes on 2026-12-15. Both ran in
+`factory-sandbox-public`, not `factory-sandbox`: it was made public the same
+day, so its GitHub Actions minutes are free (design section 12, The order of
+the real targets). The Copilot cloud agent can be assigned there: the
+repository's assignable actors list `copilot-swe-agent`.
+
+**Probe 1, a workflow with `GITHUB_TOKEN`: FAILED (the call is refused).**
+A workflow on `issues: labeled` made POST
+`repos/<owner>/<repo>/issues/2/assignees` with `copilot-swe-agent[bot]`.
+
+| Run | Permissions asked | HTTP | Header X-Accepted-GitHub-Permissions | Assignees after |
+|---|---|---|---|---|
+| 1 (14:09 UTC) | issues: write, contents: read | 403 "Forbidden" | issues=write; pull_requests=write | none |
+| 2 (14:11 UTC) | issues: write, pull-requests: write, contents: read | 403 "Forbidden" | issues=write; pull_requests=write | none |
+
+Run 2 used the workflow with both permissions: its head commit was main's
+commit that holds them. No `copilot_work_started` event came.
+
+**Probe 2, a Claude cloud scheduled task: PASSED.** One task (model Claude
+Sonnet 5.5, tool Bash only, no connector) made the same call with `gh api`
+for issue 4.
+
+- HTTP 201. The answer listed the assignees `Copilot` and the owner's
+  account.
+- The issue timeline: two `assigned` events at 14:13:07 UTC, both by the
+  owner's account, one for Copilot and one for the owner. Neither shows a
+  GitHub App.
+- The Copilot cloud agent opened draft pull request 5 at 14:13:17, made
+  `copilot_work_started` at 14:14:01 and `copilot_work_finished` at
+  14:14:48, with two commits.
+- The task's second step (a wait of 30 seconds, then a read) was blocked
+  by the session's own tool rule against a long `sleep`. The PC read the
+  issue and the pull request instead.
+
+**What each probe used:** two GitHub Actions runs of about 25 seconds in a
+public repository (free); one cloud scheduled task run on the owner's
+Claude plan (14 seconds); one Copilot cloud agent session of about one
+minute on the owner's GitHub Copilot plan.
+
+**Cleaned up:** the probe workflow, its two branches and its label were
+removed from `factory-sandbox-public` by pull request; issue 2, issue 4 and
+pull request 5 are closed; pull request 5 was not merged. The two cloud
+scheduled tasks of the probes are off.
+
+**What it changes:** design section 7 (A GitHub-hosted runner; Where builders
+run by default; What starts each worker) and section 12 say the results.
+SF-COPILOT-AGENT-START-NO-PC-1 builds the start in Anthropic's cloud. Found
+on the way: that start needs a Claude account, so an owner with only GitHub
+Copilot still has no start with no PC; it is part of that item.
