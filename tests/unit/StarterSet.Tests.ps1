@@ -291,13 +291,16 @@ Describe 'the install plan of the first run' {
 
     It 'Your actions names a missing script with no word about templates when its path is not the catalogue''s' {
         # The target's own registry, with the start script of the Claude
-        # cloud builder at a path the owner changed. The factory has a
-        # template of the catalogue's path (and the test plants the
-        # reviewers' templates), so the line names the script and gives no
-        # reason about templates.
+        # cloud builder at a path the owner changed. The changed path has the
+        # shape of a template path, and no template is there; the factory has
+        # a template of the catalogue's path (and the test plants the
+        # reviewers' templates). So the line names the script and gives no
+        # reason about templates: the reason is only for a catalogue path.
         $first = Get-SfPlan -Accept $script:reviewers
         $registry = (@($first.Files | Where-Object { $_.path -ceq '.factory/work-types.json' })[0]).text | ConvertFrom-Json -AsHashtable
-        (Get-SfEntry $registry 'claude-cloud-builder')['scripts']['start'] = '.factory/work-types/claude-cloud-builder/my-start.ps1'
+        (Get-SfEntry $registry 'claude-cloud-builder')['scripts']['start'] = '.factory/work-types/claude-cloud-builder/begin.ps1'
+        InModuleScope SoftwareFactory { Get-SfWorkTypeScriptTemplateName -Path '.factory/work-types/claude-cloud-builder/begin.ps1' } | Should -BeExactly 'work-types/claude-cloud-builder/begin.ps1'
+        InModuleScope SoftwareFactory { Test-SfBootstrapTemplate -Name 'work-types/claude-cloud-builder/begin.ps1' } | Should -BeFalse
         $plan = InModuleScope SoftwareFactory -Parameters @{ t = (New-SfTestTarget -Files @{ 'README.md' = "# App`n"; '.factory/work-types.json' = ($registry | ConvertTo-Json -Depth 20) }); tl = $script:claudeTools; s = (New-SfFakeSource); pl = $script:pendingTemplates } {
             param($t, $tl, $s, $pl)
             $script:plantedNames = $pl
@@ -308,8 +311,24 @@ Describe 'the install plan of the first run' {
         $plan.Stop | Should -BeFalse -Because ($plan.StopReasons -join ' ')
         $line = @($plan.YourActions | Where-Object { $_ -like 'The target and the bootstrap pull request do not hold these scripts.*' })
         $line.Count | Should -Be 1
-        $line[0] | Should -Match ([regex]::Escape('no start script (.factory/work-types/claude-cloud-builder/my-start.ps1)'))
+        $line[0] | Should -Match ([regex]::Escape('no start script (.factory/work-types/claude-cloud-builder/begin.ps1)'))
         $line[0] | Should -Not -Match 'The factory has no templates'
+    }
+
+    It 'Your actions gives the template reason only for a work type whose templates the factory does not have' {
+        # The Copilot cloud agent has templates, but with no read of its
+        # environment the bootstrap does not write its scripts. So the line
+        # names its scripts, and the template reason names only the two
+        # Claude cloud reviewers.
+        $plan = InModuleScope SoftwareFactory -Parameters @{ t = (New-SfTestTarget); tl = $script:allTools; s = (New-SfFakeSource); a = ($script:reviewers + 'copilot-coding-agent') } {
+            param($t, $tl, $s, $a) New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{ tools = 'both'; acceptUnproven = @($a) } -FactorySource $s -CopilotStart $null
+        }
+        $plan.Stop | Should -BeFalse -Because ($plan.StopReasons -join ' ')
+        InModuleScope SoftwareFactory { Test-SfBootstrapTemplate -Name 'work-types/copilot-coding-agent/start.ps1' } | Should -BeTrue
+        $line = @($plan.YourActions | Where-Object { $_ -like 'The target and the bootstrap pull request do not hold these scripts.*' })
+        $line.Count | Should -Be 1
+        $line[0] | Should -Match ([regex]::Escape('(.factory/work-types/copilot-coding-agent/start.ps1)'))
+        $line[0] | Should -Match 'The factory has no templates of the scripts of the Claude cloud reviewer and the Claude cloud security reviewer yet, so the bootstrap cannot write them\.'
     }
 
     It 'with -Tools claude alone, the plan stops and names the reviewer and the Claude cloud reviewer' {
