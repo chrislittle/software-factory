@@ -285,6 +285,76 @@ end record reader made to read the last line in place of the first.
 **Filed.** SF-BUILDER-TESTS-BEFORE-PUSH-1: the builder agent file of the PC
 builders has neither rule. Its template is shared with other open branches.
 
+## Review of round 2 (2026-12-16)
+
+The independent review said FIX FIRST. The finding, and what was done:
+
+1. **The rule "do not push after a failed test, end with `failed`" lost
+   work and stopped the job.** `Get-SfNextStep`, state Building: a builder
+   end record `failed` from the head it started on gives "The builder
+   stopped with an error." and the job waits for the owner. The commits
+   stayed only in the cloud session. The round loop of a pushed red head
+   (Building: a failed `CI result` on the head starts a builder again; CI:
+   a failed `CI result` goes back to a builder) did not run. The design
+   never said this. **Fixed,** on the decision of the coordinating session
+   (a technical call): keep the round loop, and never lose work.
+   - Step 10 now has a reviewer line first: a reviewer or a security
+     reviewer never pushes, gives its verdict, and goes to step 11. The test
+     and push lines are a list for a builder only.
+   - A builder runs every test it can after its last change, tries to fix a
+     failed test, runs the tests again, and then pushes, also when a test
+     still fails. "Never keep your commits back." CI fails on that head, and
+     the step table sends the job back to a builder.
+   - Step 11: a builder that pushed with a failed test finished its task, so
+     its first line is the `finished` line. Its second line is
+     `Tests: failed.` with the test names.
+   - The rule "Never push when the last test run failed." is removed. Two
+     rules replace it: "A builder never keeps its commits back because a
+     test failed." and "A reviewer and a security reviewer never push."
+   - Design section 5, the step table: a new Building row for a failed
+     `CI result` on the pushed head (the code had it, the table did not).
+     Design section 7, The test tools of a cloud worker: why the builder
+     pushes, and what the job does for each test line. Design line "A
+     builder writes it after its last push." (section 5) is still true, and
+     is not changed. `src/routines/README.md`, `docs/owner-actions.md`
+     action 3, `docs/architecture.md` 3.13 (45 tests) and the Building to
+     Review row changed too.
+
+**Verified in the step table.** A pushed red head goes back to a builder
+before any reviewer starts only when the coordinator reads the failed
+`CI result` at Building (`Get-SfNextStep.ps1`, Building:
+`$ciHead.Result -eq 'failed'`). When CI has no result yet, the reviewers
+start; the failed `CI result` then sends the job back at CI, or a fix
+verdict does at Review. No unproven commit can merge. The review that this
+costs is filed as SF-REVIEW-AFTER-CI-1. A CI failure keeps the round and has
+no limit yet: SF-CI-FAIL-LIMIT-1 got a note.
+
+**Tests.** `tests/unit/CloudWorkerRoutine.Tests.ps1`, 45 tests: the test
+"step 10 pushes nothing after a test failed" is rewritten to the new rule,
+with a comment that says why. New: the reviewer line and the builder list;
+fix then push, and the old rule gone in every form; the CI sentence; the
+`finished` line of step 11. On the prompt of round 2, 5 of them failed for
+the right reason. `tests/unit/StepTable.Tests.ps1`, 3 new tests that pin
+the loop the prompt names: at Building a failed `CI result` on the pushed
+head starts a builder in the same round and no reviewer; at Building with
+no CI result the reviewers start; at CI a failed `CI result` goes back to
+a builder.
+
+**Mutation checks, under Pester.** 13 applied, 13 caught: the reviewer
+"may push"; the reviewer rule removed; the builder heading removed; the fix
+line removed; "push only when no test fails"; "Never keep your commits
+back." removed; the old rule put back; the CI sentence removed; a red push
+ends with `failed`; the builder rule removed; the test lines moved after
+the push line; the step table at Building blind to a failed `CI result`;
+the step table at CI waits for the owner on a failed `CI result`. The
+mutations of round 2 on the old push rule ("a failed test pushed", the
+rule removed, "If no test failed, push your work." changed) checked text
+that is now gone.
+
+**Filed.** SF-REVIEW-AFTER-CI-1. SF-BUILDER-TESTS-BEFORE-PUSH-1 is
+rewritten to the new rule: a PC builder also pushes and writes its end
+record, and never keeps its work back.
+
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 3 (blocks the main goal): a Windows target has no builder off the PC. `src/routines/cloud-worker.prompt.md` steps 3 and 9 install Linux PowerShell and the factory's own test tools for every target; the runner pool is Ubuntu (design line 3772); routing knows only `pc-tools` and `local-suite` (`JobRouting.ps1:236-246`); the PC worker clone limit is 180 seconds and the path limit is 160 (`PcWorkerStart.ps1:50,141-146`); the factory's CI runs on Linux only.

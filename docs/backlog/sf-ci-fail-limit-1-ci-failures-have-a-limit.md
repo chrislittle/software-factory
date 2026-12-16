@@ -29,3 +29,10 @@ goes into `docs/design.md` first.
 SF-COPILOT-FIX-ROUND-1 sends a failed CI run back to the Copilot cloud
 agent with no owner click. Its sandbox run proves this limit for that
 builder too.
+
+## Note from SF-CLOUD-TEST-TOOLS-1 (2026-12-16)
+
+A cloud builder now pushes also when a test still fails
+(`src/routines/cloud-worker.prompt.md`, step 10). So a builder that cannot
+fix a test pushes a red head each time, and the job goes between the
+builder and CI more often. This limit is what stops that loop.
