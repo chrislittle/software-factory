@@ -4759,10 +4759,38 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
   An environment that exists with that rule shows that the plan has
   environments. The readiness line **Copilot start** (section 13) says
   Missing with each reason, and names the private-repository limit when
-  the target is private. The bootstrap writes the workflow only when the
-  decision is ready (`Test-SfCopilotStartWorkflowAllowed`;
-  SF-COPILOT-AGENT-START-BOOTSTRAP-1). Today the bootstrap does not write
-  it at all. The owner's steps are docs/owner-actions.md, action 17.- **Who added the label.** An account with the triage role can add a label.
+  the target is private. The owner's steps are docs/owner-actions.md,
+  action 17.
+- **What the bootstrap writes (SF-COPILOT-AGENT-START-BOOTSTRAP-1).** When
+  the Copilot cloud agent is on in the registry (`Test-SfCopilotAgentOn`,
+  the rule of the readiness line too), the bootstrap reads the environment
+  with the same boundary read. It writes the workflow only when the
+  decision is ready (`Test-SfCopilotStartWorkflowAllowed`, inside
+  `Get-SfCopilotStartWorkflowPlan`). Then the pull request holds:
+  - `.github/workflows/factory-copilot-start.yml`;
+  - the start, status and stop scripts of the work type, from
+    `Templates/bootstrap/work-types/copilot-coding-agent/`, at the paths
+    that the catalogue names;
+  - the module copy in `.factory/module/`, as for the GitHub Actions
+    coordinator (section 14.5).
+  When the decision is missing or not-known, or the read threw, the pull
+  request holds none of them. Your actions then gives the words of the
+  readiness line Copilot start and the steps for the token. A module copy
+  that the plan cannot make (no factory source, and no copy in the target)
+  also writes none of them. It does not stop the bootstrap when the GitHub
+  Actions coordinator is off. Your actions then says that the module copy
+  is Not known, why, and that the owner corrects the factory clone. A line
+  about the module copy names only the parts that run it: the GitHub
+  Actions coordinator, the Copilot start workflow, or both.
+  `Test-SfCopilotAgentOn` asks only whether the entry is on, not whether
+  it is usable. The catalogue entry is on and to-prove, and the owner
+  proves it with a real start, so the files must be there first. The
+  workflow starts a worker only for a start record of a coordinator, and
+  the coordinator writes one only for a usable entry. A workflow or a script that the target has
+  is never changed. When its text is not the template's, Your actions says
+  so. The factory never asks for the token and never reads it: the owner
+  makes it and puts it in the environment secret.
+- **Who added the label.** An account with the triage role can add a label.
   So the first job, `check`, has no token. It runs
   `Test-SfCopilotStartSender` on the settings file of the checkout, with
   the login that the event names as the sender
@@ -4783,7 +4811,8 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
 - **The risk that is left.** An account that can change the environment
   (an admin) can read the token, as for every environment secret. Whether
   the token can pass a rule of `main` that the owner can bypass is not
-  verified (SF-COPILOT-AGENT-START-TOKEN-PROBE-1).- Each comment of the command (the claim, and an end record with `failed`)
+  verified (SF-COPILOT-AGENT-START-TOKEN-PROBE-1).
+- Each comment of the command (the claim, and an end record with `failed`)
   then carries the owner's account, which the coordinator accepts for a
   builder (`Test-SfWorkerEndAuthor`).
 - The workflow reads no pull request and no issue text. The event gives it
@@ -4827,8 +4856,14 @@ What is not proven or not built:
 - The workflow runs on `ubuntu-latest`. On a private target that uses the
   included GitHub Actions minutes, which a private target must not depend
   on (SF-COPILOT-AGENT-START-PRIVATE-MINUTES-1).
-- The bootstrap does not write the workflow, and Your actions does not ask
-  for the token and the secret yet (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
+- The click path of GitHub's page for a fine-grained token is not read
+  in SF-COPILOT-AGENT-START-BOOTSTRAP-1: the page was not reachable from
+  the build session. docs/owner-actions.md, action 17, says so
+  (SF-COPILOT-AGENT-START-TOKEN-STEPS-1).
+- A bootstrap pull request that an earlier run opened before the
+  environment was ready lacks the Copilot start files. The next run then
+  says that the bootstrap did not make it
+  (SF-COPILOT-AGENT-START-BOOTSTRAP-OPEN-PR-1).
 - A round 2 builder of the Copilot cloud agent does not start while
   `Copilot` is still an assignee from round 1: the script answers Not known
   (above). How a round 2 starts is SF-WORKER-START-GITHUB-1.
@@ -5469,9 +5504,10 @@ The steps:
      `docs/backlog` folder (no backlog, or a backlog of issues);
    - the builder and reviewer agent definitions for the work types that are
      on;
-   - no start, status or stop script yet (section 7, How a worker starts;
+   - no start, status or stop script yet, but for the Copilot cloud agent
+     (below; section 7, How a worker starts;
      SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). Your actions names each work type
-     that is on and has no script in the target;
+     that is on and has no script in the target or in the pull request;
    - a final CI job named `CI result` that needs every other job (section 5,
      and the factory's AGENTS.md section 3), added to the target's CI, or a
      small CI workflow when the target has none. When more than one workflow
@@ -5487,6 +5523,14 @@ The steps:
      target's own: its workflow `.github/workflows/factory-coordinator.yml`
      and the module copy in `.factory/module/` (section 14.5, The bootstrap
      writes the GitHub Actions coordinator).
+   - when the Copilot cloud agent is on in the registry, and the
+     environment `factory-copilot-start` is ready: the workflow
+     `.github/workflows/factory-copilot-start.yml`, the three scripts of
+     the work type and the module copy (section 7, How the Copilot cloud
+     agent starts, What the bootstrap writes;
+     SF-COPILOT-AGENT-START-BOOTSTRAP-1). The bootstrap reads the
+     environment only when the agent is on. A missing or not-known
+     environment writes none of them.
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
    commit. While that pull request is open, or that branch is there, the
@@ -5535,7 +5579,17 @@ The steps:
      owner's PC). The owner does this once. The line gives the steps of the
      Desktop scheduled tasks page, then the prompt (SF-WORKER-START-PC-1).
    - Read the line about the scripts of the work types: the bootstrap writes
-     none yet, and a work type with no start script starts no worker.
+     only those of the Copilot cloud agent, and a work type with no start
+     script starts no worker.
+   - When the Copilot cloud agent is on and its environment is not ready:
+     the words of the readiness line Copilot start, and the steps for the
+     token (docs/owner-actions.md, action 17). The owner makes a
+     fine-grained personal access token for the target only, with the
+     permissions of section 7 and an expiry date. The owner keeps it as the
+     secret `FACTORY_COPILOT_START_TOKEN` of the environment
+     `factory-copilot-start`, never as a repository secret. The step waits,
+     as action 14 does, for the line Worker admin rights. The factory never
+     asks for the token (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
    - Name the version in work (section 8) in the settings file. A new
      settings file names the account `gh` runs as as the one owner, and
      gives null for the version in work. The bootstrap makes the control
@@ -7051,7 +7105,8 @@ security reviewer, CI and the guard. It has no way round any of them.
 | The coordinator workflow | An unchanged copy of the older template gets the new template. A workflow that the owner changed is never written over. | Not built (SF-ACTIONS-WORKFLOW-UPDATE-1) |
 | The `CI result` job | No change, if the target has one. | In the bootstrap |
 | The agent definitions and the rule files that the factory wrote | The same rule as the workflow: unchanged gets the new text, changed is never written over. | Not built |
-| The start, status and stop scripts of each work type | The same rule. | The bootstrap writes none yet (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1) |
+| The Copilot start workflow | The same rule as the coordinator workflow. | Not built. The bootstrap writes it when the environment is ready (SF-COPILOT-AGENT-START-BOOTSTRAP-1) |
+| The start, status and stop scripts of each work type | The same rule. | Not built. The bootstrap writes only those of the Copilot cloud agent (SF-COPILOT-AGENT-START-BOOTSTRAP-1, SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1) |
 | The pin | `factoryVersion` and `factoryCommit` of the new release, last. | Not built |
 
 The update command also makes each factory label that is missing (section

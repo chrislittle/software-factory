@@ -296,10 +296,11 @@ The install puts the factory into a repository with one pull request ([design se
   - each factory label that the target does not have;
   - the Factory control issue, if there is none;
   - one pull request from `factory/bootstrap`, with the settings file, the registry, the agent definitions and the `CI result` job;
-  - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy.
-- **Never.** It never pushes to the default branch, stores a secret or starts a worker.
+  - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy;
+  - in that pull request, when the Copilot cloud agent is on and the environment `factory-copilot-start` is ready, the workflow `factory-copilot-start.yml`, the three scripts of the work type and the module copy. Only then does it read that environment, with [`Private/external/FactoryReadyGitHub.ps1`](../src/SoftwareFactory/Private/external/FactoryReadyGitHub.ps1). The read never gets a secret's value.
+- **Never.** It never pushes to the default branch, stores a secret, asks for the Copilot start token or starts a worker.
 - **The readiness check.** `Test-SfFactoryReady` reads the target and writes nothing. It says Passed, Missing or Not known for each part.
-- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (88), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (73), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
+- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (88), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`CopilotStartBootstrap.Tests.ps1`](../tests/unit/CopilotStartBootstrap.Tests.ps1) (25; Pester runs 35 cases), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (73), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
 
 ### 3.9 The merge command
 

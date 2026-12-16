@@ -943,7 +943,12 @@ function New-SfBootstrapPlan {
         # SF-ACTIONS-BOOTSTRAP-1: what Read-SfFactoryModuleSource read from
         # the factory clone. Read only when the GitHub Actions coordinator is
         # on; none, or a failed read, is Not known.
-        [AllowNull()][System.Collections.IDictionary]$FactorySource = $null
+        [AllowNull()][System.Collections.IDictionary]$FactorySource = $null,
+        # SF-COPILOT-AGENT-START-BOOTSTRAP-1: the answers of
+        # Get-SfCopilotStartEnvironmentState. Read only when the Copilot
+        # cloud agent is on; none, or a read that threw, is Not known, and
+        # the bootstrap then writes no Copilot start workflow.
+        [AllowNull()][System.Collections.IDictionary]$CopilotStart = $null
     )
     $repo = [string]$Target['repository']
     $accept = @($Owner['acceptUnproven'] | Where-Object { $_ })
@@ -954,12 +959,16 @@ function New-SfBootstrapPlan {
     # NeedsFactorySource: the GitHub Actions coordinator is on, so the
     # caller reads the factory source and plans again (SF-ACTIONS-BOOTSTRAP-1).
     $needsSource = $false
+    # NeedsCopilotStart: the Copilot cloud agent is on, so the caller reads
+    # the environment factory-copilot-start and plans again
+    # (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
+    $needsCopilotStart = $false
     $stopped = {
         param($roleCheck)
         [pscustomobject]@{
             Repository = $repo; Stop = $true; StopReasons = $stopReasons.ToArray(); Labels = @(); Files = @(); CiResult = $null
             Import = @(); PullRequest = $null; ControlIssue = $null; YourActions = $actions.ToArray(); Notes = $notes.ToArray(); RoleCheck = $roleCheck
-            NeedsFactorySource = $needsSource
+            NeedsFactorySource = $needsSource; NeedsCopilotStart = $needsCopilotStart
         }
     }
     $toolChoice = [string]$Owner['tools']
@@ -1034,6 +1043,29 @@ function New-SfBootstrapPlan {
     }
     foreach ($r in $roleCheck.Reasons) { $notes.Add($r) }
 
+    # The Copilot start (SF-COPILOT-AGENT-START-BOOTSTRAP-1; design section 7,
+    # How the Copilot cloud agent starts): when the Copilot cloud agent is on,
+    # the pull request holds the workflow factory-copilot-start.yml, the three
+    # scripts of the work type and the module copy, but only when the
+    # environment that holds the token is ready. The flags are set before any
+    # stop below, so the caller reads what the next plan needs.
+    $copilotOn = Test-SfCopilotAgentOn -Registry $registry
+    $copilotWorkflowPlan = $null
+    $copilotScriptPlan = $null
+    $copilotLine = $null
+    if ($copilotOn) {
+        $needsCopilotStart = $true
+        $needsSource = $true
+        $copilotDecision = Get-SfCopilotStartEnvironmentDecision -State $CopilotStart -DefaultBranch ([string]$Target['defaultBranch']) -Private $Target['private']
+        $copilotWorkflowPlan = Get-SfCopilotStartWorkflowPlan -Target $Target -Decision $copilotDecision
+        if ($copilotWorkflowPlan.State -eq 'refused') {
+            # The words of the readiness line Copilot start, so the report
+            # and Test-SfFactoryReady say the same.
+            $copilotLine = Get-SfCopilotStartLine -Registry $registry -State $CopilotStart -DefaultBranch ([string]$Target['defaultBranch']) -Private $Target['private']
+        }
+        else { $copilotScriptPlan = Get-SfCopilotAgentScriptPlan -Target $Target -Registry $registry -Catalog $catalog }
+    }
+
     # The GitHub Actions coordinator (SF-ACTIONS-BOOTSTRAP-1, design section
     # 14.5): when it is on in the registry, new or the target's own, the pull
     # request holds its workflow and the module copy it runs.
@@ -1049,7 +1081,10 @@ function New-SfBootstrapPlan {
             $stopReasons.Add($workflowPlan.Sentence)
             return (& $stopped $roleCheck)
         }
-        $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource
+        # The Copilot start workflow runs the same copy when this pull request
+        # writes it (its environment is ready), and the sentences name both.
+        $copyFor = @('actions'; if ($copilotWorkflowPlan -and $copilotWorkflowPlan.State -ne 'refused') { 'copilot' })
+        $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource -For $copyFor
         if ($copyPlan.Stop) {
             $stopReasons.Add($copyPlan.Sentence)
             return (& $stopped $roleCheck)
@@ -1057,6 +1092,20 @@ function New-SfBootstrapPlan {
         # SF-MERGE-WORKFLOW-1 (design section 5, The merge identity): the
         # merge workflow runs the merge command from the same module copy.
         $mergeWorkflowPlan = Get-SfMergeWorkflowPlan -Target $Target
+    }
+    # The Copilot start workflow runs the module copy too. With the GitHub
+    # Actions coordinator off, a copy the plan cannot make does not stop the
+    # bootstrap: the pull request then holds no Copilot start file, and Your
+    # actions says why (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
+    $copilotCopyStop = $null
+    if ($copilotWorkflowPlan -and $copilotWorkflowPlan.State -ne 'refused' -and -not $copyPlan) {
+        $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource -For 'copilot'
+        if ($copyPlan.Stop) {
+            $copilotCopyStop = $copyPlan.Sentence
+            $copyPlan = $null
+            $copilotWorkflowPlan = $null
+            $copilotScriptPlan = $null
+        }
     }
 
     # The settings file: the target's own when it has one, else a new one.
@@ -1127,6 +1176,8 @@ function New-SfBootstrapPlan {
     if ($workflowPlan -and $workflowPlan.File) { $files.Add($workflowPlan.File) }
     if ($copyPlan) { foreach ($f in $copyPlan.Files) { $files.Add($f) } }
     if ($mergeWorkflowPlan -and $mergeWorkflowPlan.File) { $files.Add($mergeWorkflowPlan.File) }
+    if ($copilotWorkflowPlan -and $copilotWorkflowPlan.File) { $files.Add($copilotWorkflowPlan.File) }
+    if ($copilotScriptPlan) { foreach ($f in $copilotScriptPlan.Files) { $files.Add($f) } }
 
     $ownIssues = @($foundControl, $settings.controlIssue, $settings.coordinator.lockIssue | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
     $import = @(Get-SfBacklogImport -Target $Target -ExcludeIssues $ownIssues)
@@ -1324,6 +1375,10 @@ function New-SfBootstrapPlan {
         switch ($mergeWorkflowPlan.State) {
             'differs' { $actions.Add($mergeWorkflowPlan.Sentence) }
         }
+    }
+    # The module copy: for the GitHub Actions coordinator, the Copilot start
+    # workflow, or both (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
+    if ($copyPlan) {
         switch ($copyPlan.State) {
             'add' { $notes.Add($copyPlan.Sentence) }
             'update' { $notes.Add($copyPlan.Sentence) }
@@ -1332,18 +1387,49 @@ function New-SfBootstrapPlan {
             'not-known' { $actions.Add($copyPlan.Sentence) }
         }
     }
+    # The Copilot start (SF-COPILOT-AGENT-START-BOOTSTRAP-1). The owner makes
+    # the token and puts it in the environment secret. The factory never asks
+    # for the token and never reads it.
+    if ($copilotLine) {
+        # Each reason of a failed read starts with "Not known:", and the
+        # line says Not known once.
+        $copilotDetail = ([string]$copilotLine.Detail) -creplace '^Not known: ', ''
+        $actions.Add("Copilot start: $($copilotLine.Result). $copilotDetail")
+        if ($copilotLine.Result -ceq 'Not known') {
+            $actions.Add("Until the Copilot start is known, the bootstrap does not write $(Get-SfCopilotStartWorkflowPath). Run the bootstrap again.")
+        }
+        $actions.Add((Get-SfCopilotStartTokenAction -Repository $repo -DefaultBranch ([string]$Target['defaultBranch'])))
+    }
+    elseif ($copilotCopyStop) {
+        # The environment is ready, so the readiness line Copilot start says
+        # Passed: this line says only what failed, the module copy, and what
+        # the owner does (SF-COPILOT-AGENT-START-BOOTSTRAP-1 review).
+        $actions.Add("$copilotCopyStop The bootstrap does not write $(Get-SfCopilotStartWorkflowPath) and the scripts of the Copilot cloud agent. Correct the factory clone, then run the bootstrap again.")
+    }
+    elseif ($copilotWorkflowPlan) {
+        switch ($copilotWorkflowPlan.State) {
+            'add' { $notes.Add("The environment $(Get-SfCopilotStartEnvironmentName) is ready. The pull request adds $(Get-SfCopilotStartWorkflowPath) and the scripts of the Copilot cloud agent.") }
+            'differs' { $actions.Add($copilotWorkflowPlan.Sentence) }
+        }
+        foreach ($s in @($copilotScriptPlan.Sentences)) { $actions.Add($s) }
+    }
     $usableCoordinators = @($usable | Where-Object { @($_['roles']) -contains 'coordinator' })
     if ($usableCoordinators.Count -gt 1) {
         $actions.Add("More than one coordinator is on in ${registryPath}: $(Join-SfWorkTypeName -Entries $usableCoordinators -Word 'and'). A coordinator run does nothing while two are on. Set one off.")
     }
     # SF-WORKTYPE-SCRIPTS-1 (design section 7, How a worker starts): the
-    # bootstrap writes no start, status or stop script yet
-    # (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). The owner reads which work types
+    # bootstrap writes no start, status or stop script yet, but for the
+    # Copilot cloud agent (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1,
+    # SF-COPILOT-AGENT-START-BOOTSTRAP-1). The owner reads which work types
     # cannot start, from the same check as Test-SfFactoryReady, on the files
-    # of the default branch: this pull request adds no script.
-    $scriptProblems = @(Get-SfWorkTypeScriptProblem -Registry $registry -Paths ([string[]]@($Target['paths'] | ForEach-Object { [string]$_ })))
+    # of the default branch and the scripts this pull request adds.
+    # The files are cleared while a bootstrap pull request or branch is in
+    # the way, so only scripts of this pull request count.
+    $plannedScripts = @(if ($copilotScriptPlan -and -not ($open -or $branchInTheWay)) { @($copilotScriptPlan.Files | ForEach-Object { [string]$_.path }) })
+    $scriptProblems = @(Get-SfWorkTypeScriptProblem -Registry $registry -Paths ([string[]]@(@($Target['paths'] | ForEach-Object { [string]$_ }) + $plannedScripts)))
     if ($scriptProblems.Count) {
-        $actions.Add('The bootstrap writes no start, status or stop script yet. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
+        $scriptStart = if ($plannedScripts.Count) { 'The bootstrap writes only the scripts of the Copilot cloud agent. ' } else { 'The bootstrap writes no start, status or stop script yet. ' }
+        $actions.Add($scriptStart + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
     }
     if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")
@@ -1415,6 +1501,7 @@ function New-SfBootstrapPlan {
         Notes       = $notes.ToArray()
         RoleCheck   = $roleCheck
         NeedsFactorySource = $needsSource
+        NeedsCopilotStart = $needsCopilotStart
     }
 }
 
