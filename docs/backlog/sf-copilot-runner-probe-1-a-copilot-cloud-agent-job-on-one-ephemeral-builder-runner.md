@@ -94,3 +94,12 @@ account is named here.
   runner and git cannot run the target's tests. Filed as
   SF-BUILDER-SETUP-FROM-CI-1.
 - The checks that are Not known stay open in this item.
+
+## Note from SF-OUTSIDE-FINDINGS-1 (2026-12-16)
+
+Another session saw in `factory-sandbox` (issue 128 of this repository):
+when `copilot-setup-steps.yml` names a self-hosted runner label and no
+runner has it, the assigned agent waits in the queue with no error. The
+worker's time limit is the only thing that ends that wait. So the starter
+(SF-BUILDER-RUNNER-STARTER-1) must make the machine before the assignment,
+and the status of the job must not show a waiting agent as working.

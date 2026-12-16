@@ -63,3 +63,10 @@ SF-WORKER-START-PC-1 listed the call that starts the Copilot cloud agent
 with `gh` as the owner. It did not build it: the call needs the map from a
 job to the agent's branch and pull request, and an end record from those
 events, which this item builds. So that call stays in this item.
+
+## Note from SF-OUTSIDE-FINDINGS-1 (2026-12-16)
+
+- The `model` field of the assignment call works: SF-MODEL-CHOICE-1 has
+  the measurement (issue 128 of this repository).
+- A fix round after a failed CI run is SF-COPILOT-FIX-ROUND-1. It needs the
+  answer of this item to "does a second assignment start a new session".

@@ -36,3 +36,11 @@ The owner decided on 2026-12-04 that the routing goes into this new item.
   that the builder and the reviewer are of one model family.
 - A kill-resume test for the new start: no reviewer starts twice.
 - A mutation for each new rule.
+
+## Note from SF-OUTSIDE-FINDINGS-1 (2026-12-16)
+
+Another session measured, on one branch, a Claude reviewer and GPT-6.1 Sol
+in the local Copilot CLI reviewing the same diff. Each found must-fix
+faults that the other did not find (issue 128 of this repository;
+SF-REVIEW-BAKEOFF-1 has the numbers). It is one branch, so it supports
+this item and proves nothing alone.
