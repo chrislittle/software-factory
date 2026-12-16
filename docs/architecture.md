@@ -216,10 +216,11 @@ It makes no call to GitHub.
 - **Reads.** One read of the job, from the coordinator:
   - the labels, the workers and the verdicts;
   - the pull request, the `CI result` runs and main merged in;
-  - the pause, the count of failed reads and the guard decision.
+  - the pause, the count of failed reads and the guard decision;
+  - at Building and at Review, for a job with no `risk:` label, whether the branch changes a risky path ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step).
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
 - **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v3) between two HTML comment markers, under plain lines for the owner.
-- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (167), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19) and [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
+- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (167), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59) and [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) (11). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
 
 ### 3.5 Routing
 
