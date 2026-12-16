@@ -20,11 +20,21 @@ BeforeAll {
     $script:claudeOnly = @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' }
     $script:copilotOnly = @{ gh = $true; claudeCode = $false; copilotCli = $true; copilotCodingAgent = 'found' }
     $script:noTools = @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' }
-    $script:claudeAccepts = @('routines-coordinator', 'routine-decider')
+    # SF-WORKTYPE-STARTER-SET-1: the catalogue sets on only the starter set,
+    # and no -Tools choice is given here, so the owner accepts each to-prove
+    # choice by name. The cloud scheduled task coordinator keeps these tests
+    # free of the module copy of the GitHub Actions coordinator
+    # (ActionsBootstrap.Tests.ps1 holds that); the Claude cloud builder and
+    # the two Claude cloud reviewers are the starter set's.
+    # The owner here also sets the Claude Code builder on the PC on, so the
+    # cases of the PC task line keep a PC work type.
+    $script:claudeAccepts = @('routines-coordinator', 'routine-decider', 'claude-code-pc-builder', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer')
     # The Azure Functions app is not built (SF-INSTALL-NOVICE-1), so no
     # GitHub Copilot owner can accept a coordinator: these choices fill every
     # other role.
-    $script:copilotAccepts = @('copilot-cli-decider', 'copilot-coding-agent', 'copilot-code-review', 'code-scanning-release-scan')
+    # SF-WORKTYPE-STARTER-SET-1: the GitHub Copilot CLI builder on the PC is off
+    # in the catalogue, so the owner accepts it by name too.
+    $script:copilotAccepts = @('copilot-cli-decider', 'copilot-cli-pc-builder', 'copilot-coding-agent', 'copilot-code-review', 'code-scanning-release-scan')
     $script:bothTools = @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'found' }
 
     $script:existingCi = @'
@@ -936,7 +946,9 @@ Describe 'the bootstrap plan: the tools decide which work types are on' {
         foreach ($k in 'copilot-cli-pc-builder', 'copilot-coding-agent', 'copilot-code-review', 'copilot-cli-reviewer', 'copilot-cli-security-reviewer', 'copilot-cli-decider') {
             Get-SfEntryOn $reg $k | Should -BeFalse -Because $k
         }
-        foreach ($k in 'claude-code-pc-builder', 'claude-reviewer', 'claude-security-reviewer', 'routines-coordinator', 'routine-decider', 'claude-security-release-scan') {
+        # SF-WORKTYPE-STARTER-SET-1: the reviewers of the starter set are the
+        # Claude cloud reviewers; the PC reviewers are off.
+        foreach ($k in 'claude-code-pc-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer', 'routines-coordinator', 'routine-decider', 'claude-security-release-scan') {
             Get-SfEntryOn $reg $k | Should -BeTrue -Because $k
         }
     }
@@ -988,7 +1000,10 @@ Describe 'the bootstrap plan: the tools decide which work types are on' {
         $plan = Get-SfPlan (New-SfTestTarget) -Accept @()
         $plan.Stop | Should -BeTrue
         ($plan.StopReasons -join ' ') | Should -Match 'the coordinator'
-        ($plan.StopReasons -join ' ') | Should -Match 'the decider'
+        ($plan.StopReasons -join ' ') | Should -Match 'a reviewer'
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: a missing decider
+        # waits for the owner, and does not stop the plan.
+        ($plan.StopReasons -join ' ') | Should -Not -Match 'the decider'
     }
 
     It 'keeps a choice off when the owner accepts it but its product is missing' {

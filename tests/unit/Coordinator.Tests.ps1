@@ -2043,13 +2043,16 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         function Invoke-SfRunNoLock { param([string]$Issue = '7') Invoke-SfCoordinatorRun -Repository $script:repo -Issue $Issue -Lock none }
     }
 
-    It 'the catalogue has the GitHub Actions coordinator, to prove, on a GitHub-hosted runner, and off until the owner accepts it' {
+    It 'the catalogue has the GitHub Actions coordinator, to prove, on a GitHub-hosted runner, on as the starter set''s coordinator, and not accepted until the owner or -Tools accepts it' {
         $entry = @(($script:catalogText | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -eq 'github-actions-coordinator' })
         $entry.Count | Should -Be 1
         @($entry[0].roles) | Should -Be @('coordinator')
         $entry[0].runsOn | Should -BeExactly 'github-hosted-runner'
         $entry[0].proof | Should -BeExactly 'to-prove'
-        $entry[0].on | Should -BeFalse
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: it is the
+        # coordinator of the starter set, so the catalogue sets it on. It is
+        # usable only when the owner or a -Tools choice accepts it.
+        $entry[0].on | Should -BeTrue
         $entry[0].ownerAcceptsUnproven | Should -BeFalse
         # It needs only GitHub: no Claude, no Copilot and no Azure.
         $entry[0].needs | Should -BeExactly 'none'

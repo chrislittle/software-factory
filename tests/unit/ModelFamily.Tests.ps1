@@ -203,6 +203,7 @@ Describe 'the model family of a work type, from its model field' {
             'copilot-coding-agent'   = 'GPT'
             'claude-cloud-builder'   = 'Claude'
             'claude-reviewer'        = 'Claude'
+            'claude-cloud-reviewer'  = 'Claude'
             'copilot-code-review'    = $null
             'copilot-cli-reviewer'   = $null
         }

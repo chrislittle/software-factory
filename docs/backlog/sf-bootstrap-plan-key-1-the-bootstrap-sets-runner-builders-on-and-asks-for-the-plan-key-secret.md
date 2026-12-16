@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: code (bootstrap and catalogue).
 
-> **Open board** | Open work | 123 | **SF-BOOTSTRAP-PLAN-KEY-1** | **The bootstrap still sets the PC builders on, shows no warning, and does not ask the owner to store the Claude plan key as a secret** |
+> **Open board** | Open work | 123 | **SF-BOOTSTRAP-PLAN-KEY-1** | **The bootstrap shows no warning before the owner sets a PC builder on, and does not ask the owner to store the Claude plan key as a secret** |
 
 ## What is wrong
 
@@ -59,3 +59,11 @@ actions has no step for the secret.
   bumps `schemaVersion`.
 - Pester tests and a mutation check for each rule. The README, the user
   guide and the agent guide say the new steps.
+
+## Note from SF-WORKTYPE-STARTER-SET-1 (2026-12-16)
+
+The catalogue now sets no PC builder on: a new install gets the starter
+set (design section 7, The starter set). The samples in `schemas/samples/`
+still have PC builders on. The warning before the owner sets a PC builder
+on, and the step for the secret `CLAUDE_CODE_OAUTH_TOKEN`, are still not
+built.

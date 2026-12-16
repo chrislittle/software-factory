@@ -263,9 +263,9 @@ and what waits for it.
       Anthropic's cloud (design rule 2; design section 7, Where builders run
       by default).
     - The wait above applies while any work type on your PC is on, of any
-      role. Today the bootstrap sets the Claude reviewer and the Claude
-      security reviewer on your PC, so the wait applies to every target
-      (SF-REVIEWERS-OFF-PC-1).
+      role. Since 2026-12-16 a new install sets no work type on your PC
+      (SF-WORKTYPE-STARTER-SET-1). A target that an older install made can
+      still have the Claude reviewers on your PC. Then the wait applies.
     - When no work type on your PC is on, this action waits for the proof
       of each builder of the target:
       - a Claude builder: SF-ACTION-BUILDER-SANDBOX-1 shows whether it can
@@ -391,10 +391,10 @@ and what waits for it.
     (SF-WORKER-ADMIN-TOKEN-1, design section 5, The worker's token on the PC).
     - **Do this action only while a work type on your PC is on, of any
       role.** On 2026-12-14 you set the aim that no worker runs on your PC
-      by default, and that your PC runs only the control panel. Today the
-      bootstrap still sets the Claude reviewer and the Claude security
-      reviewer on your PC (SF-REVIEWERS-OFF-PC-1). Until they move, this
-      action still applies.
+      by default, and that your PC runs only the control panel. Since
+      2026-12-16 a new install sets no work type on your PC
+      (SF-WORKTYPE-STARTER-SET-1). If you set one on, or an older install
+      set one on, this action applies.
     - Why the step for every owner was withdrawn: the sign-in of `gh` is for
       the whole PC. A switch changes every other project on your PC. You
       must never have to change your own sign-ins.
@@ -472,9 +472,9 @@ and what waits for it.
       - SF-WORKER-ADMIN-TOKEN-1, while any work type on your PC is on, of
         any role. A worker on your PC uses your account, which is an admin
         of the repository. Such a worker can change the setting that guards
-        the key and read the key. Today the bootstrap sets the Claude
-        reviewer and the Claude security reviewer on your PC, so this wait
-        applies to every target (SF-REVIEWERS-OFF-PC-1). The build session
+        the key and read the key. Since 2026-12-16 a new install sets no
+        work type on your PC (SF-WORKTYPE-STARTER-SET-1). An older install
+        set the Claude reviewers on your PC, and then this wait applies. The build session
         tells you when the line Worker admin rights of `Test-SfFactoryReady`
         says Passed.
     - Use a new App for the decider. Do not use the reviewer App of action

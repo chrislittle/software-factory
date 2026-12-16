@@ -38,3 +38,13 @@ Finding 2 (blocks v1): a new install cannot move a job. The install writes no st
 The first end-to-end run needs this item: rank 13 of the list in
 SF-FIRST-RUN-LIST-1. The owner decides before it is built. He first sees a
 picture of where each part of the factory runs.
+
+## Note from SF-WORKTYPE-STARTER-SET-1 (2026-12-16)
+
+The catalogue now has the two entries, `claude-cloud-reviewer` and
+`claude-cloud-security-reviewer`, on `anthropic-cloud`, to prove, with no
+`measuredBy`. Both are in the starter set, so a new install sets them on.
+They have no script templates. `tests/unit/StarterSet.Tests.ps1` names their
+six templates as missing, exactly. When this item adds them, that test
+fails until the list `pendingTemplates` is empty. The samples and the
+sandbox run of What it must prove are still open.

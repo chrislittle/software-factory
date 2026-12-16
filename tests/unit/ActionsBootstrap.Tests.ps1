@@ -20,7 +20,12 @@ BeforeAll {
     $script:allTools = @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'found' }
     # A Copilot owner accepts a reviewer and a release security scan: neither
     # has a sandbox measurement yet (SF-TOOLS-COPILOT-2).
-    $script:copilotReviewAccepts = @('copilot-code-review', 'code-scanning-release-scan')
+    # SF-WORKTYPE-STARTER-SET-1: the starter set has no Copilot choice, so the
+    # Copilot owner accepts the Copilot cloud agent by name too.
+    $script:copilotReviewAccepts = @('copilot-coding-agent', 'copilot-code-review', 'code-scanning-release-scan')
+    # A Claude owner accepts the two Claude cloud reviewers of the starter
+    # set: no probe measured them.
+    $script:claudeReviewAccepts = @('claude-cloud-reviewer', 'claude-cloud-security-reviewer')
     $script:commitA = 'a' * 40
     $script:commitB = 'b' * 40
     $script:workflowPath = '.github/workflows/factory-coordinator.yml'
@@ -123,7 +128,9 @@ Describe 'the catalogue entry of the GitHub Actions coordinator' {
         $e = Get-SfEntry $doc 'github-actions-coordinator'
         @($e.measuredBy) | Should -Be @('SF-ACTIONS-HOST-1')
         $e.needs | Should -BeExactly 'none'
-        $e.on | Should -BeFalse
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: it is the
+        # coordinator of the starter set.
+        $e.on | Should -BeTrue
     }
 }
 
@@ -139,37 +146,45 @@ Describe 'one coordinator in the registry the bootstrap writes' {
         ($plan.Notes -join "`n") | Should -Match 'You chose -Tools copilot, so the bootstrap set the GitHub Actions workflow coordinator on\. It is not proven\.'
     }
 
-    It 'with -Tools copilot and no reviewer or release scan accepted, stops on those two roles and never on the coordinator' {
+    It 'with -Tools copilot and no builder, reviewer or release scan accepted, stops on those three roles and never on the coordinator' {
         $plan = Get-SfPlan (New-SfTestTarget) -Choice 'copilot'
         $plan.Stop | Should -BeTrue
         $why = $plan.StopReasons -join ' '
+        # SF-WORKTYPE-STARTER-SET-1: the starter set has no Copilot builder.
+        $why | Should -Match 'No choice is on for a builder'
         $why | Should -Match 'No choice is on for a reviewer'
         $why | Should -Match 'No choice is on for the release security scan'
         $why | Should -Not -Match 'the coordinator'
     }
 
-    It 'with -Tools <Choice>, keeps the routine coordinator on and the GitHub Actions coordinator off, and says why' -ForEach @(@{ Choice = 'claude' }, @{ Choice = 'both' }) {
-        $plan = Get-SfPlan (New-SfTestTarget) -Choice $Choice
+    It 'with -Tools <Choice>, sets the GitHub Actions coordinator on, accepted, and the routine coordinator off' -ForEach @(@{ Choice = 'claude' }, @{ Choice = 'both' }) {
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: before, -Tools
+        # claude accepted the routine coordinator too, and it won by the
+        # catalogue's order. The starter set has the GitHub Actions
+        # coordinator only.
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice $Choice -Accept $script:claudeReviewAccepts
+        $plan.Stop | Should -BeFalse -Because ($plan.StopReasons -join ' ')
+        $doc = Get-SfRegistryDoc $plan
+        (Get-SfEntry $doc 'github-actions-coordinator').on | Should -BeTrue
+        (Get-SfEntry $doc 'github-actions-coordinator').ownerAcceptsUnproven | Should -BeTrue
+        (Get-SfEntry $doc 'routines-coordinator').on | Should -BeFalse
+        (Get-SfEntry $doc 'routines-coordinator').ownerAcceptsUnproven | Should -BeFalse
+        $notes = $plan.Notes -join "`n"
+        $notes | Should -Match "You chose -Tools $Choice, so the bootstrap set the GitHub Actions workflow coordinator on\. It is not proven\."
+        $notes | Should -Not -Match 'Only one coordinator can be on'
+        Get-SfPlanFile $plan $script:workflowPath | Should -Not -BeNullOrEmpty
+    }
+
+    It 'with -Tools claude and -AcceptUnproven routines-coordinator, the owner''s named coordinator wins, and the bootstrap says why' {
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude' -Accept (@('routines-coordinator') + $script:claudeReviewAccepts)
         $plan.Stop | Should -BeFalse -Because ($plan.StopReasons -join ' ')
         $doc = Get-SfRegistryDoc $plan
         (Get-SfEntry $doc 'routines-coordinator').on | Should -BeTrue
         (Get-SfEntry $doc 'github-actions-coordinator').on | Should -BeFalse
         (Get-SfEntry $doc 'github-actions-coordinator').ownerAcceptsUnproven | Should -BeFalse
-        $notes = $plan.Notes -join "`n"
-        $notes | Should -Not -Match 'set the GitHub Actions workflow coordinator on'
-        $notes | Should -Match 'The bootstrap set the GitHub Actions workflow coordinator off\. Only one coordinator can be on, and the Claude Code routines coordinator is on\.'
+        ($plan.Notes -join "`n") | Should -Match 'The bootstrap set the GitHub Actions workflow coordinator off\. Only one coordinator can be on, and the Claude Code routines coordinator is on\.'
         Get-SfPlanFile $plan $script:workflowPath | Should -BeNullOrEmpty
         @(Get-SfModuleFiles $plan).Count | Should -Be 0
-    }
-
-    It 'with -Tools claude and -AcceptUnproven github-actions-coordinator, the owner''s named coordinator wins' {
-        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude' -Accept @('github-actions-coordinator')
-        $plan.Stop | Should -BeFalse -Because ($plan.StopReasons -join ' ')
-        $doc = Get-SfRegistryDoc $plan
-        (Get-SfEntry $doc 'github-actions-coordinator').on | Should -BeTrue
-        (Get-SfEntry $doc 'routines-coordinator').on | Should -BeFalse
-        (Get-SfEntry $doc 'routines-coordinator').ownerAcceptsUnproven | Should -BeFalse
-        Get-SfPlanFile $plan $script:workflowPath | Should -Not -BeNullOrEmpty
     }
 
     It 'stops when the owner names two coordinators' {
@@ -276,7 +291,9 @@ Describe 'the files of the GitHub Actions coordinator in the bootstrap pull requ
     }
 
     It 'with the GitHub Actions coordinator off, never needs the factory source' {
-        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude' -Source @{ State = 'not-known'; Reason = 'git is not on PATH.' }
+        # SF-WORKTYPE-STARTER-SET-1: the owner names the routine coordinator, so
+        # the GitHub Actions coordinator of the starter set is off.
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude' -Accept (@('routines-coordinator') + $script:claudeReviewAccepts) -Source @{ State = 'not-known'; Reason = 'git is not on PATH.' }
         $plan.Stop | Should -BeFalse
     }
 
@@ -334,7 +351,7 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
     }
 
     It 'with -Tools claude and the GitHub Actions coordinator accepted, the coordinator source is github-actions[bot], and the Claude reviewer sources stay' {
-        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude' -Accept @('github-actions-coordinator')
+        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude' -Accept (@('github-actions-coordinator') + $script:claudeReviewAccepts)
         $s = Read-SfTargetSettings -Json (Get-SfPlanFile $plan '.factory/settings.json').text
         $coord = @($s.trustedSources | Where-Object kind -eq 'coordinator')
         $coord.Count | Should -Be 1
@@ -386,7 +403,7 @@ Describe 'the trusted source and the owner''s lines for the GitHub Actions coord
         $actions | Should -Match ([regex]::Escape("  schedule:`n    - cron: '17 * * * *'"))
         $actions | Should -Match 'The backstop starts about 720 short runs each month\.'
         # With the GitHub Actions coordinator off: the CI line, and no coordinator line.
-        $claude = (Get-SfPlan (New-SfTestTarget) -Choice 'claude').YourActions -join "`n"
+        $claude = (Get-SfPlan (New-SfTestTarget) -Choice 'claude' -Accept (@('routines-coordinator') + $script:claudeReviewAccepts)).YourActions -join "`n"
         $claude | Should -Match 'The spend limits do not cover GitHub Actions minutes'
         $claude | Should -Not -Match 'hourly backstop'
     }
@@ -545,7 +562,7 @@ Describe 'a second run, and a newer factory commit' {
 
     It 'says that -Tools changes nothing in a registry the target has, and only when a choice was given' {
         $target = New-SfTestTarget
-        $after = Invoke-SfApplyPlan $target (Get-SfPlan $target -Choice 'claude')
+        $after = Invoke-SfApplyPlan $target (Get-SfPlan $target -Choice 'claude' -Accept $script:claudeReviewAccepts)
         $plan = Get-SfPlan $after -Choice 'copilot'
         ($plan.Notes -join "`n") | Should -Match 'contoso/app has its own \.factory/work-types\.json\. The bootstrap does not change it, so -Tools and -AcceptUnproven change nothing in it\.'
         Get-SfPlanFile $plan '.factory/work-types.json' | Should -BeNullOrEmpty
