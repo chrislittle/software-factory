@@ -95,7 +95,10 @@ function Read-SfBootstrapTarget {
 
     $files = @{}
     $wanted = @($paths | Where-Object {
-            $_ -match '^\.github/workflows/[^/]+\.ya?ml$' -or $_ -in '.factory/settings.json', '.factory/work-types.json', '.factory/module/factory-commit.txt' -or $_ -match '^docs/backlog/[^/]+\.md$'
+            $_ -match '^\.github/workflows/[^/]+\.ya?ml$' -or $_ -in '.factory/settings.json', '.factory/work-types.json', '.factory/module/factory-commit.txt' -or $_ -match '^docs/backlog/[^/]+\.md$' -or
+            # The scripts of the work types, so a second run compares the
+            # text the bootstrap wrote (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
+            $_ -cmatch '^\.factory/work-types/[^/]+/[^/]+\.ps1$'
         })
     foreach ($path in $wanted) {
         $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $branch }
