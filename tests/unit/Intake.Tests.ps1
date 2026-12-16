@@ -161,6 +161,8 @@ BeforeAll {
     function Use-SfIntakeFake {
         param($Gh)
         $script:gh = $Gh
+        # How long ago the coordinator run started: its time limit is 420 seconds.
+        $script:startedAgo = 0
         Mock -ModuleName SoftwareFactory Invoke-SfGitHubRest { Invoke-SfIntakeFakeRest -Gh $script:gh -Method $Method -Path $Path -Query $Query -Body $Body -Paginate:$Paginate }
         Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock { $script:gh.clock }
         Mock -ModuleName SoftwareFactory Wait-SfCoordinatorSeconds { $script:gh.clock = $script:gh.clock.AddSeconds($Seconds) }
@@ -175,7 +177,7 @@ BeforeAll {
             LockIssue  = [long]1
             Sources    = @($script:coordinator)
             Limits     = $limits
-            Started    = $script:gh.clock
+            Started    = $script:gh.clock.AddSeconds(-$script:startedAgo)
         }
     }
     function Invoke-SfIntake {
@@ -416,6 +418,19 @@ Describe 'SF-INTAKE-1: safe to run again (CLAUDE.md hard rule 3)' {
         @($gh.posts).Count | Should -Be 1
     }
 
+    It 'a run past its time limit makes no job ticket, and says the next run goes on' {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        Use-SfIntakeFake $gh
+        $script:startedAgo = 421
+        $line = Invoke-SfIntake
+        $gh.writes | Should -Be 0
+        $line | Should -BeLike '*The run reached its time limit. The next run goes on.*'
+        $script:startedAgo = 0
+        $null = Invoke-SfIntake
+        @(Get-SfTickets $gh -Path $path).Count | Should -Be 1
+    }
+
     It 'labels that GitHub dropped are added in the same run with the one label writer' {
         $gh = New-SfIntakeFake
         $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
@@ -485,7 +500,7 @@ Describe 'SF-INTAKE-1: two coordinator runs at once, with the comment lock' {
         # The other run makes the job ticket after this run's first read and
         # before this run holds the lock.
         $script:hookPath = $path
-        $gh.onClaim = { $null = Add-SfIntakeIssue -Gh $script:gh -Title 'APP-12: x' -Body "The item file is $script:hookPath." -Labels @('factory:to-sort') -App 'claude' }
+        $gh.onClaim = { $null = Add-SfIntakeIssue -Gh $script:gh -Title 'The job for the item' -Body "The item file is $script:hookPath." -Labels @('factory:to-sort') -App 'claude' }
         $null = Invoke-SfIntake -Lock comments
         @(Get-SfIssuePosts $gh).Count | Should -Be 0
         @(Get-SfTickets $gh -Path $path).Count | Should -Be 1
