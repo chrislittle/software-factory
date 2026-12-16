@@ -181,20 +181,31 @@ BeforeAll {
             }
             [pscustomobject]@{ Outcome = $script:mergeAnswer; Status = $script:mergeStatus; MergeCommit = $null; Said = '' }
         }
-        Mock -ModuleName SoftwareFactory Add-SfJobLabel {
-            $script:writes.Add([pscustomobject]@{ What = 'add'; Names = @($Name); Issue = $Issue })
-            if ($script:failAt -eq 'add') { throw 'GitHub answered HTTP 502 for POST.' }
-            Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @($Name) | Sort-Object -Unique)
-            if ($script:stopAfter -eq 'add') { throw 'The run stopped.' }
+        # SF-MERGE-COMMAND-WRITERS-1: the merge command writes with the
+        # coordinator's two writers. The fake does what Set-SfCoordinatorLabels
+        # does, in its order: one add of every new label, THEN one removal for
+        # each old label. A stop or a failure can come between any two calls.
+        Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels {
+            $toAdd = @($Add | Where-Object { $_ })
+            if ($toAdd.Count) {
+                $script:writes.Add([pscustomobject]@{ What = 'add'; Names = $toAdd; Issue = $Issue; Repository = $Repository })
+                if ($script:failAt -eq 'add') { throw 'GitHub answered HTTP 502 for POST.' }
+                Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + $toAdd | Sort-Object -Unique)
+                if ($script:stopAfter -eq 'add') { throw 'The run stopped.' }
+            }
+            foreach ($gone in @($Remove | Where-Object { $_ })) {
+                $script:writes.Add([pscustomobject]@{ What = 'remove'; Names = @($gone); Issue = $Issue; Repository = $Repository })
+                if ($script:failAt -eq 'remove') { throw 'GitHub answered HTTP 502 for DELETE.' }
+                Set-SfMcLabels $script:world @(Get-SfMcLabels $script:world | Where-Object { $_ -cne $gone })
+                if ($script:stopAfter -eq 'remove') { throw 'The run stopped.' }
+            }
         }
-        Mock -ModuleName SoftwareFactory Remove-SfJobLabel {
-            $script:writes.Add([pscustomobject]@{ What = 'remove'; Names = @($Name); Issue = $Issue })
-            if ($script:failAt -eq 'remove') { throw 'GitHub answered HTTP 502 for DELETE.' }
-            Set-SfMcLabels $script:world @(Get-SfMcLabels $script:world | Where-Object { $_ -cne $Name })
-            if ($script:stopAfter -eq 'remove') { throw 'The run stopped.' }
-        }
-        Mock -ModuleName SoftwareFactory Set-SfJobStatusCommentBody {
-            $script:writes.Add([pscustomobject]@{ What = 'status'; CommentId = $CommentId; Body = $Body })
+        Mock -ModuleName SoftwareFactory Set-SfCoordinatorStatusComment {
+            # With no comment id the coordinator's writer POSTs a new comment.
+            # The merge command never asks for that (design section 5, The
+            # merge command): the fake fails the test on it.
+            if ($null -eq $CommentId) { throw 'The merge command asked for a new status comment.' }
+            $script:writes.Add([pscustomobject]@{ What = 'status'; CommentId = $CommentId; Body = $Body; Issue = $Issue; Repository = $Repository })
             if ($script:failAt -eq 'status') { throw 'GitHub answered HTTP 502 for PATCH.' }
             foreach ($page in $script:world[$script:jobKeys.comments]) { foreach ($c in @($page)) { if ($c.id -eq $CommentId) { $c.body = $Body } } }
             if ($script:stopAfter -eq 'status') { throw 'The run stopped.' }
@@ -257,6 +268,39 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         @($script:writes[2].Names) -join ',' | Should -BeExactly 'factory:ci'
         $script:writes[3].CommentId | Should -Be $script:statusId
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,worker:pc-claude'
+    }
+
+    It 'writes with the coordinator''s writers, one call each, on the job ticket of the target (SF-MERGE-COMMAND-WRITERS-1)' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        # One label call that adds Merged and removes CI, in the coordinator's
+        # order, and one status comment edit, both on issue 7 (not the pull
+        # request, 16) of the target.
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 1 -Exactly -ParameterFilter {
+            $Repository -ceq 'contoso/factory-sandbox' -and $Issue -eq 7 -and (@($Add) -join ',') -ceq 'factory:merged' -and (@($Remove) -join ',') -ceq 'factory:ci'
+        }
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorStatusComment -Times 1 -Exactly -ParameterFilter {
+            $Repository -ceq 'contoso/factory-sandbox' -and $Issue -eq 7 -and $CommentId -eq $script:statusId
+        }
+        @($script:writes | Where-Object { $_.What -ne 'merge' } | ForEach-Object Issue) -join ',' | Should -BeExactly '7,7,7'
+    }
+
+    It 'writes no status comment when the plan has a status body with no comment id: the coordinator''s writer would post a new one' {
+        # The plan always gives the two together (Get-SfMergeCommandPlan).
+        # This pins the merge command's own gate, should a later plan change
+        # give a body alone: the coordinator's writer posts a new comment for
+        # a $null id, and the merge command never posts one (design section 5).
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        Mock -ModuleName SoftwareFactory Get-SfMergeCommandPlan {
+            [pscustomobject]@{
+                Outcome = 'finish'; Commit = $script:head; Lines = @('Pull request #16 is merged.')
+                AddLabels = @(); RemoveLabels = @(); StatusBody = 'State: Merged.'; StatusCommentId = $null; Dispatch = $null
+            }
+        }
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'finished'
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorStatusComment -Times 0 -Exactly
+        $script:writes.Count | Should -Be 0
     }
 
     It 'writes a merged status document with the merge commit and the links to the review and the CI run' {
@@ -958,12 +1002,26 @@ Describe 'the merge call: the one PUT, in the boundary' {
     }
 }
 
-Describe 'the label and status comment writes of the merge command' {
+Describe 'the label and status comment writes of the merge command: the coordinator''s writers (SF-MERGE-COMMAND-WRITERS-1)' {
+    # The merge command had its own three writers (Add-SfJobLabel,
+    # Remove-SfJobLabel, Set-SfJobStatusCommentBody). They are gone: it uses
+    # Set-SfCoordinatorLabels and Set-SfCoordinatorStatusComment. These cases
+    # are the old writers' cases, run through gh against the coordinator's.
+
+    It 'no function of the module is one of the merge command''s old writers' {
+        foreach ($old in 'Add-SfJobLabel', 'Remove-SfJobLabel', 'Set-SfJobStatusCommentBody') {
+            (& (Get-Module SoftwareFactory) { param($n) Get-Command -Name $n -CommandType Function -ErrorAction SilentlyContinue } $old) | Should -BeNullOrEmpty -Because "$old is replaced by the coordinator's writer"
+        }
+        # The test above can see a function: it finds the writers that stay.
+        foreach ($kept in 'Set-SfCoordinatorLabels', 'Set-SfCoordinatorStatusComment') {
+            (& (Get-Module SoftwareFactory) { param($n) Get-Command -Name $n -CommandType Function -ErrorAction SilentlyContinue } $kept) | Should -Not -BeNullOrEmpty
+        }
+    }
 
     It 'removes one label with DELETE on its escaped name, and a label already gone counts as removed' {
         InModuleScope SoftwareFactory {
             Mock gh { $global:LASTEXITCODE = 1; $script:ghArgs = $args; Write-Error 'gh: Label does not exist (HTTP 404)' -ErrorAction Continue; '' }
-            { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:ci' } | Should -Not -Throw
+            { Set-SfCoordinatorLabels -Repository 'contoso/app' -Issue 7 -Remove @('factory:ci') } | Should -Not -Throw
             ($script:ghArgs -join ' ') | Should -Match '--method DELETE'
             $script:ghArgs[-1] | Should -BeExactly 'repos/contoso/app/issues/7/labels/factory%3Aci'
         }
@@ -971,35 +1029,42 @@ Describe 'the label and status comment writes of the merge command' {
 
     It 'a label removal GitHub refuses with another status throws' {
         # SF-RETRY-1: a label removal is safe to retry, so a 502 every time
-        # gives 4 calls before the throw (was 1 call). A 401 is not retried.
+        # gives 4 calls before the throw. A 401 is not retried.
         InModuleScope SoftwareFactory {
             $script:ghCount = 0
             Mock gh { $script:ghCount++; $global:LASTEXITCODE = 1; Write-Error 'gh: Server Error (HTTP 502)' -ErrorAction Continue; '' }
-            { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:ci' } | Should -Throw '*HTTP 502*'
+            { Set-SfCoordinatorLabels -Repository 'contoso/app' -Issue 7 -Remove @('factory:ci') } | Should -Throw '*HTTP 502*'
             $script:ghCount | Should -Be 4
             $script:ghCount = 0
             Mock gh { $script:ghCount++; $global:LASTEXITCODE = 1; Write-Error 'gh: Bad credentials (HTTP 401)' -ErrorAction Continue; '' }
-            { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:ci' } | Should -Throw '*HTTP 401*'
+            { Set-SfCoordinatorLabels -Repository 'contoso/app' -Issue 7 -Remove @('factory:ci') } | Should -Throw '*HTTP 401*'
             $script:ghCount | Should -Be 1
         }
     }
 
-    It 'takes only a factory label name as one path part: <Bad>' -ForEach @(@{ Bad = '..' }, @{ Bad = 'a/b' }, @{ Bad = 'Factory:CI' }) {
+    It 'a label name that is not one path part goes to no gh call: <Bad>' -ForEach @(@{ Bad = '..' }, @{ Bad = '.' }) {
+        # Remove-SfJobLabel also refused a name with a slash or a capital.
+        # The coordinator's writer escapes the name ([uri]::EscapeDataString),
+        # so a slash is %2F inside one path part, and Invoke-SfGitHubRest
+        # (Test-SfGitHubRestCall) refuses . and .. before gh runs. Every name
+        # the merge command and the app write is a fixed factory label.
         InModuleScope SoftwareFactory -Parameters @{ bad = $Bad } {
             param($bad)
             Mock gh { $global:LASTEXITCODE = 0; '' }
-            { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name $bad } | Should -Throw
+            { Set-SfCoordinatorLabels -Repository 'contoso/app' -Issue 7 -Remove @($bad) } | Should -Throw '*does not send DELETE*'
             Should -Invoke gh -Times 0 -Exactly
         }
     }
 
-    It 'adds labels with POST through the general call' {
+    It 'adds labels with POST through the general call, before any removal' {
         InModuleScope SoftwareFactory {
-            Mock Invoke-SfGitHubRest { $script:rest = @{ Method = $Method; Path = $Path; Body = $Body } }
-            Add-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:merged'
-            $script:rest.Method | Should -BeExactly 'POST'
-            $script:rest.Path | Should -BeExactly 'repos/contoso/app/issues/7/labels'
-            @($script:rest.Body.labels) -join ',' | Should -BeExactly 'factory:merged'
+            $script:rest = [System.Collections.Generic.List[object]]::new()
+            Mock Invoke-SfGitHubRest { $script:rest.Add(@{ Method = $Method; Path = $Path; Body = $Body }) }
+            Set-SfCoordinatorLabels -Repository 'contoso/app' -Issue 7 -Add @('factory:merged') -Remove @('factory:ci')
+            @($script:rest | ForEach-Object { $_.Method }) -join ',' | Should -BeExactly 'POST,DELETE'
+            $script:rest[0].Path | Should -BeExactly 'repos/contoso/app/issues/7/labels'
+            @($script:rest[0].Body.labels) -join ',' | Should -BeExactly 'factory:merged'
+            $script:rest[1].Path | Should -BeExactly 'repos/contoso/app/issues/7/labels/factory%3Aci'
         }
     }
 
@@ -1012,14 +1077,38 @@ Describe 'the label and status comment writes of the merge command' {
                 $script:sent = [System.IO.File]::ReadAllText($args[$at + 1])
                 '{}'
             }
-            Set-SfJobStatusCommentBody -Repository 'contoso/app' -CommentId 9000000100 -Body "State: Merged.`nline two"
+            $null = Set-SfCoordinatorStatusComment -Repository 'contoso/app' -Issue 7 -CommentId 9000000100 -Body "State: Merged.`nline two"
             ($script:ghArgs -join ' ') | Should -Match '--method PATCH'
             $script:ghArgs[-1] | Should -BeExactly 'repos/contoso/app/issues/comments/9000000100'
             ($script:sent | ConvertFrom-Json).body | Should -BeExactly "State: Merged.`nline two"
             Mock gh { $global:LASTEXITCODE = 1; Write-Error 'gh: Not Found (HTTP 404)' -ErrorAction Continue; '' }
-            { Set-SfJobStatusCommentBody -Repository 'contoso/app' -CommentId 9000000100 -Body 'x' } | Should -Throw '*HTTP 404*'
+            { Set-SfCoordinatorStatusComment -Repository 'contoso/app' -Issue 7 -CommentId 9000000100 -Body 'x' } | Should -Throw '*HTTP 404*'
         }
     }
+
+    It 'only the coordinator''s boundary file edits a comment, removes a label or adds a label to an issue' {
+        # One writer for each write (SF-MERGE-COMMAND-WRITERS-1): a second
+        # PATCH, DELETE or label POST in src/ is a second writer that can drift
+        # from the first. GitHubRest.ps1 names the methods only to check them.
+        $writePattern = '(?i)-Method\s+[''"]?(PATCH|DELETE)\b|-Method\s+[''"]?POST[''"]?\s+-Path\s+"[^"]*/issues/\$[A-Za-z]+/labels"'
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src/SoftwareFactory') -Recurse -File -Include '*.ps1', '*.psm1')
+        $files.Count | Should -BeGreaterThan 10
+        $hits = @(foreach ($f in $files) {
+                if ((Get-SfCodeOnly -Path $f.FullName) -match $writePattern) { [System.IO.Path]::GetRelativePath($script:repoRoot, $f.FullName) -replace '\\', '/' }
+            })
+        $hits -join ', ' | Should -BeExactly 'src/SoftwareFactory/Private/external/CoordinatorGitHub.ps1'
+        # The matcher finds each old writer's form, and leaves other POSTs alone.
+        foreach ($planted in
+            "`$answer = Invoke-SfGitHubCall -Method DELETE -Path `$path",
+            "`$null = Invoke-SfGitHubRest -Method PATCH -Path `"repos/`$Repository/issues/comments/`$CommentId`"",
+            "`$null = Invoke-SfGitHubRest -Method POST -Path `"repos/`$Repository/issues/`$Issue/labels`" -Body @{ labels = @(`$Name) }") {
+            (Get-SfCodeOnly -Text $planted -Language PowerShell) -match $writePattern | Should -BeTrue -Because $planted
+        }
+        (Get-SfCodeOnly -Text "Invoke-SfGitHubRest -Method POST -Path `"repos/`$Repository/issues/`$Issue/comments`" -Body @{ body = `$Body }" -Language PowerShell) -match $writePattern | Should -BeFalse
+    }
+}
+
+Describe 'the merge command''s reads in the boundary' {
 
     It 'reads the parents of a commit with one GET through the general call (SF-READY-PROOF-1)' {
         InModuleScope SoftwareFactory {

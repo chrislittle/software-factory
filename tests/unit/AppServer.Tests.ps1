@@ -15,7 +15,7 @@
 # - the headers of every answer: no CORS header, no cookie;
 # - the time limit of one request, in a second runspace.
 # The boundary functions (Invoke-SfGitHubRest, Get-SfMergeProofFile,
-# Get-SfMergeProofList, Add-SfJobLabel, Remove-SfJobLabel, the snapshot reads,
+# Get-SfMergeProofList, Set-SfCoordinatorLabels, the snapshot reads,
 # the browser start) are mocked. The listener loop is driven with a stand-in
 # listener.
 #
@@ -570,8 +570,9 @@ Describe 'Start-SfApp: the owner action against GitHub' {
             if ($Path -eq 'repos/contoso/factory-sandbox/issues/8/events') { return , @($script:world.EventsAfter) }
             throw "no fake list $Path"
         }
-        Mock -ModuleName SoftwareFactory Add-SfJobLabel { if ($script:world.WriteFails) { throw 'GitHub answered HTTP 502 for POST.' } }
-        Mock -ModuleName SoftwareFactory Remove-SfJobLabel { if ($script:world.WriteFails) { throw 'GitHub answered HTTP 502 for DELETE.' } }
+        # SF-MERGE-COMMAND-WRITERS-1: the owner action writes the label with
+        # the coordinator's one label writer.
+        Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels { if ($script:world.WriteFails) { throw 'GitHub answered HTTP 502 for POST.' } }
 
         function Invoke-SfAction {
             param([string]$Action)
@@ -592,8 +593,8 @@ Describe 'Start-SfApp: the owner action against GitHub' {
         $answer = Invoke-SfAction 'pause'
         $answer.result | Should -Be 'done'
         $answer.paused | Should -BeTrue
-        Should -Invoke -ModuleName SoftwareFactory Add-SfJobLabel -Times 1 -Exactly -ParameterFilter { $Repository -eq 'contoso/factory-sandbox' -and $Issue -eq 8 -and @($Name) -join ',' -eq 'factory:paused' }
-        Should -Invoke -ModuleName SoftwareFactory Remove-SfJobLabel -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 1 -Exactly -ParameterFilter { $Repository -eq 'contoso/factory-sandbox' -and $Issue -eq 8 -and (@($Add) -join ',') -ceq 'factory:paused' -and -not @($Remove | Where-Object { $_ }).Count }
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 1 -Exactly
     }
 
     It 'resume: removes the pause label, and is done when the proof reads it off' {
@@ -601,8 +602,8 @@ Describe 'Start-SfApp: the owner action against GitHub' {
         $answer = Invoke-SfAction 'resume'
         $answer.result | Should -Be 'done'
         $answer.paused | Should -BeFalse
-        Should -Invoke -ModuleName SoftwareFactory Remove-SfJobLabel -Times 1 -Exactly -ParameterFilter { $Issue -eq 8 -and $Name -eq 'factory:paused' }
-        Should -Invoke -ModuleName SoftwareFactory Add-SfJobLabel -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 1 -Exactly -ParameterFilter { $Repository -eq 'contoso/factory-sandbox' -and $Issue -eq 8 -and (@($Remove) -join ',') -ceq 'factory:paused' -and -not @($Add | Where-Object { $_ }).Count }
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 1 -Exactly
     }
 
     It 'refuses an account that is not in owners, and writes nothing' {
@@ -611,13 +612,13 @@ Describe 'Start-SfApp: the owner action against GitHub' {
         $answer.result | Should -Be 'refused'
         $answer.paused | Should -BeNullOrEmpty
         ($answer.lines -join ' ') | Should -BeLike '*contoso-other*not in owners*'
-        Should -Invoke -ModuleName SoftwareFactory Add-SfJobLabel -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 0 -Exactly
     }
 
     It 'compares the login with its case, as the merge proof does' {
         Set-SfWorld -Login 'Contoso-Owner'
         (Invoke-SfAction 'pause').result | Should -Be 'refused'
-        Should -Invoke -ModuleName SoftwareFactory Add-SfJobLabel -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 0 -Exactly
     }
 
     It 'refuses when the settings name no control issue, and writes nothing' {
@@ -625,7 +626,7 @@ Describe 'Start-SfApp: the owner action against GitHub' {
         $answer = Invoke-SfAction 'pause'
         $answer.result | Should -Be 'refused'
         ($answer.lines -join ' ') | Should -BeLike '*no control issue*'
-        Should -Invoke -ModuleName SoftwareFactory Add-SfJobLabel -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 0 -Exactly
     }
 
     It 'refuses when the settings file is <What>, and writes nothing' -ForEach @(
@@ -637,7 +638,7 @@ Describe 'Start-SfApp: the owner action against GitHub' {
         $answer = Invoke-SfAction 'pause'
         $answer.result | Should -Be 'refused'
         $answer.paused | Should -BeNullOrEmpty
-        Should -Invoke -ModuleName SoftwareFactory Add-SfJobLabel -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 0 -Exactly
     }
 
     It 'refuses when the account that gh uses cannot be read, and writes nothing' {
@@ -647,7 +648,7 @@ Describe 'Start-SfApp: the owner action against GitHub' {
         # The owner gate would refuse too, with a false sentence about an
         # account that was never read (mutation M33 survived without this).
         ($answer.lines -join ' ') | Should -BeLike 'Not known: Start-SfApp could not read the GitHub account that gh uses.*'
-        Should -Invoke -ModuleName SoftwareFactory Remove-SfJobLabel -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 0 -Exactly
     }
 
     It 'is Not known when the write fails: GitHub may have taken it' {
@@ -684,7 +685,7 @@ Describe 'Start-SfApp: the owner action against GitHub' {
         $answer.result | Should -Be 'refused'
         $answer.action | Should -BeNullOrEmpty
         Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubRest -Times 0 -Exactly
-        Should -Invoke -ModuleName SoftwareFactory Add-SfJobLabel -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorLabels -Times 0 -Exactly
     }
 }
 

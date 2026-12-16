@@ -3033,6 +3033,13 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   then writes the coordinator's status comment, in that order. Everything it
   writes after the merge is built before the merge call: if the status
   comment cannot be built, it does not merge.
+- It writes the labels and the status comment with the coordinator's own
+  writers, `Set-SfCoordinatorLabels` and `Set-SfCoordinatorStatusComment`
+  (SF-MERGE-COMMAND-WRITERS-1). A fix to a writer, such as a retry or a new
+  status code, then reaches both parts. The pause and resume of
+  `Start-SfApp` (section 11) use the same label writer. A test fails when a
+  file in `src/SoftwareFactory/` other than `CoordinatorGitHub.ps1` edits a
+  comment, removes a label or adds a label to an issue.
 - It edits the status comment in place. Measured 2026-11-29 in
   `factory-sandbox` (SF-MERGE-COMMAND-EDIT-PROBE-1): after an edit from the
   owner's PC, a cloud scheduled task's comment keeps its login and

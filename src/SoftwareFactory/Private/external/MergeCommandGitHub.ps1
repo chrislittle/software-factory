@@ -17,10 +17,11 @@
 # 2026-11-29). The factory never sends it: the same test file fails on any
 # merges path in the code of src/.
 #
-# The two issue writes the merge command needs that GET and POST cannot make
-# (the removal of one label, the edit of one status comment) are here too, each
-# fixed to its own path shape. SF-MERGE-COMMAND-WRITERS-1 moves them to the
-# coordinator's writers when SF-COORDINATOR-1 merges.
+# The merge command writes the labels and the status comment of a job ticket
+# with the coordinator's writers, Set-SfCoordinatorLabels and
+# Set-SfCoordinatorStatusComment (CoordinatorGitHub.ps1;
+# SF-MERGE-COMMAND-WRITERS-1). One writer for each write: a fix to it (a
+# retry, a new status code) reaches the coordinator and the merge command.
 #
 # Facts about the merge call, from the GitHub REST documentation "Merge a pull
 # request" (docs.github.com/en/rest/pulls/pulls, read 2026-11-29):
@@ -81,21 +82,6 @@ function Invoke-SfGitHubMergeCall {
     [pscustomobject]@{ Outcome = 'not-known'; Status = $answer.Status; MergeCommit = $null; Said = $answer.Said }
 }
 
-function Add-SfJobLabel {
-    <#
-        Adds labels to one job ticket: POST issues/<n>/labels, which adds to
-        the labels the issue has (GitHub REST documentation, issues/labels,
-        read 2026-11-29). A failed call throws.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
-        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$Issue,
-        [Parameter(Mandatory)][string[]]$Name
-    )
-    $null = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/issues/$Issue/labels" -Body @{ labels = @($Name) }
-}
-
 function Get-SfCommitParent {
     <#
         The parents of one commit, as commit ids (SF-READY-PROOF-1): GET
@@ -125,44 +111,4 @@ function Get-SfCommitParent {
     }
     # One string for each parent, through the pipeline: the caller collects them with @().
     $ids
-}
-
-function Remove-SfJobLabel {
-    <#
-        Removes one label from one job ticket: DELETE
-        issues/<n>/labels/<name>. GitHub answers HTTP 404 when the issue does
-        not have the label (GitHub REST documentation, issues/labels, read
-        2026-11-29): that counts as removed. Any other failure throws.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
-        [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$Issue,
-        # A factory label name: one path part, never . or ..
-        [Parameter(Mandatory)][ValidateScript({ $_ -cmatch '^[a-z0-9][a-z0-9:-]*$' })][string]$Name
-    )
-    $path = "repos/$Repository/issues/$Issue/labels/$([uri]::EscapeDataString($Name))"
-    # Through the one call: a label removal is on the safe list, so a 5xx is
-    # retried, and a 404 after a retry means the first call removed it.
-    $answer = Invoke-SfGitHubCall -Method DELETE -Path $path
-    if ($answer.Ok -or $answer.Status -eq 404) { return }
-    if ($answer.Status) { throw "GitHub answered HTTP $($answer.Status) for DELETE $path." }
-    throw "GitHub did not answer DELETE ${path}: $($answer.Said)"
-}
-
-function Set-SfJobStatusCommentBody {
-    <#
-        Writes a new body into one existing comment (the job's status
-        comment): PATCH issues/comments/<id>, body field body (GitHub REST
-        documentation, issues/comments, read 2026-11-29). A failed call
-        throws.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
-        [Parameter(Mandatory)][ValidateRange(1, [long]::MaxValue)][long]$CommentId,
-        [Parameter(Mandatory)][string]$Body
-    )
-    # Through the general call, which retries a comment edit (SF-RETRY-1).
-    $null = Invoke-SfGitHubRest -Method PATCH -Path "repos/$Repository/issues/comments/$CommentId" -Body ([ordered]@{ body = $Body })
 }
