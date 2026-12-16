@@ -49,10 +49,14 @@ function Get-SfCoordinatorLimits {
         - MaxPullRequestJobs: the issues of one pull request's "Closes"
           lines that its event reads. Any account can write the text; a job
           pull request closes one job. The rest are left, and the run says so.
+        - LockNotKnownRuns: the lock notes of one job (runs that ended with
+          a lock that is Not known) that make the job wait for the owner
+          (design section 5, A lock read that fails; SF-LOCK-UNKNOWN-1). It
+          is the 3 runs of the failed read count (design section 14.1).
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ ClaimWaitSeconds = 10; RunBudgetSeconds = 420; StaleAfterSeconds = 1800; MaxSteps = 5; SweepStride = 10; MaxPullRequestJobs = 10 }
+    [pscustomobject]@{ ClaimWaitSeconds = 10; RunBudgetSeconds = 420; StaleAfterSeconds = 1800; MaxSteps = 5; SweepStride = 10; MaxPullRequestJobs = 10; LockNotKnownRuns = 3 }
 }
 
 function Get-SfPullRequestJobNumber {

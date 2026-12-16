@@ -2696,6 +2696,52 @@ the trial agreed, and SF-FLOWS-1 proves it under load. A git reference would
 be a cleaner lock, but the cloud proxy refuses that write. SF-COORDINATOR-1
 builds the lock.
 
+**A lock read that fails** (SF-LOCK-UNKNOWN-1). A read of the lock issue
+that GitHub does not answer, or whose answer is Not known, never means
+"held" and never means "not held" (hard rule 13). A run that does not hold
+the lock writes nothing to the job. The rules:
+
+- The read after the claim fails: the run does nothing for the job, and
+  posts no release. A release voids every claim before it, so it could void
+  the claim of a run that holds the lock. That run would stop only at its
+  next step, and a third run could act beside it. So the claim of the
+  failed run stays until it is stale.
+- The read before the release fails: the run posts its release only when
+  both are true. Its last lock read that worked said that it held the lock.
+  And its claim is younger than half the stale limit (15 minutes) by the
+  run's own clock, timed from before it posted the claim. Only a run that
+  holds the lock, or a run that takes over a stale claim, posts a release.
+  While this run held the lock, no other run held it. A takeover of its
+  claim needs a claim older than 30 minutes. So no other run holds the lock,
+  and the release voids only claims of runs that did nothing. The job does
+  not wait 30 minutes for a stale claim. Otherwise the run posts no release.
+  The release rests on the run's clock, as the stale rule does.
+- A run that ends with a lock that is Not known, and posts no release,
+  posts one lock note: `lock not known job N claim <claim id>`. The lock
+  decision reads no note: a note is not a claim and not a release. A run
+  that does not hold the lock writes on the lock issue already (its claim).
+  A note changes no job, and a run for the lock issue does nothing. If the
+  note cannot be posted, the run says so, and the count misses that run.
+- The count for job N is the coordinator's notes for job N after the last
+  `release job N` with no `stale` word. A takeover's release does not start
+  the count again: it does not show that the job moved.
+- A run that holds the lock and counts 3 or more notes makes the job wait
+  for the owner. It does no other step for the job. The reason is "Lock: Not
+  known. The coordinator could not read the lock issue #<n> in <count> runs
+  for this job since its last release. The job did not move in those runs."
+  Then the run posts its release, and the count starts again. If the run
+  cannot write the wait for the owner, it posts no release: the count stays,
+  and the next run that holds the lock tries again.
+- One note reports nothing to the owner. The next run tries again.
+- While every lock read fails, no run can read the notes, so no run can
+  count them. The first run that holds the lock again counts them. A lock
+  issue that no run can read stops every job with no word to the owner
+  (SF-LOCK-UNREADABLE-1).
+
+A run for job N holds the lock while it writes the wait for the owner, so
+two runs never both write to the job. The count lives on the lock issue, on
+GitHub, never in a run (design rule 4).
+
 **The coordinator run** (SF-COORDINATOR-1, `Invoke-SfCoordinatorRun`). The
 cloud scheduled task's prompt is fixed (`src/routines/coordinator.prompt.md`): it runs
 this one entry point with the target and the issue number of the event, or
@@ -5914,8 +5960,9 @@ with a failed read for the job, from 0 to 3.
   cannot write the count. It writes nothing for the job.
 - If the job ticket has two status comments from the coordinator, the run
   writes no status comment. It adds `factory:needs-owner` only.
-- A run that does not hold the lock writes nothing, so a failed lock read
-  cannot use this count. SF-LOCK-UNKNOWN-1 keeps that case.
+- A run that does not hold the lock writes nothing to the job, so a failed
+  lock read cannot use this count. It has its own count: lock notes on the
+  lock issue (section 5, A lock read that fails; SF-LOCK-UNKNOWN-1).
 
 Why: a short GitHub outage must not ask the owner. A read that keeps
 failing must still reach the owner (CLAUDE.md hard rule 13). A step whose
