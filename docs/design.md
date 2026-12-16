@@ -3460,12 +3460,22 @@ names models of one maker only, and says nothing that is still to be
 measured:
 
 - the field is cut at each comma and each " and ". Each part must be one
-  model name as its maker writes it;
+  model name as its maker writes it, or one model id as a tool takes it;
 - parts that are all Claude models (`Claude Opus 5.5`) give the family
   Claude;
 - parts that are all GPT models (`GPT-6.1 Sol`) give the family GPT;
-- anything else is Not known: models of two makers, "to be measured", "No
-  model", or other words.
+- parts that are all Gemini models (`Gemini 4 Carbon`, `Gemini 2.5
+  Flash-Lite`) give the family Gemini (SF-MODEL-FAMILY-GEMINI-1);
+- a model id is in lower case: the maker, then parts joined by dashes. One
+  part is the version: digits, with dots between them. Every other part is
+  lower-case letters only, and is never a maker's name or "or" or "and", so
+  one id cannot name two makers. The words of a Gemini name follow the same
+  rule. `claude-opus-4.6` gives Claude, `gpt-5.4` gives GPT, and
+  `gemini-4-carbon` gives Gemini. An id with a dash inside the version
+  (`claude-opus-4-6`) is Not known (SF-MODEL-FAMILY-NAMES-1). The item file names the pages
+  of Google and GitHub that show these forms, and the date they were read;
+- anything else is Not known: models of two makers, a maker with no
+  version ("Gemini", "gpt"), "to be measured", "No model", or other words.
 
 The compare holds the case of each word. The `product` field never gives a
 family: GitHub Copilot is a product, never a family. Copilot code review at
@@ -3482,7 +3492,8 @@ is Not known too.
   When both families are known and the same: "The builder and the reviewer
   are of one model family: Claude." When one of them is Not known: "Not
   known: whether the builder and the reviewer are of one model family." When
-  both are known and different, it adds nothing.
+  both are known and different, it adds nothing. The sentence knows the
+  same families as the rule, from one list (`Get-SfModelFamilyName`).
 - The sentence is a fact for the owner. The guard does not read it, and no
   step waits for it.
 - Not built: when the registry has a reviewer of another family than the
