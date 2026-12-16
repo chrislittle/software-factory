@@ -373,9 +373,13 @@ function Invoke-SfCoordinatorAction {
             # another account, is never used. With no status comment that the
             # coordinator can read, the record says Not known.
             $doneMeans = if ($Read.StatusKnown) { Get-SfDoneMeansFromStatusComment -Body $Read.Job['statusComment'] } else { $null }
+            # The model and the effort that the work type asks its tool for
+            # (SF-MODEL-CHOICE-1): read from the registry now, and named in
+            # the record, so the part that starts the worker gives them on.
+            $ask = Get-SfWorkTypeModelAsk -Entry $entry
             $body = New-SfWorkerStartRecord -Issue $Job -Item ([string]$Read.Job['item']) -Kind ([string]$Action['kind']) -Round ([int]$Action['round']) `
                 -StartCommit ([string]$Action['startCommit']) -WorkType ([string]$entry['key']) -StartScript ([string]$entry['scripts']['start']) -Findings @($Action['findings']) `
-                -RulesCommit $rulesCommit -DoneMeans $doneMeans
+                -RulesCommit $rulesCommit -DoneMeans $doneMeans -Model $ask['model'] -Effort $ask['effort']
             # A worker in Anthropic's cloud starts on a label event, and the
             # start record is a comment (design section 7, How a worker
             # starts; SF-WORKER-START-CLOUD-1). The order is: remove a start

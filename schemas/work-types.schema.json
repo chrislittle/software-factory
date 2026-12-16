@@ -6,7 +6,7 @@
   "required": ["schemaVersion", "workTypes"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "The version of this schema. Version 3 took size-S, size-M and size-L out of canDo (SF-JOB-FACTS-1). The reader also reads a version 2 document, and a version 1 document, which has no needs, agentFile or measuredBy and no proof not-built. It takes each size out of canDo, and reads the result as version 3.", "const": 3 },
+    "schemaVersion": { "description": "The version of this schema. Version 4 added modelId and effort (SF-MODEL-CHOICE-1). Version 3 took size-S, size-M and size-L out of canDo (SF-JOB-FACTS-1). The reader also reads a version 3, 2 or 1 document, which has no modelId and no effort; a version 1 document also has no needs, agentFile or measuredBy and no proof not-built. It takes each size out of canDo, and reads the result as version 4.", "const": 4 },
     "workTypes": {
       "description": "Every choice of every role. Adding or removing an entry changes nothing else (design rule 9).",
       "type": "array",
@@ -34,7 +34,9 @@
           "items": { "enum": ["coordinator", "decider", "builder", "reviewer", "security-reviewer", "layer-2-scan", "release-security-scan"] }
         },
         "product": { "description": "The product that does the work, by its own name.", "type": "string", "minLength": 1 },
-        "model": { "description": "The model, as its maker writes it, or what is still to be measured.", "type": "string", "minLength": 1 },
+        "model": { "description": "The model, as its maker writes it, or what is still to be measured. It is the name the owner reads. The factory gives modelId to the tool, never this text (SF-MODEL-CHOICE-1).", "type": "string", "minLength": 1 },
+        "modelId": { "description": "The model that the factory asks the tool for, by the id the tool takes, as the model list of that tool gave it (design section 7, The model and the effort of a work type; SF-MODEL-CHOICE-1). With no modelId, the factory asks for no model, and the tool uses its own default. Not allowed for an entry in Anthropic's cloud: the model of a Claude cloud scheduled task is set in the task's settings on the web.", "type": "string", "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$", "maxLength": 100 },
+        "effort": { "description": "The effort that the factory asks the tool for (SF-MODEL-CHOICE-1). Claude Code takes low, medium, high, xhigh and max; GitHub Copilot CLI also takes none and minimal; each model takes only some of them (its model list says which). With no effort, the tool uses its own default. Not allowed for an entry in Anthropic's cloud.", "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max"] },
         "runsOn": {
           "description": "Where it runs. pc: the owner's PC. github-hosted-runner: a GitHub Actions job. anthropic-cloud: Anthropic's cloud. azure-functions: the factory's Azure Functions app. owner-session: the owner runs it in his own session. to-prove: not measured yet.",
           "enum": ["pc", "github-hosted-runner", "anthropic-cloud", "azure-functions", "owner-session", "to-prove"]
@@ -115,9 +117,17 @@
           }
         }
       },
-      "if": { "properties": { "roles": { "contains": { "const": "builder" } } } },
-      "then": { "required": ["limit", "order", "canDo"] },
-      "else": { "allOf": [ { "not": { "required": ["limit"] } }, { "not": { "required": ["order"] } } ] }
+      "allOf": [
+        {
+          "if": { "properties": { "roles": { "contains": { "const": "builder" } } } },
+          "then": { "required": ["limit", "order", "canDo"] },
+          "else": { "allOf": [ { "not": { "required": ["limit"] } }, { "not": { "required": ["order"] } } ] }
+        },
+        {
+          "if": { "required": ["runsOn"], "properties": { "runsOn": { "const": "anthropic-cloud" } } },
+          "then": { "allOf": [ { "not": { "required": ["modelId"] } }, { "not": { "required": ["effort"] } } ] }
+        }
+      ]
     }
   }
 }

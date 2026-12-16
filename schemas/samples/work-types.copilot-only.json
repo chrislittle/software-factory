@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "workTypes": [
     {
       "key": "claude-code-pc-builder",
@@ -47,7 +47,9 @@
         "builder"
       ],
       "product": "GitHub Copilot CLI",
-      "model": "The model chosen in Copilot CLI (to be measured)",
+      "model": "GPT-6.1 Sol",
+      "modelId": "gpt-6.1-sol",
+      "effort": "high",
       "runsOn": "pc",
       "canDo": [
         "pc-tools",

@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "tool": "copilot-cli",
+  "source": "owner-picker",
+  "capturedAt": "2026-12-16T10:00:00Z",
+  "toolVersion": "1.0.128",
+  "defaultModel": "gpt-6.1-sol",
+  "models": [
+    {
+      "id": "auto",
+      "name": "Auto",
+      "enabled": null,
+      "retiring": null,
+      "group": null,
+      "description": "Let Copilot pick the best model",
+      "usage": null,
+      "priceCategory": null,
+      "cost": null,
+      "effortLevels": null,
+      "defaultEffort": null
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "name": "GPT-6.1 Sol",
+      "enabled": true,
+      "retiring": false,
+      "group": "recommended",
+      "description": "Powerful · Medium cost",
+      "usage": "1x",
+      "priceCategory": "medium",
+      "cost": "Credits for each 1M tokens: Input 2, Output 8",
+      "effortLevels": ["low", "medium", "high", "xhigh"],
+      "defaultEffort": "medium"
+    },
+    {
+      "id": "gpt-6-sol",
+      "name": "GPT-6 Sol",
+      "enabled": true,
+      "retiring": true,
+      "group": "other",
+      "description": "Powerful · Medium cost",
+      "usage": "1x",
+      "priceCategory": "medium",
+      "cost": null,
+      "effortLevels": ["low", "medium", "high"],
+      "defaultEffort": "medium"
+    },
+    {
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "enabled": false,
+      "retiring": false,
+      "group": "unavailable",
+      "description": "Lightweight · Low cost",
+      "usage": "1x",
+      "priceCategory": "low",
+      "cost": null,
+      "effortLevels": ["low", "medium", "high"],
+      "defaultEffort": "medium"
+    },
+    {
+      "id": "claude-haiku-4.5",
+      "name": "Claude Haiku 4.5",
+      "enabled": true,
+      "retiring": false,
+      "group": "other",
+      "description": "Lightweight · Low cost",
+      "usage": "0.33x",
+      "priceCategory": "low",
+      "cost": null,
+      "effortLevels": [],
+      "defaultEffort": null
+    },
+    {
+      "id": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon",
+      "enabled": true,
+      "retiring": false,
+      "group": "new",
+      "description": "Powerful · High cost",
+      "usage": "1x",
+      "priceCategory": "high",
+      "cost": null,
+      "effortLevels": null,
+      "defaultEffort": null
+    }
+  ]
+}

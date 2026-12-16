@@ -72,7 +72,10 @@ function ConvertFrom-SfWorkTypeRegistry {
     # size out of canDo and reads the result as version 3. That is the move
     # of a target's file, done at each read (SF-SCHEMA-MOVES-1 writes it
     # into the file).
-    if ($version -ne 1 -and $version -ne 2 -and $version -ne 3) { return (& $notKnown "the work-type registry has schema version $version. This factory reads versions 1, 2 and 3.") }
+    # Version 4 (SF-MODEL-CHOICE-1) added modelId and effort. A version 1, 2
+    # or 3 document is still read, after a check that it holds neither: it
+    # then asks its tools for no model and no effort, as before.
+    if ($version -ne 1 -and $version -ne 2 -and $version -ne 3 -and $version -ne 4) { return (& $notKnown "the work-type registry has schema version $version. This factory reads versions 1, 2, 3 and 4.") }
     $schemaJson = $Json
     if ($version -eq 1) {
         foreach ($entry in @($doc['workTypes'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
@@ -80,6 +83,13 @@ function ConvertFrom-SfWorkTypeRegistry {
                 if ($entry.Contains($field)) { return (& $notKnown "the work-type registry has schema version 1, and $($entry['key']) has the field '$field' of version 2.") }
             }
             if ($entry['proof'] -eq 'not-built') { return (& $notKnown "the work-type registry has schema version 1, and $($entry['key']) has the proof not-built of version 2.") }
+        }
+    }
+    if ($version -lt 4) {
+        foreach ($entry in @($doc['workTypes'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
+            foreach ($field in 'modelId', 'effort') {
+                if ($entry.Contains($field)) { return (& $notKnown "the work-type registry has schema version $version, and $($entry['key']) has the field '$field' of version 4.") }
+            }
         }
     }
     if ($version -lt 3) {
@@ -90,7 +100,9 @@ function ConvertFrom-SfWorkTypeRegistry {
                 $entry['canDo'] = @($canDo | Where-Object { $sizes -cnotcontains $_ })
             }
         }
-        $doc['schemaVersion'] = 3
+    }
+    if ($version -lt 4) {
+        $doc['schemaVersion'] = 4
         $schemaJson = $doc | ConvertTo-Json -Depth 20
     }
 
@@ -100,7 +112,8 @@ function ConvertFrom-SfWorkTypeRegistry {
         if (-not $doc.Contains($field)) { return (& $notKnown "the work-type registry has no field '$field'.") }
     }
     $entryRequired = @($schema['$defs']['workType']['required'])
-    $builderRequired = @($schema['$defs']['workType']['then']['required'])
+    # The builder rule is the first rule of the entry's allOf (version 4).
+    $builderRequired = @($schema['$defs']['workType']['allOf'][0]['then']['required'])
 
     $entries = @($doc['workTypes'])
     for ($i = 0; $i -lt $entries.Count; $i++) {

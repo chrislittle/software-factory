@@ -308,6 +308,12 @@ function New-SfWorkerStartRecord {
         SF-DONE-MEANS-1): the sentences from the status comment, or Not known
         and why. -DoneMeans is the answer of Get-SfStatusDoneMeans; $null is
         a status comment that the coordinator could not read.
+
+        -Model and -Effort (SF-MODEL-CHOICE-1): what the work type asks its
+        tool for (Get-SfWorkTypeModelAsk). The record names each on its own
+        line, "Model: <id>" and "Effort: <level>", or says that the tool
+        uses its own default. The part that starts the worker reads them
+        (ConvertFrom-SfWorkerStartRecord) and gives them to the tool.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -321,7 +327,9 @@ function New-SfWorkerStartRecord {
         [Parameter(Mandatory)][string]$StartScript,
         [Parameter()][AllowEmptyCollection()][string[]]$Findings = @(),
         [Parameter()][AllowNull()][AllowEmptyString()][string]$RulesCommit,
-        [Parameter()][AllowNull()][object]$DoneMeans = $null
+        [Parameter()][AllowNull()][object]$DoneMeans = $null,
+        [Parameter()][AllowNull()][AllowEmptyString()][ValidatePattern('^$|^[a-z0-9]+([._-][a-z0-9]+)*$')][string]$Model,
+        [Parameter()][AllowNull()][AllowEmptyString()][ValidateSet('', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', IgnoreCase = $false)][string]$Effort
     )
     $isReviewer = $Kind -cne 'builder'
     if ($isReviewer -and $RulesCommit -cnotmatch '^[0-9a-f]{40}$') { throw "Not known: the $Kind has no rules commit. The coordinator writes no start record." }
@@ -355,6 +363,10 @@ function New-SfWorkerStartRecord {
         }
     }
     $lines.Add("Start script: $StartScript")
+    # The model and the effort asked for (SF-MODEL-CHOICE-1; design section
+    # 7, The model and the effort of a work type).
+    $lines.Add($(if ($Model) { "Model: $Model" } else { (Get-SfStartRecordModelWords).NoModel }))
+    $lines.Add($(if ($Effort) { "Effort: $Effort" } else { (Get-SfStartRecordModelWords).NoEffort }))
     $found = @($Findings | Where-Object { $_ })
     if ($found.Count) {
         $lines.Add('Findings:')
@@ -473,8 +485,11 @@ function Get-SfJobWorkers {
                 # are for the part that starts a worker in its place
                 # (Get-SfCloudWorkerStartDecision; SF-WORKER-START-CLOUD-1). The
                 # step table does not read them.
+                # model, effort and modelKnown (SF-MODEL-CHOICE-1) are for the
+                # part that gives them to the tool (New-SfWorkerScriptInput).
                 $workers.Add([ordered]@{ kind = $start['kind']; round = $start['round']; startCommit = $start['startCommit']; state = 'running'
-                        workType = $start['workType']; rulesCommit = $start['rulesCommit']; id = [long]$c['id'] })
+                        workType = $start['workType']; rulesCommit = $start['rulesCommit']; id = [long]$c['id']
+                        model = $start['model']; effort = $start['effort']; modelKnown = $start['modelKnown'] })
             }
             continue
         }
@@ -670,13 +685,43 @@ function ConvertFrom-SfWorkerStartRecord {
         startCommit = $(if ($Matches[3] -ceq 'none') { $null } else { $Matches[3] })
         workType    = $Matches[4]
         rulesCommit = $null
+        model       = $null
+        effort      = $null
+        modelKnown  = $true
     }
     # The rules commit (SF-REVIEWER-RULES-FROM-MAIN-1) counts only as one
     # line with one full commit id. A record made before the line, or with
     # two such lines, has none: the worker then stops (its agent template).
     $rulesLines = @(($Body -replace "`r`n", "`n").Split("`n") | Where-Object { $_ -clike 'Rules commit:*' })
     if ($rulesLines.Count -eq 1 -and $rulesLines[0].TrimEnd() -cmatch '^Rules commit: ([0-9a-f]{40})$') { $record.rulesCommit = $Matches[1] }
+    # The model and the effort asked for (SF-MODEL-CHOICE-1). No line (a
+    # record made before the lines) or the words of the default: none is
+    # asked for. One line with an id or a level: that one. Anything else
+    # (two lines, a line in another form) is Not known: modelKnown is
+    # $false, and no script runs for the worker, so the tool never runs a
+    # model that nobody asked for (New-SfWorkerScriptInput).
+    $words = Get-SfStartRecordModelWords
+    $allLines = @(($Body -replace "`r`n", "`n").Split("`n") | ForEach-Object { $_.TrimEnd() })
+    $rules = @(
+        @{ Key = 'model'; Prefix = 'Model:'; None = $words.NoModel; Form = '^Model: ([a-z0-9]+(?:[._-][a-z0-9]+)*)$' }
+        @{ Key = 'effort'; Prefix = 'Effort:'; None = $words.NoEffort; Form = '^Effort: (none|minimal|low|medium|high|xhigh|max)$' }
+    )
+    foreach ($rule in $rules) {
+        $mine = @($allLines | Where-Object { $_.StartsWith($rule.Prefix, [System.StringComparison]::Ordinal) })
+        if ($mine.Count -eq 0) { continue }
+        if ($mine.Count -gt 1) { $record.modelKnown = $false; continue }
+        if ($mine[0] -ceq $rule.None) { continue }
+        if ($mine[0] -cmatch $rule.Form) { $record[$rule.Key] = $Matches[1] } else { $record.modelKnown = $false }
+    }
+    if (-not $record.modelKnown) { $record.model = $null; $record.effort = $null }
     $record
+}
+
+function Get-SfStartRecordModelWords {
+    <# The lines of a start record when the work type asks for no model or no effort (SF-MODEL-CHOICE-1). #>
+    [CmdletBinding()]
+    param()
+    [pscustomobject]@{ NoModel = "Model: the tool's own default. The factory asks for no model."; NoEffort = "Effort: the tool's own default." }
 }
 
 function Find-SfCoordinatorStatusComment {

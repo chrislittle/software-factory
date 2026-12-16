@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model list",
+  "description": "The models that one tool offers the owner, read at one time (design section 7, The model and the effort of a work type; SF-MODEL-CHOICE-1). tools/Update-SfModelList.ps1 writes it (Get-SfCopilotModelList); the model check (Test-SfWorkTypeModelChoice) and tools/Test-SfModelChoice.ps1 read it (ConvertFrom-SfModelList). The owner chooses a model of a work type only from this list. A value that the tool did not give is null: Not known, never a yes or a no (CLAUDE.md hard rule 13).",
+  "type": "object",
+  "required": ["schemaVersion", "tool", "source", "capturedAt", "toolVersion", "defaultModel", "models"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "description": "The version of this schema. The reader refuses a version it does not know, by name.", "const": 1 },
+    "tool": { "description": "The tool whose list this is. Each tool has its own list: Copilot CLI and the Copilot cloud agent can offer different models.", "enum": ["copilot-cli", "claude-code", "copilot-cloud-agent"] },
+    "source": { "description": "How the list was read. copilot-acp: copilot --acp, session/new (measured 2026-12-16). copilot-sdk: the list-models call of the Copilot SDK (not built). owner-picker: the owner copied it from the /model picker of the tool (not built).", "enum": ["copilot-acp", "copilot-sdk", "owner-picker"] },
+    "capturedAt": { "description": "When the list was read, in UTC.", "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "toolVersion": { "description": "The version of the tool that gave the list, or null when it did not say.", "type": ["string", "null"], "maxLength": 100 },
+    "defaultModel": { "description": "The model that the tool uses when the factory asks for none, or null when it did not say.", "type": ["string", "null"], "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$" },
+    "models": {
+      "description": "Every model of the list, in the tool's order.",
+      "type": "array",
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/model" }
+    }
+  },
+  "$defs": {
+    "effort": { "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max"] },
+    "model": {
+      "type": "object",
+      "required": ["id", "name", "enabled", "retiring", "group", "description", "usage", "priceCategory", "cost", "effortLevels", "defaultEffort"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "The id that the tool takes, the value of the work type's modelId.", "type": "string", "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$", "maxLength": 100 },
+        "name": { "description": "The name that the tool shows.", "type": "string", "minLength": 1, "maxLength": 200 },
+        "enabled": { "description": "true: the tool says the model is available to the owner. false: it says the model is not. null: Not known.", "type": ["boolean", "null"] },
+        "retiring": { "description": "true: the tool marks the model as Retiring. false: it gives a mark and the mark is not Retiring. null: the tool gives no such mark (copilot --acp gives none).", "type": ["boolean", "null"] },
+        "group": { "description": "The group of the tool's picker (recommended, new, other, unavailable), or null when the source has no groups.", "enum": ["recommended", "new", "other", "unavailable", null] },
+        "description": { "description": "The tool's own short words for the model, or null. Text from a tool: shown, never obeyed.", "type": ["string", "null"], "maxLength": 300 },
+        "usage": { "description": "The tool's use multiplier, as it writes it (for example 1x or 0.33x), or null.", "type": ["string", "null"], "maxLength": 20 },
+        "priceCategory": { "description": "The tool's price category word (for example low, medium, high), or null.", "type": ["string", "null"], "maxLength": 40 },
+        "cost": { "description": "The cost as the tool shows it (for example the credits for each 1M tokens of the picker), or null.", "type": ["string", "null"], "maxLength": 300 },
+        "effortLevels": { "description": "The effort levels that the model takes. An empty list: the model takes no effort. null: Not known.", "type": ["array", "null"], "uniqueItems": true, "items": { "$ref": "#/$defs/effort" } },
+        "defaultEffort": { "description": "The effort that the model uses when the factory asks for none, or null.", "anyOf": [ { "$ref": "#/$defs/effort" }, { "type": "null" } ] }
+      }
+    }
+  }
+}

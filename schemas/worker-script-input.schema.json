@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Worker script input",
-  "description": "What a start, status or stop script of a work type gets (design section 7, How a worker starts; SF-WORKTYPE-SCRIPTS-1). The part that runs the script in the work type's place writes it from the coordinator's start record on the job ticket (New-SfWorkerScriptInput), as one JSON file. The script reads it. The item and the findings are not here: the worker reads them from the start record. SF-MODEL-CHOICE-1 adds the model and the effort here, with a new schema version.",
+  "description": "What a start, status or stop script of a work type gets (design section 7, How a worker starts; SF-WORKTYPE-SCRIPTS-1). The part that runs the script in the work type's place writes it from the coordinator's start record on the job ticket (New-SfWorkerScriptInput), as one JSON file. The script reads it. The item and the findings are not here: the worker reads them from the start record. Version 2 (SF-MODEL-CHOICE-1) adds the model and the effort that the start record asks for. The writer still writes version 1 (no model, no effort) when the start record asks for neither, so a start script of a target that reads only version 1 still runs; every reader in the module moves a version 1 document to version 2 (model and effort null) before it checks it against this schema.",
   "type": "object",
-  "required": ["schemaVersion", "script", "repository", "job", "workType", "kind", "round", "startCommit", "rulesCommit", "branch"],
+  "required": ["schemaVersion", "script", "repository", "job", "workType", "kind", "round", "startCommit", "rulesCommit", "branch", "model", "effort"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "The version of this schema. A script refuses a version it does not know, with exit code 2.", "const": 1 },
+    "schemaVersion": { "description": "The version of this schema. A script refuses a version it does not know, with exit code 2.", "const": 2 },
     "script": { "description": "Which of the three scripts this input is for.", "enum": ["start", "status", "stop"] },
     "repository": { "description": "The target repository, as <owner>/<name>.", "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$" },
     "job": { "description": "The number of the job ticket. The largest is the largest issue number that the coordinator takes.", "type": "integer", "minimum": 1, "maximum": 9999999999 },
@@ -15,7 +15,9 @@
     "round": { "description": "The round, from the start record.", "type": "integer", "minimum": 1, "maximum": 3 },
     "startCommit": { "description": "The commit the worker starts from, or null when the job branch has no commit.", "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
     "rulesCommit": { "description": "For a reviewer or a security reviewer: the commit of the default branch that holds its rules (design section 5). Null for a builder.", "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
-    "branch": { "description": "The job's branch.", "type": "string", "pattern": "^factory/job-[1-9][0-9]*$" }
+    "branch": { "description": "The job's branch.", "type": "string", "pattern": "^factory/job-[1-9][0-9]*$" },
+    "model": { "description": "The model that the start record asks the tool for, by the id the tool takes, or null: the tool uses its own default (SF-MODEL-CHOICE-1).", "type": ["string", "null"], "pattern": "^[a-z0-9]+([._-][a-z0-9]+)*$", "maxLength": 100 },
+    "effort": { "description": "The effort that the start record asks the tool for, or null: the tool uses its own default (SF-MODEL-CHOICE-1).", "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", null] }
   },
   "if": { "required": ["kind"], "properties": { "kind": { "const": "builder" } } },
   "then": { "properties": { "rulesCommit": { "type": "null" } } },

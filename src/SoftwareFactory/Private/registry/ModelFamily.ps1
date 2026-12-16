@@ -20,7 +20,9 @@ function Get-SfModelFamilyName {
 
 function Get-SfWorkTypeModelFamily {
     <#
-        The model family of one registry entry, from its model field. The
+        The model family of one registry entry, from its modelId field when
+        it has one (the id the tool gets, SF-MODEL-CHOICE-1), else from its
+        model field. The
         field is split at each comma and each " and "; every part must be one
         model name as its maker writes it, or one model id as a tool takes
         it:
@@ -44,7 +46,9 @@ function Get-SfWorkTypeModelFamily {
     [OutputType([string])]
     param([Parameter()][AllowNull()][object]$Entry)
     if ($Entry -isnot [System.Collections.IDictionary]) { return $null }
-    $model = $Entry['model']
+    # The model id goes to the tool, so it says what runs: it wins over the
+    # name the owner reads (SF-MODEL-CHOICE-1).
+    $model = if ($Entry['modelId'] -is [string] -and $Entry['modelId']) { $Entry['modelId'] } else { $Entry['model'] }
     if ($model -isnot [string]) { return $null }
     $names = Get-SfModelFamilyName
     $found = [System.Collections.Generic.List[string]]::new()
