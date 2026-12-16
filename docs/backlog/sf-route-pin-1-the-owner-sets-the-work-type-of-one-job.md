@@ -41,4 +41,7 @@ canDo) starts anyway.
 - A pinned type is checked against the place rule of a risky job
   (`Get-SfRiskyJobPlace`), not only against its `canDo`. A risky job pinned
   to a builder at another place waits for the owner, with a test
-  (SF-ROUTE-BUILDER-HOST-1, review round 1).
+  (SF-ROUTE-BUILDER-HOST-1, review round 1). Done by SF-ROUTE-RISK-LABEL-1
+  (2026-12-16): each builder start of a job with a `risk:` label reads the
+  place of its work type (`Get-SfRiskyBuilderPlaceWords`), also at Ready,
+  and `StepTable.Tests.ps1` holds the test.

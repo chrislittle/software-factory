@@ -64,7 +64,7 @@ function Get-SfFactoryLabel {
     @{ name = 'scope:feature'; color = 'c5def5'; description = 'The job is a feature. It needs a design before a builder starts.' }
     @{ name = 'complexity:simple'; color = 'bfd4f2'; description = 'The job is simple. The settings file holds the definition.' }
     @{ name = 'complexity:complex'; color = 'bfd4f2'; description = 'The job is complex. The settings file holds the definition.' }
-    @{ name = 'risk:risky'; color = 'd93f0b'; description = 'The rules or the decider found that the job is risky.' }
+    @{ name = 'risk:risky'; color = 'd93f0b'; description = 'The rules, the decider or the changed files of the branch found that the job is risky.' }
     $priorities = [ordered]@{ top = 'b60205'; high = 'd93f0b'; normal = 'fbca04'; low = 'c2e0c6' }
     foreach ($k in $priorities.Keys) { @{ name = "priority:$k"; color = $priorities[$k]; description = "The owner set the priority $k." } }
     foreach ($k in $WorkerKeys) { @{ name = "worker:$k"; color = '5319e7'; description = "The work type $k builds this job." } }

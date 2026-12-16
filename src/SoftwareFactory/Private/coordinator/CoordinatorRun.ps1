@@ -299,6 +299,19 @@ function Read-SfCoordinatorJob {
             }
             catch { $read['mergedInError'] = $true }
         }
+        # The branch risk step (design section 5; SF-ROUTE-RISK-LABEL-1):
+        # the changed files of the head commit, by the compare of the default
+        # branch's head with it, the compare that "main merged in" reads. The
+        # default branch is read fresh, as for the rules commit. Main's
+        # settings come from the run. A failed read is a failed read.
+        if (Test-SfBranchRiskNeed -State $state -Labels $labels -Head $head) {
+            $read['settings'] = if ($Context.Contains('Settings')) { $Context.Settings } else { $null }
+            try {
+                $mainName = Read-SfCoordinatorDefaultBranch -Repository $repo
+                $read['riskCompare'] = (Read-SfCoordinatorMainCompare -Repository $repo -Base $mainName -Head $head).Compare
+            }
+            catch { $read['riskError'] = $true }
+        }
     }
     if ($state -eq 'ready') {
         try { $read['running'] = Get-SfRunningBuilderCount -Issues (Read-SfCoordinatorOpenIssues -Repository $repo) -Registry $Context.Registry }
@@ -363,15 +376,20 @@ function Read-SfCoordinatorJob {
     }
     # Every work type label this run set on the job must be on the job
     # ticket as read (SF-ROUTE-1): a read without it would route again and
-    # could choose a second type. A failed issue read is a read wait.
+    # could choose a second type. The same for the risk label
+    # (SF-ROUTE-RISK-LABEL-1). A failed issue read is a read wait.
     $labelMissing = $false
+    [string[]]$missingLabels = @()
     $labeled = @(if ($Context.Contains('Labeled') -and $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] })
     if ($labeled.Count -and $read['issue'] -is [System.Collections.IDictionary]) {
-        $labelMissing = [bool]@($labeled | Where-Object { $labels -cnotcontains $_ }).Count
+        $missingLabels = @($labeled | Where-Object { $labels -cnotcontains $_ })
+        $labelMissing = [bool]$missingLabels.Count
     }
     $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue ($commentMissing -or $pullMissing -or $labelMissing)
     $built | Add-Member -NotePropertyName PullMissing -NotePropertyValue $pullMissing
     $built | Add-Member -NotePropertyName LabelMissing -NotePropertyValue $labelMissing
+    # Which labels: the summary names each one (Get-SfPostedMissingWords).
+    $built | Add-Member -NotePropertyName MissingLabels -NotePropertyValue $missingLabels
     $built
 }
 
@@ -411,8 +429,10 @@ function Invoke-SfCoordinatorAction {
         'labels' {
             Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($Action['add']) -Remove @($Action['remove'])
             # A work type label this run set: each later read of the job in
-            # this run must list it (Read-SfCoordinatorJob; SF-ROUTE-1).
-            foreach ($added in @($Action['add'] | Where-Object { [string]$_ -clike 'worker:*' })) {
+            # this run must list it (Read-SfCoordinatorJob; SF-ROUTE-1). The
+            # risk label of the branch risk step too (SF-ROUTE-RISK-LABEL-1):
+            # a read without it would read the files and write it again.
+            foreach ($added in @($Action['add'] | Where-Object { [string]$_ -clike 'worker:*' -or [string]$_ -ceq 'risk:risky' })) {
                 if (-not $Context.Contains('Labeled')) { $Context['Labeled'] = @{} }
                 if (-not $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] = [System.Collections.Generic.List[string]]::new() }
                 $Context.Labeled[$Job].Add([string]$added)
