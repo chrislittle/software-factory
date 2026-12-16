@@ -118,14 +118,24 @@ function Get-SfPostedMissingWords {
     <#
         The sentence for a read that does not list what this run wrote on
         GitHub: a pull request it opened (PullMissing, SF-COORDINATOR-2), a
-        work type label it set (LabelMissing, SF-ROUTE-1), or a comment it
-        posted on the job ticket.
+        label it set (LabelMissing, with MissingLabels: the work type label,
+        SF-ROUTE-1, or the risk label, SF-ROUTE-RISK-LABEL-1), or a comment
+        it posted on the job ticket. The words name each label that is
+        missing; with no list of them, "a label".
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][object]$Read)
     if ($Read.PSObject.Properties['PullMissing'] -and $Read.PullMissing) { return 'Not known: GitHub did not list the pull request that this run opened.' }
-    if ($Read.PSObject.Properties['LabelMissing'] -and $Read.LabelMissing) { return 'Not known: GitHub did not list the work type label that this run set.' }
+    if ($Read.PSObject.Properties['LabelMissing'] -and $Read.LabelMissing) {
+        $missing = @(if ($Read.PSObject.Properties['MissingLabels']) { $Read.MissingLabels })
+        $names = @(
+            if (@($missing | Where-Object { [string]$_ -clike 'worker:*' }).Count) { 'the work type label' }
+            if (@($missing | Where-Object { [string]$_ -ceq 'risk:risky' }).Count) { 'the risk label' }
+        )
+        if (-not $names.Count) { $names = @('a label') }
+        return "Not known: GitHub did not list $($names -join ' and ') that this run set."
+    }
     'Not known: GitHub did not list a comment that this run posted on the job ticket.'
 }
 
@@ -887,7 +897,10 @@ function ConvertTo-SfCoordinatorJob {
         (SF-ROUTE-1), and at To sort the same with factsAnswer (what
         Get-SfJobFactsAnswer read: Result, Text, Cause; SF-DECIDER-1) and
         factsAnswerError for the job facts
-        (SF-ROUTE-INPUTS-1) (design section 5, How the coordinator reads
+        (SF-ROUTE-INPUTS-1), and at Building and Review with no risk: label
+        riskCompare (GitHub's compare of the default branch's head with the
+        head commit), riskError and settings for the branch risk step
+        (SF-ROUTE-RISK-LABEL-1) (design section 5, How the coordinator reads
         a job; SF-STEP-INPUT-1). A part that a state needs
         (Get-SfJobReadNeed) and that -Read does not hold is Not known.
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
@@ -1040,6 +1053,21 @@ function ConvertTo-SfCoordinatorJob {
         }
     }
 
+    # The branch risk step, at Building and at Review with a head commit and
+    # no risk: label (Test-SfBranchRiskNeed; design section 5, The branch
+    # risk step; SF-ROUTE-RISK-LABEL-1). A read GitHub did not answer is a
+    # failed read; a compare the reader was not given is Not known.
+    $branchRisk = $null
+    $riskNeeded = Test-SfBranchRiskNeed -State $state -Labels $labels -Head $head
+    if ($riskNeeded) {
+        if ($Read['riskError']) { $failedReads.Add('the changed files of the branch') }
+        else {
+            $riskSettings = if ($Read.Contains('settings')) { $Read['settings'] } else { $null }
+            $riskCompare = if ($Read.Contains('riskCompare')) { $Read['riskCompare'] } else { $null }
+            $branchRisk = Get-SfBranchRisk -Compare $riskCompare -Settings $riskSettings
+        }
+    }
+
     $job = [ordered]@{
         issue         = $number
         item          = $item
@@ -1062,6 +1090,7 @@ function ConvertTo-SfCoordinatorJob {
         testRecord    = $testRecord
     }
     if ($state -eq 'to-sort') { $job['facts'] = $facts }
+    if ($riskNeeded -and $null -ne $branchRisk) { $job['branchRisk'] = $branchRisk }
     # The repository, for the merge command that the status comment names
     # at CI (SF-COORDINATOR-GUARD-1). The step table makes that answer Not
     # known without it.
@@ -1074,6 +1103,12 @@ function ConvertTo-SfCoordinatorJob {
     if ($Read.Contains('registry')) {
         $jobWorkType = if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null }
         $job['modelFamilies'] = Get-SfJobModelFamily -Registry $Read['registry'] -JobWorkType $jobWorkType
+        # Where the builder of the job's work type runs: the step table
+        # reads it at each builder start of a risky job (design section 7;
+        # SF-ROUTE-RISK-LABEL-1). The entry that starts the builder
+        # (Get-SfStartWorkType); $null when there is none: Not known.
+        $placeEntry = Get-SfStartWorkType -Registry $Read['registry'] -Kind 'builder' -JobWorkType $jobWorkType
+        $job['builderPlace'] = if ($null -ne $placeEntry -and $placeEntry['runsOn'] -is [string]) { [string]$placeEntry['runsOn'] } else { $null }
     }
     $repair = if ($statusKnown) { @(Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) } else { @() }
     # Title: the job ticket's title, for the pull request the coordinator

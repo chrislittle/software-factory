@@ -500,6 +500,15 @@ function Get-SfNextStep {
         Get-SfJobFactsWrite (add; needsOwner; reason; SF-ROUTE-INPUTS-1).
         Missing there, it is Not known. A write-facts step writes the job
         fact labels and the status; the job stays at To sort.
+        One more key is read only at Building (when the reviewers would
+        start) and at Review, for a job with no risk: label: branchRisk, the
+        answer of Get-SfBranchRisk (result = risky|normal|not-known; reason;
+        SF-ROUTE-RISK-LABEL-1). Missing there, it is Not known. A write-risk
+        step writes risk:risky and the status; the job keeps its state.
+        One more key is read only at a builder start of a job with a risk:
+        label: builderPlace, the runsOn of the job's work type (or $null).
+        A place outside Get-SfRiskyJobPlace, or one missing, makes the job
+        wait for the owner, and no builder starts (SF-ROUTE-RISK-LABEL-1).
         Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
         Actions (in the order the coordinator does them) and Status (the
         job-status document, or $null when it may not be written).
@@ -721,6 +730,50 @@ function Get-SfNextStep {
         $found = Get-SfFindingsOnCommit -Verdicts $ctx.verdicts -Runs $ctx.ciRuns -Kinds $neededKinds -Commit $branchHead -TestRecord $jobTestRecord
         [ordered]@{ do = 'start-worker'; kind = 'builder'; round = $forRound; startCommit = $branchHead; findings = $found }
     }
+    # The place of a risky job's builder (design section 7, Which builder
+    # takes a risky job; section 5, The branch risk step). Routing reads the
+    # place rule once, and the branch risk step can make a job risky after
+    # routing, with its work type label kept. So each builder start of a job
+    # with a risk: label reads the place again: a builder at a place outside
+    # Get-SfRiskyJobPlace, or at a place that is Not known, does not start,
+    # and the job waits for the owner. The step table never replaces the
+    # work type label (the owner's pin wins). $null: the builder may start.
+    $riskyPlaceStop = {
+        if (-not $ctx.securityNeeded) { return $null }
+        $place = if ($Job.Contains('builderPlace')) { $Job['builderPlace'] } else { $null }
+        $placeWhy = Get-SfRiskyBuilderPlaceWords -Place $place
+        if ($null -eq $placeWhy) { return $null }
+        Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $placeWhy
+    }
+    # The branch risk step (design section 5, The branch risk step;
+    # SF-ROUTE-RISK-LABEL-1): a job with no risk: label whose branch changes
+    # a risky path gets risk:risky BEFORE a reviewer starts, at Building, and
+    # at Review in every step (a push gives a new head commit). The label
+    # comes first, then the status; the job keeps its state, and the next
+    # step starts the security reviewer by the label (neededKinds). $null:
+    # the step table goes on. A read that is missing, or not in the shape
+    # Get-SfBranchRisk gives, is Not known (hard rule 13).
+    $branchRiskStep = {
+        if ($ctx.securityNeeded) { return $null }
+        $risk = if ($Job.Contains('branchRisk')) { $Job['branchRisk'] } else { $null }
+        $unread = { & $notKnown (Get-SfBranchRiskUnreadWords) }
+        if ($risk -isnot [System.Collections.IDictionary]) { return (& $unread) }
+        switch -CaseSensitive ($risk['result']) {
+            'normal' { return $null }
+            'risky' {
+                $after = $ctx.Clone()
+                $after.securityNeeded = $true
+                return (Build-SfNextStepResult -Context $after -Step 'write-risk' `
+                        -Reason 'The branch changes a risky path, so the job needs the security pass. The coordinator wrote the risk label.' `
+                        -Actions @([ordered]@{ do = 'labels'; add = @('risk:risky'); remove = @() }))
+            }
+            'not-known' {
+                if ($risk['reason'] -isnot [string] -or -not $risk['reason']) { return (& $unread) }
+                return (& $notKnown $risk['reason'])
+            }
+        }
+        & $unread
+    }
 
     switch ($state) {
         'ready' {
@@ -730,6 +783,8 @@ function Get-SfNextStep {
             # label that is on the job is never replaced, whoever set it: the
             # owner's pin wins (SF-ROUTE-PIN-1), so routing is read only here.
             if ($workerLabels.Count -eq 0) { return (Get-SfRouteStep -Context $ctx -Routing $(if ($Job.Contains('routing')) { $Job['routing'] } else { $null })) }
+            $placeStop = & $riskyPlaceStop
+            if ($null -ne $placeStop) { return $placeStop }
             if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not count the free builders.') }
             if (-not $Job['builderRoom']) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'No builder of this work type has room.') }
             $add = @('factory:building') + @(if ($roundMissing) { 'round:1' })
@@ -755,10 +810,14 @@ function Get-SfNextStep {
                 # The builder of this round has not started (a run stopped after
                 # the label write), or CI failed on the head and no builder
                 # started from it yet.
+                $placeStop = & $riskyPlaceStop
+                if ($null -ne $placeStop) { return $placeStop }
                 return (Build-SfNextStepResult -Context $ctx -Step 'start-builder' `
                         -Reason ('The coordinator started the builder for round {0} of 3.' -f $round) `
                         -Actions @(& $startBuilder $round))
             }
+            $riskStep = & $branchRiskStep
+            if ($null -ne $riskStep) { return $riskStep }
             $starts = @($neededKinds | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = @() } })
             $who = if ($ctx.securityNeeded) { 'the reviewer and the security reviewer' } else { 'the reviewer' }
             return (Build-SfNextStepResult -Context $ctx -Step 'start-reviewers' -State 'review' -Reason "The coordinator started $who." `
@@ -767,6 +826,10 @@ function Get-SfNextStep {
 
         'review' {
             if (-not $branchHead) { return (& $notKnown 'Not known: the branch has no commit.') }
+            # Before any verdict counts: a SHIP on this head never moves a
+            # job whose head changes a risky path to CI without the label.
+            $riskStep = & $branchRiskStep
+            if ($null -ne $riskStep) { return $riskStep }
             $toStart = [System.Collections.Generic.List[string]]::new()
             $runningKinds = [System.Collections.Generic.List[string]]::new()
             $haveFix = $false
@@ -798,6 +861,8 @@ function Get-SfNextStep {
                     return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The review asked for changes in round 3 of 3. Round 4 does not start.')
                 }
                 if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
+                $placeStop = & $riskyPlaceStop
+                if ($null -ne $placeStop) { return $placeStop }
                 $next = $round + 1
                 return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' -Round $next `
                         -Reason ('The review asked for changes. The coordinator started the builder for round {0} of 3.' -f $next) `
@@ -861,6 +926,8 @@ function Get-SfNextStep {
                 'not-known' { return (& $notKnown "Not known: CI result has the conclusion $($ci.Conclusion) on the head commit.") }
                 'failed' {
                     if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
+                    $placeStop = & $riskyPlaceStop
+                    if ($null -ne $placeStop) { return $placeStop }
                     return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' `
                             -Reason 'CI result failed on the head commit. The coordinator started the builder with the failing test.' `
                             -Actions @([ordered]@{ do = 'labels'; add = @('factory:building'); remove = @('factory:ci') }, (& $startBuilder $round)))
@@ -923,6 +990,8 @@ function Get-SfNextStep {
                             return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The test record on the head commit says $recordWord in round 3 of 3. Round 4 does not start.")
                         }
                         if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
+                        $placeStop = & $riskyPlaceStop
+                        if ($null -ne $placeStop) { return $placeStop }
                         $next = $round + 1
                         return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' -Round $next `
                                 -Reason "The test record on the head commit says $recordWord. The coordinator started the builder for round $next of 3." `

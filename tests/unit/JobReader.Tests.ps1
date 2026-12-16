@@ -24,6 +24,7 @@ BeforeAll {
         [ordered]@{ kind = 'securityReviewer'; login = 'contoso-security'; performedViaGitHubApp = $null }
     )
     $script:owners = @('contoso-owner')
+    $script:settings = InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) } { param($t) Read-SfTargetSettings -Json $t }
 
     function New-SfComment {
         <# One issue comment in GitHub's shape. -Edited gives it an updated_at after its created_at. #>
@@ -539,6 +540,8 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
                 issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = "factory:$State" }, @{ name = 'worker:claude-code-pc-builder' }, @{ name = 'round:1' }) }
                 comments = $Comments; branchHead = $Head; branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false
                 pulls = @(); pullsError = $false; ciResultRuns = @{ workflowRuns = @(); runJobs = @{} }; ciError = $false; mainBranch = $null; compare = $null; mergedInError = $false
+                # SF-ROUTE-RISK-LABEL-1: main's settings and the compare of the branch, on no risky path.
+                settings = $script:settings; riskCompare = @{ files = @(@{ filename = 'docs/readme.md' }) }; riskError = $false
             }
         }
         function ConvertTo-SfJobOf { param($Read) InModuleScope SoftwareFactory -Parameters @{ r = $Read } { param($r) ConvertTo-SfCoordinatorJob -Read $r } }
@@ -666,5 +669,76 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         $next = InModuleScope SoftwareFactory -Parameters @{ j = $built.Job } { param($j) Get-SfNextStep -Job $j }
         $next.Step | Should -BeExactly 'open-pull-request'
         $next.Reason | Should -BeExactly 'The review said SHIP. The pull request is open.'
+    }
+
+    Context 'the changed files of the branch (SF-ROUTE-RISK-LABEL-1)' {
+
+        It 'at <State>, a branch that changes a risky path gives branchRisk risky, and the step table writes the risk label' -ForEach @(@{ State = 'building' }, @{ State = 'review' }) {
+            $rd = New-SfRead -State $State -Comments @((New-SfStart -Id 10), (New-SfComment -Id 11 -Body 'end worker builder round 1 commit none result finished'))
+            $rd.riskCompare = @{ files = @(@{ filename = 'docs/readme.md' }, @{ filename = '.github/workflows/ci.yml' }) }
+            $built = ConvertTo-SfJobOf $rd
+            $built.Job.branchRisk.result | Should -BeExactly 'risky'
+            $next = InModuleScope SoftwareFactory -Parameters @{ j = $built.Job } { param($j) Get-SfNextStep -Job $j }
+            $next.Step | Should -BeExactly 'write-risk'
+        }
+
+        It 'a failed read of the changed files is a failed read, never "not risky"' {
+            $rd = New-SfRead -State 'review'
+            $rd.riskError = $true
+            $rd.Remove('riskCompare')
+            $built = ConvertTo-SfJobOf $rd
+            @($built.Job.failedReads) | Should -Be @('the changed files of the branch')
+        }
+
+        It 'a compare the reader was not given is Not known' {
+            $rd = New-SfRead -State 'building'
+            $rd.Remove('riskCompare')
+            $built = ConvertTo-SfJobOf $rd
+            $built.Job.branchRisk.result | Should -BeExactly 'not-known'
+            $built.Job.branchRisk.reason | Should -BeExactly 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.'
+        }
+
+        It 'settings that were not read are Not known' {
+            $rd = New-SfRead -State 'review'
+            $rd.settings = $null
+            (ConvertTo-SfJobOf $rd).Job.branchRisk.result | Should -BeExactly 'not-known'
+        }
+
+        It 'no read and no key where the step table does not need one: <What>' -ForEach @(
+            @{ What = 'a job with a risk label'; State = 'review'; Risk = $true; Head = ('a' * 40) }
+            @{ What = 'a job at CI'; State = 'ci'; Risk = $false; Head = ('a' * 40) }
+            @{ What = 'a job with no head commit'; State = 'building'; Risk = $false; Head = $null }
+        ) {
+            $rd = New-SfRead -State $State -Head $Head
+            if ($Risk) { $rd.issue.labels = @($rd.issue.labels) + @{ name = 'risk:risky' } }
+            $rd.riskError = $true
+            $built = ConvertTo-SfJobOf $rd
+            $built.Job.Contains('branchRisk') | Should -BeFalse
+            @($built.Job.failedReads) | Should -Not -Contain 'the changed files of the branch'
+        }
+
+        It 'builderPlace is the runsOn of the job''s own builder work type in the registry: <What>' -ForEach @(
+            @{ What = 'a PC builder'; Type = 'claude-code-pc-builder'; Want = 'pc' }
+            @{ What = 'a builder on a GitHub-hosted runner'; Type = 'copilot-coding-agent'; Want = 'github-hosted-runner' }
+            @{ What = 'a builder in Anthropic''s cloud'; Type = 'claude-cloud-builder'; Want = 'anthropic-cloud' }
+            @{ What = 'a type that is not in the registry'; Type = 'no-such-builder'; Want = $null }
+            @{ What = 'a type that is a reviewer, not a builder'; Type = 'claude-reviewer'; Want = $null }
+        ) {
+            # Review of SF-ROUTE-RISK-LABEL-1: each builder start of a risky
+            # job reads the place again (design section 7).
+            $rd = New-SfRead -State 'review'
+            $rd.issue.labels = @(@{ name = 'factory:review' }, @{ name = "worker:$Type" }, @{ name = 'round:1' })
+            $rd.registry = InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json')) } { param($t) (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }
+            $built = ConvertTo-SfJobOf $rd
+            $built.Job.Contains('builderPlace') | Should -BeTrue
+            $built.Job.builderPlace | Should -Be $Want
+        }
+
+        It 'a registry the reader refused gives no place: Not known' {
+            $rd = New-SfRead -State 'review'
+            $rd.registry = @{ workTypes = @(@{ key = 'claude-code-pc-builder'; roles = @('builder'); runsOn = 'pc' }) }
+            $built = ConvertTo-SfJobOf $rd
+            $built.Job.builderPlace | Should -BeNullOrEmpty
+        }
     }
 }
