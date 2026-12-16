@@ -3127,3 +3127,39 @@ Describe 'the step table: a risky job starts no builder at a place that takes no
         }
     }
 }
+
+Describe 'a builder pushes a head whose tests fail (SF-CLOUD-TEST-TOOLS-1)' {
+    # The cloud worker prompt (step 10) makes a builder push also when a test
+    # still fails, and end with finished: the work is never kept back, and the
+    # round loop of a red head sends the job back to a builder. This pins the
+    # loop that the prompt names ("If CI fails, the factory starts a builder
+    # again with the failing test"). The builder started from commit A and
+    # pushed commit B.
+
+    It 'at Building, CI result failed on the pushed head: a builder starts again, same round, and no reviewer' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; ciRuns = @((New-SfRun -Commit $script:B -Conclusion 'failure' -Id 44)); workers = @((New-SfWorker -Round 1 -StartCommit $script:A)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'start-builder'
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('builder')
+        $w = (Get-SfDo $out 'start-worker')[0]
+        $w.round | Should -Be 1
+        $w.startCommit | Should -Be $script:B
+        @($w.findings) | Should -Be @("${script:runLink}44")
+        $out.Wait | Should -BeFalse
+    }
+
+    It 'at Building, CI on the pushed head has no result yet: the reviewers start (SF-REVIEW-AFTER-CI-1 is open)' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; ciRuns = @((New-SfRun -Commit $script:B -Status 'in_progress' -Id 45)); workers = @((New-SfWorker -Round 1 -StartCommit $script:A)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -Be 'start-reviewers'
+    }
+
+    It 'at CI, CI result failed on the head: back to a builder with the failing test, same round' {
+        $out = Get-SfStep (New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -Conclusion 'failure' -Id 46)) })
+        $out.Step | Should -Be 'back-to-builder'
+        $w = (Get-SfDo $out 'start-worker')[0]
+        $w.kind | Should -Be 'builder'
+        $w.round | Should -Be 2
+        @($w.findings) | Should -Contain "${script:runLink}46"
+    }
+}
