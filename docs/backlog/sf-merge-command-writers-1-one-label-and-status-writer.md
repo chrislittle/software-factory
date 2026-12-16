@@ -79,3 +79,7 @@ label, so the test now checks `.` and `..` only. No gap was left: no new item.
 `docs/user-guide.md`, `docs/agent-guide.md`, `docs/owner-actions.md`, the
 schemas (what the owner sees and every document stay the same), and the
 mermaid diagrams of `docs/design.md` (none shows who writes a label).
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 14 (later): no cache, and the same reads again in each run; two writers of the status comment; CI does not run the guard's mutation list; `Get-SfNextStep` has 587 lines.

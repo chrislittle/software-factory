@@ -26,3 +26,7 @@ it. Its item decides whether it gets a start record and scripts.
   open branches first (SF-WORKER-TIME-LIMIT-1, SF-MODEL-CHOICE-1 and
   SF-JOB-FACTS-1 change this schema too).
 - The app's Work types screen shows no script path that nothing runs.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 13 (should fix): 18 catalogue entries name 54 scripts; 12 of them exist, and the install copies none. The built-in starter set is SF-WORKTYPE-STARTER-SET-1.
