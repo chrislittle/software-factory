@@ -28,3 +28,7 @@ It needs SF-COORDINATOR-1 merged first.
   20 coordinator runs an hour, and 20 ran."
 
 Found again by SF-SECURITY-REVIEW-1 (SR-04), 2026-11-29: this item counts runs after they start. A stranger's comment that starts a run is SF-STRANGER-RUNS-1 (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 13 (should fix): spend limits are required in the settings file, and no code obeys them.

@@ -280,3 +280,7 @@ end record reader made to read the last line in place of the first.
 
 **Filed.** SF-BUILDER-TESTS-BEFORE-PUSH-1: the builder agent file of the PC
 builders has neither rule. Its template is shared with other open branches.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 3 (blocks the main goal): a Windows target has no builder off the PC. `src/routines/cloud-worker.prompt.md` steps 3 and 9 install Linux PowerShell and the factory's own test tools for every target; the runner pool is Ubuntu (design line 3772); routing knows only `pc-tools` and `local-suite` (`JobRouting.ps1:236-246`); the PC worker clone limit is 180 seconds and the path limit is 160 (`PcWorkerStart.ps1:50,141-146`); the factory's CI runs on Linux only.
