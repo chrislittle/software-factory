@@ -62,3 +62,7 @@ head and one more read to each merge proof. Each more read is one more
 chance of a failed read, and a failed read makes the job wait. A way to
 look at: read the jobs only of the runs whose `path` is the CI workflow
 (found by the review of SF-CI-RESULT-READ-1).
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 14 (later): no cache, and the same reads again in each run; two writers of the status comment; CI does not run the guard's mutation list; `Get-SfNextStep` has 587 lines.

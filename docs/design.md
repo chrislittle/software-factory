@@ -6662,6 +6662,29 @@ Order of work: first the High findings, then the end-to-end run.
 Why: each part is tested alone, but no job has gone the whole way. The
 review found that most of the remaining risk is at the joints between parts.
 
+**The freeze restated (decided 2026-12-16 by the owner, from
+SF-ARCH-REVIEW-1; the owner can reverse it).** The architecture review of
+2026-12-16 read `main` at commit c2fc9f2. It found that the freeze did not
+hold. Since the freeze commit f74f588:
+
+- the exported cmdlets went from 9 to 18;
+- the settings schema went from version 2 to version 9;
+- the module went from 13,286 to 21,634 lines;
+- this document went from 3,256 to 7,395 lines;
+- the item files went from 231 to 381 (283 open, 92 done);
+- agents filed 155 items after 2026-12-02 and closed 37.
+
+The owner restated the freeze:
+
+- No new part starts until SF-FLOWS-1 records one end-to-end run.
+- SF-MODEL-CHOICE-1 and SF-REVIEW-MODE-1 are paused under the freeze. Their
+  branches stay.
+- Fixes, security items and the work that the first run needs continue.
+
+SF-FIRST-RUN-LIST-1 keeps the ranked list of the items that the first run
+needs. The review and its findings are in the item file of
+SF-ARCH-REVIEW-1.
+
 ## 15. How the factory changes
 
 Decided 2026-12-04 by the build session of SF-FACTORY-EVOLVE-1, from the

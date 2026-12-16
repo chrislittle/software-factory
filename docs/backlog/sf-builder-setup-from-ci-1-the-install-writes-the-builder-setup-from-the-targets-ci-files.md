@@ -40,3 +40,7 @@ script of the Claude cloud environment in Anthropic's cloud
 - Pester tests and a mutation check for each rule, with CI files of more
   than one shape as test data (one that pins versions, one that does not,
   one that uses a self-hosted CI runner).
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 3 (blocks the main goal): a Windows target has no builder off the PC. `src/routines/cloud-worker.prompt.md` steps 3 and 9 install Linux PowerShell and the factory's own test tools for every target; the runner pool is Ubuntu (design line 3772); routing knows only `pc-tools` and `local-suite` (`JobRouting.ps1:236-246`); the PC worker clone limit is 180 seconds and the path limit is 160 (`PcWorkerStart.ps1:50,141-146`); the factory's CI runs on Linux only.
