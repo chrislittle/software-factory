@@ -2747,6 +2747,29 @@ Describe 'Invoke-SfCoordinatorRun: a lock read that fails reaches the owner (SF-
         $r.Summary | Should -Match 'before its release\. It posted no release\. It posted a lock note on the lock issue\.'
     }
 
+    It 'a slow winner finds a takeover, and its read before the release fails: no release, so the claim of the run that took over stays' {
+        # Step 1 is a label repair; after it another run takes the lock over.
+        # Read 1 comes after the claim wait, read 2 before step 1. Read 3
+        # (before step 2) finds the release after the claim. Read 4 (before
+        # the release) fails: the last read that worked said not held, so a
+        # release would void the claim of the run that took over.
+        $gh = New-SfFakeGitHub
+        $gh.issues['7'].labels.Add('factory:building'); $gh.issues['7'].labels.Add('round:1')
+        $script:lockReads = 0
+        $gh.failOn = { param($m, $p) if ($m -eq 'GET' -and $p -eq $script:lockPath) { $script:lockReads++; return ($script:lockReads -eq 4) }; $false }
+        Use-SfFakeGitHub $gh
+        $gh.afterWrite[2] = {
+            $claim = @($script:gh.issues['1'].comments | Where-Object { $_.body -like 'claim job 7 *' })[0]
+            $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body "release job 7 stale $($claim.id)"
+            $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body 'claim job 7 token takentakentakenx'
+        }
+        $r = Invoke-SfRun
+        $script:lockReads | Should -Be 4
+        @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        $r.Summary | Should -Match 'It posted no release\. It posted a lock note on the lock issue\.'
+    }
+
     It 'two runs at once, and the winner''s read before its release fails: one worker, the other run did nothing, and one release' {
         $gh = New-SfFakeGitHub
         $script:lockReads = 0
