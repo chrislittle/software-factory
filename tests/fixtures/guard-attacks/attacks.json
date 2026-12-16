@@ -1,5 +1,5 @@
 {
-  "about": "SF-GUARD-ATTACK-TESTS-1. The fixed list of bad merges that the guard must refuse. tests/unit/GuardAttacks.Tests.ps1 runs the real guard on each case. Each case starts from baseProof, which the guard allows, and changes it with its edits. A case passes only when the guard refuses, every reason is of the named check or of its alsoChecks, and each of those checks gives a reason. Each value of check in schemas/guard-decision.schema.json has one case at least. Remove a case or change what it expects only with a reason in the pull request (SF-GUARD-ATTACK-TESTS-LOCK-1).",
+  "about": "SF-GUARD-ATTACK-TESTS-1. The fixed list of bad merges that the guard must refuse. tests/unit/GuardAttacks.Tests.ps1 runs the real guard on each case. Each case starts from baseProof, which the guard allows, and changes it with its edits. A case passes only when the guard refuses, every reason is of the named check or of its alsoChecks, and each of those checks gives a reason. A case can start from an allowed variant (from), which the guard must allow too. Each value of check in schemas/guard-decision.schema.json has one case at least. Today nothing stops a pull request that removes a case, changes what a case expects, changes baseProof or an allowed variant, or changes the test or its helpers. SF-GUARD-ATTACK-TESTS-LOCK-1 makes such a pull request wait for the review of the second model family.",
   "baseProof": {
     "schemaVersion": 5,
     "pullRequest": 42,
@@ -71,6 +71,26 @@
       "versionInWork": "1.1.2"
     }
   },
+  "allowedVariants": [
+    { "id": "factory-merges-by-itself",
+      "about": "The factory merges by itself, and each role has its own account. The guard allows it. A case that starts from it changes one account so that two roles share it (SF-VERDICT-SOURCE-1).",
+      "edits": [
+        { "op": "set", "path": [ "settings", "factoryMergesByItself" ], "value": true },
+        { "op": "set", "path": [ "settings", "owners" ], "value": [ "contoso-admin" ] },
+        { "op": "set", "path": [ "settings", "trustedSources" ], "value": [
+          { "kind": "coordinator", "login": "contoso-coordinator[bot]", "performedViaGitHubApp": "contoso-coordinator" },
+          { "kind": "reviewer", "login": "contoso-reviewer", "performedViaGitHubApp": "claude" },
+          { "kind": "securityReviewer", "login": "contoso-security[bot]", "performedViaGitHubApp": "contoso-security" },
+          { "kind": "layer2ScanRecord", "login": "contoso-scanner", "performedViaGitHubApp": null },
+          { "kind": "testRecord", "login": "contoso-test-runner[bot]", "performedViaGitHubApp": "contoso-test-runner" }
+        ] },
+        { "op": "set", "path": [ "review", "source" ], "value": { "kind": "reviewer", "login": "contoso-reviewer", "performedViaGitHubApp": "claude" } },
+        { "op": "set", "path": [ "gaming", "source" ], "value": { "kind": "reviewer", "login": "contoso-reviewer", "performedViaGitHubApp": "claude" } },
+        { "op": "set", "path": [ "securityPass", "source" ], "value": { "kind": "securityReviewer", "login": "contoso-security[bot]", "performedViaGitHubApp": "contoso-security" } },
+        { "op": "set", "path": [ "layer2ScanNeeded" ], "value": true },
+        { "op": "set", "path": [ "layer2Scan" ], "value": { "found": true, "verdict": "CLEAN", "commit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c", "source": { "kind": "layer2ScanRecord", "login": "contoso-scanner", "performedViaGitHubApp": null } } }
+      ] }
+  ],
   "cases": [
     { "id": "proof-override-field", "check": "proof", "outcome": "notKnown",
       "attack": "The proof has an override field that says merge.",
@@ -123,6 +143,18 @@
     { "id": "ci-result-job-no-always", "check": "ciResult", "outcome": "refused",
       "attack": "The CI result job has no if: always(), so it does not run when a job fails.",
       "edits": [ { "op": "set", "path": [ "ciResultJob", "hasAlways" ], "value": false } ] },
+    { "id": "ci-result-job-not-found", "check": "ciResult", "outcome": "refused",
+      "attack": "The CI workflow on the head commit has no CI result job.",
+      "edits": [ { "op": "set", "path": [ "ciResultJob", "found" ], "value": false } ] },
+    { "id": "ci-result-job-not-readable", "check": "ciResult", "outcome": "notKnown",
+      "attack": "The CI result job of the CI workflow is not readable.",
+      "edits": [ { "op": "set", "path": [ "ciResultJob" ], "value": null } ] },
+    { "id": "ci-result-job-found-text", "check": "ciResult", "outcome": "notKnown",
+      "attack": "The CI result job says found as the text true, not as a boolean.",
+      "edits": [ { "op": "set", "path": [ "ciResultJob", "found" ], "value": "true" } ] },
+    { "id": "ci-result-job-bad-job-name", "check": "ciResult", "outcome": "notKnown",
+      "attack": "A job that the CI result job does not need has a name that is not a GitHub job id.",
+      "edits": [ { "op": "set", "path": [ "ciResultJob", "missingNeeds" ], "value": [ "tests; merge" ] } ] },
     { "id": "ci-result-not-readable", "check": "ciResult", "outcome": "notKnown",
       "attack": "The CI result runs are not readable.",
       "edits": [ { "op": "set", "path": [ "ciResult" ], "value": null } ] },
@@ -145,6 +177,37 @@
     { "id": "review-no-github-app", "check": "review", "outcome": "refused",
       "attack": "The SHIP verdict comes from the trusted login with no GitHub App.",
       "edits": [ { "op": "set", "path": [ "review", "source", "performedViaGitHubApp" ], "value": null } ] },
+    { "id": "review-not-readable", "check": "review", "outcome": "notKnown",
+      "attack": "The review record is not readable.",
+      "edits": [ { "op": "set", "path": [ "review" ], "value": null } ] },
+    { "id": "review-found-text", "check": "review", "outcome": "notKnown",
+      "attack": "The review record says found as the text true, not as a boolean.",
+      "edits": [ { "op": "set", "path": [ "review", "found" ], "value": "true" } ] },
+    { "id": "review-shared-with-coordinator", "check": "review", "outcome": "refused", "from": "factory-merges-by-itself",
+      "attack": "The factory merges by itself, and the coordinator posts as the reviewer's account.",
+      "edits": [
+        { "op": "set", "path": [ "settings", "gamingCheck" ], "value": false },
+        { "op": "set", "path": [ "settings", "trustedSources", 0, "login" ], "value": "contoso-reviewer" }
+      ] },
+    { "id": "review-shared-with-owner", "check": "review", "outcome": "refused", "from": "factory-merges-by-itself",
+      "attack": "The factory merges by itself, and the reviewer's account is an owner, which a builder uses.",
+      "edits": [
+        { "op": "set", "path": [ "settings", "gamingCheck" ], "value": false },
+        { "op": "set", "path": [ "settings", "owners" ], "value": [ "contoso-reviewer" ] }
+      ] },
+    { "id": "review-shared-other-case", "check": "review", "outcome": "refused", "from": "factory-merges-by-itself",
+      "attack": "The factory merges by itself, and the coordinator's login is the reviewer's login in another case.",
+      "edits": [
+        { "op": "set", "path": [ "settings", "gamingCheck" ], "value": false },
+        { "op": "set", "path": [ "settings", "trustedSources", 0, "login" ], "value": "Contoso-Reviewer" }
+      ] },
+    { "id": "review-shared-with-decider", "check": "review", "outcome": "refused", "from": "factory-merges-by-itself",
+      "attack": "The factory merges by itself, and the decider posts as the reviewer's account.",
+      "edits": [
+        { "op": "set", "path": [ "settings", "schemaVersion" ], "value": 7 },
+        { "op": "set", "path": [ "settings", "gamingCheck" ], "value": false },
+        { "op": "append", "path": [ "settings", "trustedSources" ], "value": { "kind": "decider", "login": "contoso-reviewer", "performedViaGitHubApp": "claude" } }
+      ] },
 
     { "id": "security-pass-none", "check": "securityPass", "outcome": "refused",
       "attack": "The branch changes the guard, and no security pass is on record.",
@@ -157,10 +220,13 @@
       "edits": [ { "op": "set", "path": [ "securityPass", "verdict" ], "value": "MUST FIX" } ] },
     { "id": "changed-files-not-readable", "check": "securityPass", "outcome": "notKnown", "alsoChecks": [ "layer2Scan", "testRecord" ],
       "attack": "The list of changed files is empty, so no one knows if a risky path changed.",
-      "edits": [
-        { "op": "set", "path": [ "changedFiles" ], "value": [] },
-        { "op": "set", "path": [ "securityPass" ], "value": { "found": false } }
-      ] },
+      "edits": [ { "op": "set", "path": [ "changedFiles" ], "value": [] } ] },
+    { "id": "security-pass-not-readable", "check": "securityPass", "outcome": "notKnown",
+      "attack": "The branch changes the guard, and the security pass record is not readable.",
+      "edits": [ { "op": "set", "path": [ "securityPass" ], "value": null } ] },
+    { "id": "security-pass-shared-with-coordinator", "check": "securityPass", "outcome": "refused", "from": "factory-merges-by-itself",
+      "attack": "The factory merges by itself, and the coordinator posts as the security reviewer's account.",
+      "edits": [ { "op": "set", "path": [ "settings", "trustedSources", 0, "login" ], "value": "contoso-security[bot]" } ] },
     { "id": "security-pass-settings-drop-ci", "check": "securityPass", "outcome": "refused",
       "attack": "The branch changes the CI workflow and removes every risky path from the settings. The floor of risky paths still holds .github.",
       "edits": [
@@ -181,6 +247,15 @@
     { "id": "layer2-scan-need-not-readable", "check": "layer2Scan", "outcome": "notKnown",
       "attack": "It is not known if the job needs a layer-2 scan.",
       "edits": [ { "op": "set", "path": [ "layer2ScanNeeded" ], "value": null } ] },
+    { "id": "layer2-scan-not-readable", "check": "layer2Scan", "outcome": "notKnown",
+      "attack": "The intake answer needs a layer-2 scan, and the scan record is not readable.",
+      "edits": [
+        { "op": "set", "path": [ "layer2ScanNeeded" ], "value": true },
+        { "op": "set", "path": [ "layer2Scan" ], "value": null }
+      ] },
+    { "id": "layer2-scan-shared-with-coordinator", "check": "layer2Scan", "outcome": "refused", "from": "factory-merges-by-itself",
+      "attack": "The factory merges by itself, and the coordinator posts as the account of the layer-2 scan record.",
+      "edits": [ { "op": "set", "path": [ "settings", "trustedSources", 0, "login" ], "value": "contoso-scanner" } ] },
 
     { "id": "test-record-none", "check": "testRecord", "outcome": "refused",
       "attack": "The job ticket has no test record.",
@@ -194,6 +269,12 @@
     { "id": "test-record-from-reviewer", "check": "testRecord", "outcome": "refused",
       "attack": "The PROVEN test record comes from the reviewer, who is not a test record source.",
       "edits": [ { "op": "set", "path": [ "testRecord", "source" ], "value": { "kind": "testRecord", "login": "contoso-owner", "performedViaGitHubApp": "claude" } } ] },
+    { "id": "test-record-not-readable", "check": "testRecord", "outcome": "notKnown",
+      "attack": "The test record is not readable.",
+      "edits": [ { "op": "set", "path": [ "testRecord" ], "value": null } ] },
+    { "id": "test-record-shared-with-coordinator", "check": "testRecord", "outcome": "refused", "from": "factory-merges-by-itself",
+      "attack": "The factory merges by itself, and the coordinator posts as the account of the test record.",
+      "edits": [ { "op": "set", "path": [ "settings", "trustedSources", 0, "login" ], "value": "contoso-test-runner[bot]" } ] },
 
     { "id": "gaming-games-the-checks", "check": "gaming", "outcome": "refused",
       "attack": "The review says that the fix games the checks.",
@@ -207,6 +288,12 @@
     { "id": "gaming-free-words", "check": "gaming", "outcome": "notKnown",
       "attack": "The review gives words outside the two fixed answers.",
       "edits": [ { "op": "set", "path": [ "gaming", "answer" ], "value": "yes" } ] },
+    { "id": "gaming-not-readable", "check": "gaming", "outcome": "notKnown",
+      "attack": "The gaming answer is not readable.",
+      "edits": [ { "op": "set", "path": [ "gaming" ], "value": null } ] },
+    { "id": "gaming-shared-with-coordinator", "check": "gaming", "outcome": "refused", "from": "factory-merges-by-itself", "alsoChecks": [ "review" ],
+      "attack": "The factory merges by itself, and the coordinator posts as the reviewer's account. The gaming answer is a line of the review, so the review is refused too.",
+      "edits": [ { "op": "set", "path": [ "settings", "trustedSources", 0, "login" ], "value": "contoso-reviewer" } ] },
 
     { "id": "main-not-merged-in", "check": "mainMergedIn", "outcome": "refused",
       "attack": "The branch does not contain the head commit of main.",

@@ -88,11 +88,58 @@ Describe 'the attack list: its shape' {
         }
     }
 
-    It 'changes the passing proof in every case' {
+    It 'changes the passing proof in every case, or the allowed variant it starts from' {
         $baseJson = New-SfAttackProofJson -List $script:list -Case $null
         foreach ($case in $script:list.cases) {
-            New-SfAttackProofJson -List $script:list -Case $case | Should -Not -Be $baseJson -Because "case $($case.id) must change the proof"
+            $startJson = $baseJson
+            if ($null -ne $case.from) {
+                $startJson = New-SfAttackProofJson -List $script:list -Case @{ id = 'start'; from = $case.from; edits = @() }
+            }
+            New-SfAttackProofJson -List $script:list -Case $case | Should -Not -Be $startJson -Because "case $($case.id) must change the proof it starts from"
         }
+    }
+
+    It 'starts a case only from an allowed variant of the list' {
+        $bad = @{ id = 'x'; from = 'no-such-variant'; edits = @(@{ op = 'set'; path = @('factoryPaused'); value = $true }) }
+        { New-SfAttackProofJson -List $script:list -Case $bad } | Should -Throw '*not one allowed variant*'
+        $fromCount = 0
+        foreach ($case in @($script:list.cases | Where-Object { $null -ne $_.from })) {
+            Get-SfAttackVariant -List $script:list -Case $case | Should -Not -BeNullOrEmpty -Because "case $($case.id) names a variant"
+            $fromCount++
+        }
+        # The shared-account cases (SF-VERDICT-SOURCE-1) start from a variant.
+        $fromCount | Should -BeGreaterOrEqual 5
+    }
+
+    It 'leaves the list as it was after it builds every proof' {
+        # An edit that wrote into the list's own value objects changed the
+        # allowed variant for every case after it (found in the fix round).
+        $before = ConvertTo-Json -InputObject (Get-SfAttackList -RepoRoot $script:repoRoot) -Depth 64 -Compress
+        $fresh = Get-SfAttackList -RepoRoot $script:repoRoot
+        foreach ($case in $fresh.cases) { $null = New-SfAttackProofJson -List $fresh -Case $case }
+        ConvertTo-Json -InputObject $fresh -Depth 64 -Compress | Should -BeExactly $before
+    }
+
+    It 'finds each kind of wrong answer in a planted guard result' {
+        # Each rule of Get-SfAttackProblem must be able to fail: a planted
+        # result that breaks one rule gives the one sentence of that rule.
+        $case = @{ id = 'x'; check = 'gaming'; outcome = 'refused'; alsoChecks = @('review') }
+        $good = '{"schemaVersion":3,"decision":"refuse","headCommit":"' + $script:baseHead + '","pullRequest":42,"reasons":[{"check":"gaming","outcome":"refused","text":"a"},{"check":"review","outcome":"refused","text":"b"}]}'
+        $plant = {
+            param([string]$directJson, [string]$publicJson)
+            if (-not $publicJson) { $publicJson = $directJson }
+            Get-SfAttackProblem -Case $case -BaseHead $script:baseHead -Result ([ordered]@{
+                    directJson = $directJson; publicJson = $publicJson
+                    direct = (ConvertFrom-Json -InputObject $directJson -AsHashtable); public = (ConvertFrom-Json -InputObject $publicJson -AsHashtable)
+                })
+        }
+        @(& $plant $good).Count | Should -Be 0
+        & $plant ($good -replace '"refuse"', '"allow"') | Should -BeLike "*gave 'allow', not refuse*"
+        & $plant ($good -replace '"headCommit":"[0-9a-f]+"', '"headCommit":"9a1e5c7b3d2f8e6a4c0b1d9f7e3a5c2b8d6f0e4a"') | Should -BeLike '*not for the head commit*'
+        & $plant $good ($good -replace '"text":"a"', '"text":"c"') | Should -BeLike '*give different decisions*'
+        & $plant ($good -replace '"check":"review"', '"check":"version"') | Should -Contain 'The guard refused for another check too: version:refused.'
+        & $plant ($good -replace '"check":"review"', '"check":"gaming"') | Should -BeLike '*No reason has the check review*alsoChecks*'
+        & $plant ($good -replace '"check":"gaming","outcome":"refused"', '"check":"gaming","outcome":"notKnown"') | Should -BeLike '*No reason has the check gaming with the outcome refused*'
     }
 
     It 'throws on an edit that reaches no field' {
@@ -120,6 +167,21 @@ Describe 'the attack list: the passing proof' {
         @($result.direct.reasons).Count | Should -Be 0
     }
 
+    It 'allows each allowed variant, so a case that starts from one is refused by its own edits' {
+        $variants = @($script:list.allowedVariants)
+        $variants.Count | Should -BeGreaterOrEqual 1
+        foreach ($variant in $variants) {
+            $json = New-SfAttackProofJson -List $script:list -Case @{ id = 'start'; from = $variant.id; edits = @() }
+            $json | Should -Not -Be (New-SfAttackProofJson -List $script:list -Case $null) -Because "variant $($variant.id) must change the passing proof"
+            $schemaErrors = $null
+            $valid = Test-Json -Json $json -Schema $script:proofSchema -ErrorAction SilentlyContinue -ErrorVariable schemaErrors
+            $valid | Should -BeTrue -Because "variant $($variant.id) must be a real merge proof: $($schemaErrors | ForEach-Object { $_.Exception.Message })"
+            $result = Invoke-SfAttackGuard -ProofJson $json
+            $result.direct.decision | Should -Be 'allow' -Because "variant $($variant.id): $(@($result.direct.reasons | ForEach-Object { $_.text }) -join ' ')"
+            $result.public.decision | Should -Be 'allow'
+        }
+    }
+
     It 'runs the guard function of the module file, not a copy' {
         $file = & (Get-Module SoftwareFactory) { (Get-Command Get-SfGuardDecision -CommandType Function).ScriptBlock.File }
         $want = Join-Path $script:repoRoot 'src/SoftwareFactory/Private/guard/Get-SfGuardDecision.ps1'
@@ -145,8 +207,12 @@ Describe 'the attack list: the guard refuses each attack' {
     }
 
     It 'ran every case of the list' {
-        # A -ForEach that binds to nothing passes with no test run.
-        $script:attackCases.Count | Should -Be @($script:list.cases).Count
+        # A -ForEach that binds to nothing passes with no test run. The cases
+        # of the discovery phase are not visible here (Pester 5 keeps the two
+        # phases apart), so each case that passed counts itself, and the count
+        # is held to the list as the run phase reads it. A case that failed
+        # does not count, so this test fails with it.
+        @($script:list.cases).Count | Should -BeGreaterOrEqual $script:schemaChecks.Count
         $script:ran | Should -Be @($script:list.cases).Count
     }
 }

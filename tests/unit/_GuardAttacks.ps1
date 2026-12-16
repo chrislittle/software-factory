@@ -62,12 +62,22 @@ function Set-SfAttackEdit {
         }
     }
     $last = $segments[-1]
+    # A copy of the value, never the list's own object: a later edit of a
+    # case changes the copy in its proof. Without the copy, a case that edits
+    # inside a value of its allowed variant changed the variant for every
+    # case after it.
+    $value = $Edit.value
+    if ($value -is [System.Collections.IDictionary] -or $value -is [System.Collections.IList]) {
+        # -InputObject keeps a list of one item a list; -NoEnumerate keeps it
+        # a list on the way back.
+        $value = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $value -Depth 64) -AsHashtable -NoEnumerate
+    }
     switch -CaseSensitive ($Edit.op) {
         'set' {
-            if ($last -is [string]) { $parent[$last] = $Edit.value }
+            if ($last -is [string]) { $parent[$last] = $value }
             else {
                 if (-not ($parent -is [System.Collections.IList] -and $last -lt $parent.Count)) { throw "An attack edit names no list item $last." }
-                $parent[[int]$last] = $Edit.value
+                $parent[[int]$last] = $value
             }
         }
         'remove' {
@@ -76,20 +86,46 @@ function Set-SfAttackEdit {
         }
         'append' {
             if (-not ($parent -is [System.Collections.IDictionary] -and $parent[$last] -is [System.Collections.IList])) { throw "An attack edit appends to no list '$last'." }
-            $parent[$last] = @($parent[$last]) + @($Edit.value)
+            $parent[$last] = @($parent[$last]) + @($value)
         }
         default { throw "An attack edit has the op '$($Edit.op)', which is not set, remove or append." }
     }
 }
 
+function Get-SfAttackVariant {
+    <#
+        The allowed variant of baseProof that a case names in "from", or
+        $null when the case names none. A variant is a list of edits that the
+        guard still allows (the test proves it), for example a factory that
+        merges by itself. A name that is no variant throws: the case would
+        start from a proof nobody checked.
+    #>
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$List,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Case
+    )
+    if (-not $Case.Contains('from') -or $null -eq $Case.from) { return $null }
+    $found = @(@($List.allowedVariants) | Where-Object { $null -ne $_ -and $_.id -ceq $Case.from })
+    if ($found.Count -ne 1) { throw "An attack case starts from '$($Case.from)', which is not one allowed variant." }
+    $found[0]
+}
+
 function New-SfAttackProofJson {
-    <# The merge proof of one case, as JSON text: a fresh copy of baseProof with the case's edits. #>
+    <#
+        The merge proof of one case, as JSON text: a fresh copy of baseProof,
+        the edits of the allowed variant that the case names in "from" (if
+        any), then the case's own edits.
+    #>
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$List,
         [Parameter()][AllowNull()][System.Collections.IDictionary]$Case
     )
     $proof = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $List.baseProof -Depth 64) -AsHashtable
     if ($null -ne $Case) {
+        $variant = Get-SfAttackVariant -List $List -Case $Case
+        if ($null -ne $variant) {
+            foreach ($edit in @($variant.edits)) { Set-SfAttackEdit -Proof $proof -Edit $edit }
+        }
         foreach ($edit in @($Case.edits)) { Set-SfAttackEdit -Proof $proof -Edit $edit }
     }
     ConvertTo-Json -InputObject $proof -Depth 64
@@ -108,8 +144,8 @@ function Invoke-SfAttackGuard {
     # Pester InModuleScope does, and works without Pester (for a mutation run).
     $direct = & (Get-Module SoftwareFactory) {
         param($j)
-        $p = ConvertFrom-Json -InputObject $j -AsHashtable -NoEnumerate
-        ConvertTo-Json -InputObject (Get-SfGuardDecision -Proof $p) -Depth 10 -Compress
+        $proofTable = ConvertFrom-Json -InputObject $j -AsHashtable -NoEnumerate
+        ConvertTo-Json -InputObject (Get-SfGuardDecision -Proof $proofTable) -Depth 10 -Compress
     } $ProofJson
     $public = Test-SfMergeAllowed -ProofJson $ProofJson
     [ordered]@{
