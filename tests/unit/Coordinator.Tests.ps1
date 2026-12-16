@@ -105,6 +105,11 @@ BeforeAll {
             # reads a ref that those tests refuse.
             defaultBranch = 'main'
             contentRefs = [System.Collections.Generic.List[string]]::new()
+            # SF-INTAKE-HOURLY-1: the names in the folder docs/backlog of the
+            # default branch ($null: no folder, so intake makes nothing), and
+            # the body of each POST of a new issue (intake's job ticket).
+            folder   = $null
+            issuePosts = [System.Collections.Generic.List[object]]::new()
         }
         # SF-WORKTYPE-SCRIPTS-GATE-1: the start, status and stop script of
         # each work type of the registry sample are on the default branch, so
@@ -222,6 +227,13 @@ BeforeAll {
         $result = $null
         switch -Regex ($Path) {
             "^$base$" { $result = @{ default_branch = $Gh.defaultBranch }; break }
+            "^$base/contents/docs/backlog$" {
+                # The folder of the item files, as GitHub lists a folder
+                # (SF-INTAKE-HOURLY-1; Intake.Tests.ps1 holds the cases).
+                if ($null -eq $Gh.folder) { throw "GitHub answered HTTP 404 for GET $Path." }
+                $result = @(foreach ($n in $Gh.folder) { [ordered]@{ type = 'file'; name = $n; path = "docs/backlog/$n" } })
+                break
+            }
             "^$base/contents/(.+)$" {
                 $file = [uri]::UnescapeDataString($Matches[1])
                 $Gh.contentRefs.Add("$file@$(if ($null -ne $Query) { $Query['ref'] })")
@@ -233,6 +245,15 @@ BeforeAll {
                 break
             }
             "^$base/issues$" {
+                if ($Method -eq 'POST') {
+                    # A new issue, with its labels, as the next number
+                    # (SF-INTAKE-HOURLY-1: intake makes the job ticket).
+                    $Gh.issuePosts.Add($Body)
+                    $next = [long](@($Gh.issues.Values | ForEach-Object { [long]$_.number } | Measure-Object -Maximum).Maximum) + 1
+                    Add-SfFakeIssue -Gh $Gh -Number $next -Title ([string]$Body.title) -Labels @($Body.labels) -Body ([string]$Body.body)
+                    $result = ConvertTo-SfFakeIssue $Gh.issues[[string]$next]
+                    break
+                }
                 $result = @(foreach ($i in $Gh.issues.Values) { if ($Query.state -ne 'open' -or $i.state -eq 'open') { ConvertTo-SfFakeIssue $i } })
                 break
             }
@@ -701,6 +722,9 @@ Describe 'the job parts the coordinator reads (pure)' {
     }
 
     It 'the hourly run picks the open job tickets the step table can move, and never the lock issue' {
+        # Changed on purpose by SF-INTAKE-HOURLY-1: a job at To sort (4) is
+        # picked now, so the run with no issue writes its job facts (design
+        # section 5). A job at To sort that waits for the owner (12) is not.
         $issues = @(
             @{ number = 1; labels = @(@{ name = 'factory:ready' }) }
             @{ number = 3; labels = @(@{ name = 'factory:ready' }, @{ name = 'worker:x' }) }
@@ -712,9 +736,26 @@ Describe 'the job parts the coordinator reads (pure)' {
             @{ number = 10; labels = @(@{ name = 'factory:ready' }, @{ name = 'factory:building' }, @{ name = 'round:1' }) }
             @{ number = 2; labels = @(@{ name = 'factory:review' }, @{ name = 'round:1' }) }
             @{ number = 11; labels = @(@{ name = 'factory:merged' }) }
+            @{ number = 12; labels = @(@{ name = 'factory:to-sort' }, @{ name = 'factory:needs-owner' }) }
         )
         $picked = InModuleScope SoftwareFactory -Parameters @{ i = $issues } { param($i) Select-SfJobsToStep -Issues $i -SkipIssues @(1) }
-        @($picked) | Should -Be @(2, 3, 10)
+        @($picked) | Should -Be @(2, 3, 4, 10)
+    }
+
+    # SF-INTAKE-HOURLY-1 (design section 5): the run with no issue steps a job
+    # at To sort, so a job ticket that no event reaches still gets its job
+    # facts. A job at To sort that waits for the owner is never picked.
+    It 'the pick at To sort: <What>' -ForEach @(
+        @{ What = 'To sort alone is picked'; Labels = @('factory:to-sort'); Want = @(4) }
+        @{ What = 'To sort with job facts is picked'; Labels = @('factory:to-sort', 'scope:one-job', 'complexity:simple'); Want = @(4) }
+        @{ What = 'To sort that waits for the owner is not picked'; Labels = @('factory:to-sort', 'factory:needs-owner'); Want = @() }
+        @{ What = 'To sort on the lock issue is not picked'; Labels = @('factory:to-sort'); Number = 1; Want = @() }
+    ) {
+        $n = if ($Number) { $Number } else { 4 }
+        $issues = @(@{ number = $n; labels = @($Labels | ForEach-Object { @{ name = $_ } }) })
+        $picked = InModuleScope SoftwareFactory -Parameters @{ i = $issues } { param($i) Select-SfJobsToStep -Issues $i -SkipIssues @(1) }
+        @($picked).Count | Should -Be @($Want).Count
+        if (@($Want).Count) { @($picked) | Should -Be $Want }
     }
 }
 
@@ -1123,8 +1164,13 @@ Describe 'Invoke-SfCoordinatorRun: settings, registry and which jobs' {
         @(Get-SfStarts $gh -Issue 8).Count | Should -Be 1
         @(Get-SfStarts $gh -Issue 9).Count | Should -Be 0
         (Get-SfLockLines $gh -Job 8)[-1] | Should -BeExactly 'release job 8'
-        @(Get-SfLockLines $gh -Job 9).Count | Should -Be 0
-        $r.Jobs.Count | Should -Be 2
+        # Changed on purpose by SF-INTAKE-HOURLY-1: the run with no issue now
+        # steps the job at To sort too (design section 5). Job 9 names no
+        # item file and has no decider answer, so it waits for the owner.
+        (Get-SfLockLines $gh -Job 9)[-1] | Should -BeExactly 'release job 9'
+        $gh.issues['9'].labels | Should -Contain 'factory:needs-owner'
+        $gh.issues['9'].labels | Should -Contain 'factory:to-sort'
+        $r.Jobs.Count | Should -Be 3
     }
 
     It 'an event on a pull request steps only the job of the pull request, never the pull request itself' {
@@ -5017,18 +5063,22 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
         }
         function Get-SfLabelPosts { param($Gh) @($Gh.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/labels' }) }
         function Invoke-SfSortLife {
-            <# One run stopped before its Nth write (0: no stop), then later runs until a run changes nothing. #>
-            param([int]$KillAt = 0)
+            <#
+                One run stopped before its Nth write (0: no stop), then later
+                runs until a run changes nothing. -Issue none: every run is the
+                run with no issue (SF-INTAKE-HOURLY-1).
+            #>
+            param([int]$KillAt = 0, [string]$Issue = '7')
             $g = New-SfSortGitHub -Answer
             Use-SfFakeGitHub $g
             $g.killAt = $KillAt
-            $null = Invoke-SfRun
+            $null = Invoke-SfRun -Issue $Issue
             $g.dead = $false
             $g.killAt = 0
             for ($n = 0; $n -lt 6; $n++) {
                 $g.clock = $g.clock.AddMinutes(31)
                 $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g)
-                $null = Invoke-SfRun
+                $null = Invoke-SfRun -Issue $Issue
                 $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g)
                 if ($before -eq $after) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
             }
@@ -5122,6 +5172,74 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 }
             }
         }
+
+        # SF-INTAKE-HOURLY-1 (design section 5): the run with no issue steps a
+        # job at To sort. Before, only an event on the job ticket did, so a
+        # job ticket that no event reached (a write with GITHUB_TOKEN, or an
+        # event over the hourly cap) never got its job facts.
+        Context 'the run with no issue (SF-INTAKE-HOURLY-1)' {
+            BeforeAll {
+                # The clean life of a run for the job, to compare with.
+                $script:sortEventClean = Invoke-SfSortLife
+            }
+
+            It 'the run with no issue writes the job facts; a second one writes nothing and posts no claim' {
+                $gh = New-SfSortGitHub -Answer
+                Use-SfFakeGitHub $gh
+                $r = Invoke-SfRun -Issue 'none'
+                Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+                (Get-SfStatusDoc $gh).state | Should -BeExactly 'to-sort'
+                (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator wrote the job facts. Scope: one job. Complexity: Simple.'
+                @(Get-SfStarts $gh).Count | Should -Be 0
+                @(Get-SfLockLines $gh) | Should -HaveCount 2
+                (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+                $r.Jobs.Count | Should -Be 1
+                $writes = $gh.writes
+                $gh.clock = $gh.clock.AddHours(1)
+                $r2 = Invoke-SfRun -Issue 'none'
+                $gh.writes | Should -Be $writes
+                @(Get-SfLockLines $gh) | Should -HaveCount 2 -Because 'a job that only waits gets no lock comment'
+                $r2.Summary | Should -BeLike '*The job facts are on the job ticket.*'
+            }
+
+            It 'a job at To sort that waits for the owner: the run with no issue reads it not and writes nothing' {
+                $gh = New-SfSortGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                $writes = $gh.writes
+                $gh.calls.Clear()
+                $gh.clock = $gh.clock.AddHours(1)
+                $r = Invoke-SfRun -Issue 'none'
+                $gh.writes | Should -Be $writes
+                @($gh.calls | Where-Object { $_ -like 'GET repos/contoso/target/issues/7*' }).Count | Should -Be 0
+                $r.Summary | Should -BeLike 'No open job ticket needs a step.*'
+            }
+
+            It 'the same life as the event: the run with no issue ends in the end state of a run for the job' {
+                $hourly = Invoke-SfSortLife -Issue 'none'
+                Get-SfLabelsSorted $hourly | Should -BeExactly (Get-SfLabelsSorted $script:sortEventClean)
+                Get-SfStatusBody $hourly | Should -BeExactly (Get-SfStatusBody $script:sortEventClean)
+            }
+
+            It 'a run with no issue stopped before write <K> ends in the clean end state: each fact label once (hard rule 3)' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+                $w = Invoke-SfSortLife -KillAt $K -Issue 'none'
+                Get-SfLabelsSorted $w | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+                @(Get-SfLabelPosts $w).Count | Should -BeLessOrEqual 2
+                @($w.issues['7'].labels | Where-Object { $_ -eq 'factory:needs-owner' }).Count | Should -Be 0
+                $lines = @(Get-SfLockLines $w)
+                if ($K -le 2) {
+                    $lines[-1] | Should -BeExactly 'release job 7'
+                    Get-SfStatusBody $w | Should -BeExactly (Get-SfStatusBody $script:sortEventClean)
+                }
+                else {
+                    # As for a run for the job: the stopped run wrote the
+                    # labels, and every later run has nothing to write.
+                    $lines.Count | Should -Be 1
+                    $lines[0] | Should -BeLike 'claim job 7*'
+                }
+            }
+        }
     }
 
     It 'no answer from the decider (not built): the owner flag and the facts the rules give in one label call; the reason names each fact' {
@@ -5189,6 +5307,17 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $r.Summary | Should -BeLike '*The decider runs. The job waits for its answer.*'
         }
 
+        # SF-INTAKE-HOURLY-1: the run with no issue reads the job at To sort,
+        # and while the decider runs it writes nothing either.
+        It 'a question 5 minutes old: the run with no issue writes nothing and posts no claim' {
+            $gh = New-SfAskedGitHub -Age 5
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun -Issue 'none'
+            $gh.writes | Should -Be 0
+            $r.Jobs.Count | Should -Be 1
+            $r.Summary | Should -BeLike '*The decider runs. The job waits for its answer.*'
+        }
+
         # SF-DECIDER-1 review: the coordinator gives the reader the item of the
         # job ticket's title, so a question for another item is no question.
         It 'a question 5 minutes old for another item: the job waits for the owner at once' {
@@ -5227,6 +5356,130 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             Get-SfLabelsSorted $g | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
             @($g.issues['7'].labels | Where-Object { $_ -eq 'factory:needs-owner' }).Count | Should -Be 0
         }
+    }
+}
+
+# SF-INTAKE-HOURLY-1 (design section 4, How intake makes a job ticket, and
+# section 5): intake runs first in the run with no issue, and that run then
+# reads the open issues fresh. So a job ticket that intake makes is stepped at
+# To sort in the same run, one job at a time under the lock. On the GitHub
+# Actions host this is the only run that reaches it: intake writes with
+# GITHUB_TOKEN, and that write starts no run (design section 14.5).
+Describe 'Invoke-SfCoordinatorRun: the run that makes a job ticket steps it at To sort (SF-INTAKE-HOURLY-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:newItemPath = 'docs/backlog/sf-demo-2-a-new-item.md'
+        function New-SfIntakeStepGitHub {
+            <#
+                The model with no job ticket and one OPEN item file on main.
+                -Lock none: the GitHub Actions host, as Set-SfFakeActionsHost
+                makes it; the coordinator posts as github-actions[bot].
+            #>
+            param([string]$Lock = 'comments')
+            $g = New-SfFakeGitHub
+            $g.issues.Remove('7')
+            $g.folder = [System.Collections.Generic.List[string]]::new()
+            $g.folder.Add('README.md')
+            $g.folder.Add('sf-demo-2-a-new-item.md')
+            $g.files['docs/backlog/README.md'] = "# The backlog`n"
+            $g.files[$script:newItemPath] = "# SF-DEMO-2: a new item`n`n**OPEN.** Filed 2026-12-16. Kind: code.`n`n> **Paths** | docs/demo.md |`n> **Needs** | none |`n`n## What it must prove`n`n- A test.`n"
+            if ($Lock -ceq 'none') {
+                $catalog = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json'))
+                $g.poster = @{ login = 'github-actions[bot]'; app = 'github-actions' }
+                $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
+                $settings.trustedSources = @(@($settings.trustedSources | Where-Object { $_.kind -ne 'coordinator' }) + @(@{ kind = 'coordinator'; login = 'github-actions[bot]'; performedViaGitHubApp = 'github-actions' }))
+                $settings.Remove('coordinator')
+                $g.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+                $reg = $script:registryText | ConvertFrom-Json -AsHashtable
+                $entry = @(($catalog | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -eq 'github-actions-coordinator' })[0]
+                $entry.on = $true
+                $entry.ownerAcceptsUnproven = $true
+                foreach ($e in $reg.workTypes) { if ($e.key -eq 'routines-coordinator') { $e.on = $false } }
+                $reg.workTypes = @(@($reg.workTypes | Where-Object { $_.key -ne 'github-actions-coordinator' }) + @($entry))
+                $g.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 10
+            }
+            $g
+        }
+        function Invoke-SfNoIssueRun {
+            param([string]$Lock)
+            Invoke-SfCoordinatorRun -Repository $script:repo -Issue none -Lock $Lock
+        }
+    }
+
+    It 'with the lock <Lock>: intake makes the job ticket, and the same run writes its status at To sort' -ForEach @(
+        @{ Lock = 'none' }
+        @{ Lock = 'comments' }
+    ) {
+        $gh = New-SfIntakeStepGitHub -Lock $Lock
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfNoIssueRun -Lock $Lock
+        @($gh.issuePosts).Count | Should -Be 1
+        $made = @($gh.issues.Values | Where-Object { -not $_.pull -and $_.number -ne 1 })
+        $made.Count | Should -Be 1
+        $n = [long]$made[0].number
+        $r.Summary | Should -BeLike "*Intake: It made job ticket #$n for $script:newItemPath.*"
+        # The same run stepped it: no decider answer is on the new job ticket
+        # (the coordinator does not ask the decider yet, SF-DECIDER-FIRE-1),
+        # so the facts the rules give are written and the job waits for the
+        # owner, with each fact that is Not known named.
+        $r.Jobs.Count | Should -Be 1
+        Get-SfLabelsSorted $gh -Issue $n | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+        $doc = InModuleScope SoftwareFactory -Parameters @{ b = (Get-SfStatusBody $gh -Issue $n) } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status }
+        $doc.state | Should -BeExactly 'to-sort'
+        $doc.needsOwner | Should -BeTrue
+        $doc.reason | Should -BeLike 'Scope: Not known. The decider gave no answer.*'
+        if ($Lock -ceq 'none') { $gh.issues['1'].comments.Count | Should -Be 0 -Because 'the GitHub Actions host takes no comment lock' }
+        else {
+            # The intake lock first, then the lock of the job: one at a time.
+            (Get-SfLockLines $gh -Job 1)[-1] | Should -BeExactly 'release job 1'
+            (Get-SfLockLines $gh -Job $n)[0] | Should -BeLike "claim job $n *"
+            (Get-SfLockLines $gh -Job $n)[-1] | Should -BeExactly "release job $n"
+        }
+        # A second run with no issue makes no second job ticket, and leaves
+        # the job that waits for the owner alone.
+        $writes = $gh.writes
+        $gh.clock = $gh.clock.AddHours(1)
+        $r2 = Invoke-SfNoIssueRun -Lock $Lock
+        $gh.writes | Should -Be $writes
+        @($gh.issuePosts).Count | Should -Be 1
+        $r2.Summary | Should -BeLike 'No open job ticket needs a step.*'
+    }
+
+    It 'a run stopped before write <K> with the lock none, then runs with no issue: one job ticket, stepped once to its end state (hard rule 3)' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+        $clean = New-SfIntakeStepGitHub -Lock none
+        Use-SfFakeGitHub $clean
+        $null = Invoke-SfNoIssueRun -Lock none
+        $cleanNumber = [long]@($clean.issues.Values | Where-Object { $_.number -ne 1 })[0].number
+        $cleanLabels = Get-SfLabelsSorted $clean -Issue $cleanNumber
+        $cleanStatus = Get-SfStatusBody $clean -Issue $cleanNumber
+
+        $g = New-SfIntakeStepGitHub -Lock none
+        Use-SfFakeGitHub $g
+        $g.killAt = $K
+        $null = Invoke-SfNoIssueRun -Lock none
+        $g.dead = $false
+        $g.killAt = 0
+        for ($i = 0; $i -lt 6; $i++) {
+            $g.clock = $g.clock.AddHours(1)
+            $before = "$($g.writes)"
+            $null = Invoke-SfNoIssueRun -Lock none
+            if ($before -eq "$($g.writes)") { break }
+        }
+        Assert-SfFakeGitHubStopped -Gh $g
+        $tickets = @($g.issues.Values | Where-Object { $_.number -ne 1 })
+        $tickets.Count | Should -Be 1 -Because 'intake never makes a second job ticket'
+        $n = [long]$tickets[0].number
+        Get-SfLabelsSorted $g -Issue $n | Should -BeExactly $cleanLabels
+        if ($K -eq 3) {
+            # The named exception (SF-OWNER-FLAG-NO-RUN-1): write 3 is the
+            # status comment after the owner flag. The run with no issue
+            # never picks a job that waits for the owner, and on this host
+            # the coordinator's own label write starts no run. So no run
+            # writes the reason until the owner acts on the job ticket.
+            Get-SfStatusBody $g -Issue $n | Should -BeNullOrEmpty
+        }
+        else { Get-SfStatusBody $g -Issue $n | Should -BeExactly $cleanStatus }
     }
 }
 
