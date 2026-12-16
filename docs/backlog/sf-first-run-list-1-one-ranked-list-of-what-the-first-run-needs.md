@@ -91,7 +91,9 @@ means that the owner chooses before the item is built.
    Owner's hands: the decider GitHub App's key and the Claude credential go
    into the sandbox as secrets.
 7. SF-DECIDER-PROMPT-1: no prompt writes the answer comment that the
-   coordinator reads.
+   coordinator reads. Built on 2026-12-16: the decider's prompt, and the
+   code that writes its answer comment from the model's answer data. The
+   decider workflow of rank 6 runs them; no model run is measured yet.
 8. SF-DECIDER-FIRE-1: no step of the step table asks the decider about a
    job at To sort.
 9. SF-INTAKE-READY-1: no step moves a job from To sort to Ready
