@@ -3072,6 +3072,9 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   `src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1`. The general
   REST call has no PUT.
 - It does not take the coordinator's lock yet (SF-MERGE-COMMAND-LOCK-1).
+  The lock counts a claim only from the coordinator's account through its
+  GitHub App, and the merge command posts with no GitHub App. The owner
+  decides whose claim counts (SF-MERGE-COMMAND-LOCK-SOURCE-1).
 
 Rejected as coordinator:
 - A Claude Code GitHub Action: the coordinator is tested code and needs no
