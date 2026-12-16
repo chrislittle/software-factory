@@ -83,6 +83,7 @@ function Get-SfCoordinatorActionWords {
         'write-status' { 'write the status comment' }
         'open-pull-request' { 'open the pull request' }
         'ask-guard' { 'ask the guard' }
+        'ask-scripts' { 'check the scripts of the work type' }
         'ask-test-run' { 'ask for the test record run' }
         'ask-merge-run' { 'ask the merge workflow for the merge call' }
         'merge' { 'make the merge call' }
@@ -710,6 +711,76 @@ function Resolve-SfCoordinatorGuardStep {
     [pscustomobject]@{ Next = (Get-SfNextStep -Job $doc); Stale = $false }
 }
 
+function Get-SfScriptsReadName {
+    <# The plain name of the scripts read in a failed read (design section 14.1; SF-WORKTYPE-SCRIPTS-GATE-1). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'the scripts of the work type'
+}
+
+function Resolve-SfCoordinatorScriptStep {
+    <#
+    .SYNOPSIS
+        When the step table asks for the scripts of a worker start, reads
+        them and runs the step table again with the answers
+        (SF-WORKTYPE-SCRIPTS-GATE-1; design section 5, The scripts check
+        before a worker start).
+    .DESCRIPTION
+        For each kind the ask names, the registry entry that does the start
+        is the one the start itself uses (Get-SfStartWorkType, with the job's
+        worker:<type> label). The reads: the name of the default branch
+        once (Read-SfCoordinatorDefaultBranch), then each script path of
+        each entry (Get-SfWorkerScriptReadPath) with the file read that
+        routing uses (Get-SfMergeProofFile): HTTP 404 is a missing script.
+        So one builder start adds 4 GET calls, and the start of the reviewer
+        and the security reviewer adds 7. A path that is not a .ps1 file
+        under .factory/ is never read.
+
+        A read that GitHub does not answer is a failed read (design section
+        14.1): the step table then answers with the read wait, never with a
+        missing script and never with a start. A step table answer with no
+        ask-scripts comes back as it was. Throws when the step table asks
+        again after the answers: the caller stops the step.
+
+        The answers count only for this read, in this run: they are never
+        stored. Each run reads the scripts again before each start.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][object]$Read, [Parameter(Mandatory)][object]$Next)
+    $ask = @($Next.Actions | Where-Object { $_['do'] -ceq 'ask-scripts' })
+    if (-not $ask.Count) { return $Next }
+    $repo = $Context.Repository
+    $workerLabels = @($Read.Job['labels'] | Where-Object { $_ -clike 'worker:*' })
+    $jobType = if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null }
+    $doc = [ordered]@{}
+    foreach ($k in $Read.Job.Keys) { $doc[$k] = $Read.Job[$k] }
+    $answers = [ordered]@{}
+    if ($doc.Contains('workerScripts') -and $doc['workerScripts'] -is [System.Collections.IDictionary]) {
+        foreach ($k in $doc['workerScripts'].Keys) { $answers[$k] = $doc['workerScripts'][$k] }
+    }
+    $mainName = $null
+    $failed = $false
+    foreach ($kind in @($ask[0]['kinds'] | ForEach-Object { [string]$_ })) {
+        $entry = Get-SfStartWorkType -Registry $Context.Registry -Kind $kind -JobWorkType $jobType
+        $found = @{}
+        foreach ($scriptPath in @(Get-SfWorkerScriptReadPath -Entry $entry)) {
+            try {
+                if ($null -eq $mainName) { $mainName = Read-SfCoordinatorDefaultBranch -Repository $repo }
+                $found[$scriptPath] = [bool](Get-SfMergeProofFile -Repository $repo -FilePath $scriptPath -Ref $mainName)['found']
+            }
+            catch { $failed = $true; break }
+        }
+        if ($failed) { break }
+        $answers[$kind] = Get-SfWorkerScriptAnswer -Entry $entry -Kind $kind -Found $found
+    }
+    if ($failed) { $doc['failedReads'] = @(@($doc['failedReads'] | Where-Object { $_ }) + (Get-SfScriptsReadName)) }
+    $doc['workerScripts'] = $answers
+    $again = Get-SfNextStep -Job $doc
+    if (@($again.Actions | Where-Object { $_['do'] -ceq 'ask-scripts' }).Count) { throw 'Not known: the step table asked for the scripts again after the coordinator read them.' }
+    $again
+}
+
 function Get-SfCoordinatorStaleGuardWords {
     <# The run's line for a guard decision on a head that moved (SF-COORDINATOR-GUARD-1). #>
     [CmdletBinding()]
@@ -915,6 +986,12 @@ function Invoke-SfCoordinatorJobRound {
             catch { $outcome = @{ failed = (Get-SfCoordinatorActionWords -Action @{ do = 'ask-guard' }) }; break }
             if ($resolved.Stale) { $outcome = "$(Get-SfCoordinatorStaleGuardWords) The run stopped after $steps steps."; break }
             $next = $resolved.Next
+        }
+        if (@($next.Actions | Where-Object { $_.do -eq 'ask-scripts' }).Count) {
+            # SF-WORKTYPE-SCRIPTS-GATE-1: the scripts of the worker the step
+            # starts, read on this run's lock, before any write for the step.
+            try { $next = Resolve-SfCoordinatorScriptStep -Context $Context -Job $Job -Read $read -Next $next }
+            catch { $outcome = @{ failed = (Get-SfCoordinatorActionWords -Action @{ do = 'ask-scripts' }) }; break }
         }
         if (-not $next.Wait -and $steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
 

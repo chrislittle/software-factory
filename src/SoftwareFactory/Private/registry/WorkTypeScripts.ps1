@@ -62,14 +62,30 @@ function Get-SfWorkTypeScriptProblem {
     foreach ($entry in @($Registry['workTypes'])) {
         if ($entry['on'] -ne $true) { continue }
         if (-not @(@($entry['roles']) | Where-Object { $kinds -ccontains [string]$_ }).Count) { continue }
-        foreach ($scriptName in (Get-SfWorkerScriptName)) {
-            $scriptPath = [string]$entry['scripts'][$scriptName]
-            $problem = if (-not (Test-SfWorkerScriptPath -Path $scriptPath)) { 'not-in-factory-folder' }
-            elseif ($Paths -cnotcontains $scriptPath) { 'missing' }
-            else { $null }
-            if ($problem) {
-                [pscustomobject]@{ WorkType = [string]$entry['key']; Name = [string]$entry['name']; Script = $scriptName; Path = $scriptPath; Problem = $problem }
-            }
+        Get-SfWorkTypeEntryScriptProblem -Entry $entry -Paths $Paths
+    }
+}
+
+function Get-SfWorkTypeEntryScriptProblem {
+    <#
+        The rule of Get-SfWorkTypeScriptProblem for one registry entry, on or
+        off: the readiness check and the coordinator's check before a worker
+        start (SF-WORKTYPE-SCRIPTS-GATE-1) use this one rule. -Paths: the
+        script paths that the target has. One object for each problem, in
+        the order start, status, stop.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Entry,
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Paths
+    )
+    foreach ($scriptName in (Get-SfWorkerScriptName)) {
+        $scriptPath = if ($Entry['scripts'] -is [System.Collections.IDictionary]) { [string]$Entry['scripts'][$scriptName] } else { '' }
+        $problem = if (-not (Test-SfWorkerScriptPath -Path $scriptPath)) { 'not-in-factory-folder' }
+        elseif ($Paths -cnotcontains $scriptPath) { 'missing' }
+        else { $null }
+        if ($problem) {
+            [pscustomobject]@{ WorkType = [string]$Entry['key']; Name = [string]$Entry['name']; Script = $scriptName; Path = $scriptPath; Problem = $problem }
         }
     }
 }

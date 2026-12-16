@@ -47,9 +47,20 @@ BeforeAll {
             # SF-ROUTE-RISK-LABEL-1: where the builder of the job's work type
             # runs; the PC takes a risky job.
             builderPlace  = 'pc'
+            # SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator read the scripts
+            # of each kind of worker; by default each kind has all three.
+            workerScripts = (New-SfScriptsAnswers)
         }
         foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
         $job
+    }
+    function New-SfScriptsAnswers {
+        <# The answers of the scripts check for each kind: present, with -Change for some kinds. #>
+        param([hashtable]$Change = @{})
+        $all = [ordered]@{}
+        foreach ($kind in 'builder', 'reviewer', 'security-reviewer') { $all[$kind] = [ordered]@{ result = 'present'; reason = $null } }
+        foreach ($k in $Change.Keys) { if ($null -eq $Change[$k]) { $all.Remove($k) } else { $all[$k] = $Change[$k] } }
+        $all
     }
     # The reason of a risky job whose builder runs at a place that takes no
     # risky job (design section 7; SF-ROUTE-RISK-LABEL-1).
@@ -2508,6 +2519,26 @@ Describe 'the step table: the test record step (SF-TEST-RECORD-WRITER-1)' {
         (Get-SfStep (New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'NO TEST'); labels = $labels; builderPlace = 'pc' })).Step | Should -BeExactly 'back-to-builder'
     }
 
+    It 'the test record sends the job back to a builder only with its scripts (SF-WORKTYPE-SCRIPTS-GATE-1)' {
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict 'NO TEST')
+        $base = @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'NO TEST') }
+        (Get-SfStep (New-SfTrJob $base)).Step | Should -BeExactly 'back-to-builder'
+        # No answer: the step asks for the builder's scripts, and writes nothing.
+        $job = New-SfTrJob $base
+        $job.Remove('workerScripts')
+        $ask = Get-SfStep $job
+        $ask.Step | Should -BeExactly 'ask-scripts'
+        @($ask.Actions).Count | Should -Be 1
+        @($ask.Actions[0].kinds) | Should -Be @('builder')
+        # A missing script: the job waits for the owner, and no builder starts.
+        $missing = [ordered]@{ result = 'missing'; reason = 'The coordinator starts no builder. M.' }
+        $out = Get-SfStep (New-SfTrJob ($base + @{ workerScripts = (New-SfScriptsAnswers @{ builder = $missing }) }))
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'The coordinator starts no builder. M.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        $out.Status.state | Should -BeExactly 'ci'
+    }
+
     It 'a test record the coordinator could not read: the job waits for the owner: <What>' -ForEach @(
         @{ What = 'the reader gave $null'; Record = $null; Drop = $false }
         @{ What = 'the job has no testRecord key'; Record = $null; Drop = $true }
@@ -3161,5 +3192,212 @@ Describe 'a builder pushes a head whose tests fail (SF-CLOUD-TEST-TOOLS-1)' {
         $w.kind | Should -Be 'builder'
         $w.round | Should -Be 2
         @($w.findings) | Should -Contain "${script:runLink}46"
+    }
+}
+
+Describe 'the step table: no worker starts without its scripts (SF-WORKTYPE-SCRIPTS-GATE-1)' {
+    # Design section 5, The scripts check before a worker start: every start
+    # of a builder, a reviewer or a security reviewer reads the answer of the
+    # scripts check for that kind (workerScripts, from the coordinator). With
+    # no answer, the step asks for one (ask-scripts) and writes nothing. A
+    # missing script, or an answer that is Not known, makes the job wait for
+    # the owner, with no worker start and no state label move.
+
+    BeforeAll {
+        $script:gateMissing = [ordered]@{ result = 'missing'; reason = 'The coordinator starts no builder. The work type X has no start script (.factory/x/start.ps1) on the default branch. Add each missing script to the default branch.' }
+        $script:gateUnknown = [ordered]@{ result = 'not-known'; reason = 'Not known: the coordinator could not read the scripts of the work type X. The coordinator starts no builder.' }
+        function Get-SfGateCase {
+            <# One job for each worker start of the step table, with -Scripts as its answers ('<missing>': no key). #>
+            param([string]$Start, [AllowNull()][object]$Scripts)
+            $job = switch ($Start) {
+                'ready' { New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude') } }
+                'building-first' { New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $null } } }
+                'building-ci-failed' {
+                    New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:A }
+                        workers = @((New-SfWorker -Round 1 -StartCommit $null)); ciRuns = @((New-SfRun -Commit $script:A -Conclusion 'failure'))
+                    }
+                }
+                'building-reviewers' { New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'risk:risky'); branch = @{ head = $script:A }; workers = @((New-SfWorker -Round 1 -StartCommit $null)) } }
+                'review-start' {
+                    New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:risky'); branch = @{ head = $script:B }
+                        verdicts = @((New-SfVerdict -Commit $script:B -Id 3)); workers = @((New-SfWorker -Round 1), (New-SfWorker -Kind 'reviewer' -StartCommit $script:B))
+                    }
+                }
+                'review-fix' {
+                    New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }
+                        verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 3)); workers = @((New-SfWorker -Round 1), (New-SfWorker -Kind 'reviewer' -StartCommit $script:B))
+                    }
+                }
+                'ci-failed' { New-SfCiJob @{ ciRuns = @((New-SfRun -Commit $script:C -Conclusion 'failure' -Id 33)) } }
+            }
+            if ($Scripts -is [string] -and $Scripts -ceq '<missing>') { $job.Remove('workerScripts') } else { $job.workerScripts = $Scripts }
+            $job
+        }
+    }
+    # Read at discovery: -ForEach takes its cases before BeforeAll runs.
+    # Kinds: the kinds that the start starts, in its order; Other: a kind it
+    # does not start.
+    $gateStarts = @(
+        @{ Start = 'ready'; Step = 'start-builder'; Kinds = @('builder'); Other = 'reviewer' }
+        @{ Start = 'building-first'; Step = 'start-builder'; Kinds = @('builder'); Other = 'reviewer' }
+        @{ Start = 'building-ci-failed'; Step = 'start-builder'; Kinds = @('builder'); Other = 'security-reviewer' }
+        @{ Start = 'building-reviewers'; Step = 'start-reviewers'; Kinds = @('reviewer', 'security-reviewer'); Other = 'builder' }
+        @{ Start = 'review-start'; Step = 'start-reviewers'; Kinds = @('security-reviewer'); Other = 'reviewer' }
+        @{ Start = 'review-fix'; Step = 'back-to-builder'; Kinds = @('builder'); Other = 'security-reviewer' }
+        @{ Start = 'ci-failed'; Step = 'back-to-builder'; Kinds = @('builder'); Other = 'reviewer' }
+    )
+
+    It '<Start>: each kind it starts has its scripts, so the step starts the worker' -ForEach $gateStarts {
+        $out = Get-SfStep (Get-SfGateCase -Start $Start -Scripts (New-SfScriptsAnswers))
+        $out.Step | Should -BeExactly $Step
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be $Kinds
+        (Get-SfDo $out 'ask-scripts').Count | Should -Be 0
+    }
+
+    It '<Start>: with no answer, the step asks for the scripts of the kinds it starts, and writes nothing' -ForEach $gateStarts {
+        $out = Get-SfStep (Get-SfGateCase -Start $Start -Scripts '<missing>')
+        $out.Step | Should -BeExactly 'ask-scripts'
+        $out.Wait | Should -BeFalse
+        $out.NeedsOwner | Should -BeFalse
+        $out.Status | Should -BeNullOrEmpty
+        @($out.Actions).Count | Should -Be 1 -Because 'no label, no start and no status before the answer'
+        $out.Actions[0].do | Should -BeExactly 'ask-scripts'
+        @($out.Actions[0].kinds) | Should -Be $Kinds
+    }
+
+    It '<Start>: answers for other kinds only: the step asks for the kinds it starts' -ForEach $gateStarts {
+        $answers = [ordered]@{ $Other = [ordered]@{ result = 'present'; reason = $null } }
+        $out = Get-SfStep (Get-SfGateCase -Start $Start -Scripts $answers)
+        $out.Step | Should -BeExactly 'ask-scripts'
+        @($out.Actions[0].kinds) | Should -Be $Kinds
+    }
+
+    It '<Start>: a missing script of a kind it starts: the job waits for the owner with that reason, no worker starts, and no state label moves' -ForEach $gateStarts {
+        $kind = $Kinds[-1]
+        $job = Get-SfGateCase -Start $Start -Scripts (New-SfScriptsAnswers @{ $kind = $script:gateMissing })
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly $script:gateMissing.reason
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0
+        $out.Status.state | Should -BeExactly (Get-SfJobLabelStateFromTest $job).State
+        $out.Status.reason | Should -BeExactly $script:gateMissing.reason
+    }
+
+    It '<Start>: an answer that is Not known: the job waits for the owner with that reason, and no worker starts' -ForEach $gateStarts {
+        $out = Get-SfStep (Get-SfGateCase -Start $Start -Scripts (New-SfScriptsAnswers @{ $Kinds[0] = $script:gateUnknown }))
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly $script:gateUnknown.reason
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It '<Start>: an answer in a shape the step table does not know is Not known' -ForEach $gateStarts {
+        $out = Get-SfStep (Get-SfGateCase -Start $Start -Scripts (New-SfScriptsAnswers @{ $Kinds[0] = [ordered]@{ result = 'present-ish'; reason = $null } }))
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -Match '^Not known: the coordinator could not read the scripts of the '
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It '<Start>: a missing script of a kind it does not start stops nothing' -ForEach $gateStarts {
+        $out = Get-SfStep (Get-SfGateCase -Start $Start -Scripts (New-SfScriptsAnswers @{ $Other = $script:gateMissing }))
+        $out.Step | Should -BeExactly $Step
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be $Kinds
+    }
+
+    It '<Start>: a paused factory asks for no scripts: the pause answers first' -ForEach $gateStarts {
+        $job = Get-SfGateCase -Start $Start -Scripts '<missing>'
+        $job.paused = $true
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait'
+        $out.Reason | Should -BeExactly 'The factory is paused. The coordinator starts no worker.'
+        (Get-SfDo $out 'ask-scripts').Count | Should -Be 0
+    }
+
+    It 'Ready with no builder room asks for no scripts: no worker would start' {
+        $job = Get-SfGateCase -Start 'ready' -Scripts '<missing>'
+        $job.builderRoom = $false
+        (Get-SfStep $job).Step | Should -BeExactly 'wait'
+    }
+
+    It 'a job that waits for the owner, whose status comment does not show the wait, asks for the scripts and then writes their reason' {
+        # A run stopped after the needs-owner label and before the status:
+        # the next run reads the scripts again, and the owner reads why.
+        $job = Get-SfGateCase -Start 'ready' -Scripts '<missing>'
+        $job.labels = @($job.labels) + 'factory:needs-owner'
+        $ask = Get-SfStep $job
+        $ask.Step | Should -BeExactly 'ask-scripts'
+        @($ask.Actions[0].kinds) | Should -Be @('builder')
+        $job.workerScripts = New-SfScriptsAnswers @{ builder = $script:gateMissing }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly $script:gateMissing.reason
+        Get-SfDoOrder $out | Should -BeExactly 'write-status'
+        # With the scripts there, the owner's label alone keeps the job.
+        $job.workerScripts = New-SfScriptsAnswers
+        $kept = Get-SfStep $job
+        $kept.Reason | Should -BeExactly 'The job waits for the owner.'
+        (Get-SfDo $kept 'start-worker').Count | Should -Be 0
+    }
+
+    It 'the owner adds the script and removes the needs-owner label: the next run starts the builder' {
+        $job = Get-SfGateCase -Start 'ready' -Scripts (New-SfScriptsAnswers @{ builder = $script:gateMissing })
+        $first = Get-SfStep $job
+        $job.statusComment = Write-SfBody $first.Status
+        $job.workerScripts = New-SfScriptsAnswers
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'start-builder'
+    }
+
+    Context 'kill and resume (hard rule 3)' {
+
+        It '<Start>: a run that stops after action <Stop> of the wait: the next runs read the scripts again, write the reason once, and no worker ever starts' -ForEach @(
+            foreach ($s in @(@('ready', 'builder'), @('building-first', 'builder'), @('building-ci-failed', 'builder'), @('building-reviewers', 'security-reviewer'), @('review-start', 'security-reviewer'), @('review-fix', 'builder'), @('ci-failed', 'builder'))) {
+                @{ Start = $s[0]; Kind = $s[1]; Stop = 0 }
+                @{ Start = $s[0]; Kind = $s[1]; Stop = 1 }
+                @{ Start = $s[0]; Kind = $s[1]; Stop = 2 }
+            }
+        ) {
+            $job = Get-SfGateCase -Start $Start -Scripts '<missing>'
+            $labels = [System.Collections.Generic.List[string]]::new()
+            foreach ($l in @($job.labels)) { $labels.Add($l) }
+            $before = @($labels) -join ','
+            $starts = 0
+            $asks = 0
+            $settled = $false
+            for ($run = 0; $run -lt 6; $run++) {
+                $job.labels = @($labels)
+                # Each run reads fresh: no answer, then the coordinator's
+                # read, which finds every kind's start script missing.
+                $job.Remove('workerScripts')
+                $out = Get-SfStep $job
+                if ($out.Step -ceq 'ask-scripts') {
+                    $asks++
+                    $job.workerScripts = New-SfScriptsAnswers @{ $Kind = $script:gateMissing }
+                    $out = Get-SfStep $job
+                }
+                $n = 0
+                foreach ($a in @($out.Actions)) {
+                    if ($run -eq 0 -and $n -ge $Stop) { break }
+                    $n++
+                    switch ($a.do) {
+                        'labels' { foreach ($r in @($a.remove)) { [void]$labels.Remove($r) }; foreach ($x in @($a.add)) { if (-not $labels.Contains($x)) { $labels.Add($x) } } }
+                        'write-status' { $job.statusComment = Write-SfBody $a.status }
+                        'start-worker' { $starts++ }
+                    }
+                }
+                if ($run -gt 0 -and $out.Wait -and @($out.Actions).Count -eq 0) { $settled = $true; break }
+            }
+            $settled | Should -BeTrue -Because 'the job settles in one state'
+            $starts | Should -Be 0
+            $asks | Should -BeGreaterThan 0
+            @($labels) -join ',' | Should -BeExactly ($before + ',factory:needs-owner')
+            $st = (Read-SfBody $job.statusComment).Status
+            $st.needsOwner | Should -BeTrue
+            $st.reason | Should -BeExactly $script:gateMissing.reason
+        }
     }
 }

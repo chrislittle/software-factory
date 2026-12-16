@@ -64,6 +64,9 @@ BeforeAll {
             builderRoom = $true; ciRunners = 'fixed'; lock = 'held'; guardDecision = $null; readErrors = @()
             mergeCall = 'allowed'; paused = $false; failedReads = @()
             branchRisk = [ordered]@{ result = 'normal'; reason = $null }
+            # SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator's scripts check
+            # found each script of each kind, so a start goes on.
+            workerScripts = [ordered]@{ builder = [ordered]@{ result = 'present'; reason = $null }; reviewer = [ordered]@{ result = 'present'; reason = $null }; 'security-reviewer' = [ordered]@{ result = 'present'; reason = $null } }
         }
         foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
         $job
