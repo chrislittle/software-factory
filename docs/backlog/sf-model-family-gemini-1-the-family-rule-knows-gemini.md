@@ -121,3 +121,15 @@ cases):
   (`GPT-5.3-Codex`, `GPT-5.4 nano`, `Gemini 3.8 Flash TTS`, `Gemini
   Embedding 2`) still give Not known. That is the safe answer, but those
   work types cannot show a family.
+
+### Review (2026-12-16)
+
+Independent review: SHIP, 0 must fix, 2 should fix, both fixed in this
+branch. The written id rule said more than the code did: the design and the
+help now say that the version is digits with dots, and that every other
+part is letters only and never a maker's name or "or" or "and", so one name
+or id cannot name two makers. The rule now refuses such a word in an id and
+in a Gemini name. Eight near-miss cases pin it (105 cases in all). Mutation
+checks of the fix: 4 applied, 4 caught (each new refusal removed; the part
+after the version widened to digits). Ids with a dash inside the version
+are noted in SF-MODEL-FAMILY-NAMES-1.
