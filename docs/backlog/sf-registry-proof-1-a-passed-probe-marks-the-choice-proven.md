@@ -28,3 +28,7 @@ The fix: each probe item writes a probe record in the repository, and
   `to-prove`, or the reader refuses it by name.
 - A test: a passed probe record changes the entry to `proven`.
 - The app shows which probe proved each choice.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 11 (should fix): the catalogue says things that are not true. `routine-decider` and `claude-api-decider` are on (catalogue lines 354-391), but design lines 1997-2003 say such an answer counts for nothing; the two Claude reviewers say proven (catalogue lines 168, 194) and no run is recorded; a Copilot-only owner is told to make a Claude Code Desktop task (`PcWorkerStart.ps1:498`).

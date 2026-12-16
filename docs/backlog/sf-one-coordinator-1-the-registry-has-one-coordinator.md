@@ -39,3 +39,7 @@ open here.
   each with a mutation check.
 - A node test of the app's Problems line for two coordinators, held to the
   same fixture as the PowerShell test.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 5 (should fix): a coordinator that stops tells nobody (`Invoke-SfCoordinatorRun.ps1:59-80,118-131`); the GitHub Actions host has no schedule (`factory-coordinator.yml:13-30`).

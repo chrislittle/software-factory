@@ -48,3 +48,7 @@ from a clone. A module from the PowerShell Gallery has no `docs` folder. So
 the package also holds the agent guide, and the prompts in the README say
 where the guide is in an installed module. A test reads the guide from the
 copied package.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 10 (blocks v1): the one install method cannot ship. The module reads files outside its folder (`Start-SfApp.ps1:61`; `WorkTypeRegistry.ps1:19`), and the manifest has no GUID. The review orders the work: SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1, SF-INSTALL-CLEAN-PC-1, SF-APP-LOCAL-2.
