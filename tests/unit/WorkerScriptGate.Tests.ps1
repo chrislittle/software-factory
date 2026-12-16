@@ -213,6 +213,13 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
             $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($start.Substring(0, 77))...) on the default branch. The work type has 2 more script paths that are not a .ps1 file under .factory/. Add each missing script to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
         }
 
+        It 'counts the missing scripts after a first path outside .factory/' {
+            $entry = New-SfLongEntry -Shape 'out', 'in', 'in'
+            $start = [string]$entry['scripts']['start']
+            $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing @(Get-SfGatePaths $entry))
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The start script of the work type $script:cutName ($($start.Substring(0, 77))...) is not a .ps1 file under .factory/. The work type has 2 more missing scripts. Add each missing script to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
+        }
+
         It 'keeps each mix of missing scripts and paths outside .factory/ within 495 characters, and two kinds within 1000' {
             $checked = 0
             foreach ($a0 in 'in', 'out') {
