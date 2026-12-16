@@ -23,7 +23,13 @@ BeforeAll {
             Every external call in a .ps1, .psm1, .js, .mjs or .html file under
             $Root/src that is not in a boundary folder, as "path:line what".
         #>
-        param([Parameter(Mandatory)][string]$Root)
+        param(
+            [Parameter(Mandatory)][string]$Root,
+            # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: each file the scan read, as a
+            # path from $Root, so a test can prove that the scan reads the
+            # script templates the bootstrap writes into a target.
+            [System.Collections.Generic.List[string]]$Scanned
+        )
 
         $allowed = @('src/SoftwareFactory/Private/external/', 'src/app/external/')
         $src = Join-Path $Root 'src'
@@ -47,6 +53,7 @@ BeforeAll {
         foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.js', '.mjs', '.html' }) {
             $rel = [System.IO.Path]::GetRelativePath($Root, $file.FullName) -replace '\\', '/'
             if ($allowed | Where-Object { $rel.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) }) { continue }
+            if ($null -ne $Scanned) { $Scanned.Add($rel) }
 
             if ($file.Extension -in '.ps1', '.psm1') {
                 $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
@@ -131,6 +138,27 @@ Describe 'the external call boundary: the repository' {
     It 'no file in src/ makes an external call outside the boundary folders' {
         $found = @(Find-SfBoundaryViolation -Root $script:repoRoot)
         $found -join '; ' | Should -BeNullOrEmpty -Because 'every external call goes in src/SoftwareFactory/Private/external/ or src/app/external/ (CLAUDE.md hard rule 2)'
+    }
+}
+
+Describe 'the external call boundary: the script templates of the work types' {
+
+    # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the bootstrap writes these templates
+    # into a target, where the factory runs them. A template makes no call
+    # that leaves the process: the work is in the module, behind its
+    # boundary folder (CLAUDE.md hard rule 2).
+    It 'the repository scan reads every script template under Templates/bootstrap/work-types' {
+        $scanned = [System.Collections.Generic.List[string]]::new()
+        $null = @(Find-SfBoundaryViolation -Root $script:repoRoot -Scanned $scanned)
+        $folder = Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types'
+        $templates = @(Get-ChildItem -LiteralPath $folder -Recurse -File -Filter '*.ps1' | ForEach-Object { [System.IO.Path]::GetRelativePath($script:repoRoot, $_.FullName) -replace '\\', '/' })
+        $templates.Count | Should -BeGreaterThan 0
+        foreach ($rel in $templates) { $scanned | Should -Contain $rel }
+    }
+
+    It 'finds a call in a script template' {
+        $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Templates/bootstrap/work-types/contoso-builder/start.ps1' = "param(`$InputPath)`ngh issue edit 3 --add-assignee x" }
+        @(Find-SfBoundaryViolation -Root $root).Count | Should -Be 1
     }
 }
 

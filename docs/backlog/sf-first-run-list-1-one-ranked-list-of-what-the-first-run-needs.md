@@ -61,9 +61,11 @@ board order of each item in `Stage 1: pieces` is its rank. "Owner's hands"
 means that the owner does a step with his own account. "Owner's decision"
 means that the owner chooses before the item is built.
 
-1. SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the install writes only the scripts of
-   the Copilot cloud agent (`BootstrapPlan.ps1`, `$plannedScripts`), so no
-   Claude cloud worker can start.
+1. SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the install wrote only the scripts of
+   the Copilot cloud agent, so no Claude cloud worker could start. Built on
+   2026-12-16: the install now writes the scripts of each work type that is
+   on and has a template. The Claude reviewers have no templates yet
+   (SF-CLOUD-REVIEWERS-1).
 2. SF-WORKTYPE-SCRIPTS-GATE-1: with a script missing, the coordinator writes
    a start record that no worker answers, and the job shows "The builder
    runs" with no end.

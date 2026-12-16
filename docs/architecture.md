@@ -303,10 +303,11 @@ The install puts the factory into a repository with one pull request ([design se
   - the Factory control issue, if there is none;
   - one pull request from `factory/bootstrap`, with the settings file, the registry, the agent definitions and the `CI result` job;
   - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy;
+  - in that pull request, the start, status and stop scripts of each work type that is on and gets a start record, from the templates that the catalogue names. It never changes a script that the target has;
   - in that pull request, when the Copilot cloud agent is on and the environment `factory-copilot-start` is ready, the workflow `factory-copilot-start.yml`, the three scripts of the work type and the module copy. Only then does it read that environment, with [`Private/external/FactoryReadyGitHub.ps1`](../src/SoftwareFactory/Private/external/FactoryReadyGitHub.ps1). The read never gets a secret's value.
 - **Never.** It never pushes to the default branch, stores a secret, asks for the Copilot start token or starts a worker.
 - **The readiness check.** `Test-SfFactoryReady` reads the target and writes nothing. It says Passed, Missing or Not known for each part.
-- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (88), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`CopilotStartBootstrap.Tests.ps1`](../tests/unit/CopilotStartBootstrap.Tests.ps1) (25; Pester runs 35 cases), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (73), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
+- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (88), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`CopilotStartBootstrap.Tests.ps1`](../tests/unit/CopilotStartBootstrap.Tests.ps1) (26; Pester runs 36 cases), [`WorkTypeScriptBootstrap.Tests.ps1`](../tests/unit/WorkTypeScriptBootstrap.Tests.ps1) (24; Pester runs 31 cases), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (73), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
 
 ### 3.9 The merge command
 
@@ -527,7 +528,7 @@ It recommends that the module stays the engine, and that a small signed Windows 
 ## 7. What is not built yet
 
 - The decider, which sorts each new item: [SF-DECIDER-1](backlog/sf-decider-1-the-decider.md).
-- The part that starts the workers on the PC, and the start of the GitHub Copilot cloud agent: [SF-WORKER-START-PC-1](backlog/sf-worker-start-pc-1-the-pc-command-and-the-scripts-of-the-pc-work-types.md), [SF-WORKER-START-GITHUB-1](backlog/sf-worker-start-github-1-the-scripts-of-the-copilot-cloud-agent.md). The install does not write the scripts of a work type yet: [SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1](backlog/sf-worktype-scripts-bootstrap-1-the-bootstrap-writes-the-scripts.md).
+- The part that starts the workers on the PC, and the start of the GitHub Copilot cloud agent: [SF-WORKER-START-PC-1](backlog/sf-worker-start-pc-1-the-pc-command-and-the-scripts-of-the-pc-work-types.md), [SF-WORKER-START-GITHUB-1](backlog/sf-worker-start-github-1-the-scripts-of-the-copilot-cloud-agent.md). The install writes the scripts of each work type that has templates; the reviewers have none yet: [SF-CLOUD-REVIEWERS-1](backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md).
 - The coordinator's merge call: [SF-COORDINATOR-MERGE-1](backlog/sf-coordinator-merge-1-the-coordinator-makes-the-merge-call.md), [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - A wake label at the end of each worker: [SF-WAKE-LABEL-1](backlog/sf-wake-label-1-every-worker-ends-with-a-wake-label.md).
 - A time limit for each worker run: [SF-WORKER-TIME-LIMIT-1](backlog/sf-worker-time-limit-1-each-work-type-has-a-time-limit.md).

@@ -4202,7 +4202,7 @@ to end (SF-FLOWS-1). The part for the owner's PC is built and tested
 (SF-WORKER-START-PC-1). No run of it with nothing pressed is measured
 (SF-PC-DESKTOP-TASK-RUN-1). The part for a GitHub-hosted runner
 (SF-WORKER-START-GITHUB-1) is not built. The contract, the check and the
-readiness line below are built.
+readiness line below are built, and the bootstrap writes the scripts (Where the scripts come from, below).
 
 **The owner's decisions of 2026-11-30.** The owner said, on 2026-11-30:
 
@@ -4329,6 +4329,37 @@ section 5 rejects.
 A coordinator and a decider get no start record either. The registry still
 names three script paths for each entry, and nothing runs them for these
 roles (SF-WORKTYPE-SCRIPTS-ROLES-1).
+
+**Where the scripts come from (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1).** The
+bootstrap writes the scripts into the target, in its one pull request
+(section 13, step 5).
+
+- The catalogue names the template of each script. The script path
+  `.factory/work-types/<key>/<name>.ps1` of a catalogue entry has its
+  template at `Templates/bootstrap/work-types/<key>/<name>.ps1` in the
+  factory (`Get-SfWorkTypeScriptTemplateName`). A new catalogue entry
+  needs its entry and its template files, and no code. The registry
+  schema does not change.
+- The bootstrap writes the three scripts of each work type that is on and
+  fills a role with a start record: the entries that the script check
+  reads. A coordinator, a decider and a scan get none.
+- It writes a script only for an entry that the catalogue has, only at
+  the path that the catalogue names, and only when the factory has its
+  template. A path that the owner changed in the target's own registry is
+  never written.
+- It never changes a script that the target has. When the text is not the
+  template's, Your actions says so.
+- The scripts of the Copilot cloud agent keep the gate of the Copilot
+  start: they go into the pull request only with the workflow
+  `factory-copilot-start.yml` (How the Copilot cloud agent starts, below).
+- Today the factory has the templates of the Claude Code and GitHub
+  Copilot CLI builders on the PC, the Claude cloud builder and the Copilot
+  cloud agent. The templates of the reviewers come from their own items
+  (SF-REVIEWER-RULES-CHECKOUT-1, SF-CLOUD-REVIEWERS-1). Until then, the
+  script check names the reviewer scripts as missing.
+- A template makes no call that leaves the process. The work is in the
+  module, behind its boundary folder (hard rule 2).
+  `tests/unit/Boundary.Tests.ps1` reads each template.
 
 **The test tools of a cloud worker (SF-CLOUD-TEST-TOOLS-1).** The proxy of
 the "Default" cloud environment refuses `www.powershellgallery.com` and
@@ -5766,10 +5797,14 @@ The steps:
      `docs/backlog` folder (no backlog, or a backlog of issues);
    - the builder and reviewer agent definitions for the work types that are
      on;
-   - no start, status or stop script yet, but for the Copilot cloud agent
-     (below; section 7, How a worker starts;
-     SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). Your actions names each work type
-     that is on and has no script in the target or in the pull request;
+   - the start, status and stop scripts of each work type that is on and
+     gets a start record, from the templates that the catalogue names, at
+     the paths that the catalogue names (section 7, Where the scripts come
+     from; SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). The scripts of the Copilot
+     cloud agent go only with the Copilot start workflow (below). A script
+     that the target has is never changed. Your actions names each work
+     type that is on and has no script in the target or in the pull
+     request;
    - a final CI job named `CI result` that needs every other job (section 5,
      and the factory's AGENTS.md section 3), added to the target's CI, or a
      small CI workflow when the target has none. When more than one workflow
@@ -7403,7 +7438,7 @@ security reviewer, CI and the guard. It has no way round any of them.
 | The `CI result` job | No change, if the target has one. | In the bootstrap |
 | The agent definitions and the rule files that the factory wrote | The same rule as the workflow: unchanged gets the new text, changed is never written over. | Not built |
 | The Copilot start workflow | The same rule as the coordinator workflow. | Not built. The bootstrap writes it when the environment is ready (SF-COPILOT-AGENT-START-BOOTSTRAP-1) |
-| The start, status and stop scripts of each work type | The same rule. | Not built. The bootstrap writes only those of the Copilot cloud agent (SF-COPILOT-AGENT-START-BOOTSTRAP-1, SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1) |
+| The start, status and stop scripts of each work type | The same rule. | Not built. The bootstrap writes the scripts that a target does not have, and never changes one that it has (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1) |
 | The pin | `factoryVersion` and `factoryCommit` of the new release, last. | Not built |
 
 The update command also makes each factory label that is missing (section

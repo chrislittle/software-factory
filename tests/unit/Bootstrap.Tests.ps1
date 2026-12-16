@@ -193,10 +193,16 @@ Describe 'the bootstrap plan: a new repository' {
         }
     }
 
-    It 'puts exactly the factory files, the backlog README, the agent definitions and a CI workflow into the pull request' {
+    It 'puts exactly the factory files, the backlog README, the agent definitions, the scripts and a CI workflow into the pull request' {
+        # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the scripts of each work type that
+        # is on, gets a start record and has its templates (here the two
+        # Claude builders; the reviewers have no template yet).
         @($script:plan.Files | ForEach-Object path | Sort-Object) | Should -Be @(
             '.claude/agents/factory-builder.md', '.claude/agents/factory-reviewer.md', '.claude/agents/factory-security-reviewer.md',
-            '.factory/settings.json', '.factory/work-types.json', '.github/workflows/ci.yml', 'docs/backlog/README.md')
+            '.factory/settings.json', '.factory/work-types.json',
+            '.factory/work-types/claude-cloud-builder/start.ps1', '.factory/work-types/claude-cloud-builder/status.ps1', '.factory/work-types/claude-cloud-builder/stop.ps1',
+            '.factory/work-types/claude-code-pc-builder/start.ps1', '.factory/work-types/claude-code-pc-builder/status.ps1', '.factory/work-types/claude-code-pc-builder/stop.ps1',
+            '.github/workflows/ci.yml', 'docs/backlog/README.md')
         foreach ($f in $script:plan.Files) { $f.change | Should -Be 'add' }
     }
 
