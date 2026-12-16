@@ -155,6 +155,16 @@ Describe 'the model family of a work type, from its model field' {
         @{ Model = 'google-gemini-4-carbon'; Why = 'another word before the maker' }
         @{ Model = 'openai/gpt-5.4'; Why = 'a path before the maker' }
         @{ Model = 'gemini-4-carbon (to be measured)'; Why = 'an id that is still to be measured' }
+        # Review of SF-MODEL-FAMILY-GEMINI-1: each pins one side rule that
+        # keeps one name or id from naming two makers.
+        @{ Model = 'gemini-2.5-pro-gpt-5'; Why = 'a digit after the version (two ids joined)' }
+        @{ Model = 'claude-opus-4-6'; Why = 'a version with a dash, not a dot' }
+        @{ Model = 'gemini-2.5-pro-or-claude'; Why = 'a joining word and a maker after the version' }
+        @{ Model = 'gemini-2.5-pro-claude'; Why = 'a maker after the version' }
+        @{ Model = 'gpt-claude-5'; Why = 'a maker before the version' }
+        @{ Model = 'gemini-and-4'; Why = 'a joining word before the version' }
+        @{ Model = 'Gemini 4 Carbon Or Claude'; Why = 'a joining word and a maker in a Gemini name' }
+        @{ Model = 'Gemini 4 Claude'; Why = 'a maker as a Gemini model name' }
     ) {
         Get-SfFamily @{ key = 'x'; product = 'Copilot cloud agent'; model = $Model } | Should -BeNullOrEmpty
     }

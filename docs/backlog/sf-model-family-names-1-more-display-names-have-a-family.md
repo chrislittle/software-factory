@@ -28,3 +28,10 @@ family, and SF-REVIEW-MODE-1 cannot use it. The model ids of these models
 - Near-miss names stay Not known: wrong case, a maker with no version,
   models of two makers.
 - A mutation check for each changed pattern.
+
+## Note from the review of SF-MODEL-FAMILY-GEMINI-1 (2026-12-16)
+
+Ids with a dash inside the version, such as `claude-opus-4-6`, or a date
+part after the version, such as `claude-sonnet-4-5-20250929`, give Not
+known. Whether a tool takes ids in these forms is not verified: read the
+maker's page first, and add each form that a page shows, with its date.

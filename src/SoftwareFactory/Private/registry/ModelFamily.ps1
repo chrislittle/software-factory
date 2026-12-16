@@ -30,10 +30,13 @@ function Get-SfWorkTypeModelFamily {
           can join two words with a dash (Gemini 4 Carbon, Gemini 2.5
           Flash-Lite): Gemini (SF-MODEL-FAMILY-GEMINI-1);
         - an id in lower case: the maker (claude, gpt or gemini), then
-          parts joined by dashes, one of which is the version
-          (claude-opus-4.6, gpt-5.4, gemini-4-carbon): the maker's family
-          (SF-MODEL-FAMILY-GEMINI-1; the forms are in its item file, with
-          the pages and the date they were read).
+          parts joined by dashes. One part is the version: digits, with
+          dots between them. Every other part is lower-case letters only,
+          and is never a maker's name or "or" or "and", so an id cannot
+          name two makers (claude-opus-4.6, gpt-5.4, gemini-4-carbon): the
+          maker's family (SF-MODEL-FAMILY-GEMINI-1; the forms are in its
+          item file, with the pages and the date they were read). The
+          words of a Gemini name follow the same rule.
         All parts of one maker give that family. Anything else is $null (Not
         known): models of two makers, a part that is not a model name ("to
         be measured", "or another model", "No model"), a maker with no
@@ -52,8 +55,11 @@ function Get-SfWorkTypeModelFamily {
         $name = $part.Trim()
         if ($name -cmatch '^Claude [A-Z][a-z]+ [0-9]+(\.[0-9]+)*$') { $found.Add($names.Claude) }
         elseif ($name -cmatch '^GPT-[0-9]+(\.[0-9]+)*( [A-Z][a-z]+)?$') { $found.Add($names.Gpt) }
-        elseif ($name -cmatch '^Gemini [0-9]+(\.[0-9]+)*( [A-Z][a-z]+(-[A-Z][a-z]+)?)+$') { $found.Add($names.Gemini) }
-        elseif ($name -cmatch '^(?<maker>claude|gpt|gemini)(-[a-z]+)*-[0-9]+(\.[0-9]+)*(-[a-z]+)*$') {
+        # A word after the maker is never a maker's name or a joining word,
+        # so one name or id cannot name two makers (review of
+        # SF-MODEL-FAMILY-GEMINI-1).
+        elseif ($name -cmatch '^Gemini [0-9]+(\.[0-9]+)*( (?!(Claude|Gpt|Gemini|Or|And)\b)[A-Z][a-z]+(-[A-Z][a-z]+)?)+$') { $found.Add($names.Gemini) }
+        elseif ($name -cmatch '^(?<maker>claude|gpt|gemini)(-(?!(claude|gpt|gemini|or|and)(-|$))[a-z]+)*-[0-9]+(\.[0-9]+)*(-(?!(claude|gpt|gemini|or|and)(-|$))[a-z]+)*$') {
             switch -CaseSensitive ($Matches['maker']) {
                 'claude' { $found.Add($names.Claude) }
                 'gpt' { $found.Add($names.Gpt) }

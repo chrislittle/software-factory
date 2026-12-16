@@ -3459,9 +3459,13 @@ measured:
 - parts that are all GPT models (`GPT-6.1 Sol`) give the family GPT;
 - parts that are all Gemini models (`Gemini 4 Carbon`, `Gemini 2.5
   Flash-Lite`) give the family Gemini (SF-MODEL-FAMILY-GEMINI-1);
-- a model id is in lower case: the maker, then parts joined by dashes, one
-  of which is the version. `claude-opus-4.6` gives Claude, `gpt-5.4` gives
-  GPT, and `gemini-4-carbon` gives Gemini. The item file names the pages
+- a model id is in lower case: the maker, then parts joined by dashes. One
+  part is the version: digits, with dots between them. Every other part is
+  lower-case letters only, and is never a maker's name or "or" or "and", so
+  one id cannot name two makers. The words of a Gemini name follow the same
+  rule. `claude-opus-4.6` gives Claude, `gpt-5.4` gives GPT, and
+  `gemini-4-carbon` gives Gemini. An id with a dash inside the version
+  (`claude-opus-4-6`) is Not known (SF-MODEL-FAMILY-NAMES-1). The item file names the pages
   of Google and GitHub that show these forms, and the date they were read;
 - anything else is Not known: models of two makers, a maker with no
   version ("Gemini", "gpt"), "to be measured", "No model", or other words.
