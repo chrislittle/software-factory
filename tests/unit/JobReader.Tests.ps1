@@ -695,7 +695,7 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
             $rd.Remove('riskCompare')
             $built = ConvertTo-SfJobOf $rd
             $built.Job.branchRisk.result | Should -BeExactly 'not-known'
-            $built.Job.branchRisk.reason | Should -BeExactly 'Not known: the coordinator could not read the changed files of the branch.'
+            $built.Job.branchRisk.reason | Should -BeExactly 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.'
         }
 
         It 'settings that were not read are Not known' {
@@ -715,6 +715,30 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
             $built = ConvertTo-SfJobOf $rd
             $built.Job.Contains('branchRisk') | Should -BeFalse
             @($built.Job.failedReads) | Should -Not -Contain 'the changed files of the branch'
+        }
+
+        It 'builderPlace is the runsOn of the job''s own builder work type in the registry: <What>' -ForEach @(
+            @{ What = 'a PC builder'; Type = 'claude-code-pc-builder'; Want = 'pc' }
+            @{ What = 'a builder on a GitHub-hosted runner'; Type = 'copilot-coding-agent'; Want = 'github-hosted-runner' }
+            @{ What = 'a builder in Anthropic''s cloud'; Type = 'claude-cloud-builder'; Want = 'anthropic-cloud' }
+            @{ What = 'a type that is not in the registry'; Type = 'no-such-builder'; Want = $null }
+            @{ What = 'a type that is a reviewer, not a builder'; Type = 'claude-reviewer'; Want = $null }
+        ) {
+            # Review of SF-ROUTE-RISK-LABEL-1: each builder start of a risky
+            # job reads the place again (design section 7).
+            $rd = New-SfRead -State 'review'
+            $rd.issue.labels = @(@{ name = 'factory:review' }, @{ name = "worker:$Type" }, @{ name = 'round:1' })
+            $rd.registry = InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json')) } { param($t) (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }
+            $built = ConvertTo-SfJobOf $rd
+            $built.Job.Contains('builderPlace') | Should -BeTrue
+            $built.Job.builderPlace | Should -Be $Want
+        }
+
+        It 'a registry the reader refused gives no place: Not known' {
+            $rd = New-SfRead -State 'review'
+            $rd.registry = @{ workTypes = @(@{ key = 'claude-code-pc-builder'; roles = @('builder'); runsOn = 'pc' }) }
+            $built = ConvertTo-SfJobOf $rd
+            $built.Job.builderPlace | Should -BeNullOrEmpty
         }
     }
 }

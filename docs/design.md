@@ -1204,13 +1204,34 @@ the guard runs:
 - **Normal.** The step table goes on with its other rows.
 - **Not known** (hard rule 13). The job waits for the owner when the
   settings file was not read, the compare has no list of files, the list is
-  empty, a file has no name, or the list holds 300 files or more. The
-  documentation says that the list "includes up to 300 changed files", and
-  the compare gives no count of files. So a list of 300 files can be cut
-  short, and it is never read as complete. A read that GitHub does not
-  answer is a failed read (section 14.1). The job never goes to a review
-  without the security reviewer on a list that the coordinator could not
-  read.
+  empty, a file has no name, or the list holds 300 files or more. Under
+  "Working with large comparisons", the documentation says that with
+  pagination "The list of changed files is only shown on the first page of
+  results", and that "it includes up to 300 changed files for the entire
+  comparison" (read 2026-12-16). The coordinator does not ask for pages.
+  That the same cap holds for a call without pagination is not verified.
+  The compare gives no count of files, so a list of 300 files can be cut
+  short, and it is never read as complete. An empty list is more likely a
+  failed read than a branch with no change, as for the guard. A read that
+  GitHub does not answer is a failed read (section 14.1). The job never
+  goes to a review without the security reviewer on a list that the
+  coordinator could not read. Each reason names the owner's step: add the
+  risk label to the job ticket, and the security reviewer reads the branch.
+  With any `risk:` label on the job, the step reads nothing more.
+- **A job that becomes risky after routing.** Routing reads the place rule
+  of a risky job once (section 7, Which builder takes a risky job). The
+  work type label stays when this step writes `risk:risky`. So each builder
+  start of a job with a `risk:` label reads the place of its work type
+  again: the first start at Ready, a start at Building, the start after a
+  FIX FIRST, after a failed CI result and after a test record. If that
+  place is not `pc` or `anthropic-cloud`, or it is Not known, the job waits
+  for the owner, and no builder starts. The reason tells the owner to
+  replace the work type label with one of a builder at an allowed place.
+  The reviewers still start: the rule is for a builder. The step table
+  does not route the job again: a work type label is never replaced by the
+  coordinator, whoever set it (section 7), and a second builder at another
+  place would take over a branch in the middle of a round. A wait is the
+  simplest rule that is safe.
 - **A push after the review.** A verdict counts only on its commit. A push
   at Review gives a new head commit, so the step reads the files again
   before any verdict on it counts. A push at CI leaves the head commit with
@@ -3369,7 +3390,11 @@ it (section 5, Merging).
   lists `risky-path` (SF-RISKY-PC-ONLY-1). If builders can take the job but
   none runs at one of these places, the job waits for the owner. The reason
   says where a risky job may run. The app holds the same list, and one
-  fixture holds both (`tests/fixtures/risky-job-places.json`).
+  fixture holds both (`tests/fixtures/risky-job-places.json`). The step
+  table reads the rule again at each builder start of a job with a `risk:`
+  label, because the branch risk step can make a job risky after routing
+  (section 5, The branch risk step; SF-ROUTE-RISK-LABEL-1). A builder at
+  another place does not start, and the job waits for the owner.
 - **A complex job: the default of a setting.** The default of the setting
   `complexity` lets a complex job run on the PC and in Anthropic's cloud.
   The owner can change the setting for a target. This is the default of

@@ -8,12 +8,17 @@
 
 The branch risk step (design section 5, The branch risk step) reads the
 changed files of a job's branch from GitHub's compare of the default
-branch's head with the head commit. The compare's documentation says that
-the list "includes up to 300 changed files", and the answer has no count of
-files (https://docs.github.com/en/rest/commits/commits, read 2026-12-16). So
-the step reads a list of 300 files or more as Not known, and the job waits
-for the owner at Building or at Review. That is safe (hard rule 13), but a
-large job that changes no risky path still stops for the owner.
+branch's head with the head commit. Under "Working with large
+comparisons", the compare's documentation says that with pagination the
+list of changed files "includes up to 300 changed files for the entire
+comparison" (https://docs.github.com/en/rest/commits/commits, read
+2026-12-16). The step asks for no pages, and that the cap holds then too is
+not verified. The answer has no count of files. So the step reads a list of
+300 files or more as Not known, and the job waits for the owner at Building
+or at Review, with the owner's step: add the risk label. That is safe (hard
+rule 13), but a large job that changes no risky path still stops for the
+owner. A sandbox measurement of a compare with more than 300 files would
+settle the cap.
 
 The merge proof reads the changed files of a pull request with
 GET /repos/{owner}/{repo}/pulls/{pull_number}/files, every page, and checks

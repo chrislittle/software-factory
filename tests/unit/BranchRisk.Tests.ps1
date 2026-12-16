@@ -14,6 +14,9 @@ BeforeAll {
     $script:settingsText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
     $script:settings = InModuleScope SoftwareFactory -Parameters @{ t = $script:settingsText } { param($t) Read-SfTargetSettings -Json $t }
 
+    # Each Not known reason names the owner's step (review of SF-ROUTE-RISK-LABEL-1).
+    $script:ownerStep = ' Add the risk label to the job ticket. Then the security reviewer reads the branch.'
+
     function New-SfCompare {
         <# GitHub's compare answer, in its shape: files with filename, and previous_filename for a rename. #>
         param([object[]]$Files)
@@ -68,7 +71,7 @@ Describe 'Get-SfBranchRisk: the changed files of the branch, by the guard''s cla
         (Get-SfRisk (New-SfCompare $files299)).result | Should -BeExactly 'normal'
         $r = Get-SfRisk (New-SfCompare (@($files299) + 'docs/f300.md'))
         $r.result | Should -BeExactly 'not-known'
-        $r.reason | Should -BeExactly 'Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.'
+        $r.reason | Should -BeExactly ('Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.' + $script:ownerStep)
     }
 
     It 'a risky file in a list of 300 or more is still Not known: the rule does not depend on the order' {
@@ -77,13 +80,13 @@ Describe 'Get-SfBranchRisk: the changed files of the branch, by the guard''s cla
     }
 
     It '<What> is Not known, never normal' -ForEach @(
-        @{ What = 'no compare'; Compare = $null; Why = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'a compare with no files list'; Compare = [ordered]@{ status = 'ahead' }; Why = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'a files field that is not a list'; Compare = [ordered]@{ files = 'x' }; Why = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'an empty list'; Compare = [ordered]@{ files = @() }; Why = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'a file with no name'; Compare = [ordered]@{ files = @([ordered]@{ status = 'added' }) }; Why = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'a file with an empty name'; Compare = [ordered]@{ files = @([ordered]@{ filename = '' }) }; Why = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'a rename with an empty old name'; Compare = [ordered]@{ files = @([ordered]@{ filename = 'a.md'; previous_filename = '' }) }; Why = 'Not known: the coordinator could not read the changed files of the branch.' }
+        @{ What = 'no compare'; Compare = $null; Why = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'a compare with no files list'; Compare = [ordered]@{ status = 'ahead' }; Why = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'a files field that is not a list'; Compare = [ordered]@{ files = 'x' }; Why = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'an empty list'; Compare = [ordered]@{ files = @() }; Why = 'Not known: GitHub listed no changed file for the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'a file with no name'; Compare = [ordered]@{ files = @([ordered]@{ status = 'added' }) }; Why = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'a file with an empty name'; Compare = [ordered]@{ files = @([ordered]@{ filename = '' }) }; Why = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'a rename with an empty old name'; Compare = [ordered]@{ files = @([ordered]@{ filename = 'a.md'; previous_filename = '' }) }; Why = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
     ) {
         $r = Get-SfRisk $Compare
         $r.result | Should -BeExactly 'not-known'
@@ -94,7 +97,7 @@ Describe 'Get-SfBranchRisk: the changed files of the branch, by the guard''s cla
         foreach ($s in @($null, [pscustomobject]@{ risk = @{} })) {
             $r = Get-SfRisk (New-SfCompare @('AGENTS.md')) -Settings $s
             $r.result | Should -BeExactly 'not-known'
-            $r.reason | Should -BeExactly 'Not known: the coordinator could not read the risky paths of the settings file.'
+            $r.reason | Should -BeExactly ('Not known: the coordinator could not read the risky paths of the settings file.' + $script:ownerStep)
         }
     }
 }

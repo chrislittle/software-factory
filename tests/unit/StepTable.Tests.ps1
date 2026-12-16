@@ -44,10 +44,17 @@ BeforeAll {
             # SF-ROUTE-RISK-LABEL-1: the branch risk step reads the changed
             # files of the branch; by default they are on no risky path.
             branchRisk    = [ordered]@{ result = 'normal'; reason = $null }
+            # SF-ROUTE-RISK-LABEL-1: where the builder of the job's work type
+            # runs; the PC takes a risky job.
+            builderPlace  = 'pc'
         }
         foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
         $job
     }
+    # The reason of a risky job whose builder runs at a place that takes no
+    # risky job (design section 7; SF-ROUTE-RISK-LABEL-1).
+    $script:runnerPlaceWords = "The job is risky, and the builder of its work type runs on a GitHub-hosted runner. A risky job runs only on the owner's PC or in Anthropic's cloud. Replace the work type label of the job ticket with one of a builder there."
+    $script:noPlaceWords = "Not known: the coordinator could not read where the builder of the job's work type runs. A risky job runs only on the owner's PC or in Anthropic's cloud."
     function New-SfRun {
         param([string]$Commit, [string]$Conclusion = 'success', [string]$RunEvent = 'pull_request', [string]$Status = 'completed', [string]$Name = 'CI result', [int]$Id = 1)
         @{ name = $Name; event = $RunEvent; commit = $Commit; status = $Status; conclusion = $(if ($Status -eq 'completed') { $Conclusion } else { $null }); link = "$script:runLink$Id" }
@@ -2486,6 +2493,21 @@ Describe 'the step table: the test record step (SF-TEST-RECORD-WRITER-1)' {
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 
+    It 'a risky job whose builder runs on a GitHub-hosted runner: the test record sends it back to no builder, and the job waits for the owner (SF-ROUTE-RISK-LABEL-1)' {
+        # The guard's decision comes from the labels with no risk label, so
+        # its one refusal is the test record. The job's own labels hold
+        # risk:risky: the branch risk step wrote it after routing.
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict 'NO TEST')
+        $labels = @('factory:ci', 'worker:pc-claude', 'round:2', 'risk:risky')
+        $out = Get-SfStep (New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'NO TEST'); labels = $labels; builderPlace = 'github-hosted-runner' })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly $script:runnerPlaceWords
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        # The same job with its builder on the PC goes back to the builder.
+        (Get-SfStep (New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'NO TEST'); labels = $labels; builderPlace = 'pc' })).Step | Should -BeExactly 'back-to-builder'
+    }
+
     It 'a test record the coordinator could not read: the job waits for the owner: <What>' -ForEach @(
         @{ What = 'the reader gave $null'; Record = $null; Drop = $false }
         @{ What = 'the job has no testRecord key'; Record = $null; Drop = $true }
@@ -2802,10 +2824,10 @@ Describe 'the step table: the branch risk step (SF-ROUTE-RISK-LABEL-1)' {
 
     It 'Building, <What>: the job waits for the owner, and no reviewer starts' -ForEach @(
         @{ What = 'the changed files are Not known'; Risk = 'unread'; Want = 'Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.' }
-        @{ What = 'the coordinator gave no read of the changed files'; Risk = 'missing'; Want = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'a read with a result outside the three'; Risk = 'odd'; Want = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'a Not known read with no reason'; Risk = 'noreason'; Want = 'Not known: the coordinator could not read the changed files of the branch.' }
-        @{ What = 'a read that is not a document'; Risk = 'text'; Want = 'Not known: the coordinator could not read the changed files of the branch.' }
+        @{ What = 'the coordinator gave no read of the changed files'; Risk = 'missing'; Want = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'a read with a result outside the three'; Risk = 'odd'; Want = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'a Not known read with no reason'; Risk = 'noreason'; Want = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
+        @{ What = 'a read that is not a document'; Risk = 'text'; Want = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
     ) {
         $job = New-SfBuiltJob
         switch ($Risk) {
@@ -2945,6 +2967,163 @@ Describe 'the step table: the branch risk step (SF-ROUTE-RISK-LABEL-1)' {
             @($starts | Where-Object { $_ -eq 'security-reviewer' }).Count | Should -Be 1
             if ($State -eq 'building') { @($starts) | Should -Be @('reviewer', 'security-reviewer') } else { @($starts) | Should -Be @('security-reviewer') }
             (Read-SfBody $job.statusComment).Status.security.needed | Should -BeTrue
+        }
+    }
+}
+
+Describe 'the step table: a risky job starts no builder at a place that takes no risky job (SF-ROUTE-RISK-LABEL-1)' {
+    # Design section 7, Which builder takes a risky job: a builder at a place
+    # outside Get-SfRiskyJobPlace never gets a risky job. Routing reads the
+    # rule once. The branch risk step can make a job risky after routing, and
+    # the work type label stays. So each builder start reads the place again
+    # (builderPlace, the runsOn of the job's work type). The job waits for the
+    # owner; the step table never replaces the work type label.
+
+    BeforeAll {
+        $script:placeRisky = @('risk:risky')
+        function Get-SfPlaceCase {
+            <# One job for each builder start of the step table, with the risk label and -Place. #>
+            param([string]$Start, [AllowNull()][object]$Place, [string[]]$Risk = $script:placeRisky)
+            $job = switch ($Start) {
+                'ready' { New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude') + $Risk } }
+                'building-first' { New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1') + $Risk; branch = @{ head = $null } } }
+                'building-ci-failed' {
+                    New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1') + $Risk; branch = @{ head = $script:A }
+                        workers = @((New-SfWorker -Round 1 -StartCommit $null)); ciRuns = @((New-SfRun -Commit $script:A -Conclusion 'failure'))
+                    }
+                }
+                'review-fix' {
+                    New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1') + $Risk; branch = @{ head = $script:B }
+                        verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 3), (New-SfVerdict -Kind 'security-reviewer' -Verdict 'pass' -Commit $script:B -Id 4))
+                        workers = @((New-SfWorker -Round 1), (New-SfWorker -Kind 'reviewer' -StartCommit $script:B), (New-SfWorker -Kind 'security-reviewer' -StartCommit $script:B))
+                    }
+                }
+                'ci-failed' { New-SfCiJob @{ labels = @('factory:ci', 'worker:pc-claude', 'round:2') + $Risk; ciRuns = @((New-SfRun -Commit $script:C -Conclusion 'failure' -Id 33)) } }
+            }
+            if ($Place -ceq '<missing>') { $job.Remove('builderPlace') } else { $job.builderPlace = $Place }
+            $job
+        }
+    }
+    # Read at discovery: -ForEach takes its cases before BeforeAll runs.
+    $placeStarts = @(
+        @{ Start = 'ready'; Step = 'start-builder' }
+        @{ Start = 'building-first'; Step = 'start-builder' }
+        @{ Start = 'building-ci-failed'; Step = 'start-builder' }
+        @{ Start = 'review-fix'; Step = 'back-to-builder' }
+        @{ Start = 'ci-failed'; Step = 'back-to-builder' }
+    )
+
+    It '<Start>: the builder at the place <Place> may take the risky job, so it starts' -ForEach @(
+        @{ Start = 'ready'; Step = 'start-builder'; Place = 'pc' }
+        @{ Start = 'ready'; Step = 'start-builder'; Place = 'anthropic-cloud' }
+        @{ Start = 'building-first'; Step = 'start-builder'; Place = 'pc' }
+        @{ Start = 'building-ci-failed'; Step = 'start-builder'; Place = 'anthropic-cloud' }
+        @{ Start = 'review-fix'; Step = 'back-to-builder'; Place = 'pc' }
+        @{ Start = 'ci-failed'; Step = 'back-to-builder'; Place = 'anthropic-cloud' }
+    ) {
+        $out = Get-SfStep (Get-SfPlaceCase -Start $Start -Place $Place)
+        $out.Step | Should -BeExactly $Step
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('builder')
+    }
+
+    It '<Start>: the builder runs on a GitHub-hosted runner: the job waits for the owner, no builder starts, and no state label moves' -ForEach $placeStarts {
+        $job = Get-SfPlaceCase -Start $Start -Place 'github-hosted-runner'
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly $script:runnerPlaceWords
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0 -Because 'the work type label stays: the owner replaces it'
+        $out.Status.state | Should -BeExactly (Get-SfJobLabelStateFromTest $job).State
+    }
+
+    It '<Start>: where the builder runs is Not known (<What>): the job waits for the owner, and no builder starts' -ForEach @(
+        foreach ($s in @('ready', 'building-first', 'building-ci-failed', 'review-fix', 'ci-failed')) {
+            @{ Start = $s; What = 'no place'; Place = $null }
+            @{ Start = $s; What = 'no builderPlace key'; Place = '<missing>' }
+            @{ Start = $s; What = 'a place the factory has no words for'; Place = 'mars' }
+        }
+    ) {
+        $out = Get-SfStep (Get-SfPlaceCase -Start $Start -Place $Place)
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $want = if ($Place -ceq 'mars') { "The job is risky, and the builder of its work type runs on a place that is Not known. A risky job runs only on the owner's PC or in Anthropic's cloud. Replace the work type label of the job ticket with one of a builder there." } else { $script:noPlaceWords }
+        $out.Reason | Should -BeExactly $want
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It '<Start>: a job with no risk label starts the builder of a GitHub-hosted runner as before' -ForEach $placeStarts {
+        $out = Get-SfStep (Get-SfPlaceCase -Start $Start -Place 'github-hosted-runner' -Risk @())
+        $out.Step | Should -BeExactly $Step
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('builder')
+    }
+
+    It '<Start>: a job with no risk label needs no place: a place that is Not known starts the builder' -ForEach $placeStarts {
+        $out = Get-SfStep (Get-SfPlaceCase -Start $Start -Place '<missing>' -Risk @())
+        $out.Step | Should -BeExactly $Step
+    }
+
+    It 'any risk label counts, as routing reads it: risk:github on a runner builder waits for the owner' {
+        $out = Get-SfStep (Get-SfPlaceCase -Start 'review-fix' -Place 'github-hosted-runner' -Risk @('risk:github'))
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly $script:runnerPlaceWords
+    }
+
+    It 'the reviewers still start on a risky job whose builder runs on a runner: the place rule is for a builder start only' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'risk:risky'); branch = @{ head = $script:A }; workers = @((New-SfWorker -Round 1 -StartCommit $null)); builderPlace = 'github-hosted-runner' }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'start-reviewers'
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer', 'security-reviewer')
+    }
+
+    It 'the owner replaces the work type label with one of a builder on the PC, and removes the needs-owner label: the builder starts' {
+        $job = Get-SfPlaceCase -Start 'review-fix' -Place 'github-hosted-runner'
+        $first = Get-SfStep $job
+        $first.Step | Should -BeExactly 'wait-for-owner'
+        $job.statusComment = Write-SfBody $first.Status
+        $job.builderPlace = 'pc'
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'back-to-builder'
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('builder')
+    }
+
+    Context 'kill and resume (hard rule 3)' {
+
+        It '<Start>: a run that stops after action <Stop> of the wait: the next runs write the reason once, and no builder ever starts' -ForEach @(
+            foreach ($s in @('ready', 'building-first', 'building-ci-failed', 'review-fix', 'ci-failed')) {
+                @{ Start = $s; Stop = 0 }
+                @{ Start = $s; Stop = 1 }
+                @{ Start = $s; Stop = 2 }
+            }
+        ) {
+            $job = Get-SfPlaceCase -Start $Start -Place 'github-hosted-runner'
+            $labels = [System.Collections.Generic.List[string]]::new()
+            foreach ($l in @($job.labels)) { $labels.Add($l) }
+            $before = @($labels) -join ','
+            $starts = 0
+            $settled = $false
+            for ($run = 0; $run -lt 6; $run++) {
+                $job.labels = @($labels)
+                $out = Get-SfStep $job
+                $n = 0
+                foreach ($a in @($out.Actions)) {
+                    if ($run -eq 0 -and $n -ge $Stop) { break }
+                    $n++
+                    switch ($a.do) {
+                        'labels' { foreach ($r in @($a.remove)) { [void]$labels.Remove($r) }; foreach ($x in @($a.add)) { if (-not $labels.Contains($x)) { $labels.Add($x) } } }
+                        'write-status' { $job.statusComment = Write-SfBody $a.status }
+                        'start-worker' { $starts++ }
+                    }
+                }
+                if ($run -gt 0 -and $out.Wait -and @($out.Actions).Count -eq 0) { $settled = $true; break }
+            }
+            $settled | Should -BeTrue -Because 'the job settles in one state'
+            $starts | Should -Be 0
+            @($labels) -join ',' | Should -BeExactly ($before + ',factory:needs-owner')
+            $st = (Read-SfBody $job.statusComment).Status
+            $st.needsOwner | Should -BeTrue
+            $st.reason | Should -BeExactly $script:runnerPlaceWords
         }
     }
 }

@@ -32,9 +32,46 @@ function Test-SfBranchRiskNeed {
     -not [bool]@($Labels | Where-Object { $_ -clike 'risk:*' }).Count
 }
 
+function Get-SfBranchRiskOwnerStep {
+    <#
+        The owner's step after each Not known of the branch risk step (review
+        of SF-ROUTE-RISK-LABEL-1). With any risk: label the step reads
+        nothing more (Test-SfBranchRiskNeed), and the security reviewer
+        starts. So the label is the one way on, and it is always safe.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    ' Add the risk label to the job ticket. Then the security reviewer reads the branch.'
+}
+
 function Get-SfBranchRiskUnreadWords {
-    <# The reason when the changed files of the branch cannot be read. One sentence for the reader and the step table. #>
-    'Not known: the coordinator could not read the changed files of the branch.'
+    <# The reason when the changed files of the branch cannot be read. One reason for the reader and the step table. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'Not known: the coordinator could not read the changed files of the branch.' + (Get-SfBranchRiskOwnerStep)
+}
+
+function Get-SfRiskyBuilderPlaceWords {
+    <#
+        The reason a risky job starts no builder: $null when the builder of
+        the job's work type runs at a place that may take a risky job
+        (Get-SfRiskyJobPlace; design section 7). -Place is the runsOn of the
+        job's work type, or $null when it is not known. Routing reads the
+        rule once; the branch risk step can make a job risky after routing,
+        so each builder start reads it again (SF-ROUTE-RISK-LABEL-1 review).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][object]$Place)
+    $riskyPlaces = Get-SfRiskyJobPlace
+    $where = Get-SfPlaceText -Places $riskyPlaces
+    if ($Place -isnot [string] -or -not $Place) {
+        return "Not known: the coordinator could not read where the builder of the job's work type runs. A risky job runs only $where."
+    }
+    if ($riskyPlaces -ccontains $Place) { return $null }
+    "The job is risky, and the builder of its work type runs $(Get-SfPlaceText -Places @($Place)). A risky job runs only $where. Replace the work type label of the job ticket with one of a builder there."
 }
 
 function Get-SfBranchRisk {
@@ -49,26 +86,33 @@ function Get-SfBranchRisk {
         Returns result (risky, normal or not-known) and reason ($null, or a
         "Not known:" sentence for not-known).
 
-        The compare's documentation says that the list "includes up to 300
-        changed files", and the answer has no count of files
+        The compare's documentation, under "Working with large comparisons",
+        says that with pagination the list of changed files "includes up to
+        300 changed files for the entire comparison"
         (https://docs.github.com/en/rest/commits/commits, read 2026-12-16).
-        So a list of 300 files or more can be cut short, and it is Not
-        known, also when a file in it is risky: the answer never depends on
-        which files GitHub left out.
+        The reader asks for no pages; that the same cap holds then is not
+        verified. The answer has no count of files. So a list of 300 files
+        or more can be cut short, and it is Not known, also when a file in
+        it is risky: the answer never depends on which files GitHub left out.
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$Compare, [Parameter()][AllowNull()][object]$Settings)
+    # Each Not known names the owner's step (Get-SfBranchRiskOwnerStep).
     $notKnown = { param($why) [ordered]@{ result = 'not-known'; reason = $why } }
+    $ownerStep = Get-SfBranchRiskOwnerStep
     if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
-        return (& $notKnown 'Not known: the coordinator could not read the risky paths of the settings file.')
+        return (& $notKnown ('Not known: the coordinator could not read the risky paths of the settings file.' + $ownerStep))
     }
     $unread = Get-SfBranchRiskUnreadWords
     if ($Compare -isnot [System.Collections.IDictionary] -or -not $Compare.Contains('files')) { return (& $notKnown $unread) }
     $files = $Compare['files']
     if ($files -isnot [System.Collections.IList]) { return (& $notKnown $unread) }
     $limit = 300
+    # An empty list is more likely a failed read than a branch with no
+    # change, as for the guard (Get-SfChangedPath). Its reason says so.
+    if ($files.Count -eq 0) { return (& $notKnown ('Not known: GitHub listed no changed file for the branch.' + $ownerStep)) }
     if ($files.Count -ge $limit) {
-        return (& $notKnown "Not known: the branch changes $limit files or more. GitHub gives at most $limit changed files in a compare, so the list can be cut short.")
+        return (& $notKnown ("Not known: the branch changes $limit files or more. GitHub gives at most $limit changed files in a compare, so the list can be cut short." + $ownerStep))
     }
     # The merge proof's own converter and the guard's own path list: one
     # reading of a changed file for the whole factory.

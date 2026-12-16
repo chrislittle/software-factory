@@ -3360,7 +3360,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $null = Invoke-SfRun
             Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,factory:needs-owner,round:1,worker:$script:pcBuilder"
             Get-SfStartKinds $gh | Should -Be @('builder')
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short. Add the risk label to the job ticket. Then the security reviewer reads the branch.'
         }
 
         It 'a risk label that GitHub lists late: the run stops, writes the label once, and starts no reviewer on a read without it' {
@@ -3370,13 +3370,36 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $gh.changedFiles = @('AGENTS.md')
             $gh.labelLagReads = 3
             Use-SfFakeGitHub $gh
-            $null = Invoke-SfRun
+            $r = Invoke-SfRun
+            # The summary names the label that GitHub did not list: the risk
+            # label, not the work type label (review of SF-ROUTE-RISK-LABEL-1).
+            $r.Summary | Should -BeLike '*Not known: GitHub did not list the risk label that this run set.*'
+            $r.Summary | Should -Not -BeLike '*work type label*'
             @(Get-SfRiskLabelPosts $gh).Count | Should -Be 1
             Get-SfStartKinds $gh | Should -Be @('builder')
             # The next run lists the label, and starts both reviewers.
             $gh.labelLag.Clear()
             $null = Invoke-SfRun
             Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
+        }
+
+        It 'a job made risky by its branch, whose builder runs on a GitHub-hosted runner: FIX FIRST starts no builder, and the job waits for the owner' {
+            # Design section 7: a builder at a place outside the risky places
+            # never gets a risky job. Routing chose the runner builder while
+            # the job was not risky; the branch risk step wrote the label.
+            $gh = New-SfFakeGitHub
+            $gh.issues['7'].labels.Clear()
+            foreach ($l in @('factory:review', 'round:1', 'worker:copilot-coding-agent', 'risk:risky')) { $gh.issues['7'].labels.Add($l) }
+            $gh.refs['refs/heads/factory/job-7'] = $script:head1
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body "start worker reviewer round 1 commit $script:head1 type claude-reviewer"
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body "start worker security-reviewer round 1 commit $script:head1 type claude-security-reviewer"
+            $null = Add-SfVerdict $gh -Verdict 'FIX FIRST' -Commit $script:head1
+            $null = Add-SfVerdict $gh -Verdict 'CLEAN' -Commit $script:head1 -Kind 'securityReviewer'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            @(Get-SfStarts $gh | Where-Object { $_.body.StartsWith('start worker builder ') }).Count | Should -Be 0
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:review,risk:risky,round:1,worker:copilot-coding-agent'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly "The job is risky, and the builder of its work type runs on a GitHub-hosted runner. A risky job runs only on the owner's PC or in Anthropic's cloud. Replace the work type label of the job ticket with one of a builder there."
         }
 
         It 'kill and resume: a run stopped before write <K> ends with one risk label and each reviewer started once' -ForEach @(1..8 | ForEach-Object { @{ K = $_ } }) {
@@ -4510,6 +4533,23 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         $doc = Get-SfStatusDoc $gh
         $doc.failedReadRuns | Should -Be 1
         $doc.reason | Should -BeLike '*could not read the item file*'
+    }
+
+    It 'the words for a label GitHub did not list name the label that is missing: <What>' -ForEach @(
+        @{ What = 'the work type label'; Missing = @('worker:claude-code-pc-builder'); Want = 'Not known: GitHub did not list the work type label that this run set.' }
+        @{ What = 'the risk label'; Missing = @('risk:risky'); Want = 'Not known: GitHub did not list the risk label that this run set.' }
+        @{ What = 'both'; Missing = @('worker:claude-code-pc-builder', 'risk:risky'); Want = 'Not known: GitHub did not list the work type label and the risk label that this run set.' }
+        @{ What = 'no list of the labels'; Missing = $null; Want = 'Not known: GitHub did not list a label that this run set.' }
+    ) {
+        # Review of SF-ROUTE-RISK-LABEL-1: the run also sets risk:risky, and
+        # the old words named the work type label for every missing label.
+        $words = InModuleScope SoftwareFactory -Parameters @{ m = $Missing } {
+            param($m)
+            $read = [pscustomobject]@{ PostedMissing = $true; PullMissing = $false; LabelMissing = $true }
+            if ($null -ne $m) { $read | Add-Member -NotePropertyName MissingLabels -NotePropertyValue ([string[]]$m) }
+            Get-SfPostedMissingWords -Read $read
+        }
+        $words | Should -BeExactly $Want
     }
 
     It 'a read after the label write that does not list the label: the run stops, sets no second type and starts nothing' {

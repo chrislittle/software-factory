@@ -85,7 +85,7 @@ The label only makes an event. The cloud worker task reads the start record, nev
 | Ready to Building | `Get-SfNextStep`: builder room, pause off | The coordinator writes labels and the builder's start record. For a cloud work type, it then adds the label `start:builder` |
 | Building to Review | `Get-SfNextStep`: the builder's end record says finished | The coordinator starts the reviewer, and the security reviewer for a `risk:` label. First, `Get-SfBranchRisk` reads the changed files of a branch with no `risk:` label, and the coordinator writes `risk:risky` when one is on a risky path. |
 | Review to CI | `Get-SfNextStep`: SHIP on the head commit | The coordinator writes the CI label and opens the pull request. No probe measured this on either host. |
-| Review to Building | `Get-SfNextStep`: FIX FIRST, round plus 1 | The coordinator starts the builder with the findings |
+| Review to Building | `Get-SfNextStep`: FIX FIRST, round plus 1 | The coordinator starts the builder with the findings. A job with a `risk:` label whose builder does not run on the PC or in Anthropic's cloud waits for the owner, at this and every builder start (`Get-SfRiskyBuilderPlaceWords`) |
 | CI to Building | `Get-SfNextStep`: `CI result` failed | The coordinator starts the builder, in the same round |
 | CI, guard asked | The guard, `Test-SfMergeAllowed`, on a fresh merge proof | The coordinator writes the guard's answer in the status comment |
 | CI to Merged | The guard again, at the merge command, on the head commit | With `mergeCall` `owner-command` or `not-decided`, the owner's merge command makes the merge call |
@@ -205,7 +205,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 - **The host check.** `Get-SfCoordinatorHostProblem` reads the registry first. A run does nothing when the registry names the other host, or when the registry cannot be read.
 - **Limits.** No step after 7 minutes, a claim is stale after 30 minutes, and 5 steps for one job in one run.
 - **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment. At 3 runs in a row, the job waits for the owner.
-- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (246), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (20). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (56). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
+- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (301), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (20). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (64). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
 
 ### 3.4 The step table
 
@@ -220,7 +220,7 @@ It makes no call to GitHub.
   - at Building and at Review, for a job with no `risk:` label, whether the branch changes a risky path ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step).
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
 - **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v3) between two HTML comment markers, under plain lines for the owner.
-- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (167), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59) and [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) (11). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
+- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (224), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59) and [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) (11). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
 
 ### 3.5 Routing
 

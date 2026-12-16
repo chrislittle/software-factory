@@ -298,13 +298,17 @@ function Read-SfCoordinatorJob {
     # could choose a second type. The same for the risk label
     # (SF-ROUTE-RISK-LABEL-1). A failed issue read is a read wait.
     $labelMissing = $false
+    [string[]]$missingLabels = @()
     $labeled = @(if ($Context.Contains('Labeled') -and $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] })
     if ($labeled.Count -and $read['issue'] -is [System.Collections.IDictionary]) {
-        $labelMissing = [bool]@($labeled | Where-Object { $labels -cnotcontains $_ }).Count
+        $missingLabels = @($labeled | Where-Object { $labels -cnotcontains $_ })
+        $labelMissing = [bool]$missingLabels.Count
     }
     $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue ($commentMissing -or $pullMissing -or $labelMissing)
     $built | Add-Member -NotePropertyName PullMissing -NotePropertyValue $pullMissing
     $built | Add-Member -NotePropertyName LabelMissing -NotePropertyValue $labelMissing
+    # Which labels: the summary names each one (Get-SfPostedMissingWords).
+    $built | Add-Member -NotePropertyName MissingLabels -NotePropertyValue $missingLabels
     $built
 }
 
