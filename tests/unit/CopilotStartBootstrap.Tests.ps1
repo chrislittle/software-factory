@@ -25,7 +25,11 @@ BeforeAll {
     Block-SfExternalCalls
 
     $script:allTools = @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'found' }
-    $script:copilotAccepts = @('copilot-code-review', 'code-scanning-release-scan')
+    # SF-WORKTYPE-STARTER-SET-1: the starter set has no Copilot choice and no
+    # measured Claude reviewer, so each owner here accepts by name the work
+    # types that the starter set leaves off and this file needs.
+    $script:copilotAccepts = @('copilot-coding-agent', 'copilot-code-review', 'code-scanning-release-scan')
+    $script:claudeAccepts = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer')
     $script:workflowPath = '.github/workflows/factory-copilot-start.yml'
     $script:scriptPaths = @(
         '.factory/work-types/copilot-coding-agent/start.ps1'
@@ -72,7 +76,11 @@ BeforeAll {
             claude: the Copilot cloud agent is off.
         #>
         param($Target = (New-SfTestTarget), [string]$Choice = 'both', [AllowNull()][object]$State = (New-SfTestState), [AllowNull()][object]$Source = (New-SfFakeSource))
-        $accept = if ($Choice -eq 'copilot') { $script:copilotAccepts } else { @() }
+        $accept = switch ($Choice) {
+            'copilot' { $script:copilotAccepts }
+            'claude' { $script:claudeAccepts }
+            default { @($script:claudeAccepts) + @('copilot-coding-agent') }
+        }
         InModuleScope SoftwareFactory -Parameters @{ t = $Target; tl = $script:allTools; c = $Choice; a = $accept; s = $Source; st = $State } {
             param($t, $tl, $c, $a, $s, $st) New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{ acceptUnproven = @($a); tools = $c } -FactorySource $s -CopilotStart $st
         }
@@ -151,7 +159,7 @@ Describe 'the bootstrap writes the Copilot start when the environment is ready' 
         # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the line names only the scripts
         # that no bootstrap pull request holds (the reviewers, which have no
         # template yet).
-        ($plan.YourActions -join "`n") | Should -Match 'The target and the bootstrap pull request do not hold these scripts\. Claude reviewer is on\.'
+        ($plan.YourActions -join "`n") | Should -Match 'The target and the bootstrap pull request do not hold these scripts\. Claude cloud reviewer is on\.'
     }
 
     It 'each file is in the pull request once, and only the Copilot plan writes the scripts of the Copilot cloud agent' {

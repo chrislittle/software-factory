@@ -159,15 +159,20 @@ function Test-SfBootstrapToolPresent {
 function Get-SfToolChoiceAccept {
     <#
         The to-prove work types that one -Tools choice accepts for the owner:
-        each entry whose needs the choice covers, and that a sandbox probe
-        measured (measuredBy). A not-built entry is never accepted.
+        each entry of the starter set (on in the catalogue) whose needs the
+        choice covers, and that a sandbox probe measured (measuredBy). A
+        not-built entry is never accepted. An entry outside the starter set
+        is never accepted, even when a probe measured it: the owner adds it
+        with -AcceptUnproven (SF-WORKTYPE-STARTER-SET-1; before, -Tools claude
+        set the cloud scheduled task coordinator on, and it won over the
+        GitHub Actions coordinator of the starter set).
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter(Mandatory)][string]$ToolChoice, [Parameter(Mandatory)][System.Collections.IDictionary]$Catalog)
     $covered = Get-SfToolProfileNeed -ToolChoice $ToolChoice
     @($Catalog['workTypes'] | Where-Object {
-            $_['proof'] -eq 'to-prove' -and @($_['measuredBy']).Count -gt 0 -and $null -ne $_['measuredBy'] -and $covered -ccontains [string]$_['needs']
+            $_['on'] -eq $true -and $_['proof'] -eq 'to-prove' -and @($_['measuredBy']).Count -gt 0 -and $null -ne $_['measuredBy'] -and $covered -ccontains [string]$_['needs']
         } | ForEach-Object { [string]$_['key'] })
 }
 
@@ -1448,7 +1453,19 @@ function New-SfBootstrapPlan {
     $plannedScripts = @(if (-not $branchInTheWay) { @(@(if ($copilotScriptPlan) { $copilotScriptPlan.Files }) + @($scriptPlan.Files)) | ForEach-Object { [string]$_.path } })
     $scriptProblems = @(Get-SfWorkTypeScriptProblem -Registry $registry -Paths ([string[]]@(@($Target['paths'] | ForEach-Object { [string]$_ }) + $plannedScripts)))
     if ($scriptProblems.Count) {
-        $actions.Add('The target and the bootstrap pull request do not hold these scripts. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
+        # SF-WORKTYPE-STARTER-SET-1: the owner reads why the bootstrap did not
+        # write a missing script: the factory has no template of it at the
+        # catalogue's path (the Claude cloud reviewers, SF-CLOUD-REVIEWERS-1).
+        $noTemplate = [System.Collections.Generic.List[object]]::new()
+        foreach ($problem in @($scriptProblems | Where-Object { $_.Problem -ceq 'missing' })) {
+            if (@($noTemplate | Where-Object { $_['key'] -ceq $problem.WorkType }).Count) { continue }
+            $known = @(@($catalog['workTypes']) | Where-Object { [string]$_['key'] -ceq $problem.WorkType })
+            if (-not $known.Count -or [string]$known[0]['scripts'][$problem.Script] -cne $problem.Path) { continue }
+            $template = Get-SfWorkTypeScriptTemplateName -Path $problem.Path
+            if ($template -and -not (Test-SfBootstrapTemplate -Name $template)) { $noTemplate.Add(@{ key = $problem.WorkType; name = $problem.Name }) }
+        }
+        $why = if ($noTemplate.Count) { " The factory has no script templates for $(Join-SfWorkTypeName -Entries $noTemplate.ToArray() -Word 'and' -Article) yet. The bootstrap cannot write these scripts." } else { '' }
+        $actions.Add('The target and the bootstrap pull request do not hold these scripts. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + $why + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
     }
     if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")

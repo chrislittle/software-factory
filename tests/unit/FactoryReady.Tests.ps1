@@ -14,7 +14,7 @@ BeforeAll {
     # made, the control issue 42 and the lock issue 43 named.
     $script:readyTarget = InModuleScope SoftwareFactory {
         $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
-        $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
+        $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
         $files = @{ 'README.md' = "# A`n" }
         foreach ($f in $plan.Files) { $files[$f.path] = $f.text }
         $doc = $files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
@@ -189,7 +189,7 @@ Describe 'Test-SfFactoryReady' {
     It 'SR-01: says the reviewer identity is Missing for the bootstrap''s own sources, the owner''s login through claude' {
         $bootstrapSettings = InModuleScope SoftwareFactory {
             $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
-            $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
+            $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
             (@($plan.Files | Where-Object path -EQ '.factory/settings.json'))[0].text
         }
         $sources = @(($bootstrapSettings | ConvertFrom-Json -AsHashtable).trustedSources)

@@ -74,6 +74,9 @@ means that the owner chooses before the item is built.
 3. SF-WORKTYPE-STARTER-SET-1: the catalogue sets the cloud scheduled task
    coordinator, the PC builders and the PC reviewers on, and the GitHub
    Actions coordinator off. The install must write the one set above only.
+   Built on 2026-12-16: the catalogue sets on only the starter set above.
+   Every other work type is off. The two Claude cloud reviewers have no
+   script templates yet (SF-CLOUD-REVIEWERS-1).
 4. SF-INTAKE-1 and SF-JOB-TICKET-ITEM-PATH-1, built in one branch: no code
    made a job ticket from an item file, and the run starts at intake. A job
    ticket with no item file path makes the guard refuse as Not known, so

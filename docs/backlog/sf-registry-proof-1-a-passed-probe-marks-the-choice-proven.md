@@ -32,3 +32,12 @@ The fix: each probe item writes a probe record in the repository, and
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 11 (should fix): the catalogue says things that are not true. `routine-decider` and `claude-api-decider` are on (catalogue lines 354-391), but design lines 1997-2003 say such an answer counts for nothing; the two Claude reviewers say proven (catalogue lines 168, 194) and no run is recorded; a Copilot-only owner is told to make a Claude Code Desktop task (`PcWorkerStart.ps1:498`).
+
+## Note from SF-WORKTYPE-STARTER-SET-1 (2026-12-16)
+
+Part of finding 11 is fixed in the catalogue: `routine-decider` and
+`claude-api-decider` are off, and the Claude reviewer and the Claude
+security reviewer on the PC are to prove. A test holds one rule: no
+catalogue entry that gets a start record says proven while the module has
+no template of one of its scripts. The link from a probe record to
+`proven` is still this item.

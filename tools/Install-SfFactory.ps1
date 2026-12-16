@@ -22,22 +22,24 @@
 
 .PARAMETER AcceptUnproven
     The keys of the to-prove work types you set on knowingly, for example
-    routines-coordinator, routine-decider. A role with no proven choice stops
-    the run until you accept one.
+    claude-cloud-reviewer, claude-cloud-security-reviewer. A required role
+    with no usable choice stops the run until you accept one.
 
 .PARAMETER Tools
-    The tools you have: claude, copilot or both. Only their work types are
-    on. The bootstrap accepts each choice a sandbox probe measured, and the
-    report names each one as not proven. You need no work type key.
+    The tools you have: claude, copilot or both. Only their work types can be
+    on. The bootstrap accepts each work type of the starter set that a sandbox
+    probe measured. The report names each one as not proven. No probe
+    measured the two reviewers of the starter set. Give their keys to
+    -AcceptUnproven: claude-cloud-reviewer, claude-cloud-security-reviewer.
 
 .PARAMETER PlanOnly
     Print the plan and make nothing.
 
 .EXAMPLE
-    ./tools/Install-SfFactory.ps1 -Repository contoso/app -Tools claude -PlanOnly
+    ./tools/Install-SfFactory.ps1 -Repository contoso/app -Tools claude -AcceptUnproven claude-cloud-reviewer, claude-cloud-security-reviewer -PlanOnly
 
 .EXAMPLE
-    ./tools/Install-SfFactory.ps1 -Repository contoso/app -AcceptUnproven routines-coordinator, routine-decider -PlanOnly
+    ./tools/Install-SfFactory.ps1 -Repository contoso/app -Tools claude -AcceptUnproven routines-coordinator, claude-cloud-reviewer, claude-cloud-security-reviewer -PlanOnly
 #>
 [CmdletBinding()]
 param(
