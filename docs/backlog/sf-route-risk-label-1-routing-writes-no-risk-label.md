@@ -96,3 +96,60 @@ docs/owner-actions.md, docs/schema-changes.md, schemas/ and the app's text
 
 **Left out.** A branch with 300 changed files or more waits for the owner
 also when it is not risky: SF-BRANCH-RISK-LARGE-1.
+
+**Review round 1 (FIX FIRST, 2 to fix, 3 notes), and what was done.**
+
+- MUST FIX 1, the summary named the wrong label. A run that set
+  `risk:risky` and read a job without it said "the work type label". The
+  read now keeps the missing labels (`MissingLabels`), and
+  `Get-SfPostedMissingWords` names each one: the work type label, the risk
+  label, both, or "a label". Tests: four cases of the words, and the
+  coordinator's late-listed risk label test reads the run summary.
+- MUST FIX 2, a job made risky after routing kept a builder at a place that
+  takes no risky job. The design first: section 5 (The branch risk step, A
+  job that becomes risky after routing) and section 7 (A risky job: a rule
+  in the code). Each builder start of a job with a `risk:` label now reads
+  the place of its work type (`builderPlace`, from the registry entry that
+  starts the builder): at Ready, at Building, after FIX FIRST, after a
+  failed CI result and after a test record. A place outside
+  `Get-SfRiskyJobPlace`, or one that is Not known, makes the job wait for
+  the owner, and no builder starts (`Get-SfRiskyBuilderPlaceWords`). The
+  reason tells the owner to replace the work type label. The step table does
+  not route again: the coordinator never replaces a work type label (the
+  owner's pin wins), and a second builder at another place would take over
+  a branch in the middle of a round. The reviewers still start. This also
+  covers the risky-pin case of SF-ROUTE-PIN-1 (its file says so). Tests:
+  `StepTable.Tests.ps1` (each builder start at an allowed place, at a runner,
+  with a place Not known in three shapes, with no risk label, risk:github,
+  the reviewers, the owner's replacement, and kill-resume at each action of
+  the wait at each of the five starts), `JobReader.Tests.ps1` (builderPlace
+  for five work types and a refused registry), `Coordinator.Tests.ps1` (a
+  runner builder's job with FIX FIRST waits and starts no builder).
+- NOTE, the empty list. Its reason now says "GitHub listed no changed file
+  for the branch", not "could not read".
+- NOTE, the owner's step. Each Not known reason of the step (the read,
+  the empty list, 300 files or more, the settings not read) ends with "Add
+  the risk label to the job ticket. Then the security reviewer reads the
+  branch." With a `risk:` label the step reads nothing more. The user guide
+  says so, and says what to do when the job waits for a builder place.
+- NOTE, the 300-file quote. Design section 5, `Get-SfBranchRisk` and
+  SF-BRANCH-RISK-LARGE-1 now quote the documentation's "Working with large
+  comparisons" part as it is: the cap is said for a call with pagination.
+  The reader asks for no pages, so the same cap for its call is not
+  verified.
+- NOTE, the test counts in docs/architecture.md: the counts of the touched
+  files are the It blocks, as on the other lines (StepTable 224,
+  Coordinator 301, JobReader 64, BranchRisk 11).
+
+**Mutation checks of round 1: 13 applied, 13 caught.** M20 to M24 the place
+check removed at each of the five builder starts; M25 the place checked for
+a job with no risk label; M26 a place that is Not known read as allowed;
+M27 every place read as allowed; M28 builderPlace always the PC; M29 the
+risk label not named; M30 the missing labels not passed on; M31 an empty
+list said as "could not read"; M32 no owner step in the reasons.
+
+**Documents of round 1.** docs/design.md (sections 5 and 7),
+docs/architecture.md (the job flow table, the test counts),
+docs/user-guide.md (the risk label step), SF-BRANCH-RISK-LARGE-1 (the
+quote), SF-ROUTE-PIN-1 (the risky-pin case done). No schema changes:
+builderPlace is an input of the step table inside the module.
