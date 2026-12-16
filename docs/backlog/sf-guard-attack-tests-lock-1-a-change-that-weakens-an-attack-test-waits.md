@@ -15,10 +15,29 @@ expects, is a change to a trust path. It merges only after the review of
 the second model family (SF-TRUST-CROSS-FAMILY-REVIEW-1) says SHIP on its
 head commit. A pull request that only adds attack cases needs nothing more.
 
+A change to the cases is not the only way to weaken the list. These three
+changes weaken it too, and each is a change to a trust path:
+
+- **The helpers.** A change to `tests/unit/_GuardAttacks.ps1` can make a
+  helper give back nothing. For example, `Get-SfAttackProblem` that gives
+  back no problem passes every case, and `Get-SfAttackMissingCheck` that
+  gives back nothing passes the coverage rule.
+- **The test file.** A change to `tests/unit/GuardAttacks.Tests.ps1` can
+  remove an assertion, or skip the cases.
+- **The passing proof and its variants.** A change to `baseProof` or to an
+  allowed variant in `tests/fixtures/guard-attacks/attacks.json` changes
+  what every case starts from. For example, `factoryMergesByItself` set to
+  false turns off the shared-account refusal, and a wider `trustedSources`
+  list lets a record count that should not.
+
 ## What it must prove
 
 - A test reads a planted diff that removes an attack case, and a planted
   diff that changes an expected check. Each is marked as a trust path
+  change.
+- A planted diff that changes `tests/unit/_GuardAttacks.ps1`, a planted diff
+  that changes `tests/unit/GuardAttacks.Tests.ps1`, and a planted diff that
+  changes `baseProof` or an allowed variant are each marked as a trust path
   change.
 - A planted diff that only adds a case is not marked.
 - Mutation checks: each rule is broken once, and its test fails.
