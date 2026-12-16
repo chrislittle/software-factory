@@ -2335,9 +2335,10 @@ Not known, and the job waits for the owner.
   protection rules". A PC worker with the owner's admin rights can change
   the environment and read the key (The merge identity, below). So, while
   a work type on the PC is on, of any role, the key also waits for
-  SF-WORKER-ADMIN-TOKEN-1. Today the bootstrap sets the Claude reviewer and
-  the Claude security reviewer on the PC, so this wait applies to every
-  target (SF-REVIEWERS-OFF-PC-1). The App and its installation can come
+  SF-WORKER-ADMIN-TOKEN-1. Since 2026-12-16 a new install sets no work type
+  on the PC (The starter set, section 7). An older install set the Claude
+  reviewer and the Claude security reviewer on the PC, so this wait applies
+  to it (SF-REVIEWERS-OFF-PC-1). The App and its installation can come
   first: they hold no secret.
 - The settings file names the App as a trusted source:
   `{ "kind": "decider", "login": "<decider-app-slug>[bot]",
@@ -4316,6 +4317,7 @@ What these decide:
   its PC work types. Since 2026-12-14 the decision is that they are off by
   default, and that the owner turns one on (Where builders run by default,
   above). The catalogue sets them off since 2026-12-16 (The starter set,
+  below).
 - The PC is the owner's computer. It runs Windows or macOS. The `runsOn`
   value stays `pc`, so no schema changes.
 - No part of the factory uses Windows Task Scheduler. A part that starts on
@@ -4466,7 +4468,7 @@ in the catalogue is in the starter set, and every other entry is off.
 | Work type (key) | Role | Proof | Its scripts in the factory |
 |---|---|---|---|
 | GitHub Actions coordinator (`github-actions-coordinator`) | coordinator | to prove; probes measured it (SF-ACTIONS-HOST-1) | None needed: a coordinator gets no start record |
-| Decider workflow (`decider-workflow`) | decider | not built (SF-DECIDER-WORKFLOW-1) | None needed: a decider gets no start record |
+| GitHub Actions decider workflow (`decider-workflow`) | decider | not built (SF-DECIDER-WORKFLOW-1) | None needed: a decider gets no start record |
 | Claude cloud builder (`claude-cloud-builder`) | builder | to prove; it ran in the sandbox (SF-CLOUD-BUILDER-1) | All three |
 | Claude cloud reviewer (`claude-cloud-reviewer`) | reviewer | to prove; no probe | None yet (SF-CLOUD-REVIEWERS-1) |
 | Claude cloud security reviewer (`claude-cloud-security-reviewer`) | security reviewer | to prove; no probe | None yet (SF-CLOUD-REVIEWERS-1) |

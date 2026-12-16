@@ -404,7 +404,7 @@
     },
     {
       "key": "decider-workflow",
-      "name": "Decider workflow",
+      "name": "GitHub Actions decider workflow",
       "roles": [
         "decider"
       ],

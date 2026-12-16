@@ -253,8 +253,87 @@ Describe 'a missing decider does not stop the install' {
         $check.Complete | Should -BeTrue
         @($check.MissingRoles).Count | Should -Be 0
         @($check.WaitingRoles) | Should -Contain 'decider'
-        ($check.Reasons -join "`n") | Should -Match 'No choice is on for the decider\. Each job that needs it waits for the owner\.'
-        ($check.Reasons -join "`n") | Should -Match 'The decider workflow is not built\.'
+        # Review round 1: design section 3a counts only an answer of the
+        # decider workflow, so the reason names that one place and no other
+        # decider.
+        $decider = @($check.Reasons | Where-Object { $_ -like 'No choice is on for the decider.*' })
+        $decider.Count | Should -Be 1
+        $decider[0] | Should -BeExactly 'No choice is on for the decider. Each job that needs it waits for the owner. Only an answer of the GitHub Actions decider workflow counts. The GitHub Actions decider workflow is not built yet.'
+    }
+
+    It 'says that the decider workflow is off when it is built and off' {
+        $doc = Get-SfCatalogDoc
+        $entry = Get-SfEntry $doc 'decider-workflow'
+        $entry['proof'] = 'to-prove'
+        $entry['on'] = $false
+        $check = InModuleScope SoftwareFactory -Parameters @{ j = ($doc | ConvertTo-Json -Depth 20) } {
+            param($j)
+            Test-SfRegistryRoles -Registry (ConvertFrom-SfWorkTypeRegistry -Json $j).Registry
+        }
+        $decider = @($check.Reasons | Where-Object { $_ -like 'No choice is on for the decider.*' })
+        $decider.Count | Should -Be 1
+        $decider[0] | Should -BeExactly 'No choice is on for the decider. Each job that needs it waits for the owner. Only an answer of the GitHub Actions decider workflow counts. The GitHub Actions decider workflow is off.'
+    }
+
+    It 'names the tools of a role with no single place as before' {
+        $doc = Get-SfCatalogDoc
+        foreach ($key in 'claude-security-release-scan', 'code-scanning-release-scan') { (Get-SfEntry $doc $key)['on'] = $false }
+        $check = InModuleScope SoftwareFactory -Parameters @{ j = ($doc | ConvertTo-Json -Depth 20) } {
+            param($j)
+            Test-SfRegistryRoles -Registry (ConvertFrom-SfWorkTypeRegistry -Json $j).Registry
+        }
+        ($check.Reasons -join "`n") | Should -Match 'No choice is on for the release security scan\. The tools that can fill it: '
+    }
+}
+
+Describe 'the help of the install names what a new install needs' {
+
+    BeforeAll {
+        # Each example of the help of Install-SfFactory.ps1 and
+        # Invoke-SfBootstrap (review round 1): its -Tools and -AcceptUnproven.
+        function Get-SfHelpExamples {
+            $help = @(
+                @{ Where = 'tools/Install-SfFactory.ps1'; Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tools/Install-SfFactory.ps1')) }
+                @{ Where = 'Invoke-SfBootstrap'; Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Public/Invoke-SfBootstrap.ps1')) }
+            )
+            foreach ($h in $help) {
+                $blocks = [regex]::Matches($h.Text, '(?m)^\s*\.EXAMPLE\s*\n\s*(?<code>[^\n]+)')
+                foreach ($b in $blocks) {
+                    $code = $b.Groups['code'].Value.Trim()
+                    $tools = if ($code -match '-Tools (?<t>[a-z]+)') { $Matches['t'] } else { '' }
+                    $accept = if ($code -match '-AcceptUnproven (?<a>[a-z0-9-]+(?:, [a-z0-9-]+)*)') { @($Matches['a'] -split ', ') } else { @() }
+                    [pscustomobject]@{ Where = $h.Where; Code = $code; Tools = $tools; Accept = $accept }
+                }
+            }
+        }
+    }
+
+    It 'finds the examples of both helps' {
+        $all = @(Get-SfHelpExamples)
+        @($all | Where-Object Where -eq 'tools/Install-SfFactory.ps1').Count | Should -BeGreaterOrEqual 2
+        @($all | Where-Object Where -eq 'Invoke-SfBootstrap').Count | Should -BeGreaterOrEqual 2
+    }
+
+    It 'plans each example with no stop' {
+        $all = @(Get-SfHelpExamples)
+        $all.Count | Should -BeGreaterOrEqual 4
+        foreach ($example in $all) {
+            $plan = Get-SfPlan -Choice $example.Tools -Accept $example.Accept
+            $plan.Stop | Should -BeFalse -Because "$($example.Where): $($example.Code) - $($plan.StopReasons -join ' ')"
+        }
+    }
+
+    It 'the -Tools help names each starter work type that -Tools does not accept' {
+        $need = @((Get-SfCatalogDoc)['workTypes'] | Where-Object { $_['on'] -eq $true -and $_['proof'] -eq 'to-prove' -and -not $_['measuredBy'] } | ForEach-Object { [string]$_['key'] })
+        $need | Should -Be $script:reviewers
+        foreach ($file in 'tools/Install-SfFactory.ps1', 'src/SoftwareFactory/Public/Invoke-SfBootstrap.ps1') {
+            $text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $file))
+            $tools = [regex]::Match($text, '(?s)(\.PARAMETER Tools|-Tools claude, copilot or both).*?(\n\s*\n|\.PARAMETER|\.OUTPUTS)').Value
+            $tools | Should -Not -BeNullOrEmpty -Because $file
+            $flat = $tools -replace '\s+', ' '
+            foreach ($key in $need) { $flat | Should -Match ([regex]::Escape($key)) -Because $file }
+            $flat | Should -Not -Match 'no work type key|No internal key'
+        }
     }
 }
 
@@ -273,7 +352,7 @@ Describe 'the install plan of the first run' {
         $line[0] | Should -Match 'Claude cloud reviewer is on\.'
         $line[0] | Should -Match 'Claude cloud security reviewer is on\.'
         $line[0] | Should -Not -Match 'claude-cloud-builder'
-        $line[0] | Should -Match 'The factory has no templates of the scripts of the Claude cloud reviewer and the Claude cloud security reviewer yet, so the bootstrap cannot write them\. A work type with no start script starts no worker\.$'
+        $line[0] | Should -Match 'The factory has no script templates for the Claude cloud reviewer and the Claude cloud security reviewer yet\. The bootstrap cannot write these scripts\. A work type with no start script starts no worker\.$'
     }
 
     It 'Your actions says nothing about a missing template when the factory has each one' {
@@ -285,7 +364,7 @@ Describe 'the install plan of the first run' {
             New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{ tools = 'claude'; acceptUnproven = @($a) } -FactorySource $s
         }
         $plan.Stop | Should -BeFalse
-        ($plan.YourActions -join "`n") | Should -Not -Match 'The factory has no templates'
+        ($plan.YourActions -join "`n") | Should -Not -Match 'The factory has no script templates'
         ($plan.YourActions -join "`n") | Should -Not -Match 'do not hold these scripts'
     }
 
@@ -312,7 +391,7 @@ Describe 'the install plan of the first run' {
         $line = @($plan.YourActions | Where-Object { $_ -like 'The target and the bootstrap pull request do not hold these scripts.*' })
         $line.Count | Should -Be 1
         $line[0] | Should -Match ([regex]::Escape('no start script (.factory/work-types/claude-cloud-builder/begin.ps1)'))
-        $line[0] | Should -Not -Match 'The factory has no templates'
+        $line[0] | Should -Not -Match 'The factory has no script templates'
     }
 
     It 'Your actions gives the template reason only for a work type whose templates the factory does not have' {
@@ -328,7 +407,7 @@ Describe 'the install plan of the first run' {
         $line = @($plan.YourActions | Where-Object { $_ -like 'The target and the bootstrap pull request do not hold these scripts.*' })
         $line.Count | Should -Be 1
         $line[0] | Should -Match ([regex]::Escape('(.factory/work-types/copilot-coding-agent/start.ps1)'))
-        $line[0] | Should -Match 'The factory has no templates of the scripts of the Claude cloud reviewer and the Claude cloud security reviewer yet, so the bootstrap cannot write them\.'
+        $line[0] | Should -Match 'The factory has no script templates for the Claude cloud reviewer and the Claude cloud security reviewer yet\. The bootstrap cannot write these scripts\.'
     }
 
     It 'with -Tools claude alone, the plan stops and names the reviewer and the Claude cloud reviewer' {

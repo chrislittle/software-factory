@@ -1464,7 +1464,7 @@ function New-SfBootstrapPlan {
             $template = Get-SfWorkTypeScriptTemplateName -Path $problem.Path
             if ($template -and -not (Test-SfBootstrapTemplate -Name $template)) { $noTemplate.Add(@{ key = $problem.WorkType; name = $problem.Name }) }
         }
-        $why = if ($noTemplate.Count) { " The factory has no templates of the scripts of $(Join-SfWorkTypeName -Entries $noTemplate.ToArray() -Word 'and' -Article) yet, so the bootstrap cannot write them." } else { '' }
+        $why = if ($noTemplate.Count) { " The factory has no script templates for $(Join-SfWorkTypeName -Entries $noTemplate.ToArray() -Word 'and' -Article) yet. The bootstrap cannot write these scripts." } else { '' }
         $actions.Add('The target and the bootstrap pull request do not hold these scripts. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + $why + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
     }
     if ($proposed) {

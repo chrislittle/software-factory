@@ -23,7 +23,9 @@ function Get-SfRegistryRole {
         # set is not built (SF-DECIDER-WORKFLOW-1), and the coordinator counts
         # no answer from any other place. So each job with a missing job fact
         # waits for the owner, as the decider line of Your actions says.
-        [pscustomobject]@{ Role = 'decider'; Words = 'the decider'; Required = $false }
+        # Design section 3a: only an answer of the decider workflow counts, so
+        # the reason names that one place (Place) and no other decider.
+        [pscustomobject]@{ Role = 'decider'; Words = 'the decider'; Required = $false; Place = 'decider-workflow' }
         [pscustomobject]@{ Role = 'builder'; Words = 'a builder'; Required = $true }
         [pscustomobject]@{ Role = 'reviewer'; Words = 'a reviewer'; Required = $true }
         [pscustomobject]@{ Role = 'release-security-scan'; Words = 'the release security scan'; Required = $true }
@@ -67,7 +69,13 @@ function Test-SfRegistryRoles {
             # A not-built choice can never be on, so the owner learns that
             # accepting it does not help (SF-INSTALL-NOVICE-1).
             $notBuilt = @($choices | Where-Object { $_['proof'] -eq 'not-built' })
-            if ($notBuilt.Count) {
+            $place = @(if ($roleInfo.PSObject.Properties['Place']) { $choices | Where-Object { $_['key'] -ceq $roleInfo.Place } })
+            if ($place.Count) {
+                $placeName = [string]$place[0]['name']
+                $state = if ($place[0]['proof'] -eq 'not-built') { 'is not built yet' } else { 'is off' }
+                $tools = " Only an answer of the $placeName counts. The $placeName $state."
+            }
+            elseif ($notBuilt.Count) {
                 $verb = if ($notBuilt.Count -eq 1) { 'is' } else { 'are' }
                 $first = Join-SfWorkTypeName -Entries $notBuilt -Word 'and' -Article
                 $tools += ' ' + $first.Substring(0, 1).ToUpperInvariant() + $first.Substring(1) + " $verb not built. No owner can accept it."
