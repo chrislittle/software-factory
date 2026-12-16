@@ -9,7 +9,8 @@
 # - Invoke-SfGitHubRest for the repository and the account gh runs as;
 # - Get-SfMergeProofFile and ConvertFrom-SfMergeProofSettingsFile for the
 #   settings, as the merge proof reads them;
-# - Add-SfJobLabel and Remove-SfJobLabel for the one label write;
+# - Set-SfCoordinatorLabels, the coordinator's one label writer, for the one
+#   label write (SF-MERGE-COMMAND-WRITERS-1);
 # - Get-SfMergeProofList and Get-SfControlLabelState for the read after the
 #   write, by the merge proof's own rule.
 #
@@ -85,8 +86,8 @@ function Invoke-SfAppOwnerAction {
     }
 
     try {
-        if ($plan.Write -ceq 'add') { Add-SfJobLabel -Repository $Repository -Issue $controlIssue -Name $plan.Label }
-        else { Remove-SfJobLabel -Repository $Repository -Issue $controlIssue -Name $plan.Label }
+        if ($plan.Write -ceq 'add') { Set-SfCoordinatorLabels -Repository $Repository -Issue $controlIssue -Add @($plan.Label) }
+        else { Set-SfCoordinatorLabels -Repository $Repository -Issue $controlIssue -Remove @($plan.Label) }
     }
     catch {
         return (New-SfAppActionAnswer -Action $plan.Action -Result 'not-known' -Paused $null -Lines @(
