@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-GUARD-1. Kind: code and probe.
 
-> **Open board** | Stage 1: pieces | 35 | **SF-COORDINATOR-MERGE-1** | **With mergeCall coordinator-routine, the coordinator refuses the merge call and the job waits for the owner** |
+> **Open board** | Stage 1: pieces | 77 | **SF-COORDINATOR-MERGE-1** | **With mergeCall coordinator-routine, the coordinator refuses the merge call and the job waits for the owner** |
 
 ## What it is
 

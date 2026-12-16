@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-10 by SF-OWNER-DECISIONS-1. Kind: rules, then CI.
 
-> **Open board** | Stage 1: pieces | 14 | **SF-TRUST-CROSS-FAMILY-REVIEW-1** | **A change to the guard or the merge code is reviewed by one model family only, so a shared blind spot can merge** |
+> **Open board** | Stage 1: pieces | 31 | **SF-TRUST-CROSS-FAMILY-REVIEW-1** | **A change to the guard or the merge code is reviewed by one model family only, so a shared blind spot can merge** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-BOOTSTRAP-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 4 | **SF-BOOTSTRAP-ROUTINE-1** | **The bootstrap cannot yet say whether a Claude routine can reach the target** |
+> **Open board** | Stage 1: pieces | 23 | **SF-BOOTSTRAP-ROUTINE-1** | **The bootstrap cannot yet say whether a Claude routine can reach the target** |
 
 ## What it is
 

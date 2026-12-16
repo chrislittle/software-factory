@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-REGISTRY-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 18 | **SF-REGISTRY-PROOF-1** | **A work type shows as proven or to prove only because someone typed it, not because a probe passed** |
+> **Open board** | Stage 1: pieces | 41 | **SF-REGISTRY-PROOF-1** | **A work type shows as proven or to prove only because someone typed it, not because a probe passed** |
 
 ## What it is
 

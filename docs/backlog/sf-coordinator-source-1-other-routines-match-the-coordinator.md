@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-1 (review round 1). Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 37 | **SF-COORDINATOR-SOURCE-1** | **Any routine of the owner can write a lock line, a worker start or a status comment that the coordinator trusts** |
+> **Open board** | Stage 1: pieces | 81 | **SF-COORDINATOR-SOURCE-1** | **Any routine of the owner can write a lock line, a worker start or a status comment that the coordinator trusts** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-TOOL-SIGNIN-1. Kind: code and probe.
 
-> **Open board** | Stage 1: pieces | 105 | **SF-PC-COPILOT-SIGNIN-1** | **A Copilot CLI builder on the PC starts with no check of its sign-in, and a signed-out one loses a round** |
+> **Open board** | Stage 1: pieces | 111 | **SF-PC-COPILOT-SIGNIN-1** | **A Copilot CLI builder on the PC starts with no check of its sign-in, and a signed-out one loses a round** |
 
 ## What is wrong
 

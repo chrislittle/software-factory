@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 34 | **SF-LIMIT-RACE-1** | **Two jobs that start at the same moment can pass the PC limit of 4 builders by one** |
+> **Open board** | Stage 1: pieces | 75 | **SF-LIMIT-RACE-1** | **Two jobs that start at the same moment can pass the PC limit of 4 builders by one** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-02 by SF-README-CLOUD-BUILDER-1. Kind: work types.
 
-> **Open board** | Open work | 102 | **SF-CLOUD-REVIEWERS-1** | **With the PC off, a Claude job can be built in Anthropic's cloud but not reviewed, because both Claude reviewers run only on the PC** |
+> **Open board** | Stage 1: pieces | 13 | **SF-CLOUD-REVIEWERS-1** | **With the PC off, a Claude job can be built in Anthropic's cloud but not reviewed, because both Claude reviewers run only on the PC** |
 
 ## What it is
 
@@ -32,3 +32,9 @@ prompt must not cause one.
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 2 (blocks v1): a new install cannot move a job. The install writes no start script (`BootstrapPlan.ps1:1340-1347`); intake and the decider are not built; the install trusts the reviewer only through the GitHub App `claude` (`BootstrapPlan.ps1:358`), but the catalogue runs the reviewer on the PC (`work-types.catalog.json:163`) and the PC command refuses to start it (`PcWorkerStart.ps1:331-335`); no cloud reviewer exists; for a Copilot owner the coordinator's label starts no workflow (design lines 275-279), and the workflow cannot open the pull request (`factory-coordinator.yml:37`, `pull-requests: read`).
+
+## Note from SF-FIRST-RUN-LIST-1 (2026-12-16)
+
+The first end-to-end run needs this item: rank 13 of the list in
+SF-FIRST-RUN-LIST-1. The owner decides before it is built. He first sees a
+picture of where each part of the factory runs.

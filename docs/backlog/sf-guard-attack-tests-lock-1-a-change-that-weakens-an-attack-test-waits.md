@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-10 by SF-OWNER-DECISIONS-1. Kind: CI and rules.
 
-> **Open board** | Stage 1: pieces | 13 | **SF-GUARD-ATTACK-TESTS-LOCK-1** | **A pull request can make an attack test easier, and its own reviewer can let it through** |
+> **Open board** | Stage 1: pieces | 27 | **SF-GUARD-ATTACK-TESTS-LOCK-1** | **A pull request can make an attack test easier, and its own reviewer can let it through** |
 
 ## What it is
 

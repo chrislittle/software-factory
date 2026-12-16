@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-READY-BYPASS-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 100 | **SF-READY-BYPASS-SCOPE-1** | **The readiness check says Missing for a bypass in a ruleset that does not apply to main** |
+> **Open board** | Stage 1: pieces | 104 | **SF-READY-BYPASS-SCOPE-1** | **The readiness check says Missing for a bypass in a ruleset that does not apply to main** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-SECURITY-PASS-STALL-1. Kind: probe, then code.
 
-> **Open board** | Stage 1: pieces | 19 | **SF-MAIN-NO-RUN-WAIT-1** | **A job asked right after a merge can wait for the owner because CI has not started on main yet** |
+> **Open board** | Stage 1: pieces | 45 | **SF-MAIN-NO-RUN-WAIT-1** | **A job asked right after a merge can wait for the owner because CI has not started on main yet** |
 
 ## What is wrong
 

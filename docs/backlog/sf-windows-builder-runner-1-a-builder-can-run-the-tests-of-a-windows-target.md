@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-OUTSIDE-FINDINGS-1, from issue 126 of this repository. Kind: design, probe in the sandbox, and code.
 
-> **Open board** | Stage 1: pieces | 27 | **SF-WINDOWS-BUILDER-RUNNER-1** | **A builder on GitHub runs only on Linux, so it cannot run the tests of a target that needs Windows** |
+> **Open board** | Stage 1: pieces | 66 | **SF-WINDOWS-BUILDER-RUNNER-1** | **A builder on GitHub runs only on Linux, so it cannot run the tests of a target that needs Windows** |
 
 ## What is missing
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 30 | **SF-APP-1** | **The app shows a snapshot file only; it does not read the sandbox live yet** |
+> **Open board** | Stage 1: pieces | 70 | **SF-APP-1** | **The app shows a snapshot file only; it does not read the sandbox live yet** |
 
 ## What it is
 

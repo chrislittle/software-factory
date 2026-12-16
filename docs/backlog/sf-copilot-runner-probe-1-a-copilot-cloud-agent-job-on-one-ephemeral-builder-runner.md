@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: probe in the sandbox. It needs the owner: one temporary Linux machine, and a repository setting.
 
-> **Open board** | Stage 1: pieces | 26 | **SF-COPILOT-RUNNER-PROBE-1** | **Two Copilot cloud agent jobs ran on builder-only single-use runners with no billable minutes, but nobody has checked that no sign-in is left on the machine** |
+> **Open board** | Stage 1: pieces | 63 | **SF-COPILOT-RUNNER-PROBE-1** | **Two Copilot cloud agent jobs ran on builder-only single-use runners with no billable minutes, but nobody has checked that no sign-in is left on the machine** |
 
 ## What it is
 

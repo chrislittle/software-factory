@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-10 by SF-PC-WORKER-SANDBOX-1 (the fourth run). Kind: code.
 
-> **Open board** | Stage 1: pieces | 101 | **SF-PC-OWN-END-DENIALS-1** | **A PC builder that posts its own failed end record hides the commands that Claude Code denied it** |
+> **Open board** | Stage 1: pieces | 106 | **SF-PC-OWN-END-DENIALS-1** | **A PC builder that posts its own failed end record hides the commands that Claude Code denied it** |
 
 ## What is wrong
 

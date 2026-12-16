@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-READY-PROOF-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 97 | **SF-READY-RULES-PROBE-1** | **The branch rule reader is tested only with answers shaped from GitHub's pages, not with answers GitHub gave** |
+> **Open board** | Stage 1: pieces | 101 | **SF-READY-RULES-PROBE-1** | **The branch rule reader is tested only with answers shaped from GitHub's pages, not with answers GitHub gave** |
 
 ## What it is
 

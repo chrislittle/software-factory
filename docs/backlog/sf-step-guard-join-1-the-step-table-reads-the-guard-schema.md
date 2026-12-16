@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-STEP-TABLE-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 16 | **SF-STEP-GUARD-JOIN-1** | **The step table's tests read a copy of the guard's schema, not the merged one** |
+> **Open board** | Stage 1: pieces | 37 | **SF-STEP-GUARD-JOIN-1** | **The step table's tests read a copy of the guard's schema, not the merged one** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-2. Kind: code.
 
-> **Open board** | Stage 1: pieces | 14 | **SF-CONTROL-ISSUE-JOBS-1** | **A paused factory makes the control issue look like a job ticket with a state the step table does not know** |
+> **Open board** | Stage 1: pieces | 28 | **SF-CONTROL-ISSUE-JOBS-1** | **A paused factory makes the control issue look like a job ticket with a state the step table does not know** |
 
 ## What it is
 

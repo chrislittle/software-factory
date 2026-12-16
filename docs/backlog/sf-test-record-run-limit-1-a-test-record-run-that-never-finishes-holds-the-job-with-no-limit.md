@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-TEST-RECORD-WRITER-1 (review finding). Kind: code.
 
-> **Open board** | Stage 1: pieces | 38 | **SF-TEST-RECORD-RUN-LIMIT-1** | **A test record run that never finishes holds the job at CI with no time limit** |
+> **Open board** | Stage 1: pieces | 85 | **SF-TEST-RECORD-RUN-LIMIT-1** | **A test record run that never finishes holds the job at CI with no time limit** |
 
 ## What is wrong
 

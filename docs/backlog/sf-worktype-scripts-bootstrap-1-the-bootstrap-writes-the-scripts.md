@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 53 | **SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1** | **The bootstrap writes a registry that names scripts, and writes none of them** |
+> **Open board** | Stage 1: pieces | 1 | **SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1** | **The bootstrap writes a registry that names scripts, and writes none of them** |
 
 ## What it is
 

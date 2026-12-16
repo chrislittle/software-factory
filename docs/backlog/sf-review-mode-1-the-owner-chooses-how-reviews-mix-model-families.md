@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 from an owner decision. Kind: design, schema, code and sandbox run.
 
-> **Open board** | Stage 1: pieces | 15 | **SF-REVIEW-MODE-1** | **The owner cannot choose whether a job's reviewer is of the builder's model family, of another family, or two reviewers of two families** |
+> **Open board** | Stage 1: pieces | 32 | **SF-REVIEW-MODE-1** | **The owner cannot choose whether a job's reviewer is of the builder's model family, of another family, or two reviewers of two families** |
 
 ## What is wrong
 

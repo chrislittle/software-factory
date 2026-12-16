@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 25 | **SF-COPILOT-CLI-1** | **Only one kind of builder can work on the PC today** |
+> **Open board** | Stage 1: pieces | 59 | **SF-COPILOT-CLI-1** | **Only one kind of builder can work on the PC today** |
 
 ## What it is
 

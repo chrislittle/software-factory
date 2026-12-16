@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-GUARD-1 (review). Kind: code.
 
-> **Open board** | Stage 1: pieces | 37 | **SF-GUARD-STALE-LOOP-1** | **If GitHub gives the merge proof another head than the job read, every run writes nothing for the job and nothing counts the runs** |
+> **Open board** | Stage 1: pieces | 82 | **SF-GUARD-STALE-LOOP-1** | **If GitHub gives the merge proof another head than the job read, every run writes nothing for the job and nothing counts the runs** |
 
 ## What it is
 

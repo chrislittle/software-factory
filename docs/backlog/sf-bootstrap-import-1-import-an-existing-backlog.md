@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-BOOTSTRAP-1. Kind: code and sandbox run.
 
-> **Open board** | Stage 1: pieces | 3 | **SF-BOOTSTRAP-IMPORT-1** | **The bootstrap lists an existing backlog for import, but nothing imports it yet** |
+> **Open board** | Stage 1: pieces | 22 | **SF-BOOTSTRAP-IMPORT-1** | **The bootstrap lists an existing backlog for import, but nothing imports it yet** |
 
 ## What it is
 

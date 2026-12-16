@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-15 by SF-COPILOT-AGENT-START-NO-PC-1. Kind: design, then code or a probe.
 
-> **Open board** | Stage 1: pieces | 26 | **SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1** | **With the GitHub Actions coordinator, the start label of the Copilot cloud agent starts no workflow run** |
+> **Open board** | Stage 1: pieces | 62 | **SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1** | **With the GitHub Actions coordinator, the start label of the Copilot cloud agent starts no workflow run** |
 
 ## What is wrong
 
@@ -51,3 +51,9 @@ the coordinator workflow.
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 2 (blocks v1): a new install cannot move a job. The install writes no start script (`BootstrapPlan.ps1:1340-1347`); intake and the decider are not built; the install trusts the reviewer only through the GitHub App `claude` (`BootstrapPlan.ps1:358`), but the catalogue runs the reviewer on the PC (`work-types.catalog.json:163`) and the PC command refuses to start it (`PcWorkerStart.ps1:331-335`); no cloud reviewer exists; for a Copilot owner the coordinator's label starts no workflow (design lines 275-279), and the workflow cannot open the pull request (`factory-coordinator.yml:37`, `pull-requests: read`).
+
+## Note from SF-FIRST-RUN-LIST-1 (2026-12-16)
+
+The first end-to-end run uses the Claude work types only
+(SF-FIRST-RUN-LIST-1). So the first run does not need this item. The first
+run of the Copilot work types on the GitHub Actions coordinator needs it.

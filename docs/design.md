@@ -233,7 +233,7 @@ target is the owner's choice at cut-over (section 10).
 |---|---|---|
 | Backlog item files | The spec and the record, one file per item (`docs/backlog` in the target) | The target repository |
 | Job tickets | One GitHub issue per job; labels hold the state; one status comment | GitHub, the target repository |
-| Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | A choice in the registry: a Claude Code cloud scheduled task (formerly a routine), a GitHub Actions workflow in the target (to prove), or an Azure Functions app (sections 3a, 5 and 14.5) |
+| Factory coordinator | Moves each job one step by a fixed table, starts workers, merges | A choice in the registry: a Claude Code cloud scheduled task (formerly a routine), a GitHub Actions workflow in the target (to prove), or an Azure Functions app (sections 3a, 5 and 14.5). The first end-to-end run uses the GitHub Actions workflow (decided 2026-12-16 by the owner, section 14.5). |
 | Guard | Tested code that refuses any move without its proof | With the coordinator |
 | Decider | Answers the judgement questions (section 6) | The decider workflow, a GitHub Actions workflow of the target, with the decider GitHub App's token (section 5, The decider's identity). The model in it is a choice (section 3a). |
 | Workers | Builders and reviewers, by work type (section 7) | Their own places (section 7) |
@@ -255,7 +255,7 @@ it. "To prove" means that no probe has measured that choice yet.
 
 | Role | Choices | What version 1 proves |
 |---|---|---|
-| Coordinator | Claude Code cloud scheduled tasks; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Cloud scheduled tasks, by six probes. The GitHub Actions workflow: built and to prove; probes 1, 2, 3 and 5 passed (SF-ACTIONS-HOST-1), and probe 4 waits for the owner (SF-ACTIONS-HOST-MERGE-1). The Azure Functions app: not built. |
+| Coordinator | Claude Code cloud scheduled tasks; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Cloud scheduled tasks, by six probes. The GitHub Actions workflow: built and to prove; probes 1, 2, 3 and 5 passed (SF-ACTIONS-HOST-1), and probe 4 waits for the owner (SF-ACTIONS-HOST-MERGE-1). The first end-to-end run uses it (decided 2026-12-16 by the owner, section 14.5). The Azure Functions app: not built. |
 | Decider | Where the answer is written: only the decider workflow, with the decider GitHub App's token (section 5, The decider's identity); an answer from any other place counts for nothing. The model that answers: Claude, through the Claude Code GitHub Action; GitHub Copilot CLI (section 6) | Claude through the Claude Code GitHub Action first: not built (SF-DECIDER-WORKFLOW-1). Copilot CLI in the decider workflow: to prove, in the decider probes. |
 | Builders | The builder work types of section 7. The goal is that a builder never runs on the PC by default: its host is a GitHub-hosted runner, a builder-only runner pool of the owner (never a CI runner), or Anthropic's cloud (section 7, Where builders run by default). | As section 7 says for each. The default Claude builder for every target is the Claude cloud builder in Anthropic's cloud (SF-CLOUD-BUILDER-1). The Claude Code GitHub Action builder is a second choice, and it is not built (SF-ACTION-BUILDER-1). |
 | Reviewer | The Claude reviewer; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude reviewer first. Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
@@ -5260,7 +5260,9 @@ target wait for the owner.
 | `factory-sandbox-new` | an empty repository (made 2026-11-29 with the owner's approval), to prove the bootstrap into a new project |
 | the first real target | not touched until cut-over; a small target first (section 12, The order of the real targets) |
 
-The three sandbox repositories are private. The owner made `software-factory`
+The three sandbox repositories were made private. The owner made
+`factory-sandbox-public` public on 2026-12-15 (SF-ACTION-BUILDER-SANDBOX-1),
+and the first end-to-end run uses it (section 14.5). The owner made `software-factory`
 public on 2026-11-29 (`docs/owner-actions.md`, Done). That changes two things
 for the factory's own repository (SF-SECURITY-REVIEW-1, SR-15):
 
@@ -5600,7 +5602,7 @@ Content-Security-Policy. These things are different:
 |---|---|
 | Who presses merge | the factory, after the guard; or the owner for the first batch |
 | Who makes the merge call (section 5) | the owner's merge command (SF-MERGE-COMMAND-1) until the owner chooses the Azure Functions app, or the GitHub Actions workflow after its probe 4 passes (section 14.5); the cloud scheduled task way was measured not to work (2026-11-29) |
-| The coordinator host for each target (section 14.5): a cloud scheduled task, a GitHub Actions workflow or the Azure Functions app | a cloud scheduled task for an owner with Claude, with the owner's merge command as the merge call; the GitHub Actions workflow when its five probes pass; the Azure Functions app only if the owner wants merges with no person and the GitHub Actions workflow cannot make them safely (a private repository on GitHub Free, section 14.5) |
+| The coordinator host for each target (section 14.5): a cloud scheduled task, a GitHub Actions workflow or the Azure Functions app | Decided 2026-12-16 by the owner for the first end-to-end run (SF-COORDINATOR-HOST-CHOICE-1): the GitHub Actions workflow, in `factory-sandbox-public`. Why: it is the cheapest host to prove, it needs no Azure, it runs inside GitHub, and the architecture review of 2026-12-16 recommended it. What changed: the recommendation before was a cloud scheduled task first for an owner with Claude. The cloud scheduled task and the Azure Functions app stay hosts for later; the Azure Functions app only if the owner wants merges with no person and the GitHub Actions workflow cannot make them safely (a private repository on GitHub Free, section 14.5). Not decided: how a private target pays for its GitHub Actions minutes (SF-ACTIONS-SPEND-1). The merge call of the first run is the owner's merge command, as the row above says. |
 | The identity of the reviewer and the security reviewer (section 5, One identity for each role) | a reviewer GitHub App of the owner for an owner with Claude; Copilot code review for an owner with only Copilot, after the review bake-off |
 | First batch size | 10 items |
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
@@ -6284,6 +6286,26 @@ it (SF-SPEND-LIMIT-1). SF-WAKE-LABEL-1 builds it.
 
 Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 
+**The host of the first run (decided 2026-12-16 by the owner;
+SF-COORDINATOR-HOST-CHOICE-1).** The first end-to-end run of SF-FLOWS-1
+uses the GitHub Actions workflow. Why:
+
+- It is the cheapest host to prove: GitHub-hosted runners are free in a
+  public repository (Cost, below).
+- It needs no Azure and no model.
+- It runs inside GitHub, so each hand-off has a GitHub event. The cloud
+  scheduled task waits for its hourly run at three hand-offs.
+- The architecture review of 2026-12-16 recommended it (SF-ARCH-REVIEW-1,
+  finding 8).
+
+The cloud scheduled task and the Azure Functions app stay in the registry
+as hosts for later. The three choices stay equal in the registry; only the
+order of the proofs changed. How a private target pays for the minutes of
+this host is not decided (SF-ACTIONS-SPEND-1). The run uses
+`factory-sandbox-public`, which the owner made public on 2026-12-15
+(SF-ACTION-BUILDER-SANDBOX-1). SF-FIRST-RUN-LIST-1 holds the items that
+the run needs, in order.
+
 The registry holds three coordinator choices. Each runs the same module and
 the same step table:
 
@@ -6887,6 +6909,16 @@ The owner restated the freeze:
 SF-FIRST-RUN-LIST-1 keeps the ranked list of the items that the first run
 needs. The review and its findings are in the item file of
 SF-ARCH-REVIEW-1.
+
+**The host and the work types of the first run (decided 2026-12-16 by the
+owner; SF-COORDINATOR-HOST-CHOICE-1).** The first run uses the GitHub
+Actions coordinator (section 14.5), in `factory-sandbox-public`. The items
+of the cloud scheduled task as coordinator are not on the list of the first
+run. The one set of work
+types of the run is in SF-FIRST-RUN-LIST-1: the GitHub Actions
+coordinator, the decider workflow, the Claude cloud builder, and the Claude
+cloud reviewer and security reviewer. The owner's merge command makes the
+merge call (section 12).
 
 ## 15. How the factory changes
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-SECURITY-PASS-STALL-1. Kind: design, then code.
 
-> **Open board** | Stage 1: pieces | 20 | **SF-GUARD-WAIT-OWNER-STEP-1** | **A job that waits for the owner on a guard refusal does not say what the owner does next** |
+> **Open board** | Stage 1: pieces | 46 | **SF-GUARD-WAIT-OWNER-STEP-1** | **A job that waits for the owner on a guard refusal does not say what the owner does next** |
 
 ## What is wrong
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-ROUTE-INPUTS-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 19 | **SF-INTAKE-HOURLY-1** | **A job at To sort gets its job facts only on an event: the hourly run does not step it** |
+> **Open board** | Stage 1: pieces | 44 | **SF-INTAKE-HOURLY-1** | **A job at To sort gets its job facts only on an event: the hourly run does not step it** |
 
 ## What is wrong
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-BUILDER-GH-DENIED-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 109 | **SF-PC-COPILOT-DENIALS-1** | **When Copilot CLI denies a tool call of the PC builder, the report of the PC run does not name the call** |
+> **Open board** | Stage 1: pieces | 114 | **SF-PC-COPILOT-DENIALS-1** | **When Copilot CLI denies a tool call of the PC builder, the report of the PC run does not name the call** |
 
 ## What is wrong
 

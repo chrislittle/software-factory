@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-ACTIONS-HOST-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 42 | **SF-ACTIONS-HOST-IDENTITY-1** | **A workflow in a job branch can post a comment that the GitHub Actions coordinator trusts as its own** |
+> **Open board** | Stage 1: pieces | 87 | **SF-ACTIONS-HOST-IDENTITY-1** | **A workflow in a job branch can post a comment that the GitHub Actions coordinator trusts as its own** |
 
 ## What it is
 

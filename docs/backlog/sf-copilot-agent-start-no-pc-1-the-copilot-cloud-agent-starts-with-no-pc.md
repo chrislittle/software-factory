@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: design and code, after a probe. Built 2026-12-15 on branch `feat/sf-copilot-agent-start-no-pc-1-cloud-start`; it stays open until the token probe passes and the sandbox runs with both coordinators are done.
 
-> **Open board** | Stage 1: pieces | 24 | **SF-COPILOT-AGENT-START-NO-PC-1** | **A factory workflow starts the Copilot cloud agent with the owner's token; the token probe and two sandbox runs are left** |
+> **Open board** | Stage 1: pieces | 56 | **SF-COPILOT-AGENT-START-NO-PC-1** | **A factory workflow starts the Copilot cloud agent with the owner's token; the token probe and two sandbox runs are left** |
 
 ## What is wrong
 

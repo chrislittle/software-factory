@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-GUARD-1. Kind: code and schema.
 
-> **Open board** | Stage 1: pieces | 34 | **SF-READY-TO-MERGE-1** | **A job the guard allows waits at CI, and the app's Your actions does not show it: the owner must read the status comment to merge** |
+> **Open board** | Stage 1: pieces | 76 | **SF-READY-TO-MERGE-1** | **A job the guard allows waits at CI, and the app's Your actions does not show it: the owner must read the status comment to merge** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 24 | **SF-COPILOT-AGENT-1** | **The factory cannot yet start the Copilot coding agent on a job** |
+> **Open board** | Stage 1: pieces | 55 | **SF-COPILOT-AGENT-1** | **The factory cannot yet start the Copilot coding agent on a job** |
 
 ## What it is
 

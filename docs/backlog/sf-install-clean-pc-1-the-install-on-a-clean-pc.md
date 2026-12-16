@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 41 | **SF-INSTALL-CLEAN-PC-1** | **Nobody has installed the factory on a clean PC, so the no-warning install is not measured** |
+> **Open board** | Stage 1: pieces | 86 | **SF-INSTALL-CLEAN-PC-1** | **Nobody has installed the factory on a clean PC, so the no-warning install is not measured** |
 
 ## What it is
 

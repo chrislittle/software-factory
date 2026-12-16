@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-1 (review round 1). Kind: code.
 
-> **Open board** | Stage 1: pieces | 38 | **SF-REST-POST-PATHS-1** | **The factory's one GitHub call takes a POST to any repository path, so a coding slip could merge one branch into another** |
+> **Open board** | Stage 1: pieces | 84 | **SF-REST-POST-PATHS-1** | **The factory's one GitHub call takes a POST to any repository path, so a coding slip could merge one branch into another** |
 
 ## What it is
 

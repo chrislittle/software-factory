@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-2. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 47 | **SF-ACTIONS-HOST-PR-1** | **On the GitHub Actions coordinator, a job whose review says SHIP can wait for the owner, because the workflow cannot open the pull request** |
+> **Open board** | Stage 1: pieces | 15 | **SF-ACTIONS-HOST-PR-1** | **On the GitHub Actions coordinator, a job whose review says SHIP can wait for the owner, because the workflow cannot open the pull request** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-DECIDER-1. Kind: code and probe.
 
-> **Open board** | Stage 1: pieces | 22 | **SF-DECIDER-PROMPT-1** | **No decider prompt or start script writes the answer comment, so the coordinator has no answer to read** |
+> **Open board** | Stage 1: pieces | 7 | **SF-DECIDER-PROMPT-1** | **No decider prompt or start script writes the answer comment, so the coordinator has no answer to read** |
 
 ## What is wrong
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-ACTIONS-BOOTSTRAP-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 44 | **SF-ACTIONS-WORKFLOW-UPDATE-1** | **A target keeps its first coordinator workflow when a newer factory commit changes the template** |
+> **Open board** | Stage 1: pieces | 89 | **SF-ACTIONS-WORKFLOW-UPDATE-1** | **A target keeps its first coordinator workflow when a newer factory commit changes the template** |
 
 ## What is wrong
 

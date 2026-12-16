@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-15 by SF-COPILOT-AGENT-START-NO-PC-1. Kind: design, then the owner's decision.
 
-> **Open board** | Stage 1: pieces | 27 | **SF-COPILOT-AGENT-START-PRIVATE-MINUTES-1** | **On a private target, each start of the Copilot cloud agent uses included GitHub Actions minutes, which the owner ruled out** |
+> **Open board** | Stage 1: pieces | 64 | **SF-COPILOT-AGENT-START-PRIVATE-MINUTES-1** | **On a private target, each start of the Copilot cloud agent uses included GitHub Actions minutes, which the owner ruled out** |
 
 ## What is wrong
 

@@ -31,6 +31,7 @@ The factory has four places.
   The factory keeps no state on the PC.
 - **The coordinator host.** One host is on for each target, and the work-type registry says which.
   Both hosts are `to-prove` in the catalogue. No job has gone from intake to merged on either one ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
+  The first end-to-end run uses the GitHub Actions workflow (decided 2026-12-16 by the owner, [design section 14.5](design.md)). [SF-FIRST-RUN-LIST-1](backlog/sf-first-run-list-1-one-ranked-list-of-what-the-first-run-needs.md) holds the items that the run needs.
   The Claude Code cloud scheduled task (formerly routine) clones the factory repository at each run.
   The GitHub Actions workflow runs a pinned copy of the module from `.factory/module/` in the target.
   Both hosts run one entry point, `Invoke-SfCoordinatorRun`.
@@ -257,7 +258,7 @@ It is the one place that says which tool fills each role.
 | Builder | Claude Code on the PC (proven); GitHub Copilot CLI on the PC, GitHub Copilot cloud agent, Claude cloud builder (each to prove) |
 | Reviewer | Claude reviewer (proven); GitHub Copilot code review, GitHub Copilot CLI reviewer (each to prove) |
 | Security reviewer | Claude security reviewer (proven); GitHub Copilot CLI security reviewer (to prove) |
-| Coordinator | Claude Code cloud scheduled task, GitHub Actions workflow (each to prove); Azure Functions app (not built) |
+| Coordinator | Claude Code cloud scheduled task, GitHub Actions workflow (each to prove; the first end-to-end run uses the GitHub Actions workflow); Azure Functions app (not built) |
 | Decider | The decider workflow, a GitHub Actions workflow of the target, writes the answer with the decider GitHub App's token; an answer from any other place counts for nothing ([design section 5](design.md#the-deciders-identity-sf-decider-source-1)). The model in it: Claude through the Claude Code GitHub Action, or GitHub Copilot CLI (each to prove). The coordinator reads the answer of a trusted decider source, and waits 30 minutes for it. No decider writes an answer yet: [SF-DECIDER-WORKFLOW-1](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md), [SF-DECIDER-FIRE-1](backlog/sf-decider-fire-1-the-coordinator-asks-the-decider-at-to-sort.md), [SF-DECIDER-PROMPT-1](backlog/sf-decider-prompt-1-the-decider-writes-its-answer-comment.md) |
 | Layer-2 scan | Claude Security branch scan (proven) |
 | Release security scan | Claude Security (proven); the target's code scanning (to prove) |

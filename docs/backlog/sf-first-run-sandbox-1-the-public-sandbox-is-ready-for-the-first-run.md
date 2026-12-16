@@ -1,0 +1,61 @@
+# SF-FIRST-RUN-SANDBOX-1: the public sandbox holds the practice project and the factory install that the first end-to-end run needs
+
+**OPEN.** Filed 2026-12-16 by SF-FIRST-RUN-LIST-1. Kind: sandbox setup. It needs the owner's hands.
+
+> **Open board** | Stage 1: pieces | 17 | **SF-FIRST-RUN-SANDBOX-1** | **The public sandbox has no practice project, no factory install and none of the GitHub Apps and secrets of the first run** |
+
+## What is wrong
+
+The first end-to-end run of SF-FLOWS-1 uses the GitHub Actions coordinator
+in `factory-sandbox-public` (design section 14.5, decided 2026-12-16). That
+repository is public since 2026-12-15, and it holds a one-line README only
+(SF-ACTION-BUILDER-SANDBOX-1, Results so far).
+
+The run needs `factory-sandbox-public` because:
+
+- GitHub-hosted runners are free in a public repository (design section
+  14.5, Cost).
+- On GitHub Free, environment secrets work only in a public repository
+  (design section 14.5). The decider workflow keeps the key of the decider
+  GitHub App in an environment secret (design section 5, The decider's
+  identity).
+
+SF-SANDBOX-1 describes `factory-sandbox-public` only as the second
+repository of the release flow. No item makes it ready for the first run.
+
+## What to do
+
+The build session does each step that needs no account action. The owner
+does each step that needs his account, from the steps that the build
+session gives him in the conversation.
+
+1. A small practice project with a CI workflow whose last job is
+   `CI result`, as `factory-sandbox` has (SF-SANDBOX-1).
+2. One open item file in the factory's item format, on no risky path. A
+   second open item would let one job stop the run of the other
+   (SF-RUN-JOB-ISOLATION-1).
+3. The install of the factory, with the one set of work types of
+   SF-FIRST-RUN-LIST-1 only. The owner accepts each work type of the set
+   that is not proven yet (`ownerAcceptsUnproven`). The owner merges the
+   bootstrap pull request.
+4. The owner installs the decider GitHub App on the repository, and does
+   part 2 of action 16 of `docs/owner-actions.md` there.
+5. The owner stores the Claude credential that the decider workflow uses,
+   as SF-DECIDER-WORKFLOW-1 names it.
+6. The owner gives the Claude GitHub App access to the repository.
+7. One cloud scheduled task for the Claude cloud builder, and one for each
+   Claude cloud reviewer, as `src/routines/README.md` says. The owner says
+   yes first, because each run uses his Claude plan.
+8. The settings file turns the gaming check on, as the owner decided on
+   2026-12-03 (design section 14.10). The test record check is on or off,
+   as the owner decides (SF-FIRST-RUN-LIST-1, ranks 18 to 20).
+
+## What it must prove
+
+- `Test-SfFactoryReady` on `factory-sandbox-public` shows no Missing line
+  for the parts of the first run, and the result is written here.
+- The CI of the practice project passes on `main`, and `CI result` fails in
+  one run where a test fails on purpose.
+- The registry of the install holds the one set of work types of
+  SF-FIRST-RUN-LIST-1, and no other work type is on.
+- No real identifier is in the repository (CLAUDE.md hard rule 11).

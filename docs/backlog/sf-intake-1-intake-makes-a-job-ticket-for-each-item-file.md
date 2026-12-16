@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-README-2. Kind: code.
 
-> **Open board** | Stage 1: pieces | 22 | **SF-INTAKE-1** | **Nothing makes a job ticket from an item file, so the owner opens each issue by hand** |
+> **Open board** | Stage 1: pieces | 4 | **SF-INTAKE-1** | **Nothing makes a job ticket from an item file, so the owner opens each issue by hand** |
 
 ## What is wrong
 

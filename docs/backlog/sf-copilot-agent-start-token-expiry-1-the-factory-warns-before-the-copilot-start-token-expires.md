@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-15 by SF-COPILOT-AGENT-START-NO-PC-1. Kind: design, schema and code. It takes the next target-settings version after v9 (SF-MERGE-WORKFLOW-1 takes v9).
 
-> **Open board** | Stage 1: pieces | 25 | **SF-COPILOT-AGENT-START-TOKEN-EXPIRY-1** | **Nothing warns the owner before the token that starts the Copilot cloud agent expires** |
+> **Open board** | Stage 1: pieces | 58 | **SF-COPILOT-AGENT-START-TOKEN-EXPIRY-1** | **Nothing warns the owner before the token that starts the Copilot cloud agent expires** |
 
 ## What is wrong
 

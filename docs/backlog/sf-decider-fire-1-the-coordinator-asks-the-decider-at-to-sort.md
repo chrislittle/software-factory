@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-DECIDER-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 21 | **SF-DECIDER-FIRE-1** | **The coordinator never asks the decider about a new job, so each job with a missing fact waits for the owner** |
+> **Open board** | Stage 1: pieces | 8 | **SF-DECIDER-FIRE-1** | **The coordinator never asks the decider about a new job, so each job with a missing fact waits for the owner** |
 
 ## What is wrong
 

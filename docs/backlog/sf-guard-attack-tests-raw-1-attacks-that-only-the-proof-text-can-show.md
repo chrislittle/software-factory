@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-GUARD-ATTACK-TESTS-1. Kind: tests.
 
-> **Open board** | Stage 1: pieces | 14 | **SF-GUARD-ATTACK-TESTS-RAW-1** | **The attack list cannot hold a proof with a field name two times, a proof that is not an object, or an error in the guard** |
+> **Open board** | Stage 1: pieces | 29 | **SF-GUARD-ATTACK-TESTS-RAW-1** | **The attack list cannot hold a proof with a field name two times, a proof that is not an object, or an error in the guard** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-GUARD-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 15 | **SF-SCAN-RECORD-1** | **The guard expects a CLEAN verdict for a commit, but no security pass or layer-2 scan writes one yet** |
+> **Open board** | Stage 1: pieces | 33 | **SF-SCAN-RECORD-1** | **The guard expects a CLEAN verdict for a commit, but no security pass or layer-2 scan writes one yet** |
 
 ## What it is
 

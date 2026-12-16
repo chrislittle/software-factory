@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-REVIEWER-RULES-FROM-MAIN-1 (review finding SR-03, part 2). Kind: code and sandbox run.
 
-> **Open board** | Stage 1: pieces | 48 | **SF-REVIEWER-RULES-CHECKOUT-1** | **A reviewer still starts wherever its start script puts it, so a builder's branch can still give the reviewer its rules** |
+> **Open board** | Stage 1: pieces | 92 | **SF-REVIEWER-RULES-CHECKOUT-1** | **A reviewer still starts wherever its start script puts it, so a builder's branch can still give the reviewer its rules** |
 
 ## What it is
 

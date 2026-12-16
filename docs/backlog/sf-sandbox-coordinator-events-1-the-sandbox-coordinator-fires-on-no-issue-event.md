@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-04 by SF-WORKER-START-CLOUD-1. Kind: probe and setup.
 
-> **Open board** | Stage 1: pieces | 51 | **SF-SANDBOX-COORDINATOR-EVENTS-1** | **A new job ticket in factory-sandbox started no coordinator run, so a job moves only when a run is started by hand** |
+> **Open board** | Stage 1: pieces | 96 | **SF-SANDBOX-COORDINATOR-EVENTS-1** | **A new job ticket in factory-sandbox started no coordinator run, so a job moves only when a run is started by hand** |
 
 ## What is wrong
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: sandbox run, on the PC. Waits for SF-WORKER-START-PC-1 on main.
 
-> **Open board** | Stage 1: pieces | 102 | **SF-PC-WORKER-SANDBOX-1** | **A Claude Code builder on the PC pushed a branch in factory-sandbox; the stop and the Copilot CLI builder are still to prove** |
+> **Open board** | Stage 1: pieces | 107 | **SF-PC-WORKER-SANDBOX-1** | **A Claude Code builder on the PC pushed a branch in factory-sandbox; the stop and the Copilot CLI builder are still to prove** |
 
 ## What it is
 

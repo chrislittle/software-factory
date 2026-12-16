@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-14). Kind: code.
 
-> **Open board** | Stage 1: pieces | 53 | **SF-CI-CONTINUE-ON-ERROR-1** | **The guard does not see a CI job marked continue-on-error, so a failed test job can count as passed** |
+> **Open board** | Stage 1: pieces | 99 | **SF-CI-CONTINUE-ON-ERROR-1** | **The guard does not see a CI job marked continue-on-error, so a failed test job can count as passed** |
 
 ## What it is
 

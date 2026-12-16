@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: setup.
 
-> **Open board** | Stage 1: pieces | 1 | **SF-SANDBOX-1** | **No sandbox exists yet, so no part of the factory can be proven** |
+> **Open board** | Stage 1: pieces | 21 | **SF-SANDBOX-1** | **No sandbox exists yet, so no part of the factory can be proven** |
 
 ## What it is
 

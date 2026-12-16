@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-05, the version pin). Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 51 | **SF-FACTORY-PIN-1** | **One bad merge in the factory reaches every target's coordinator within the hour, with the owner's GitHub identity** |
+> **Open board** | Stage 1: pieces | 95 | **SF-FACTORY-PIN-1** | **One bad merge in the factory reaches every target's coordinator within the hour, with the owner's GitHub identity** |
 
 Added 2026-12-10 (SF-OWNER-DECISIONS-1): this item is one of the four
 checks that take the place of a person's approval of a trust path change

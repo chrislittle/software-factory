@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-COPILOT-AGENT-START-BOOTSTRAP-1. Kind: docs and code.
 
-> **Open board** | Stage 1: pieces | 29 | **SF-COPILOT-AGENT-START-TOKEN-STEPS-1** | **The click path for the Copilot start token is not checked against GitHub's page** |
+> **Open board** | Stage 1: pieces | 68 | **SF-COPILOT-AGENT-START-TOKEN-STEPS-1** | **The click path for the Copilot start token is not checked against GitHub's page** |
 
 ## What is wrong
 

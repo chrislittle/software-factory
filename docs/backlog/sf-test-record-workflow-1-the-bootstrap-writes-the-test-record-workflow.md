@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-TEST-RECORD-WRITER-1. Kind: code and CI template.
 
-> **Open board** | Stage 1: pieces | 23 | **SF-TEST-RECORD-WORKFLOW-1** | **The bootstrap does not write the workflow that runs the new tests and posts the test record** |
+> **Open board** | Stage 1: pieces | 18 | **SF-TEST-RECORD-WORKFLOW-1** | **The bootstrap does not write the workflow that runs the new tests and posts the test record** |
 
 ## What is wrong
 

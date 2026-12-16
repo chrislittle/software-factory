@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: probe in the sandbox. It needs the owner: a runner machine of the owner that never runs CI.
 
-> **Open board** | Stage 1: pieces | 25 | **SF-SELF-HOSTED-BUILDER-SANDBOX-1** | **Nobody has measured that the factory's builder works on a builder-only pool of the owner's single-use runners, which never runs CI** |
+> **Open board** | Stage 1: pieces | 61 | **SF-SELF-HOSTED-BUILDER-SANDBOX-1** | **Nobody has measured that the factory's builder works on a builder-only pool of the owner's single-use runners, which never runs CI** |
 
 ## What it is
 
