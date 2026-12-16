@@ -24,3 +24,7 @@ drift from the schema the guard really writes.
   reads (headCommit, reasons, outcome, text, decision, schemaVersion).
 - If the guard's schema version changes, `Test-SfGuardDecisionShape` reads
   the new version by name, or the job waits for the owner.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 14 (later): no cache, and the same reads again in each run; two writers of the status comment; CI does not run the guard's mutation list; `Get-SfNextStep` has 587 lines.

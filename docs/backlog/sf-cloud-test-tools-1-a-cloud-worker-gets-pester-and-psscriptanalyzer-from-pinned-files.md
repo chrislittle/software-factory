@@ -208,3 +208,7 @@ Mutation checks of this round: 4 applied, 4 caught. `true` in place of
 `pwsh` on the extract line; no `-NoProfile` on that line; the step 9
 sentence about the full path of `pwsh` removed; the step 10 sentence
 removed. With the 23 of the first build: 27 applied, 27 caught.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 3 (blocks the main goal): a Windows target has no builder off the PC. `src/routines/cloud-worker.prompt.md` steps 3 and 9 install Linux PowerShell and the factory's own test tools for every target; the runner pool is Ubuntu (design line 3772); routing knows only `pc-tools` and `local-suite` (`JobRouting.ps1:236-246`); the PC worker clone limit is 180 seconds and the path limit is 160 (`PcWorkerStart.ps1:50,141-146`); the factory's CI runs on Linux only.

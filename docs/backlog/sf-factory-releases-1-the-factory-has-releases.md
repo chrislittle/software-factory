@@ -49,3 +49,7 @@ Not this item's: the release record (SF-RELEASE-RECORD-1), the check of the
 pin at the start of a run (SF-FACTORY-VERSION-CHECK-1), the question in the
 app (SF-FACTORY-VERSION-QUESTION-1) and the update job
 (SF-FACTORY-UPDATE-JOB-1).
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 4 (blocks sharing): one merge to the factory's `main` reaches every target with a cloud scheduled task coordinator at once. The coordinator prompt imports the module from the default branch (step 4); the version is 0.1.0, with no tag.
