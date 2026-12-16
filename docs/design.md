@@ -1641,7 +1641,11 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   an account with write access can merge past it where no ruleset rule
   stops it. The plan that changes this is The merge identity (below). The
   readiness check says which branch rules are missing (section 13). The guard is plain tested code with a mutation test for each
-  refusal.
+  refusal. A fixed list of attack cases runs the real guard on every pull
+  request: one bad merge proof at least for each check of the guard decision
+  schema, and the guard must refuse each one with that check
+  (SF-GUARD-ATTACK-TESTS-1, `tests/fixtures/guard-attacks/attacks.json`). The
+  test fails when a check of the schema has no case.
 - If main fails after a merge, the factory stops merging, files the failure as
   the first job and tells the owner. A bad change is undone by a revert pull
   request, never by rewriting main.
