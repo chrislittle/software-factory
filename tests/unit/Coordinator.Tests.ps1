@@ -98,6 +98,13 @@ BeforeAll {
             # out of (GitHub may list a label late; not verified).
             labelLagReads = 0
             labelLag = @{}
+            # SF-WORKTYPE-SCRIPTS-GATE-1 (review): the name GET repos/{repo}
+            # gives as default_branch, and the ref of each contents read, as
+            # "<path>@<ref>". The scripts check tests set a name that is not
+            # main, so a read that names main by hand, or another branch,
+            # reads a ref that those tests refuse.
+            defaultBranch = 'main'
+            contentRefs = [System.Collections.Generic.List[string]]::new()
         }
         # SF-WORKTYPE-SCRIPTS-GATE-1: the start, status and stop script of
         # each work type of the registry sample are on the default branch, so
@@ -214,9 +221,10 @@ BeforeAll {
         $base = "repos/$script:repo"
         $result = $null
         switch -Regex ($Path) {
-            "^$base$" { $result = @{ default_branch = 'main' }; break }
+            "^$base$" { $result = @{ default_branch = $Gh.defaultBranch }; break }
             "^$base/contents/(.+)$" {
                 $file = [uri]::UnescapeDataString($Matches[1])
+                $Gh.contentRefs.Add("$file@$(if ($null -ne $Query) { $Query['ref'] })")
                 if (-not $Gh.files.ContainsKey($file)) { throw "GitHub answered HTTP 404 for GET $Path." }
                 # GitHub gives a file as type file, encoding base64: the merge
                 # proof's file reader checks both, and SF-ROUTE-1 reads the
@@ -355,7 +363,9 @@ BeforeAll {
                 # to $null for a default branch with no commit
                 # (SF-REVIEWER-RULES-FROM-MAIN-1: the rules commit).
                 $all = @{} + $Gh.refs
-                if ($Gh.mainSha -and -not $all.ContainsKey('refs/heads/main')) { $all['refs/heads/main'] = $Gh.mainSha }
+                # The name is the model's default branch (defaultBranch).
+                $mainRef = 'refs/heads/' + $Gh.defaultBranch
+                if ($Gh.mainSha -and -not $all.ContainsKey($mainRef)) { $all[$mainRef] = $Gh.mainSha }
                 $result = @(foreach ($r in $all.Keys) { if ($r.StartsWith($prefix)) { @{ ref = $r; object = @{ sha = $all[$r] } } } })
                 break
             }
@@ -5946,6 +5956,36 @@ Describe 'Invoke-SfCoordinatorRun: no worker starts without its scripts (SF-WORK
         $gh.calls[$first - 1] | Should -BeExactly 'GET repos/contoso/target'
     }
 
+    It 'every script read names the default branch that GitHub gives, never main by hand and never the job branch' {
+        # Review of SF-WORKTYPE-SCRIPTS-GATE-1: the scripts that count are
+        # the ones on the default branch. The model's default branch is not
+        # named main here, so a read with a name written by hand, or with the
+        # job branch factory/job-7, has a ref this test refuses.
+        $gh = New-SfFakeGitHub
+        $gh.defaultBranch = 'contoso-trunk'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $reads = @($gh.contentRefs | Where-Object { $_ -like '.factory/work-types/*' })
+        $reads | Should -Be @(
+            ".factory/work-types/$script:pcBuilder/start.ps1@contoso-trunk"
+            ".factory/work-types/$script:pcBuilder/status.ps1@contoso-trunk"
+            ".factory/work-types/$script:pcBuilder/stop.ps1@contoso-trunk"
+        )
+    }
+
+    It 'Building: every script read of both reviewers names the default branch that GitHub gives' {
+        $gh = New-SfFakeGitHub
+        $gh.defaultBranch = 'contoso-trunk'
+        Set-SfGateBuilding $gh -More 'risk:risky'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | Where-Object { $_.body -notlike 'start worker builder *' }).Count | Should -Be 2
+        $reads = @($gh.contentRefs | Where-Object { $_ -like '.factory/work-types/*' })
+        $reads.Count | Should -Be 6
+        @($reads | Where-Object { $_ -notlike '*.ps1@contoso-trunk' }) | Should -BeNullOrEmpty
+    }
+
     It 'a missing start script at Ready: the job waits for the owner at Ready, the reason names the work type and the path, and no start record is written' {
         $gh = New-SfFakeGitHub
         $gh.files.Remove($script:builderStart)
@@ -6061,6 +6101,29 @@ Describe 'Invoke-SfCoordinatorRun: no worker starts without its scripts (SF-WORK
         $gh.issues['7'].labels | Should -Not -Contain 'factory:review'
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         (Get-SfStatusDoc $gh).reason | Should -BeExactly "The coordinator starts no security reviewer. The work type Claude security reviewer has no start script ($gone) on the default branch. Add each missing script to the default branch."
+    }
+
+    It 'Building: both reviewers with long names and long paths outside .factory/: the status comment holds the real reason within 1000 characters' {
+        # Review of SF-WORKTYPE-SCRIPTS-GATE-1: before the cut, two such
+        # reasons passed the status reason limit, and the owner read "could
+        # not write the status comment" in place of the reason.
+        $gh = New-SfFakeGitHub
+        Set-SfGateBuilding $gh -More 'risk:risky'
+        $reg = $script:registryText | ConvertFrom-Json -AsHashtable
+        foreach ($e in $reg.workTypes) {
+            if ($e.key -cin 'claude-reviewer', 'claude-security-reviewer') {
+                $e.name = "$($e.key) " + ('n' * 480)
+                foreach ($s in 'start', 'status', 'stop') { $e.scripts[$s] = "tools/$s-" + ('b' * 480) + '.ps1' }
+            }
+        }
+        $gh.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 20
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | Where-Object { $_.body -notlike 'start worker builder *' }).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $reason = (Get-SfStatusDoc $gh).reason
+        $reason | Should -BeLike 'The coordinator starts no reviewer. The start script of the work type claude-reviewer nnn*... (tools/start-bbb*...) is not a .ps1 file under .factory/. The work type has 2 more script paths that are not a .ps1 file under .factory/. * The coordinator starts no security reviewer. *'
+        $reason.Length | Should -BeLessOrEqual 1000
     }
 
     It 'Building: with both reviewers'' scripts there, the run reads 6 scripts and starts both' {

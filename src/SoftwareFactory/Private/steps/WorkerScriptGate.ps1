@@ -77,7 +77,10 @@ function Get-SfWorkerScriptAnswer {
     if ($Entry -isnot [System.Collections.IDictionary]) {
         return [ordered]@{ result = 'not-known'; reason = "Not known: the registry has no work type for the $word, so the coordinator could not read its scripts. $noStart" }
     }
-    $name = [string]$Entry['name']
+    # The registry gives the name and the paths with no length limit, and the
+    # status reason holds 1000 characters (review of
+    # SF-WORKTYPE-SCRIPTS-GATE-1): each is cut to a fixed length, with '...'.
+    $name = Get-SfAppShortText -Text ([string]$Entry['name']) -Max (Get-SfWorkerScriptCut -Of 'name')
     $present = [System.Collections.Generic.List[string]]::new()
     foreach ($scriptPath in @(Get-SfWorkerScriptReadPath -Entry $Entry)) {
         $answer = if ($null -ne $Found -and $Found.Contains($scriptPath)) { $Found[$scriptPath] } else { $null }
@@ -89,18 +92,57 @@ function Get-SfWorkerScriptAnswer {
     $problems = @(Get-SfWorkTypeEntryScriptProblem -Entry $Entry -Paths ([string[]]@($present)))
     if (-not $problems.Count) { return [ordered]@{ result = 'present'; reason = $null } }
 
+    $pathMax = Get-SfWorkerScriptCut -Of 'path'
+    $shortPath = { param($one) Get-SfAppShortText -Text ([string]$one.Path) -Max $pathMax }
+    $missingAll = @($problems | Where-Object { $_.Problem -ceq 'missing' })
+    $outsideAll = @($problems | Where-Object { $_.Problem -ceq 'not-in-factory-folder' })
+    $ending = @(
+        if ($missingAll.Count) { 'Add each missing script to the default branch.' }
+        if ($outsideAll.Count) { 'Write each script path in the registry as a .ps1 file under .factory/.' }
+    )
+
+    # The whole reason: each script with a problem, by name and path.
     $words = [System.Collections.Generic.List[string]]::new()
     $words.Add($noStart)
-    $missing = @($problems | Where-Object { $_.Problem -ceq 'missing' } | ForEach-Object { "no $($_.Script) script ($($_.Path))" })
+    $missing = @($missingAll | ForEach-Object { "no $($_.Script) script ($(& $shortPath $_))" })
     if ($missing.Count) {
         $list = if ($missing.Count -eq 1) { $missing[0] } else { (($missing[0..($missing.Count - 2)]) -join ', ') + ' and ' + $missing[-1] }
         $words.Add("The work type $name has $list on the default branch.")
     }
-    $outside = @($problems | Where-Object { $_.Problem -ceq 'not-in-factory-folder' })
-    foreach ($bad in $outside) { $words.Add("The $($bad.Script) script of the work type $name ($($bad.Path)) is not a .ps1 file under .factory/.") }
-    if ($missing.Count) { $words.Add('Add each missing script to the default branch.') }
-    if ($outside.Count) { $words.Add('Write each script path in the registry as a .ps1 file under .factory/.') }
-    [ordered]@{ result = 'missing'; reason = ($words -join ' ') }
+    foreach ($bad in $outsideAll) { $words.Add("The $($bad.Script) script of the work type $name ($(& $shortPath $bad)) is not a .ps1 file under .factory/.") }
+    foreach ($line in $ending) { $words.Add($line) }
+    $whole = $words -join ' '
+    if ($whole.Length -le (Get-SfWorkerScriptCut -Of 'reason')) { return [ordered]@{ result = 'missing'; reason = $whole } }
+
+    # Too long for one kind's share of the status reason: the first script
+    # with a problem, by name and path, then the count of the rest.
+    $first = $problems[0]
+    $short = [System.Collections.Generic.List[string]]::new()
+    $short.Add($noStart)
+    if ($first.Problem -ceq 'missing') { $short.Add("The work type $name has no $($first.Script) script ($(& $shortPath $first)) on the default branch.") }
+    else { $short.Add("The $($first.Script) script of the work type $name ($(& $shortPath $first)) is not a .ps1 file under .factory/.") }
+    $moreMissing = @($missingAll | Where-Object { $_ -ne $first }).Count
+    $moreOutside = @($outsideAll | Where-Object { $_ -ne $first }).Count
+    if ($moreMissing) { $short.Add("The work type has $moreMissing more missing $(if ($moreMissing -eq 1) { 'script' } else { 'scripts' }).") }
+    if ($moreOutside) { $short.Add("The work type has $moreOutside more $(if ($moreOutside -eq 1) { 'script path that is' } else { 'script paths that are' }) not a .ps1 file under .factory/.") }
+    foreach ($line in $ending) { $short.Add($line) }
+    [ordered]@{ result = 'missing'; reason = ($short -join ' ') }
+}
+
+function Get-SfWorkerScriptCut {
+    <#
+        The length limits of the scripts check's reason (review of
+        SF-WORKTYPE-SCRIPTS-GATE-1). The status reason holds 1000 characters
+        (schemas/job-status.schema.json), and one step starts at most two
+        kinds: the builder alone, or the reviewer and the security reviewer.
+        So each kind's reason holds at most 495 characters: two reasons and
+        the space between them fit. A registry name is cut to 40 characters
+        and a script path to 80, each with '...' at the cut.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][ValidateSet('name', 'path', 'reason')][string]$Of)
+    @{ name = 40; path = 80; reason = 495 }[$Of]
 }
 
 function Get-SfWorkerScriptStopWords {

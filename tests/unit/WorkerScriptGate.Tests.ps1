@@ -155,6 +155,83 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
         $a.reason | Should -BeExactly 'Not known: the registry has no work type for the security reviewer, so the coordinator could not read its scripts. The coordinator starts no security reviewer.'
     }
 
+    Context 'a long name or path (review of SF-WORKTYPE-SCRIPTS-GATE-1: the status reason holds 1000 characters)' {
+        BeforeAll {
+            $script:longName = 'Contoso builder ' + ('n' * 484)
+            $script:cutName = $script:longName.Substring(0, 37) + '...'
+            function New-SfLongEntry {
+                <# The builder entry with a 500-character name and each script path of -Shape: in (a long .ps1 path under .factory/) or out (a long path outside it). #>
+                param([string[]]$Shape = @('in', 'in', 'in'))
+                $names = 'start', 'status', 'stop'
+                $paths = @{}
+                for ($i = 0; $i -lt 3; $i++) {
+                    $paths[$names[$i]] = if ($Shape[$i] -ceq 'in') { ".factory/$($names[$i])-" + ('a' * 480) + '.ps1' } else { "tools/$($names[$i])-" + ('b' * 480) + '.ps1' }
+                }
+                # A closure has its own script scope: take the name in a local.
+                $entryName = $script:longName
+                $registry = New-SfGateRegistry -Change ({
+                        param($d)
+                        foreach ($e in $d.workTypes) { if ($e.key -ceq 'claude-code-pc-builder') { $e.name = $entryName; foreach ($k in $paths.Keys) { $e.scripts[$k] = $paths[$k] } } }
+                    }.GetNewClosure())
+                Get-SfGateEntry $registry $script:builderKey
+            }
+        }
+
+        It 'cuts the name to 40 characters and each path to 80, with ... at the cut' {
+            $entry = New-SfLongEntry
+            $gone = [string]$entry['scripts']['start']
+            $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $gone)
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($gone.Substring(0, 77))...) on the default branch. Add each missing script to the default branch."
+        }
+
+        It 'cuts the name in a Not known reason too' {
+            $entry = New-SfLongEntry
+            (Get-SfGateAnswer -Entry $entry -Found @{}).reason | Should -BeExactly "Not known: the coordinator could not read the scripts of the work type $script:cutName. The coordinator starts no builder."
+        }
+
+        It 'names each of three missing scripts when the cut reason fits in 495 characters' {
+            $entry = New-SfLongEntry
+            $paths = @(Get-SfGatePaths $entry)
+            $cut = @($paths | ForEach-Object { $_.Substring(0, 77) + '...' })
+            $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $paths)
+            $a.result | Should -BeExactly 'missing'
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($cut[0])), no status script ($($cut[1])) and no stop script ($($cut[2])) on the default branch. Add each missing script to the default branch."
+        }
+
+        It 'names only the first script and counts the rest when the whole reason is longer than 495 characters' {
+            $entry = New-SfLongEntry -Shape 'out', 'out', 'out'
+            $start = [string]$entry['scripts']['start']
+            $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry)
+            $a.result | Should -BeExactly 'missing'
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The start script of the work type $script:cutName ($($start.Substring(0, 77))...) is not a .ps1 file under .factory/. The work type has 2 more script paths that are not a .ps1 file under .factory/. Write each script path in the registry as a .ps1 file under .factory/."
+        }
+
+        It 'counts the paths outside .factory/ apart from the missing scripts' {
+            $entry = New-SfLongEntry -Shape 'in', 'out', 'out'
+            $start = [string]$entry['scripts']['start']
+            $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $start)
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($start.Substring(0, 77))...) on the default branch. The work type has 2 more script paths that are not a .ps1 file under .factory/. Add each missing script to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
+        }
+
+        It 'keeps each mix of missing scripts and paths outside .factory/ within 495 characters, and two kinds within 1000' {
+            $checked = 0
+            foreach ($a0 in 'in', 'out') {
+                foreach ($a1 in 'in', 'out') {
+                    foreach ($a2 in 'in', 'out') {
+                        $entry = New-SfLongEntry -Shape $a0, $a1, $a2
+                        $answer = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing @(Get-SfGatePaths $entry))
+                        $answer.result | Should -BeExactly 'missing'
+                        $answer.reason.Length | Should -BeLessOrEqual 495
+                        $words = Get-SfGateWords -Answers @{ reviewer = $answer; 'security-reviewer' = $answer } -Kinds 'reviewer', 'security-reviewer'
+                        $words.Length | Should -BeLessOrEqual 1000
+                        $checked++
+                    }
+                }
+            }
+            $checked | Should -Be 8
+        }
+    }
+
     It 'reads an entry that is off as it reads one that is on: the start uses it all the same' {
         $registry = New-SfGateRegistry -Change { param($d) foreach ($e in $d.workTypes) { if ($e.key -ceq 'claude-code-pc-builder') { $e.on = $false } } }
         $entry = Get-SfGateEntry $registry $script:builderKey
