@@ -369,6 +369,54 @@ Describe 'a lock read that fails: the lock note, the count and the release (SF-L
         Get-SfNoteCount -Comments @() | Should -Be 0
     }
 
+    It 'with the time of the owner''s last answer, counts only the notes that GitHub made after it (review finding 1)' {
+        # The owner removed factory:needs-owner 10 minutes ago. Notes 51 and
+        # 52 are older (the stop they made was not followed by a release: a
+        # kill, or a stop cut after its label). Note 54 is newer.
+        $comments = @(
+            (New-SfLockComment -Id 50 -Body 'release job 7' -MinutesAgo 40)
+            (New-SfLockComment -Id 51 -Body 'lock not known job 7 claim 49' -MinutesAgo 30)
+            (New-SfLockComment -Id 52 -Body 'lock not known job 7 claim 50' -MinutesAgo 20)
+            (New-SfLockComment -Id 53 -Body 'lock not known job 7 claim 51' -MinutesAgo 10)
+            (New-SfLockComment -Id 54 -Body 'lock not known job 7 claim 52' -MinutesAgo 5)
+        )
+        $answer = $script:now.AddMinutes(-10)
+        $got = InModuleScope SoftwareFactory -Parameters @{ c = $comments; s = $script:sources; a = $answer } {
+            param($c, $s, $a)
+            Get-SfLockNotKnownCount -Comments $c -Job 7 -Sources $s -After $a
+        }
+        $got | Should -Be 1 -Because 'a note made in the same second as the answer, or before it, does not count'
+        Get-SfNoteCount -Comments $comments | Should -Be 4 -Because 'with no answer every note after the release counts'
+        $later = InModuleScope SoftwareFactory -Parameters @{ c = $comments; s = $script:sources; a = $script:now.AddMinutes(-60) } {
+            param($c, $s, $a)
+            Get-SfLockNotKnownCount -Comments $c -Job 7 -Sources $s -After $a
+        }
+        $later | Should -Be 4 -Because 'an answer before the last release changes nothing'
+    }
+
+    It 'with the time of the owner''s last answer, a note whose time cannot be read counts' {
+        $odd = New-SfLockComment -Id 61 -Body 'lock not known job 7 claim 60'
+        $odd['created_at'] = 'not a time'
+        $got = InModuleScope SoftwareFactory -Parameters @{ c = @($odd); s = $script:sources; a = $script:now } {
+            param($c, $s, $a)
+            Get-SfLockNotKnownCount -Comments $c -Job 7 -Sources $s -After $a
+        }
+        $got | Should -Be 1 -Because 'nothing shows that the note came before the answer'
+    }
+
+    It 'the reason for the owner: <What>' -ForEach @(
+        @{ What = 'the owner''s last answer was read'; AnswerKnown = $true
+            Want = 'Lock: Not known. The lock issue #4 has 3 lock notes for this job after its last release and after the last answer of the owner. If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note.' }
+        @{ What = 'the owner''s last answer was not read'; AnswerKnown = $false
+            Want = 'Lock: Not known. The lock issue #4 has 3 lock notes for this job after its last release. If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note. Not known: the coordinator could not read the issue events of the job ticket, so it could not see the last answer of the owner.' }
+    ) {
+        $got = InModuleScope SoftwareFactory -Parameters @{ k = $AnswerKnown } {
+            param($k)
+            Get-SfLockNotKnownWords -LockIssue 4 -Count 3 -AnswerKnown $k
+        }
+        $got | Should -BeExactly $Want
+    }
+
     It 'the release after a failed read: <What>' -ForEach @(
         @{ What = 'the last read that worked said held, and the claim is new'; Held = $true; Age = 0; Want = $true }
         @{ What = 'held, and the claim is younger than half the stale limit'; Held = $true; Age = 899; Want = $true }

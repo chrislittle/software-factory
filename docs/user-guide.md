@@ -499,7 +499,7 @@ A job with a proof that is Not known waits for the owner.
 3. If `gh` is not signed in, run `gh auth login`. Then run `Start-SfApp -Repository <owner>/<repo>` again.
 4. If the settings file or the registry is Not known, check the file in the target. The reason says what is wrong.
 5. If a job is Not known, open the Problems tab. For example, a job ticket can have two state labels. Remove the wrong label on GitHub.
-6. If a job waits for you with the reason "Lock: Not known", the coordinator could not read the lock issue in 3 runs. Open the lock issue on GitHub. If GitHub cannot show it, tell the build session. Then remove `factory:needs-owner` from the job ticket.
+6. If a job waits for you with the reason "Lock: Not known", 3 or more coordinator runs ended with a lock that was Not known. Open the lock issue on GitHub, and read the lock notes for the job. Then remove `factory:needs-owner` from the job ticket. After that, the coordinator counts only new lock notes.
 
 "Not known yet" is different. It means that the factory does not read that data yet.
 You cannot fix it. Each part that says Not known yet has a work item.

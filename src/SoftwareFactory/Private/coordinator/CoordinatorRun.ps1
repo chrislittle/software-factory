@@ -116,15 +116,53 @@ function Read-SfCoordinatorLock {
         Reads every page of the lock issue's comments and decides the lock
         for one claim. A failed read is Not known (hard rule 13). A read that
         worked also gives NotKnownCount: the lock notes of the job after its
-        last release (Get-SfLockNotKnownCount; SF-LOCK-UNKNOWN-1).
+        last release (Get-SfLockNotKnownCount; SF-LOCK-UNKNOWN-1), and
+        Comments: the comments it read, to count again after the owner's
+        last answer.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][long]$ClaimId)
     try { $comments = Read-SfCoordinatorComments -Repository $Context.Repository -Issue $Context.LockIssue }
-    catch { return [pscustomobject]@{ Result = 'not-known'; Winner = $null; Reason = 'Not known: the coordinator could not read the lock issue.'; NotKnownCount = $null } }
+    catch { return [pscustomobject]@{ Result = 'not-known'; Winner = $null; Reason = 'Not known: the coordinator could not read the lock issue.'; NotKnownCount = $null; Comments = $null } }
     $decision = Get-SfLockDecision -Comments $comments -Job $Job -ClaimId $ClaimId -Sources $Context.Sources -Now (Get-SfCoordinatorClock) -StaleAfterSeconds $Context.Limits.StaleAfterSeconds
     $decision | Add-Member -NotePropertyName NotKnownCount -NotePropertyValue (Get-SfLockNotKnownCount -Comments $comments -Job $Job -Sources $Context.Sources)
+    $decision | Add-Member -NotePropertyName Comments -NotePropertyValue @($comments)
     $decision
+}
+
+function Get-SfLockNotKnownReport {
+    <#
+        Whether the lock notes of a job make it wait for the owner now
+        (design section 5, A lock read that fails; SF-LOCK-UNKNOWN-1, review
+        finding 1). -Lock is the lock read of a run that holds the lock. With
+        fewer than the limit, nothing is read. Else the run reads the issue
+        events of the job ticket (Read-SfJobIssueEvents), and counts only the
+        notes that GitHub made after an owner last removed factory:needs-owner
+        (Get-SfOwnerLabelRemovedTime, the rule of the merge workflow ask). A
+        stop whose release never came then does not stop the job again on
+        the same notes once the owner answers. Events that cannot be read
+        are Not known: the count stays the count after the last release, and
+        the words say that the answer is Not known. Returns $null, or the
+        reason for the owner.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][object]$Lock)
+    $limit = [int]$Context.Limits.LockNotKnownRuns
+    if ($null -eq $Lock.NotKnownCount -or [int]$Lock.NotKnownCount -lt $limit) { return $null }
+    $owners = if ($Context.Contains('Owners') -and $null -ne $Context.Owners) { [string[]]@($Context.Owners) } else { $null }
+    $cleared = [pscustomobject]@{ Known = $false; Time = $null }
+    try {
+        # A plain assignment keeps the list a list.
+        $labelEvents = Read-SfJobIssueEvents -Repository $Context.Repository -Issue $Job
+        $cleared = Get-SfOwnerLabelRemovedTime -Events $labelEvents -Owners $owners -Name 'factory:needs-owner'
+    }
+    catch { $cleared = [pscustomobject]@{ Known = $false; Time = $null } }
+    if (-not $cleared.Known) { return (Get-SfLockNotKnownWords -LockIssue $Context.LockIssue -Count ([int]$Lock.NotKnownCount) -AnswerKnown $false) }
+    $count = [int]$Lock.NotKnownCount
+    if ($null -ne $cleared.Time) { $count = Get-SfLockNotKnownCount -Comments @($Lock.Comments) -Job $Job -Sources $Context.Sources -After (ConvertTo-SfLockTime $cleared.Time) }
+    if ($count -lt $limit) { return $null }
+    Get-SfLockNotKnownWords -LockIssue $Context.LockIssue -Count $count -AnswerKnown $true
 }
 
 function Add-SfCoordinatorLockNote {
@@ -145,11 +183,22 @@ function Add-SfCoordinatorLockNote {
 }
 
 function Get-SfLockNotKnownWords {
-    <# The reason for a job whose lock notes reached the count (SF-LOCK-UNKNOWN-1): what was measured, never a pass or a fail. #>
+    <#
+        The reason for a job whose lock notes reached the count
+        (SF-LOCK-UNKNOWN-1): what was measured, never a pass or a fail. The
+        words say what a note shows, and no more (review finding 2): a note
+        comes from a run that could not read the lock issue, from a read that
+        worked and was Not known, and from a run that did steps and could not
+        read the lock before its release. -AnswerKnown $false: the issue
+        events of the job ticket were not read, so the count did not leave
+        out the notes before the owner's last answer.
+    #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][long]$LockIssue, [Parameter(Mandatory)][int]$Count)
-    "Lock: Not known. The coordinator could not read the lock issue #$LockIssue in $Count runs for this job since its last release. The job did not move in those runs."
+    param([Parameter(Mandatory)][long]$LockIssue, [Parameter(Mandatory)][int]$Count, [Parameter(Mandatory)][bool]$AnswerKnown)
+    $how = 'If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note.'
+    if ($AnswerKnown) { return "Lock: Not known. The lock issue #$LockIssue has $Count lock notes for this job after its last release and after the last answer of the owner. $how" }
+    "Lock: Not known. The lock issue #$LockIssue has $Count lock notes for this job after its last release. $how Not known: the coordinator could not read the issue events of the job ticket, so it could not see the last answer of the owner."
 }
 
 function Read-SfCoordinatorPause {
@@ -769,14 +818,16 @@ function Invoke-SfCoordinatorJobRound {
     $lastHeld = $true
 
     # ---- the lock notes reach the owner (SF-LOCK-UNKNOWN-1) ----
-    # A run that holds the lock and counts LockNotKnownRuns notes makes the
-    # job wait for the owner, and does no other step. If it cannot write
-    # that, it posts no release: the notes stay, and the next run that holds
-    # the lock tries again.
+    # A run that holds the lock and counts LockNotKnownRuns notes, after the
+    # last release and after the owner's last answer, makes the job wait for
+    # the owner, and does no other step. If it cannot write that, it posts
+    # no release: the notes stay, and the next run that holds the lock tries
+    # again. Once the owner answers, those notes no longer count (review
+    # finding 1).
     $reported = $false
     $outcome = $null
-    if (-not $noLock -and $null -ne $lock.NotKnownCount -and [int]$lock.NotKnownCount -ge $limits.LockNotKnownRuns) {
-        $lockWords = Get-SfLockNotKnownWords -LockIssue $Context.LockIssue -Count ([int]$lock.NotKnownCount)
+    $lockWords = if ($noLock) { $null } else { Get-SfLockNotKnownReport -Context $Context -Job $Job -Lock $lock }
+    if ($null -ne $lockWords) {
         $written = $false
         try { $written = Stop-SfCoordinatorJob -Context $Context -Job $Job -Reason $lockWords } catch { $written = $false }
         if (-not $written) { return (& $done "$lockWords The coordinator could not write that to the job ticket. It posted no release, so the next run that holds the lock tries again." 0 0) }

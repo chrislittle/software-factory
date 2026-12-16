@@ -219,15 +219,25 @@ function Get-SfLockNotKnownCount {
         release does not start the count again: it does not show that the
         job moved. Only the coordinator's own comments count, as for the
         lock decision.
+
+        -After is the time an owner last removed factory:needs-owner from
+        the job ticket: the owner's answer (Get-SfOwnerLabelRemovedTime, the
+        rule of the merge workflow ask). With it, only a note that GitHub
+        made after that time counts, so a stop whose release never came (a
+        run stopped, or a stop cut after its label) does not stop the job
+        again on the same notes (review finding 1). A note in the same
+        second as the answer does not count. A note whose time cannot be
+        read counts: nothing shows that it came before the answer.
     #>
     [CmdletBinding()]
     [OutputType([int])]
     param(
         [Parameter()][AllowNull()][object[]]$Comments,
         [Parameter(Mandatory)][long]$Job,
-        [Parameter()][AllowNull()][object[]]$Sources
+        [Parameter()][AllowNull()][object[]]$Sources,
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$After = $null
     )
-    $notes = [System.Collections.Generic.List[long]]::new()
+    $notes = [System.Collections.Generic.List[object]]::new()
     $lastRelease = [long]0
     foreach ($c in @($Comments)) {
         if ($c -isnot [System.Collections.IDictionary]) { continue }
@@ -235,10 +245,10 @@ function Get-SfLockNotKnownCount {
         if (-not (Test-SfTrustedCommentAuthor -Comment $c -Sources $Sources -Kind coordinator)) { continue }
         $line = ConvertFrom-SfLockLine -Body ([string]$c['body'])
         if ($null -eq $line -or $line.Job -ne $Job) { continue }
-        if ($line.Verb -ceq 'note') { $notes.Add([long]$c['id']) }
+        if ($line.Verb -ceq 'note') { $notes.Add([pscustomobject]@{ Id = [long]$c['id']; Created = (ConvertTo-SfLockTime $c['created_at']) }) }
         elseif ($line.Verb -ceq 'release' -and $null -eq $line.StaleClaim -and [long]$c['id'] -gt $lastRelease) { $lastRelease = [long]$c['id'] }
     }
-    [int]@($notes | Where-Object { $_ -gt $lastRelease }).Count
+    [int]@($notes | Where-Object { $_.Id -gt $lastRelease -and ($null -eq $After -or $null -eq $_.Created -or $_.Created -gt $After) }).Count
 }
 
 function Test-SfLockReleaseAfterNotKnown {

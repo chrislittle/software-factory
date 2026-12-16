@@ -9,13 +9,16 @@
 When the coordinator makes a job wait for the owner, the step table writes
 the `factory:needs-owner` label first, then the status comment with the
 reason (`Build-SfNextStepResult`). If the run stops between the two writes,
-the job has the label and no new reason. The next runs read a job that waits
-for the owner, so they post no claim and write nothing. The owner sees "The
-job waits for the owner" with an old reason, or none.
+the job has the label and no new reason. The next run reads a job with the
+label and a status comment that does not show the wait. The step table then
+writes "The job waits for the owner.", or the reason it finds without the
+label (`Get-SfNextStep`). The reason of the stop is lost.
 
-The kill-resume test of SF-LOCK-UNKNOWN-1 shows it (`Coordinator.Tests.ps1`,
-"the run that reports, stopped at its write 4"). The same order holds for
-every stop of the coordinator, so the fix is not special to the lock.
+The stop for lock notes (SF-LOCK-UNKNOWN-1) does not lose its reason: its
+notes stay, so the next run that holds the lock writes the reason again
+(`Coordinator.Tests.ps1`, "the run that reports, stopped at its write 5").
+Every other stop of the coordinator has the same order and no such count,
+so the fix is not special to the lock.
 
 A read wait writes its status comment first for this reason (design section
 14.1). Decide in `docs/design.md` first whether every stop writes the status

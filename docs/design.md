@@ -2722,16 +2722,38 @@ the lock writes nothing to the job. The rules:
   that does not hold the lock writes on the lock issue already (its claim).
   A note changes no job, and a run for the lock issue does nothing. If the
   note cannot be posted, the run says so, and the count misses that run.
+- A note comes from three kinds of run. A run could not read the lock issue.
+  A run read the lock issue, and the lock was Not known (its claim was not
+  listed, or a lock comment had no id). A run did steps, and then could not
+  post its release (its read before the release failed, and the rule above
+  did not let it post the release). So a note does not show that the job
+  did not move.
 - The count for job N is the coordinator's notes for job N after the last
   `release job N` with no `stale` word. A takeover's release does not start
   the count again: it does not show that the job moved.
-- A run that holds the lock and counts 3 or more notes makes the job wait
-  for the owner. It does no other step for the job. The reason is "Lock: Not
-  known. The coordinator could not read the lock issue #<n> in <count> runs
-  for this job since its last release. The job did not move in those runs."
-  Then the run posts its release, and the count starts again. If the run
-  cannot write the wait for the owner, it posts no release: the count stays,
-  and the next run that holds the lock tries again.
+- A run that holds the lock and counts 3 or more notes reads the issue
+  events of the job ticket. It then counts only the notes that GitHub made
+  after an owner last removed `factory:needs-owner` from the job ticket: the
+  owner's answer. This is the rule of the merge workflow ask
+  (`Get-SfOwnerLabelRemovedTime`). A removal through a GitHub App is not
+  the owner's answer. Why: a run can stop after its wait for the owner and
+  before its release, or write the label and not the status. Then the notes
+  stay after the last release. Without this rule, the owner's answer would
+  not end the wait: the next run would stop the job again on the same notes
+  (review finding 1 of SF-LOCK-UNKNOWN-1).
+- If that count is still 3 or more, the job waits for the owner. The run
+  does no other step for the job. The reason is "Lock: Not known. The lock
+  issue #<n> has <count> lock notes for this job after its last release and
+  after the last answer of the owner. If the lock is Not known at the end of
+  a coordinator run, and the run posts no release, the run posts a lock
+  note." Then the run posts its release, and the count starts again. If the
+  run cannot write the wait for the owner, it posts no release: the count
+  stays, and the next run that holds the lock tries again.
+- If the issue events cannot be read, the owner's answer is Not known. The
+  job waits for the owner, with the count after the last release. The
+  reason says "after its last release" only, and adds "Not known: the
+  coordinator could not read the issue events of the job ticket, so it
+  could not see the last answer of the owner."
 - One note reports nothing to the owner. The next run tries again.
 - While every lock read fails, no run can read the notes, so no run can
   count them. The first run that holds the lock again counts them. A lock
