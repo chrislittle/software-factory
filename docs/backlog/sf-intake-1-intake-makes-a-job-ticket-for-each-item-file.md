@@ -141,3 +141,73 @@ ticket, and the issue text bullet; section 5, the hourly run; section 14.5,
 No schedule by default), `docs/architecture.md`, `docs/user-guide.md` (Open
 a job ticket), `README.md` (Start a job). The agent guide and
 `docs/owner-actions.md` name no intake step, so they did not change.
+
+## Review round 1 (2026-12-16)
+
+The independent review said FIX FIRST: 4 must-fix findings, 2 should-fix
+findings and 2 notes. Each is fixed with a test, or filed.
+
+- **Must fix 1: where intake runs.** The documents said that only the
+  hourly run and a dispatch do intake. The coordinator workflow gives a
+  `workflow_run` run (a finished CI run) the issue `none`, so that run does
+  intake too. Decision: this is intended. With no hourly backstop, a
+  finished CI run on `main` is the event after an item file reaches `main`.
+  `docs/design.md` (section 4, How intake makes a job ticket; section 14.5,
+  the coordinator workflow and No schedule by default), `docs/user-guide.md`,
+  `README.md`, `docs/architecture.md` and the code comment of
+  `CoordinatorIntake.ps1` now say so. SF-INTAKE-TRIGGER-1 is narrowed to a
+  push that starts no CI run. The payload fact (no top-level `issue` or
+  `pull_request` in a `workflow_run` event) is marked not verified and is
+  in SF-INTAKE-SANDBOX-1. A test pins the template: it starts on
+  `workflow_run`, and its issue line names no `workflow_run` field.
+  SF-INTAKE-HOURLY-1 joined the ranked list of SF-FIRST-RUN-LIST-1 as
+  rank 5, board order 5: the job ticket that intake makes starts no run, and
+  no run with no issue steps a job at To sort, so the decider is never asked.
+  Ranks 4 and 5 (this item and SF-JOB-TICKET-ITEM-PATH-1, one branch) are
+  one line now, so no other rank or order moved.
+- **Must fix 2: two files with one ID.** `Get-SfIntakeWork` drops a make
+  when another candidate whose name starts with the ID has that ID, could
+  not be read, or was not read. `Get-SfIntakeSuspectPaths` reads those
+  files in the same run, at most 10 (`MaxSuspectReads`). Tests: the
+  reviewer's case (`sf-x-1-a.md`, `sf-x-1-b.md`, no issues), the second
+  file outside the 10 files of the run, a name that fits two IDs
+  (`app-1-2-y.md`), a file not read, a file whose ID is not read, the limit.
+- **Must fix 3: who wrote an issue.** `Get-SfIntakeIssueKind`: an issue with
+  no `factory:` label and no `user.login` or no `performed_via_github_app`
+  key is Not known, never "not ours", because "not ours" would let intake
+  make a second job ticket. The code comment says the fields are measured on
+  comments only; SF-INTAKE-SANDBOX-1 measures them on an issue. Tests: no
+  user, no key, the item ID with another path, the decision under the lock,
+  and a `factory:` label with no author still counts.
+- **Must fix 4: a refusal.** A 4xx answer to the issue write says GitHub
+  refused it, and the next run tries again. No answer or a 5xx says Not
+  known: GitHub can have made it. Tests: 422, 403, 500 and a lost answer.
+- **Should fix 1: several paths.** `Get-SfIntakePathTicket`: only a job
+  ticket that names only the path is its job ticket. A job ticket that names
+  it beside other paths, with no job ticket of its own, is Not known. Such
+  an issue is never repaired. Tests for each.
+- **Should fix 2: closed files read again.** The line now says "This run
+  did not read N item files that no job ticket names. A later run reads
+  them.", which is true for closed files too. Stopping the reads of a closed
+  file needs a record that the coordinator writes, so it is filed as
+  SF-INTAKE-CLOSED-READS-1, with the reach on the GitHub Actions host.
+- **Note 1:** an error after a write now names the write, says no "It made
+  no job ticket", and releases the intake lock. Tests for both.
+- **Note 2:** `sf-guide-owner-tasks-1` no longer says "until intake is
+  built".
+
+**Mutation checks: 22 applied, 22 caught.** R1 an issue of no known author
+read as not ours; R2 no check of the `performed_via_github_app` key; R3 a
+ticket with several paths counts; R4 an issue of no known author that names
+the path is ignored; R5 the candidates skip a path in doubt in silence; R6
+the decision ignores a path in doubt; R7 and R8 the same-ID check with an
+issue of no known author; R9 two files with one ID keep the make; R10 a file
+not read keeps it; R11 a file whose ID is not read keeps it; R12 the other
+file's ID is never compared; R13 no extra reads; R14 no limit on them; R15
+a 5xx read as a refusal; R16 a 4xx read as no answer; R17 a made job ticket
+not counted; R18 the error line drops the writes; R19 no release after an
+error; R20 the error line always says no job ticket; R21 the old "wait"
+sentence; R22 a repair with several job tickets. Not mutated: the open-state
+filter of the extra reads (a change gives only more reads, never a ticket).
+
+**Filed:** SF-INTAKE-CLOSED-READS-1.
