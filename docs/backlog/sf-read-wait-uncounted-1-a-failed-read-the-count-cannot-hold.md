@@ -34,3 +34,7 @@ design rule 4 holds: the state lives on GitHub.
 - The same for a job with no status comment whose job ticket read fails.
 - One good read starts the count again, and a run that cannot write writes
   nothing that moves the job.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 5 (should fix): a coordinator that stops tells nobody (`Invoke-SfCoordinatorRun.ps1:59-80,118-131`); the GitHub Actions host has no schedule (`factory-coordinator.yml:13-30`).

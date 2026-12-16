@@ -28,3 +28,7 @@ It waits for SF-COORDINATOR-1, which proves the routine.
 - A mutation check removes each line, and a test fails.
 - A person who has not seen the factory follows `README.md` and Your actions
   alone in `factory-sandbox-new`, and the coordinator moves one job.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 9 (should fix): the setup is too heavy for a new team. Your actions has 16 to 18 lines; the setup needs 4 to 6 GitHub Apps, 5 environments, a token that expires, and cloud scheduled tasks made by hand; Your actions sends the owner to this repository's build log by action number (`BootstrapPlan.ps1:1168,1256,1279,1320`). This item covers one task only. The whole setup is SF-SETUP-LEVELS-1, SF-OWNER-SETUP-GUIDE-1 and SF-PLAN-TABLE-1.

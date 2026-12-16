@@ -37,3 +37,7 @@ Gallery).
 - A module installed the way the install item installs it serves the page,
   and a Pester test fails when a file of the fixed list is not in the
   package.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 10 (blocks v1): the one install method cannot ship. The module reads files outside its folder (`Start-SfApp.ps1:61`; `WorkTypeRegistry.ps1:19`), and the manifest has no GUID. The review orders the work: SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1, SF-INSTALL-CLEAN-PC-1, SF-APP-LOCAL-2.

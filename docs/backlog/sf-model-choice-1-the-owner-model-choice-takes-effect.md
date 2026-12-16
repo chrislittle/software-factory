@@ -72,3 +72,7 @@ and recorded it in issue 128 of this repository. The REST call
 `gemini-4-carbon`. The run log of each session named the model it used.
 In Git Bash the endpoint is given with no leading slash. It is not
 measured in the sandbox, and it is not yet in the factory's call.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+**Paused.** On 2026-12-16 the owner restated the scope freeze (design section 14.10): no new part starts until SF-FLOWS-1 records one end-to-end run. This item is paused under the freeze. Its branch stays. The work continues when the freeze ends, or when the owner says so.
