@@ -386,6 +386,8 @@ A job ticket is a GitHub issue. The factory works only on a job ticket.
 The coordinator makes one job ticket for each `**OPEN.**` item file on `main`.
 It does this in the run with no issue: a run after a finished CI run of the target, the hourly run, or a run of the coordinator workflow that you start with the issue `none`.
 The job ticket gets the label `factory:to-sort`, and its text names the item file.
+When GitHub already lists the new job ticket, the coordinator writes the job facts that the risk rules give in the same run. If not, the next run writes them.
+The decider gives the other job facts. Until it is built, the job waits for you.
 If an issue already names the item file, and it has a `factory:` label, the coordinator makes no second job ticket.
 If two item files have one item ID, the coordinator makes no job ticket for them. Give each item its own ID.
 [Coming](backlog/sf-decider-1-the-decider.md): the decider sorts the job.
