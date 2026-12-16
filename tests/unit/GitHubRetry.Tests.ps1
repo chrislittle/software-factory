@@ -308,17 +308,19 @@ Describe 'two writes have at least 1 second between them' {
     }
 }
 
-Describe 'the merge command''s own writes go through the one call' {
+Describe 'the merge command''s writes go through the one call' {
+    # SF-MERGE-COMMAND-WRITERS-1: the merge command writes with the
+    # coordinator's writers, so these cases run them.
 
     It 'a label removal with HTTP 502, then 404, counts as removed after 2 calls' {
         Set-SfTestGitHub @((New-SfTestFail 502), (New-SfTestFail 404 -Message 'Label does not exist'))
-        { InModuleScope SoftwareFactory { Remove-SfJobLabel -Repository 'contoso/app' -Issue 7 -Name 'factory:ci' } } | Should -Not -Throw
+        { InModuleScope SoftwareFactory { Set-SfCoordinatorLabels -Repository 'contoso/app' -Issue 7 -Remove @('factory:ci') } } | Should -Not -Throw
         $script:ghCalls.Count | Should -Be 2
     }
 
     It 'a status comment edit with HTTP 502, then an answer, makes 2 calls' {
         Set-SfTestGitHub @((New-SfTestFail 502), (New-SfTestOk '{}'))
-        { InModuleScope SoftwareFactory { Set-SfJobStatusCommentBody -Repository 'contoso/app' -CommentId 9000000100 -Body 'State: Merged.' } } | Should -Not -Throw
+        { InModuleScope SoftwareFactory { $null = Set-SfCoordinatorStatusComment -Repository 'contoso/app' -Issue 7 -CommentId 9000000100 -Body 'State: Merged.' } } | Should -Not -Throw
         $script:ghCalls.Count | Should -Be 2
     }
 

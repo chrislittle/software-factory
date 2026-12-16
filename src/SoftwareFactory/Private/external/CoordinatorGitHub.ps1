@@ -22,6 +22,12 @@
 #   (a 404 too) is Not known, never "no branch".
 # Not verified until the SF-COORDINATOR-1 sandbox run: the label write and
 # the matching-refs read from a routine.
+#
+# Set-SfCoordinatorLabels and Set-SfCoordinatorStatusComment are the
+# factory's one label writer and one status comment writer: the merge command
+# (Invoke-SfJobMerge) and the owner action of Start-SfApp use them too
+# (SF-MERGE-COMMAND-WRITERS-1). tests/unit/MergeCommand.Tests.ps1 fails when
+# another file of the module edits a comment, removes a label or adds one.
 
 function Read-SfCoordinatorTargetFile {
     <#
