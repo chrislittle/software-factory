@@ -112,7 +112,7 @@ function Get-SfBranchRisk {
     # change, as for the guard (Get-SfChangedPath). Its reason says so.
     if ($files.Count -eq 0) { return (& $notKnown ('Not known: GitHub listed no changed file for the branch.' + $ownerStep)) }
     if ($files.Count -ge $limit) {
-        return (& $notKnown ("Not known: the branch changes $limit files or more. GitHub gives at most $limit changed files in a compare, so the list can be cut short." + $ownerStep))
+        return (& $notKnown ("Not known: the branch changes $limit files or more. The factory reads at most $limit changed files, so it cannot see the whole list." + $ownerStep))
     }
     # The merge proof's own converter and the guard's own path list: one
     # reading of a changed file for the whole factory.

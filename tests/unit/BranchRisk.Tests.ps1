@@ -71,7 +71,7 @@ Describe 'Get-SfBranchRisk: the changed files of the branch, by the guard''s cla
         (Get-SfRisk (New-SfCompare $files299)).result | Should -BeExactly 'normal'
         $r = Get-SfRisk (New-SfCompare (@($files299) + 'docs/f300.md'))
         $r.result | Should -BeExactly 'not-known'
-        $r.reason | Should -BeExactly ('Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.' + $script:ownerStep)
+        $r.reason | Should -BeExactly ('Not known: the branch changes 300 files or more. The factory reads at most 300 changed files, so it cannot see the whole list.' + $script:ownerStep)
     }
 
     It 'a risky file in a list of 300 or more is still Not known: the rule does not depend on the order' {

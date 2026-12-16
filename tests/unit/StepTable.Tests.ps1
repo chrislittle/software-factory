@@ -2775,7 +2775,7 @@ Describe 'the step table: the branch risk step (SF-ROUTE-RISK-LABEL-1)' {
     BeforeAll {
         $script:riskWords = 'The branch changes a risky path, so the job needs the security pass. The coordinator wrote the risk label.'
         $script:risky = [ordered]@{ result = 'risky'; reason = $null }
-        $script:unread = [ordered]@{ result = 'not-known'; reason = 'Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.' }
+        $script:unread = [ordered]@{ result = 'not-known'; reason = 'Not known: the branch changes 300 files or more. The factory reads at most 300 changed files, so it cannot see the whole list.' }
         function New-SfBuiltJob {
             <# Building, round 1: the builder finished and pushed commit A. #>
             param([hashtable]$Change = @{})
@@ -2823,7 +2823,7 @@ Describe 'the step table: the branch risk step (SF-ROUTE-RISK-LABEL-1)' {
     }
 
     It 'Building, <What>: the job waits for the owner, and no reviewer starts' -ForEach @(
-        @{ What = 'the changed files are Not known'; Risk = 'unread'; Want = 'Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.' }
+        @{ What = 'the changed files are Not known'; Risk = 'unread'; Want = 'Not known: the branch changes 300 files or more. The factory reads at most 300 changed files, so it cannot see the whole list.' }
         @{ What = 'the coordinator gave no read of the changed files'; Risk = 'missing'; Want = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
         @{ What = 'a read with a result outside the three'; Risk = 'odd'; Want = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
         @{ What = 'a Not known read with no reason'; Risk = 'noreason'; Want = 'Not known: the coordinator could not read the changed files of the branch. Add the risk label to the job ticket. Then the security reviewer reads the branch.' }
