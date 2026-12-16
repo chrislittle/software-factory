@@ -56,12 +56,14 @@ points to it). Decided in `docs/design.md` first:
   lock decision reads no note. A run that does not hold the lock still
   writes nothing to the job.
 - The count is the notes for the job after its last release with no stale
-  word. A run that holds the lock and counts 3 makes the job wait for the
-  owner: "Lock: Not known. The coordinator could not read the lock issue #<n>
-  in <count> runs for this job since its last release. The job did not move
-  in those runs." Then it releases, and the count starts again. If it cannot
-  write that, it posts no release, and the next run that holds the lock
-  tries again.
+  word, and (fix round 1) after the owner's last answer. A run that holds
+  the lock and counts 3 makes the job wait for the owner: "Lock: Not known.
+  The lock issue #<n> has <count> lock notes for this job after its last
+  release and after the last answer of the owner. If the lock is Not known
+  at the end of a coordinator run, and the run posts no release, the run
+  posts a lock note." Then it releases, and the count starts again. If it
+  cannot write that, it posts no release, and the next run that holds the
+  lock tries again.
 
 **What was built.**
 
@@ -102,5 +104,53 @@ written still releases; every note counts; a note from any account counts.
 - SF-LOCK-UNREADABLE-1: while every lock read fails, no run can count the
   notes, so the owner gets no word.
 - SF-STOP-REASON-KILL-1: a stop cut after its needs-owner label and before
-  its status comment leaves the job waiting with no reason. The kill-resume
-  test here shows it at write 4.
+  its status comment leaves the job waiting with no reason. The stop for
+  lock notes writes its reason again (its notes stay); every other stop
+  loses it.
+
+**Fix round 1 (independent review: FIX FIRST, 2 to fix, 1 note).**
+
+- MUST FIX 1: the count started again only at a release. A run stopped
+  after its wait for the owner and before its release, or a stop cut after
+  its label, left the notes. After the owner removed `factory:needs-owner`,
+  the next run stopped the job again on the same notes. Fixed: a run that
+  counts 3 or more reads the issue events of the job ticket
+  (`Read-SfJobIssueEvents`) and counts only the notes that GitHub made after
+  an owner last removed the label (`Get-SfOwnerLabelRemovedTime`, the rule
+  of the merge workflow ask; a removal through a GitHub App is not the
+  owner's answer). New `Get-SfLockNotKnownReport`; `Get-SfLockNotKnownCount
+  -After`. Events that cannot be read: the job waits for the owner, and the
+  reason says that the answer is Not known. Only a run that holds the lock
+  does this, so two runs never both do it. `docs/design.md` section 5
+  changed first.
+- MUST FIX 2: the reason said "could not read the lock issue" and "The job
+  did not move", which is false for a note from a read that was Not known
+  or from a run that did steps. New words: "Lock: Not known. The lock issue
+  #<n> has <count> lock notes for this job after its last release and after
+  the last answer of the owner. If the lock is Not known at the end of a
+  coordinator run, and the run posts no release, the run posts a lock
+  note." Design section 5 now lists the three kinds of run that post a note.
+- NOTE: `docs/user-guide.md` section 8 item 6 no longer says "tell the
+  build session". It tells the owner to read the lock notes and remove the
+  label, and that the coordinator then counts only new notes.
+- Found on the way: the kill-resume test listed the writes of the run that
+  reports without its first claim, so it never stopped the release. The
+  list is now 1 to 6, and every kill point ends with the reason written.
+
+Documents changed: `docs/design.md`, `docs/architecture.md`,
+`docs/user-guide.md`, this item, SF-STOP-REASON-KILL-1 (its sentence about
+the next runs and the test it names were wrong).
+
+Tests: `CoordinatorLock.Tests.ps1` 4 new (the count after the owner's answer,
+the same second, a time that cannot be read, the two reasons).
+`Coordinator.Tests.ps1` 8 new (a stop cut after its label then the owner
+answers; the same with no answer; new notes after the answer; events that
+cannot be read; kill at the status and at the release then the owner answers;
+a removal through a GitHub App; no events read under the limit), 1 kill
+point added.
+
+Mutations: 9 applied, 9 caught. No filter by the answer; the same second
+counts; a time that cannot be read does not count; no count after the
+answer; the wrong label for the answer; events Not known gives no stop;
+the two reasons swapped; events read under the limit; no limit after the
+count again.
