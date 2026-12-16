@@ -34,9 +34,12 @@ function Invoke-SfCoordinatorRun {
         - a job ticket: the run steps that job;
         - none: the run does intake first (Invoke-SfCoordinatorIntake: one
           job ticket for each OPEN item file with none; SF-INTAKE-1), then
-          steps every open job ticket at Ready, Building,
-          Review or CI (Select-SfJobsToStep), from a start that moves with
-          the hour (Get-SfSweepOrder).
+          reads the open issues fresh and steps every open job ticket at To
+          sort, Ready, Building, Review or CI that does not wait for the
+          owner (Select-SfJobsToStep; SF-INTAKE-HOURLY-1), from a start that
+          moves with the hour (Get-SfSweepOrder). So a job ticket that intake
+          made in this run is stepped at To sort in this run, when GitHub
+          lists it.
         With -Lock comments each job runs under its own lock
         (Invoke-SfCoordinatorJob), claimed only when a read of the job before
         the claim gives an action. Jobs left
@@ -120,6 +123,10 @@ function Invoke-SfCoordinatorRun {
     if ($Issue -ceq 'none') {
         # Intake first (design section 4, Intake; SF-INTAKE-1): one job
         # ticket for each OPEN item file with none. Its line ends the summary.
+        # The read of the open issues comes after it, so this run steps at To
+        # sort a job ticket that intake made, when GitHub lists it: on the
+        # GitHub Actions host no event reaches that job ticket
+        # (SF-INTAKE-HOURLY-1; design section 5).
         $intakeWords = ' ' + (Invoke-SfCoordinatorIntake -Context $context)
         try { $open = Read-SfCoordinatorOpenIssues -Repository $Repository }
         catch { return (& $done ('Not known: the coordinator could not read the open issues. It stepped no job.' + $intakeWords)) }

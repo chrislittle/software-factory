@@ -894,10 +894,14 @@ issue `none`, and on the GitHub Actions host a run for a finished CI run
   lock issue, which is never a job. It then reads the issues again and
   decides on that read, and reads the lock before each write. A run with
   nothing to write posts no claim.
-- **Not built.** A job ticket that intake makes on the GitHub Actions host
-  starts no run: a write with `GITHUB_TOKEN` starts no workflow (section
-  14.5). No run steps it at To sort until an event comes
-  (SF-INTAKE-HOURLY-1). A new item file waits for the next run with no
+- **The same run steps it.** A job ticket that intake makes on the GitHub
+  Actions host starts no run: a write with `GITHUB_TOKEN` starts no
+  workflow (section 14.5). So the run that made it steps it at To sort
+  (SF-INTAKE-HOURLY-1). Intake comes first, and then the run reads the open
+  issues fresh and steps each job at To sort that does not wait for the
+  owner (section 5, the run with no issue). If GitHub does not list the new
+  job ticket yet, the next run with no issue steps it.
+- **Not built.** A new item file waits for the next run with no
   issue, because no `push` starts the coordinator workflow
   (SF-INTAKE-TRIGGER-1). Not verified: that the issue list shows a new
   issue at once, that `GITHUB_TOKEN` keeps the label of a new issue, who
@@ -969,7 +973,7 @@ each run that steps the job:
   label. After 30 minutes with no answer, each fact that needs the decider
   is Not known, and the job waits for the owner. Only a run of the
   coordinator after the 30 minutes sees it: an event on the job ticket, or
-  the hourly run once it steps a job at To sort (SF-INTAKE-HOURLY-1).
+  the next run with no issue (SF-INTAKE-HOURLY-1).
 - **Scope and complexity** come from the decider's answer. A feature gets no
   complexity label and no risk label: its child items get their own facts.
 - **Risk.** A `risk:` label on the job ticket stays. Else the rules: a Paths
@@ -1002,9 +1006,15 @@ each run that steps the job:
   (SF-DECIDER-FIRE-1). The decider's prompt and the code that writes its
   answer comment are built (SF-DECIDER-PROMPT-1), but no decider workflow
   runs them (SF-DECIDER-WORKFLOW-1). So each job at To sort with a missing fact waits
-  for the owner. The hourly run does not step a job at To sort, so only an
-  event on the job ticket starts the step (SF-INTAKE-HOURLY-1). The move
-  from To sort to Ready by the intake answer is SF-INTAKE-READY-1.
+  for the owner. The move from To sort to Ready by the intake answer is
+  SF-INTAKE-READY-1.
+- **Which runs do the step** (SF-INTAKE-HOURLY-1). A run for an event on the
+  job ticket, and each run with no issue (section 5). The run with no issue
+  never picks a job at To sort that waits for the owner. A job at To sort
+  that waits for the decider gets a read in each run with no issue, and no
+  write and no claim. The question to the decider (SF-DECIDER-FIRE-1) and the
+  move to Ready (SF-INTAKE-READY-1) change only the step table at To sort.
+  They get both kinds of run with no change to the pick.
 
 **What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
 holds the sentences in the field `doneMeans` (schema `job-status`
@@ -3035,8 +3045,19 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
 - does intake first, in the hourly run: one job ticket for each OPEN item
   file with none (section 4, How intake makes a job ticket; SF-INTAKE-1).
   Its line ends the run's summary;
-- steps, in the hourly run, every open job ticket at Ready, Building, Review
-  or CI, or with state labels the step table cannot read. The list is in
+- steps, in the hourly run, every open job ticket at To sort, Ready,
+  Building, Review or CI, or with state labels the step table cannot read.
+  A job that waits for the owner is never picked, and nor is a job at
+  Merged or Stopped. To sort is in the list since SF-INTAKE-HOURLY-1: a job
+  ticket that no event reaches gets its job facts all the same. Two causes
+  are known. Intake writes with `GITHUB_TOKEN` on the GitHub Actions host,
+  and that write starts no run (section 14.5). An event over the hourly cap
+  is dropped (section 5, Where it runs). The run reads the open issues after
+  intake, so it steps at To sort a job ticket that intake made in this run,
+  when GitHub lists it. It steps one job at a time, each under its own lock.
+  A job at To sort that only waits (for the decider, or with every fact
+  written) gets a read and no claim. It still counts in the list below. The
+  list is in
   issue order, and the run starts at a place that moves with the hour: the
   hour number since 1970 (UTC), times 10, modulo the count of jobs. The run
   goes round the list from that place until the list ends or the time

@@ -849,15 +849,18 @@ function Get-SfStartWorkType {
 
 function Select-SfJobsToStep {
     <#
-        The job tickets an hourly run steps, lowest number first: every open
-        job ticket (not a pull request, not an issue in -SkipIssues: the lock
-        issue and the control issue) at Ready,
+        The job tickets the run with no issue steps, lowest number first:
+        every open job ticket (not a pull request, not an issue in
+        -SkipIssues: the lock issue and the control issue) at To sort, Ready,
         Building, Review or CI, or with state labels the step table cannot
         read (the run repairs them or makes the job wait for the owner). A
-        job that waits for the owner, or is at To sort, Merged or Stopped, is
-        left alone. At To sort the step table writes the job facts, but the
-        hourly run does not step such a job yet (SF-INTAKE-HOURLY-1): only an
-        event on the job ticket does.
+        job that waits for the owner, or is at Merged or Stopped, is left
+        alone.
+        At To sort the step table writes the job facts (design section 4,
+        The intake step). The run with no issue steps such a job, so a job
+        ticket that no event reaches still gets them (SF-INTAKE-HOURLY-1): a
+        job ticket that intake made with GITHUB_TOKEN, or an event over the
+        hourly cap.
     #>
     [CmdletBinding()]
     [OutputType([long[]])]
@@ -868,7 +871,7 @@ function Select-SfJobsToStep {
         if (($number -isnot [int] -and $number -isnot [long]) -or $SkipIssues -contains [long]$number) { continue }
         $state = Get-SfJobLabelState -Labels ([string[]](Get-SfAppLabelName -Issue $issue))
         if ($state.NeedsOwner) { continue }
-        if ($state.Problem -or $state.State -in 'ready', 'building', 'review', 'ci') { [long]$number }
+        if ($state.Problem -or $state.State -in 'to-sort', 'ready', 'building', 'review', 'ci') { [long]$number }
     }
     # Written out one by one: the caller collects them with @().
     @($picked | Sort-Object)
