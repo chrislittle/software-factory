@@ -154,6 +154,9 @@ function Invoke-SfCoordinatorIntake {
     # and releases the lock (review of SF-INTAKE-1, note 1).
     $made = [System.Collections.Generic.List[string]]::new()
     $acted = 0
+    # A write whose result is Not known (no answer, a 5xx, no number): the
+    # summary never says that no job ticket was made (re-check of SF-INTAKE-1).
+    $unsure = 0
     $claimId = [long]0
     try {
         # ---- 1. the reads, with no lock ----
@@ -248,7 +251,7 @@ function Invoke-SfCoordinatorIntake {
                 # (review of SF-INTAKE-1, finding 4; hard rule 13).
                 $postError = $_.Exception.Message
                 if ($postError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { $made.Add("GitHub refused the call that makes the job ticket for $($w.Path): $postError The next run tries again.") }
-                else { $made.Add("Not known: GitHub can have made the job ticket for $($w.Path): $postError The next run reads the issues before it acts again.") }
+                else { $unsure++; $made.Add("Not known: GitHub can have made the job ticket for $($w.Path): $postError The next run reads the issues before it acts again.") }
                 continue
             }
             $number = [long]$issue['number']
@@ -265,7 +268,7 @@ function Invoke-SfCoordinatorIntake {
 
         # ---- 5. the release ----
         $release = if ($noLock) { $null } else { Exit-SfIntakeLock -Context $Context -ClaimId $claimId }
-        $first = if ($acted) { 'Intake:' } else { 'Intake: It made no job ticket.' }
+        $first = if ($acted -or $unsure) { 'Intake:' } else { 'Intake: It made no job ticket.' }
         return (@($first) + @($made) + @($stop) + $tail + @($release) | Where-Object { $_ }) -join ' '
     }
     catch {
@@ -274,7 +277,7 @@ function Invoke-SfCoordinatorIntake {
             try { $release = Exit-SfIntakeLock -Context $Context -ClaimId $claimId }
             catch { $release = 'It could not post the release of the intake lock: its claim is stale after the time limit.' }
         }
-        $first = if ($acted) { 'Intake: Not known: intake stopped with an error.' } else { "Intake: Not known: intake stopped with an error.$nothing" }
+        $first = if ($acted -or $unsure) { 'Intake: Not known: intake stopped with an error.' } else { "Intake: Not known: intake stopped with an error.$nothing" }
         return (@($first) + @($made) + @($release) | Where-Object { $_ }) -join ' '
     }
 }

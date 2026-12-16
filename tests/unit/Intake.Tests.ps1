@@ -755,7 +755,11 @@ Describe 'SF-INTAKE-1 review: a refusal of the issue write is not a call with no
         $gh.failOn = { param($m, $pth) $m -eq 'POST' -and $pth -eq 'repos/contoso/target/issues' }
         Use-SfIntakeFake $gh
         $line = Invoke-SfIntake
-        $line | Should -BeExactly ('Intake: It made no job ticket. ' + ($Words -f $path))
+        # A refusal made no job ticket; after a 5xx GitHub can have made one,
+        # so the summary does not say "It made no job ticket" (re-check of
+        # SF-INTAKE-1: an opening line that contradicts a Not known).
+        $lead = if ($Status -lt 500) { 'Intake: It made no job ticket. ' } else { 'Intake: ' }
+        $line | Should -BeExactly ($lead + ($Words -f $path))
     }
 
     It 'GitHub gives no answer: Not known' {
@@ -764,7 +768,7 @@ Describe 'SF-INTAKE-1 review: a refusal of the issue write is not a call with no
         $gh.loseAt = 1
         Use-SfIntakeFake $gh
         $line = Invoke-SfIntake
-        $line | Should -BeLike "Intake: It made no job ticket. Not known: GitHub can have made the job ticket for ${path}: GitHub did not answer POST repos/contoso/target/issues*The next run reads the issues before it acts again."
+        $line | Should -BeLike "Intake: Not known: GitHub can have made the job ticket for ${path}: GitHub did not answer POST repos/contoso/target/issues*The next run reads the issues before it acts again."
     }
 }
 
