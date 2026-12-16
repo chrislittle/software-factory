@@ -196,6 +196,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
   - the `CI result` runs of the head commit (the jobs of its workflow runs, SF-CI-RESULT-READ-1), and the compare of main and the head;
   - the pause on the Factory control issue;
   - for routing, the item file;
+  - before each worker start, the start, status and stop script of its work type, from the default branch ([SF-WORKTYPE-SCRIPTS-GATE-1](backlog/sf-worktype-scripts-gate-1-the-coordinator-starts-no-worker-without-its-scripts.md), design section 5, The scripts check before a worker start);
   - at CI, the merge proof for the guard.
 - **Writes.**
   - labels on the job ticket;
@@ -208,7 +209,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 - **Limits.** No step after 7 minutes, a claim is stale after 30 minutes, and 5 steps for one job in one run.
 - **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment. At 3 runs in a row, the job waits for the owner.
 - **Failed lock reads** ([SF-LOCK-UNKNOWN-1](backlog/sf-lock-unknown-1-a-lock-read-that-keeps-failing-reaches-the-owner.md), design section 5). A run that cannot read the lock issue writes nothing to the job. If it posts no release, it posts a lock note. A note comes from a run that could not read the lock issue, from a lock read that was Not known, or from a run that did steps and could not post its release. A run that holds the lock and counts 3 notes after the job's last release and after the owner's last answer makes the job wait for the owner, with the reason "Lock: Not known". The owner's answer is the time an owner last removed `factory:needs-owner` from the job ticket, read from its issue events. A run that held the lock at its last read that worked, with a claim younger than 15 minutes, posts its release after a failed read.
-- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (316), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (32). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (64). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
+- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (332), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (32). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (64). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
 
 ### 3.4 The step table
 
@@ -220,10 +221,11 @@ It makes no call to GitHub.
   - the labels, the workers and the verdicts;
   - the pull request, the `CI result` runs and main merged in;
   - the pause, the count of failed reads and the guard decision;
-  - at Building and at Review, for a job with no `risk:` label, whether the branch changes a risky path ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step).
+  - at Building and at Review, for a job with no `risk:` label, whether the branch changes a risky path ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step);
+  - at each worker start, whether the scripts of its work type are on the default branch ([`WorkerScriptGate.ps1`](../src/SoftwareFactory/Private/steps/WorkerScriptGate.ps1)). With no answer, the step table asks the coordinator to read them (`ask-scripts`). A missing script starts no worker, and the job waits for the owner.
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
 - **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v3) between two HTML comment markers, under plain lines for the owner.
-- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (224), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59) and [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) (11). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
+- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (240), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59), [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) (11) and [`WorkerScriptGate.Tests.ps1`](../tests/unit/WorkerScriptGate.Tests.ps1) (20). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
 
 ### 3.5 Routing
 
@@ -265,6 +267,7 @@ It is the one place that says which tool fills each role.
 
 Each entry names a start, a status and a stop script ([SF-WORKTYPE-SCRIPTS-1](backlog/sf-worktype-scripts-1-the-scripts-each-entry-names.md)).
 The contract of the scripts and the check that each script is on the default branch are built.
+The coordinator runs the check before each worker start, so a work type with a missing script starts no worker ([SF-WORKTYPE-SCRIPTS-GATE-1](backlog/sf-worktype-scripts-gate-1-the-coordinator-starts-no-worker-without-its-scripts.md)).
 Only the Claude cloud builder has scripts, as templates in `Templates/bootstrap/work-types/claude-cloud-builder/`. The install does not copy them yet.
 
 ### 3.7 The settings file

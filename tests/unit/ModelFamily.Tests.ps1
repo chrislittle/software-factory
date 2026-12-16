@@ -61,7 +61,11 @@ BeforeAll {
                 settings = (Read-SfTargetSettings -Json $st); riskCompare = @{ files = @(@{ filename = 'docs/readme.md' }) }; riskError = $false
             }
             if (-not $nk) { $rd['registry'] = $(if ($nr) { $null } else { (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }) }
-            ConvertTo-SfCoordinatorJob -Read $rd
+            $built = ConvertTo-SfCoordinatorJob -Read $rd
+            # SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator's scripts check
+            # found the reviewer's scripts, so the step at Review starts it.
+            $built.Job['workerScripts'] = [ordered]@{ reviewer = [ordered]@{ result = 'present'; reason = $null }; 'security-reviewer' = [ordered]@{ result = 'present'; reason = $null } }
+            $built
         }
     }
 }

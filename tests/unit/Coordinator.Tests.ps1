@@ -24,6 +24,7 @@ BeforeAll {
     $script:settingsText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json'))
     $script:registryText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json'))
     $script:pcBuilder = 'claude-code-pc-builder'
+    $script:sampleScriptPaths = @(foreach ($e in @(($script:registryText | ConvertFrom-Json -AsHashtable).workTypes)) { foreach ($n in 'start', 'status', 'stop') { [string]$e.scripts[$n] } })
     # SF-GAMING-REVIEW-1 (design section 7, The model family of a work type):
     # the registry sample has a Claude builder and a Claude reviewer, so every
     # status reason at Review and at CI ends with this fact. Changed on purpose.
@@ -98,6 +99,10 @@ BeforeAll {
             labelLagReads = 0
             labelLag = @{}
         }
+        # SF-WORKTYPE-SCRIPTS-GATE-1: the start, status and stop script of
+        # each work type of the registry sample are on the default branch, so
+        # the coordinator's check before each worker start finds them.
+        foreach ($path in $script:sampleScriptPaths) { $gh.files[$path] = "# $path`n" }
         Add-SfFakeIssue -Gh $gh -Number 1 -Title 'Coordinator lock' -Labels @()
         Add-SfFakeIssue -Gh $gh -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', "worker:$script:pcBuilder")
         $gh
@@ -5891,6 +5896,276 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
             Should -Invoke -ModuleName SoftwareFactory Request-SfMergeWorkflowRun -Times 1 -Exactly
             [string]$r.Jobs[0] | Should -BeLike '*The next run reads the merge workflow run.*'
             (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+        }
+    }
+}
+
+Describe 'Invoke-SfCoordinatorRun: no worker starts without its scripts (SF-WORKTYPE-SCRIPTS-GATE-1)' {
+    # Design section 5, The scripts check before a worker start. Before a
+    # start record, the coordinator reads the start, status and stop script
+    # of the work type that does the start, from the default branch, with
+    # the file read that routing uses (Get-SfMergeProofFile). HTTP 404 is a
+    # missing script; any other failure is a failed read (section 14.1).
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:builderStart = ".factory/work-types/$script:pcBuilder/start.ps1"
+        $script:missingWords = "The coordinator starts no builder. The work type Claude Code builder on the PC has no start script ($script:builderStart) on the default branch. Add each missing script to the default branch."
+        function Get-SfScriptReads {
+            <# The reads of one work type's scripts in the calls of the model. #>
+            param($Gh, [string]$Key)
+            @($Gh.calls | Where-Object { $_ -like "GET repos/contoso/target/contents/.factory/work-types/$Key/*" })
+        }
+        function Set-SfGateBuilding {
+            <# Job 7 at Building, round 1: the builder pushed and finished, so the reviewers start next. #>
+            param($Gh, [string[]]$More = @())
+            $Gh.issues['7'].labels.Clear()
+            foreach ($l in @('factory:building', 'round:1', "worker:$script:pcBuilder") + $More) { $Gh.issues['7'].labels.Add($l) }
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "start worker builder round 1 commit none type $script:pcBuilder"
+            $Gh.refs['refs/heads/factory/job-7'] = 'b' * 40
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "end worker builder round 1 commit none result finished`n`nThe builder pushed the branch." -Login 'contoso-owner' -App $null
+        }
+        function Invoke-SfLaterGateRun { param($Gh) $Gh.clock = $Gh.clock.AddMinutes(31); Invoke-SfRun }
+    }
+
+    It 'with every script on the default branch, the builder starts after 3 reads of its scripts and 1 read of the default branch' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        Get-SfScriptReads $gh $script:pcBuilder | Should -Be @(
+            "GET repos/contoso/target/contents/.factory/work-types/$script:pcBuilder/start.ps1"
+            "GET repos/contoso/target/contents/.factory/work-types/$script:pcBuilder/status.ps1"
+            "GET repos/contoso/target/contents/.factory/work-types/$script:pcBuilder/stop.ps1"
+        )
+        @($gh.calls | Where-Object { $_ -like 'GET repos/contoso/target/contents/.factory/work-types/*' }).Count | Should -Be 3 -Because 'only the scripts of the work type that starts are read'
+        # The one read the check adds besides the scripts: the name of the
+        # default branch, just before the first script read.
+        $first = [array]::IndexOf(@($gh.calls), "GET repos/contoso/target/contents/.factory/work-types/$script:pcBuilder/start.ps1")
+        $first | Should -BeGreaterThan 0
+        $gh.calls[$first - 1] | Should -BeExactly 'GET repos/contoso/target'
+    }
+
+    It 'a missing start script at Ready: the job waits for the owner at Ready, the reason names the work type and the path, and no start record is written' {
+        $gh = New-SfFakeGitHub
+        $gh.files.Remove($script:builderStart)
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:needs-owner,factory:ready,worker:$script:pcBuilder"
+        $doc = Get-SfStatusDoc $gh
+        $doc.state | Should -BeExactly 'ready'
+        $doc.needsOwner | Should -BeTrue
+        $doc.reason | Should -BeExactly $script:missingWords
+        $r.Summary | Should -Match ([regex]::Escape($script:missingWords))
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+    }
+
+    It 'a later run writes nothing more while the job waits for the owner, and reads no script' {
+        $gh = New-SfFakeGitHub
+        $gh.files.Remove($script:builderStart)
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.calls.Clear()
+        $writes = $gh.writes
+        $null = Invoke-SfLaterGateRun $gh
+        $gh.writes | Should -Be $writes
+        @(Get-SfScriptReads $gh $script:pcBuilder).Count | Should -Be 0
+    }
+
+    It 'the owner adds the script and removes the needs-owner label: the next run starts the builder once' {
+        $gh = New-SfFakeGitHub
+        $gh.files.Remove($script:builderStart)
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.files[$script:builderStart] = "# start`n"
+        [void]$gh.issues['7'].labels.Remove('factory:needs-owner')
+        $null = Invoke-SfLaterGateRun $gh
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $gh.issues['7'].labels | Should -Contain 'factory:building'
+    }
+
+    It 'a missing <Script> script also stops the start' -ForEach @(@{ Script = 'status' }, @{ Script = 'stop' }) {
+        $gh = New-SfFakeGitHub
+        $gone = ".factory/work-types/$script:pcBuilder/$Script.ps1"
+        $gh.files.Remove($gone)
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly "The coordinator starts no builder. The work type Claude Code builder on the PC has no $Script script ($gone) on the default branch. Add each missing script to the default branch."
+    }
+
+    It 'a script read that GitHub does not answer is a failed read, never a missing script: no start, no owner wait, and the count is 1' {
+        $gh = New-SfFakeGitHub
+        $gh.failOn = { param($m, $p) $p -like '*/contents/.factory/work-types/*/status.ps1' }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        Get-SfLabelsSorted $gh | Should -BeExactly "factory:ready,worker:$script:pcBuilder"
+        $doc = Get-SfStatusDoc $gh
+        $doc.failedReadRuns | Should -Be 1
+        $doc.needsOwner | Should -BeFalse
+        $doc.reason | Should -BeExactly 'Not known: the coordinator could not read the scripts of the work type. This is run 1 of 3 in a row with a failed read. The job waits for the next run.'
+        $r.Summary | Should -Match 'could not read the scripts of the work type'
+    }
+
+    It 'a failed read of the default branch before the script reads is a failed read too' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        # After the claim, at Ready, only the scripts check reads the name of
+        # the default branch: fail every such read after the claim.
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target' -and @($script:gh.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/1/comments' }).Count -ge 1 }
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        @(Get-SfScriptReads $gh $script:pcBuilder).Count | Should -Be 0
+        $doc = Get-SfStatusDoc $gh
+        $doc.failedReadRuns | Should -Be 1
+        $doc.needsOwner | Should -BeFalse
+    }
+
+    It 'three runs in a row with a failed script read: the job waits for the owner, and no worker starts' {
+        $gh = New-SfFakeGitHub
+        $gh.failOn = { param($m, $p) $p -like '*/contents/.factory/work-types/*/start.ps1' }
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $null = Invoke-SfLaterGateRun $gh
+        $null = Invoke-SfLaterGateRun $gh
+        $doc = Get-SfStatusDoc $gh
+        $doc.needsOwner | Should -BeTrue
+        $doc.reason | Should -BeExactly 'Not known: the coordinator could not read the scripts of the work type in 3 runs in a row.'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
+    It 'a script path that is not a .ps1 file under .factory/ is never read, and the job waits for the owner' {
+        $gh = New-SfFakeGitHub
+        $reg = $script:registryText | ConvertFrom-Json -AsHashtable
+        foreach ($e in $reg.workTypes) { if ($e.key -ceq $script:pcBuilder) { $e.scripts.stop = 'tools/stop.ps1' } }
+        $gh.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 20
+        $gh.files['tools/stop.ps1'] = "# stop`n"
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        @($gh.calls | Where-Object { $_ -like '*/contents/tools/*' }).Count | Should -Be 0
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator starts no builder. The stop script of the work type Claude Code builder on the PC (tools/stop.ps1) is not a .ps1 file under .factory/. Write each script path in the registry as a .ps1 file under .factory/.'
+    }
+
+    It 'Building: a missing script of the security reviewer starts neither reviewer, and the job stays at Building and waits for the owner' {
+        $gh = New-SfFakeGitHub
+        Set-SfGateBuilding $gh -More 'risk:risky'
+        $gone = '.factory/work-types/claude-security-reviewer/start.ps1'
+        $gh.files.Remove($gone)
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | Where-Object { $_.body -notlike 'start worker builder *' }).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Contain 'factory:building'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:review'
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly "The coordinator starts no security reviewer. The work type Claude security reviewer has no start script ($gone) on the default branch. Add each missing script to the default branch."
+    }
+
+    It 'Building: with both reviewers'' scripts there, the run reads 6 scripts and starts both' {
+        $gh = New-SfFakeGitHub
+        Set-SfGateBuilding $gh -More 'risk:risky'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh | Where-Object { $_.body -notlike 'start worker builder *' }).Count | Should -Be 2
+        @(Get-SfScriptReads $gh 'claude-reviewer').Count | Should -Be 3
+        @(Get-SfScriptReads $gh 'claude-security-reviewer').Count | Should -Be 3
+        @(Get-SfScriptReads $gh $script:pcBuilder).Count | Should -Be 0
+    }
+
+    It 'two runs at once with a missing script: one run writes the wait, the other writes only its claim, and no start record is written' {
+        $gh = New-SfFakeGitHub
+        $gh.files.Remove($script:builderStart)
+        Use-SfFakeGitHub $gh
+        $gh.onWait = { $script:secondGate = Invoke-SfRun }
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        $script:secondGate.Summary | Should -Match 'another coordinator run holds the lock'
+        @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') }).Count | Should -Be 1
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:missingWords
+    }
+
+    It 'two runs at once with every script there: the winner reads the scripts and starts one builder; the other run reads none' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        $gh.onWait = { $script:secondGate = Invoke-SfRun }
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $script:secondGate.Summary | Should -Match 'another coordinator run holds the lock'
+        @(Get-SfScriptReads $gh $script:pcBuilder).Count | Should -Be 3 -Because 'only the run that holds the lock reads the scripts'
+    }
+
+    Context 'kill and resume (hard rule 3)' {
+        BeforeAll {
+            function Invoke-SfGateLife {
+                <#
+                    One run stopped before its Nth write (0: no stop), then
+                    -Between on the model, then later runs, each 31 minutes
+                    after the one before, until a run writes nothing to the
+                    job. Returns the model.
+                #>
+                param([int]$KillAt = 0, [scriptblock]$Before = $null, [scriptblock]$Between = $null)
+                $g = New-SfFakeGitHub
+                if ($Before) { & $Before $g }
+                Use-SfFakeGitHub $g
+                $g.killAt = $KillAt
+                $null = Invoke-SfRun
+                $g.dead = $false
+                $g.killAt = 0
+                if ($Between) { & $Between $g }
+                for ($i = 0; $i -lt 6; $i++) {
+                    $g.clock = $g.clock.AddMinutes(31)
+                    $stateBefore = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
+                    $null = Invoke-SfRun
+                    $stateAfter = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + @(Get-SfStarts $g).Count
+                    if ($stateBefore -eq $stateAfter) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
+                }
+                throw "the job did not settle after the stop at write $KillAt"
+            }
+            $script:gateGone = { param($g) $g.files.Remove($script:builderStart) }
+        }
+
+        It 'the clean life with a missing script has 4 writes: the claim, the needs-owner label, the status and the release' {
+            $g = New-SfFakeGitHub
+            $g.files.Remove($script:builderStart)
+            Use-SfFakeGitHub $g
+            $null = Invoke-SfRun
+            @($g.calls | Where-Object { $_ -notlike 'GET *' }) | Should -Be @(
+                'POST repos/contoso/target/issues/1/comments'
+                'POST repos/contoso/target/issues/7/labels'
+                'POST repos/contoso/target/issues/7/comments'
+                'POST repos/contoso/target/issues/1/comments'
+            )
+        }
+
+        It 'a run stopped before write <K> with a missing script ends in the wait for the owner, with its reason, and no start record' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+            $w = Invoke-SfGateLife -KillAt $K -Before $script:gateGone
+            @(Get-SfStarts $w).Count | Should -Be 0
+            Get-SfLabelsSorted $w | Should -BeExactly "factory:needs-owner,factory:ready,worker:$script:pcBuilder"
+            $doc = Get-SfStatusDoc $w
+            $doc.needsOwner | Should -BeTrue
+            $doc.reason | Should -BeExactly $script:missingWords
+            $lockLines = @(Get-SfLockLines $w)
+            if ($K -lt 4) { $lockLines[-1] | Should -BeExactly 'release job 7' }
+            else {
+                # A stop before the release leaves the claim. The job waits
+                # for the owner, so no later run claims; the claim is stale
+                # after 30 minutes, and the next run that acts takes it over.
+                $lockLines.Count | Should -Be 1
+                $lockLines[0] | Should -Match '^claim job 7 token '
+            }
+        }
+
+        It 'a run stopped after the label move to Building, before the start record; then the script goes: the next run checks again and writes no start record (stop before write <K>)' -ForEach @(@{ K = 3 }, @{ K = 4 }) {
+            # Write 2 adds factory:building, write 3 removes factory:ready,
+            # write 4 posts the start record.
+            $w = Invoke-SfGateLife -KillAt $K -Between $script:gateGone
+            @(Get-SfStarts $w).Count | Should -Be 0
+            Get-SfLabelsSorted $w | Should -BeExactly "factory:building,factory:needs-owner,round:1,worker:$script:pcBuilder"
+            $doc = Get-SfStatusDoc $w
+            $doc.state | Should -BeExactly 'building'
+            $doc.reason | Should -BeExactly $script:missingWords
         }
     }
 }

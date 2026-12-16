@@ -509,6 +509,13 @@ function Get-SfNextStep {
         label: builderPlace, the runsOn of the job's work type (or $null).
         A place outside Get-SfRiskyJobPlace, or one missing, makes the job
         wait for the owner, and no builder starts (SF-ROUTE-RISK-LABEL-1).
+        One more key is read at each worker start: workerScripts, kind ->
+        the answer of Get-SfWorkerScriptAnswer (result = present|missing|
+        not-known; reason; SF-WORKTYPE-SCRIPTS-GATE-1). With no answer for a
+        kind it starts, the answer is the step ask-scripts, whose one action
+        (kinds) asks the coordinator to read the scripts and run this step
+        again. Missing or Not known makes the job wait for the owner, and no
+        worker starts.
         Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
         Actions (in the order the coordinator does them) and Status (the
         job-status document, or $null when it may not be written).
@@ -520,7 +527,9 @@ function Get-SfNextStep {
         asks for the test record run on that commit; SF-TEST-RECORD-WRITER-1);
         ask-merge-run (commit, pullRequest: the coordinator finds or asks for
         the run of the merge workflow; SF-MERGE-WORKFLOW-1);
-        merge (commit: the merge call carries it); write-status (status).
+        merge (commit: the merge call carries it); write-status (status);
+        ask-scripts (kinds: the coordinator reads the scripts of the work
+        type of each kind and runs this step again; SF-WORKTYPE-SCRIPTS-GATE-1).
 
         The step read-wait (a failed read) writes the status comment first,
         and then, at the third run in a row, the needs-owner label. If its
@@ -613,6 +622,11 @@ function Get-SfNextStep {
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
         $inner = Get-SfNextStep -Job $without
+        # The reason may be a scripts check that has no answer yet
+        # (SF-WORKTYPE-SCRIPTS-GATE-1): the ask writes nothing, and the
+        # coordinator runs this step again with the answer, so the owner
+        # reads why the job waits.
+        if ($inner.Step -ceq 'ask-scripts') { return $inner }
         if ($inner.NeedsOwner) {
             return [pscustomobject]@{
                 Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $inner.Reason
@@ -745,6 +759,33 @@ function Get-SfNextStep {
         if ($null -eq $placeWhy) { return $null }
         Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $placeWhy
     }
+    # The scripts check before a worker start (design section 5, The scripts
+    # check before a worker start; SF-WORKTYPE-SCRIPTS-GATE-1). Every start
+    # of a builder, a reviewer or a security reviewer comes through here,
+    # right before its actions, so a check that stops writes no label and
+    # no start record. With no answer for a kind it starts, the step asks
+    # the coordinator for one (ask-scripts) and writes nothing; the
+    # coordinator reads the scripts and runs the step table again. A
+    # missing script, or an answer that is Not known, makes the job wait for
+    # the owner. While the pause is not $false, the start answers with the
+    # pause (Build-SfNextStepResult) and nothing is read. $null: the worker
+    # may start.
+    $scriptsStop = {
+        param([string[]]$startKinds)
+        if (-not ($ctx.paused -is [bool] -and $ctx.paused -eq $false)) { return $null }
+        $answers = if ($Job.Contains('workerScripts')) { $Job['workerScripts'] } else { $null }
+        $unasked = @($startKinds | Where-Object { $answers -isnot [System.Collections.IDictionary] -or -not $answers.Contains($_) })
+        if ($unasked.Count) {
+            return [pscustomobject]@{
+                Step = 'ask-scripts'; Wait = $false; NeedsOwner = $false; Status = $null
+                Reason = 'The coordinator reads the scripts of the work type before it starts the worker.'
+                Actions = @([ordered]@{ do = 'ask-scripts'; kinds = [string[]]$unasked })
+            }
+        }
+        $scriptsWhy = Get-SfWorkerScriptStopWords -Answers $answers -Kinds $startKinds
+        if ($null -eq $scriptsWhy) { return $null }
+        Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $scriptsWhy
+    }
     # The branch risk step (design section 5, The branch risk step;
     # SF-ROUTE-RISK-LABEL-1): a job with no risk: label whose branch changes
     # a risky path gets risk:risky BEFORE a reviewer starts, at Building, and
@@ -787,6 +828,8 @@ function Get-SfNextStep {
             if ($null -ne $placeStop) { return $placeStop }
             if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not count the free builders.') }
             if (-not $Job['builderRoom']) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'No builder of this work type has room.') }
+            $scriptStop = & $scriptsStop @('builder')
+            if ($null -ne $scriptStop) { return $scriptStop }
             $add = @('factory:building') + @(if ($roundMissing) { 'round:1' })
             return (Build-SfNextStepResult -Context $ctx -Step 'start-builder' -State 'building' `
                     -Reason ('The coordinator started the builder for round {0} of 3.' -f $round) `
@@ -812,12 +855,16 @@ function Get-SfNextStep {
                 # started from it yet.
                 $placeStop = & $riskyPlaceStop
                 if ($null -ne $placeStop) { return $placeStop }
+                $scriptStop = & $scriptsStop @('builder')
+                if ($null -ne $scriptStop) { return $scriptStop }
                 return (Build-SfNextStepResult -Context $ctx -Step 'start-builder' `
                         -Reason ('The coordinator started the builder for round {0} of 3.' -f $round) `
                         -Actions @(& $startBuilder $round))
             }
             $riskStep = & $branchRiskStep
             if ($null -ne $riskStep) { return $riskStep }
+            $scriptStop = & $scriptsStop $neededKinds
+            if ($null -ne $scriptStop) { return $scriptStop }
             $starts = @($neededKinds | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = @() } })
             $who = if ($ctx.securityNeeded) { 'the reviewer and the security reviewer' } else { 'the reviewer' }
             return (Build-SfNextStepResult -Context $ctx -Step 'start-reviewers' -State 'review' -Reason "The coordinator started $who." `
@@ -847,6 +894,8 @@ function Get-SfNextStep {
                 else { $toStart.Add($k) }
             }
             if ($toStart.Count) {
+                $scriptStop = & $scriptsStop @($toStart)
+                if ($null -ne $scriptStop) { return $scriptStop }
                 $starts = @($toStart | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = @() } })
                 $who = (@($toStart | ForEach-Object { 'the ' + $kindWords[$_] }) -join ' and ')
                 return (Build-SfNextStepResult -Context $ctx -Step 'start-reviewers' -Reason "The coordinator started $who." -Actions $starts)
@@ -863,6 +912,8 @@ function Get-SfNextStep {
                 if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
                 $placeStop = & $riskyPlaceStop
                 if ($null -ne $placeStop) { return $placeStop }
+                $scriptStop = & $scriptsStop @('builder')
+                if ($null -ne $scriptStop) { return $scriptStop }
                 $next = $round + 1
                 return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' -Round $next `
                         -Reason ('The review asked for changes. The coordinator started the builder for round {0} of 3.' -f $next) `
@@ -928,6 +979,8 @@ function Get-SfNextStep {
                     if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
                     $placeStop = & $riskyPlaceStop
                     if ($null -ne $placeStop) { return $placeStop }
+                    $scriptStop = & $scriptsStop @('builder')
+                    if ($null -ne $scriptStop) { return $scriptStop }
                     return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' `
                             -Reason 'CI result failed on the head commit. The coordinator started the builder with the failing test.' `
                             -Actions @([ordered]@{ do = 'labels'; add = @('factory:building'); remove = @('factory:ci') }, (& $startBuilder $round)))
@@ -992,6 +1045,8 @@ function Get-SfNextStep {
                         if ($running.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'A worker runs for this job.') }
                         $placeStop = & $riskyPlaceStop
                         if ($null -ne $placeStop) { return $placeStop }
+                        $scriptStop = & $scriptsStop @('builder')
+                        if ($null -ne $scriptStop) { return $scriptStop }
                         $next = $round + 1
                         return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' -Round $next `
                                 -Reason "The test record on the head commit says $recordWord. The coordinator started the builder for round $next of 3." `
