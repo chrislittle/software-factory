@@ -90,3 +90,34 @@ PC reviewer, which ran the code and mutated it, confirmed each routine finding.
 run as a routine (the registry entry is proven for reading reviews), and the
 PC reviewer stays a choice for jobs whose review needs the tests run. The
 security reviewer stays a PC work type until it is compared the same way.
+
+## Measured outside the sandbox (2026-12-16, SF-OUTSIDE-FINDINGS-1)
+
+Another session measured three models on one read-only task, and recorded
+the result in issue 128 of this repository. The task was not a review of a
+diff: each reader listed the faults in tests that bound real time, in the
+same 92 PowerShell test files of a private target (about 58,000 lines),
+each at file and line. A referee (a Claude Opus 5.5 subagent, told to be
+strict with the Claude reader) opened the code for each finding. It found
+60 real faults in all.
+
+| Reader | Raised | Real | False | Real ones missed | Precision | Recall |
+|---|---|---|---|---|---|---|
+| Claude Opus 5.5, one Claude Code cloud session | 55 | 38 | 14 | 22 | 69% | 63% |
+| Copilot cloud agent, Gemini 4 Carbon, 6 sessions | 119 | 53 | 62 | 7 | 45% | 88% |
+| Copilot cloud agent, GPT-6.1 Sol, 6 sessions | 90 | 48 | 38 | 12 | 53% | 80% |
+
+- All three found 34 of the 60. Two found 11. One only found 15; GPT
+  alone found 6 real ones.
+- A Copilot session of about 10,000 lines took 24 to 37 minutes with
+  Gemini and 11 to 15 minutes with GPT. All 12 sessions stayed under the
+  59-minute limit. The Claude session's time and the AI credits were not
+  read.
+- Second finding: on one branch, a Claude reviewer and GPT-6.1 Sol in the
+  local Copilot CLI (read only) reviewed the same diff. Each found must-fix
+  faults that the other did not find (SF-GAMING-ROUTE-1).
+
+What this does and does not show: one kind of task, one run of each
+reader, and a referee of one model family. It does not meet this item's
+pass rule, and it decides nothing alone. It says that the model of a
+reviewer changes what it finds, and that two families find more than one.

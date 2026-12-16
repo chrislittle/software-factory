@@ -62,3 +62,13 @@ How a worker starts) and left the place for the model:
   `model` field of the assignment call) and SF-WORKER-START-CLOUD-1 (the
   model is set in the task on the web; the page gives no model field for a
   fire or an event, read 2026-11-30).
+
+## Measured outside the sandbox (2026-12-16, SF-OUTSIDE-FINDINGS-1)
+
+Another session chose the model of the Copilot cloud agent at assignment,
+and recorded it in issue 128 of this repository. The REST call
+`POST repos/<owner>/<repo>/issues/<n>/assignees` with the field
+`"agent_assignment": {"model": "<model>"}` ran with `gpt-6.1-sol` and with
+`gemini-4-carbon`. The run log of each session named the model it used.
+In Git Bash the endpoint is given with no leading slash. It is not
+measured in the sandbox, and it is not yet in the factory's call.

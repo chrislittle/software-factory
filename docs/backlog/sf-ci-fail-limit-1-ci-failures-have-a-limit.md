@@ -23,3 +23,9 @@ goes into `docs/design.md` first.
 - The count reads from GitHub (worker starts keyed by round and commit), not
   from a memory, so a run stopped at any action counts the same.
 - One mutation for the limit.
+
+## Note from SF-OUTSIDE-FINDINGS-1 (2026-12-16)
+
+SF-COPILOT-FIX-ROUND-1 sends a failed CI run back to the Copilot cloud
+agent with no owner click. Its sandbox run proves this limit for that
+builder too.

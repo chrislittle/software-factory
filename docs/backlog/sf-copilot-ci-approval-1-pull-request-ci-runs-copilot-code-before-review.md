@@ -62,3 +62,11 @@ Keep the setting off, and make pull request CI harmless:
   section on the Copilot cloud agent.
 - The user guide tells the owner what the setting is and why the factory
   needs it off.
+
+## Measured outside the sandbox (2026-12-16, SF-OUTSIDE-FINDINGS-1)
+
+Another session saw it in a private repository (issue 128 of this
+repository): CI on a pull request of the Copilot cloud agent waited for an
+approval click, with the run conclusion `action_required`, and used no
+runner time. So with the setting on, no CI result comes and no fix round
+can start (SF-COPILOT-FIX-ROUND-1).
