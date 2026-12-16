@@ -400,7 +400,7 @@ Describe 'Invoke-SfBootstrap: the run' {
 
     It 'with -PlanOnly, plans and writes nothing' {
         InModuleScope SoftwareFactory {
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider' -PlanOnly
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer' -PlanOnly
             $r.Plan.Stop | Should -BeFalse
             @($r.Plan.Labels).Count | Should -BeGreaterThan 0
             $r.Applied | Should -BeFalse
@@ -412,7 +412,7 @@ Describe 'Invoke-SfBootstrap: the run' {
 
     It 'makes each missing label and opens ONE pull request from factory/bootstrap to the default branch' {
         InModuleScope SoftwareFactory {
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $r.Applied | Should -BeTrue
             Should -Invoke New-SfGitHubLabel -Times @($r.Plan.Labels).Count -Exactly
             Should -Invoke New-SfBootstrapPullRequest -Times 1 -Exactly -ParameterFilter { $Branch -eq 'factory/bootstrap' -and $Base -eq 'main' -and $Repository -eq 'contoso/app' -and @($Files).Count -eq @($r.Plan.Files).Count }
@@ -449,7 +449,7 @@ Describe 'Invoke-SfBootstrap: the run' {
     It 'reads nothing when gh is missing' {
         InModuleScope SoftwareFactory {
             Mock Get-SfLocalTools { @{ gh = $false; claudeCode = $true; copilotCli = $false } }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $r.Plan.Stop | Should -BeTrue
             Should -Invoke Read-SfBootstrapTarget -Times 0 -Exactly
             Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
@@ -459,7 +459,7 @@ Describe 'Invoke-SfBootstrap: the run' {
     It 'stops with Not known when the read fails, and writes nothing' {
         InModuleScope SoftwareFactory {
             Mock Read-SfBootstrapTarget { throw 'GitHub answered HTTP 502 for GET.' }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $r.Plan.Stop | Should -BeTrue
             ($r.Plan.StopReasons -join ' ') | Should -Match 'Not known'
             Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
@@ -470,7 +470,7 @@ Describe 'Invoke-SfBootstrap: the run' {
     It 'opens no pull request when a label write fails, and says what failed' {
         InModuleScope SoftwareFactory {
             Mock New-SfGitHubLabel { throw 'GitHub answered HTTP 403 for POST.' }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $r.Error | Should -Match '403'
             Should -Invoke New-SfBootstrapPullRequest -Times 0 -Exactly
             ($r.Report -join "`n") | Should -Match '403'
@@ -483,7 +483,7 @@ Describe 'Invoke-SfBootstrap: the run' {
                 $Progress['Step'] = 'open the pull request'; $Progress['Kind'] = 'write'; $Progress['BranchMade'] = $true; $Progress['PullRequestMade'] = $false
                 throw 'GitHub answered HTTP 422 for POST repos/contoso/app/pulls.'
             }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $r.Applied | Should -BeFalse
             $count = @($r.Plan.Labels).Count
             $count | Should -BeGreaterThan 0
@@ -504,7 +504,7 @@ Describe 'Invoke-SfBootstrap: the run' {
                 $Progress['Step'] = 'make the branch factory/bootstrap'; $Progress['Kind'] = 'write'; $Progress['BranchMade'] = $false
                 throw 'GitHub did not answer POST repos/contoso/app/git/refs: timeout'
             }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             ($r.Report -join "`n") | Should -Match 'The branch factory/bootstrap may now be in contoso/app'
         }
     }
@@ -515,7 +515,7 @@ Describe 'Invoke-SfBootstrap: the run' {
                 $Progress['Step'] = 'read the head of main'; $Progress['Kind'] = 'read'; $Progress['BranchMade'] = $false
                 throw 'GitHub answered HTTP 502 for GET.'
             }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $text = $r.Report -join "`n"
             $text | Should -Match 'A read from GitHub failed at this step: read the head of main'
             $text | Should -Match 'It made no branch and opened no pull request'
@@ -526,7 +526,7 @@ Describe 'Invoke-SfBootstrap: the run' {
         InModuleScope SoftwareFactory {
             $script:labelCalls = 0
             Mock New-SfGitHubLabel { $script:labelCalls++; if ($script:labelCalls -eq 2) { throw 'GitHub answered HTTP 403 for POST.' } }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider'
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             @($r.Made.Labels).Count | Should -Be 1
             $text = $r.Report -join "`n"
             $text | Should -Match "It made 1 of $(@($r.Plan.Labels).Count) labels"
@@ -536,7 +536,7 @@ Describe 'Invoke-SfBootstrap: the run' {
     }
     It 'writes nothing on a second run against a target that has everything' {
         InModuleScope SoftwareFactory {
-            $first = New-SfBootstrapPlan -Target $script:runTarget -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider') }
+            $first = New-SfBootstrapPlan -Target $script:runTarget -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
             $files = @{}; foreach ($k in $script:runTarget.files.Keys) { $files[$k] = $script:runTarget.files[$k] }
             foreach ($f in $first.Files) { $files[$f.path] = $f.text }
             $script:runTarget = @{

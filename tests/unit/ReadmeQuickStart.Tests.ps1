@@ -1531,7 +1531,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         $rows.Count | Should -Be 10
         $lines = InModuleScope SoftwareFactory {
             $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
-            $plan = New-SfBootstrapPlan -Target $target -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
+            $plan = New-SfBootstrapPlan -Target $target -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
             $target['labels'] = @($plan.Labels | ForEach-Object name)
             @(Get-SfFactoryReadiness -Target $target -Protection @{ State = 'protected'; Reason = $null })
         }

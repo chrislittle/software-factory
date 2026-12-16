@@ -22,9 +22,12 @@ function Invoke-SfBootstrap {
         knowingly (design section 13, step 3).
 
         -Tools claude, copilot or both (SF-INSTALL-NOVICE-1): the tools the
-        owner has. Only their work types can be on, and the to-prove ones a
-        sandbox probe measured are accepted, each named in the report as not
-        proven. No internal key is needed.
+        owner has. Only their work types can be on. The to-prove work types of
+        the starter set that a sandbox probe measured are accepted, each named
+        in the report as not proven (SF-WORKTYPE-STARTER-SET-1). No probe
+        measured the two reviewers of the starter set, so the owner gives
+        their keys to -AcceptUnproven: claude-cloud-reviewer,
+        claude-cloud-security-reviewer.
 
         It also reads the branch protection of the default branch (one line
         in Your actions), and the pull request step makes the control issue
@@ -34,9 +37,9 @@ function Invoke-SfBootstrap {
         failed and whether it was a read or a write, BranchMade, PullRequestMade,
         ControlIssueNumber) and Report (the lines the owner reads).
     .EXAMPLE
-        Invoke-SfBootstrap -Repository contoso/app -Tools claude -PlanOnly
+        Invoke-SfBootstrap -Repository contoso/app -Tools claude -AcceptUnproven claude-cloud-reviewer, claude-cloud-security-reviewer -PlanOnly
     .EXAMPLE
-        Invoke-SfBootstrap -Repository contoso/app -AcceptUnproven routines-coordinator, routine-decider -PlanOnly
+        Invoke-SfBootstrap -Repository contoso/app -Tools claude -AcceptUnproven routines-coordinator, claude-cloud-reviewer, claude-cloud-security-reviewer -PlanOnly
     #>
     [CmdletBinding()]
     param(

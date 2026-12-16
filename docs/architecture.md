@@ -30,7 +30,7 @@ The factory has four places.
 - **GitHub, the target repository.** It holds all the state of each job: issues, labels, comments, branches, pull requests and CI runs.
   The factory keeps no state on the PC.
 - **The coordinator host.** One host is on for each target, and the work-type registry says which.
-  Both hosts are `to-prove` in the catalogue. No job has gone from intake to merged on either one ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
+  Both hosts are `to-prove` in the catalogue, and a new install sets only the GitHub Actions workflow on. No job has gone from intake to merged on either one ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
   The first end-to-end run uses the GitHub Actions workflow (decided 2026-12-16 by the owner, [design section 14.5](design.md)). [SF-FIRST-RUN-LIST-1](backlog/sf-first-run-list-1-one-ranked-list-of-what-the-first-run-needs.md) holds the items that the run needs.
   The Claude Code cloud scheduled task (formerly routine) clones the factory repository at each run.
   The GitHub Actions workflow runs a pinned copy of the module from `.factory/module/` in the target.
@@ -149,7 +149,7 @@ The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd
 | `Private/app/` | The local server of the control panel and the app snapshot |
 | `Private/retry/` | The retry rule for GitHub calls (design section 14.1) |
 | `Private/workers/` | The worker script contract, and the rules of a cloud worker start: the start label, the claim and the start decision |
-| `Templates/bootstrap/` | The files the install copies: agent definitions, the backlog README, the coordinator workflow, the work-type catalogue. It also holds the start, status and stop scripts of the Claude cloud builder, which the install does not copy yet |
+| `Templates/bootstrap/` | The files the install copies: agent definitions, the backlog README, the coordinator workflow, the work-type catalogue, and the start, status and stop scripts of each work type that has templates |
 
 The tools in `tools/` are thin scripts over the module: `Install-SfFactory.ps1`, `Merge-SfJob.ps1`, `Export-SfAppSnapshot.ps1`, and the developer tools.
 
@@ -252,25 +252,25 @@ The registry is `.factory/work-types.json` in the target (schema `work-types` v3
 It is the one place that says which tool fills each role.
 
 - **Code.** [`Private/registry/WorkTypeRegistry.ps1`](../src/SoftwareFactory/Private/registry/WorkTypeRegistry.ps1) reads it, and [`RegistryRoles.ps1`](../src/SoftwareFactory/Private/registry/RegistryRoles.ps1) checks that each role has a choice.
-- **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds 18 entries. The install copies it, with the entries of the owner's tools on.
+- **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds 21 entries. The install copies it. Only the starter set is on: the work types of the first end-to-end run ([design section 7, The starter set](design.md); [SF-WORKTYPE-STARTER-SET-1](backlog/sf-worktype-starter-set-1-a-built-in-starter-set-of-work-types.md)). A work type whose tool the owner does not have is off. The owner adds another work type with `-AcceptUnproven <key>`.
 - **Proof values.** Each entry is `proven`, `to-prove` or `not-built`. No owner can accept a `not-built` entry, and routing never uses one.
 - **Writes.** Nothing. The owner changes the registry with a pull request.
-- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (57), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42) and [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (21).
+- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (57), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42), [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (21) and [`StarterSet.Tests.ps1`](../tests/unit/StarterSet.Tests.ps1) (28).
 
-| Role | Catalogue entries (proof value) |
+| Role | Catalogue entries (proof value); the entry of the starter set in bold |
 |---|---|
-| Builder | Claude Code on the PC (proven); GitHub Copilot CLI on the PC, GitHub Copilot cloud agent, Claude cloud builder (each to prove) |
-| Reviewer | Claude reviewer (proven); GitHub Copilot code review, GitHub Copilot CLI reviewer (each to prove) |
-| Security reviewer | Claude security reviewer (proven); GitHub Copilot CLI security reviewer (to prove) |
-| Coordinator | Claude Code cloud scheduled task, GitHub Actions workflow (each to prove; the first end-to-end run uses the GitHub Actions workflow); Azure Functions app (not built) |
-| Decider | The decider workflow, a GitHub Actions workflow of the target, writes the answer with the decider GitHub App's token; an answer from any other place counts for nothing ([design section 5](design.md#the-deciders-identity-sf-decider-source-1)). The model in it: Claude through the Claude Code GitHub Action, or GitHub Copilot CLI (each to prove). The coordinator reads the answer of a trusted decider source, and waits 30 minutes for it. No decider writes an answer yet: [SF-DECIDER-WORKFLOW-1](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md), [SF-DECIDER-FIRE-1](backlog/sf-decider-fire-1-the-coordinator-asks-the-decider-at-to-sort.md), [SF-DECIDER-PROMPT-1](backlog/sf-decider-prompt-1-the-decider-writes-its-answer-comment.md) |
+| Builder | **Claude cloud builder** (to prove); Claude Code on the PC (proven); GitHub Copilot CLI on the PC, GitHub Copilot cloud agent (each to prove) |
+| Reviewer | **Claude cloud reviewer** (to prove; no scripts yet, [SF-CLOUD-REVIEWERS-1](backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md)); Claude reviewer on the PC, GitHub Copilot code review, GitHub Copilot CLI reviewer (each to prove) |
+| Security reviewer | **Claude cloud security reviewer** (to prove; no scripts yet); Claude security reviewer on the PC, GitHub Copilot CLI security reviewer (each to prove) |
+| Coordinator | **GitHub Actions workflow** (to prove; the first end-to-end run uses it); Claude Code cloud scheduled task (to prove); Azure Functions app (not built) |
+| Decider | **The decider workflow** (not built), a GitHub Actions workflow of the target, writes the answer with the decider GitHub App's token; an answer from any other place counts for nothing ([design section 5](design.md#the-deciders-identity-sf-decider-source-1)). The model in it: Claude through the Claude Code GitHub Action, or GitHub Copilot CLI (each to prove). The coordinator reads the answer of a trusted decider source, and waits 30 minutes for it. No decider writes an answer yet: [SF-DECIDER-WORKFLOW-1](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md), [SF-DECIDER-FIRE-1](backlog/sf-decider-fire-1-the-coordinator-asks-the-decider-at-to-sort.md), [SF-DECIDER-PROMPT-1](backlog/sf-decider-prompt-1-the-decider-writes-its-answer-comment.md) |
 | Layer-2 scan | Claude Security branch scan (proven) |
-| Release security scan | Claude Security (proven); the target's code scanning (to prove) |
+| Release security scan | **Claude Security** (proven); the target's code scanning (to prove) |
 
 Each entry names a start, a status and a stop script ([SF-WORKTYPE-SCRIPTS-1](backlog/sf-worktype-scripts-1-the-scripts-each-entry-names.md)).
 The contract of the scripts and the check that each script is on the default branch are built.
 The coordinator runs the check before each worker start, so a work type with a missing script starts no worker ([SF-WORKTYPE-SCRIPTS-GATE-1](backlog/sf-worktype-scripts-gate-1-the-coordinator-starts-no-worker-without-its-scripts.md)).
-The factory has script templates for the builders in `Templates/bootstrap/work-types/`. The install writes the scripts of each work type that is on and has templates ([SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1](backlog/sf-worktype-scripts-bootstrap-1-the-bootstrap-writes-the-scripts.md)). The Claude reviewers have no templates yet (SF-CLOUD-REVIEWERS-1).
+The factory has script templates for the builders in `Templates/bootstrap/work-types/`. The install writes the scripts of each work type that is on, gets a start record and has templates ([SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1](backlog/sf-worktype-scripts-bootstrap-1-the-bootstrap-writes-the-scripts.md)). The Claude cloud reviewers of the starter set have no templates yet (SF-CLOUD-REVIEWERS-1). Your actions names their scripts and says so.
 
 ### 3.7 The settings file
 
@@ -453,7 +453,7 @@ Today most roles use the owner's GitHub login.
 | Decider | None yet. The plan is the owner's decider GitHub App, used only by the decider workflow ([SF-DECIDER-SOURCE-1](backlog/sf-decider-source-1-the-decider-posts-as-an-identity-of-its-own.md)). A decider answer from a login that another role uses counts for nothing. |
 | Merger | The owner, with the merge command |
 
-The catalogue runs the Claude reviewer and security reviewer on the PC. A comment that `gh` posts from the PC carries no GitHub App, so it does not match that trusted source ([SF-REVIEWER-SOURCE-MATCH-1](backlog/sf-reviewer-source-match-1-a-pc-reviewer-does-not-match-its-trusted-source.md)).
+The reviewers of the starter set run in Anthropic's cloud, and their scripts are not built ([SF-CLOUD-REVIEWERS-1](backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md)). A reviewer that the owner sets on the PC posts with `gh`. That comment carries no GitHub App, so it does not match that trusted source ([SF-REVIEWER-SOURCE-MATCH-1](backlog/sf-reviewer-source-match-1-a-pc-reviewer-does-not-match-its-trusted-source.md)).
 
 A builder can write a comment with the login of a reviewer.
 While the owner runs the merge command, the owner is the check.

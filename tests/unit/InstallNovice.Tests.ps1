@@ -30,8 +30,17 @@ BeforeAll {
         $t
     }
 
+    # SF-WORKTYPE-STARTER-SET-1: the catalogue sets on only the starter set.
+    # A test here that names -Tools claude or both is about the settings, the
+    # control issue or Your actions, not the choice of work types. So the
+    # owner also names the cloud scheduled task coordinator (no module copy of
+    # the GitHub Actions coordinator is needed) and the two Claude cloud
+    # reviewers, which no probe measured. -NoOwnerAccepts leaves them out.
+    $script:claudeOwnerAccepts = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer')
+
     function Get-SfPlan {
-        param($Target, $Tools = $script:noTools, [string]$Choice, [string[]]$Accept = @())
+        param($Target, $Tools = $script:noTools, [string]$Choice, [string[]]$Accept = @(), [switch]$NoOwnerAccepts)
+        if (-not $NoOwnerAccepts -and $Choice -in @('claude', 'both')) { $Accept = @($Accept) + $script:claudeOwnerAccepts }
         InModuleScope SoftwareFactory -Parameters @{ t = $Target; tl = $Tools; c = $Choice; a = $Accept } {
             param($t, $tl, $c, $a) New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{ acceptUnproven = @($a); tools = $c }
         }
@@ -91,54 +100,72 @@ Describe '-Tools: the owner names his tools, not work type keys' {
         foreach ($k in 'copilot-cli-pc-builder', 'copilot-coding-agent', 'copilot-cli-decider', 'copilot-code-review') { (Get-SfEntry $doc $k).on | Should -BeFalse -Because $k }
     }
 
-    It 'with -Tools claude, accepts the measured to-prove choices and names each one as not proven' {
-        $plan = Get-SfPlan (New-SfTestTarget) -Choice 'claude'
-        $doc = Get-SfRegistryDoc $plan
-        foreach ($k in 'routines-coordinator', 'routine-decider', 'claude-cloud-builder') {
+    It 'with -Tools claude, accepts the measured to-prove choices of the starter set and names each one as not proven' {
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: -Tools accepts only
+        # the measured to-prove work types of the starter set. Before, it set
+        # the routine coordinator and the routine decider on too.
+        $made = InModuleScope SoftwareFactory -Parameters @{ tl = $script:noTools } { param($tl) New-SfBootstrapRegistryText -Tools $tl -CiRunners @('ubuntu-latest') -ToolChoice 'claude' }
+        $doc = $made.Text | ConvertFrom-Json -AsHashtable
+        foreach ($k in 'github-actions-coordinator', 'claude-cloud-builder') {
+            (Get-SfEntry $doc $k).on | Should -BeTrue -Because $k
             (Get-SfEntry $doc $k).ownerAcceptsUnproven | Should -BeTrue -Because $k
         }
-        $notes = $plan.Notes -join "`n"
-        foreach ($name in 'Claude Code routines coordinator', 'Claude Code routine decider', 'Claude cloud builder') {
+        foreach ($k in 'routines-coordinator', 'routine-decider') {
+            (Get-SfEntry $doc $k).on | Should -BeFalse -Because $k
+            (Get-SfEntry $doc $k).ownerAcceptsUnproven | Should -BeFalse -Because $k
+        }
+        $notes = $made.Notes -join "`n"
+        foreach ($name in 'GitHub Actions workflow coordinator', 'Claude cloud builder') {
             $notes | Should -Match ('You chose -Tools claude, so the bootstrap set the ' + [regex]::Escape($name) + ' on\. It is not proven\.')
         }
+        $notes | Should -Not -Match 'routine'
     }
 
     It 'with -Tools claude, accepts no choice that no sandbox probe measured' {
         $doc = Get-SfRegistryDoc (Get-SfPlan (New-SfTestTarget) -Choice 'claude')
         (Get-SfEntry $doc 'claude-api-decider').ownerAcceptsUnproven | Should -BeFalse
+        # The two Claude cloud reviewers are on only because the owner named them.
+        $made = InModuleScope SoftwareFactory -Parameters @{ tl = $script:noTools } { param($tl) New-SfBootstrapRegistryText -Tools $tl -CiRunners @('ubuntu-latest') -ToolChoice 'claude' }
+        $alone = $made.Text | ConvertFrom-Json -AsHashtable
+        foreach ($k in 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') { (Get-SfEntry $alone $k).ownerAcceptsUnproven | Should -BeFalse -Because $k }
     }
 
-    It 'with -Tools both, plans with no stop, and the measured Copilot choices are on too' {
+    It 'with -Tools both, plans with no stop, and sets on no Copilot choice that is not in the starter set' {
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: before, -Tools both
+        # set the measured Copilot CLI decider on too.
         $plan = Get-SfPlan (New-SfTestTarget) -Choice 'both'
-        $plan.Stop | Should -BeFalse
+        $plan.Stop | Should -BeFalse -Because ($plan.StopReasons -join ' ')
         $doc = Get-SfRegistryDoc $plan
-        (Get-SfEntry $doc 'copilot-cli-decider').on | Should -BeTrue
-        (Get-SfEntry $doc 'copilot-cli-decider').ownerAcceptsUnproven | Should -BeTrue
+        (Get-SfEntry $doc 'copilot-cli-decider').on | Should -BeFalse
+        (Get-SfEntry $doc 'copilot-cli-decider').ownerAcceptsUnproven | Should -BeFalse
         (Get-SfEntry $doc 'routines-coordinator').ownerAcceptsUnproven | Should -BeTrue
     }
 
-    It 'with -Tools copilot, turns on only GitHub Copilot work types' {
+    It 'with -Tools copilot, turns on only the GitHub Actions coordinator of the starter set, and no Claude work type' {
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: the starter set has
+        # no Copilot work type (SF-WORKTYPE-STARTER-SET-COPILOT-1).
         $made = InModuleScope SoftwareFactory -Parameters @{ tl = $script:allTools } { param($tl) New-SfBootstrapRegistryText -Tools $tl -CiRunners @('ubuntu-latest') -ToolChoice 'copilot' }
         $doc = $made.Text | ConvertFrom-Json -AsHashtable
         $on = @($doc.workTypes | Where-Object on)
-        $on.Count | Should -BeGreaterThan 2
-        foreach ($e in $on) { $e.needs | Should -BeIn ($script:copilotNeeds + 'none') -Because $e.key }
-        foreach ($k in 'claude-code-pc-builder', 'routines-coordinator', 'claude-reviewer') { (Get-SfEntry $doc $k).on | Should -BeFalse -Because $k }
+        @($on | ForEach-Object { $_.key }) | Should -Be @('github-actions-coordinator')
+        foreach ($k in 'claude-code-pc-builder', 'routines-coordinator', 'claude-reviewer', 'claude-cloud-builder', 'claude-cloud-reviewer') { (Get-SfEntry $doc $k).on | Should -BeFalse -Because $k }
     }
 
-    It 'with -Tools copilot, stops on the reviewer and the release security scan only: the GitHub Actions coordinator fills the coordinator' {
+    It 'with -Tools copilot, stops on the builder, the reviewer and the release security scan only: the GitHub Actions coordinator fills the coordinator' {
         # Changed on purpose by SF-ACTIONS-BOOTSTRAP-1 and SF-TOOLS-COPILOT-1:
         # the GitHub Actions coordinator is measured and built, so the
         # coordinator no longer stops a Copilot owner. No Copilot reviewer
         # and no release security scan are measured yet (SF-TOOLS-COPILOT-2).
+        # SF-WORKTYPE-STARTER-SET-1: the starter set has no Copilot builder,
+        # and the decider waits for the owner, so it never stops the plan.
         $plan = Get-SfPlan (New-SfTestTarget) -Tools $script:allTools -Choice 'copilot'
         $plan.Stop | Should -BeTrue
         $why = $plan.StopReasons -join ' '
         $why | Should -Not -Match 'the coordinator'
+        $why | Should -Match 'No choice is on for a builder'
         $why | Should -Match 'No choice is on for a reviewer'
         $why | Should -Match 'No choice is on for the release security scan'
         $why | Should -Not -Match 'the decider'
-        $why | Should -Not -Match 'a builder'
     }
 
     It 'stops on a -Tools choice it does not know' {
@@ -371,7 +398,7 @@ Describe 'branch protection: one true line in Your actions' {
             Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'trunk'; hasCommits = $true; paths = @(); files = @{}; labels = @(); issues = @(); ghLogin = 'contoso-owner' } }
             Mock Get-SfCopilotCodingAgentState { 'not-found' }
             Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -Tools claude -PlanOnly
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -Tools claude -AcceptUnproven 'routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer' -PlanOnly
             Should -Invoke Get-SfBranchProtectionState -Times 1 -Exactly -ParameterFilter { $Branch -eq 'trunk' -and $Repository -eq 'contoso/app' }
             ($r.Report -join "`n") | Should -Match 'trunk is not protected'
         }
@@ -550,7 +577,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     ) {
         $doc = InModuleScope SoftwareFactory -Parameters @{ c = $Choice } { param($c) @(Get-SfDefaultTrustedSource -ToolChoice $c -Login 'contoso-owner') }
         @($doc).Count | Should -Be 0
-        $plan = Get-SfPlan (New-SfTestTarget) -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Accept @('routines-coordinator', 'routine-decider')
+        $plan = Get-SfPlan (New-SfTestTarget) -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Accept @('routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer')
         ($plan.YourActions -join "`n") | Should -Match 'Add the trusted sources'
     }
 
@@ -713,7 +740,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
             Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
             Mock New-SfGitHubLabel { }
             Mock New-SfBootstrapPullRequest { $Progress['ControlIssueNumber'] = 42; [pscustomobject]@{ number = 5; url = 'https://example.com/pull/5'; controlIssue = 42 } }
-            $r = Invoke-SfBootstrap -Repository 'contoso/app' -Tools claude
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -Tools claude -AcceptUnproven 'routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $r.Applied | Should -BeTrue
             Should -Invoke New-SfBootstrapPullRequest -Times 1 -Exactly -ParameterFilter { $ControlIssue -and $ControlIssue['title'] -eq 'Factory control' }
             $r.Made.ControlIssueNumber | Should -Be 42
@@ -747,7 +774,7 @@ Describe 'the catalogue says what each work type needs: a new entry needs no cod
             Mock Get-SfBootstrapTemplateText -ParameterFilter { $Name -eq 'work-types.catalog.json' } { $script:planted }
             Get-SfBootstrapToolNeed -Key 'contoso-builder' | Should -Be 'claude'
             $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
-            New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider') }
+            New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
         }
         $plan.Stop | Should -BeFalse
         (Get-SfEntry (Get-SfRegistryDoc $plan) 'contoso-builder').on | Should -BeTrue
@@ -944,15 +971,44 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
         { InModuleScope SoftwareFactory { Set-SfSettingsControlIssue -Text '{"controlIssue": 7}' -Number 42 } } | Should -Throw '*controlIssue*'
     }
 
-    It 'with -Tools <Choice> and no Copilot coding agent found, says the choice set it off, never that the owner accepted it' -ForEach @(
+    It 'with -Tools <Choice> and no Copilot coding agent found, never says that the owner accepted it' -ForEach @(
         @{ Choice = 'copilot' }
         @{ Choice = 'both' }
     ) {
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: the Copilot cloud
+        # agent is not in the starter set, so -Tools does not accept it, and
+        # no note says that the choice set it off.
         $tools = @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'not-found' }
         $made = InModuleScope SoftwareFactory -Parameters @{ tl = $tools; c = $Choice } { param($tl, $c) New-SfBootstrapRegistryText -Tools $tl -CiRunners @('ubuntu-latest') -ToolChoice $c }
         $notes = $made.Notes -join "`n"
         $notes | Should -Not -Match 'You accepted the GitHub Copilot coding agent'
-        $notes | Should -Match "You chose -Tools $Choice\. The bootstrap did not find the GitHub Copilot coding agent, so it set it off\."
+        $notes | Should -Not -Match 'GitHub Copilot coding agent'
+        (Get-SfEntry ($made.Text | ConvertFrom-Json -AsHashtable) 'copilot-coding-agent').on | Should -BeFalse
+    }
+
+    It 'with -Tools copilot and a starter Copilot cloud agent not found, says the choice set it off' {
+        # Review round 1 of SF-WORKTYPE-STARTER-SET-1: the shipped starter set
+        # has no Copilot work type, so this note needs a catalogue that puts
+        # the Copilot cloud agent in the starter set, measured
+        # (SF-WORKTYPE-STARTER-SET-COPILOT-1 will make that the catalogue).
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $agent = Get-SfEntry $doc 'copilot-coding-agent'
+        $agent.on = $true
+        $agent.proof = 'to-prove'
+        $agent['measuredBy'] = @('SF-TOOLS-COPILOT-1')
+        $catalog = $doc | ConvertTo-Json -Depth 20
+        $made = InModuleScope SoftwareFactory -Parameters @{ c = $catalog } {
+            param($c)
+            $script:planted = $c
+            Mock Get-SfBootstrapTemplateText -ParameterFilter { $Name -eq 'work-types.catalog.json' } { $script:planted }
+            New-SfBootstrapRegistryText -Tools @{ gh = $true; copilotCli = $true; copilotCodingAgent = 'not-found' } -CiRunners @('ubuntu-latest') -ToolChoice 'copilot'
+        }
+        $notes = $made.Notes -join "`n"
+        $notes | Should -Match 'You chose -Tools copilot\. The bootstrap did not find the GitHub Copilot coding agent, so it set it off\.'
+        $notes | Should -Not -Match 'You accepted the GitHub Copilot coding agent'
+        $entry = Get-SfEntry ($made.Text | ConvertFrom-Json -AsHashtable) 'copilot-coding-agent'
+        $entry.on | Should -BeFalse
+        $entry.ownerAcceptsUnproven | Should -BeFalse
     }
 
     It 'still says the owner accepted a choice he named with -AcceptUnproven whose product is missing' {

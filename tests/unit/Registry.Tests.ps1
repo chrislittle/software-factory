@@ -737,7 +737,6 @@ Describe 'work-type registry: every role has a choice (the bootstrap check, desi
 
     It 'names the missing role <Role> and the tools that can fill it, when every choice for it is off' -ForEach @(
         @{ Role = 'coordinator'; Off = @('routines-coordinator', 'azure-functions-coordinator'); Words = 'the coordinator'; Names = @('Claude Code routines', 'Azure Functions app') }
-        @{ Role = 'decider'; Off = @('routine-decider', 'claude-api-decider', 'copilot-cli-decider'); Words = 'the decider'; Names = @('Claude API') }
         @{ Role = 'builder'; Off = @('claude-code-pc-builder', 'copilot-cli-pc-builder', 'copilot-coding-agent', 'claude-cloud-builder'); Words = 'a builder'; Names = @('GitHub Copilot coding agent') }
         @{ Role = 'reviewer'; Off = @('claude-reviewer', 'copilot-code-review', 'copilot-cli-reviewer'); Words = 'a reviewer'; Names = @('Copilot code review') }
         @{ Role = 'release-security-scan'; Off = @('claude-security-release-scan', 'code-scanning-release-scan'); Words = 'the release security scan'; Names = @('code scanning') }
@@ -769,6 +768,10 @@ Describe 'work-type registry: every role has a choice (the bootstrap check, desi
     It 'a missing <Role> does not stop the bootstrap: jobs that need it wait for the owner' -ForEach @(
         @{ Role = 'security-reviewer'; Off = @('claude-security-reviewer', 'copilot-cli-security-reviewer'); Words = 'the security reviewer' }
         @{ Role = 'layer-2-scan'; Off = @('claude-security-layer-2-scan'); Words = 'the layer-2 scan' }
+        # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: the decider waits.
+        # Its one choice that counts, the decider workflow, is not built, and
+        # each job with a missing job fact already waited for the owner.
+        @{ Role = 'decider'; Off = @('routine-decider', 'claude-api-decider', 'copilot-cli-decider'); Words = 'the decider' }
     ) {
         $changes = @{}
         foreach ($k in $Off) { $changes[$k] = @{ on = $false } }
@@ -783,8 +786,9 @@ Describe 'work-type registry: every role has a choice (the bootstrap check, desi
         $reg = (Read-SfRegistryText $script:copilotOnlyText).Registry
         $r = Test-SfRoles $reg
         $r.Complete | Should -BeFalse
-        @($r.MissingRoles | Sort-Object) | Should -Be @('coordinator', 'decider', 'release-security-scan', 'reviewer')
-        @($r.WaitingRoles | Sort-Object) | Should -Be @('layer-2-scan', 'security-reviewer')
+        # SF-WORKTYPE-STARTER-SET-1: the decider waits, and does not stop the bootstrap.
+        @($r.MissingRoles | Sort-Object) | Should -Be @('coordinator', 'release-security-scan', 'reviewer')
+        @($r.WaitingRoles | Sort-Object) | Should -Be @('decider', 'layer-2-scan', 'security-reviewer')
     }
 }
 

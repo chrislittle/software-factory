@@ -62,7 +62,7 @@ Today you also run the merge command for each job. The guard checks every proof 
 The factory works with Claude Code, with GitHub Copilot, or with both.
 Each role is a choice in the work-type registry of the target.
 
-- The aim: by default, no worker of any role runs on your PC, and your PC runs only the control panel. Today the reviewer and the security reviewer still run on your PC. [Coming](docs/backlog/sf-reviewers-off-pc-1-the-reviewers-move-off-the-owners-pc.md).
+- The aim: by default, no worker of any role runs on your PC, and your PC runs only the control panel. A new install sets no worker on your PC. The reviewer and the security reviewer of a new install run in Anthropic's cloud, and they cannot start yet. [Coming](docs/backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md).
 - A builder runs on one of three hosts, a choice for each repository:
   - a GitHub-hosted runner: the default for the GitHub Copilot cloud agent in a public repository;
   - a pool of your own single-use runners that only build and never run CI (a private repository only): the default for the GitHub Copilot cloud agent there;
@@ -70,10 +70,11 @@ Each role is a choice in the work-type registry of the target.
 - A builder never runs on a runner that runs your CI. In a private repository, no builder depends on your included GitHub Actions minutes.
 - A worker on your PC is a fourth choice that you turn on. It runs with your own GitHub sign-in and rights. [The design](docs/design.md#where-builders-run-by-default-sf-builder-host-1) says why.
 - A second choice of Claude builder is Claude Code in a GitHub Actions job of your repository, with your Claude plan. It is not built yet. [Coming](docs/backlog/sf-action-builder-1-the-claude-code-github-action-builder.md).
-- The Claude Code coordinator is a Claude Code cloud scheduled task (formerly routine).
+- A new install gets the starter set: the work types of the first end-to-end run. These are the GitHub Actions coordinator, the decider workflow, the Claude cloud builder and the two Claude cloud reviewers. The decider workflow is not built yet, so each new job with a missing job fact waits for you. [The design](docs/design.md) lists the set in section 7.
+- The other coordinator is a Claude Code cloud scheduled task (formerly routine). You add it with `-AcceptUnproven routines-coordinator`.
 - The Claude cloud builder works in Anthropic's cloud, with your PC off. Each run of a cloud scheduled task is a [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) session. The part that starts it is built. It ran once in a sandbox repository. It is not proven end to end yet.
 - The GitHub Copilot cloud agent (formerly Copilot coding agent) starts when a job ticket is assigned to it.
-- An owner with both tools gets the Claude Code choices, and the GitHub Copilot CLI builder too.
+- An owner with both tools gets the starter set too. You add a GitHub Copilot choice with `-AcceptUnproven <key>`.
 - Some choices that are not proven stay off until you accept them with `-AcceptUnproven`.
 
 ---
@@ -248,7 +249,7 @@ cd software-factory
 ./tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -Tools <claude|copilot|both>
 ```
 
-Run the commands in `pwsh`. With `-Tools copilot`, add `-AcceptUnproven copilot-code-review, code-scanning-release-scan`.
+Run the commands in `pwsh`. With `-Tools claude` or `both`, add `-AcceptUnproven claude-cloud-reviewer, claude-cloud-security-reviewer`. With `-Tools copilot`, add `-AcceptUnproven copilot-coding-agent, copilot-code-review, code-scanning-release-scan`.
 The first run prints the plan. The second run makes the labels, the issue and the pull request.
 
 ### Then
