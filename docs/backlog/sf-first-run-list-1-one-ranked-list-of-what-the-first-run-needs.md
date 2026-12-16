@@ -76,7 +76,9 @@ means that the owner chooses before the item is built.
    guard refuse as Not known, so the intake writer must name the path.
 6. SF-DECIDER-WORKFLOW-1: no decider workflow exists, so no decider answer
    counts. A comment that the coordinator writes with `GITHUB_TOKEN` starts
-   no workflow, so the coordinator starts it by `workflow_dispatch`.
+   no workflow (design section 14.5). So on this host, the question comment
+   cannot start the decider workflow. Design section 5 names
+   `workflow_dispatch` as the other candidate.
    Owner's hands: the decider GitHub App's key and the Claude credential go
    into the sandbox as secrets.
 7. SF-DECIDER-PROMPT-1: no prompt writes the answer comment that the
