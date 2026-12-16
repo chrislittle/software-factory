@@ -37,3 +37,22 @@ The owner decided on 2026-12-03 that three items come before this run
 SF-GAMING-REVIEW-1. The flow "intake to merged, with every gate" then has
 these gates too. The flow "main goes red after a merge" is the first
 feedback source of the outer loop (design section 3b; SF-OUTER-LOOP-1).
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 1 (blocks v1): no job has gone from a job ticket to a merge on any host, and the scope freeze did not hold (design section 14.10). On 2026-12-16 the owner restated the freeze: no new part starts until this item records one end-to-end run.
+
+The ranked list of the items that block the first run (finding 2), first to last:
+
+1. SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the install writes the start scripts that the registry names.
+2. SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator writes no start record for a work type with no start script.
+3. SF-INTAKE-1: intake makes a job ticket for each item file.
+4. SF-DECIDER-WORKFLOW-1: a decider answer that counts, posted with the decider GitHub App.
+5. SF-REVIEWER-SOURCE-MATCH-1: the reviewer runs where the install trusts it.
+6. SF-CLOUD-REVIEWERS-1: a reviewer that runs off the PC.
+7. SF-ACTIONS-HOST-PR-1: the GitHub Actions coordinator can open the pull request.
+8. SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1: for a Copilot owner, the start label of the GitHub Actions coordinator starts the Copilot cloud agent.
+
+Items 7 and 8 apply only when the GitHub Actions coordinator runs the first job. SF-FIRST-RUN-LIST-1 keeps the full list.
+
+Finding 2 (blocks v1): a new install cannot move a job. The install writes no start script (`BootstrapPlan.ps1:1340-1347`); intake and the decider are not built; the install trusts the reviewer only through the GitHub App `claude` (`BootstrapPlan.ps1:358`), but the catalogue runs the reviewer on the PC (`work-types.catalog.json:163`) and the PC command refuses to start it (`PcWorkerStart.ps1:331-335`); no cloud reviewer exists; for a Copilot owner the coordinator's label starts no workflow (design lines 275-279), and the workflow cannot open the pull request (`factory-coordinator.yml:37`, `pull-requests: read`).

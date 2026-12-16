@@ -34,3 +34,9 @@ It needs SF-GALLERY-PUBLISH-1 (the module on the PowerShell Gallery).
 - The zone mark of an installed module file is read and written here.
 - On Windows 11 with Smart App Control on, the module's commands run, or the
   block is written here and the owner decides about signing.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 10 (blocks v1): the one install method cannot ship. The module reads files outside its folder (`Start-SfApp.ps1:61`; `WorkTypeRegistry.ps1:19`), and the manifest has no GUID. The review orders the work: SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1, SF-INSTALL-CLEAN-PC-1, SF-APP-LOCAL-2.
+
+Question 9: the review recommends one PowerShell Gallery module with `Start-SfApp` on 127.0.0.1, no desktop shell before v1, and no Claude artifact as a second home. It says to decide signing only from the result of this item.

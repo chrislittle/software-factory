@@ -27,3 +27,7 @@ status code) misses the other.
   (`tests/unit/MergeCommand.Tests.ps1` holds that rule).
 - `tests/unit/MergeCommand.Tests.ps1` passes with the mocks moved to the
   coordinator's writers.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 14 (later): no cache, and the same reads again in each run; two writers of the status comment; CI does not run the guard's mutation list; `Get-SfNextStep` has 587 lines.
