@@ -433,6 +433,7 @@ Some frequent reasons:
 |---|---|
 | The reviewer asked for a fix in round 3. | Round 4 never starts. Read the findings. Then stop the job, or write a new item for the rest. |
 | GitHub did not answer 3 runs in a row. | Look at Connections. When the reads work again, remove the label. If GitHub still fails, the job waits again. |
+| The coordinator starts no builder. The work type has no start script on the default branch. | Add each script that the reason names to the default branch. Then remove the label. The next run reads the scripts again and starts the worker. |
 | The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
 | The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |
 
@@ -531,6 +532,7 @@ This line matters only while a work type on your PC is on, of any role. Today th
 Work-type scripts is Missing when a work type that is on has no start, status or stop script in the target.
 The line names each work type and each path. The bootstrap writes the scripts of each work type that is on, when the factory has their templates.
 The factory has no templates for the Claude reviewer and the Claude security reviewer yet. So this line is Missing after a new install. It names them. It also names the Copilot cloud agent when the bootstrap ran while the line Copilot start was not Passed.
+The coordinator checks the same scripts before it starts a worker. If a script is missing, no worker starts, and the job waits for you. The reason names the script and its path.
 Copilot start is Passed when the Copilot cloud agent is off. When it is on, the line reads the environment `factory-copilot-start`.
 It is Passed only when that environment lets only the default branch use it, and holds the secret `FACTORY_COPILOT_START_TOKEN`.
 When it is Missing or Not known, the bootstrap does not write the workflow `factory-copilot-start.yml`. Your actions gives the steps for the token.

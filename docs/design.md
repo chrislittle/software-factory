@@ -1247,6 +1247,7 @@ with its reason, or the owner.
 | CI | the guard refuses only for reasons that clear, and the test record is missing or on an older commit | asks for the test record run on the head commit, once; the job stays at CI (The test record step, below; SF-TEST-RECORD-WRITER-1) |
 | CI | the guard refuses only for reasons that clear, and the test record on the head commit says `PASSES ON BASE`, `FAILS ON HEAD` or `NO TEST` | back to the builder with the test record, round + 1; after round 3 → Waits for the owner |
 | CI | no `CI result` on the head, and main is not merged in | the same answer as for a passed `CI result` with main not merged in: Waits for the owner (SF-CONFLICT-NO-CI-1, section 14.3) |
+| Ready, Building, Review, CI | a row above would start a builder, a reviewer or a security reviewer, and a script of its work type is missing or Not known | starts no worker and moves no state label: Waits for the owner (The scripts check before a worker start, below; SF-WORKTYPE-SCRIPTS-GATE-1) |
 
 Every step is safe to run again: the coordinator reads the state fresh each
 time, and does not start a worker that is already running for a job.
@@ -1272,6 +1273,9 @@ time, and does not start a worker that is already running for a job.
 - A step that would start a worker waits while the pause is on or Not known
   (section 14.2). A run with a failed read writes the count of failed reads
   first, and nothing else when that write fails (section 14.1).
+- A step that would start a worker reads the scripts of its work type
+  first, in the same run. A missing script starts no worker (The scripts
+  check before a worker start, below).
 
 **The branch risk step** (SF-ROUTE-RISK-LABEL-1; `Get-SfBranchRisk` and
 the step table at Building and at Review). The intake writes `risk:risky`
@@ -1341,6 +1345,61 @@ the guard runs:
   removes the risky file leaves the label, as at intake.
 - **Not built.** A branch with 300 changed files or more always waits for
   the owner, also when it is not risky (SF-BRANCH-RISK-LARGE-1).
+
+**The scripts check before a worker start** (SF-WORKTYPE-SCRIPTS-GATE-1;
+`Get-SfWorkerScriptAnswer`, `Resolve-SfCoordinatorScriptStep`). A start
+record that no worker answers leaves the job at "The builder runs" with no
+end. Before this check, the coordinator wrote such a record when the target
+had no start script for the work type. The readiness check found the gap
+(section 13), but only when the owner ran it. Now the coordinator starts no
+worker whose scripts it cannot see:
+
+- **When.** At each worker start of the step table: the first builder at
+  Ready, a builder at Building, the reviewers at Building, a reviewer or a
+  security reviewer at Review, the builder after a FIX FIRST, after a failed
+  `CI result` and after a test record. The check comes last, right before
+  the start's actions, so no label moves before it. A pause that is on or
+  Not known answers first (section 14.2), and nothing is read.
+- **What it reads.** The step table asks for the scripts of each kind it
+  would start (the action `ask-scripts`). The coordinator reads them on its
+  lock, and runs the step table again with the answers, as it does for the
+  guard. The entry is the one that the start uses (`Get-SfStartWorkType`):
+  for a builder, the job's own work type; for a reviewer or a security
+  reviewer, the first usable entry of that role. The coordinator reads the
+  name of the default branch once. Then it reads the start, status and stop
+  script of the entry from the default branch, with the file read of
+  routing (`Get-SfMergeProofFile`). So a builder start adds 4 GET calls, and
+  the start of the reviewer and the security reviewer adds 7.
+- **The rule.** The rule of the readiness check (section 7, The check
+  before a job starts): each path is a `.ps1` file under `.factory/`, and
+  each is a file on the default branch. A path outside `.factory/` is never
+  read.
+- **Missing.** GitHub answers HTTP 404 for a script, or a path is outside
+  `.factory/`. The job waits for the owner and keeps its state. No start
+  record is written. The reason names the kind of worker, the work type,
+  each script and its path, and the owner's step: add each missing script
+  to the default branch, or write each path in the registry as a `.ps1`
+  file under `.factory/`. The status reason holds 1000 characters, and one
+  step starts at most two kinds. So the reason cuts a work type name to 40
+  characters and a path to 80, with `...` at the cut. If one kind's reason
+  is still longer than 495 characters, it names only the first script with
+  a problem and counts the rest (`Get-SfWorkerScriptCut`).
+- **Not known** (hard rule 13). The registry has no entry for the kind, or
+  an answer is not in the check's shape. The job waits for the owner. A
+  read that GitHub does not answer is a failed read (section 14.1): the job
+  waits for the next run, and for the owner after 3 runs in a row. A failed
+  read is never "the script is missing", and never "present".
+- **Safe to run again** (hard rule 3). The answers count only in the run
+  that read them, and are never stored. Each run reads the scripts again
+  before each start. A run that stops after the label move to Building and
+  before the start record reads the scripts again in the next run, and
+  writes no start record while a script is missing. A run that stops after
+  the needs-owner label and before the status reads the scripts again, so
+  the status gets the check's reason. Two runs at once: only the run that
+  holds the lock reads the scripts and steps the job.
+- **The owner's way on.** Add the scripts, then remove "Waits for the
+  owner" from the job ticket. The next run reads the scripts again and
+  starts the worker.
 
 **Rounds.** A review fix adds a round. A test record that is not `PROVEN`
 adds a round too. A CI failure keeps the round. A fix in round 3 makes the
@@ -3060,6 +3119,9 @@ job wait for the owner at once.
 - The settings file and the registry come from the run (section 5, The
   coordinator run): the trusted sources, the owners, the merge call, the
   risky paths and the builder room.
+- Not in this read: the scripts of a work type. The coordinator reads them
+  only when the step table would start a worker, on its lock (The scripts
+  check before a worker start, above).
 
 Why not the status script of a work type (section 7): a PC builder's status
 script runs on the owner's PC, and a coordinator in the cloud cannot run it.
@@ -5204,8 +5266,10 @@ builder, a reviewer or a security reviewer.
   Missing with each work type and path, or Not known when the registry or
   the file list was not read (section 13).
 - The bootstrap says the same in Your actions (section 13).
-- The coordinator does not run the check yet. It still writes a start
-  record for a work type with no script, and that worker never starts
+- The coordinator uses the same rule before each worker start, for the one
+  entry that does the start (`Get-SfWorkTypeEntryScriptProblem`; section 5,
+  The scripts check before a worker start). A missing script makes the job
+  wait for the owner, and no start record is written
   (SF-WORKTYPE-SCRIPTS-GATE-1).
 
 ## 8. Versions

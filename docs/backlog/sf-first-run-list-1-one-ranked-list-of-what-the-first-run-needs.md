@@ -68,7 +68,9 @@ means that the owner chooses before the item is built.
    (SF-CLOUD-REVIEWERS-1).
 2. SF-WORKTYPE-SCRIPTS-GATE-1: with a script missing, the coordinator writes
    a start record that no worker answers, and the job shows "The builder
-   runs" with no end.
+   runs" with no end. Built on 2026-12-16: the coordinator reads the scripts
+   before each worker start, and a missing script makes the job wait for
+   the owner.
 3. SF-WORKTYPE-STARTER-SET-1: the catalogue sets the cloud scheduled task
    coordinator, the PC builders and the PC reviewers on, and the GitHub
    Actions coordinator off. The install must write the one set above only.

@@ -558,6 +558,14 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
     It 'every key of the step table is there, and the step table answers on it' {
         $rd = New-SfRead -State 'building' -Comments @((New-SfStart -Id 10), (New-SfComment -Id 11 -Body 'end worker builder round 1 commit none result finished'))
         $built = ConvertTo-SfJobOf $rd
+        # Changed on purpose by SF-WORKTYPE-SCRIPTS-GATE-1: the reader reads
+        # no script. The step table first asks for the reviewer's scripts
+        # (the coordinator reads them on its lock), then starts the reviewer
+        # on their answer.
+        $ask = InModuleScope SoftwareFactory -Parameters @{ j = $built.Job } { param($j) Get-SfNextStep -Job $j }
+        $ask.Step | Should -BeExactly 'ask-scripts'
+        @($ask.Actions[0]['kinds']) | Should -Be @('reviewer')
+        $built.Job['workerScripts'] = @{ reviewer = [ordered]@{ result = 'present'; reason = $null } }
         $next = InModuleScope SoftwareFactory -Parameters @{ j = $built.Job } { param($j) Get-SfNextStep -Job $j }
         $next.Step | Should -BeExactly 'start-reviewers'
         @($next.Actions | Where-Object { $_['do'] -eq 'start-worker' } | ForEach-Object { $_['kind'] }) | Should -Be @('reviewer')
