@@ -143,12 +143,16 @@ read 2026-12-04). Then it imports both modules at the pinned versions. If
 a command fails, the worker runs no test that needs the two modules, and
 the second line of its end record is `Tests: not run.`.
 
-Step 10 runs the tests of the target before the push, after the last
-change. If a test failed and the worker cannot fix it, the worker does not
-push, and its end record says `failed`. The second line of every end
-record says what the tests did: `Tests: passed.`, `Tests: failed.` or
-`Tests: not run.`. The coordinator reads only the first line, so the second
-line is for the owner. CI runs the tests again after the push.
+In step 10 a builder runs the tests of the target before the push, after
+the last change. If a test fails, the builder tries to fix it. Then the
+builder pushes, also when a test still fails, and its end record says
+`finished`. It never keeps its commits back: CI fails on that head, and the
+step table sends the job back to a builder (design section 7, The test
+tools of a cloud worker). A reviewer and a security reviewer never push.
+The second line of every end record says what the tests did:
+`Tests: passed.`, `Tests: failed.` or `Tests: not run.`. The coordinator
+reads only the first line, so the second line is for the owner. CI runs
+the tests again after the push.
 
 Only the prompt holds the addresses, the versions and the hashes: the
 `curl` lines and the `sha256sum` lines of step 9. The source of each hash:

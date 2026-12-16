@@ -107,7 +107,9 @@ and `tools/Invoke-SfTests.ps1`).
 - In the same live run (round 2): the session log shows a test run after
   the last change and before the push, and the second line of the end
   record is one of `Tests: passed.`, `Tests: failed.` or `Tests: not run.`.
-  A run with a failing test that the worker cannot fix pushes nothing.
+  A run with a failing test that the builder cannot fix still pushes. Its
+  end record says `finished` and `Tests: failed.`, and the failed
+  `CI result` sends the job back to a builder.
 
 ## Built so far (2026-12-04)
 
@@ -232,8 +234,10 @@ changed first):
   target before the push, after the last change, every test that the
   worker can run. After a failed test that it cannot fix, push nothing,
   and post the end record with `failed`. If no test failed, push. CI runs
-  the tests again after the push.
-- The rule list: "Never push when the last test run failed."
+  the tests again after the push. **Replaced by the review of round 2,
+  below:** the builder now pushes also when a test still fails.
+- The rule list: "Never push when the last test run failed." **Removed by
+  the review of round 2, below.**
 - Step 11: the second line of every end record says what the tests did, in
   one of three forms: `Tests: passed.` with the command, only when every
   test ran after the last change and passed; `Tests: failed.` with the

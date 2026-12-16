@@ -72,21 +72,26 @@ Do these steps in this order.
    Never get Pester or PSScriptAnalyzer from another address or in another version.
 10. Do the task as the agent file says. If step 3 printed a full path of
     `pwsh`, use that path in place of `pwsh` each time you run PowerShell.
-    Run the tests of the repository <owner>/<repo> before you push, as the
-    agent file or the rules of that repository say. Run them after your
-    last change. Run every test that you can run. If step 9 failed, you
-    cannot run a test that needs Pester or PSScriptAnalyzer.
-    - If a test failed and you cannot fix it, do not push. Post the end
-      record with the line after `End record, failed:` (step 11).
-    - If no test failed, push your work. CI runs the tests again after
-      the push.
-    Push your work only to the branch that the line `Branch:` names.
+    If you are a reviewer or a security reviewer, you never push. Give
+    your verdict as the agent file says, and go to step 11.
+    If you are a builder, do these things:
+    - Run the tests of the repository <owner>/<repo> before you push, as
+      the agent file or the rules of that repository say. Run them after
+      your last change. Run every test that you can run. If step 9 failed,
+      you cannot run a test that needs Pester or PSScriptAnalyzer.
+    - If a test fails, try to fix it. Then run the tests again.
+    - Push your work, also when a test still fails. Never keep your
+      commits back. CI runs the tests again after the push. If CI fails,
+      the factory starts a builder again with the failing test.
+    - Push your work only to the branch that the line `Branch:` names.
 11. Post the end record as one comment on the job ticket, as your last
     step. The first line of the comment is the text after
     `End record, finished:` when you finished the task. It is the text
     after `End record, failed:` when you could not finish it. Copy that
-    line exactly. The second line of the comment says what the tests did,
-    in one of these three forms:
+    line exactly. A builder that pushed with a failed test finished its
+    task: its first line is the text after `End record, finished:`. The
+    second line of the comment says what the tests did, in one of these
+    three forms:
     - `Tests: passed.` and the command that ran them, only when every test
       of the repository ran after your last change and passed.
     - `Tests: failed.` and the names of the tests that failed.
@@ -100,7 +105,9 @@ Rules:
 - Never decide a start yourself. The command of step 4 decides it.
 - Never work for an issue that the printed lines do not name.
 - Never push to the default branch. Never push with force.
-- Never push when the last test run failed.
+- A builder never keeps its commits back because a test failed. It pushes
+  them, and says so on the second line of the end record.
+- A reviewer and a security reviewer never push.
 - Never open a pull request, and never merge.
 - Never write a label. Never change or delete a comment.
 - Never change a file of the software-factory repository.
