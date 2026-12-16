@@ -24,17 +24,24 @@
 # with the kind coordinator.
 
 function New-SfLockLine {
-    <# The first line of a lock comment, in the exact words of design section 5. #>
+    <#
+        The first line of a lock comment, in the exact words of design
+        section 5. -NotKnown writes a lock note (SF-LOCK-UNKNOWN-1): a run
+        that ends with a lock that is Not known, and posts no release.
+    #>
     [CmdletBinding(DefaultParameterSetName = 'release')]
     [OutputType([string])]
     param(
         [Parameter(Mandatory, ParameterSetName = 'claim')][switch]$Claim,
         [Parameter(Mandatory, ParameterSetName = 'release')][switch]$Release,
+        [Parameter(Mandatory, ParameterSetName = 'note')][switch]$NotKnown,
         [Parameter(Mandatory)][long]$Job,
         [Parameter(Mandatory, ParameterSetName = 'claim')][string]$Token,
-        [Parameter(ParameterSetName = 'release')][long]$StaleClaim = 0
+        [Parameter(ParameterSetName = 'release')][long]$StaleClaim = 0,
+        [Parameter(Mandatory, ParameterSetName = 'note')][long]$ClaimId
     )
     if ($Claim) { return "claim job $Job token $Token" }
+    if ($NotKnown) { return "lock not known job $Job claim $ClaimId" }
     if ($StaleClaim -gt 0) { return "release job $Job stale $StaleClaim" }
     "release job $Job"
 }
@@ -51,21 +58,26 @@ function ConvertFrom-SfLockLine {
     <#
         Reads the first line of one comment as a lock line, or gives $null.
         The whole first line must be the line: words before or after it, or a
-        lock line on a later line, are not a lock line. Returns Verb (claim or
-        release), Job, Token (a claim) and StaleClaim (a takeover, else $null).
+        lock line on a later line, are not a lock line. Returns Verb (claim,
+        release or note), Job, Token (a claim), StaleClaim (a takeover, else
+        $null) and ClaimId (a note: the claim of the run that posted it, else
+        $null). The lock decision reads no note (SF-LOCK-UNKNOWN-1).
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][AllowEmptyString()][string]$Body)
     if (-not $Body) { return $null }
     $first = (($Body -replace "`r`n", "`n").Split("`n")[0]).Trim()
     if ($first -cmatch '^claim job ([1-9][0-9]{0,9}) token ([A-Za-z0-9]{16,64})$') {
-        return [pscustomobject]@{ Verb = 'claim'; Job = [long]$Matches[1]; Token = $Matches[2]; StaleClaim = $null }
+        return [pscustomobject]@{ Verb = 'claim'; Job = [long]$Matches[1]; Token = $Matches[2]; StaleClaim = $null; ClaimId = $null }
     }
     if ($first -cmatch '^release job ([1-9][0-9]{0,9})$') {
-        return [pscustomobject]@{ Verb = 'release'; Job = [long]$Matches[1]; Token = $null; StaleClaim = $null }
+        return [pscustomobject]@{ Verb = 'release'; Job = [long]$Matches[1]; Token = $null; StaleClaim = $null; ClaimId = $null }
     }
     if ($first -cmatch '^release job ([1-9][0-9]{0,9}) stale ([1-9][0-9]{0,18})$') {
-        return [pscustomobject]@{ Verb = 'release'; Job = [long]$Matches[1]; Token = $null; StaleClaim = [long]$Matches[2] }
+        return [pscustomobject]@{ Verb = 'release'; Job = [long]$Matches[1]; Token = $null; StaleClaim = [long]$Matches[2]; ClaimId = $null }
+    }
+    if ($first -cmatch '^lock not known job ([1-9][0-9]{0,9}) claim ([1-9][0-9]{0,18})$') {
+        return [pscustomobject]@{ Verb = 'note'; Job = [long]$Matches[1]; Token = $null; StaleClaim = $null; ClaimId = [long]$Matches[2] }
     }
     $null
 }
@@ -198,4 +210,65 @@ function Test-SfPostedCommentsListed {
     foreach ($c in @($Comments)) { if ($c -is [System.Collections.IDictionary] -and $null -ne $c['id']) { $ids[[long]$c['id']] = $true } }
     foreach ($postedId in $mine) { if (-not $ids.ContainsKey([long]$postedId)) { return $false } }
     $true
+}
+function Get-SfLockNotKnownCount {
+    <#
+        The count of lock notes for one job (design section 5, A lock read
+        that fails; SF-LOCK-UNKNOWN-1): the coordinator's notes for the job
+        after its last "release job N" with no stale word. A takeover's
+        release does not start the count again: it does not show that the
+        job moved. Only the coordinator's own comments count, as for the
+        lock decision.
+
+        -After is the time an owner last removed factory:needs-owner from
+        the job ticket: the owner's answer (Get-SfOwnerLabelRemovedTime, the
+        rule of the merge workflow ask). With it, only a note that GitHub
+        made after that time counts, so a stop whose release never came (a
+        run stopped, or a stop cut after its label) does not stop the job
+        again on the same notes (review finding 1). A note in the same
+        second as the answer does not count. A note whose time cannot be
+        read counts: nothing shows that it came before the answer.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter()][AllowNull()][object[]]$Comments,
+        [Parameter(Mandatory)][long]$Job,
+        [Parameter()][AllowNull()][object[]]$Sources,
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$After = $null
+    )
+    $notes = [System.Collections.Generic.List[object]]::new()
+    $lastRelease = [long]0
+    foreach ($c in @($Comments)) {
+        if ($c -isnot [System.Collections.IDictionary]) { continue }
+        if ($c['id'] -isnot [long] -and $c['id'] -isnot [int]) { continue }
+        if (-not (Test-SfTrustedCommentAuthor -Comment $c -Sources $Sources -Kind coordinator)) { continue }
+        $line = ConvertFrom-SfLockLine -Body ([string]$c['body'])
+        if ($null -eq $line -or $line.Job -ne $Job) { continue }
+        if ($line.Verb -ceq 'note') { $notes.Add([pscustomobject]@{ Id = [long]$c['id']; Created = (ConvertTo-SfLockTime $c['created_at']) }) }
+        elseif ($line.Verb -ceq 'release' -and $null -eq $line.StaleClaim -and [long]$c['id'] -gt $lastRelease) { $lastRelease = [long]$c['id'] }
+    }
+    [int]@($notes | Where-Object { $_.Id -gt $lastRelease -and ($null -eq $After -or $null -eq $_.Created -or $_.Created -gt $After) }).Count
+}
+
+function Test-SfLockReleaseAfterNotKnown {
+    <#
+        True when a run whose lock read before its release is Not known may
+        post its release anyway (design section 5, A lock read that fails;
+        SF-LOCK-UNKNOWN-1): its last lock read that worked said that it held
+        the lock (-LastHeld), and its claim is younger than half the stale
+        limit by the run's own clock (-ClaimedAt: the time before it posted
+        the claim). A takeover needs a claim older than the stale limit, so
+        no other run can hold the lock then.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)][bool]$LastHeld,
+        [Parameter(Mandatory)][DateTimeOffset]$ClaimedAt,
+        [Parameter(Mandatory)][DateTimeOffset]$Now,
+        [Parameter(Mandatory)][int]$StaleAfterSeconds
+    )
+    if (-not $LastHeld) { return $false }
+    ($Now - $ClaimedAt).TotalSeconds -lt ($StaleAfterSeconds / 2)
 }
