@@ -2,7 +2,7 @@
 
 **DONE 2026-12-16.** PR: test/sf-guard-attack-tests-1-attack-list. Filed 2026-12-10 by SF-OWNER-DECISIONS-1. Kind: tests.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-GUARD-ATTACK-TESTS-1** | 2026-12-16. **A fixed list of 51 bad merges runs the real guard on every pull request, one case at least for each check of the guard decision schema** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-GUARD-ATTACK-TESTS-1** | 2026-12-16. **A fixed list of 69 bad merges runs the real guard on every pull request, one case at least for each check of the guard decision schema** |
 
 ## What it is
 
@@ -41,7 +41,7 @@ every case.
 - `tests/fixtures/guard-attacks/attacks.json`: the fixed list. It holds its
   own passing merge proof (`baseProof`), so a change to
   `schemas/samples/merge-proof.json` does not change what an attack starts
-  from. It has 51 cases, one at least for each of the 15 values of `check`
+  from. It has 69 cases, one at least for each of the 15 values of `check`
   in `schemas/guard-decision.schema.json`. Each case names its check, its
   outcome (`refused` or `notKnown`), one sentence of what it attacks, and
   its edits (set, remove or append on a path of field names and list
@@ -72,66 +72,86 @@ every case.
   refusal is gone.
 - The passing proof must match the merge proof schema, and the guard must
   allow it with no reason. Each case must change it.
-- A test counts the cases that ran, against the list.
+- Each case that passes counts itself, and a test holds the count to the list as the run phase reads it. A -ForEach that binds to nothing, or a case that fails, makes that test fail.
 
-**Mutation checks.** PowerShell 7.5.4 ran in the build session. Pester 5.9.1
-could not be installed there: the PowerShell Gallery and nuget.org are not
-reachable from it. So each mutation ran the same helpers as the test, in a
-plain PowerShell script, on all 51 cases. CI runs the Pester file itself.
-33 applied, 32 caught, 1 not caught.
+**Mutation checks.** The build session could not run Pester, so its first
+mutation run used the helpers in a plain script. The fix round re-ran every
+mutation under Pester: each one changed one file, ran
+`./tools/Invoke-SfTests.ps1 -TestsOnly -TestPath tests/unit/GuardAttacks.Tests.ps1`,
+and put the file back in a `finally`. Each mutation was checked to apply
+once (or at its named place). Each catch below is a failed test, never a
+parse error: each run found all 84 tests. **61 applied, 59 caught, 2 not
+caught.**
 
-- The guard, one refusal removed at a time (the `$reasons.Add` of that
-  refusal made a no-op, or its condition made false). Each caught, by the
-  cases named:
-  - unknown proof version (condition): proof-unknown-version.
-  - short head commit (condition): proof-short-head-commit.
+- The guard, `Get-SfGuardDecision.ps1`. Each refusal was removed at a time
+  (its `$reasons.Add` made a no-op, its condition made false, or its finding
+  set to null). All caught:
+  - unknown proof version: proof-unknown-version.
+  - short head commit: proof-short-head-commit.
   - unknown field: proof-override-field, proof-model-confidence.
   - pull request number: pull-request-missing, pull-request-text.
   - CI workflow not readable (ciResult): ci-workflow-not-readable.
-  - CI result runs: ci-result-failed, ci-result-older-commit,
-    ci-result-branch-workflow, ci-result-workflow-run-failed,
-    ci-result-not-readable.
-  - CI result job: ci-result-job-misses-needs, ci-result-job-no-always.
+  - CI result runs: the five ci-result run cases.
+  - CI result job, the call: the six ci-result-job cases.
   - settings: settings-missing, settings-future-version.
-  - review: review-fix-first, review-ship-older-commit, review-none,
-    review-untrusted-login, review-no-github-app.
-  - gaming answer: gaming-games-the-checks, gaming-none,
-    gaming-older-commit, gaming-free-words.
+  - review, the call: the 11 review cases.
+  - gaming answer, the call: the six gaming cases.
   - security pass, changed files not readable: changed-files-not-readable.
-  - security pass record: security-pass-none, security-pass-older-commit,
-    security-pass-not-clean, security-pass-settings-drop-ci.
-  - layer-2 scan record: layer2-scan-intake-none, layer2-scan-not-clean.
+  - security pass, the call: the six security-pass cases.
+  - layer-2 scan, the call: the four layer2-scan record cases.
   - layer-2 scan need not readable: layer2-scan-need-not-readable.
   - layer-2 scan, changed files not readable: changed-files-not-readable.
-  - main merged in, not readable: merge-base-not-readable,
-    main-head-not-readable.
+  - main merged in, Not known: merge-base-not-readable, main-head-not-readable.
   - main merged in, refused: main-not-merged-in.
   - test record, changed files not readable: changed-files-not-readable.
-  - test record: test-record-none, test-record-passes-on-base,
-    test-record-other-base, test-record-from-reviewer,
-    merge-base-not-readable.
-  - waits for the owner, Not known: waits-for-owner-labels-not-readable.
-  - waits for the owner, refused: waits-for-owner, waits-for-owner-other-case.
-  - factory pause, Not known: factory-paused-text.
-  - factory pause, refused: factory-paused.
+  - test record, the call: the seven test-record cases and merge-base-not-readable.
+  - waits for the owner, Not known and refused: the three waits-for-owner cases.
+  - factory pause, Not known and refused: factory-paused-text, factory-paused.
   - main green, head of main not readable: main-head-not-readable.
   - main green, CI workflow not readable: ci-workflow-not-readable.
   - main green, runs: main-red, main-workflow-run-cancelled.
-  - version (the call site): version-later, version-not-readable.
-  - version, refused inside Get-SfVersionFinding: version-later.
-  - release stop, Not known: release-stop-not-readable.
-  - release stop, refused: release-stop.
-- Not caught: the catch-all refusal for an error that nothing foresaw. No
-  proof data reaches it; `tests/unit/Guard.Tests.ps1` reaches it with a
-  mock. Filed as SF-GUARD-ATTACK-TESTS-RAW-1.
-- The test's own rules: every `releaseStop` case renamed to `factoryPaused`
-  in the list: caught (the coverage rule names `releaseStop` as missing).
-  The missing-check rule made to give nothing: caught (the planted check is
-  no longer found, which the test asserts).
-- Not mutated: the refusal of a proof that is not an object. Its removal is
-  equivalent: the decision document then has no reason and no head commit,
-  and `New-SfGuardDecisionDocument` refuses that by itself. No attack case
-  can send a proof that is not an object (SF-GUARD-ATTACK-TESTS-RAW-1).
+  - version, the call and the refusal inside: version-later, version-not-readable.
+  - release stop, Not known and refused: release-stop-not-readable, release-stop.
+- The shared-account refusal (SF-VERDICT-SOURCE-1). All caught:
+  - the compare in `Get-SfRecordFinding` made false: the nine shared cases.
+  - the other-role logins never built when the factory merges by itself:
+    the nine shared cases.
+  - `-OtherRoleLogins` removed from each of the five calls in the guard
+    (review, gaming, security pass, layer-2 scan, test record): each caught by
+    its own shared case.
+  - `-OtherRoleLogins` removed from the inner call in
+    `Get-SfTestRecordFinding` and in `Get-SfGamingFinding`: each caught.
+- Unreadable records, `GuardHelpers.ps1`. All caught:
+  - a record that is not an object read as a pass: review-not-readable,
+    security-pass-not-readable, layer2-scan-not-readable,
+    test-record-not-readable, gaming-not-readable.
+  - found that is not a boolean read as a pass: review-found-text.
+  - found false read as a pass: the none cases.
+- The CI result job, `Get-SfCiResultJobFinding`. All caught:
+  - not an object read as a pass: ci-result-job-not-readable.
+  - found that is not a boolean read as a pass: ci-result-job-found-text.
+  - found false read as a pass: ci-result-job-not-found.
+  - a job name that is not a job id read as readable: ci-result-job-bad-job-name.
+  - missing needs, and no if: always(): ci-result-job-misses-needs,
+    ci-result-job-no-always.
+- The test's own rules. All caught:
+  - the discovery list made empty, so -ForEach binds to nothing: the count
+    test fails (14 passed, 1 failed).
+  - an edit value not copied: the test that the list is unchanged fails.
+  - the allowed variant not applied: the variant test and the shared cases
+    fail.
+  - the missing-check rule made to give nothing: the planted-check test fails.
+  - every releaseStop case renamed to factoryPaused: the coverage test fails.
+  - each of the six rules of `Get-SfAttackProblem` (decision, head commit,
+    same decision two ways, another check, the named check and outcome,
+    alsoChecks) made false: the planted-result test fails.
+- Not caught, both already in SF-GUARD-ATTACK-TESTS-RAW-1:
+  - the catch-all refusal for an error that nothing foresaw. No proof data
+    reaches it; `tests/unit/Guard.Tests.ps1` reaches it with a mock.
+  - the refusal of a proof that is not an object. The edits always start
+    from an object. Its removal is also equivalent: the decision then has no
+    reason and no head commit, and `New-SfGuardDecisionDocument` refuses that
+    by itself.
 
 **Found on the way.**
 
@@ -142,6 +162,41 @@ plain PowerShell script, on all 51 cases. CI runs the Pester file itself.
 - An empty list of changed files, and a head of main that is not readable,
   each refuse more than one check. The list names them with `alsoChecks`, and
   a mutation that removes one of those reasons is caught.
+- A settings file with a trusted source of the kind decider needs settings
+  version 7. The case review-shared-with-decider sets it.
+
+**Review fix round (2026-12-16).** The independent review said FIX FIRST.
+
+- MUST FIX: the count test read the discovery list, which Pester 5 does not
+  keep for the run phase, so it failed on every run (Expected 51, got 0).
+  Fixed: the count is held to the list as the run phase reads it. The
+  mutation that empties the discovery list makes it fail.
+- MUST FIX: three refusals had no attack case. Fixed with 18 new cases:
+  - the shared-account refusal: nine cases. They start from the allowed
+    variant factory-merges-by-itself, in which each role has its own
+    account and the guard allows the proof (a test proves it). The cases
+    share the reviewer's account with the coordinator, an owner, the
+    decider, and the coordinator in another case; and the account of the
+    security pass, the layer-2 scan record, the test record and the gaming
+    answer with the coordinator.
+  - unreadable records: review, security pass, layer-2 scan, test record and
+    gaming answer as null, and a review whose found is text.
+  - the CI result job: not readable, not found, found as text, and a job
+    name that is not a job id.
+- SHOULD FIX: this Done section now says only what the Pester run proved.
+- SHOULD FIX: SF-GUARD-ATTACK-TESTS-LOCK-1 now names the three other ways
+  to weaken the list (the helpers, the test file, baseProof and its
+  variants). The `about` text of the list says the same.
+- NOTES: `$p` renamed to `$proofTable` in `tests/unit/_GuardAttacks.ps1`;
+  `docs/architecture.md` gives the test count (84); the edit with no effect
+  is removed from changed-files-not-readable.
+- Found in the fix round: an edit value was the list's own object, so a
+  case that edited inside a value of its variant changed the variant for
+  every case after it. Each edit value is now copied, and a test proves the
+  list stays the same after every proof is built.
+- New tests: the variant is allowed and matches the merge proof schema; a
+  case starts only from a variant of the list; the list stays the same; each
+  rule of `Get-SfAttackProblem` finds its planted wrong answer.
 
 **Left out, filed as its own item.**
 

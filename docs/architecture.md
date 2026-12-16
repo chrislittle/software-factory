@@ -173,7 +173,7 @@ No model output can open it.
   - the item is in the version in work, or has no version.
 - **Unknown.** A part of the proof that a read could not fill is null. The guard refuses it as Not known, never as a pass.
 - **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) (61) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1) (93). `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
-- **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): 51 bad merge proofs, one at least for each check of the guard decision schema. Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
+- **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) (84) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): 69 bad merge proofs, one at least for each check of the guard decision schema. Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
 
 ### 3.3 The coordinator and its lock
 
