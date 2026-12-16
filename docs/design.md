@@ -4127,9 +4127,21 @@ owner chose this route because it changes no network setting.
 - The step then imports both modules at the pinned versions. That import
   is the check that the step worked.
 - If a command of the step fails, the worker runs no test that needs the
-  two modules. The second line of its end record says that the tests did
-  not run. It never says that they passed: unknown stays unknown (hard
+  two modules. It never says that they passed: unknown stays unknown (hard
   rule 13). CI still runs the tests after the push.
+- The worker runs the tests of the target before it pushes, after its last
+  change: every test that it can run. If a test failed and the worker
+  cannot fix it, it does not push, and its end record says `failed`. The
+  prompt holds this as a step and as a rule ("Never push when the last
+  test run failed."). The sandbox run of SF-WORKER-START-CLOUD-1
+  (2026-12-04) pushed code that no test had read; this rule is the fix.
+- The second line of every end record of a cloud worker says what the
+  tests did: `Tests: passed.` with the command, `Tests: failed.` with the
+  names of the tests, or `Tests: not run.` with the tests and the reason.
+  `Tests: passed.` is only for a run of every test after the last change.
+  The coordinator reads only the first line (`ConvertFrom-SfWorkerEndRecord`),
+  so the second line moves no job. It is for the owner. The guard still
+  takes the test result only from `CI result` (hard rule 12).
 - That this works in a live cloud run is to prove (SF-CLOUD-TEST-TOOLS-1).
   The probe read an older PSScriptAnalyzer file from the same address
   pattern; the file of the pinned version is not measured in the cloud.

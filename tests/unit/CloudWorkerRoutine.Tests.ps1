@@ -191,7 +191,10 @@ Describe 'the cloud worker prompt: the test tools (SF-CLOUD-TEST-TOOLS-1)' {
 
     It 'a failed step runs no test tool, and the end record says the tests did not run' {
         $script:toolText | Should -Match 'If a command in this step fails, report its error message\. Then do not\s+run Pester or PSScriptAnalyzer, and do not run this step again\.'
-        $script:prompt | Should -Match 'If a command of step 9 failed, the second line of the\s+comment is `Tests: not run\.` and the error message of step 9\.'
+        # SF-CLOUD-TEST-TOOLS-1, round 2: the second line of the end record is
+        # now written for every run (the tests below), not only after a failed
+        # step 9. A failed step 9 is one reason of the form `Tests: not run.`.
+        ($script:prompt -replace '\s+', ' ') | Should -Match ([regex]::Escape('If a command of step 9 failed, the reason is the error message of step 9.'))
         $script:prompt | Should -Match 'Never\s+write that the tests passed when they did not run\.'
     }
 
@@ -225,6 +228,90 @@ Describe 'the cloud worker prompt: the test tools (SF-CLOUD-TEST-TOOLS-1)' {
         $script:readme | Should -Match '- PSScriptAnalyzer: published and measured\. GitHub gives the value in the\s+`digest` field'
         $script:readme | Should -Not -Match ([regex]::Escape($script:pesterSha256))
         $script:readme | Should -Not -Match ([regex]::Escape($script:analyzerSha256))
+    }
+}
+
+Describe 'the cloud worker prompt: the tests run before the push (SF-CLOUD-TEST-TOOLS-1)' {
+    # The sandbox run of SF-WORKER-START-CLOUD-1 (2026-12-04): the cloud builder
+    # pushed code that it had not tested. Step 9 gets the test tools; step 10
+    # must also make the worker run the tests before it pushes, and keep a push
+    # back after a test failed. Step 11 says on the second line of the end
+    # record what the tests did. The coordinator reads only the first line
+    # (ConvertFrom-SfWorkerEndRecord), so that line moves no job: CI and the
+    # guard still decide. It must never claim a pass that nothing measured.
+
+    BeforeAll {
+        $from = $script:prompt.IndexOf('10. Do the task as the agent file says.')
+        $to = $script:prompt.IndexOf('11. Post the end record')
+        $rulesAt = $script:prompt.IndexOf('Rules:')
+        # Each step as one line: a line break in the prompt is a space. So a
+        # sentence is checked as the worker reads it, wherever the prompt wraps.
+        $script:step10 = if ($from -ge 0 -and $to -gt $from) { $script:prompt.Substring($from, $to - $from) -replace '\s+', ' ' } else { '' }
+        $script:step11 = if ($to -ge 0 -and $rulesAt -gt $to) { $script:prompt.Substring($to, $rulesAt - $to) -replace '\s+', ' ' } else { '' }
+
+        function Get-SfSentenceAt {
+            <# The position of one exact sentence in a step, or -1. #>
+            param([string]$Step, [string]$Sentence)
+            $Step.IndexOf($Sentence, [System.StringComparison]::Ordinal)
+        }
+    }
+
+    It 'step 10 and step 11 are found' {
+        $script:step10.Length | Should -BeGreaterThan 200
+        $script:step11.Length | Should -BeGreaterThan 200
+    }
+
+    It 'step 10 runs the tests of the target before the push, after the last change' {
+        $runAt = Get-SfSentenceAt $script:step10 'Run the tests of the repository <owner>/<repo> before you push, as the agent file or the rules of that repository say.'
+        $runAt | Should -BeGreaterThan -1 -Because 'step 10 says to run the tests'
+        $runAt | Should -BeLessThan (Get-SfSentenceAt $script:step10 'Push your work only to the branch') -Because 'the tests come before the push'
+        Get-SfSentenceAt $script:step10 'Run them after your last change.' | Should -BeGreaterThan $runAt
+    }
+
+    It 'step 10 runs every test that it can, and says which tests a failed step 9 leaves out' {
+        Get-SfSentenceAt $script:step10 'Run every test that you can run. If step 9 failed, you cannot run a test that needs Pester or PSScriptAnalyzer.' | Should -BeGreaterThan -1
+    }
+
+    It 'step 10 pushes nothing after a test failed that the worker cannot fix' {
+        Get-SfSentenceAt $script:step10 '- If a test failed and you cannot fix it, do not push. Post the end record with the line after `End record, failed:` (step 11).' | Should -BeGreaterThan -1
+        Get-SfSentenceAt $script:step10 '- If no test failed, push your work.' | Should -BeGreaterThan -1
+        $script:prompt | Should -Match '(?m)^- Never push when the last test run failed\.\s*$'
+    }
+
+    It 'step 10 says that CI still runs the tests after the push' {
+        Get-SfSentenceAt $script:step10 'CI runs the tests again after the push.' | Should -BeGreaterThan -1
+    }
+
+    It 'step 11 writes the second line in one of three forms, for every run' {
+        foreach ($sentence in @(
+                'The second line of the comment says what the tests did, in one of these three forms:'
+                '- `Tests: passed.` and the command that ran them, only when every test of the repository ran after your last change and passed.'
+                '- `Tests: failed.` and the names of the tests that failed.'
+                '- `Tests: not run.`, the tests that did not run, and the reason. If a command of step 9 failed, the reason is the error message of step 9.'
+            )) {
+            Get-SfSentenceAt $script:step11 $sentence | Should -BeGreaterThan -1 -Because "step 11 says: $sentence"
+        }
+        # Exactly these three forms: no other `Tests: ...` word in the prompt.
+        @([regex]::Matches($script:prompt, '`Tests: [a-z ]+\.`') | ForEach-Object { $_.Value } | Sort-Object -Unique) |
+            Should -Be @('`Tests: failed.`', '`Tests: not run.`', '`Tests: passed.`')
+    }
+
+    It 'the second line moves no job: the coordinator reads the first line only, whatever the tests did' {
+        . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+        Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory') -Force
+        Block-SfExternalCalls
+        $first = 'end worker builder round 1 commit none result finished'
+        foreach ($second in 'Tests: passed. ./tools/Invoke-SfTests.ps1', 'Tests: failed. Ledger.Tests.ps1', 'Tests: not run. Pester: HTTP 403.') {
+            $end = InModuleScope SoftwareFactory -Parameters @{ b = "$first`n$second" } { param($b) ConvertFrom-SfWorkerEndRecord -Body $b }
+            $end.result | Should -BeExactly 'finished' -Because "the second line '$second' changes nothing"
+            $end.kind | Should -BeExactly 'builder'
+        }
+        # A comment that starts with a test line is no end record at all.
+        InModuleScope SoftwareFactory -Parameters @{ b = "Tests: passed.`n$first" } { param($b) ConvertFrom-SfWorkerEndRecord -Body $b } | Should -BeNullOrEmpty
+    }
+
+    It 'step 11 never claims a pass for a test that did not run or that failed' {
+        Get-SfSentenceAt $script:step11 'Never write that the tests passed when they did not run. Never write it when one test failed.' | Should -BeGreaterThan -1
     }
 }
 

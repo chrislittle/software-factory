@@ -67,24 +67,40 @@ Do these steps in this order.
 
    If a command in this step fails, report its error message. Then do not
    run Pester or PSScriptAnalyzer, and do not run this step again. Do the
-   rest of the task. Step 11 says what the end record then says.
+   rest of the task. Step 10 says when you push. Step 11 says what the end
+   record then says.
    Never get Pester or PSScriptAnalyzer from another address or in another version.
 10. Do the task as the agent file says. If step 3 printed a full path of
     `pwsh`, use that path in place of `pwsh` each time you run PowerShell.
+    Run the tests of the repository <owner>/<repo> before you push, as the
+    agent file or the rules of that repository say. Run them after your
+    last change. Run every test that you can run. If step 9 failed, you
+    cannot run a test that needs Pester or PSScriptAnalyzer.
+    - If a test failed and you cannot fix it, do not push. Post the end
+      record with the line after `End record, failed:` (step 11).
+    - If no test failed, push your work. CI runs the tests again after
+      the push.
     Push your work only to the branch that the line `Branch:` names.
 11. Post the end record as one comment on the job ticket, as your last
     step. The first line of the comment is the text after
     `End record, finished:` when you finished the task. It is the text
     after `End record, failed:` when you could not finish it. Copy that
-    line exactly. If a command of step 9 failed, the second line of the
-    comment is `Tests: not run.` and the error message of step 9. Never
-    write that the tests passed when they did not run.
+    line exactly. The second line of the comment says what the tests did,
+    in one of these three forms:
+    - `Tests: passed.` and the command that ran them, only when every test
+      of the repository ran after your last change and passed.
+    - `Tests: failed.` and the names of the tests that failed.
+    - `Tests: not run.`, the tests that did not run, and the reason. If a
+      command of step 9 failed, the reason is the error message of step 9.
+    Never write that the tests passed when they did not run. Never write it
+    when one test failed.
 
 Rules:
 
 - Never decide a start yourself. The command of step 4 decides it.
 - Never work for an issue that the printed lines do not name.
 - Never push to the default branch. Never push with force.
+- Never push when the last test run failed.
 - Never open a pull request, and never merge.
 - Never write a label. Never change or delete a comment.
 - Never change a file of the software-factory repository.
