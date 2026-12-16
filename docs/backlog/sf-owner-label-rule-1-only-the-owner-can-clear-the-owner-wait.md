@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-13). Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 52 | **SF-OWNER-LABEL-RULE-1** | **A worker can remove the owner's wait label or reset the round label, because the factory reads them as plain labels** |
+> **Open board** | Stage 1: pieces | 98 | **SF-OWNER-LABEL-RULE-1** | **A worker can remove the owner's wait label or reset the round label, because the factory reads them as plain labels** |
 
 ## What it is
 

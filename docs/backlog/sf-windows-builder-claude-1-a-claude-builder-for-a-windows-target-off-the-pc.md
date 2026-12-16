@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 3). Kind: design, probe and code.
 
-> **Open board** | Stage 1: pieces | 27 | **SF-WINDOWS-BUILDER-CLAUDE-1** | **An owner who uses only Claude has no builder for a Windows target while the PC is off** |
+> **Open board** | Stage 1: pieces | 65 | **SF-WINDOWS-BUILDER-CLAUDE-1** | **An owner who uses only Claude has no builder for a Windows target while the PC is off** |
 
 ## What is wrong
 

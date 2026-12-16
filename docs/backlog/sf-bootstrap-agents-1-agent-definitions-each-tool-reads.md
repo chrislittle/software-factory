@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-BOOTSTRAP-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 6 | **SF-BOOTSTRAP-AGENTS-1** | **The bootstrap writes agent definitions for GitHub Copilot CLI at a path no probe has measured** |
+> **Open board** | Stage 1: pieces | 25 | **SF-BOOTSTRAP-AGENTS-1** | **The bootstrap writes agent definitions for GitHub Copilot CLI at a path no probe has measured** |
 
 ## What it is
 

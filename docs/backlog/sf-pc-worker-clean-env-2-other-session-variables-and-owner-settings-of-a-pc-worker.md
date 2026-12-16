@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-WORKER-CLEAN-ENV-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 109 | **SF-PC-WORKER-CLEAN-ENV-2** | **A PC builder still gets two variables of the Claude Code session that the documentation does not list, and loses the owner's own CLAUDE_CODE_ settings outside the kept names** |
+> **Open board** | Stage 1: pieces | 115 | **SF-PC-WORKER-CLEAN-ENV-2** | **A PC builder still gets two variables of the Claude Code session that the documentation does not list, and loses the owner's own CLAUDE_CODE_ settings outside the kept names** |
 
 ## What is wrong
 

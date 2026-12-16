@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-MERGE-COMMAND-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 28 | **SF-MERGE-COMMAND-LOCK-1** | **The merge command writes the labels and the status comment without the coordinator's lock** |
+> **Open board** | Stage 1: pieces | 67 | **SF-MERGE-COMMAND-LOCK-1** | **The merge command writes the labels and the status comment without the coordinator's lock** |
 
 ## What it is
 

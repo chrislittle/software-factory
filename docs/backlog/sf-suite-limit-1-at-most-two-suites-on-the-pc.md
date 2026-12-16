@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-REGISTRY-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 15 | **SF-SUITE-LIMIT-1** | **Nothing stops a third PC builder from running the full suite while two already run** |
+> **Open board** | Stage 1: pieces | 34 | **SF-SUITE-LIMIT-1** | **Nothing stops a third PC builder from running the full suite while two already run** |
 
 ## What it is
 

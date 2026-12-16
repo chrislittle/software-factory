@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-REGISTRY-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 14 | **SF-ROLE-CHOICE-1** | **The registry is the one place that says which tool fills a role; the settings file and design section 9 do not match yet** |
+> **Open board** | Stage 1: pieces | 30 | **SF-ROLE-CHOICE-1** | **The registry is the one place that says which tool fills a role; the settings file and design section 9 do not match yet** |
 
 ## Decided (2026-11-29)
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-04, fixes 2 and 3). Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 50 | **SF-STRANGER-RUNS-1** | **A stranger can use the hourly run allowance with comments on a public target, and later events are dropped** |
+> **Open board** | Stage 1: pieces | 94 | **SF-STRANGER-RUNS-1** | **A stranger can use the hourly run allowance with comments on a public target, and later events are dropped** |
 
 ## What it is
 

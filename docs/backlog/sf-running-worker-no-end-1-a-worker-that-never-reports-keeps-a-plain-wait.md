@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by the review of SF-SECURITY-PASS-STALL-1 (it was there before that branch). Kind: code.
 
-> **Open board** | Stage 1: pieces | 21 | **SF-RUNNING-WORKER-NO-END-1** | **A worker that stopped and never reported keeps its job in a plain wait in Review and at CI** |
+> **Open board** | Stage 1: pieces | 50 | **SF-RUNNING-WORKER-NO-END-1** | **A worker that stopped and never reported keeps its job in a plain wait in Review and at CI** |
 
 ## What is wrong
 

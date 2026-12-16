@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-COPILOT-AGENT-START-BOOTSTRAP-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 30 | **SF-COPILOT-AGENT-START-BOOTSTRAP-OPEN-PR-1** | **A bootstrap pull request from before the Copilot start environment was ready is reported as not the bootstrap's** |
+> **Open board** | Stage 1: pieces | 71 | **SF-COPILOT-AGENT-START-BOOTSTRAP-OPEN-PR-1** | **A bootstrap pull request from before the Copilot start environment was ready is reported as not the bootstrap's** |
 
 ## What is wrong
 

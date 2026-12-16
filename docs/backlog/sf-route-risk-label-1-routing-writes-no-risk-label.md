@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-ROUTE-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 17 | **SF-ROUTE-RISK-LABEL-1** | **A job on a risky path gets no security reviewer: nothing writes its risk label** |
+> **Open board** | Stage 1: pieces | 39 | **SF-ROUTE-RISK-LABEL-1** | **A job on a risky path gets no security reviewer: nothing writes its risk label** |
 
 ## What is wrong
 

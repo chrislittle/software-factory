@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by the review of SF-ACTIONS-BOOTSTRAP-1. Kind: schema and code.
 
-> **Open board** | Stage 1: pieces | 45 | **SF-ACTIONS-SPEND-1** | **The CI and the GitHub Actions coordinator use GitHub Actions minutes, and no spend limit in the settings file covers them** |
+> **Open board** | Stage 1: pieces | 90 | **SF-ACTIONS-SPEND-1** | **The CI and the GitHub Actions coordinator use GitHub Actions minutes, and no spend limit in the settings file covers them** |
 
 ## What is wrong
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: probe in the sandbox.
 
-> **Open board** | Stage 1: pieces | 23 | **SF-ACTION-BUILDER-SANDBOX-1** | **Nobody has measured that a builder on a runner cannot change the target's settings, rules or secrets (the cloud builder passed on 2026-12-15), and the merge GitHub App waits for that** |
+> **Open board** | Stage 1: pieces | 53 | **SF-ACTION-BUILDER-SANDBOX-1** | **Nobody has measured that a builder on a runner cannot change the target's settings, rules or secrets (the cloud builder passed on 2026-12-15), and the merge GitHub App waits for that** |
 
 ## What it is
 

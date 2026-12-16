@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 22 | **SF-CLOUD-BUILDER-1** | **No builder works yet while the owner's PC is off** |
+> **Open board** | Stage 1: pieces | 52 | **SF-CLOUD-BUILDER-1** | **No builder works yet while the owner's PC is off** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code and sandbox run. The call is decided (SF-COPILOT-AGENT-START-DECISION-1, choice A): the command on the PC of SF-WORKER-START-PC-1 runs the start script.
 
-> **Open board** | Stage 1: pieces | 51 | **SF-WORKER-START-GITHUB-1** | **A start record for the Copilot cloud agent starts nothing, and nothing writes the agent's end record** |
+> **Open board** | Stage 1: pieces | 97 | **SF-WORKER-START-GITHUB-1** | **A start record for the Copilot cloud agent starts nothing, and nothing writes the agent's end record** |
 
 ## What it is
 

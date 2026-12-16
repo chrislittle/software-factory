@@ -13,7 +13,7 @@ for the exact commit. The owner watches and acts from one app.
 
 The parts, from the design:
 - **Factory coordinator** - moves each job one step by the step table, starts workers,
-  merges. First choice Claude Code cloud scheduled tasks (formerly routines); fallback an Azure Functions app.
+  merges. A choice in the registry: a GitHub Actions workflow in the target (the host of the first end-to-end run, decided 2026-12-16), a Claude Code cloud scheduled task (formerly a routine), or an Azure Functions app.
 - **Guard** - tested code that refuses any job move without its proof.
 - **Step table**, **work-type registry**, **version rule**, **per-target settings file**.
 - **Decider** - answers the judgement questions from a fixed set of answers, or "not sure".

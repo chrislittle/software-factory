@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 20 | **SF-ROUTINE-PROBES-1** | **Nobody knows yet whether routines can wake, merge and lock well enough to be the coordinator** |
+> **Open board** | Stage 1: pieces | 47 | **SF-ROUTINE-PROBES-1** | **Nobody knows yet whether routines can wake, merge and lock well enough to be the coordinator** |
 
 ## What it is
 

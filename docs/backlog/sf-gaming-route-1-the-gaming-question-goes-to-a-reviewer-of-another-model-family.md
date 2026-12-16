@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-04 by SF-GAMING-REVIEW-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 24 | **SF-GAMING-ROUTE-1** | **The gaming question goes to the one reviewer, even when a reviewer of another model family than the builder is on** |
+> **Open board** | Stage 1: pieces | 57 | **SF-GAMING-ROUTE-1** | **The gaming question goes to the one reviewer, even when a reviewer of another model family than the builder is on** |
 
 ## What is wrong
 

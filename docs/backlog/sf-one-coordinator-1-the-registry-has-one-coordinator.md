@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-ACTIONS-HOST-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 43 | **SF-ONE-COORDINATOR-1** | **Two coordinators on at once stop every coordinator run, and only the run's own line says why** |
+> **Open board** | Stage 1: pieces | 88 | **SF-ONE-COORDINATOR-1** | **Two coordinators on at once stop every coordinator run, and only the run's own line says why** |
 
 ## What it is
 

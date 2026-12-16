@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 13). Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 54 | **SF-WORKTYPE-STARTER-SET-1** | **The catalogue names 54 scripts in 18 entries, 12 of the scripts exist, and the install copies none** |
+> **Open board** | Stage 1: pieces | 3 | **SF-WORKTYPE-STARTER-SET-1** | **The catalogue names 54 scripts in 18 entries, 12 of the scripts exist, and the install copies none** |
 
 ## What is wrong
 

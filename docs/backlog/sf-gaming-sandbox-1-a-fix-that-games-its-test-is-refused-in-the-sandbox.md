@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-04 by SF-GAMING-REVIEW-1. Kind: sandbox proof.
 
-> **Open board** | Stage 1: pieces | 25 | **SF-GAMING-SANDBOX-1** | **No sandbox run shows a reviewer finding a fix that games its test, and the guard refusing it** |
+> **Open board** | Stage 1: pieces | 60 | **SF-GAMING-SANDBOX-1** | **No sandbox run shows a reviewer finding a fix that games its test, and the guard refusing it** |
 
 ## What is wrong
 

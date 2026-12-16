@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-APP-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 31 | **SF-APP-PROBE-1** | **The app reads only a snapshot file; it cannot read GitHub itself yet** |
+> **Open board** | Stage 1: pieces | 73 | **SF-APP-PROBE-1** | **The app reads only a snapshot file; it cannot read GitHub itself yet** |
 
 ## What it is
 

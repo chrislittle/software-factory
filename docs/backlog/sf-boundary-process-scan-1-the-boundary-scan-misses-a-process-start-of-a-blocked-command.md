@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-TOOL-SIGNIN-1 (review note). Kind: code, tests only.
 
-> **Open board** | Stage 1: pieces | 107 | **SF-BOUNDARY-PROCESS-SCAN-1** | **The boundary scan does not find gh, git, claude or another blocked command started through .NET or through a variable** |
+> **Open board** | Stage 1: pieces | 113 | **SF-BOUNDARY-PROCESS-SCAN-1** | **The boundary scan does not find gh, git, claude or another blocked command started through .NET or through a variable** |
 
 ## What is wrong
 

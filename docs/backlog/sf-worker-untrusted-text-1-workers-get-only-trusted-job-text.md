@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-04, fixes 1 and 4). Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 49 | **SF-WORKER-UNTRUSTED-TEXT-1** | **A builder reads a stranger's comment beside its start record, and acts on it with the owner's GitHub account** |
+> **Open board** | Stage 1: pieces | 93 | **SF-WORKER-UNTRUSTED-TEXT-1** | **A builder reads a stranger's comment beside its start record, and acts on it with the owner's GitHub account** |
 
 ## What it is
 

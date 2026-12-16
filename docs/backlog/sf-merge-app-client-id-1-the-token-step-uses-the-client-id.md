@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-15 by SF-MERGE-WORKFLOW-1. Kind: code and docs.
 
-> **Open board** | Stage 1: pieces | 105 | **SF-MERGE-APP-CLIENT-ID-1** | **The merge workflow makes its token with the input app-id, which the token action marks as deprecated** |
+> **Open board** | Stage 1: pieces | 110 | **SF-MERGE-APP-CLIENT-ID-1** | **The merge workflow makes its token with the input app-id, which the token action marks as deprecated** |
 
 ## What it is
 

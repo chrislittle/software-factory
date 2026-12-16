@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-DECIDER-SOURCE-1. Kind: code, design and probe.
 
-> **Open board** | Stage 1: pieces | 24 | **SF-DECIDER-WORKFLOW-1** | **No decider workflow writes the answer with the decider GitHub App's token, so no decider answer can count** |
+> **Open board** | Stage 1: pieces | 6 | **SF-DECIDER-WORKFLOW-1** | **No decider workflow writes the answer with the decider GitHub App's token, so no decider answer can count** |
 
 ## What is wrong
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-BOOTSTRAP-1. Kind: code and sandbox run.
 
-> **Open board** | Stage 1: pieces | 5 | **SF-BOOTSTRAP-CI-WAKE-1** | **The bootstrap's CI result job does not yet wake the coordinator when CI finishes** |
+> **Open board** | Stage 1: pieces | 24 | **SF-BOOTSTRAP-CI-WAKE-1** | **The bootstrap's CI result job does not yet wake the coordinator when CI finishes** |
 
 ## What it is
 

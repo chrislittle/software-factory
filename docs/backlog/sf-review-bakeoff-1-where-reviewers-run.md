@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 23 | **SF-REVIEW-BAKEOFF-1** | **Nobody knows yet whether a review in the cloud finds what a review on the PC finds** |
+> **Open board** | Stage 1: pieces | 54 | **SF-REVIEW-BAKEOFF-1** | **Nobody knows yet whether a review in the cloud finds what a review on the PC finds** |
 
 ## What it is
 

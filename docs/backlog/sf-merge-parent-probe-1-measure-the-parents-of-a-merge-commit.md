@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-READY-PROOF-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 98 | **SF-MERGE-PARENT-PROBE-1** | **The merge command can say that main changed when it did not, if GitHub merges by rebase** |
+> **Open board** | Stage 1: pieces | 102 | **SF-MERGE-PARENT-PROBE-1** | **The merge command can say that main changed when it did not, if GitHub merges by rebase** |
 
 ## What it is
 

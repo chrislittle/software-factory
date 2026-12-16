@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-02 by SF-README-CLOUD-BUILDER-1. Kind: design and work types.
 
-> **Open board** | Stage 1: pieces | 21 | **SF-TOOL-PARITY-1** | **Some roles have a Claude choice but no GitHub Copilot choice, or the other way, so an owner with one tool gets less** |
+> **Open board** | Stage 1: pieces | 51 | **SF-TOOL-PARITY-1** | **Some roles have a Claude choice but no GitHub Copilot choice, or the other way, so an owner with one tool gets less** |
 
 ## What it is
 

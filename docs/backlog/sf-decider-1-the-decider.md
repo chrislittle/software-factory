@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-SCAFFOLD-1. Kind: probe and code.
 
-> **Open board** | Stage 1: pieces | 21 | **SF-DECIDER-1** | **No decider yet sorts an item at intake, so every item would wait for the owner** |
+> **Open board** | Stage 1: pieces | 49 | **SF-DECIDER-1** | **No decider yet sorts an item at intake, so every item would wait for the owner** |
 
 ## What it is
 

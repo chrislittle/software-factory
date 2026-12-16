@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 8 | **SF-CI-RESULT-STEP-1** | **A branch can change the CI result job's script so it passes when a job fails, and the guard does not see it** |
+> **Open board** | Stage 1: pieces | 26 | **SF-CI-RESULT-STEP-1** | **A branch can change the CI result job's script so it passes when a job fails, and the guard does not see it** |
 
 ## What it is
 

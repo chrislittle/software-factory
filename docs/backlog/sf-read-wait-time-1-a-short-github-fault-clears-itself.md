@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 7). Kind: code.
 
-> **Open board** | Stage 1: pieces | 30 | **SF-READ-WAIT-TIME-1** | **A short GitHub fault can put a job in a wait for the owner that never clears itself** |
+> **Open board** | Stage 1: pieces | 72 | **SF-READ-WAIT-TIME-1** | **A short GitHub fault can put a job in a wait for the owner that never clears itself** |
 
 ## What is wrong
 

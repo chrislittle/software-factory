@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-TEST-RECORD-WRITER-1 (review finding). Kind: code.
 
-> **Open board** | Stage 1: pieces | 37 | **SF-TEST-RECORD-RUN-LIST-1** | **Past 1,000 runs of the test record workflow, each ask for the test record run stops** |
+> **Open board** | Stage 1: pieces | 83 | **SF-TEST-RECORD-RUN-LIST-1** | **Past 1,000 runs of the test record workflow, each ask for the test record run stops** |
 
 ## What is wrong
 

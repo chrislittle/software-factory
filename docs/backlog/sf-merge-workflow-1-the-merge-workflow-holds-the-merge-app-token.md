@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-MERGE-IDENTITY-BYPASS-1. Kind: code, schema and probe.
 
-> **Open board** | Stage 1: pieces | 103 | **SF-MERGE-WORKFLOW-1** | **The merge workflow and the dispatch to it are built; the sandbox measurements of the merge workflow are not run yet** |
+> **Open board** | Stage 1: pieces | 108 | **SF-MERGE-WORKFLOW-1** | **The merge workflow and the dispatch to it are built; the sandbox measurements of the merge workflow are not run yet** |
 
 ## What it is
 

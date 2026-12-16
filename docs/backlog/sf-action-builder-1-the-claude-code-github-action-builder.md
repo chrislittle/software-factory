@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1. Kind: design, code and probe in the sandbox. It needs the owner: a repository secret that only the owner can make.
 
-> **Open board** | Stage 1: pieces | 21 | **SF-ACTION-BUILDER-1** | **The second choice of Claude builder, Claude Code in a GitHub Actions job of the target, is not built** |
+> **Open board** | Stage 1: pieces | 48 | **SF-ACTION-BUILDER-1** | **The second choice of Claude builder, Claude Code in a GitHub Actions job of the target, is not built** |
 
 ## What it is
 

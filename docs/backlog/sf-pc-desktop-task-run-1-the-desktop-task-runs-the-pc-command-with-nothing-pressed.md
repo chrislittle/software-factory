@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: sandbox run, on the owner's PC, with the owner. SF-FLOWS-1 needs it.
 
-> **Open board** | Stage 1: pieces | 101 | **SF-PC-DESKTOP-TASK-RUN-1** | **No local scheduled task of Claude Code Desktop has run the PC command yet, so a PC job with nothing pressed is not measured** |
+> **Open board** | Stage 1: pieces | 105 | **SF-PC-DESKTOP-TASK-RUN-1** | **No local scheduled task of Claude Code Desktop has run the PC command yet, so a PC job with nothing pressed is not measured** |
 
 ## What it is
 

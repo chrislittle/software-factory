@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-TEST-RECORD-WRITER-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 36 | **SF-TEST-RECORD-WAIT-CLAIM-1** | **While a test record run runs, each coordinator run posts a claim and a release on the lock issue for the job** |
+> **Open board** | Stage 1: pieces | 80 | **SF-TEST-RECORD-WAIT-CLAIM-1** | **While a test record run runs, each coordinator run posts a claim and a release on the lock issue for the job** |
 
 ## What is wrong
 

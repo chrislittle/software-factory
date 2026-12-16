@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-2. Kind: code.
 
-> **Open board** | Stage 1: pieces | 15 | **SF-JOB-TICKET-ITEM-PATH-1** | **No job ticket writer names the item file path yet, so the version of a real job is Not known** |
+> **Open board** | Stage 1: pieces | 5 | **SF-JOB-TICKET-ITEM-PATH-1** | **No job ticket writer names the item file path yet, so the version of a real job is Not known** |
 
 ## What it is
 

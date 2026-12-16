@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-TEST-RECORD-WRITER-1. Kind: design, install and owner decision.
 
-> **Open board** | Stage 1: pieces | 24 | **SF-TEST-RECORD-APP-1** | **No target has the GitHub App that posts the test record, so the test record check stays off** |
+> **Open board** | Stage 1: pieces | 19 | **SF-TEST-RECORD-APP-1** | **No target has the GitHub App that posts the test record, so the test record check stays off** |
 
 ## What is wrong
 

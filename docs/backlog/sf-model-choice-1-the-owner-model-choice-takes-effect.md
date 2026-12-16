@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 from the app review of what the owner can set. Kind: design, schema and code.
 
-> **Open board** | Stage 1: pieces | 18 | **SF-MODEL-CHOICE-1** | **Changing the model of a work type, for example to Claude Fable 5.2, changes a label and nothing else** |
+> **Open board** | Stage 1: pieces | 40 | **SF-MODEL-CHOICE-1** | **Changing the model of a work type, for example to Claude Fable 5.2, changes a label and nothing else** |
 
 ## What is wrong
 

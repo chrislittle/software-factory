@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-ROUTE-1 (second re-review). Kind: code.
 
-> **Open board** | Stage 1: pieces | 18 | **SF-RISKY-GLOB-1** | **A risky-path pattern with `!` or a brace list protects nothing, and the settings file accepts it** |
+> **Open board** | Stage 1: pieces | 42 | **SF-RISKY-GLOB-1** | **A risky-path pattern with `!` or a brace list protects nothing, and the settings file accepts it** |
 
 ## What is wrong
 

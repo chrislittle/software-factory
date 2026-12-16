@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-DECIDER-1. Kind: design, code and owner setup.
 
-> **Open board** | Stage 1: pieces | 23 | **SF-DECIDER-SOURCE-1** | **No sandbox run yet: an answer from the decider GitHub App counts, and the same answer from the owner's account does not** |
+> **Open board** | Stage 1: pieces | 10 | **SF-DECIDER-SOURCE-1** | **No sandbox run yet: an answer from the decider GitHub App counts, and the same answer from the owner's account does not** |
 
 ## What is wrong
 

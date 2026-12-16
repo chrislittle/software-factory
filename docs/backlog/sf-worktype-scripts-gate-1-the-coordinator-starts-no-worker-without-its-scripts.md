@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-WORKTYPE-SCRIPTS-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 52 | **SF-WORKTYPE-SCRIPTS-GATE-1** | **The coordinator writes a start record for a work type that has no start script, and that worker never starts** |
+> **Open board** | Stage 1: pieces | 2 | **SF-WORKTYPE-SCRIPTS-GATE-1** | **The coordinator writes a start record for a work type that has no start script, and that worker never starts** |
 
 ## What it is
 

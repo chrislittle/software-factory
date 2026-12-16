@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-REGISTRY-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 16 | **SF-ROUTE-PIN-1** | **A job whose work type label names a type that cannot take it waits with a false reason** |
+> **Open board** | Stage 1: pieces | 36 | **SF-ROUTE-PIN-1** | **A job whose work type label names a type that cannot take it waits with a false reason** |
 
 ## What it is
 

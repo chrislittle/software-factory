@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-GUARD-1 (review). Kind: code and probe.
 
-> **Open board** | Stage 1: pieces | 36 | **SF-GUARD-READ-COST-1** | **Each run reads the whole merge proof again for every job at CI that waits, and the time of those reads is not measured** |
+> **Open board** | Stage 1: pieces | 78 | **SF-GUARD-READ-COST-1** | **Each run reads the whole merge proof again for every job at CI that waits, and the time of those reads is not measured** |
 
 ## What it is
 

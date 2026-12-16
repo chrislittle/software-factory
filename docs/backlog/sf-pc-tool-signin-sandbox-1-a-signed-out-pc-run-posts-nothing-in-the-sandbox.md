@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-08 by SF-PC-TOOL-SIGNIN-1. Kind: sandbox run, on the PC.
 
-> **Open board** | Stage 1: pieces | 106 | **SF-PC-TOOL-SIGNIN-SANDBOX-1** | **No sandbox run proves that a PC run with the claude command signed out posts nothing on the job ticket** |
+> **Open board** | Stage 1: pieces | 112 | **SF-PC-TOOL-SIGNIN-SANDBOX-1** | **No sandbox run proves that a PC run with the claude command signed out posts nothing on the job ticket** |
 
 ## What is wrong
 

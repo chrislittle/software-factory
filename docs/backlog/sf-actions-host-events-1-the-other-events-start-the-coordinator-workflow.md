@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-ACTIONS-HOST-1. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 44 | **SF-ACTIONS-HOST-EVENTS-1** | **Only an issue label and an issue comment are measured to start the GitHub Actions coordinator** |
+> **Open board** | Stage 1: pieces | 16 | **SF-ACTIONS-HOST-EVENTS-1** | **Only an issue label and an issue comment are measured to start the GitHub Actions coordinator** |
 
 ## What it is
 

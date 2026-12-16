@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-ARCHITECTURE-DOC-1 (the fact-check of the architecture document). Kind: design and code.
 
-> **Open board** | Open work | 92 | **SF-REVIEWER-SOURCE-MATCH-1** | **The Claude reviewer runs on the PC, but its verdict counts only when it comes through the Claude GitHub App** |
+> **Open board** | Stage 1: pieces | 14 | **SF-REVIEWER-SOURCE-MATCH-1** | **The Claude reviewer runs on the PC, but its verdict counts only when it comes through the Claude GitHub App** |
 
 ## What it is
 

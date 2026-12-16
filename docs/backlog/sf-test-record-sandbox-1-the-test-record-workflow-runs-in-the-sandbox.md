@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-TEST-RECORD-WRITER-1. Kind: probe. It needs SF-TEST-RECORD-WORKFLOW-1 and SF-TEST-RECORD-APP-1 first.
 
-> **Open board** | Stage 1: pieces | 24 | **SF-TEST-RECORD-SANDBOX-1** | **Nobody has run the test record workflow in the sandbox, so its runs and its record are not measured** |
+> **Open board** | Stage 1: pieces | 20 | **SF-TEST-RECORD-SANDBOX-1** | **Nobody has run the test record workflow in the sandbox, so its runs and its record are not measured** |
 
 ## What is wrong
 

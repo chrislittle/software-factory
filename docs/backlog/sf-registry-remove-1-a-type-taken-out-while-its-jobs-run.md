@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-28 by SF-REGISTRY-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 17 | **SF-REGISTRY-REMOVE-1** | **If the owner removes a work type from the registry while its jobs run, no new job gets a builder until they finish** |
+> **Open board** | Stage 1: pieces | 38 | **SF-REGISTRY-REMOVE-1** | **If the owner removes a work type from the registry while its jobs run, no new job gets a builder until they finish** |
 
 ## What it is
 

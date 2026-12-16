@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 6). Kind: code.
 
-> **Open board** | Stage 1: pieces | 29 | **SF-RUN-JOB-ISOLATION-1** | **One job that throws ends the coordinator run, so the jobs after it do not move in that run** |
+> **Open board** | Stage 1: pieces | 69 | **SF-RUN-JOB-ISOLATION-1** | **One job that throws ends the coordinator run, so the jobs after it do not move in that run** |
 
 ## What is wrong
 

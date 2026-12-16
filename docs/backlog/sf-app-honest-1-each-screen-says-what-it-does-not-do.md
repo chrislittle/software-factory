@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 from the app review of what the owner can set. Kind: code and documents.
 
-> **Open board** | Stage 1: pieces | 19 | **SF-APP-HONEST-1** | **The app and the schemas say the owner changes settings in the app, and show a model that nothing uses** |
+> **Open board** | Stage 1: pieces | 43 | **SF-APP-HONEST-1** | **The app and the schemas say the owner changes settings in the app, and show a model that nothing uses** |
 
 ## What is wrong
 

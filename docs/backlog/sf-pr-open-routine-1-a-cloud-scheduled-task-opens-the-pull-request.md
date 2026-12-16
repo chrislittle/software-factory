@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-2. Kind: probe.
 
-> **Open board** | Stage 1: pieces | 33 | **SF-PR-OPEN-ROUTINE-1** | **Nobody has measured that the cloud scheduled task can open a job's pull request: its proxy may refuse the write** |
+> **Open board** | Stage 1: pieces | 74 | **SF-PR-OPEN-ROUTINE-1** | **Nobody has measured that the cloud scheduled task can open a job's pull request: its proxy may refuse the write** |
 
 ## What it is
 

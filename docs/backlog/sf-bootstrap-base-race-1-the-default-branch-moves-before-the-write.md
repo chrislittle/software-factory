@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by the review of SF-ACTIONS-BOOTSTRAP-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 46 | **SF-BOOTSTRAP-BASE-RACE-1** | **A push to the default branch during a bootstrap run can be written over by the bootstrap pull request** |
+> **Open board** | Stage 1: pieces | 91 | **SF-BOOTSTRAP-BASE-RACE-1** | **A push to the default branch during a bootstrap run can be written over by the bootstrap pull request** |
 
 ## What is wrong
 

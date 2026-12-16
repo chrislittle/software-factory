@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-15 by SF-MERGE-WORKFLOW-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 104 | **SF-MERGE-WORKFLOW-COPY-1** | **A target whose coordinator is a cloud scheduled task gets no merge workflow, so it cannot merge after the merge identity ruleset** |
+> **Open board** | Stage 1: pieces | 109 | **SF-MERGE-WORKFLOW-COPY-1** | **A target whose coordinator is a cloud scheduled task gets no merge workflow, so it cannot merge after the merge identity ruleset** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-COORDINATOR-1 (review round 1). Kind: probe and design.
 
-> **Open board** | Stage 1: pieces | 36 | **SF-LOCK-RUN-COUNT-1** | **Each lock comment may start one more coordinator run, against the limit of 100 runs an hour** |
+> **Open board** | Stage 1: pieces | 79 | **SF-LOCK-RUN-COUNT-1** | **Each lock comment may start one more coordinator run, against the limit of 100 runs an hour** |
 
 ## What it is
 

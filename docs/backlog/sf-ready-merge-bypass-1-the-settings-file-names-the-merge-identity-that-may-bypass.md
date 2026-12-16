@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-30 by SF-READY-BYPASS-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 99 | **SF-READY-MERGE-BYPASS-1** | **The readiness check finds the merge GitHub App by its ruleset bypass alone: the settings file does not name the App yet, so the owner checks its id** |
+> **Open board** | Stage 1: pieces | 103 | **SF-READY-MERGE-BYPASS-1** | **The readiness check finds the merge GitHub App by its ruleset bypass alone: the settings file does not name the App yet, so the owner checks its id** |
 
 ## What it is
 

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-10 by SF-OWNER-DECISIONS-1. Kind: review.
 
-> **Open board** | Stage 1: pieces | 15 | **SF-TRUST-CROSS-FAMILY-READ-1** | **No model of another family than Claude has read the factory's trust code from start to end** |
+> **Open board** | Stage 1: pieces | 35 | **SF-TRUST-CROSS-FAMILY-READ-1** | **No model of another family than Claude has read the factory's trust code from start to end** |
 
 ## What it is
 

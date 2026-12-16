@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-DECIDER-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 24 | **SF-INTAKE-READY-1** | **A job with every job fact stays at To sort: no intake answer moves it to Ready** |
+> **Open board** | Stage 1: pieces | 9 | **SF-INTAKE-READY-1** | **A job with every job fact stays at To sort: no intake answer moves it to Ready** |
 
 ## What is wrong
 
