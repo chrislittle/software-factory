@@ -1,8 +1,8 @@
 # SF-INTAKE-1: intake makes a job ticket for each new item file
 
-**OPEN.** Filed 2026-11-29 by SF-README-2. Kind: code.
+**DONE 2026-12-16.** PR: feat/sf-intake-1-item-to-job-ticket. Filed 2026-11-29 by SF-README-2. Kind: code.
 
-> **Open board** | Stage 1: pieces | 4 | **SF-INTAKE-1** | **Nothing makes a job ticket from an item file, so the owner opens each issue by hand** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-INTAKE-1** | 2026-12-16. **The coordinator makes one job ticket at To sort for each OPEN item file, in the run with no issue** |
 
 ## What is wrong
 

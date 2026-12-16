@@ -310,6 +310,40 @@ Describe 'SF-INTAKE-1: intake makes one job ticket for each OPEN item file' {
         @($gh.calls | Where-Object { $_ -like "GET */contents/$path" }).Count | Should -Be 0
     }
 
+    It 'the decision for one item file it read: a job ticket that names the path gives skip, with no ID in its title' {
+        # The run decides again on the issues it reads under the lock: the
+        # decision holds the path rule itself (mutation M7 of SF-INTAKE-1).
+        InModuleScope SoftwareFactory -Parameters @{ src = $script:coordinator } {
+            param($src)
+            $file = @{ found = $true; text = "# APP-12: x`n`n**OPEN.**`n" }
+            $ticket = @{ number = 5; title = 'The job for the item'; state = 'open'; body = 'See docs/backlog/app-12-a.md.'; labels = @(@{ name = 'factory:ready' }) }
+            (Get-SfIntakeItemDecision -Path 'docs/backlog/app-12-a.md' -Name 'app-12-a.md' -File $file -Issues @($ticket) -Sources @($src)).Action | Should -BeExactly 'skip'
+            (Get-SfIntakeItemDecision -Path 'docs/backlog/app-12-a.md' -Name 'app-12-a.md' -File $file -Issues @() -Sources @($src)).Action | Should -BeExactly 'make'
+        }
+    }
+
+    It 'a pull request that the coordinator opened and that names the path is not a job ticket: intake makes one' {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        $null = Add-SfIntakeIssue -Gh $gh -Title 'APP-12: the change' -Body "Closes #7. Changes $path." -App 'claude' -PullRequest
+        Use-SfIntakeFake $gh
+        $null = Invoke-SfIntake
+        @(Get-SfIssuePosts $gh).Count | Should -Be 1
+    }
+
+    It '15 DONE item files before one OPEN file: the start moves with the hour, so two runs in a row reach it' {
+        $gh = New-SfIntakeFake
+        foreach ($n in 1..15) { $null = Add-SfIntakeItem -Gh $gh -Id "APP-$n" -State 'DONE 2026-01-02.' -Name ('app-{0}-done.md' -f $n) }
+        $open = Add-SfIntakeItem -Gh $gh -Id 'APP-99' -Name 'app-99-open.md'
+        Use-SfIntakeFake $gh
+        foreach ($h in 0..1) {
+            # Each hour from 0 to 15 after the start: two runs in a row reach it.
+            $gh.clock = [DateTimeOffset]::new(2026, 12, 16, 0, 0, 0, [TimeSpan]::Zero).AddHours($h + 3)
+            $null = Invoke-SfIntake
+        }
+        @(Get-SfTickets $gh -Path $open).Count | Should -Be 1
+    }
+
     It 'a closed job ticket that the coordinator made for the item, with no label, still counts' {
         $gh = New-SfIntakeFake
         $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
