@@ -150,6 +150,11 @@ function Get-SfModuleCopyPlan {
         State (ok or not-known), Reason, Commit, Files (path, text, blob) and
         Recorded (commit, and blobs of the commit the target's copy names, or
         null blobs when the clone does not have that commit).
+        -For: which parts of the pull request run the copy: actions (the
+        GitHub Actions coordinator and its merge workflow), copilot (the
+        Copilot start workflow), or both. The sentences name only these parts:
+        a sentence that names a part that is off is false to the owner
+        (SF-COPILOT-AGENT-START-BOOTSTRAP-1 review).
 
         State is one of:
         - add: the target has no copy; Files holds every file and the commit file.
@@ -161,13 +166,25 @@ function Get-SfModuleCopyPlan {
         - not-older: the copy is unchanged, and its commit is newer than the
           clone's, or not in its history; nothing is written over it.
         - not-known: the copy, or the factory source, could not be read.
-          Stop is true when the target has no copy: the coordinator then has
-          no module to run.
+          Stop is true when the target has no copy: the parts of -For then
+          have no module to run.
         Sentence says it in plain words.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [AllowNull()][System.Collections.IDictionary]$Source)
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Target,
+        [AllowNull()][System.Collections.IDictionary]$Source,
+        [Parameter(Mandatory)][ValidateSet('actions', 'copilot')][string[]]$For
+    )
     $root = Get-SfModuleCopyRoot
+    # The parts that run the copy, by name, and the verb that agrees.
+    $users = @(
+        if ($For -ccontains 'actions') { 'The GitHub Actions coordinator' }
+        if ($For -ccontains 'copilot') { $(if ($For -ccontains 'actions') { 'the Copilot start workflow' } else { 'The Copilot start workflow' }) }
+    ) -join ' and '
+    $many = ($For -ccontains 'actions') -and ($For -ccontains 'copilot')
+    $needs = if ($many) { 'need' } else { 'needs' }
+    $runs = if ($many) { 'run' } else { 'runs' }
     $commitPath = $root + 'factory-commit.txt'
     $have = @(@($Target['paths']) | Where-Object { ([string]$_).StartsWith($root, [System.StringComparison]::Ordinal) })
     $blobs = if ($Target['blobs'] -is [System.Collections.IDictionary]) { $Target['blobs'] } else { @{} }
@@ -179,7 +196,13 @@ function Get-SfModuleCopyPlan {
 
     if (-not $Source -or $Source['State'] -ne 'ok') {
         $why = if ($Source -and $Source['Reason']) { [string]$Source['Reason'] } else { 'The bootstrap did not read it.' }
-        if (-not $have.Count) { return (& $result 'not-known' "Not known: the bootstrap could not read the factory module. $why The GitHub Actions coordinator needs the module copy in $root." @() $true $null) }
+        if (-not $have.Count) {
+            # For the GitHub Actions coordinator the sentence is a stop reason
+            # of the bootstrap; for the Copilot start alone it is a line of
+            # Your actions, in the words of the other module copy lines.
+            $lead = if ($For -ccontains 'actions') { 'Not known: the bootstrap' } else { 'Module copy: Not known. The bootstrap' }
+            return (& $result 'not-known' "$lead could not read the factory module. $why $users $needs the module copy in $root." @() $true $null)
+        }
         return (& $result 'not-known' "Module copy: Not known. The bootstrap could not read the factory module. $why It does not change $root." @() $false $null)
     }
     $commit = [string]$Source['Commit']
@@ -218,7 +241,7 @@ function Get-SfModuleCopyPlan {
     $differ += @($named.Keys | Where-Object { $copyPaths -cnotcontains $_ })
     if ($differ.Count) {
         $word = if ($differ.Count -eq 1) { '1 file differs' } else { "$($differ.Count) files differ" }
-        return (& $result 'changed' "The module copy in $root is not the copy of factory commit $(& $short $recorded): $word. The bootstrap does not write over it. The GitHub Actions coordinator runs the copy as it is." @() $false $recorded)
+        return (& $result 'changed' "The module copy in $root is not the copy of factory commit $(& $short $recorded): $word. The bootstrap does not write over it. $users $runs the copy as it is." @() $false $recorded)
     }
     if ($recorded -ceq $commit) { return (& $result 'current' $null @() $false $commit) }
     # Only an older copy is updated: a copy of a newer commit, or of a

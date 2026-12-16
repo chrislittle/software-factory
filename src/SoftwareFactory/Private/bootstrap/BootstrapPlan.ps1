@@ -1081,7 +1081,10 @@ function New-SfBootstrapPlan {
             $stopReasons.Add($workflowPlan.Sentence)
             return (& $stopped $roleCheck)
         }
-        $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource
+        # The Copilot start workflow runs the same copy when this pull request
+        # writes it (its environment is ready), and the sentences name both.
+        $copyFor = @('actions'; if ($copilotWorkflowPlan -and $copilotWorkflowPlan.State -ne 'refused') { 'copilot' })
+        $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource -For $copyFor
         if ($copyPlan.Stop) {
             $stopReasons.Add($copyPlan.Sentence)
             return (& $stopped $roleCheck)
@@ -1096,7 +1099,7 @@ function New-SfBootstrapPlan {
     # actions says why (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
     $copilotCopyStop = $null
     if ($copilotWorkflowPlan -and $copilotWorkflowPlan.State -ne 'refused' -and -not $copyPlan) {
-        $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource
+        $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource -For 'copilot'
         if ($copyPlan.Stop) {
             $copilotCopyStop = $copyPlan.Sentence
             $copyPlan = $null
@@ -1398,7 +1401,10 @@ function New-SfBootstrapPlan {
         $actions.Add((Get-SfCopilotStartTokenAction -Repository $repo -DefaultBranch ([string]$Target['defaultBranch'])))
     }
     elseif ($copilotCopyStop) {
-        $actions.Add("Copilot start: Not known. The bootstrap does not write $(Get-SfCopilotStartWorkflowPath) and the scripts of the Copilot cloud agent. $copilotCopyStop")
+        # The environment is ready, so the readiness line Copilot start says
+        # Passed: this line says only what failed, the module copy, and what
+        # the owner does (SF-COPILOT-AGENT-START-BOOTSTRAP-1 review).
+        $actions.Add("$copilotCopyStop The bootstrap does not write $(Get-SfCopilotStartWorkflowPath) and the scripts of the Copilot cloud agent. Correct the factory clone, then run the bootstrap again.")
     }
     elseif ($copilotWorkflowPlan) {
         switch ($copilotWorkflowPlan.State) {

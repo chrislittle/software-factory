@@ -24,6 +24,19 @@ function Test-SfCopilotAgentOn {
         True when the registry has an entry of the Copilot cloud agent that
         is on. The readiness line Copilot start and the bootstrap use this
         one rule, so they never disagree (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
+
+        The rule is "on", not Test-SfWorkTypeUsable, on purpose (review of
+        SF-COPILOT-AGENT-START-BOOTSTRAP-1). The catalogue entry is on and
+        to-prove, and the owner proves it with a real start: the workflow,
+        the scripts and the token must be in place before he accepts it.
+        "Usable" would write nothing on a new install until after the proof
+        that needs them. The workflow gives no work by itself: a run starts
+        a worker only for a start record from a coordinator source
+        (Invoke-SfWorkerStartOnEvent), and the coordinator writes one only
+        for a usable entry (Select-SfWorkType routes only to one, and a
+        builder entry that is not usable has no room in CoordinatorJob). The GitHub
+        Actions coordinator uses "usable" because it IS the coordinator: an
+        entry that is on and not accepted must not run jobs.
     #>
     [CmdletBinding()]
     [OutputType([bool])]

@@ -261,6 +261,25 @@ Describe 'the Copilot cloud agent off, the target''s own files, and a copy the p
         ($plan.YourActions -join "`n") | Should -Match 'start\.ps1 is not the factory''s start script of GitHub Copilot coding agent\. The bootstrap does not change it\.'
     }
 
+    It 'writes a script only at the path the catalogue names, never at a path the registry changed' {
+        # The target's own registry names another start script path. That
+        # path is valid, so only the catalogue rule keeps the bootstrap from
+        # writing there (review: a mutation of the rule survived).
+        $first = Get-SfPlan
+        $registry = (Get-SfPlanFile $first '.factory/work-types.json').text | ConvertFrom-Json -AsHashtable
+        $entry = @($registry['workTypes'] | Where-Object { $_['key'] -ceq 'copilot-coding-agent' })
+        $entry.Count | Should -Be 1
+        $other = '.factory/work-types/copilot-coding-agent/my-start.ps1'
+        $entry[0]['scripts']['start'] = $other
+        $target = New-SfTestTarget -Files @{ 'README.md' = "# App`n"; '.factory/work-types.json' = ($registry | ConvertTo-Json -Depth 20) }
+        $plan = Get-SfPlan -Target $target
+        (Get-SfPlanFile $plan $script:workflowPath) | Should -Not -BeNullOrEmpty
+        (Get-SfPlanFile $plan $other) | Should -BeNullOrEmpty
+        (Get-SfPlanFile $plan '.factory/work-types/copilot-coding-agent/start.ps1') | Should -BeNullOrEmpty
+        (Get-SfPlanFile $plan '.factory/work-types/copilot-coding-agent/status.ps1') | Should -Not -BeNullOrEmpty
+        (Get-SfPlanFile $plan '.factory/work-types/copilot-coding-agent/stop.ps1') | Should -Not -BeNullOrEmpty
+    }
+
     It 'a script with the template text plans nothing and says nothing' {
         $target = New-SfTestTarget -Files @{ 'README.md' = "# App`n"; '.factory/work-types/copilot-coding-agent/start.ps1' = (Get-SfTemplate 'work-types/copilot-coding-agent/start.ps1') }
         $plan = Get-SfPlan -Target $target
@@ -273,7 +292,55 @@ Describe 'the Copilot cloud agent off, the target''s own files, and a copy the p
         $plan.Stop | Should -BeFalse
         (Get-SfPlanFile $plan $script:workflowPath) | Should -BeNullOrEmpty
         foreach ($p in $script:scriptPaths) { (Get-SfPlanFile $plan $p) | Should -BeNullOrEmpty -Because $p }
-        ($plan.YourActions -join "`n") | Should -Match 'Copilot start: Not known\. The bootstrap does not write \.github/workflows/factory-copilot-start\.yml and the scripts of the Copilot cloud agent\.'
+        # The whole sentence (review): the environment is ready, so the
+        # readiness line says Passed. The line names no GitHub Actions
+        # coordinator, which is off, and says Not known once.
+        $why = 'The factory clone knows no main branch of origin (refs/remotes/origin/HEAD or origin/main).'
+        $plan = Get-SfPlan -Choice 'both' -Source @{ State = 'not-known'; Reason = $why; Commit = $null; MainRef = $null; Files = @(); Recorded = $null }
+        $plan.Stop | Should -BeFalse
+        $want = "Module copy: Not known. The bootstrap could not read the factory module. $why The Copilot start workflow needs the module copy in .factory/module/. The bootstrap does not write .github/workflows/factory-copilot-start.yml and the scripts of the Copilot cloud agent. Correct the factory clone, then run the bootstrap again."
+        @($plan.YourActions | Where-Object { $_ -ceq $want }).Count | Should -Be 1
+        ($plan.YourActions -join "`n") | Should -Not -Match 'GitHub Actions coordinator'
+        ($plan.YourActions -join "`n") | Should -Not -Match 'Copilot start:'
+        @($plan.YourActions | Where-Object { $_ -match 'could not read the factory module' }).Count | Should -Be 1
+        (Get-SfTestLine -Plan $plan -State (New-SfTestState)).Result | Should -Be 'Passed'
+    }
+}
+
+Describe 'the module copy sentences name only the parts that run the copy' {
+
+    BeforeAll {
+        $script:why = 'The factory clone knows no main branch of origin (refs/remotes/origin/HEAD or origin/main).'
+        $script:noSource = @{ State = 'not-known'; Reason = $script:why; Commit = $null; MainRef = $null; Files = @(); Recorded = $null }
+        # A copy that names the factory's commit, with one file changed.
+        $script:changedCopy = @{
+            'README.md'                                               = "# App`n"
+            '.factory/module/factory-commit.txt'                      = ('a' * 40) + "`n"
+            '.factory/module/src/SoftwareFactory/SoftwareFactory.psd1' = "@{ ModuleVersion = '9.9.9' }`n"
+        }
+    }
+
+    It 'no copy and no factory source, <Name>: the stop names <Who>' -ForEach @(
+        @{ Name = 'both on, the environment ready'; State = 'ready'; Who = 'The GitHub Actions coordinator and the Copilot start workflow need' }
+        @{ Name = 'the environment not ready'; State = 'none'; Who = 'The GitHub Actions coordinator needs' }
+    ) {
+        $st = if ($State -eq 'ready') { New-SfTestState } else { $null }
+        $plan = Get-SfPlan -Choice 'copilot' -State $st -Source $script:noSource
+        $plan.Stop | Should -BeTrue
+        $want = "Not known: the bootstrap could not read the factory module. $($script:why) $Who the module copy in .factory/module/."
+        @($plan.StopReasons | Where-Object { $_ -ceq $want }).Count | Should -Be 1
+    }
+
+    It 'a changed copy, <Name>: Your actions says that <Who> the copy as it is' -ForEach @(
+        @{ Name = 'the GitHub Actions coordinator off'; Choice = 'both'; State = 'ready'; Who = 'The Copilot start workflow runs' }
+        @{ Name = 'both on'; Choice = 'copilot'; State = 'ready'; Who = 'The GitHub Actions coordinator and the Copilot start workflow run' }
+        @{ Name = 'the environment not ready'; Choice = 'copilot'; State = 'none'; Who = 'The GitHub Actions coordinator runs' }
+    ) {
+        $st = if ($State -eq 'ready') { New-SfTestState } else { $null }
+        $plan = Get-SfPlan -Choice $Choice -State $st -Target (New-SfTestTarget -Files $script:changedCopy)
+        $plan.Stop | Should -BeFalse
+        $want = "The module copy in .factory/module/ is not the copy of factory commit aaaaaaa: 1 file differs. The bootstrap does not write over it. $Who the copy as it is."
+        @($plan.YourActions | Where-Object { $_ -ceq $want }).Count | Should -Be 1
     }
 }
 
@@ -303,11 +370,21 @@ Describe 'Invoke-SfBootstrap reads the environment only when the plan needs it' 
             Mock Get-SfCopilotCodingAgentState { 'found' }
             Mock Read-SfFactoryModuleSource { throw 'not needed' }
             Mock Get-SfCopilotStartEnvironmentState { throw 'HTTP 502' }
-            Mock New-SfBootstrapPlan { [pscustomobject]@{ Stop = $true; StopReasons = @('x'); Labels = @(); Files = @(); PullRequest = $null; ControlIssue = $null; YourActions = @(); Notes = @(); CiResult = $null; Import = @(); RoleCheck = $null; Repository = 'contoso/app'; NeedsFactorySource = $false; NeedsCopilotStart = $true } }
+            # $PSBoundParameters is empty inside a Pester 5 mock, so
+            # the mock records what each call of the plan was given: the
+            # second call must name -CopilotStart, and give it $null.
+            $script:planCalls = [System.Collections.Generic.List[object]]::new()
+            Mock New-SfBootstrapPlan {
+                $script:planCalls.Add([pscustomobject]@{ NamesCopilotStart = $PesterBoundParameters.ContainsKey('CopilotStart'); CopilotStart = $CopilotStart })
+                [pscustomobject]@{ Stop = $true; StopReasons = @('x'); Labels = @(); Files = @(); PullRequest = $null; ControlIssue = $null; YourActions = @(); Notes = @(); CiResult = $null; Import = @(); RoleCheck = $null; Repository = 'contoso/app'; NeedsFactorySource = $false; NeedsCopilotStart = $true }
+            }
             $null = Invoke-SfBootstrap -Repository 'contoso/app' -Tools both -PlanOnly
             Should -Invoke Read-SfFactoryModuleSource -Times 0 -Exactly
             Should -Invoke New-SfBootstrapPlan -Times 2 -Exactly
-            Should -Invoke New-SfBootstrapPlan -Times 1 -Exactly -ParameterFilter { $PSBoundParameters.ContainsKey('CopilotStart') -and $null -eq $CopilotStart }
+            $script:planCalls.Count | Should -Be 2
+            $script:planCalls[0].NamesCopilotStart | Should -BeFalse
+            $script:planCalls[1].NamesCopilotStart | Should -BeTrue
+            $script:planCalls[1].CopilotStart | Should -BeNullOrEmpty
         }
     }
 
