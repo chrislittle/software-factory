@@ -72,10 +72,15 @@ means that the owner chooses before the item is built.
 3. SF-WORKTYPE-STARTER-SET-1: the catalogue sets the cloud scheduled task
    coordinator, the PC builders and the PC reviewers on, and the GitHub
    Actions coordinator off. The install must write the one set above only.
-4. SF-INTAKE-1: no code makes a job ticket from an item file, and the run
-   starts at intake.
-5. SF-JOB-TICKET-ITEM-PATH-1: a job ticket with no item file path makes the
-   guard refuse as Not known, so the intake writer must name the path.
+4. SF-INTAKE-1 and SF-JOB-TICKET-ITEM-PATH-1, built in one branch: no code
+   made a job ticket from an item file, and the run starts at intake. A job
+   ticket with no item file path makes the guard refuse as Not known, so
+   the intake writer must name the path.
+5. SF-INTAKE-HOURLY-1: intake makes the job ticket with `GITHUB_TOKEN`, and
+   that write starts no run. The run with no issue does not step a job at
+   To sort (`Select-SfJobsToStep`). So no run asks the decider (rank 8),
+   and the job stays at To sort. Added on 2026-12-16 by the review of
+   SF-INTAKE-1.
 6. SF-DECIDER-WORKFLOW-1: no decider workflow exists, so no decider answer
    counts. A comment that the coordinator writes with `GITHUB_TOKEN` starts
    no workflow (design section 14.5). So on this host, the question comment
@@ -211,8 +216,10 @@ Each group gives its reason, then its items. SF-FLOWS-1 is the run itself.
 - **Failure paths and load.** The first run goes on the success path, with
   one job. These items are for a failure, a second job or a batch, and the
   later flows of SF-FLOWS-1 need them:
-  SF-RUN-JOB-ISOLATION-1, SF-COORDINATOR-HEARTBEAT-1, SF-INTAKE-HOURLY-1,
-  SF-INTAKE-OWNER-REASON-1, SF-MAIN-NO-RUN-WAIT-1, SF-MAIN-MERGE-1,
+  SF-RUN-JOB-ISOLATION-1, SF-COORDINATOR-HEARTBEAT-1,
+  SF-INTAKE-OWNER-REASON-1, SF-INTAKE-TRIGGER-1 (the item file of the run
+  reaches `main` with a CI run, and that finished CI run starts intake),
+  SF-INTAKE-CLOSED-READS-1 (the sandbox has few item files), SF-MAIN-NO-RUN-WAIT-1, SF-MAIN-MERGE-1,
   SF-READ-WAIT-TIME-1, SF-READ-WAIT-UNCOUNTED-1,
   SF-RUNNING-WORKER-NO-END-1, SF-WORKER-TIME-LIMIT-1, SF-WAKE-LABEL-1,
   SF-CLOUD-WORKER-CLAIM-1, SF-CLOUD-WORKER-STOP-1, SF-CLOUD-WORKER-NOISE-1,
@@ -230,6 +237,7 @@ Each group gives its reason, then its items. SF-FLOWS-1 is the run itself.
 - **Sandbox runs that the first run does, or that come after it.** The
   first run measures these parts on the way, or they are later flows:
   SF-FLOWS-1, SF-SANDBOX-1, SF-CLOUD-BUILDER-1, SF-CLOUD-TEST-TOOLS-1,
+  SF-INTAKE-SANDBOX-1,
   SF-DECIDER-1, SF-DECIDER-SANDBOX-1, SF-ROUTE-INPUTS-SANDBOX-1,
   SF-COORDINATOR-GUARD-SANDBOX-1, SF-MERGE-PROOF-SANDBOX-1,
   SF-CI-CHECKRUN-PROBE-1, SF-CI-RESULT-READ-SANDBOX-1, SF-GAMING-SANDBOX-1,
@@ -316,3 +324,12 @@ Found on the way, each filed as its own item:
 Tests: the Ledger, SourceHygiene, NoLiveIdentifiers and FactoryWords tests,
 and `./tools/Update-SfBoard.ps1` for the order. No code changed, so no
 mutation check applies.
+
+## Changed 2026-12-16 (review of SF-INTAKE-1)
+
+- Ranks 4 and 5 are one line now: SF-INTAKE-1 and SF-JOB-TICKET-ITEM-PATH-1
+  were built and closed in one branch.
+- SF-INTAKE-HOURLY-1 is rank 5, with board order 5. Its old board order 44
+  is free. No other rank moved.
+- SF-INTAKE-TRIGGER-1, SF-INTAKE-SANDBOX-1 and SF-INTAKE-CLOSED-READS-1 are
+  in the groups that the first run does not need.

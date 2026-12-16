@@ -20,6 +20,19 @@ code rests on are not verified:
   2026-12-16). The code adds a dropped label with the label writer, so a
   drop costs one more call.
 
+The review of SF-INTAKE-1 (2026-12-16) added two more facts that are not
+verified:
+
+- that an issue in the issue list has `user.login` and the key
+  `performed_via_github_app`, as a comment does. Intake reads them to see
+  that the coordinator wrote an issue with no `factory:` label. They were
+  measured on comments only (2026-11-29). An issue without them is Not
+  known, so intake makes no job ticket for its item file;
+- that the `workflow_run` event of a finished CI run has no top-level
+  `issue` and no top-level `pull_request`. The coordinator workflow then
+  gives the run the issue `none`, and the run does intake (design section
+  14.5).
+
 ## What it must prove
 
 - In `factory-sandbox-public`, on the GitHub Actions host: two OPEN item
@@ -27,4 +40,7 @@ code rests on are not verified:
   issue `none` makes exactly two job tickets at To sort, each with the path
   of its item file in its text; a second run right after it makes none.
 - The run records whether the new issue came back with its label.
+- The run records the `user` and `performed_via_github_app` fields of the
+  new issue in the issue list, and the run log of a `workflow_run` run
+  shows the issue `none`.
 - If the list showed a new issue late, a new item holds the fix.

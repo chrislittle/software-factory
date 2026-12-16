@@ -23,8 +23,10 @@ tasks of the owner need a programmer:
 - A job on a risky path waits for the owner when no security reviewer is on
   (an owner with only GitHub Copilot). Nothing tells the owner what to do
   then, except judge the change.
-- "Open a job ticket": the owner opens each issue and sets its labels by
-  hand, until intake is built (SF-INTAKE-1).
+- "Open a job ticket": intake makes the job ticket (SF-INTAKE-1), but the
+  owner sets its labels by hand until the decider sorts it (SF-DECIDER-1).
+  A job ticket that the owner opens by hand needs the item file path in
+  its text.
 
 SF-README-LOOPS-1 did not change these lines. Each one is true today, and a
 guide that hides a task leaves the job stuck.

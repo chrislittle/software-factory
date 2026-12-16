@@ -1,7 +1,10 @@
 # Intake in a coordinator run (design section 4, Intake; section 5;
-# SF-INTAKE-1). The run with no issue (the hourly run, a dispatch with none,
-# and a push that changes docs/backlog on the GitHub Actions host) does
-# intake before it steps the jobs.
+# SF-INTAKE-1). The run with no issue does intake before it steps the jobs:
+# the hourly run, a dispatch with the issue none, and on the GitHub Actions
+# host a run for a finished CI run (workflow_run), whose event gives the
+# workflow no issue number. That last fact is not verified
+# (SF-INTAKE-SANDBOX-1). No push starts the coordinator workflow
+# (SF-INTAKE-TRIGGER-1).
 #
 # The order, each part safe to run again (CLAUDE.md hard rule 3):
 #   1. read fresh from GitHub, with no lock: the default branch, the folder
@@ -66,26 +69,66 @@ function Get-SfIntakeWork {
     <#
         The writes intake would make on one read of the issues: each
         candidate to repair, and each item file read whose decision is make.
-        -Read holds the item files read (by path). Returns Writes and
-        NotKnown (the reasons for the owner).
+        -Read holds the item files read (by path). -Extra holds the item
+        files read only to check the item IDs (Get-SfIntakeSuspectPaths).
+        Returns Writes and NotKnown (the reasons for the owner).
+
+        Two item files with one item ID get no job ticket (design section
+        4): a make is dropped, with a Not known reason, when another
+        candidate whose name starts with the ID has that ID, could not be
+        read, or was not read in this run (review of SF-INTAKE-1, finding 2).
     #>
     [CmdletBinding()]
     param(
         [Parameter()][AllowNull()][object[]]$Candidates,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Read,
+        [Parameter()][AllowNull()][System.Collections.IDictionary]$Extra,
         [Parameter()][AllowNull()][object[]]$Issues,
         [Parameter()][AllowNull()][object[]]$Sources
     )
+    if ($null -eq $Extra) { $Extra = @{} }
     $writes = [System.Collections.Generic.List[object]]::new()
     $notKnown = [System.Collections.Generic.List[string]]::new()
+    $makes = [System.Collections.Generic.List[object]]::new()
     foreach ($c in @($Candidates)) {
         if ($c.Action -eq 'not-known') { $notKnown.Add($c.Reason); continue }
         if ($c.Action -eq 'repair') { $writes.Add([pscustomobject]@{ Do = 'repair'; Path = $c.Path; Issue = $c.Issue; Ticket = $null }); continue }
         if ($c.Action -ne 'read' -or -not $Read.Contains($c.Path)) { continue }
         $d = Get-SfIntakeItemDecision -Path $c.Path -Name $c.Name -File $Read[$c.Path] -Issues $Issues -Sources $Sources
         if ($d.Action -eq 'not-known') { $notKnown.Add($d.Reason) }
-        elseif ($d.Action -eq 'make') { $writes.Add([pscustomobject]@{ Do = 'make'; Path = $c.Path; Issue = $null; Ticket = $d.Ticket }) }
+        elseif ($d.Action -eq 'make') { $makes.Add([pscustomobject]@{ Path = $c.Path; Id = $d.Id; Ticket = $d.Ticket }) }
     }
+    # One reason for each item ID that two files have.
+    $sameIdWords = [ordered]@{}
+    foreach ($m in $makes) {
+        $sameId = [System.Collections.Generic.List[string]]::new()
+        $doubt = $null
+        foreach ($other in @($Candidates)) {
+            if ($other.Path -ceq $m.Path -or $other.Name -isnot [string] -or -not (Test-SfItemFileName -Name $other.Name -Id $m.Id)) { continue }
+            $seen = if ($Read.Contains($other.Path)) { $Read } elseif ($Extra.Contains($other.Path)) { $Extra } else { $null }
+            if ($null -eq $seen) {
+                if (-not $doubt) { $doubt = "Not known: the item file $($other.Path) can have the item ID $($m.Id) of $($m.Path), and this run did not read it." }
+                continue
+            }
+            $otherId = Get-SfIntakeFileId -File $seen[$other.Path]
+            if ($null -eq $otherId) {
+                if (-not $doubt) { $doubt = "Not known: the item file $($other.Path) can have the item ID $($m.Id) of $($m.Path), and the coordinator could not read its item ID." }
+                continue
+            }
+            if ($otherId -ceq $m.Id) { $sameId.Add($other.Path) }
+        }
+        if ($sameId.Count) {
+            if (-not $sameIdWords.Contains($m.Id)) {
+                $all = @(@($m.Path) + @($sameId) | Sort-Object -Unique -CaseSensitive)
+                $list = if ($all.Count -eq 2) { $all -join ' and ' } else { (@($all[0..($all.Count - 2)]) -join ', ') + ' and ' + $all[-1] }
+                $sameIdWords[$m.Id] = "Not known: the item files $list have one item ID $($m.Id)."
+            }
+            continue
+        }
+        if ($doubt) { $notKnown.Add($doubt); continue }
+        $writes.Add([pscustomobject]@{ Do = 'make'; Path = $m.Path; Issue = $null; Ticket = $m.Ticket })
+    }
+    foreach ($w in $sameIdWords.Values) { $notKnown.Add($w) }
     [pscustomobject]@{ Writes = $writes.ToArray(); NotKnown = $notKnown.ToArray() }
 }
 
@@ -107,6 +150,11 @@ function Invoke-SfCoordinatorIntake {
     $sources = @($Context.Sources)
     $noLock = ($Context.Contains('Lock') -and $Context.Lock -ceq 'none')
     $nothing = ' It made no job ticket.'
+    # Kept outside the try: an error after a write still names the write,
+    # and releases the lock (review of SF-INTAKE-1, note 1).
+    $made = [System.Collections.Generic.List[string]]::new()
+    $acted = 0
+    $claimId = [long]0
     try {
         # ---- 1. the reads, with no lock ----
         try {
@@ -137,8 +185,18 @@ function Invoke-SfCoordinatorIntake {
             try { $read[$c.Path] = Get-SfMergeProofFile -Repository $repo -FilePath $c.Path -Ref $branch }
             catch { $read[$c.Path] = $null }
         }
-        $work = Get-SfIntakeWork -Candidates $candidates -Read $read -Issues $issues -Sources $sources
-        $tail = @($work.NotKnown) + @(if ($left -gt 0) { "$left item files wait for the next run." })
+        # The other files that can have the ID of an OPEN file read: two
+        # files with one ID get no job ticket (Get-SfIntakeWork).
+        $extra = @{}
+        foreach ($suspect in @(Get-SfIntakeSuspectPaths -Candidates $candidates -Read $read)) {
+            try { $extra[$suspect] = Get-SfMergeProofFile -Repository $repo -FilePath $suspect -Ref $branch }
+            catch { $extra[$suspect] = $null }
+        }
+        $work = Get-SfIntakeWork -Candidates $candidates -Read $read -Extra $extra -Issues $issues -Sources $sources
+        # The files not read are not all waiting: a DONE file with no job
+        # ticket is read again by a later run, and gets none.
+        $leftWords = if ($left -gt 0) { "This run did not read $left item files that no job ticket names. A later run reads them." }
+        $tail = @($work.NotKnown) + @($leftWords)
 
         # ---- 2. nothing to write: no claim ----
         if (-not @($work.Writes).Count) {
@@ -147,7 +205,6 @@ function Invoke-SfCoordinatorIntake {
         }
 
         # ---- 3. the lock, and a fresh read under it ----
-        $claimId = [long]0
         if (-not $noLock) {
             $lock = Enter-SfIntakeLock -Context $Context
             if (-not $lock.Held) { return (@("Intake: $($lock.Words)") + $tail) -join ' ' }
@@ -158,12 +215,11 @@ function Invoke-SfCoordinatorIntake {
                 return (@($outWords, (Exit-SfIntakeLock -Context $Context -ClaimId $claimId)) | Where-Object { $_ }) -join ' '
             }
             $candidates = @(Get-SfIntakeCandidates -Entries @($folder['entries']) -Issues $issues -Sources $sources)
-            $work = Get-SfIntakeWork -Candidates $candidates -Read $read -Issues $issues -Sources $sources
-            $tail = @($work.NotKnown) + @(if ($left -gt 0) { "$left item files wait for the next run." })
+            $work = Get-SfIntakeWork -Candidates $candidates -Read $read -Extra $extra -Issues $issues -Sources $sources
+            $tail = @($work.NotKnown) + @($leftWords)
         }
 
         # ---- 4. the writes ----
-        $made = [System.Collections.Generic.List[string]]::new()
         $stop = $null
         foreach ($w in @($work.Writes)) {
             if (((Get-SfCoordinatorClock) - [DateTimeOffset]$Context.Started).TotalSeconds -ge $Context.Limits.RunBudgetSeconds) {
@@ -177,6 +233,7 @@ function Invoke-SfCoordinatorIntake {
             if ($w.Do -eq 'repair') {
                 try {
                     Set-SfCoordinatorLabels -Repository $repo -Issue $w.Issue -Add @('factory:to-sort')
+                    $acted++
                     $made.Add("It added the label factory:to-sort to job ticket #$($w.Issue) for $($w.Path).")
                 }
                 catch { $made.Add("It could not add the label factory:to-sort to job ticket #$($w.Issue) for $($w.Path). The next run tries again.") }
@@ -184,10 +241,18 @@ function Invoke-SfCoordinatorIntake {
             }
             try { $issue = New-SfIntakeJobTicket -Repository $repo -Title $w.Ticket['title'] -Body $w.Ticket['body'] -Labels @($w.Ticket['labels']) }
             catch {
-                $made.Add("Not known: GitHub did not answer the call that makes the job ticket for $($w.Path). The next run reads the issues before it acts again.")
+                # Only a 4xx answer is a refusal (Invoke-SfGitHubRest says
+                # "GitHub answered HTTP <code>"), as for the pull request in
+                # Invoke-SfCoordinatorJob. After no answer, a 5xx or an answer
+                # with no number, GitHub can have made the issue: Not known
+                # (review of SF-INTAKE-1, finding 4; hard rule 13).
+                $postError = $_.Exception.Message
+                if ($postError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { $made.Add("GitHub refused the call that makes the job ticket for $($w.Path): $postError The next run tries again.") }
+                else { $made.Add("Not known: GitHub can have made the job ticket for $($w.Path): $postError The next run reads the issues before it acts again.") }
                 continue
             }
             $number = [long]$issue['number']
+            $acted++
             $made.Add("It made job ticket #$number for $($w.Path).")
             # GitHub drops the labels of a new issue for a user with no push
             # access: the one label writer adds them.
@@ -200,10 +265,18 @@ function Invoke-SfCoordinatorIntake {
 
         # ---- 5. the release ----
         $release = if ($noLock) { $null } else { Exit-SfIntakeLock -Context $Context -ClaimId $claimId }
-        $first = if ($made.Count) { 'Intake:' } else { 'Intake: It made no job ticket.' }
+        $first = if ($acted) { 'Intake:' } else { 'Intake: It made no job ticket.' }
         return (@($first) + @($made) + @($stop) + $tail + @($release) | Where-Object { $_ }) -join ' '
     }
-    catch { return "Intake: Not known: intake stopped with an error.$nothing" }
+    catch {
+        $release = $null
+        if ($claimId -ne 0) {
+            try { $release = Exit-SfIntakeLock -Context $Context -ClaimId $claimId }
+            catch { $release = 'It could not post the release of the intake lock: its claim is stale after the time limit.' }
+        }
+        $first = if ($acted) { 'Intake: Not known: intake stopped with an error.' } else { "Intake: Not known: intake stopped with an error.$nothing" }
+        return (@($first) + @($made) + @($release) | Where-Object { $_ }) -join ' '
+    }
 }
 
 function Exit-SfIntakeLock {

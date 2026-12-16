@@ -51,8 +51,9 @@ Finding 2 (blocks v1): a new install cannot move a job. The install writes no st
 
 ## Done (2026-12-16)
 
-**What was built.** The coordinator run with no issue (the hourly run, or a
-dispatch with the issue `none`) does intake first (design section 4, How
+**What was built.** The coordinator run with no issue (a run for a finished
+CI run, the hourly run, or a dispatch with the issue `none`; the first
+item was corrected in review round 1) does intake first (design section 4, How
 intake makes a job ticket):
 
 - `Private/intake/Intake.ps1` (pure): the head of an item file (title line
@@ -121,7 +122,8 @@ term stays as a second hold.
 **Found on the way, and filed.**
 
 - SF-INTAKE-TRIGGER-1: on the GitHub Actions host with no schedule, a new
-  item file gets its job ticket only from a run started by hand. A `push`
+  item file gets its job ticket only from a run started by hand. (Review
+  round 1 narrowed it: a finished CI run also starts intake.) A `push`
   trigger was not added: design section 14.5 says the workflow never starts
   on `push`, and a `push` run takes the workflow file of the pushed branch.
 - SF-INTAKE-SANDBOX-1: the sandbox run that this item asked for, and the two

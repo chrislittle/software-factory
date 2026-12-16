@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-ROUTE-INPUTS-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 44 | **SF-INTAKE-HOURLY-1** | **A job at To sort gets its job facts only on an event: the hourly run does not step it** |
+> **Open board** | Stage 1: pieces | 5 | **SF-INTAKE-HOURLY-1** | **A job at To sort gets its job facts only on an event: the run with no issue does not step it** |
 
 ## What is wrong
 
@@ -36,7 +36,27 @@ Intake now makes the job ticket in the run with no issue. On the GitHub
 Actions host it writes with `GITHUB_TOKEN`, and a write with that token
 starts no workflow run (design section 14.5). So the new job ticket gets no
 event, and no run steps it at To sort until this item is done. The first
-end-to-end run (SF-FIRST-RUN-LIST-1) needs it. Intake runs before the hourly
-run reads the open issues, so once the hourly run steps a job at To sort,
+end-to-end run (SF-FIRST-RUN-LIST-1) needs it. Intake runs before the run with
+no issue reads the open issues, so once that run steps a job at To sort,
 the run that made the job ticket can step it, if GitHub lists the new issue
 at once (SF-INTAKE-SANDBOX-1).
+
+## Added 2026-12-16 (review of SF-INTAKE-1)
+
+The first run needs this item, so it is rank 5 of the ranked list in
+SF-FIRST-RUN-LIST-1, and its board order is 5. The trace:
+
+1. On the GitHub Actions host, intake runs in a run with no issue: a run
+   for a finished CI run (`workflow_run`), a dispatch, or the hourly run.
+2. It makes the job ticket with `GITHUB_TOKEN`, so the new job ticket gets
+   no event and no run of its own (design section 14.5, probe 3).
+3. The same run then steps the job tickets that `Select-SfJobsToStep`
+   picks, and that function leaves a job at To sort alone. So do the later
+   runs with no issue.
+4. The decider is asked at To sort (SF-DECIDER-FIRE-1), and the job moves
+   to Ready from To sort (SF-INTAKE-READY-1). With no step at To sort,
+   neither happens, and the job stays at To sort with nothing that says
+   why.
+
+The owner's own label writes do start runs, so the owner can still sort a
+job by hand. The first run is meant to show the decider sort it.

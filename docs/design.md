@@ -814,8 +814,22 @@ joins them: one merge closes the issue and marks the item DONE.
 
 **How intake makes a job ticket** (SF-INTAKE-1; `Invoke-SfCoordinatorIntake`,
 `Private/intake/Intake.ps1`). The coordinator run with no issue does intake
-first: the hourly run, and a dispatch of the coordinator workflow with the
-issue `none`. A run for one event does no intake.
+first: the hourly run, a dispatch of the coordinator workflow with the
+issue `none`, and on the GitHub Actions host a run for a finished CI run
+(`workflow_run`). A run for an issue or a pull request does no intake.
+
+- **A finished CI run does intake.** The coordinator workflow takes the
+  issue from `github.event.issue.number`, then
+  `github.event.pull_request.number`, then the dispatch input, else `none`.
+  A `workflow_run` event gives none of these, so that run has no issue
+  (section 14.5). This is intended (decided 2026-12-16 in the review of
+  SF-INTAKE-1): with no hourly backstop, a finished CI run on `main` is the
+  event that comes after an item file reaches `main`. That run reads the
+  issues and the folder each time, and writes only when an item needs a
+  job ticket. Not verified: that the `workflow_run` payload has no
+  top-level `issue` or `pull_request` (SF-INTAKE-SANDBOX-1). A target
+  whose CI does not run on that push waits for another such run
+  (SF-INTAKE-TRIGGER-1).
 
 - **What it reads.** The default branch, the folder `docs/backlog` on it,
   and every issue of the target, open and closed, every page. A pull
@@ -825,11 +839,21 @@ issue `none`. A run for one event does no intake.
   its state. Only an item at `**OPEN.**` gets a job ticket. DONE, PARKED
   and DECIDED items get none.
 - **Already a job ticket.** An item file gets no job ticket when an issue
-  names its path and that issue is a job ticket (a `factory:` label) or a
-  coordinator source wrote it. An issue of another account with no
-  `factory:` label is not a job ticket. When a job ticket has the item's ID
-  with another path (a renamed file, or two files with one ID), intake makes
-  none, and its line says Not known.
+  names only its path and that issue is a job ticket (a `factory:` label)
+  or a coordinator source wrote it. An issue of another account with no
+  `factory:` label is not a job ticket. Intake makes none, and its line
+  says Not known, when:
+  - a job ticket has the item's ID with another path (a renamed file);
+  - two item files have one item ID, also when no issue names either.
+    Intake reads each other file whose name starts with that ID (at most
+    10 more reads), because only the first line says the ID;
+  - a job ticket names the path beside other item paths, and no job ticket
+    names only that path. The guard reads no item from such a ticket;
+  - an issue with no `factory:` label names the path or has the ID, and
+    its author cannot be read (no `user.login`, or no
+    `performed_via_github_app` key). Those fields are measured on comments
+    only, not on an issue (SF-INTAKE-SANDBOX-1). "Not ours" would let
+    intake make a second job ticket.
 - **The job ticket.** The title is `<ITEM-ID>: <sentence>`. The text names
   the item file by its path and says that file is the spec. The one label is
   `factory:to-sort`, written in the same call as the issue. No priority
@@ -845,7 +869,9 @@ issue `none`. A run for one event does no intake.
   `factory:` label.
 - **Limits.** A run reads at most 10 item files that have no job ticket,
   from a start that moves with the hour, as the hourly run steps its jobs.
-  Its line says how many wait. GitHub lists at most 1,000 files of a folder
+  Its line says how many it did not read. A DONE, PARKED or DECIDED file
+  with no job ticket stays in this count, and each run can read it again
+  (SF-INTAKE-CLOSED-READS-1). GitHub lists at most 1,000 files of a folder
   (https://docs.github.com/en/rest/repos/contents, read 2026-12-16), so a
   folder of 1,000 entries or more is Not known, and intake makes nothing.
 - **Not known** (hard rule 13). A failed read of the default branch, the
@@ -856,7 +882,10 @@ issue `none`. A run for one event does no intake.
   (section 14.1). After an error, the next run reads the issues and finds
   the job ticket that GitHub made, so it makes no second one. A run that
   stops after the issue write and before the label write leaves an issue
-  that the next run labels.
+  that the next run labels. Only a 4xx answer is a refusal: the line says
+  GitHub refused, and the next run tries again. After no answer or a 5xx,
+  GitHub can have made the issue: the line says Not known. An error after a
+  write still names the write, and the run releases the lock.
 - **Two runs at once.** On the GitHub Actions host, the concurrency group
   lets one run go at a time (section 14.5). With the comment lock, a run
   that has a job ticket to make claims the lock under the number of the
@@ -866,11 +895,12 @@ issue `none`. A run for one event does no intake.
 - **Not built.** A job ticket that intake makes on the GitHub Actions host
   starts no run: a write with `GITHUB_TOKEN` starts no workflow (section
   14.5). No run steps it at To sort until an event comes
-  (SF-INTAKE-HOURLY-1). A new item file waits for the hourly run, or
-  for a dispatch, because no `push` starts the coordinator workflow
+  (SF-INTAKE-HOURLY-1). A new item file waits for the next run with no
+  issue, because no `push` starts the coordinator workflow
   (SF-INTAKE-TRIGGER-1). Not verified: that the issue list shows a new
-  issue at once, and that `GITHUB_TOKEN` keeps the label of a new issue
-  (SF-INTAKE-SANDBOX-1).
+  issue at once, that `GITHUB_TOKEN` keeps the label of a new issue, who
+  wrote an issue as GitHub gives it, and that a `workflow_run` run has no
+  issue (SF-INTAKE-SANDBOX-1).
 
 **The job facts** (the owner's decisions of 2026-11-30 and 2026-12-05;
 SF-JOB-FACTS-1). Three facts about a job replace the size label. Each fact
@@ -6621,10 +6651,11 @@ runs in a month of 30 days. Your actions says:
 
 Without the backstop, a job moves only on an event (section 5): a lost event
 leaves the job where it is until the next event on it. Intake runs only in
-the run with no issue (section 4, How intake makes a job ticket). So
-without the backstop, a new item file gets its job ticket only when the
-owner runs the coordinator workflow by hand with the issue `none`
-(SF-INTAKE-TRIGGER-1).
+the run with no issue (section 4, How intake makes a job ticket). Without
+the backstop, that run is a run for a finished CI run (`workflow_run`),
+or a run that the owner starts by hand with the issue `none`. So a new
+item file gets its job ticket after the next finished CI run of the
+target (SF-INTAKE-TRIGGER-1).
 
 The default risky paths (`.github/**` and `.factory/**`) cover the workflow
 and every file of the copy, so a job that changes either gets the security
@@ -6676,6 +6707,11 @@ and its write (SF-BOOTSTRAP-BASE-RACE-1).
   the target's CI workflow (`workflow_run`); `workflow_dispatch`; and an
   hourly schedule only when the owner adds it (No schedule by default,
   above).
+- The issue of a run: the event's issue number, else its pull request
+  number, else the dispatch input, else `none`. A `workflow_run` run gets
+  `none` (not verified: SF-INTAKE-SANDBOX-1), so it steps the job tickets
+  as the hourly run does, and does intake first (section 4, How intake
+  makes a job ticket).
 - It uses `pull_request_target`, not `pull_request`. A `pull_request_target`
   run takes the workflow file of the default branch (above). It never checks
   out the pull request's code: it checks out only `.factory/module/` at the

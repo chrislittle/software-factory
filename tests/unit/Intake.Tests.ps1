@@ -44,6 +44,7 @@ BeforeAll {
             dead       = $false
             dropLabels = $false
             failOn     = $null
+            failStatus = 500
             calls      = [System.Collections.Generic.List[string]]::new()
             posts      = [System.Collections.Generic.List[object]]::new()
             # A loop that does not stop fails the test in seconds.
@@ -63,7 +64,7 @@ BeforeAll {
         "docs/backlog/$Name"
     }
     function Add-SfIntakeIssue {
-        param($Gh, [string]$Title, [string]$Body, [string[]]$Labels = @(), [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null, [string]$State = 'open', [switch]$PullRequest)
+        param($Gh, [string]$Title, [string]$Body, [string[]]$Labels = @(), [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null, [string]$State = 'open', [switch]$PullRequest, [switch]$NoUser, [switch]$NoAppField)
         $Gh.nextNumber++
         $i = [ordered]@{
             number = $Gh.nextNumber; title = $Title; body = $Body; state = $State
@@ -71,6 +72,9 @@ BeforeAll {
             user = [ordered]@{ login = $Login }
             performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
             pull = [bool]$PullRequest
+            # An issue in a shape that no measurement saw: no user, or no
+            # performed_via_github_app key (review of SF-INTAKE-1, finding 3).
+            noUser = [bool]$NoUser; noAppField = [bool]$NoAppField
         }
         foreach ($l in $Labels) { $i.labels.Add($l) }
         $Gh.issues.Add($i)
@@ -83,6 +87,8 @@ BeforeAll {
             labels = @($Issue.labels | ForEach-Object { [ordered]@{ name = $_ } })
             user = $Issue.user; performed_via_github_app = $Issue.performed_via_github_app
         }
+        if ($Issue.noUser) { $doc.Remove('user') }
+        if ($Issue.noAppField) { $doc.Remove('performed_via_github_app') }
         if ($Issue.pull) { $doc['pull_request'] = [ordered]@{ url = 'https://api.github.com/repos/contoso/target/pulls/' + $Issue.number } }
         $doc
     }
@@ -109,7 +115,7 @@ BeforeAll {
             if ($Gh.killAt -and $Gh.writes -eq $Gh.killAt) { $Gh.dead = $true; throw "GitHub did not answer $Method ${Path}: the run stopped." }
             if ($Gh.loseAt -and $Gh.writes -eq $Gh.loseAt) { $lost = $true }
         }
-        if ($Gh.failOn -and (& $Gh.failOn $Method $Path)) { throw "GitHub answered HTTP 500 for $Method $Path." }
+        if ($Gh.failOn -and (& $Gh.failOn $Method $Path)) { throw "GitHub answered HTTP $($Gh.failStatus) for $Method $Path." }
         $base = "repos/$script:repo"
         $result = $null
         switch -Regex ($Path) {
@@ -493,7 +499,7 @@ Describe 'SF-INTAKE-1: safe to run again (CLAUDE.md hard rule 3)' {
         (InModuleScope SoftwareFactory { (Get-SfIntakeLimits).MaxItemReads }) | Should -Be $Max
         $line = Invoke-SfIntake
         @(Get-SfIssuePosts $gh).Count | Should -Be $Max
-        $line | Should -BeLike '*5 item files wait for the next run.*'
+        $line | Should -BeLike '*This run did not read 5 item files that no job ticket names. A later run reads them.*'
         $gh.clock = $gh.clock.AddHours(1)
         $null = Invoke-SfIntake
         @(Get-SfIssuePosts $gh).Count | Should -Be 15
@@ -593,5 +599,251 @@ Describe 'SF-INTAKE-1: the coordinator run does intake in the run with no issue'
     It 'a run for one issue does no intake' {
         $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 8
         $script:intakeCalls | Should -Be 0
+    }
+}
+
+# The review of SF-INTAKE-1 (round 1): each finding has its tests here.
+Describe 'SF-INTAKE-1 review: a finished CI run is a run with no issue, so it does intake' {
+    It 'the coordinator workflow starts on a finished CI run, and that run gets the issue none' {
+        # Decided in the review: intake in a workflow_run run is intended
+        # (design section 4, How intake makes a job ticket). The template
+        # gives a workflow_run run no issue number, so it is a run with no
+        # issue. A change that gives it a number changes where intake runs,
+        # and must change the design first.
+        $wf = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/factory-coordinator.yml'))
+        $wf | Should -Match '(?m)^  workflow_run:\r?$'
+        $issueLine = @($wf -split '\r?\n' | Where-Object { $_ -match '^\s+SF_EVENT_ISSUE: ' })
+        $issueLine.Count | Should -Be 1
+        $issueLine[0] | Should -Not -Match 'workflow_run'
+        $issueLine[0] | Should -Match "\|\| 'none' \}\}$"
+    }
+}
+
+Describe 'SF-INTAKE-1 review: two item files with one item ID get no job ticket' {
+    It 'two OPEN item files with one ID and no issue: no job ticket, and the line says Not known' {
+        $gh = New-SfIntakeFake
+        $a = Add-SfIntakeItem -Gh $gh -Id 'SF-X-1' -Name 'sf-x-1-a.md'
+        $b = Add-SfIntakeItem -Gh $gh -Id 'SF-X-1' -Name 'sf-x-1-b.md'
+        Use-SfIntakeFake $gh
+        $line = Invoke-SfIntake
+        @(Get-SfIssuePosts $gh).Count | Should -Be 0
+        $line | Should -BeLike "*Not known: the item files $a and $b have one item ID SF-X-1.*"
+        $null = Invoke-SfIntake
+        @(Get-SfIssuePosts $gh).Count | Should -Be 0
+    }
+
+    It 'a file whose name starts with another ID that ends the same way is not a second file of that ID' {
+        $gh = New-SfIntakeFake
+        $one = Add-SfIntakeItem -Gh $gh -Id 'APP-1' -Name 'app-1-x.md'
+        $two = Add-SfIntakeItem -Gh $gh -Id 'APP-1-2' -Name 'app-1-2-y.md'
+        Use-SfIntakeFake $gh
+        $null = Invoke-SfIntake
+        @(Get-SfTickets $gh -Path $one).Count | Should -Be 1
+        @(Get-SfTickets $gh -Path $two).Count | Should -Be 1
+    }
+
+    It 'the second file of the ID is outside the item files of this run: the run reads it too, and makes nothing' {
+        $gh = New-SfIntakeFake
+        $a = Add-SfIntakeItem -Gh $gh -Id 'SF-X-1' -Name 'sf-x-1-a.md'
+        foreach ($n in 1..10) { $null = Add-SfIntakeItem -Gh $gh -Id "APP-$n" -State 'DONE 2026-01-02.' -Name ('app-{0}-done.md' -f $n) }
+        $b = Add-SfIntakeItem -Gh $gh -Id 'SF-X-1' -Name 'sf-x-1-b.md'
+        Use-SfIntakeFake $gh
+        # 12 files to read: an hour that is a multiple of 12 starts at the
+        # first file, so the 10 files of this run hold a and not b.
+        $gh.clock = [DateTimeOffset]::FromUnixTimeSeconds([long]3600 * 12 * 41000)
+        $line = Invoke-SfIntake
+        @(Get-SfIssuePosts $gh).Count | Should -Be 0
+        @($gh.calls | Where-Object { $_ -ceq "GET repos/contoso/target/contents/$b" }).Count | Should -Be 1
+        $line | Should -BeLike "*Not known: the item files $a and $b have one item ID SF-X-1.*"
+    }
+
+    It 'a file that can have the ID and that this run did not read: Not known, and no job ticket' {
+        InModuleScope SoftwareFactory {
+            $cands = @(
+                [pscustomobject]@{ Path = 'docs/backlog/app-12-a.md'; Name = 'app-12-a.md'; Action = 'read'; Issue = $null; Reason = $null }
+                [pscustomobject]@{ Path = 'docs/backlog/app-12-b.md'; Name = 'app-12-b.md'; Action = 'read'; Issue = $null; Reason = $null }
+            )
+            $read = @{ 'docs/backlog/app-12-a.md' = @{ found = $true; text = "# APP-12: x`n`n**OPEN.**`n" } }
+            $w = Get-SfIntakeWork -Candidates $cands -Read $read -Extra @{} -Issues @() -Sources @()
+            @($w.Writes).Count | Should -Be 0
+            @($w.NotKnown) | Should -Contain 'Not known: the item file docs/backlog/app-12-b.md can have the item ID APP-12 of docs/backlog/app-12-a.md, and this run did not read it.'
+            # Read as an extra file with another ID: the job ticket is made.
+            $extra = @{ 'docs/backlog/app-12-b.md' = @{ found = $true; text = "# APP-12-3: y`n`n**OPEN.**`n" } }
+            @((Get-SfIntakeWork -Candidates $cands -Read $read -Extra $extra -Issues @() -Sources @()).Writes).Count | Should -Be 1
+            # Read as an extra file whose item ID is not known: Not known.
+            $bad = @{ 'docs/backlog/app-12-b.md' = $null }
+            $w = Get-SfIntakeWork -Candidates $cands -Read $read -Extra $bad -Issues @() -Sources @()
+            @($w.Writes).Count | Should -Be 0
+            @($w.NotKnown) | Should -Contain 'Not known: the item file docs/backlog/app-12-b.md can have the item ID APP-12 of docs/backlog/app-12-a.md, and the coordinator could not read its item ID.'
+        }
+    }
+
+    It 'the extra reads have a limit: <Limit> of 2 files that can have the ID' -ForEach @(@{ Limit = 1 }, @{ Limit = 2 }) {
+        InModuleScope SoftwareFactory -Parameters @{ lim = $Limit } {
+            param($lim)
+            $cands = @(
+                [pscustomobject]@{ Path = 'docs/backlog/app-12-a.md'; Name = 'app-12-a.md'; Action = 'read'; Issue = $null; Reason = $null }
+                [pscustomobject]@{ Path = 'docs/backlog/app-12-b.md'; Name = 'app-12-b.md'; Action = 'read'; Issue = $null; Reason = $null }
+                [pscustomobject]@{ Path = 'docs/backlog/app-12-c.md'; Name = 'app-12-c.md'; Action = 'has-ticket'; Issue = $null; Reason = $null }
+                [pscustomobject]@{ Path = 'docs/backlog/app-13-d.md'; Name = 'app-13-d.md'; Action = 'read'; Issue = $null; Reason = $null }
+            )
+            $read = @{ 'docs/backlog/app-12-a.md' = @{ found = $true; text = "# APP-12: x`n`n**OPEN.**`n" } }
+            $s = @(Get-SfIntakeSuspectPaths -Candidates $cands -Read $read -Limit $lim)
+            $s.Count | Should -Be $lim
+            # Each path comes out on its own, not one list in a list.
+            $s[0] | Should -BeOfType [string]
+            $s[0] | Should -BeExactly 'docs/backlog/app-12-b.md'
+            if ($lim -eq 2) { $s[1] | Should -BeExactly 'docs/backlog/app-12-c.md' }
+            (Get-SfIntakeLimits).MaxSuspectReads | Should -Be 10
+        }
+    }
+}
+
+Describe 'SF-INTAKE-1 review: an issue whose author the coordinator cannot read' {
+    It 'an issue with no <What> that names the item file: Not known, and no job ticket' -ForEach @(
+        @{ What = 'user'; NoUser = $true; NoApp = $false }
+        @{ What = 'performed_via_github_app key'; NoUser = $false; NoApp = $true }
+    ) {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        $i = Add-SfIntakeIssue -Gh $gh -Title 'APP-12: x' -Body "The item file is $path." -NoUser:$NoUser -NoAppField:$NoApp
+        Use-SfIntakeFake $gh
+        $line = Invoke-SfIntake
+        @(Get-SfIssuePosts $gh).Count | Should -Be 0
+        $line | Should -BeLike "*Not known: issue #$($i.number) names the item file $path, and the coordinator could not read who wrote it.*"
+    }
+
+    It 'an issue with no author fields and the item ID, with another path: Not known, and no job ticket' {
+        $gh = New-SfIntakeFake
+        $null = Add-SfIntakeItem -Gh $gh -Id 'APP-12' -Name 'app-12-new.md'
+        $i = Add-SfIntakeIssue -Gh $gh -Title 'APP-12: x' -Body 'The item file is docs/backlog/app-12-old.md.' -NoUser
+        Use-SfIntakeFake $gh
+        $line = Invoke-SfIntake
+        @(Get-SfIssuePosts $gh).Count | Should -Be 0
+        $line | Should -BeLike "*Not known: issue #$($i.number) has the item ID APP-12, and the coordinator could not read who wrote it.*"
+    }
+
+    It 'the same issue under the lock read: the decision is Not known too' {
+        InModuleScope SoftwareFactory {
+            $file = @{ found = $true; text = "# APP-12: x`n`n**OPEN.**`n" }
+            $issue = @{ number = 5; title = 'a question'; state = 'open'; body = 'See docs/backlog/app-12-a.md.'; labels = @() }
+            (Get-SfIntakeItemDecision -Path 'docs/backlog/app-12-a.md' -Name 'app-12-a.md' -File $file -Issues @($issue) -Sources @()).Action | Should -BeExactly 'not-known'
+            $issue['user'] = @{ login = 'contoso-user' }; $issue['performed_via_github_app'] = $null
+            (Get-SfIntakeItemDecision -Path 'docs/backlog/app-12-a.md' -Name 'app-12-a.md' -File $file -Issues @($issue) -Sources @()).Action | Should -BeExactly 'make'
+        }
+    }
+
+    It 'an issue with a factory: label and no author fields is a job ticket: no second one, and no Not known' {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        $null = Add-SfIntakeIssue -Gh $gh -Title 'APP-12: x' -Body "The item file is $path." -Labels @('factory:ready') -NoUser -NoAppField
+        Use-SfIntakeFake $gh
+        Invoke-SfIntake | Should -BeExactly 'Intake: No item file needs a job ticket.'
+        @(Get-SfIssuePosts $gh).Count | Should -Be 0
+    }
+}
+
+Describe 'SF-INTAKE-1 review: a refusal of the issue write is not a call with no answer' {
+    It 'GitHub answers HTTP <Status>: <Words>' -ForEach @(
+        @{ Status = 422; Words = 'GitHub refused the call that makes the job ticket for {0}: GitHub answered HTTP 422 for POST repos/contoso/target/issues. The next run tries again.' }
+        @{ Status = 403; Words = 'GitHub refused the call that makes the job ticket for {0}: GitHub answered HTTP 403 for POST repos/contoso/target/issues. The next run tries again.' }
+        @{ Status = 500; Words = 'Not known: GitHub can have made the job ticket for {0}: GitHub answered HTTP 500 for POST repos/contoso/target/issues. The next run reads the issues before it acts again.' }
+    ) {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        $gh.failStatus = $Status
+        $gh.failOn = { param($m, $pth) $m -eq 'POST' -and $pth -eq 'repos/contoso/target/issues' }
+        Use-SfIntakeFake $gh
+        $line = Invoke-SfIntake
+        $line | Should -BeExactly ('Intake: It made no job ticket. ' + ($Words -f $path))
+    }
+
+    It 'GitHub gives no answer: Not known' {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        $gh.loseAt = 1
+        Use-SfIntakeFake $gh
+        $line = Invoke-SfIntake
+        $line | Should -BeLike "Intake: It made no job ticket. Not known: GitHub can have made the job ticket for ${path}: GitHub did not answer POST repos/contoso/target/issues*The next run reads the issues before it acts again."
+    }
+}
+
+Describe 'SF-INTAKE-1 review: a job ticket that names several item files' {
+    It 'a job ticket that names the item file beside another: Not known, and no job ticket' {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        $i = Add-SfIntakeIssue -Gh $gh -Title 'APP-11: the other' -Body "See $path and docs/backlog/app-11-x.md." -Labels @('factory:ready')
+        Use-SfIntakeFake $gh
+        $line = Invoke-SfIntake
+        @(Get-SfIssuePosts $gh).Count | Should -Be 0
+        $line | Should -BeLike "*Not known: job ticket #$($i.number) names the item file $path beside other item files.*"
+    }
+
+    It 'one job ticket names only the item file: it has its job ticket, whatever another names' {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        $null = Add-SfIntakeIssue -Gh $gh -Title 'APP-11: the other' -Body "See $path and docs/backlog/app-11-x.md." -Labels @('factory:ready')
+        $null = Add-SfIntakeIssue -Gh $gh -Title 'APP-12: x' -Body "The item file is $path." -Labels @('factory:ready')
+        Use-SfIntakeFake $gh
+        Invoke-SfIntake | Should -BeExactly 'Intake: No item file needs a job ticket.'
+    }
+
+    It 'the decision under the lock: a job ticket that names the path beside another is Not known' {
+        InModuleScope SoftwareFactory {
+            $file = @{ found = $true; text = "# APP-12: x`n`n**OPEN.**`n" }
+            $ticket = @{ number = 5; title = 'APP-11: y'; state = 'open'; body = 'docs/backlog/app-12-a.md docs/backlog/app-11-x.md'; labels = @(@{ name = 'factory:ready' }) }
+            $d = Get-SfIntakeItemDecision -Path 'docs/backlog/app-12-a.md' -Name 'app-12-a.md' -File $file -Issues @($ticket) -Sources @()
+            $d.Action | Should -BeExactly 'not-known'
+            $d.Reason | Should -BeExactly 'Not known: job ticket #5 names the item file docs/backlog/app-12-a.md beside other item files.'
+        }
+    }
+
+    It 'an open issue of the coordinator with no label that names two item files is not repaired' {
+        $gh = New-SfIntakeFake
+        $path = Add-SfIntakeItem -Gh $gh -Id 'APP-12'
+        $i = Add-SfIntakeIssue -Gh $gh -Title 'APP-12: x' -Body "See $path and docs/backlog/app-11-x.md." -App 'claude'
+        Use-SfIntakeFake $gh
+        $null = Invoke-SfIntake
+        $i.labels.Count | Should -Be 0
+        @(Get-SfIssuePosts $gh).Count | Should -Be 0
+    }
+}
+
+Describe 'SF-INTAKE-1 review: the line about the item files that this run did not read' {
+    It '15 DONE item files and one OPEN file: the line says how many were not read, and claims no wait' {
+        $gh = New-SfIntakeFake
+        foreach ($n in 1..15) { $null = Add-SfIntakeItem -Gh $gh -Id "APP-$n" -State 'DONE 2026-01-02.' -Name ('app-{0}-done.md' -f $n) }
+        $null = Add-SfIntakeItem -Gh $gh -Id 'APP-99' -Name 'app-99-open.md'
+        Use-SfIntakeFake $gh
+        $gh.clock = [DateTimeOffset]::FromUnixTimeSeconds([long]3600 * 16 * 41000)
+        $line = Invoke-SfIntake
+        $line | Should -BeLike '*This run did not read 6 item files that no job ticket names. A later run reads them.'
+        $line | Should -Not -BeLike '*wait*'
+    }
+}
+
+Describe 'SF-INTAKE-1 review: an error after a job ticket was made' {
+    It 'the line names the job ticket it made, and the run releases the intake lock' {
+        $gh = New-SfIntakeFake
+        $first = Add-SfIntakeItem -Gh $gh -Id 'APP-1'
+        $null = Add-SfIntakeItem -Gh $gh -Id 'APP-2'
+        Use-SfIntakeFake $gh
+        $script:lockCount = @{ n = 0 }
+        # The third lock read is the one before the second write: it throws.
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorLock -ParameterFilter { $script:lockCount.n++; $script:lockCount.n -eq 3 } { throw 'a fault in the lock read' }
+        $line = Invoke-SfIntake -Lock comments
+        @(Get-SfIssuePosts $gh).Count | Should -Be 1
+        $t = @(Get-SfTickets $gh -Path $first)
+        $line | Should -BeLike "Intake: Not known: intake stopped with an error. It made job ticket #$($t[0].number) for $first.*"
+        $line | Should -Not -BeLike '*It made no job ticket*'
+        $gh.lock[-1].body | Should -BeExactly 'release job 1'
+    }
+
+    It 'an error before any write: the line says it made no job ticket' {
+        $gh = New-SfIntakeFake
+        $null = Add-SfIntakeItem -Gh $gh -Id 'APP-1'
+        Use-SfIntakeFake $gh
+        Mock -ModuleName SoftwareFactory Get-SfIntakeWork { throw 'a fault' }
+        Invoke-SfIntake | Should -BeExactly 'Intake: Not known: intake stopped with an error. It made no job ticket.'
     }
 }
