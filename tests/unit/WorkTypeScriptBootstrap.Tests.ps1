@@ -270,6 +270,22 @@ Describe 'the bootstrap never changes a script the target has' {
         (Get-SfScriptLine $plan) -join "`n" | Should -Match ([regex]::Escape("no start script ($other)"))
     }
 
+    It 'writes no script at a path the registry changed to the path of another template' {
+        # The path names a template the factory has (the Copilot cloud
+        # agent's, which is off here), so only the catalogue rule keeps the
+        # bootstrap from writing it (a mutation of the rule survived without
+        # this case: the other changed path has no template at all).
+        $first = Get-SfPlan
+        $registry = (Get-SfPlanFile $first '.factory/work-types.json').text | ConvertFrom-Json -AsHashtable
+        $entry = @($registry['workTypes'] | Where-Object { $_['key'] -ceq 'claude-cloud-builder' })[0]
+        $other = '.factory/work-types/copilot-coding-agent/start.ps1'
+        $entry['scripts']['start'] = $other
+        $plan = Get-SfPlan -Target (New-SfTestTarget -Files @{ 'README.md' = "# App`n"; '.factory/work-types.json' = ($registry | ConvertTo-Json -Depth 20) })
+        $plan.Stop | Should -BeFalse
+        Get-SfPlanFile $plan $other | Should -BeNullOrEmpty
+        Get-SfPlanFile $plan '.factory/work-types/claude-cloud-builder/stop.ps1' | Should -Not -BeNullOrEmpty
+    }
+
     It 'writes no script for an entry of the target''s registry that the catalogue does not have' {
         $first = Get-SfPlan
         $registry = (Get-SfPlanFile $first '.factory/work-types.json').text | ConvertFrom-Json -AsHashtable
