@@ -4144,7 +4144,10 @@ owner chose this route because it changes no network setting.
   takes the test result only from `CI result` (hard rule 12).
 - That this works in a live cloud run is to prove (SF-CLOUD-TEST-TOOLS-1).
   The probe read an older PSScriptAnalyzer file from the same address
-  pattern; the file of the pinned version is not measured in the cloud.
+  pattern. The file of the pinned version is not measured through the proxy
+  of the "Default" cloud environment. A build session in another cloud
+  environment, which allows the package registries, ran the lines of the
+  step on 2026-12-16, and both modules loaded (the item says more).
 
 **The owner's PC.** This part runs only when a PC work type is on. Since
 2026-12-14 the decision is that none is on by default (Where builders run

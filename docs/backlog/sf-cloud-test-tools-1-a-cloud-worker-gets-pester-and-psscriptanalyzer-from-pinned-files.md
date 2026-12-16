@@ -104,6 +104,10 @@ and `tools/Invoke-SfTests.ps1`).
   path (the first entry of `PSModulePath`) and to extract into that folder.
 - If the live run works, owner action 3 is not needed, and the owner can
   remove it.
+- In the same live run (round 2): the session log shows a test run after
+  the last change and before the push, and the second line of the end
+  record is one of `Tests: passed.`, `Tests: failed.` or `Tests: not run.`.
+  A run with a failing test that the worker cannot fix pushes nothing.
 
 ## Built so far (2026-12-04)
 
@@ -208,3 +212,71 @@ Mutation checks of this round: 4 applied, 4 caught. `true` in place of
 `pwsh` on the extract line; no `-NoProfile` on that line; the step 9
 sentence about the full path of `pwsh` removed; the step 10 sentence
 removed. With the 23 of the first build: 27 applied, 27 caught.
+
+## Built, round 2 (2026-12-16)
+
+Branch: `fix/sf-cloud-test-tools-1-cloud-worker-tests-first`. The item stays
+OPEN: the live cloud run of "What it must prove" is still not done. This
+build session fired no cloud scheduled task and changed none.
+
+**What was wrong.** Round 1 gave the cloud worker the test tools. Nothing in
+the prompt made the worker run the tests before it pushes, or kept a push
+back after a test failed. The end record had a test line only when step 9
+failed. The sandbox run of SF-WORKER-START-CLOUD-1 (2026-12-04) is the
+case: the builder pushed code that no test had read.
+
+**What is built** (design section 7, The test tools of a cloud worker,
+changed first):
+
+- Step 10 of `src/routines/cloud-worker.prompt.md`: run the tests of the
+  target before the push, after the last change, every test that the
+  worker can run. After a failed test that it cannot fix, push nothing,
+  and post the end record with `failed`. If no test failed, push. CI runs
+  the tests again after the push.
+- The rule list: "Never push when the last test run failed."
+- Step 11: the second line of every end record says what the tests did, in
+  one of three forms: `Tests: passed.` with the command, only when every
+  test ran after the last change and passed; `Tests: failed.` with the
+  names; `Tests: not run.` with the tests and the reason. A failed step 9
+  is one reason.
+- A failed step 9 still lets the worker push: the tests that need the two
+  modules cannot run, and CI tests the push. That is the route of round 1,
+  not changed here.
+- `src/routines/README.md`, The pinned test tools: one paragraph on step 10
+  and the test line. `docs/architecture.md` 3.13: the test count.
+
+**Measured in a Claude cloud session (2026-12-16).** This build session ran
+the ten Bash lines of step 9, as the prompt holds them, with `HOME` moved to
+a scratch folder. Both downloads answered, both hash checks said OK, and
+the lines printed `Test tools: ready`. A new `pwsh` loaded Pester 5.9.1 and
+PSScriptAnalyzer 1.25.0 from that folder (75 rules). A second run stopped at
+`mkdir`. A run with one changed hash stopped at the check and made no module
+folder. In this session `XDG_DATA_HOME` is not set, and the first entry of
+`PSModulePath` is `$HOME/.local/share/powershell/Modules`. **This is not
+the proof of the item:** the environment of this session is not "Default".
+It allows the PowerShell Gallery and the package registries. So the answer
+of the "Default" proxy for the 1.25.0 file is still not measured. The image
+of this session also had no `pwsh`: the session installed PowerShell 7.7.1
+from packages.microsoft.com to run the tests.
+
+**Tests.** `tests/unit/CloudWorkerRoutine.Tests.ps1`, 43 tests (8 new, 1
+rewritten). The new tests read steps 10 and 11 with each line break made a
+space, so a sentence is checked as the worker reads it. One new test runs
+`ConvertFrom-SfWorkerEndRecord` on an end record with each of the three
+test lines, and shows that the second line changes no result. The
+rewritten test held the old sentence "If a command of step 9 failed, the
+second line of the comment is `Tests: not run.`"; it now holds the reason
+sentence of the new form. On the prompt of main, 7 of the tests failed for
+the right reason.
+
+**Mutation checks, under Pester.** 13 applied, 13 caught: the run-tests
+sentence removed; the push line moved before the tests; "after your last
+change" removed; a failed test pushed; the rule "Never push when the last
+test run failed." removed; the CI sentence removed; "every test" weakened
+to "the tests that you choose"; the `Tests: passed.` condition weakened; a
+fourth form added; "Never write it when one test failed." removed; the
+step 9 reason removed; "If no test failed, push your work." changed; the
+end record reader made to read the last line in place of the first.
+
+**Filed.** SF-BUILDER-TESTS-BEFORE-PUSH-1: the builder agent file of the PC
+builders has neither rule. Its template is shared with other open branches.
