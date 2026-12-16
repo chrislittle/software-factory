@@ -383,13 +383,17 @@ If the paths line or the needs line is missing, the job waits for you.
 ### Open a job ticket
 
 A job ticket is a GitHub issue. The factory works only on a job ticket.
-[Coming](backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md): intake makes a job ticket for each item file.
-Until then, open the job ticket yourself.
+The coordinator makes one job ticket for each `**OPEN.**` item file on `main`.
+It does this in the run with no issue: the hourly run, or a run of the coordinator workflow that you start with the issue `none`.
+The job ticket gets the label `factory:to-sort`, and its text names the item file.
+If an issue already names the item file, and it has a `factory:` label, the coordinator makes no second job ticket.
+[Coming](backlog/sf-decider-1-the-decider.md): the decider sorts the job.
+Until then, sort the job yourself.
 
-1. Open a new issue in the target.
-2. Write the title of the item as the title of the issue.
-3. In the text of the issue, write the path of the item file once, for example `docs/backlog/app-12-export-the-report.md`.
-4. Add the label `factory:ready`.
+1. Open the job ticket. Its title starts with the item ID.
+2. Remove the label `factory:to-sort`.
+3. Add the label `factory:ready`.
+4. If you open a job ticket yourself, write the path of the item file once in its text, for example `docs/backlog/app-12-export-the-report.md`.
 5. Add the label `scope:one-job`.
 6. Add one complexity label: `complexity:simple` or `complexity:complex`. The Routing rules screen shows the definition of each.
 7. If the job is risky, add the label `risk:risky`. The coordinator also adds it when the branch changes a risky path. A risky job goes only to a builder on your PC or in Anthropic's cloud. If no such builder is on, the job waits. If the job becomes risky after its builder started elsewhere, the job waits for you. Replace its `worker:` label with one of a builder on your PC or in Anthropic's cloud. If the coordinator cannot read the changed files of the branch, the job waits for you. Add the label `risk:risky`, and the security reviewer reads the branch. [Coming](backlog/sf-route-runner-host-1-a-builder-on-a-runner-takes-risky-and-complex-jobs-after-its-probe.md): a builder on a runner for a risky job.

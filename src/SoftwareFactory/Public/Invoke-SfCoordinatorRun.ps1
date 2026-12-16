@@ -32,7 +32,9 @@ function Invoke-SfCoordinatorRun {
           request that names none steps nothing (SF-COORDINATOR-EVENTS-1);
         - an issue with no factory: state label: nothing to do;
         - a job ticket: the run steps that job;
-        - none: the run steps every open job ticket at Ready, Building,
+        - none: the run does intake first (Invoke-SfCoordinatorIntake: one
+          job ticket for each OPEN item file with none; SF-INTAKE-1), then
+          steps every open job ticket at Ready, Building,
           Review or CI (Select-SfJobsToStep), from a start that moves with
           the hour (Get-SfSweepOrder).
         With -Lock comments each job runs under its own lock
@@ -114,11 +116,15 @@ function Invoke-SfCoordinatorRun {
     # an issue event names and for each job a pull request names.
     $isOpenJob = { param($doc) $doc -is [System.Collections.IDictionary] -and $doc['state'] -ceq 'open' -and (Test-SfAppJobIssue -Issue $doc) }
     $unreadWords = ''
+    $intakeWords = ''
     if ($Issue -ceq 'none') {
+        # Intake first (design section 4, Intake; SF-INTAKE-1): one job
+        # ticket for each OPEN item file with none. Its line ends the summary.
+        $intakeWords = ' ' + (Invoke-SfCoordinatorIntake -Context $context)
         try { $open = Read-SfCoordinatorOpenIssues -Repository $Repository }
-        catch { return (& $done 'Not known: the coordinator could not read the open issues. It did nothing.') }
+        catch { return (& $done ('Not known: the coordinator could not read the open issues. It stepped no job.' + $intakeWords)) }
         $picked = [long[]]@(Select-SfJobsToStep -Issues $open -SkipIssues $context.SkipIssues)
-        if (-not $picked.Count) { return (& $done 'No open job ticket needs a step.') }
+        if (-not $picked.Count) { return (& $done ('No open job ticket needs a step.' + $intakeWords)) }
         # The start moves with the hour, so every job is reached within a
         # bounded count of hourly runs (design section 5; SF-COORDINATOR-EVENTS-1).
         $hour = [long][Math]::Floor($started.ToUnixTimeSeconds() / 3600)
@@ -171,5 +177,5 @@ function Invoke-SfCoordinatorRun {
         }
         $lines.Add((Invoke-SfCoordinatorJob -Context $context -Job $job))
     }
-    & $done (($lines -join ' ') + $unreadWords) $lines.ToArray()
+    & $done (($lines -join ' ') + $unreadWords + $intakeWords) $lines.ToArray()
 }

@@ -797,6 +797,8 @@ joins them: one merge closes the issue and marks the item DONE.
 - No state file is committed (two jobs must never change the same file).
 - The issue text names the item file by its path, `docs/backlog/<file>.md`.
   The merge proof reads the item's version from that file (section 8).
+  Intake writes it (How intake makes a job ticket, below;
+  SF-JOB-TICKET-ITEM-PATH-1).
 - The item file says what routing needs (section 7; SF-ROUTE-1), in two lines:
   `> **Paths** | <path>, <path> |` names the files or folders the item
   changes, as plain paths, and
@@ -809,6 +811,66 @@ joins them: one merge closes the issue and marks the item DONE.
   guide, show the two lines. The coordinator never writes the item file. It
   reads the Paths line at intake for the risk rules, and both lines at
   routing (SF-ROUTE-INPUTS-1).
+
+**How intake makes a job ticket** (SF-INTAKE-1; `Invoke-SfCoordinatorIntake`,
+`Private/intake/Intake.ps1`). The coordinator run with no issue does intake
+first: the hourly run, and a dispatch of the coordinator workflow with the
+issue `none`. A run for one event does no intake.
+
+- **What it reads.** The default branch, the folder `docs/backlog` on it,
+  and every issue of the target, open and closed, every page. A pull
+  request in the issue list is not a job ticket.
+- **Which files.** Each `.md` file of the folder except `README.md`. Its
+  first line is `# <ITEM-ID>: <sentence>`, and the next line with text is
+  its state. Only an item at `**OPEN.**` gets a job ticket. DONE, PARKED
+  and DECIDED items get none.
+- **Already a job ticket.** An item file gets no job ticket when an issue
+  names its path and that issue is a job ticket (a `factory:` label) or a
+  coordinator source wrote it. An issue of another account with no
+  `factory:` label is not a job ticket. When a job ticket has the item's ID
+  with another path (a renamed file, or two files with one ID), intake makes
+  none, and its line says Not known.
+- **The job ticket.** The title is `<ITEM-ID>: <sentence>`. The text names
+  the item file by its path and says that file is the spec. The one label is
+  `factory:to-sort`, written in the same call as the issue. No priority
+  label: no priority is a default (section 4b). The writer reads its own
+  text back with the reader of the merge proof (`Get-SfJobTicketItemPath`),
+  so the guard can read the item's version (SF-JOB-TICKET-ITEM-PATH-1).
+- **Dropped labels.** GitHub's page for "Create an issue" says: "Only users
+  with push access can set labels for new issues. Labels are silently
+  dropped otherwise" (https://docs.github.com/en/rest/issues/issues, read
+  2026-12-16). When the answer has no `factory:to-sort`, the coordinator
+  adds it with its one label writer. A later run adds it to an open issue
+  that the coordinator wrote, that names only that item file and has no
+  `factory:` label.
+- **Limits.** A run reads at most 10 item files that have no job ticket,
+  from a start that moves with the hour, as the hourly run steps its jobs.
+  Its line says how many wait. GitHub lists at most 1,000 files of a folder
+  (https://docs.github.com/en/rest/repos/contents, read 2026-12-16), so a
+  folder of 1,000 entries or more is Not known, and intake makes nothing.
+- **Not known** (hard rule 13). A failed read of the default branch, the
+  folder or the issues makes no job ticket. An item file that cannot be
+  read, or whose first lines or name the factory does not read, gets none.
+  A folder that is not there (GitHub answers HTTP 404) holds no item.
+- **Safe to run again** (hard rule 3). The issue write is never retried
+  (section 14.1). After an error, the next run reads the issues and finds
+  the job ticket that GitHub made, so it makes no second one. A run that
+  stops after the issue write and before the label write leaves an issue
+  that the next run labels.
+- **Two runs at once.** On the GitHub Actions host, the concurrency group
+  lets one run go at a time (section 14.5). With the comment lock, a run
+  that has a job ticket to make claims the lock under the number of the
+  lock issue, which is never a job. It then reads the issues again and
+  decides on that read, and reads the lock before each write. A run with
+  nothing to write posts no claim.
+- **Not built.** A job ticket that intake makes on the GitHub Actions host
+  starts no run: a write with `GITHUB_TOKEN` starts no workflow (section
+  14.5). No run steps it at To sort until an event comes
+  (SF-INTAKE-HOURLY-1). A new item file waits for the hourly run, or
+  for a dispatch, because no `push` starts the coordinator workflow
+  (SF-INTAKE-TRIGGER-1). Not verified: that the issue list shows a new
+  issue at once, and that `GITHUB_TOKEN` keeps the label of a new issue
+  (SF-INTAKE-SANDBOX-1).
 
 **The job facts** (the owner's decisions of 2026-11-30 and 2026-12-05;
 SF-JOB-FACTS-1). Three facts about a job replace the size label. Each fact
@@ -2871,6 +2933,9 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   only start a run that finds nothing to do. Any account can write the text,
   so a number outside 1 to 9999999999 is left out, and the run reads at most
   10 `Closes` issues; it says so when it leaves the rest;
+- does intake first, in the hourly run: one job ticket for each OPEN item
+  file with none (section 4, How intake makes a job ticket; SF-INTAKE-1).
+  Its line ends the run's summary;
 - steps, in the hourly run, every open job ticket at Ready, Building, Review
   or CI, or with state labels the step table cannot read. The list is in
   issue order, and the run starts at a place that moves with the hour: the
@@ -6520,7 +6585,11 @@ runs in a month of 30 days. Your actions says:
   each month.
 
 Without the backstop, a job moves only on an event (section 5): a lost event
-leaves the job where it is until the next event on it.
+leaves the job where it is until the next event on it. Intake runs only in
+the run with no issue (section 4, How intake makes a job ticket). So
+without the backstop, a new item file gets its job ticket only when the
+owner runs the coordinator workflow by hand with the issue `none`
+(SF-INTAKE-TRIGGER-1).
 
 The default risky paths (`.github/**` and `.factory/**`) cover the workflow
 and every file of the copy, so a job that changes either gets the security

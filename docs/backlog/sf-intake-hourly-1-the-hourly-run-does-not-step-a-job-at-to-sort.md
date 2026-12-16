@@ -29,3 +29,14 @@ another open branch (SF-WORKER-ADMIN-TOKEN-1) at that time.
 - A coordinator test: the hourly run (no issue) writes the job facts of a
   job at To sort, and a second hourly run writes nothing and posts no claim.
 - A mutation of the new rule, caught.
+
+## Added 2026-12-16 (SF-INTAKE-1)
+
+Intake now makes the job ticket in the run with no issue. On the GitHub
+Actions host it writes with `GITHUB_TOKEN`, and a write with that token
+starts no workflow run (design section 14.5). So the new job ticket gets no
+event, and no run steps it at To sort until this item is done. The first
+end-to-end run (SF-FIRST-RUN-LIST-1) needs it. Intake runs before the hourly
+run reads the open issues, so once the hourly run steps a job at To sort,
+the run that made the job ticket can step it, if GitHub lists the new issue
+at once (SF-INTAKE-SANDBOX-1).

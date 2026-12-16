@@ -333,8 +333,8 @@ The [user guide](docs/user-guide.md) tells you each screen of the control panel 
 **Write a backlog item.** Each item is one file in the `docs/backlog` folder of the target.
 The `docs/backlog/README.md` file of the target says the form of an item file.
 
-**Start a job.** A job ticket is a GitHub issue. [Coming](docs/backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md): intake makes a job ticket from each item file.
-Until then, open the job ticket yourself. [The design](docs/design.md#4-a-job-ticket) says what it holds.
+**Start a job.** A job ticket is a GitHub issue. The coordinator makes one job ticket for each open item file, in the hourly run.
+The job ticket waits at To sort. [Coming](docs/backlog/sf-decider-1-the-decider.md): the decider sorts it. Until then, you sort it yourself. [The design](docs/design.md#4-a-job-ticket) says what it holds.
 
 **Watch the jobs.** `Start-SfApp -Repository <owner>/<repo>` serves the control panel on this PC.
 
