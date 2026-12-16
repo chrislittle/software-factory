@@ -1139,6 +1139,7 @@ with its reason, or the owner.
 |---|---|---|
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
+| Building | the branch is pushed, the builder has finished, and `CI result` failed on the head | starts a builder again with the failing test, in the same round; no reviewer starts. A builder pushes also when a test still fails (section 7, The test tools of a cloud worker). |
 | Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
 | Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
@@ -4141,12 +4142,48 @@ owner chose this route because it changes no network setting.
 - The step then imports both modules at the pinned versions. That import
   is the check that the step worked.
 - If a command of the step fails, the worker runs no test that needs the
-  two modules. The second line of its end record says that the tests did
-  not run. It never says that they passed: unknown stays unknown (hard
+  two modules. It never says that they passed: unknown stays unknown (hard
   rule 13). CI still runs the tests after the push.
+- A builder runs the tests of the target before it pushes, after its last
+  change: every test that it can run. If a test fails, the builder tries
+  to fix it and runs the tests again. The sandbox run of
+  SF-WORKER-START-CLOUD-1 (2026-12-04) pushed code that no test had read;
+  this step is the fix.
+- Then the builder always pushes, also when a test still fails, and its
+  end record says `finished`. It never keeps its commits back. A
+  reviewer and a security reviewer on this prompt never push: each gives
+  its verdict.
+- Why the builder pushes a failed test: an end record `failed` from the
+  head that the builder started on makes the job wait for the owner
+  (`Get-SfNextStep`, Building: "The builder stopped with an error.").
+  The commits then stay only in the cloud session, and the round loop
+  does not run. CI fails on a pushed red head, and the step table sends
+  the job back to a builder (the step table, section 5).
+- What the job does after the builder ends, for each test line:
+  - `Tests: passed.` or `Tests: not run.`: the coordinator starts the
+    reviewers, and CI runs on the head. CI and the review decide, as for
+    any push.
+  - `Tests: failed.`: CI fails on the head. If the coordinator reads that
+    failed `CI result` at Building, it starts a builder again, in the same
+    round, with the failing test, and no reviewer starts. If CI has no
+    result yet, the coordinator starts the reviewers. Then the failed
+    `CI result` sends the job back to a builder at CI, or a fix verdict
+    does at Review (SF-REVIEW-AFTER-CI-1 is open for the review that this
+    costs). A CI failure keeps the round, and no limit stops the loop yet
+    (SF-CI-FAIL-LIMIT-1).
+- The second line of every end record of a cloud worker says what the
+  tests did: `Tests: passed.` with the command, `Tests: failed.` with the
+  names of the tests, or `Tests: not run.` with the tests and the reason.
+  `Tests: passed.` is only for a run of every test after the last change.
+  The coordinator reads only the first line (`ConvertFrom-SfWorkerEndRecord`),
+  so the second line moves no job. It is for the owner. The guard still
+  takes the test result only from `CI result` (hard rule 12).
 - That this works in a live cloud run is to prove (SF-CLOUD-TEST-TOOLS-1).
   The probe read an older PSScriptAnalyzer file from the same address
-  pattern; the file of the pinned version is not measured in the cloud.
+  pattern. The file of the pinned version is not measured through the proxy
+  of the "Default" cloud environment. A build session in another cloud
+  environment, which allows the package registries, ran the lines of the
+  step on 2026-12-16, and both modules loaded (the item says more).
 
 **The owner's PC.** This part runs only when a PC work type is on. Since
 2026-12-14 the decision is that none is on by default (Where builders run
