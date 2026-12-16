@@ -64,7 +64,7 @@ BeforeAll {
 
     # Every boundary function that reads or writes GitHub, for the demo:
     # each one throws, and each test that runs the demo asks that none ran.
-    $script:boundary = @('Get-SfAppSnapshotJson', 'Read-SfAppSnapshotReads', 'Invoke-SfAppOwnerAction', 'Invoke-SfGitHubRest', 'Add-SfJobLabel', 'Remove-SfJobLabel')
+    $script:boundary = @('Get-SfAppSnapshotJson', 'Read-SfAppSnapshotReads', 'Invoke-SfAppOwnerAction', 'Invoke-SfGitHubRest', 'Set-SfCoordinatorLabels')
     function Set-SfBoundaryTrap {
         foreach ($name in $script:boundary) {
             Mock -ModuleName SoftwareFactory $name ([scriptblock]::Create("throw 'The demo called $name.'"))
