@@ -490,7 +490,7 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
         # (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1), so the tests add them.
         $script:bootTarget = InModuleScope SoftwareFactory {
             $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
-            $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
+            $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
             $files = @{ 'README.md' = "# A`n" }
             foreach ($f in $plan.Files) { $files[$f.path] = $f.text }
             @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys); files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); ghLogin = 'contoso-owner' }
@@ -619,7 +619,7 @@ Describe 'The bootstrap says which scripts it does not write (New-SfBootstrapPla
             param($Target)
             InModuleScope SoftwareFactory -Parameters @{ t = $Target } {
                 param($t)
-                New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
+                New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
             }
         }
     }

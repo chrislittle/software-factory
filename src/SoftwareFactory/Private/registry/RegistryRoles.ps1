@@ -1,12 +1,12 @@
 # Two pure checks on the work-type registry (SF-REGISTRY-1).
 #
 # Test-SfRegistryRoles: the bootstrap's check (design section 13, step 3).
-# Every role must have at least one choice that is on: the coordinator, the
-# decider, a builder, a reviewer and the release security scan. A "to prove"
-# choice counts only when the owner set it on knowingly, and the check then
-# says that it is unproven. A missing security reviewer or layer-2 scan does
-# not stop the bootstrap: each job that needs one waits for the owner (design
-# section 3a).
+# Every role must have at least one choice that is on: the coordinator, a
+# builder, a reviewer and the release security scan. A "to prove" choice
+# counts only when the owner set it on knowingly, and the check then says
+# that it is unproven. A missing decider, security reviewer or layer-2 scan
+# does not stop the bootstrap: each job that needs one waits for the owner
+# (design section 3a; the decider since SF-WORKTYPE-STARTER-SET-1).
 #
 # Compare-SfWorkTypeRegistry: what a change to the registry does to running
 # jobs (design section 7). A type turned off, or taken out, gets no new job,
@@ -18,7 +18,12 @@ function Get-SfRegistryRole {
     param()
     @(
         [pscustomobject]@{ Role = 'coordinator'; Words = 'the coordinator'; Required = $true }
-        [pscustomobject]@{ Role = 'decider'; Words = 'the decider'; Required = $true }
+        # The decider waits, and does not stop the install
+        # (SF-WORKTYPE-STARTER-SET-1): the decider workflow of the starter
+        # set is not built (SF-DECIDER-WORKFLOW-1), and the coordinator counts
+        # no answer from any other place. So each job with a missing job fact
+        # waits for the owner, as the decider line of Your actions says.
+        [pscustomobject]@{ Role = 'decider'; Words = 'the decider'; Required = $false }
         [pscustomobject]@{ Role = 'builder'; Words = 'a builder'; Required = $true }
         [pscustomobject]@{ Role = 'reviewer'; Words = 'a reviewer'; Required = $true }
         [pscustomobject]@{ Role = 'release-security-scan'; Words = 'the release security scan'; Required = $true }
@@ -34,8 +39,8 @@ function Test-SfRegistryRoles {
     .DESCRIPTION
         Returns Complete (no required role is missing), MissingRoles (required
         roles with no usable choice: the bootstrap stops and names them),
-        WaitingRoles (the security reviewer or the layer-2 scan with no usable
-        choice: jobs that need one wait for the owner), UnprovenRoles (roles
+        WaitingRoles (the decider, the security reviewer or the layer-2 scan
+        with no usable choice: jobs that need one wait for the owner), UnprovenRoles (roles
         filled only by a "to prove" choice the owner set on knowingly), and
         Reasons (one plain sentence group for each).
     #>

@@ -62,3 +62,12 @@ new workflow run, except `workflow_dispatch` and `repository_dispatch`
 (design section 14.5). So on this host, the `issue_comment` candidate of
 design section 5 starts no decider run, and `allowed_bots` does not change
 that. Design section 5 must say so when this item chooses the trigger.
+
+## Note from SF-WORKTYPE-STARTER-SET-1 (2026-12-16)
+
+The catalogue now has the entry `decider-workflow`, with the proof
+`not-built`. It is in the starter set, and the bootstrap sets it off until
+this item builds it. The role check no longer stops the install for a
+missing decider: each job with a missing job fact waits for the owner. When
+this item builds the workflow, it sets the proof to `to-prove`, and it
+decides in the design whether the role check requires the decider again.

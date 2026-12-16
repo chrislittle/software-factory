@@ -56,3 +56,10 @@ The ranked list of the items that block the first run (finding 2), first to last
 Items 7 and 8 apply only when the GitHub Actions coordinator runs the first job. SF-FIRST-RUN-LIST-1 keeps the full list.
 
 Finding 2 (blocks v1): a new install cannot move a job. The install writes no start script (`BootstrapPlan.ps1:1340-1347`); intake and the decider are not built; the install trusts the reviewer only through the GitHub App `claude` (`BootstrapPlan.ps1:358`), but the catalogue runs the reviewer on the PC (`work-types.catalog.json:163`) and the PC command refuses to start it (`PcWorkerStart.ps1:331-335`); no cloud reviewer exists; for a Copilot owner the coordinator's label starts no workflow (design lines 275-279), and the workflow cannot open the pull request (`factory-coordinator.yml:37`, `pull-requests: read`).
+
+## Note from SF-WORKTYPE-STARTER-SET-1 (2026-12-16)
+
+A new install now sets on only the starter set (design section 7, The
+starter set). The first end-to-end run of this item uses only that set.
+That run is the proof of the set, and SF-WORKTYPE-STARTER-SET-1 does not
+claim it.

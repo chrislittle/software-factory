@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-14 by SF-BUILDER-HOST-1, from its review. Kind: design and code (catalogue, samples, bootstrap).
 
-> **Open board** | Open work | 130 | **SF-REVIEWERS-OFF-PC-1** | **The bootstrap still sets the Claude reviewer and the Claude security reviewer on the owner's PC, so the PC runs more than the app** |
+> **Open board** | Open work | 130 | **SF-REVIEWERS-OFF-PC-1** | **The samples still set the Claude reviewers on the owner's PC, and no probe shows a reviewer on a builder host** |
 
 ## What is wrong
 
@@ -55,3 +55,13 @@ worker's token on the PC; section 13).
 - A schema change, if one is needed, bumps `schemaVersion` with an entry in
   `docs/schema-changes.md`.
 - Pester tests and a mutation check for each rule.
+
+## Note from SF-WORKTYPE-STARTER-SET-1 (2026-12-16)
+
+The catalogue now sets the Claude reviewer and the Claude security reviewer
+on the PC off, and marks both to prove. A new install sets on the Claude
+cloud reviewer and the Claude cloud security reviewer instead, in
+Anthropic's cloud. Their scripts are not built (SF-CLOUD-REVIEWERS-1). The
+samples in `schemas/samples/` still set the PC reviewers on, and the design
+part of this item (where a reviewer runs by default, and the identity
+probe) is still open.

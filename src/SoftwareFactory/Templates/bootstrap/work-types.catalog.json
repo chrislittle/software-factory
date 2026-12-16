@@ -26,7 +26,7 @@
       },
       "order": 30,
       "paidBy": "The owner's Claude plan",
-      "on": true,
+      "on": false,
       "proof": "proven",
       "ownerAcceptsUnproven": false,
       "scripts": {
@@ -65,7 +65,7 @@
       },
       "order": 40,
       "paidBy": "The owner's GitHub Copilot plan",
-      "on": true,
+      "on": false,
       "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
@@ -101,7 +101,7 @@
       },
       "order": 10,
       "paidBy": "The owner's GitHub Copilot plan",
-      "on": true,
+      "on": false,
       "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
@@ -164,8 +164,8 @@
       "canDo": [],
       "ciRunners": [],
       "paidBy": "The owner's Claude plan",
-      "on": true,
-      "proof": "proven",
+      "on": false,
+      "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
         "start": ".factory/work-types/claude-reviewer/start.ps1",
@@ -190,13 +190,65 @@
       "canDo": [],
       "ciRunners": [],
       "paidBy": "The owner's Claude plan",
-      "on": true,
-      "proof": "proven",
+      "on": false,
+      "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
         "start": ".factory/work-types/claude-security-reviewer/start.ps1",
         "status": ".factory/work-types/claude-security-reviewer/status.ps1",
         "stop": ".factory/work-types/claude-security-reviewer/stop.ps1"
+      },
+      "needs": "claude",
+      "agentFile": {
+        "path": ".claude/agents/factory-security-reviewer.md",
+        "role": "security-reviewer"
+      }
+    },
+    {
+      "key": "claude-cloud-reviewer",
+      "name": "Claude cloud reviewer",
+      "roles": [
+        "reviewer"
+      ],
+      "product": "A Claude Code cloud scheduled task, with the target's reviewer agent",
+      "model": "Claude Opus 5.5",
+      "runsOn": "anthropic-cloud",
+      "canDo": [],
+      "ciRunners": [],
+      "paidBy": "The owner's Claude plan",
+      "on": true,
+      "proof": "to-prove",
+      "ownerAcceptsUnproven": false,
+      "scripts": {
+        "start": ".factory/work-types/claude-cloud-reviewer/start.ps1",
+        "status": ".factory/work-types/claude-cloud-reviewer/status.ps1",
+        "stop": ".factory/work-types/claude-cloud-reviewer/stop.ps1"
+      },
+      "needs": "claude",
+      "agentFile": {
+        "path": ".claude/agents/factory-reviewer.md",
+        "role": "reviewer"
+      }
+    },
+    {
+      "key": "claude-cloud-security-reviewer",
+      "name": "Claude cloud security reviewer",
+      "roles": [
+        "security-reviewer"
+      ],
+      "product": "A Claude Code cloud scheduled task, with the target's security reviewer agent",
+      "model": "Claude Opus 5.5",
+      "runsOn": "anthropic-cloud",
+      "canDo": [],
+      "ciRunners": [],
+      "paidBy": "The owner's Claude plan",
+      "on": true,
+      "proof": "to-prove",
+      "ownerAcceptsUnproven": false,
+      "scripts": {
+        "start": ".factory/work-types/claude-cloud-security-reviewer/start.ps1",
+        "status": ".factory/work-types/claude-cloud-security-reviewer/status.ps1",
+        "stop": ".factory/work-types/claude-cloud-security-reviewer/stop.ps1"
       },
       "needs": "claude",
       "agentFile": {
@@ -290,7 +342,7 @@
       "canDo": [],
       "ciRunners": [],
       "paidBy": "The owner's Claude plan",
-      "on": true,
+      "on": false,
       "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
@@ -315,7 +367,7 @@
       "canDo": [],
       "ciRunners": [],
       "paidBy": "The target's GitHub Actions minutes",
-      "on": false,
+      "on": true,
       "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
@@ -351,6 +403,28 @@
       "needs": "azure"
     },
     {
+      "key": "decider-workflow",
+      "name": "Decider workflow",
+      "roles": [
+        "decider"
+      ],
+      "product": "A GitHub Actions workflow in the target, with the decider GitHub App and the Claude Code GitHub Action",
+      "model": "Claude Opus 5.5",
+      "runsOn": "github-hosted-runner",
+      "canDo": [],
+      "ciRunners": [],
+      "paidBy": "The target's GitHub Actions minutes and the owner's Claude plan",
+      "on": true,
+      "proof": "not-built",
+      "ownerAcceptsUnproven": false,
+      "scripts": {
+        "start": ".factory/work-types/decider-workflow/start.ps1",
+        "status": ".factory/work-types/decider-workflow/status.ps1",
+        "stop": ".factory/work-types/decider-workflow/stop.ps1"
+      },
+      "needs": "claude"
+    },
+    {
       "key": "routine-decider",
       "name": "Claude Code routine decider",
       "roles": [
@@ -362,7 +436,7 @@
       "canDo": [],
       "ciRunners": [],
       "paidBy": "The owner's Claude plan",
-      "on": true,
+      "on": false,
       "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
@@ -387,7 +461,7 @@
       "canDo": [],
       "ciRunners": [],
       "paidBy": "The Claude API credit of the owner's plan",
-      "on": true,
+      "on": false,
       "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
@@ -434,7 +508,7 @@
       "canDo": [],
       "ciRunners": [],
       "paidBy": "The owner's Claude plan",
-      "on": true,
+      "on": false,
       "proof": "proven",
       "ownerAcceptsUnproven": false,
       "scripts": {
