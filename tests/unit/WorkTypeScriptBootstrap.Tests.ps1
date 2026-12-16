@@ -339,6 +339,9 @@ Describe 'a second run, and a run that stopped on the way' {
         $stopped.Files | Should -BeNullOrEmpty
         $stopped.PullRequest | Should -BeNullOrEmpty
         ($stopped.YourActions -join "`n") | Should -Match 'Delete the branch'
+        # No pull request holds the scripts while the branch is in the way,
+        # so the line names them.
+        (Get-SfScriptLine $stopped) -join "`n" | Should -Match ([regex]::Escape('Claude cloud builder is on. The target has no start script'))
         $target.bootstrapBranchExists = $false
         $again = Get-SfPlan -Target $target
         Get-SfScriptFiles $again | Should -Be (Get-SfScriptFiles $first)
