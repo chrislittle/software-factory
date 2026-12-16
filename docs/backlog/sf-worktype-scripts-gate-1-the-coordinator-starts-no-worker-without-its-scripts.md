@@ -152,7 +152,7 @@ SF-WORKTYPE-SCRIPTS-LATE-1.
   reviewers with long names and paths: the status comment holds the real
   reason within 1000 characters).
 
-**Mutation checks of the fix round: 9 applied, 9 caught.** R1 the scripts
+**Mutation checks of the fix round: 8 applied, 8 caught, in 9 runs (R5 ran under two test files).** The re-check ran R1 again: caught. R1 the scripts
 read from `factory/job-<n>` (2 failed); R2 the scripts read from `main` by
 hand (2 failed); R3 no name cut (7 failed); R4 no path cut (6 failed); R5
 no short form (4 failed, and 1 in `Coordinator.Tests.ps1`); R6 the limit
