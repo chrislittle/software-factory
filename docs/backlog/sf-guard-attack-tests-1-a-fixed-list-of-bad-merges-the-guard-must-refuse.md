@@ -104,7 +104,7 @@ caught.**
   - main merged in, Not known: merge-base-not-readable, main-head-not-readable.
   - main merged in, refused: main-not-merged-in.
   - test record, changed files not readable: changed-files-not-readable.
-  - test record, the call: the seven test-record cases and merge-base-not-readable.
+  - test record, the call: the six test-record cases and merge-base-not-readable.
   - waits for the owner, Not known and refused: the three waits-for-owner cases.
   - factory pause, Not known and refused: factory-paused-text, factory-paused.
   - main green, head of main not readable: main-head-not-readable.
@@ -113,9 +113,9 @@ caught.**
   - version, the call and the refusal inside: version-later, version-not-readable.
   - release stop, Not known and refused: release-stop-not-readable, release-stop.
 - The shared-account refusal (SF-VERDICT-SOURCE-1). All caught:
-  - the compare in `Get-SfRecordFinding` made false: the nine shared cases.
+  - the compare in `Get-SfRecordFinding` made false: the eight shared cases.
   - the other-role logins never built when the factory merges by itself:
-    the nine shared cases.
+    the eight shared cases.
   - `-OtherRoleLogins` removed from each of the five calls in the guard
     (review, gaming, security pass, layer-2 scan, test record): each caught by
     its own shared case.
@@ -172,7 +172,7 @@ caught.**
   Fixed: the count is held to the list as the run phase reads it. The
   mutation that empties the discovery list makes it fail.
 - MUST FIX: three refusals had no attack case. Fixed with 18 new cases:
-  - the shared-account refusal: nine cases. They start from the allowed
+  - the shared-account refusal: eight cases. They start from the allowed
     variant factory-merges-by-itself, in which each role has its own
     account and the guard allows the proof (a test proves it). The cases
     share the reviewer's account with the coordinator, an owner, the
