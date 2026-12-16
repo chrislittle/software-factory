@@ -71,3 +71,8 @@ this item builds it. The role check no longer stops the install for a
 missing decider: each job with a missing job fact waits for the owner. When
 this item builds the workflow, it sets the proof to `to-prove`, and it
 decides in the design whether the role check requires the decider again.
+
+When this item changes the proof, it also changes the role-check reason in
+`RegistryRoles.ps1`: today any proof other than `not-built` gives "is off".
+A `to-prove` entry that is on in the file but that the owner did not accept
+must get a true reason (re-check of SF-WORKTYPE-STARTER-SET-1, note).
