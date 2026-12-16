@@ -993,22 +993,29 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/1/comments' }
         Use-SfFakeGitHub $gh
         $r = Invoke-SfRun
-        $gh.writes | Should -Be 1 -Because 'only the claim was posted'
+        # Changed on purpose by SF-LOCK-UNKNOWN-1: the run also posts a lock
+        # note on the lock issue (design section 5, A lock read that fails).
+        $gh.writes | Should -Be 2 -Because 'only the claim and the lock note were posted'
+        @($gh.calls | Where-Object { $_ -notlike 'GET *' -and $_ -notlike '*/issues/1/comments' }).Count | Should -Be 0 -Because 'nothing is written to the job'
         $r.Summary | Should -Match 'Not known'
     }
 
-    It 'a lock read that fails just before the release is Not known, never a release by another run' {
+    It 'a lock read that fails just before the release is Not known: the run that held the lock posts its release' {
         # The lock issue is read after the claim wait, before the one step,
-        # and before the release: the third read fails.
+        # and before the release: the third read fails. Changed on purpose by
+        # SF-LOCK-UNKNOWN-1 (design section 5, A lock read that fails): the
+        # run held the lock at its last read that worked, and its claim is
+        # young, so no other run can hold the lock. Before, it posted no
+        # release, and the job waited 30 minutes for a stale claim.
         $gh = New-SfFakeGitHub
         $script:lockReads = 0
         $gh.failOn = { param($m, $p) if ($m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/1/comments') { $script:lockReads++; return ($script:lockReads -eq 3) }; $false }
         Use-SfFakeGitHub $gh
         $r = Invoke-SfRun
-        $script:lockReads | Should -Be 3
         @(Get-SfStarts $gh).Count | Should -Be 1 -Because 'the step ran before the failed read'
-        @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
-        $r.Summary | Should -Match 'Not known: the coordinator could not read the lock issue before its release\. It posted no release\.'
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+        @(Get-SfLockLines $gh | Where-Object { $_ -like 'lock not known *' }).Count | Should -Be 0
+        $r.Summary | Should -Match 'Not known: the coordinator could not read the lock issue before its release\. Its last lock read showed that it held the lock, so it posted its release\.'
         $r.Summary | Should -Not -Match 'A release came after'
     }
 }
@@ -2609,6 +2616,352 @@ Describe 'Invoke-SfCoordinatorRun: kill and resume with failed reads (SF-READ-WA
         $s = Invoke-SfReadWaitLife -KillAt 2
         $s.Counts[0] | Should -Be 0 -Because 'the count write itself was stopped'
         $s.Counts[1] | Should -Be 1
+    }
+}
+
+Describe 'Invoke-SfCoordinatorRun: a lock read that fails reaches the owner (SF-LOCK-UNKNOWN-1)' {
+    # Design section 5, A lock read that fails. A run that ends with a lock
+    # that is Not known, and posts no release, posts one lock note on the lock
+    # issue. A run that holds the lock and counts 3 notes for the job since
+    # its last release makes the job wait for the owner, with "Lock: Not
+    # known" and the lock issue that could not be read. A run that held the
+    # lock at its last read that worked posts its release after a failed read.
+    AfterEach { Complete-SfFakeGitHubTest }
+    BeforeAll {
+        $script:lockPath = 'repos/contoso/target/issues/1/comments'
+        function Set-SfLockReadFails {
+            param($Gh)
+            $script:lockFails = $true
+            $Gh.failOn = { param($m, $p) $script:lockFails -and $m -eq 'GET' -and $p -eq $script:lockPath }
+        }
+        function Invoke-SfFailedLockRuns {
+            <# Runs that each claim, cannot read the lock issue, and post a lock note: one minute apart. #>
+            param($Gh, [int]$Count)
+            Set-SfLockReadFails $Gh
+            for ($i = 0; $i -lt $Count; $i++) {
+                $Gh.clock = $Gh.clock.AddMinutes(1)
+                $script:failedLine = (Invoke-SfRun).Summary
+            }
+            $script:lockFails = $false
+        }
+        function Get-SfLockNotes { param($Gh) @(Get-SfLockLines $Gh | Where-Object { $_ -like 'lock not known job 7 claim *' }) }
+        function Get-SfLockWords { param([int]$Count, [bool]$AnswerKnown = $true) InModuleScope SoftwareFactory -Parameters @{ c = $Count; k = $AnswerKnown } { param($c, $k) Get-SfLockNotKnownWords -LockIssue 1 -Count $c -AnswerKnown $k } }
+        function Set-SfOwnerAnswer {
+            <# The owner removes factory:needs-owner from the job ticket by hand, one minute later: the owner's answer. #>
+            param($Gh)
+            $Gh.clock = $Gh.clock.AddMinutes(1)
+            Add-SfFakeLabelEvent -Gh $Gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+        }
+    }
+
+    It 'one failed lock read: the run does nothing, posts a lock note with its claim, and reports nothing to the owner' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Invoke-SfFailedLockRuns $gh 1
+        $lines = Get-SfLockLines $gh
+        $lines.Count | Should -Be 2
+        $claim = @($gh.issues['1'].comments | Where-Object { $_.body -like 'claim job 7 *' })[0]
+        $lines[1] | Should -BeExactly "lock not known job 7 claim $($claim.id)"
+        $script:failedLine | Should -Match 'Not known: the coordinator could not read the lock issue\. It did nothing\. It posted a lock note on the lock issue\.'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        Get-SfStatusBody $gh | Should -BeNullOrEmpty -Because 'a run that does not hold the lock writes nothing to the job'
+    }
+
+    It '<Fails> failed lock reads: the next run that holds the lock steps the job, and the owner gets no word' -ForEach @(
+        @{ Fails = 1 }
+        @{ Fails = 2 }
+    ) {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Invoke-SfFailedLockRuns $gh $Fails
+        @(Get-SfLockNotes $gh).Count | Should -Be $Fails
+        # The first claim is stale 30 minutes after it: the next run takes it over.
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $r = Invoke-SfRun
+        $r.Summary | Should -Not -Match 'Lock: Not known'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7' -Because 'the release starts the count again'
+        @($gh.calls | Where-Object { $_ -like 'GET repos/contoso/target/issues/7/events*' }).Count | Should -Be 0 -Because 'under the limit the run reads no issue events'
+    }
+
+    It 'three failed lock reads: the next run that holds the lock makes the job wait for the owner with Lock: Not known' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Invoke-SfFailedLockRuns $gh 3
+        # While the first claim is not stale, a run whose read works does
+        # not hold the lock: it does nothing, and counts nothing.
+        $gh.clock = $gh.clock.AddMinutes(1)
+        $blocked = Invoke-SfRun
+        $blocked.Summary | Should -Match 'another coordinator run holds the lock'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $r = Invoke-SfRun
+        $words = Get-SfLockWords 3
+        $words | Should -BeExactly 'Lock: Not known. The lock issue #1 has 3 lock notes for this job after its last release and after the last answer of the owner. If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note.'
+        $r.Summary | Should -Match ([regex]::Escape("$words The job waits for the owner."))
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $doc = Get-SfStatusDoc $gh
+        $doc.reason | Should -BeExactly $words
+        $doc.needsOwner | Should -BeTrue
+        @(Get-SfStarts $gh).Count | Should -Be 0 -Because 'the run does no other step for the job'
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+
+        # The job waits for the owner: the next run posts no claim.
+        $before = @(Get-SfLockLines $gh).Count
+        $gh.clock = $gh.clock.AddMinutes(1)
+        $null = Invoke-SfRun
+        @(Get-SfLockLines $gh).Count | Should -Be $before
+
+        # The owner removes the label. The release started the count again,
+        # so the next run steps the job.
+        $null = $gh.issues['7'].labels.Remove('factory:needs-owner')
+        $gh.clock = $gh.clock.AddMinutes(1)
+        $next = Invoke-SfRun
+        $next.Summary | Should -Not -Match 'Lock: Not known'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'the report cannot be written: the run posts no release, and the next run that holds the lock reports again' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Invoke-SfFailedLockRuns $gh 3
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/labels' }
+        $r = Invoke-SfRun
+        $r.Summary | Should -Match 'The coordinator could not write that to the job ticket\. It posted no release, so the next run that holds the lock tries again\.'
+        @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+
+        $gh.failOn = $null
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $again = Invoke-SfRun
+        $again.Summary | Should -Match 'Lock: Not known\. The lock issue #1 has 3 lock notes for this job'
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly (Get-SfLockWords 3)
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+    }
+
+    It 'the stop is cut after its label (the status write fails), and the owner answers: later runs do not stop the job again (review finding 1)' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Invoke-SfFailedLockRuns $gh 3
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/comments' }
+        $r = Invoke-SfRun
+        $r.Summary | Should -Match 'could not write that to the job ticket'
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner' -Because 'the label write came before the status write'
+        @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
+        $gh.failOn = $null
+
+        Set-SfOwnerAnswer $gh
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $one = Invoke-SfRun
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $two = Invoke-SfRun
+        $one.Summary | Should -Not -Match 'Lock: Not known'
+        $two.Summary | Should -Not -Match 'Lock: Not known'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        @(Get-SfStarts $gh).Count | Should -Be 1 -Because 'the owner answered: the notes before the answer do not count'
+    }
+
+    It 'the stop is cut after its label, and the owner does not answer: the next run that holds the lock writes the reason' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Invoke-SfFailedLockRuns $gh 3
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/comments' }
+        $null = Invoke-SfRun
+        $gh.failOn = $null
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $again = Invoke-SfRun
+        $again.Summary | Should -Match ([regex]::Escape("$(Get-SfLockWords 3) The job waits for the owner."))
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly (Get-SfLockWords 3)
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+    }
+
+    It 'the owner answered, and 3 new failed lock reads come after the answer: the next run that holds the lock stops the job again' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Invoke-SfFailedLockRuns $gh 3
+        # The run that reports stops at its release (write 6 of that run).
+        $gh.killAt = $gh.writes + 6
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $null = Invoke-SfRun
+        $gh.dead = $false
+        $gh.killAt = 0
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly (Get-SfLockWords 3)
+        Set-SfOwnerAnswer $gh
+        Invoke-SfFailedLockRuns $gh 3
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $r = Invoke-SfRun
+        $r.Summary | Should -Match ([regex]::Escape("$(Get-SfLockWords 3) The job waits for the owner."))
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+    }
+
+    It 'the issue events of the job ticket cannot be read: the job waits for the owner, and the reason says that the answer is Not known' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Invoke-SfFailedLockRuns $gh 3
+        $gh.clock = $gh.clock.AddMinutes(31)
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/7/events' }
+        $r = Invoke-SfRun
+        $words = Get-SfLockWords 3 $false
+        $words | Should -Match 'Not known: the coordinator could not read the issue events of the job ticket'
+        $r.Summary | Should -Match ([regex]::Escape("$words The job waits for the owner."))
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly $words
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
+    }
+
+    It 'the read before the release fails and the claim is older than half the stale limit: no release, and a lock note' {
+        $gh = New-SfFakeGitHub
+        $script:lockReads = 0
+        $gh.failOn = { param($m, $p) if ($m -eq 'GET' -and $p -eq $script:lockPath) { $script:lockReads++; return ($script:lockReads -eq 3) }; $false }
+        # After the read before the step, the clock moves 16 minutes: the
+        # step started inside the time limit, and ends late.
+        $gh.onRead = { param($m, $p) if ($p -eq $script:lockPath -and $script:lockReads -eq 2) { $script:gh.clock = $script:gh.clock.AddMinutes(16) } }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        @(Get-SfLockLines $gh | Where-Object { $_ -like 'release *' }).Count | Should -Be 0
+        $claim = @($gh.issues['1'].comments | Where-Object { $_.body -like 'claim job 7 *' })[0]
+        (Get-SfLockLines $gh)[-1] | Should -BeExactly "lock not known job 7 claim $($claim.id)"
+        $r.Summary | Should -Match 'before its release\. It posted no release\. It posted a lock note on the lock issue\.'
+    }
+
+    It 'a slow winner finds a takeover, and its read before the release fails: no release, so the claim of the run that took over stays' {
+        # Step 1 is a label repair; after it another run takes the lock over.
+        # Read 1 comes after the claim wait, read 2 before step 1. Read 3
+        # (before step 2) finds the release after the claim. Read 4 (before
+        # the release) fails: the last read that worked said not held, so a
+        # release would void the claim of the run that took over.
+        $gh = New-SfFakeGitHub
+        $gh.issues['7'].labels.Add('factory:building'); $gh.issues['7'].labels.Add('round:1')
+        $script:lockReads = 0
+        $gh.failOn = { param($m, $p) if ($m -eq 'GET' -and $p -eq $script:lockPath) { $script:lockReads++; return ($script:lockReads -eq 4) }; $false }
+        Use-SfFakeGitHub $gh
+        $gh.afterWrite[2] = {
+            $claim = @($script:gh.issues['1'].comments | Where-Object { $_.body -like 'claim job 7 *' })[0]
+            $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body "release job 7 stale $($claim.id)"
+            $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body 'claim job 7 token takentakentakenx'
+        }
+        $r = Invoke-SfRun
+        $script:lockReads | Should -Be 4
+        @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        $r.Summary | Should -Match 'It posted no release\. It posted a lock note on the lock issue\.'
+    }
+
+    It 'two runs at once, and the winner''s read before its release fails: one worker, the other run did nothing, and one release' {
+        $gh = New-SfFakeGitHub
+        $script:lockReads = 0
+        # Read 1: the second run, inside the first run's claim wait. Read 2:
+        # the first run after its wait. Read 3: before its step. Read 4:
+        # before its release, and it fails.
+        $gh.failOn = { param($m, $p) if ($m -eq 'GET' -and $p -eq $script:lockPath) { $script:lockReads++; return ($script:lockReads -eq 4) }; $false }
+        Use-SfFakeGitHub $gh
+        $gh.onWait = { $script:second = Invoke-SfRun }
+        $r = Invoke-SfRun
+        $script:second.Summary | Should -Match 'another coordinator run holds the lock'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $lines = Get-SfLockLines $gh
+        @($lines | Where-Object { $_ -like 'claim *' }).Count | Should -Be 2
+        @($lines | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 1
+        $lines[-1] | Should -BeExactly 'release job 7'
+        $r.Summary | Should -Match 'so it posted its release'
+        @(Get-SfLockNotes $gh).Count | Should -Be 0
+    }
+
+    Context 'kill and resume (hard rule 3)' {
+        It 'a failed run stopped at its write <Kill> (1 claim, 2 lock note): later runs step the job once' -ForEach @(
+            @{ Kill = 1 }
+            @{ Kill = 2 }
+        ) {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            $gh.killAt = $Kill
+            Invoke-SfFailedLockRuns $gh 1
+            $gh.dead = $false
+            $gh.killAt = 0
+            for ($i = 0; $i -lt 3; $i++) { $gh.clock = $gh.clock.AddMinutes(31); $null = Invoke-SfRun }
+            @(Get-SfStarts $gh).Count | Should -Be 1
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        }
+
+        It 'the run that reports, stopped at its write <Kill>: later runs end with the job waiting for the owner and no worker' -ForEach @(
+            # The writes of the run that reports: 1 its claim, 2 the takeover's
+            # release, 3 its claim again, 4 the needs-owner label, 5 the status
+            # comment, 6 the release (measured in the fix round: the list had
+            # left out the first claim, so the release was never stopped).
+            @{ Kill = 1 }, @{ Kill = 2 }, @{ Kill = 3 }, @{ Kill = 4 }, @{ Kill = 5 }, @{ Kill = 6 }
+        ) {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            Invoke-SfFailedLockRuns $gh 3
+            $gh.writes | Should -Be 6 -Because 'each failed run writes its claim and its lock note'
+            $gh.killAt = 6 + $Kill
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            $gh.dead = $false
+            $gh.killAt = 0
+            for ($i = 0; $i -lt 3; $i++) { $gh.clock = $gh.clock.AddMinutes(31); $null = Invoke-SfRun }
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            $statuses = @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })
+            $statuses.Count | Should -BeLessOrEqual 1
+            # The owner did not answer: the next run that holds the lock writes
+            # the reason that the stopped run did not write.
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly (Get-SfLockWords 3)
+        }
+
+        It 'the run that reports, stopped at its write <Kill>, then the owner answers: two later runs do not stop the job again (review finding 1)' -ForEach @(
+            # 5 the status comment (the label is set), 6 the release.
+            @{ Kill = 5 }, @{ Kill = 6 }
+        ) {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            Invoke-SfFailedLockRuns $gh 3
+            $gh.killAt = $gh.writes + $Kill
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            $gh.dead = $false
+            $gh.killAt = 0
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0 -Because 'the kill came before the release'
+            Set-SfOwnerAnswer $gh
+            $lines = @(for ($i = 0; $i -lt 2; $i++) { $gh.clock = $gh.clock.AddMinutes(31); (Invoke-SfRun).Summary })
+            $lines | Should -Not -Match 'Lock: Not known'
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            @(Get-SfStarts $gh).Count | Should -Be 1
+        }
+
+        It 'the run that reports, stopped at its release, then a GitHub App removes the label: that is no answer of the owner, so the next run stops the job again' {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            Invoke-SfFailedLockRuns $gh 3
+            $gh.killAt = $gh.writes + 6
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            $gh.dead = $false
+            $gh.killAt = 0
+            $gh.clock = $gh.clock.AddMinutes(1)
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -App 'claude'
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $r = Invoke-SfRun
+            $r.Summary | Should -Match ([regex]::Escape("$(Get-SfLockWords 3) The job waits for the owner."))
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            @(Get-SfStarts $gh).Count | Should -Be 0
+        }
     }
 }
 
