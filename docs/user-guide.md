@@ -524,7 +524,8 @@ It does not check a worker that starts with another token or another account.
 When it is Missing, the account that `gh` used for the check can have admin rights on the target. A PC worker with that sign-in can then change the rules.
 This line matters only while a work type on your PC is on, of any role. Today the bootstrap sets the reviewer and the security reviewer on your PC, so it matters for every target. Then do not make the merge GitHub App before this line is Passed. Today the check reads it for every target. [Coming](backlog/sf-worker-admin-pc-only-1-the-worker-admin-rights-line-applies-only-when-a-pc-builder-is-on.md): the line checks only a target with a work type on your PC.
 Work-type scripts is Missing when a work type that is on has no start, status or stop script in the target.
-The line names each work type and each path. The bootstrap writes only the scripts of the Copilot cloud agent, so this line is Missing after a new install.
+The line names each work type and each path. The bootstrap writes the scripts of each work type that is on, when the factory has their templates.
+The factory has no templates for the Claude reviewer and the Claude security reviewer yet. So this line is Missing after a new install. It names them. It also names the Copilot cloud agent when the bootstrap ran while the line Copilot start was not Passed.
 Copilot start is Passed when the Copilot cloud agent is off. When it is on, the line reads the environment `factory-copilot-start`.
 It is Passed only when that environment lets only the default branch use it, and holds the secret `FACTORY_COPILOT_START_TOKEN`.
 When it is Missing or Not known, the bootstrap does not write the workflow `factory-copilot-start.yml`. Your actions gives the steps for the token.

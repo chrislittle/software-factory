@@ -83,12 +83,15 @@ function Get-SfCopilotAgentScriptPlan {
         the bootstrap pull request (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
     .DESCRIPTION
         For each entry of the Copilot cloud agent that is on, and each of its
-        three scripts: the text of the factory template. The bootstrap writes
-        a script only at the path the catalogue names for it, so a path that
-        the owner changed is never written (the script check names it).
-        Files: the scripts to add. Sentences: one for each script the target
-        has with another text. The bootstrap never changes such a script.
-        -Catalog: the catalogue (Get-SfBootstrapCatalog).
+        three scripts: the text of the factory template. The rules are those
+        of every work type (Get-SfWorkTypeScriptPlan,
+        SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1): only at the path the catalogue
+        names, never over a script the target has. Only the entries differ:
+        this plan takes the Copilot cloud agent, which the gate of the
+        Copilot start holds, and the plan of the other work types leaves it
+        out. Files: the scripts to add. Sentences: one for each script the
+        target has with another text. -Catalog: the catalogue
+        (Get-SfBootstrapCatalog).
     #>
     [CmdletBinding()]
     param(
@@ -96,28 +99,7 @@ function Get-SfCopilotAgentScriptPlan {
         [Parameter(Mandatory)][System.Collections.IDictionary]$Registry,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Catalog
     )
-    $files = [System.Collections.Generic.List[object]]::new()
-    $sentences = [System.Collections.Generic.List[string]]::new()
-    $have = @($Target['paths'] | ForEach-Object { [string]$_ })
-    foreach ($entry in @(@($Registry['workTypes']) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['on'] -eq $true -and (Test-SfCopilotAgentWorkType -Entry $_) })) {
-        $key = [string]$entry['key']
-        $known = @(@($Catalog['workTypes']) | Where-Object { [string]$_['key'] -ceq $key })
-        if (-not $known.Count -or $key -cnotmatch '\A[a-z0-9-]+\z') { continue }
-        foreach ($scriptName in (Get-SfWorkerScriptName)) {
-            $path = [string]$entry['scripts'][$scriptName]
-            if ($path -cne [string]$known[0]['scripts'][$scriptName] -or -not (Test-SfWorkerScriptPath -Path $path)) { continue }
-            $text = (Get-SfBootstrapTemplateText -Name "work-types/$key/$scriptName.ps1") -replace "`r`n", "`n"
-            if ($have -ccontains $path) {
-                if ([string]$Target['files'][$path] -cne $text) {
-                    $sentences.Add("$path is not the factory's $scriptName script of $([string]$entry['name']). The bootstrap does not change it. Compare it with the template of the factory.")
-                }
-                continue
-            }
-            if (@($files | Where-Object { $_.path -ceq $path }).Count) { continue }
-            $files.Add([pscustomobject]@{ path = $path; text = $text; change = 'add' })
-        }
-    }
-    [pscustomobject]@{ Files = $files.ToArray(); Sentences = $sentences.ToArray() }
+    Get-SfWorkTypeScriptPlan -Target $Target -Registry $Registry -Catalog $Catalog -Entries { param($entry) Test-SfCopilotAgentWorkType -Entry $entry }
 }
 
 function Get-SfCopilotStartTokenAction {

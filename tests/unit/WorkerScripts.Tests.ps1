@@ -486,7 +486,8 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
 
     BeforeAll {
         # The target of the bootstrap, merged. The bootstrap writes no script
-        # yet (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1), so the test adds them.
+        # of a reviewer yet: the factory has no template for one
+        # (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1), so the tests add them.
         $script:bootTarget = InModuleScope SoftwareFactory {
             $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
             $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude' }
@@ -507,8 +508,10 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
         $line = Get-SfScriptsLine $script:bootTarget
         $line.Count | Should -Be 1
         $line[0].Result | Should -Be 'Missing'
-        $line[0].Detail | Should -Match ([regex]::Escape('Claude Code builder on the PC is on. The target has no start script (.factory/work-types/claude-code-pc-builder/start.ps1), no status script (.factory/work-types/claude-code-pc-builder/status.ps1) and no stop script (.factory/work-types/claude-code-pc-builder/stop.ps1).'))
-        $line[0].Detail | Should -Match 'Claude reviewer is on\.'
+        # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the bootstrap wrote the scripts of
+        # the builders, and no template of a reviewer exists yet.
+        $line[0].Detail | Should -Match ([regex]::Escape('Claude reviewer is on. The target has no start script (.factory/work-types/claude-reviewer/start.ps1), no status script (.factory/work-types/claude-reviewer/status.ps1) and no stop script (.factory/work-types/claude-reviewer/stop.ps1).'))
+        $line[0].Detail | Should -Not -Match 'builder'
         $line[0].Detail | Should -Match 'A work type with no start script starts no worker\.$'
     }
 
@@ -542,7 +545,9 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
         $gone = ".factory/work-types/claude-cloud-builder/$Script.ps1"
         $all | Should -Contain $gone
         $t = $script:bootTarget.Clone()
-        $t.paths = @($script:bootTarget.paths) + @($all | Where-Object { $_ -cne $gone })
+        # The bootstrap wrote the scripts of the cloud builder
+        # (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1), so the test takes one away.
+        $t.paths = @(@($script:bootTarget.paths) + $all | Where-Object { $_ -cne $gone } | Sort-Object -Unique)
         $line = Get-SfScriptsLine $t
         $line[0].Result | Should -Be 'Missing'
         $words = "Claude cloud builder is on. The target has no $Script script ($gone)."
@@ -622,14 +627,17 @@ Describe 'The bootstrap says which scripts it does not write (New-SfBootstrapPla
     It 'adds one Your actions line that names each work type with no script, in the pull request too' {
         $plan = New-SfTestPlan (New-SfTestTarget)
         $plan.Stop | Should -BeFalse
-        $mine = @($plan.YourActions | Where-Object { $_ -like 'The bootstrap writes no start, status or stop script yet.*' })
+        # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the plan writes the scripts of the
+        # two Claude builders, so the line names only the reviewers, whose
+        # templates the factory does not have yet.
+        $mine = @($plan.YourActions | Where-Object { $_ -like 'The target and the bootstrap pull request do not hold these scripts.*' })
         $mine.Count | Should -Be 1
-        $mine[0] | Should -Match ([regex]::Escape('Claude Code builder on the PC is on. The target has no start script (.factory/work-types/claude-code-pc-builder/start.ps1)'))
-        $mine[0] | Should -Match 'Claude reviewer is on\.'
+        $mine[0] | Should -Match ([regex]::Escape('Claude reviewer is on. The target has no start script (.factory/work-types/claude-reviewer/start.ps1)'))
+        $mine[0] | Should -Not -Match 'Claude Code builder on the PC'
         $mine[0] | Should -Match 'A work type with no start script starts no worker\.$'
-        $plan.PullRequest.body | Should -Match 'The bootstrap writes no start, status or stop script yet\.'
-        # The plan writes no script file: the line is the truth about it.
-        @($plan.Files | Where-Object { $_.path -like '.factory/work-types/*' }).Count | Should -Be 0
+        $plan.PullRequest.body | Should -Match 'The target and the bootstrap pull request do not hold these scripts\.'
+        @($plan.Files | Where-Object { $_.path -like '.factory/work-types/claude-code-pc-builder/*' }).Count | Should -Be 3
+        @($plan.Files | Where-Object { $_.path -like '.factory/work-types/claude-reviewer/*' }).Count | Should -Be 0
     }
 
     It 'adds no such line when the target has the scripts of its own registry' {
