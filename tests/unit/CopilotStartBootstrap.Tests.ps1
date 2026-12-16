@@ -148,7 +148,26 @@ Describe 'the bootstrap writes the Copilot start when the environment is ready' 
     It 'the script check finds no problem of the Copilot cloud agent after this pull request' {
         $plan = Get-SfPlan
         ($plan.YourActions -join "`n") | Should -Not -Match 'copilot-coding-agent/'
-        ($plan.YourActions -join "`n") | Should -Match 'The bootstrap writes only the scripts of the Copilot cloud agent\.'
+        # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the line names only the scripts
+        # that no bootstrap pull request holds (the reviewers, which have no
+        # template yet).
+        ($plan.YourActions -join "`n") | Should -Match 'The target and the bootstrap pull request do not hold these scripts\. Claude reviewer is on\.'
+    }
+
+    It 'each file is in the pull request once, and only the Copilot plan writes the scripts of the Copilot cloud agent' {
+        # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the plan of the other work types
+        # leaves the Copilot cloud agent out, and the Copilot plan takes only it.
+        $plan = Get-SfPlan
+        $paths = @($plan.Files | ForEach-Object { [string]$_.path })
+        @($paths | Sort-Object -Unique).Count | Should -Be $paths.Count
+        foreach ($p in $script:scriptPaths) { Get-SfPlanFile $plan $p | Should -Not -BeNullOrEmpty -Because $p }
+        $copilotOnly = InModuleScope SoftwareFactory -Parameters @{ pl = $plan } {
+            param($pl)
+            $registry = (ConvertFrom-SfWorkTypeRegistry -Json (@($pl.Files | Where-Object path -eq '.factory/work-types.json')[0].text)).Registry
+            $t = @{ paths = @('README.md'); files = @{} }
+            @((Get-SfCopilotAgentScriptPlan -Target $t -Registry $registry -Catalog (Get-SfBootstrapCatalog)).Files | ForEach-Object path)
+        }
+        @($copilotOnly | Sort-Object) | Should -Be @($script:scriptPaths | Sort-Object)
     }
 
     It 'the default risky paths of the planned settings cover the workflow and the scripts' {

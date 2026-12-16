@@ -34,6 +34,18 @@ function Get-SfBootstrapTemplateText {
     [System.IO.File]::ReadAllText($file)
 }
 
+function Test-SfBootstrapTemplate {
+    <#
+        True when the factory has the file -Name in Templates/bootstrap, in
+        the same clone as the module (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: a
+        script whose template is not there is not written).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Name)
+    [System.IO.File]::Exists([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' 'Templates' 'bootstrap' $Name)))
+}
+
 function Get-SfFactoryLabel {
     <#
         The labels of design section 4 and 4b that do not depend on a job:
@@ -1065,6 +1077,12 @@ function New-SfBootstrapPlan {
         }
         else { $copilotScriptPlan = Get-SfCopilotAgentScriptPlan -Target $Target -Registry $registry -Catalog $catalog }
     }
+    # The scripts of every other work type that is on and gets a start record
+    # (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1; design section 13, step 5): from the
+    # templates the catalogue names, only at the catalogue's paths, never
+    # over a script the target has. The Copilot cloud agent is left out: its
+    # scripts keep the gate of the Copilot start above.
+    $scriptPlan = Get-SfWorkTypeScriptPlan -Target $Target -Registry $registry -Catalog $catalog -Entries { param($entry) -not (Test-SfCopilotAgentWorkType -Entry $entry) }
 
     # The GitHub Actions coordinator (SF-ACTIONS-BOOTSTRAP-1, design section
     # 14.5): when it is on in the registry, new or the target's own, the pull
@@ -1178,6 +1196,7 @@ function New-SfBootstrapPlan {
     if ($mergeWorkflowPlan -and $mergeWorkflowPlan.File) { $files.Add($mergeWorkflowPlan.File) }
     if ($copilotWorkflowPlan -and $copilotWorkflowPlan.File) { $files.Add($copilotWorkflowPlan.File) }
     if ($copilotScriptPlan) { foreach ($f in $copilotScriptPlan.Files) { $files.Add($f) } }
+    foreach ($f in $scriptPlan.Files) { $files.Add($f) }
 
     $ownIssues = @($foundControl, $settings.controlIssue, $settings.coordinator.lockIssue | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
     $import = @(Get-SfBacklogImport -Target $Target -ExcludeIssues $ownIssues)
@@ -1418,18 +1437,18 @@ function New-SfBootstrapPlan {
         $actions.Add("More than one coordinator is on in ${registryPath}: $(Join-SfWorkTypeName -Entries $usableCoordinators -Word 'and'). A coordinator run does nothing while two are on. Set one off.")
     }
     # SF-WORKTYPE-SCRIPTS-1 (design section 7, How a worker starts): the
-    # bootstrap writes no start, status or stop script yet, but for the
-    # Copilot cloud agent (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1,
-    # SF-COPILOT-AGENT-START-BOOTSTRAP-1). The owner reads which work types
-    # cannot start, from the same check as Test-SfFactoryReady, on the files
-    # of the default branch and the scripts this pull request adds.
-    # The files are cleared while a bootstrap pull request or branch is in
-    # the way, so only scripts of this pull request count.
-    $plannedScripts = @(if ($copilotScriptPlan -and -not ($open -or $branchInTheWay)) { @($copilotScriptPlan.Files | ForEach-Object { [string]$_.path }) })
+    # owner reads which work types cannot start, from the same check as
+    # Test-SfFactoryReady, on the files of the default branch and the scripts
+    # of the bootstrap pull request (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1). An own
+    # open bootstrap pull request holds exactly the planned files
+    # (Test-SfBootstrapPullRequestOwn), so its scripts count. A branch in
+    # the way holds no pull request, so then no planned script counts.
+    # A script the target has with another text gets its own line first.
+    foreach ($s in @($scriptPlan.Sentences)) { $actions.Add($s) }
+    $plannedScripts = @(if (-not $branchInTheWay) { @(@(if ($copilotScriptPlan) { $copilotScriptPlan.Files }) + @($scriptPlan.Files)) | ForEach-Object { [string]$_.path } })
     $scriptProblems = @(Get-SfWorkTypeScriptProblem -Registry $registry -Paths ([string[]]@(@($Target['paths'] | ForEach-Object { [string]$_ }) + $plannedScripts)))
     if ($scriptProblems.Count) {
-        $scriptStart = if ($plannedScripts.Count) { 'The bootstrap writes only the scripts of the Copilot cloud agent. ' } else { 'The bootstrap writes no start, status or stop script yet. ' }
-        $actions.Add($scriptStart + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
+        $actions.Add('The target and the bootstrap pull request do not hold these scripts. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
     }
     if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")

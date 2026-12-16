@@ -16,6 +16,11 @@ the module copy. The open pull request lacks them, so the run stops and says
 that the bootstrap did not make it, or that it changed after. Both are wrong.
 A newer factory commit of the module copy has the same effect.
 
+SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1 (2026-12-16) has the same effect: a
+bootstrap pull request that a factory before it opened holds no start,
+status or stop script, and the next plan holds the scripts of each work
+type that has templates. A new template in the factory does the same.
+
 docs/owner-actions.md, action 17, step 7, tells the owner to merge or close
 the open bootstrap pull request first. The stop words still say the wrong
 cause.
