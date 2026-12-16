@@ -299,6 +299,7 @@ Describe 'New-SfDeciderInput: the data the model reads' {
 
     It 'gives no data and a cause when <What>' -ForEach @(
         @{ What = 'the item file was not found'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $false; text = $null }; Cause = 'The decider found no item file for the job ticket.' }
+        @{ What = 'the read says not found, with a text'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $false; text = 'x' }; Cause = 'The decider found no item file for the job ticket.' }
         @{ What = 'the job ticket names no item file'; File = $null; Cause = 'The decider found no item file for the job ticket.' }
         @{ What = 'the item file has no text'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $true; text = $null }; Cause = 'The decider found no item file for the job ticket.' }
         @{ What = 'the path is not an item file path'; File = @{ path = 'src/x.md'; found = $true; text = 'x' }; Cause = 'The decider found no item file for the job ticket.' }
