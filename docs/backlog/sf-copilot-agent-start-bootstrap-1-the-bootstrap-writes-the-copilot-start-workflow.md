@@ -71,9 +71,14 @@ What was built:
   target repository only, the permissions of design section 7, an expiry
   date, and the environment secret, never a repository secret.
 
-Tests: `tests/unit/CopilotStartBootstrap.Tests.ps1`, 22 tests (29 cases).
+Tests: `tests/unit/CopilotStartBootstrap.Tests.ps1`. The build session
+counted 22 tests (29 cases) in a stand-in for Pester. The review round below
+corrects this: 25 tests, and Pester 5.9.1 runs 35 cases.
 
-Mutation checks: 18 applied, 18 caught.
+Mutation checks: the build session counted 18 applied and 18 caught, in the
+stand-in. That claim was wrong for M10: under Pester its test failed on
+every run (see the review round). The review round ran all of them again
+under Pester 5.9.1, with the new ones.
 
 - M1 the gate removed from the workflow plan: caught (8 tests).
 - M2 the gate lets not-known through: caught (4).
@@ -120,3 +125,67 @@ Left out, each as a new item:
   tokens and correct the click path.
 - SF-COPILOT-AGENT-START-BOOTSTRAP-OPEN-PR-1: a bootstrap pull request of
   an earlier run is reported as not the bootstrap's.
+
+Review round 1 (independent review: FIX FIRST, 3 to fix, 2 notes). Each
+fix ran under the real runner, `./tools/Invoke-SfTests.ps1`, with Pester
+5.9.1:
+
+- MUST FIX 1, the test of a read that throws failed on every run. Its
+  ParameterFilter read `$PSBoundParameters`, which is empty there. Fixed:
+  the mock records each call with `$PesterBoundParameters`. The test now
+  proves that the first plan gets no `-CopilotStart` and the second gets it
+  as `$null`. The product code did not change.
+- MUST FIX 2, with the Copilot cloud agent on, the GitHub Actions
+  coordinator off, the environment ready and the factory source not
+  readable, Your actions named the coordinator that is off, and said Not
+  known twice. Fixed: `Get-SfModuleCopyPlan -For actions|copilot` names
+  only the parts that run the copy: the GitHub Actions coordinator, the
+  Copilot start workflow, or both, with a verb that agrees. The same holds
+  for the stop sentence and the changed-copy sentence. The Copilot-only
+  line now reads "Module copy: Not known. ... The Copilot start workflow
+  needs the module copy ... Correct the factory clone, then run the
+  bootstrap again." Tests compare each whole sentence, for each
+  combination (6 cases), and check that the readiness line stays Passed.
+- MUST FIX 3, no test held "scripts only at the catalogue paths". Fixed: a
+  test gives the target a registry that names another valid start path.
+  The bootstrap writes neither that path nor the catalogue path for start,
+  and still writes status and stop.
+- NOTE, `Test-SfCopilotAgentOn` reads "on", not `Test-SfWorkTypeUsable`.
+  Kept, with a comment and a paragraph in design section 7. The catalogue
+  entry is on and to-prove, and the owner proves it with a real start, so
+  the files must come first. The workflow starts a worker only for a start
+  record of a coordinator source, and the coordinator writes one only for
+  a usable entry. The readiness line and the bootstrap still use the one
+  function.
+- NOTE, docs/architecture.md gives the test count of the file: 25 tests,
+  35 cases under Pester. The other stale counts in that line were there
+  before this branch (SF-ARCHITECTURE-DRIFT-1).
+
+Mutation checks under Pester 5.9.1: 29 applied, 29 caught. The number is
+the tests that failed, of 35.
+
+- M1 the gate removed from the workflow plan: 10. M2 the gate lets
+  not-known through: 6. M3 the workflow not added: 3. M4 the scripts not
+  added: 4. M5 no module copy for the Copilot start: 4. M6 a copy the plan
+  cannot make still writes the workflow: 1. M7 no readiness words: 7. M8
+  no token step: 2. M9 `Invoke-SfBootstrap` never reads the environment:
+  1. M10a a read that throws gives answers: 1. M10b the second plan gets
+  no `-CopilotStart`: 2. M11 the plan never asks for the read: 2. M12 the
+  boundary reads no script text: 1. M13 a script the target has is written
+  over: 3. M14 a workflow the target has is written over: 2. M15
+  `Test-SfCopilotAgentOn` ignores `on`: 3. M16 the script line ignores the
+  planned scripts: 1. M17 a workflow with another text is not named: 1.
+  M18 a script with another text is not named: 1.
+- New: M19 the catalogue path rule removed: 1. M20 the stop sentence always
+  names the GitHub Actions coordinator: 2. M21 the changed-copy sentence
+  always names it: 2. M22 the plan never gives `-For copilot` with the
+  coordinator on: 2. M23 it always gives it: 2. M24 the Copilot-only line
+  starts "Not known:": 1. M25 no step for the owner: 1. M26 "needs" for
+  two parts: 1. M27 "runs" for two parts: 1. M28 the Copilot-only copy
+  plan names the coordinator: 2.
+
+Documents: changed docs/design.md (section 7, the module copy line and the
+"on" rule), docs/user-guide.md (the workflow needs the module copy),
+docs/architecture.md (the test count) and this file. Checked, no change:
+docs/agent-guide.md, docs/owner-actions.md, docs/schema-changes.md (no
+schema changed), README.md.

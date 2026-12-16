@@ -4771,7 +4771,15 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
   readiness line Copilot start and the steps for the token. A module copy
   that the plan cannot make (no factory source, and no copy in the target)
   also writes none of them. It does not stop the bootstrap when the GitHub
-  Actions coordinator is off. A workflow or a script that the target has
+  Actions coordinator is off. Your actions then says that the module copy
+  is Not known, why, and that the owner corrects the factory clone. A line
+  about the module copy names only the parts that run it: the GitHub
+  Actions coordinator, the Copilot start workflow, or both.
+  `Test-SfCopilotAgentOn` asks only whether the entry is on, not whether
+  it is usable. The catalogue entry is on and to-prove, and the owner
+  proves it with a real start, so the files must be there first. The
+  workflow starts a worker only for a start record of a coordinator, and
+  the coordinator writes one only for a usable entry. A workflow or a script that the target has
   is never changed. When its text is not the template's, Your actions says
   so. The factory never asks for the token and never reads it: the owner
   makes it and puts it in the environment secret.

@@ -527,6 +527,7 @@ The line names each work type and each path. The bootstrap writes only the scrip
 Copilot start is Passed when the Copilot cloud agent is off. When it is on, the line reads the environment `factory-copilot-start`.
 It is Passed only when that environment lets only the default branch use it, and holds the secret `FACTORY_COPILOT_START_TOKEN`.
 When it is Missing or Not known, the bootstrap does not write the workflow `factory-copilot-start.yml`. Your actions gives the steps for the token.
+The workflow also needs the module copy in `.factory/module/`. If the bootstrap cannot read the factory module, it does not write the workflow. Your actions then says why.
 You make the token and put it in the environment yourself. Never give it to the factory. [The owner's steps](owner-actions.md), action 17, give each click.
 
 ---
