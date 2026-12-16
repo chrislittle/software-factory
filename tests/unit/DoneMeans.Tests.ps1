@@ -63,6 +63,7 @@ BeforeAll {
             branch = @{ head = $null }; pullRequest = $null; ciRuns = @(); verdicts = @(); workers = @()
             builderRoom = $true; ciRunners = 'fixed'; lock = 'held'; guardDecision = $null; readErrors = @()
             mergeCall = 'allowed'; paused = $false; failedReads = @()
+            branchRisk = [ordered]@{ result = 'normal'; reason = $null }
         }
         foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
         $job

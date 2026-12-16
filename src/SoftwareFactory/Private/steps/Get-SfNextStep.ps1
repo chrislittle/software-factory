@@ -500,6 +500,11 @@ function Get-SfNextStep {
         Get-SfJobFactsWrite (add; needsOwner; reason; SF-ROUTE-INPUTS-1).
         Missing there, it is Not known. A write-facts step writes the job
         fact labels and the status; the job stays at To sort.
+        One more key is read only at Building (when the reviewers would
+        start) and at Review, for a job with no risk: label: branchRisk, the
+        answer of Get-SfBranchRisk (result = risky|normal|not-known; reason;
+        SF-ROUTE-RISK-LABEL-1). Missing there, it is Not known. A write-risk
+        step writes risk:risky and the status; the job keeps its state.
         Returns Step, Wait, NeedsOwner, Reason (plain words for the owner),
         Actions (in the order the coordinator does them) and Status (the
         job-status document, or $null when it may not be written).
@@ -721,6 +726,35 @@ function Get-SfNextStep {
         $found = Get-SfFindingsOnCommit -Verdicts $ctx.verdicts -Runs $ctx.ciRuns -Kinds $neededKinds -Commit $branchHead -TestRecord $jobTestRecord
         [ordered]@{ do = 'start-worker'; kind = 'builder'; round = $forRound; startCommit = $branchHead; findings = $found }
     }
+    # The branch risk step (design section 5, The branch risk step;
+    # SF-ROUTE-RISK-LABEL-1): a job with no risk: label whose branch changes
+    # a risky path gets risk:risky BEFORE a reviewer starts, at Building, and
+    # at Review in every step (a push gives a new head commit). The label
+    # comes first, then the status; the job keeps its state, and the next
+    # step starts the security reviewer by the label (neededKinds). $null:
+    # the step table goes on. A read that is missing, or not in the shape
+    # Get-SfBranchRisk gives, is Not known (hard rule 13).
+    $branchRiskStep = {
+        if ($ctx.securityNeeded) { return $null }
+        $risk = if ($Job.Contains('branchRisk')) { $Job['branchRisk'] } else { $null }
+        $unread = { & $notKnown (Get-SfBranchRiskUnreadWords) }
+        if ($risk -isnot [System.Collections.IDictionary]) { return (& $unread) }
+        switch -CaseSensitive ($risk['result']) {
+            'normal' { return $null }
+            'risky' {
+                $after = $ctx.Clone()
+                $after.securityNeeded = $true
+                return (Build-SfNextStepResult -Context $after -Step 'write-risk' `
+                        -Reason 'The branch changes a risky path, so the job needs the security pass. The coordinator wrote the risk label.' `
+                        -Actions @([ordered]@{ do = 'labels'; add = @('risk:risky'); remove = @() }))
+            }
+            'not-known' {
+                if ($risk['reason'] -isnot [string] -or -not $risk['reason']) { return (& $unread) }
+                return (& $notKnown $risk['reason'])
+            }
+        }
+        & $unread
+    }
 
     switch ($state) {
         'ready' {
@@ -759,6 +793,8 @@ function Get-SfNextStep {
                         -Reason ('The coordinator started the builder for round {0} of 3.' -f $round) `
                         -Actions @(& $startBuilder $round))
             }
+            $riskStep = & $branchRiskStep
+            if ($null -ne $riskStep) { return $riskStep }
             $starts = @($neededKinds | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = @() } })
             $who = if ($ctx.securityNeeded) { 'the reviewer and the security reviewer' } else { 'the reviewer' }
             return (Build-SfNextStepResult -Context $ctx -Step 'start-reviewers' -State 'review' -Reason "The coordinator started $who." `
@@ -767,6 +803,10 @@ function Get-SfNextStep {
 
         'review' {
             if (-not $branchHead) { return (& $notKnown 'Not known: the branch has no commit.') }
+            # Before any verdict counts: a SHIP on this head never moves a
+            # job whose head changes a risky path to CI without the label.
+            $riskStep = & $branchRiskStep
+            if ($null -ne $riskStep) { return $riskStep }
             $toStart = [System.Collections.Generic.List[string]]::new()
             $runningKinds = [System.Collections.Generic.List[string]]::new()
             $haveFix = $false

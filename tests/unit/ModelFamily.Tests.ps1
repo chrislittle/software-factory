@@ -34,8 +34,8 @@ BeforeAll {
     function ConvertTo-SfTestJob {
         <# The coordinator's job reader on a job at Review, with the registry given or not. #>
         param([string]$WorkType = 'claude-code-pc-builder', [switch]$NoRegistryKey, [switch]$RegistryNotRead, [long]$Number = 7, [string]$ReviewerFirst)
-        InModuleScope SoftwareFactory -Parameters @{ t = $script:registryText; w = $WorkType; nk = [bool]$NoRegistryKey; nr = [bool]$RegistryNotRead; n = $Number; rf = $ReviewerFirst } {
-            param($t, $w, $nk, $nr, $n, $rf)
+        InModuleScope SoftwareFactory -Parameters @{ t = $script:registryText; w = $WorkType; nk = [bool]$NoRegistryKey; nr = [bool]$RegistryNotRead; n = $Number; rf = $ReviewerFirst; st = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) } {
+            param($t, $w, $nk, $nr, $n, $rf, $st)
             if ($rf) {
                 # Only the named reviewer is usable: the others are off.
                 $doc = $t | ConvertFrom-Json -AsHashtable
@@ -50,6 +50,9 @@ BeforeAll {
                 issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = 'factory:review' }, @{ name = "worker:$w" }, @{ name = 'round:1' }) }
                 comments = @(); branchHead = ('b' * 40); branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false
                 pulls = @(); pullsError = $false; ciResultRuns = @{ workflowRuns = @(); runJobs = @{} }; ciError = $false
+                # SF-ROUTE-RISK-LABEL-1: main's settings and a branch on no
+                # risky path, so the step at Review starts the reviewer.
+                settings = (Read-SfTargetSettings -Json $st); riskCompare = @{ files = @(@{ filename = 'docs/readme.md' }) }; riskError = $false
             }
             if (-not $nk) { $rd['registry'] = $(if ($nr) { $null } else { (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }) }
             ConvertTo-SfCoordinatorJob -Read $rd

@@ -820,7 +820,8 @@ has a written rule, and the owner can read and change it.
 | Risk | normal / risky | `risk:risky` for risky; no risk label for normal | the rules first, then the decider can raise it |
 | Complexity | simple / complex | `complexity:simple` or `complexity:complex` | the decider, from the definitions in the settings file |
 
-- **The one writer.** The coordinator writes the three labels at intake,
+- **The one writer.** The coordinator writes the three labels at intake (and
+  `risk:risky` again from the branch, below),
   for each job ticket, a child item of a feature too (SF-ROUTE-INPUTS-1).
   It applies the risk rules, reads the decider's answers, and writes the
   labels. The decider writes only its answers and its reasons. A person can
@@ -835,6 +836,10 @@ has a written rule, and the owner can read and change it.
   writes `risk:risky` when the rules or the decider say risky. Routing
   applies the rules again, so a label never lowers the risk. Any `risk:`
   label makes a job risky, and a risky job gets the security pass.
+- **Risk: the branch.** The coordinator also writes `risk:risky` when the
+  branch changes a risky path that the item did not name, before the
+  reviewers start and again at Review (section 5, The branch risk step;
+  SF-ROUTE-RISK-LABEL-1).
 - **Complexity: the definitions.** The setting `complexity` of the
   settings file holds the definition of each answer, with a default
   (section 9). The decider reads the definitions. The same setting says
@@ -1139,7 +1144,9 @@ with its reason, or the owner.
 |---|---|---|
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
+| Building | the branch is pushed, the builder has finished, the job has no `risk:` label, and the branch changes a risky path | writes `risk:risky`; the job stays at Building (The branch risk step, below; SF-ROUTE-RISK-LABEL-1) |
 | Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
+| Review | the job has no `risk:` label, and the head commit changes a risky path | writes `risk:risky`; the job stays at Review, and the next step starts the security reviewer on the head commit (The branch risk step, below) |
 | Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
 | CI | `CI result` passed on the head, main merged in | the coordinator builds the merge proof and asks the guard; on its allow, the part that makes the merge call merges → Merged (SF-COORDINATOR-GUARD-1, below) |
@@ -1172,6 +1179,54 @@ time, and does not start a worker that is already running for a job.
 - A step that would start a worker waits while the pause is on or Not known
   (section 14.2). A run with a failed read writes the count of failed reads
   first, and nothing else when that write fails (section 14.1).
+
+**The branch risk step** (SF-ROUTE-RISK-LABEL-1; `Get-SfBranchRisk` and
+the step table at Building and at Review). The intake writes `risk:risky`
+from the item's Paths line (section 4, The intake step). A branch can still
+change a risky path that the item did not name. This step finds it before
+the guard runs:
+
+- **When.** At Building, when the step table would start the reviewers. At
+  Review, in each run that steps the job. Only for a job with no `risk:`
+  label: a job with one is risky already, and nothing reads its files.
+- **What it reads.** The changed files of the branch at its head commit:
+  GitHub's compare of the default branch's head commit with the head commit
+  (GET /repos/{owner}/{repo}/compare/{base}...{head},
+  https://docs.github.com/en/rest/commits/commits, read 2026-12-16). It is
+  the compare that the coordinator reads for "main merged in". Each file
+  counts with its path, and a renamed file with its old path too, as the
+  guard counts them (`Get-SfChangedPath`).
+- **The rule.** `Test-SfRiskyPath` with the settings file of main and the
+  floor of risky paths: the guard's one classifier.
+- **Risky.** The coordinator writes `risk:risky`, then the status comment.
+  The job keeps its state. The next step starts the security reviewer: at
+  Building beside the reviewer, at Review on the head commit.
+- **Normal.** The step table goes on with its other rows.
+- **Not known** (hard rule 13). The job waits for the owner when the
+  settings file was not read, the compare has no list of files, the list is
+  empty, a file has no name, or the list holds 300 files or more. The
+  documentation says that the list "includes up to 300 changed files", and
+  the compare gives no count of files. So a list of 300 files can be cut
+  short, and it is never read as complete. A read that GitHub does not
+  answer is a failed read (section 14.1). The job never goes to a review
+  without the security reviewer on a list that the coordinator could not
+  read.
+- **A push after the review.** A verdict counts only on its commit. A push
+  at Review gives a new head commit, so the step reads the files again
+  before any verdict on it counts. A push at CI leaves the head commit with
+  no review, and the job waits for the owner (the CI row). The guard reads
+  the changed files of the pull request again at the merge, so old evidence
+  never merges.
+- **Safe to run again** (hard rule 3). Adding a label that is on the job
+  ticket changes nothing. A run that stops after the label call reads the
+  label in the next run and starts the security reviewer. A label that the
+  run wrote must be in each later read of the job in that run, as with the
+  work type label. Two runs at once: only the run that holds the lock steps
+  the job.
+- **Never lower.** The step only adds the label. A later commit that
+  removes the risky file leaves the label, as at intake.
+- **Not built.** A branch with 300 changed files or more always waits for
+  the owner, also when it is not risky (SF-BRANCH-RISK-LARGE-1).
 
 **Rounds.** A review fix adds a round. A test record that is not `PROVEN`
 adds a round too. A CI failure keeps the round. A fix in round 3 makes the
@@ -2805,6 +2860,9 @@ job wait for the owner at once.
 - At CI, with an open pull request: main merged in. It is true when GitHub's
   compare of main's head commit and the head commit gives main's head as the
   merge base, the rule the guard uses.
+- At Building and at Review, with a head commit and no `risk:` label: the
+  changed files of the branch (The branch risk step, below). A read that
+  GitHub does not answer is a failed read.
 - At Ready with no work type label: the item file that the job ticket's text
   names, read from the default branch, and the running jobs of each builder
   (section 7, How the coordinator routes a job). A read of the item file that

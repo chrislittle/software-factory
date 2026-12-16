@@ -883,7 +883,10 @@ function ConvertTo-SfCoordinatorJob {
         (SF-ROUTE-1), and at To sort the same with factsAnswer (what
         Get-SfJobFactsAnswer read: Result, Text, Cause; SF-DECIDER-1) and
         factsAnswerError for the job facts
-        (SF-ROUTE-INPUTS-1) (design section 5, How the coordinator reads
+        (SF-ROUTE-INPUTS-1), and at Building and Review with no risk: label
+        riskCompare (GitHub's compare of the default branch's head with the
+        head commit), riskError and settings for the branch risk step
+        (SF-ROUTE-RISK-LABEL-1) (design section 5, How the coordinator reads
         a job; SF-STEP-INPUT-1). A part that a state needs
         (Get-SfJobReadNeed) and that -Read does not hold is Not known.
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
@@ -1036,6 +1039,21 @@ function ConvertTo-SfCoordinatorJob {
         }
     }
 
+    # The branch risk step, at Building and at Review with a head commit and
+    # no risk: label (Test-SfBranchRiskNeed; design section 5, The branch
+    # risk step; SF-ROUTE-RISK-LABEL-1). A read GitHub did not answer is a
+    # failed read; a compare the reader was not given is Not known.
+    $branchRisk = $null
+    $riskNeeded = Test-SfBranchRiskNeed -State $state -Labels $labels -Head $head
+    if ($riskNeeded) {
+        if ($Read['riskError']) { $failedReads.Add('the changed files of the branch') }
+        else {
+            $riskSettings = if ($Read.Contains('settings')) { $Read['settings'] } else { $null }
+            $riskCompare = if ($Read.Contains('riskCompare')) { $Read['riskCompare'] } else { $null }
+            $branchRisk = Get-SfBranchRisk -Compare $riskCompare -Settings $riskSettings
+        }
+    }
+
     $job = [ordered]@{
         issue         = $number
         item          = $item
@@ -1058,6 +1076,7 @@ function ConvertTo-SfCoordinatorJob {
         testRecord    = $testRecord
     }
     if ($state -eq 'to-sort') { $job['facts'] = $facts }
+    if ($riskNeeded -and $null -ne $branchRisk) { $job['branchRisk'] = $branchRisk }
     # The repository, for the merge command that the status comment names
     # at CI (SF-COORDINATOR-GUARD-1). The step table makes that answer Not
     # known without it.

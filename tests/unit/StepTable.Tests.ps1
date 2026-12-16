@@ -41,6 +41,9 @@ BeforeAll {
             mergeCall     = 'allowed'
             paused        = $false
             failedReads   = @()
+            # SF-ROUTE-RISK-LABEL-1: the branch risk step reads the changed
+            # files of the branch; by default they are on no risky path.
+            branchRisk    = [ordered]@{ result = 'normal'; reason = $null }
         }
         foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
         $job
@@ -2737,5 +2740,211 @@ Describe 'the step table: the model family of the builder and the reviewer (SF-G
         # A change of the registry that changes the fact writes once.
         $job.modelFamilies = [ordered]@{ builder = 'GPT'; reviewer = 'Claude' }
         (Get-SfDo (Get-SfStep $job) 'write-status').Count | Should -Be 1
+    }
+}
+
+Describe 'the step table: the branch risk step (SF-ROUTE-RISK-LABEL-1)' {
+    # Design section 5, The branch risk step. A branch can change a risky
+    # path that the item did not name, so the job has no risk label. The
+    # coordinator gives the step table its read of the changed files
+    # (branchRisk); the step table writes risk:risky before any reviewer
+    # starts, and the next step starts the security reviewer.
+
+    BeforeAll {
+        $script:riskWords = 'The branch changes a risky path, so the job needs the security pass. The coordinator wrote the risk label.'
+        $script:risky = [ordered]@{ result = 'risky'; reason = $null }
+        $script:unread = [ordered]@{ result = 'not-known'; reason = 'Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.' }
+        function New-SfBuiltJob {
+            <# Building, round 1: the builder finished and pushed commit A. #>
+            param([hashtable]$Change = @{})
+            $base = @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:A }; workers = @((New-SfWorker -Round 1 -StartCommit $null)) }
+            foreach ($k in $Change.Keys) { $base[$k] = $Change[$k] }
+            New-SfJob $base
+        }
+        function New-SfReviewJob {
+            <# Review, round 1, head B: the reviewer said SHIP on B. #>
+            param([hashtable]$Change = @{})
+            $base = @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; verdicts = @((New-SfVerdict -Commit $script:B -Id 3)); workers = @((New-SfWorker -Round 1), (New-SfWorker -Kind 'reviewer' -StartCommit $script:B)) }
+            foreach ($k in $Change.Keys) { $base[$k] = $Change[$k] }
+            New-SfJob $base
+        }
+    }
+
+    It 'Building, the branch changes a risky path and the job has no risk label: writes risk:risky, then the status; the job stays at Building, and no worker starts' {
+        $out = Get-SfStep (New-SfBuiltJob @{ branchRisk = $script:risky })
+        $out.Step | Should -BeExactly 'write-risk'
+        $out.Wait | Should -BeFalse
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        $l = (Get-SfDo $out 'labels')[0]
+        @($l.add) | Should -Be @('risk:risky')
+        @($l.remove).Count | Should -Be 0
+        $out.Reason | Should -BeExactly $script:riskWords
+        $out.Status.state | Should -BeExactly 'building'
+        $out.Status.security.needed | Should -BeTrue
+        $out.Status.needsOwner | Should -BeFalse
+    }
+
+    It 'Building, after the label: the reviewer and the security reviewer start on the head commit, and the job goes to Review' {
+        # The read still says risky: the label wins, and nothing writes it twice.
+        $out = Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'risk:risky'); branchRisk = $script:risky })
+        $out.Step | Should -BeExactly 'start-reviewers'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:review')
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer', 'security-reviewer')
+        @((Get-SfDo $out 'start-worker') | ForEach-Object startCommit) | Should -Be @($script:A, $script:A)
+    }
+
+    It 'Building, the branch changes no risky path: the reviewer alone starts' {
+        $out = Get-SfStep (New-SfBuiltJob)
+        $out.Step | Should -BeExactly 'start-reviewers'
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer')
+    }
+
+    It 'Building, <What>: the job waits for the owner, and no reviewer starts' -ForEach @(
+        @{ What = 'the changed files are Not known'; Risk = 'unread'; Want = 'Not known: the branch changes 300 files or more. GitHub gives at most 300 changed files in a compare, so the list can be cut short.' }
+        @{ What = 'the coordinator gave no read of the changed files'; Risk = 'missing'; Want = 'Not known: the coordinator could not read the changed files of the branch.' }
+        @{ What = 'a read with a result outside the three'; Risk = 'odd'; Want = 'Not known: the coordinator could not read the changed files of the branch.' }
+        @{ What = 'a Not known read with no reason'; Risk = 'noreason'; Want = 'Not known: the coordinator could not read the changed files of the branch.' }
+        @{ What = 'a read that is not a document'; Risk = 'text'; Want = 'Not known: the coordinator could not read the changed files of the branch.' }
+    ) {
+        $job = New-SfBuiltJob
+        switch ($Risk) {
+            'unread' { $job.branchRisk = $script:unread }
+            'missing' { $job.Remove('branchRisk') }
+            'odd' { $job.branchRisk = [ordered]@{ result = 'maybe'; reason = $null } }
+            'noreason' { $job.branchRisk = [ordered]@{ result = 'not-known'; reason = '' } }
+            'text' { $job.branchRisk = 'risky' }
+        }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly $Want
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+    }
+
+    It 'Building with a risk label: the changed files are not needed, so a read that is not there changes nothing' {
+        $job = New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'risk:guard') }
+        $job.Remove('branchRisk')
+        @((Get-SfDo (Get-SfStep $job) 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer', 'security-reviewer')
+    }
+
+    It 'Building while the builder runs: the step waits for the builder, and a Not known read does not make the owner wait' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:A }; workers = @((New-SfWorker -State 'running')); branchRisk = $script:unread }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait'
+        $out.NeedsOwner | Should -BeFalse
+    }
+
+    It 'a risk label in capitals is not a risk label (SF-RISK-LABEL-CASE-1): the step writes risk:risky' {
+        $out = Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'RISK:risky'); branchRisk = $script:risky })
+        $out.Step | Should -BeExactly 'write-risk'
+    }
+
+    It 'Review, the reviewer said SHIP and the head changes a risky path: writes risk:risky; the job does not go to CI' {
+        $out = Get-SfStep (New-SfReviewJob @{ branchRisk = $script:risky })
+        $out.Step | Should -BeExactly 'write-risk'
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('risk:risky')
+        (Get-SfDo $out 'open-pull-request').Count | Should -Be 0
+        $out.Status.state | Should -BeExactly 'review'
+        $out.Status.security.needed | Should -BeTrue
+    }
+
+    It 'Review, after the label: the security reviewer starts on the head commit; the reviewer''s SHIP stays' {
+        $out = Get-SfStep (New-SfReviewJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:risky'); branchRisk = $script:risky })
+        $out.Step | Should -BeExactly 'start-reviewers'
+        $s = @(Get-SfDo $out 'start-worker')
+        $s.Count | Should -Be 1
+        $s[0].kind | Should -BeExactly 'security-reviewer'
+        $s[0].startCommit | Should -BeExactly $script:B
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    It 'Review, a push after the SHIP adds a risky file (old evidence): the SHIP on the old commit moves nothing, and the risk label comes first' {
+        $job = New-SfReviewJob @{ branch = @{ head = $script:C }; branchRisk = $script:risky }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'write-risk'
+        # With the label, both reviewers start on the new head commit.
+        $job.labels = @($job.labels) + 'risk:risky'
+        $next = Get-SfStep $job
+        @((Get-SfDo $next 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer', 'security-reviewer')
+        @((Get-SfDo $next 'start-worker') | ForEach-Object startCommit) | Should -Be @($script:C, $script:C)
+    }
+
+    It 'Review, the changed files are Not known: the job waits for the owner and does not go to CI' {
+        $out = Get-SfStep (New-SfReviewJob @{ branchRisk = $script:unread })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly $script:unread.reason
+        (Get-SfDo $out 'open-pull-request').Count | Should -Be 0
+        @($out.Actions | Where-Object { $_.do -eq 'labels' -and @($_.add) -contains 'factory:ci' }).Count | Should -Be 0
+    }
+
+    It 'Review, the reviewer asked for a fix and the head is risky: the label comes before the builder starts again' {
+        $out = Get-SfStep (New-SfReviewJob @{ verdicts = @((New-SfVerdict -Verdict 'fix' -Commit $script:B -Id 4)); branchRisk = $script:risky })
+        $out.Step | Should -BeExactly 'write-risk'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'Review, the changed files are normal: the job goes to CI as before' {
+        $out = Get-SfStep (New-SfReviewJob)
+        $out.Step | Should -BeExactly 'open-pull-request'
+    }
+
+    It 'CI reads no changed files: the job asks the guard with no read of them, and the guard reads the pull request''s files at the merge' {
+        $job = New-SfCiJob
+        $job.Remove('branchRisk')
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'ask-guard'
+    }
+
+    It 'the pause stops no label write: write-risk starts no worker' {
+        $out = Get-SfStep (New-SfBuiltJob @{ branchRisk = $script:risky; paused = $true })
+        $out.Step | Should -BeExactly 'write-risk'
+    }
+
+    Context 'kill and resume at the label write (hard rule 3)' {
+
+        It 'at <State>, a run that stops after action <Stop> of write-risk: the next run starts the security reviewer once, and the job ends with one risk label' -ForEach @(
+            @{ State = 'building'; Stop = 0 }
+            @{ State = 'building'; Stop = 1 }
+            @{ State = 'building'; Stop = 2 }
+            @{ State = 'review'; Stop = 0 }
+            @{ State = 'review'; Stop = 1 }
+            @{ State = 'review'; Stop = 2 }
+        ) {
+            $job = if ($State -eq 'building') { New-SfBuiltJob @{ branchRisk = $script:risky } } else { New-SfReviewJob @{ branchRisk = $script:risky } }
+            $labels = [System.Collections.Generic.List[string]]::new()
+            foreach ($l in @($job.labels)) { $labels.Add($l) }
+            $starts = [System.Collections.Generic.List[string]]::new()
+            $done = 0
+            # Each run: read fresh, do the actions in order; the first run
+            # stops after action $Stop (0: before any action).
+            for ($run = 0; $run -lt 6; $run++) {
+                $job.labels = @($labels)
+                $out = Get-SfStep $job
+                if ($out.Wait) { break }
+                $n = 0
+                $stopped = $false
+                foreach ($a in @($out.Actions)) {
+                    if ($run -eq 0 -and $n -ge $Stop -and $out.Step -eq 'write-risk') { $stopped = $true; break }
+                    $n++
+                    switch ($a.do) {
+                        'labels' { foreach ($r in @($a.remove)) { [void]$labels.Remove($r) }; foreach ($x in @($a.add)) { if (-not $labels.Contains($x)) { $labels.Add($x) } } }
+                        'write-status' { $job.statusComment = Write-SfBody $a.status }
+                        'start-worker' {
+                            $starts.Add($a.kind)
+                            $job.workers = @($job.workers) + @(@{ kind = $a.kind; round = $a.round; startCommit = $a.startCommit; state = 'running' })
+                        }
+                    }
+                }
+                if ($stopped) { continue }
+                $done++
+                if (@($out.Actions | Where-Object { $_.do -eq 'start-worker' }).Count) { break }
+            }
+            @($labels | Where-Object { $_ -clike 'risk:*' }) | Should -Be @('risk:risky')
+            @($starts | Where-Object { $_ -eq 'security-reviewer' }).Count | Should -Be 1
+            if ($State -eq 'building') { @($starts) | Should -Be @('reviewer', 'security-reviewer') } else { @($starts) | Should -Be @('security-reviewer') }
+            (Read-SfBody $job.statusComment).Status.security.needed | Should -BeTrue
+        }
     }
 }
