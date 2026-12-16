@@ -33,9 +33,15 @@ BeforeAll {
     }
     function ConvertTo-SfTestJob {
         <# The coordinator's job reader on a job at Review, with the registry given or not. #>
-        param([string]$WorkType = 'claude-code-pc-builder', [switch]$NoRegistryKey, [switch]$RegistryNotRead, [long]$Number = 7, [string]$ReviewerFirst)
-        InModuleScope SoftwareFactory -Parameters @{ t = $script:registryText; w = $WorkType; nk = [bool]$NoRegistryKey; nr = [bool]$RegistryNotRead; n = $Number; rf = $ReviewerFirst } {
-            param($t, $w, $nk, $nr, $n, $rf)
+        param([string]$WorkType = 'claude-code-pc-builder', [switch]$NoRegistryKey, [switch]$RegistryNotRead, [long]$Number = 7, [string]$ReviewerFirst, [hashtable]$ModelOf = @{})
+        InModuleScope SoftwareFactory -Parameters @{ t = $script:registryText; w = $WorkType; nk = [bool]$NoRegistryKey; nr = [bool]$RegistryNotRead; n = $Number; rf = $ReviewerFirst; mo = $ModelOf } {
+            param($t, $w, $nk, $nr, $n, $rf, $mo)
+            if ($mo.Count -gt 0) {
+                # SF-MODEL-FAMILY-GEMINI-1: the model field of the named entries.
+                $doc = $t | ConvertFrom-Json -AsHashtable
+                foreach ($e in $doc.workTypes) { if ($mo.ContainsKey($e.key)) { $e.model = $mo[$e.key] } }
+                $t = $doc | ConvertTo-Json -Depth 20
+            }
             if ($rf) {
                 # Only the named reviewer is usable: the others are off.
                 $doc = $t | ConvertFrom-Json -AsHashtable
@@ -88,6 +94,79 @@ Describe 'the model family of a work type, from its model field' {
         @{ Model = 'Claude Opus 5.5,'; Why = 'an empty part' }
     ) {
         Get-SfFamily @{ key = 'x'; product = "Claude Code, with the target's builder agent"; model = $Model } | Should -BeNullOrEmpty
+    }
+
+    # SF-MODEL-FAMILY-GEMINI-1: the third family. The display names are the
+    # forms Google writes on its Models page (aistudio.google.com/docs/models)
+    # and GitHub on "Supported AI models in GitHub Copilot", both read
+    # 2026-12-16. The ids are the forms the tools take: GitHub's agent tasks
+    # REST page (claude-opus-4.6, gpt-5.4, gpt-5.3-codex, read 2026-12-16),
+    # Google's Models page (gemini-4-carbon, gemini-3.1-pro-preview), and the
+    # run of issue 128 (gemini-4-carbon, gpt-6.1-sol).
+    It 'gives <Want> for the model "<Model>"' -ForEach @(
+        @{ Model = 'Gemini 4 Carbon'; Want = 'Gemini' }
+        @{ Model = 'Gemini 3.1 Pro'; Want = 'Gemini' }
+        @{ Model = 'Gemini 2.5 Flash-Lite'; Want = 'Gemini' }
+        @{ Model = 'Gemini 3.8 Live Extended Thinking'; Want = 'Gemini' }
+        @{ Model = 'Gemini 4 Carbon, Gemini 4 Neon and Gemini 4 Hydrogen'; Want = 'Gemini' }
+        @{ Model = 'gemini-4-carbon'; Want = 'Gemini' }
+        @{ Model = 'gemini-3.1-pro-preview'; Want = 'Gemini' }
+        @{ Model = 'gemini-2.5-flash-lite'; Want = 'Gemini' }
+        @{ Model = 'gemini-4-carbon, Gemini 4 Neon'; Want = 'Gemini' }
+        @{ Model = 'claude-opus-4.6'; Want = 'Claude' }
+        @{ Model = 'claude-sonnet-4.5'; Want = 'Claude' }
+        @{ Model = 'claude-opus-4.6 and Claude Opus 5.5'; Want = 'Claude' }
+        @{ Model = 'gpt-5.4'; Want = 'GPT' }
+        @{ Model = 'gpt-5.3-codex'; Want = 'GPT' }
+        @{ Model = 'gpt-6.1-sol'; Want = 'GPT' }
+        @{ Model = 'gpt-6.1-sol, GPT-6.1 Sol'; Want = 'GPT' }
+    ) {
+        Get-SfFamily @{ key = 'x'; product = 'Copilot cloud agent'; model = $Model } | Should -BeExactly $Want
+    }
+
+    It 'gives Not known for the near-miss "<Model>": <Why>' -ForEach @(
+        @{ Model = 'Gemini'; Why = 'a maker with no model' }
+        @{ Model = 'Gemini 4'; Why = 'a version with no model name' }
+        @{ Model = 'gemini 4 carbon'; Why = 'a display name in the wrong case' }
+        @{ Model = 'GEMINI 4 Carbon'; Why = 'a maker in the wrong case' }
+        @{ Model = 'Gemini 4 carbon'; Why = 'a model name in the wrong case' }
+        @{ Model = 'Gemini-4 Carbon'; Why = 'a dash where the maker writes a space' }
+        @{ Model = 'Gemini Carbon'; Why = 'a display name with no version' }
+        @{ Model = 'Gemini 4 Carbon (to be measured)'; Why = 'still to be measured' }
+        @{ Model = 'Gemini 4 Carbon or another model'; Why = 'words that are not a model name' }
+        @{ Model = 'Gemini 4 Carbon, Claude Opus 5.5'; Why = 'Gemini and Claude' }
+        @{ Model = 'Gemini 4 Carbon and GPT-6.1 Sol'; Why = 'Gemini and GPT' }
+        @{ Model = 'gemini-4-carbon, gpt-6.1-sol'; Why = 'a Gemini id and a GPT id' }
+        @{ Model = 'gemini-4-carbon and claude-opus-4.6'; Why = 'a Gemini id and a Claude id' }
+        @{ Model = 'claude-opus-4.6, GPT-6.1 Sol'; Why = 'a Claude id and a GPT name' }
+        @{ Model = 'gemini'; Why = 'an id prefix with no version' }
+        @{ Model = 'claude'; Why = 'an id prefix with no version' }
+        @{ Model = 'gpt'; Why = 'an id prefix with no version' }
+        @{ Model = 'gpt5'; Why = 'an id with no dash' }
+        @{ Model = 'gpt5.4'; Why = 'an id with no dash before the version' }
+        @{ Model = 'gemini-carbon'; Why = 'an id with no version' }
+        @{ Model = 'claude-opus'; Why = 'an id with no version' }
+        @{ Model = 'gemini-'; Why = 'an id that ends in a dash' }
+        @{ Model = 'gemini--4-carbon'; Why = 'an id with an empty part' }
+        @{ Model = 'gemini-4.'; Why = 'a version that ends in a dot' }
+        @{ Model = 'Gemini-4-carbon'; Why = 'an id in the wrong case' }
+        @{ Model = 'gemini-4-Carbon'; Why = 'an id with a capital letter' }
+        @{ Model = 'GPT-5.4-mini'; Why = 'an id prefix in upper case' }
+        @{ Model = 'google-gemini-4-carbon'; Why = 'another word before the maker' }
+        @{ Model = 'openai/gpt-5.4'; Why = 'a path before the maker' }
+        @{ Model = 'gemini-4-carbon (to be measured)'; Why = 'an id that is still to be measured' }
+        # Review of SF-MODEL-FAMILY-GEMINI-1: each pins one side rule that
+        # keeps one name or id from naming two makers.
+        @{ Model = 'gemini-2.5-pro-gpt-5'; Why = 'a digit after the version (two ids joined)' }
+        @{ Model = 'claude-opus-4-6'; Why = 'a version with a dash, not a dot' }
+        @{ Model = 'gemini-2.5-pro-or-claude'; Why = 'a joining word and a maker after the version' }
+        @{ Model = 'gemini-2.5-pro-claude'; Why = 'a maker after the version' }
+        @{ Model = 'gpt-claude-5'; Why = 'a maker before the version' }
+        @{ Model = 'gemini-and-4'; Why = 'a joining word before the version' }
+        @{ Model = 'Gemini 4 Carbon Or Claude'; Why = 'a joining word and a maker in a Gemini name' }
+        @{ Model = 'Gemini 4 Claude'; Why = 'a maker as a Gemini model name' }
+    ) {
+        Get-SfFamily @{ key = 'x'; product = 'Copilot cloud agent'; model = $Model } | Should -BeNullOrEmpty
     }
 
     It 'never takes the family from the product: "<Product>" with no model is Not known' -ForEach @(
@@ -147,6 +226,34 @@ Describe 'the sentence of the model family' {
         Get-SfFamilySentence ([ordered]@{ builder = 'GPT'; reviewer = 'GPT' }) | Should -BeExactly 'The builder and the reviewer are of one model family: GPT.'
     }
 
+    It 'two Gemini families give the fact with Gemini (SF-MODEL-FAMILY-GEMINI-1)' {
+        Get-SfFamilySentence ([ordered]@{ builder = 'Gemini'; reviewer = 'Gemini' }) | Should -BeExactly 'The builder and the reviewer are of one model family: Gemini.'
+    }
+
+    It 'a Gemini family and <Other> give <Says>' -ForEach @(
+        @{ Other = 'a Claude family'; Families = [ordered]@{ builder = 'Gemini'; reviewer = 'Claude' }; Says = 'nothing' }
+        @{ Other = 'a GPT family'; Families = [ordered]@{ builder = 'GPT'; reviewer = 'Gemini' }; Says = 'nothing' }
+        @{ Other = 'a family that is Not known'; Families = [ordered]@{ builder = 'Gemini'; reviewer = $null }; Says = 'Not known' }
+        @{ Other = 'Not known as the builder'; Families = [ordered]@{ builder = $null; reviewer = 'Gemini' }; Says = 'Not known' }
+        @{ Other = 'the family word in the wrong case'; Families = [ordered]@{ builder = 'gemini'; reviewer = 'gemini' }; Says = 'Not known' }
+        @{ Other = 'the words Not known as a family'; Families = [ordered]@{ builder = 'Not known'; reviewer = 'Not known' }; Says = 'Not known' }
+    ) {
+        $got = Get-SfFamilySentence $Families
+        if ($Says -eq 'nothing') { $got | Should -BeNullOrEmpty } else { $got | Should -BeExactly $script:notKnown }
+    }
+
+    It 'the sentence knows each family the rule can give, and no other' {
+        # One list of families: the sentence takes its known words from
+        # Get-SfModelFamilyName, so a family the rule gives is never read as
+        # Not known, and a word the rule never gives is never a family.
+        $names = InModuleScope SoftwareFactory { Get-SfModelFamilyName }
+        $words = @($names.PSObject.Properties.Value)
+        ($words -join ',') | Should -BeExactly 'Claude,GPT,Gemini'
+        foreach ($w in $words) {
+            Get-SfFamilySentence ([ordered]@{ builder = $w; reviewer = $w }) | Should -BeExactly "The builder and the reviewer are of one model family: $w."
+        }
+    }
+
     It 'GitHub Copilot is a product, never a family: two of them give Not known' {
         Get-SfFamilySentence ([ordered]@{ builder = 'GitHub Copilot'; reviewer = 'GitHub Copilot' }) | Should -BeExactly $script:notKnown
     }
@@ -202,6 +309,23 @@ Describe 'the coordinator gives the step table the model families of the job' {
         $steps[0].Step | Should -BeExactly $steps[1].Step
         $steps[0].Reason | Should -BeExactly $steps[1].Reason
         $steps[0].Reason | Should -BeExactly $steps[2].Reason
+    }
+
+    It 'a Gemini builder with the model "<Model>" and <Reviewer> as reviewer: the status says <Says> at Review (SF-MODEL-FAMILY-GEMINI-1)' -ForEach @(
+        @{ Model = 'Gemini 4 Carbon'; Reviewer = 'Gemini 4 Neon'; Says = 'one family, Gemini' }
+        @{ Model = 'gemini-4-carbon'; Reviewer = 'gemini-4-neon'; Says = 'one family, Gemini' }
+        @{ Model = 'gemini-4-carbon'; Reviewer = 'Claude Opus 5.5'; Says = 'nothing' }
+        @{ Model = 'Gemini'; Reviewer = 'Gemini 4 Neon'; Says = 'Not known' }
+    ) {
+        $read = ConvertTo-SfTestJob -WorkType 'copilot-coding-agent' -ModelOf @{ 'copilot-coding-agent' = $Model; 'claude-reviewer' = $Reviewer }
+        $want = if ($Says -eq 'Not known') { $null } else { 'Gemini' }
+        $read.Job.modelFamilies['builder'] | Should -Be $want
+        $reason = @((InModuleScope SoftwareFactory -Parameters @{ j = $read.Job } { param($j) Get-SfNextStep -Job $j }).Actions | Where-Object { $_.do -eq 'write-status' })[0].status.reason
+        switch ($Says) {
+            'one family, Gemini' { $reason | Should -BeLike '* The builder and the reviewer are of one model family: Gemini.' }
+            'nothing' { $reason | Should -Not -Match 'model family' }
+            'Not known' { $reason | Should -BeLike "* $script:notKnown" }
+        }
     }
 
     It 'a registry the reader refused makes the status say Not known at Review' {

@@ -247,7 +247,7 @@ It is the one place that says which tool fills each role.
 - **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds 18 entries. The install copies it, with the entries of the owner's tools on.
 - **Proof values.** Each entry is `proven`, `to-prove` or `not-built`. No owner can accept a `not-built` entry, and routing never uses one.
 - **Writes.** Nothing. The owner changes the registry with a pull request.
-- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (57), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42) and [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (15).
+- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (57), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42) and [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (21).
 
 | Role | Catalogue entries (proof value) |
 |---|---|
