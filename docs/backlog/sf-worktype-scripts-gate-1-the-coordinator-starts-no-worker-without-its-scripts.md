@@ -107,7 +107,9 @@ the ask not resolved.
 stays safe to run again, The scripts check before a worker start, How the
 coordinator reads a job; section 7: The check before a job starts);
 docs/architecture.md (the coordinator's reads, the step table's reads, the
-work types, the test counts); docs/user-guide.md (the readiness line, and a
+work types, with the stale line on the script templates brought up to
+SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1, the test counts); the first-run list (rank
+2 built); docs/user-guide.md (the readiness line, and a
 row of Do Your actions). Checked with no change: docs/agent-guide.md,
 docs/owner-actions.md, docs/schema-changes.md, schemas/ (no document
 crosses a boundary: the answers stay in one run) and the app's text (it
