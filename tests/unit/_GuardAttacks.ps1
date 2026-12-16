@@ -124,8 +124,9 @@ function Get-SfAttackProblem {
     <#
         What is wrong with the guard's answer to one case, as a list of
         sentences. An empty list means the guard refused the attack as the
-        case expects: decision refuse, every reason of the named check, one
-        reason at least with the expected outcome, and the same decision from
+        case expects: decision refuse; every reason of the named check or of
+        its alsoChecks; a reason of each check in alsoChecks; one reason of
+        the named check with the expected outcome; and the same decision from
         Get-SfGuardDecision and from Test-SfMergeAllowed.
     #>
     param(
@@ -147,13 +148,25 @@ function Get-SfAttackProblem {
         $problems.Add("The guard gave '$($decision.decision)', not refuse.")
     }
     $reasons = @($decision.reasons)
-    $other = @($reasons | Where-Object { $_.check -cne $Case.check } | ForEach-Object { '{0}:{1}' -f $_.check, $_.outcome })
+    # alsoChecks: the checks that one fact also refuses, by design. An
+    # unreadable list of changed files is Not known for the security pass,
+    # the layer-2 scan and the test record at once. Each one listed must give
+    # a reason too, so a case with alsoChecks still catches the removal of
+    # each of them.
+    $also = @($Case.alsoChecks | Where-Object { $null -ne $_ })
+    $allowed = @($Case.check) + $also
+    $other = @($reasons | Where-Object { $allowed -cnotcontains $_.check } | ForEach-Object { '{0}:{1}' -f $_.check, $_.outcome })
     if ($other.Count) {
         $problems.Add("The guard refused for another check too: $($other -join ', ').")
     }
     $hits = @($reasons | Where-Object { $_.check -ceq $Case.check -and $_.outcome -ceq $Case.outcome })
     if (-not $hits.Count) {
         $problems.Add("No reason has the check $($Case.check) with the outcome $($Case.outcome).")
+    }
+    foreach ($alsoCheck in $also) {
+        if (-not @($reasons | Where-Object { $_.check -ceq $alsoCheck }).Count) {
+            $problems.Add("No reason has the check $alsoCheck, which the case names in alsoChecks.")
+        }
     }
     $problems.ToArray()
 }

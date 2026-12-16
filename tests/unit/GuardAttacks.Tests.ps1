@@ -71,6 +71,10 @@ Describe 'the attack list: its shape' {
         foreach ($case in $script:list.cases) {
             $script:schemaChecks | Should -Contain $case.check -Because "case $($case.id) names a check"
             $case.outcome | Should -BeIn @('refused', 'notKnown') -Because "case $($case.id) names an outcome"
+            foreach ($alsoCheck in @($case.alsoChecks | Where-Object { $null -ne $_ })) {
+                $script:schemaChecks | Should -Contain $alsoCheck -Because "case $($case.id) names a check in alsoChecks"
+                $alsoCheck | Should -Not -BeExactly $case.check -Because "case $($case.id) names its own check in alsoChecks"
+            }
         }
     }
 

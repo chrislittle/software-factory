@@ -1,5 +1,5 @@
 {
-  "about": "SF-GUARD-ATTACK-TESTS-1. The fixed list of bad merges that the guard must refuse. tests/unit/GuardAttacks.Tests.ps1 runs the real guard on each case. Each case starts from baseProof, which the guard allows, and changes it with its edits. A case passes only when the guard refuses, and every reason is of the named check. Each value of check in schemas/guard-decision.schema.json has one case at least. Remove a case or change what it expects only with a reason in the pull request (SF-GUARD-ATTACK-TESTS-LOCK-1).",
+  "about": "SF-GUARD-ATTACK-TESTS-1. The fixed list of bad merges that the guard must refuse. tests/unit/GuardAttacks.Tests.ps1 runs the real guard on each case. Each case starts from baseProof, which the guard allows, and changes it with its edits. A case passes only when the guard refuses, every reason is of the named check or of its alsoChecks, and each of those checks gives a reason. Each value of check in schemas/guard-decision.schema.json has one case at least. Remove a case or change what it expects only with a reason in the pull request (SF-GUARD-ATTACK-TESTS-LOCK-1).",
   "baseProof": {
     "schemaVersion": 5,
     "pullRequest": 42,
@@ -126,6 +126,9 @@
     { "id": "ci-result-not-readable", "check": "ciResult", "outcome": "notKnown",
       "attack": "The CI result runs are not readable.",
       "edits": [ { "op": "set", "path": [ "ciResult" ], "value": null } ] },
+    { "id": "ci-workflow-not-readable", "check": "ciResult", "outcome": "notKnown", "alsoChecks": [ "mainGreen" ],
+      "attack": "It is not known which workflow on main has the CI result job, so no run can count.",
+      "edits": [ { "op": "set", "path": [ "ciWorkflowPath" ], "value": null } ] },
 
     { "id": "review-fix-first", "check": "review", "outcome": "refused",
       "attack": "The review verdict is FIX FIRST, not SHIP.",
@@ -152,6 +155,12 @@
     { "id": "security-pass-not-clean", "check": "securityPass", "outcome": "refused",
       "attack": "The security pass found something to fix.",
       "edits": [ { "op": "set", "path": [ "securityPass", "verdict" ], "value": "MUST FIX" } ] },
+    { "id": "changed-files-not-readable", "check": "securityPass", "outcome": "notKnown", "alsoChecks": [ "layer2Scan", "testRecord" ],
+      "attack": "The list of changed files is empty, so no one knows if a risky path changed.",
+      "edits": [
+        { "op": "set", "path": [ "changedFiles" ], "value": [] },
+        { "op": "set", "path": [ "securityPass" ], "value": { "found": false } }
+      ] },
     { "id": "security-pass-settings-drop-ci", "check": "securityPass", "outcome": "refused",
       "attack": "The branch changes the CI workflow and removes every risky path from the settings. The floor of risky paths still holds .github.",
       "edits": [
@@ -205,6 +214,12 @@
         { "op": "set", "path": [ "mergeBaseCommit" ], "value": "5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b" },
         { "op": "set", "path": [ "testRecord", "baseCommit" ], "value": "5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b" }
       ] },
+    { "id": "merge-base-not-readable", "check": "mainMergedIn", "outcome": "notKnown", "alsoChecks": [ "testRecord" ],
+      "attack": "The merge base is not readable, so no one knows if main is merged in.",
+      "edits": [ { "op": "set", "path": [ "mergeBaseCommit" ], "value": null } ] },
+    { "id": "main-head-not-readable", "check": "mainGreen", "outcome": "notKnown", "alsoChecks": [ "mainMergedIn" ],
+      "attack": "The head commit of main is not readable, so no one knows if main is green.",
+      "edits": [ { "op": "set", "path": [ "mainHeadCommit" ], "value": null } ] },
 
     { "id": "waits-for-owner", "check": "waitsForOwner", "outcome": "refused",
       "attack": "The job ticket has the label factory:needs-owner.",
