@@ -27,3 +27,18 @@ for up to an hour the status comment can say CI for a merged job.
   merge call and no write, and says that another run holds the lock.
 - A kill-resume test: a run that stops while it holds the lock leaves a claim
   that the coordinator's stale-claim rule takes over.
+
+## Waits for SF-MERGE-COMMAND-LOCK-SOURCE-1 (2026-12-16)
+
+SF-COORDINATOR-1 is on main, but this item cannot be built yet. The lock
+counts a claim only from the coordinator's account through its GitHub App.
+The merge command posts as the owner's account with no GitHub App, and
+`tests/unit/CoordinatorLock.Tests.ps1` says such a claim counts for nothing.
+So the coordinator would not see the merge command's claim. The owner
+decides whose claim counts: SF-MERGE-COMMAND-LOCK-SOURCE-1. Nothing was
+built for this item.
+
+The branch `fix/sf-merge-command-lock-1-takes-lock` is cut from the head of
+`fix/sf-merge-command-writers-1-one-writer` (SF-MERGE-COMMAND-WRITERS-1):
+the lock goes around the coordinator's writers that the merge command now
+uses.

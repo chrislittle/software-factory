@@ -561,7 +561,29 @@ and what waits for it.
     - **Do not start this action yet on a target where a work type on your
       PC is on.** An admin can change the environment. The same wait as
       action 14 applies (SF-WORKER-ADMIN-TOKEN-1).
-    - The steps, in the target on GitHub:
+    - **Never give the token to the factory, to an agent or to a chat.**
+      The factory never asks for it and never reads it. You put it in the
+      environment yourself.
+    - Make the token first, on your own GitHub account:
+      1. Make a fine-grained personal access token. On GitHub, open your
+         profile picture, then Settings, then Developer settings.
+      2. Open Personal access tokens, then Fine-grained tokens, then
+         Generate new token.
+      3. Give the token a name, for example `factory-copilot-start`.
+      4. Select an expiry date. Write the date down. The factory does not
+         warn you before it expires yet (SF-COPILOT-AGENT-START-TOKEN-EXPIRY-1).
+      5. Under Repository access, select Only select repositories. Select
+         the target repository only.
+      6. Under Repository permissions, set Actions, Contents, Issues and
+         Pull requests to Read and write. Metadata is Read-only.
+      7. Give no other permission. Click Generate token, and copy the token.
+      - The permissions come from GitHub's page for an assignment to
+        Copilot (design section 7, read 2026-12-15).
+      - Not verified: the names of the menus and buttons. GitHub's page for
+        personal access tokens was not read in
+        SF-COPILOT-AGENT-START-BOOTSTRAP-1. If GitHub shows other names, use
+        the same choices.
+    - Then the environment, in the target on GitHub:
       1. Open Settings, then Environments, then New environment.
       2. Type the name `factory-copilot-start`, then click Configure
          environment.
@@ -575,6 +597,10 @@ and what waits for it.
          secret.
       6. Run `Test-SfFactoryReady -Repository <owner>/<repo>`. The line
          Copilot start must say Passed.
+      7. Merge or close the open bootstrap pull request, if there is one.
+         Then run the bootstrap again. Its new pull request adds the workflow
+         `factory-copilot-start.yml` and the scripts of the Copilot cloud
+         agent. Until the line is Passed, the bootstrap writes neither.
     - A private target on GitHub Free has no environment secrets. There the
       Copilot cloud agent cannot start with no PC. Make the target public,
       or use GitHub Pro, Team or Enterprise, or use a PC builder.

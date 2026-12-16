@@ -71,10 +71,22 @@ function Invoke-SfBootstrap {
             # on, the plan needs the module files of the factory commit and
             # the blob ids of the commit the target's copy names. The pure
             # plan runs again with them; a failed read is Not known there.
-            if ($plan.NeedsFactorySource) {
-                $recorded = if ($target['files'] -is [System.Collections.IDictionary]) { ([string]$target['files']['.factory/module/factory-commit.txt']).Trim() } else { '' }
-                $source = Read-SfFactoryModuleSource -RecordedCommit $recorded
-                $plan = New-SfBootstrapPlan -Target $target -Tools $foundTools -Owner $owner -FactorySource $source
+            # SF-COPILOT-AGENT-START-BOOTSTRAP-1: when the Copilot cloud agent
+            # is on, the plan also needs what GitHub says of the environment
+            # factory-copilot-start. The read never gets a secret's value. A
+            # read that throws is $null: Not known, and no workflow.
+            if ($plan.NeedsFactorySource -or $plan.NeedsCopilotStart) {
+                $source = $null
+                if ($plan.NeedsFactorySource) {
+                    $recorded = if ($target['files'] -is [System.Collections.IDictionary]) { ([string]$target['files']['.factory/module/factory-commit.txt']).Trim() } else { '' }
+                    $source = Read-SfFactoryModuleSource -RecordedCommit $recorded
+                }
+                $copilotStart = $null
+                if ($plan.NeedsCopilotStart) {
+                    try { $copilotStart = Get-SfCopilotStartEnvironmentState -Repository $Repository }
+                    catch { $copilotStart = $null }
+                }
+                $plan = New-SfBootstrapPlan -Target $target -Tools $foundTools -Owner $owner -FactorySource $source -CopilotStart $copilotStart
             }
         }
     }
