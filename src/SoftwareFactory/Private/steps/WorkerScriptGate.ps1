@@ -91,12 +91,12 @@ function Get-SfWorkerScriptAnswer {
 
     $words = [System.Collections.Generic.List[string]]::new()
     $words.Add($noStart)
-    $missing = @($problems | Where-Object Problem -ceq 'missing' | ForEach-Object { "no $($_.Script) script ($($_.Path))" })
+    $missing = @($problems | Where-Object { $_.Problem -ceq 'missing' } | ForEach-Object { "no $($_.Script) script ($($_.Path))" })
     if ($missing.Count) {
         $list = if ($missing.Count -eq 1) { $missing[0] } else { (($missing[0..($missing.Count - 2)]) -join ', ') + ' and ' + $missing[-1] }
         $words.Add("The work type $name has $list on the default branch.")
     }
-    $outside = @($problems | Where-Object Problem -ceq 'not-in-factory-folder')
+    $outside = @($problems | Where-Object { $_.Problem -ceq 'not-in-factory-folder' })
     foreach ($bad in $outside) { $words.Add("The $($bad.Script) script of the work type $name ($($bad.Path)) is not a .ps1 file under .factory/.") }
     if ($missing.Count) { $words.Add('Add each missing script to the default branch.') }
     if ($outside.Count) { $words.Add('Write each script path in the registry as a .ps1 file under .factory/.') }
