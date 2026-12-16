@@ -59,9 +59,9 @@ Section 13 step 3 and the other places that named the old set changed too.
   before the decider workflow is built, and each job with a missing job fact
   already waits for the owner.
 - Your actions says when the factory has no templates of a missing script at
-  its catalogue path: "The factory has no templates of the scripts of the
-  Claude cloud reviewer and the Claude cloud security reviewer yet, so the
-  bootstrap cannot write them."
+  its catalogue path: "The factory has no script templates for the Claude
+  cloud reviewer and the Claude cloud security reviewer yet. The bootstrap
+  cannot write these scripts." (two sentences since review round 1).
 
 **What is not proven here.** The first end-to-end run with only the starter
 set belongs to SF-FLOWS-1 (a note there says so). The Claude cloud reviewers
@@ -69,7 +69,7 @@ have no script templates: SF-CLOUD-REVIEWERS-1 writes them. The unit test
 names those six scripts as pending with that item, and fails when one of
 them appears without the list changing.
 
-**Tests.** `tests/unit/StarterSet.Tests.ps1` (new, 23 test blocks, 25 tests):
+**Tests.** `tests/unit/StarterSet.Tests.ps1` (new, 28 test blocks, 30 tests):
 the catalogue's on set, the proof of each entry, the scripts each starter
 entry names, `-Tools` acceptance, the role check, the install plan and Your
 actions. Older tests in Bootstrap, ActionsBootstrap, CopilotStartBootstrap,
@@ -95,3 +95,35 @@ SF-REGISTRY-PROOF-1, SF-DECIDER-WORKFLOW-1 and SF-FLOWS-1.
 **New items.** SF-WORKTYPE-STARTER-SET-COPILOT-1 (a starter set for the
 owner who has only GitHub Copilot) and SF-README-TOOLS-PICTURE-STARTER-1
 (the README's picture of the tools still shows the old set).
+
+**Review round 1 (2026-12-16): FIX FIRST, 4 must-fix and 4 notes. All fixed.**
+
+- `docs/design.md`: a sentence in section 7 stopped at "(The starter set,".
+  It ends with "below)." now.
+- `docs/design.md` (the decider GitHub App's key) still said that the
+  bootstrap sets the Claude reviewers on the PC. It says that a new install
+  sets no work type on the PC, and that the wait applies to an older
+  install. A search of every document for the old claim found no other one.
+- `docs/user-guide.md`: an old sentence about the PC reviewers' templates
+  contradicted the line before it. It is gone.
+- The help of `tools/Install-SfFactory.ps1` and `Invoke-SfBootstrap` said
+  that no work type key is needed, and an example stopped. The help names
+  the two reviewer keys, and both examples of each help now plan. A new test
+  plans each help example, and checks that the -Tools help names each
+  starter work type that -Tools does not accept.
+- Note: the decider reason listed every decider tool. The role check now
+  says "Only an answer of the GitHub Actions decider workflow counts", then
+  that it is not built yet, or that it is off. The catalogue name of
+  `decider-workflow` is "GitHub Actions decider workflow" now.
+- Note: the template sentence had 26 words and two facts. It is two
+  sentences now.
+- Note: the note "You chose -Tools X. The bootstrap did not find ..." could
+  not be reached with the shipped catalogue. A test with a planted catalogue
+  (the Copilot cloud agent in the starter set, not found) reaches it.
+- Note: the first-run list has the "Built on 2026-12-16" line for rank 3.
+
+**Mutation checks of round 1: 6 applied, 6 caught.** The decider role with
+no place; the place that always reads not built; the place check for every
+role (caught by a failed test that throws in the role check); the -Tools
+not-found note removed; an old help example that stops; the -Tools help
+with no reviewer key.
