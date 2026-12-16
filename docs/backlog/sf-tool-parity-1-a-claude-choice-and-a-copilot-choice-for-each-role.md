@@ -102,3 +102,7 @@ needs a row for each host:
   the owner's builder-only pool of ephemeral single-use self-hosted runners.
   Two factory jobs ran there on 2026-12-14 with no billable minutes; that no
   sign-in is left is not checked (SF-COPILOT-RUNNER-PROBE-1).
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 11 (should fix): the catalogue says things that are not true. `routine-decider` and `claude-api-decider` are on (catalogue lines 354-391), but design lines 1997-2003 say such an answer counts for nothing; the two Claude reviewers say proven (catalogue lines 168, 194) and no run is recorded; a Copilot-only owner is told to make a Claude Code Desktop task (`PcWorkerStart.ps1:498`).

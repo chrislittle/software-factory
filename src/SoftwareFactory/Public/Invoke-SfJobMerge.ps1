@@ -112,9 +112,12 @@ function Invoke-SfJobMerge {
     }
 
     # The labels after the merge, never before: add Merged, then remove CI.
+    # SF-MERGE-COMMAND-WRITERS-1: with the coordinator's own label writer,
+    # which adds first and then removes, so a fix to it reaches both.
     try {
-        if ($plan.AddLabels.Count) { Add-SfJobLabel -Repository $Repository -Issue $Job -Name $plan.AddLabels }
-        foreach ($name in $plan.RemoveLabels) { Remove-SfJobLabel -Repository $Repository -Issue $Job -Name $name }
+        if ($plan.AddLabels.Count -or $plan.RemoveLabels.Count) {
+            Set-SfCoordinatorLabels -Repository $Repository -Issue $Job -Add @($plan.AddLabels) -Remove @($plan.RemoveLabels)
+        }
     }
     catch {
         $lines.Add('Not known: the merge command could not write the labels of the job ticket.')
@@ -123,8 +126,17 @@ function Invoke-SfJobMerge {
     }
     if ($plan.AddLabels.Count -or $plan.RemoveLabels.Count) { $lines.Add('The job ticket is at Merged.') }
 
+    # With the coordinator's own status comment writer. It edits in place only
+    # with a comment id: with none it posts a new comment, and the merge
+    # command never posts one (design section 5, The merge command). So the
+    # write needs both the body and the id. A body with no id is Not known,
+    # never a silent skip (review of SF-MERGE-COMMAND-WRITERS-1).
+    if ($null -ne $plan.StatusBody -and $null -eq $plan.StatusCommentId) {
+        $lines.Add('Not known: the merge command has a status for the job ticket but no status comment to write it to.')
+        return (& $done 'not-known')
+    }
     if ($null -ne $plan.StatusBody) {
-        try { Set-SfJobStatusCommentBody -Repository $Repository -CommentId $plan.StatusCommentId -Body $plan.StatusBody }
+        try { $null = Set-SfCoordinatorStatusComment -Repository $Repository -Issue $Job -CommentId $plan.StatusCommentId -Body $plan.StatusBody }
         catch {
             $lines.Add('Not known: the merge command could not write the status comment.')
             $lines.Add('Run the merge command again. It writes the status comment and makes no merge call.')

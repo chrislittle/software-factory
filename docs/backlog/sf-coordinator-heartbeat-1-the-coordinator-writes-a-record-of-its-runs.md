@@ -43,3 +43,7 @@ shows it.
 - With the coordinator routine off and a job that can move, the heartbeat
   workflow sets the problem on the control issue within its schedule,
   measured in `factory-sandbox`.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 5 (should fix): a coordinator that stops tells nobody (`Invoke-SfCoordinatorRun.ps1:59-80,118-131`); the GitHub Actions host has no schedule (`factory-coordinator.yml:13-30`).

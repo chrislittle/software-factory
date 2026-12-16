@@ -41,3 +41,7 @@ proof stays fresh for each merge.
 - The merge proof and the app snapshot give the same answers as today for
   the recorded sandbox answers (`tests/fixtures/merge-proof/`).
 - A passed CI result shows the `pull_request` run's link first.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 14 (later): no cache, and the same reads again in each run; two writers of the status comment; CI does not run the guard's mutation list; `Get-SfNextStep` has 587 lines.

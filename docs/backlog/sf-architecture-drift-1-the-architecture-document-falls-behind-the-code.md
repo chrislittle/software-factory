@@ -34,3 +34,7 @@ repository today.
 - A tool in `tools/` (`tools/<Verb>-Sf<Noun>.ps1`, with tests) makes both
   pictures, light and dark, from one source, and a test fails when the
   committed pictures differ from what the tool makes.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 12 (should fix): the documents are too large and behind `main`. The design has 81,806 words; `docs/architecture.md:136` says 10 cmdlets (18 are exported); lines 341-344 say schema versions 4, 2 and 4 (9, 3 and 5 are true); line 459 says `actions: read` (it is write); `README.md:314` and `docs/agent-guide.md:204` say settings version 4 (9 is true); design section 11 says the owner approves in the app (lines 5068-5070), and the app only pauses; the pictures date from 2026-11-29. Agents filed 155 items after 2026-12-02 and closed 37.

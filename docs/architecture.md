@@ -313,6 +313,7 @@ The merge command is the one way that the factory makes a merge call today ([des
 - **Code.** [`tools/Merge-SfJob.ps1`](../tools/Merge-SfJob.ps1) runs `Invoke-SfJobMerge`. [`Private/mergecommand/MergeCommandPlan.ps1`](../src/SoftwareFactory/Private/mergecommand/MergeCommandPlan.ps1) makes the plan. [`Private/external/MergeCommandGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeCommandGitHub.ps1) holds the merge call, the factory's one PUT.
 - **Reads.** The merge proof, with the same reads as the guard's proof.
 - **Writes, in this order.** The merge call, with the commit that the guard allowed. Then the label `factory:merged`, then the removal of `factory:ci`, then the status comment.
+- **One writer.** The labels and the status comment go through the coordinator's writers in `CoordinatorGitHub.ps1`. The merge command has no writer of its own for them.
 - **Rules.** If a commit came after the check, GitHub refuses the merge. A merge call with no answer is Not known, and a second run reads before it acts.
 - **Tests.** [`MergeCommand.Tests.ps1`](../tests/unit/MergeCommand.Tests.ps1) (67).
 
