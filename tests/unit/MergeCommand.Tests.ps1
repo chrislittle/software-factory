@@ -285,11 +285,14 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         @($script:writes | Where-Object { $_.What -ne 'merge' } | ForEach-Object Issue) -join ',' | Should -BeExactly '7,7,7'
     }
 
-    It 'writes no status comment when the plan has a status body with no comment id: the coordinator''s writer would post a new one' {
+    It 'writes no status comment and is Not known when the plan has a status body with no comment id' {
         # The plan always gives the two together (Get-SfMergeCommandPlan).
         # This pins the merge command's own gate, should a later plan change
         # give a body alone: the coordinator's writer posts a new comment for
         # a $null id, and the merge command never posts one (design section 5).
+        # Before one writer, the mandatory id refused a null id and the run was
+        # Not known; the gate keeps that answer (review of
+        # SF-MERGE-COMMAND-WRITERS-1), never a silent 'finished'.
         Use-SfMcWorld -World (New-SfMcAnswers)
         Mock -ModuleName SoftwareFactory Get-SfMergeCommandPlan {
             [pscustomobject]@{
@@ -298,7 +301,7 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
             }
         }
         $run = Invoke-SfMc
-        $run.Outcome | Should -BeExactly 'finished'
+        $run.Outcome | Should -BeExactly 'not-known'
         Should -Invoke -ModuleName SoftwareFactory Set-SfCoordinatorStatusComment -Times 0 -Exactly
         $script:writes.Count | Should -Be 0
     }

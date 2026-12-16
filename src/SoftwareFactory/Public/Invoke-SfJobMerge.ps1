@@ -129,8 +129,13 @@ function Invoke-SfJobMerge {
     # With the coordinator's own status comment writer. It edits in place only
     # with a comment id: with none it posts a new comment, and the merge
     # command never posts one (design section 5, The merge command). So the
-    # write needs both the body and the id.
-    if ($null -ne $plan.StatusBody -and $null -ne $plan.StatusCommentId) {
+    # write needs both the body and the id. A body with no id is Not known,
+    # never a silent skip (review of SF-MERGE-COMMAND-WRITERS-1).
+    if ($null -ne $plan.StatusBody -and $null -eq $plan.StatusCommentId) {
+        $lines.Add('Not known: the merge command has a status for the job ticket but no status comment to write it to.')
+        return (& $done 'not-known')
+    }
+    if ($null -ne $plan.StatusBody) {
         try { $null = Set-SfCoordinatorStatusComment -Repository $Repository -Issue $Job -CommentId $plan.StatusCommentId -Body $plan.StatusBody }
         catch {
             $lines.Add('Not known: the merge command could not write the status comment.')
