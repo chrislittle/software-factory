@@ -64,3 +64,7 @@ pin (The pin: how a target names its release). Read it first. It decides:
   prompt that this item asks for.
 - The module then compares the commit that runs with the pin
   (SF-FACTORY-VERSION-CHECK-1).
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 4 (blocks sharing): one merge to the factory's `main` reaches every target with a cloud scheduled task coordinator at once. The coordinator prompt imports the module from the default branch (step 4); the version is 0.1.0, with no tag.

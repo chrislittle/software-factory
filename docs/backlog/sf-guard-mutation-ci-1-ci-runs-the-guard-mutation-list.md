@@ -28,3 +28,7 @@ in CI.
   the checked-out tree.
 - A CI job that runs it, which `CI result` needs. The run time is measured.
 - A planted survivor (a mutation that no test catches) makes the tool fail.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 14 (later): no cache, and the same reads again in each run; two writers of the status comment; CI does not run the guard's mutation list; `Get-SfNextStep` has 587 lines.

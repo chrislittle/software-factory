@@ -28,3 +28,7 @@ prompt must not cause one.
 - A sandbox run: each writes its record line on the exact commit, with
   nothing pressed.
 - The README picture and design section 9 name them.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 2 (blocks v1): a new install cannot move a job. The install writes no start script (`BootstrapPlan.ps1:1340-1347`); intake and the decider are not built; the install trusts the reviewer only through the GitHub App `claude` (`BootstrapPlan.ps1:358`), but the catalogue runs the reviewer on the PC (`work-types.catalog.json:163`) and the PC command refuses to start it (`PcWorkerStart.ps1:331-335`); no cloud reviewer exists; for a Copilot owner the coordinator's label starts no workflow (design lines 275-279), and the workflow cannot open the pull request (`factory-coordinator.yml:37`, `pull-requests: read`).

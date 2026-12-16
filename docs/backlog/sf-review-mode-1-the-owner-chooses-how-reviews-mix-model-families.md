@@ -70,3 +70,7 @@ Rules that the field does not loosen:
 - The app shows the choice and the default on the settings screen, in
   plain words, with the cost said for each value.
 - One sandbox run for each value.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+**Paused.** On 2026-12-16 the owner restated the scope freeze (design section 14.10): no new part starts until SF-FLOWS-1 records one end-to-end run. This item is paused under the freeze. Its branch stays. The work continues when the freeze ends, or when the owner says so.

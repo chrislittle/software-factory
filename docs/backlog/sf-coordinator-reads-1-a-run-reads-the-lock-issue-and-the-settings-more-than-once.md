@@ -31,3 +31,7 @@ SF-LOCK-SIZE-1.
   with one step, and asserts the exact count, with a mutation.
 - A Pester test counts the reads of `repos/<owner>/<repo>` in one run:
   exactly 1, with a mutation.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 14 (later): no cache, and the same reads again in each run; two writers of the status comment; CI does not run the guard's mutation list; `Get-SfNextStep` has 587 lines.

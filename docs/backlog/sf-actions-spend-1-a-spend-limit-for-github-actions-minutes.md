@@ -31,3 +31,7 @@ these minutes. That is a sentence, not a limit.
   owner), and what it reads to know the use (a GitHub source with its
   date, or Not known).
 - Pester tests of that rule, each with a mutation check.
+
+## Note from SF-ARCH-REVIEW-1 (2026-12-16)
+
+Finding 8 (should fix): the design keeps two coordinator hosts equal, and neither is proven. The cloud scheduled task waits for the hourly run at three hand-offs; its lock rests on two facts nobody verified (`CoordinatorLock.ps1:18-21`). The review advises to prove the GitHub Actions host first and park the other. A private target must not use included minutes (design line 3590), but the template fixes `ubuntu-latest`. The decision is SF-COORDINATOR-HOST-CHOICE-1.
