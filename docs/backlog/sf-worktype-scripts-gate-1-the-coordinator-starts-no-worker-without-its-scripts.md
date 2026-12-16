@@ -118,3 +118,50 @@ shows the status reason as it is).
 **Left out.** A start script removed after the check and before the worker
 reads it leaves a start record that no worker answers:
 SF-WORKTYPE-SCRIPTS-LATE-1.
+
+**Independent review: FIX FIRST, 1 to fix, 2 notes.**
+
+- MUST FIX: no test checked which branch the scripts are read from. The
+  model of GitHub in `Coordinator.Tests.ps1` ignored the ref of a contents
+  read and always gave `main` as the default branch, so a read of the job
+  branch passed every test. Fixed: the model now records the ref of each
+  contents read (`contentRefs`) and gives its default branch name from
+  `defaultBranch`, which main's reference follows too. Two new tests set
+  the name to `contoso-trunk` and assert that every script read carries it,
+  at Ready (the builder, exact list) and at Building (both reviewers, 6
+  reads). No other test file reads the scripts through a model of GitHub:
+  `StepTable.Tests.ps1`, `DoneMeans.Tests.ps1`, `JobReader.Tests.ps1` and
+  `ModelFamily.Tests.ps1` give the answers by hand, and the
+  `Get-SfMergeProofFile` mock of `AppServer.Tests.ps1` is for the app.
+- NOTE 1: a script path that GitHub does not give as a file (a folder; a
+  symlink or a file over 1 MB is not verified) counts as a failed read, and
+  after 3 runs the owner reads "Look at Connections" with no path. Not fixed
+  here: SF-WORKTYPE-SCRIPTS-NOT-FILE-1.
+- NOTE 2: the reason held registry names and paths with no length limit, so
+  two kinds with long ones could pass the status reason limit of 1000
+  characters, and the owner read "could not write the status comment".
+  Fixed: `Get-SfWorkerScriptCut` gives the limits. The reason cuts a name to
+  40 characters and a path to 80, with `...` (`Get-SfAppShortText`). If one
+  kind's reason is still longer than 495 characters, it names the first
+  script with a problem and counts the rest. One step starts at most two
+  kinds, so two reasons and a space fit in 1000. Tests: 7 new in
+  `WorkerScriptGate.Tests.ps1` (the cuts, the Not known cut, three long
+  missing scripts in full, the short form with paths outside `.factory/`,
+  the count of missing scripts, the count of outside paths, and each of the
+  8 mixes within 495 and 1000), and 1 in `Coordinator.Tests.ps1` (both
+  reviewers with long names and paths: the status comment holds the real
+  reason within 1000 characters).
+
+**Mutation checks of the fix round: 9 applied, 9 caught.** R1 the scripts
+read from `factory/job-<n>` (2 failed); R2 the scripts read from `main` by
+hand (2 failed); R3 no name cut (7 failed); R4 no path cut (6 failed); R5
+no short form (4 failed, and 1 in `Coordinator.Tests.ps1`); R6 the limit
+4950 (4 failed); R7 no count of outside paths (2 failed); R8 no count of
+missing scripts (1 failed). Each ran under `tools/Invoke-SfTests.ps1`, and
+`git status` was clean after.
+
+**Documents of the fix round.** docs/design.md (section 5, The scripts
+check before a worker start: the cut of the reason); docs/architecture.md
+(the test counts); the new item SF-WORKTYPE-SCRIPTS-NOT-FILE-1. Checked with
+no change: docs/user-guide.md (it does not quote the reason text),
+schemas/ (no field changed).

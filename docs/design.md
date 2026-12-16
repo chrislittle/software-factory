@@ -1287,7 +1287,11 @@ worker whose scripts it cannot see:
   record is written. The reason names the kind of worker, the work type,
   each script and its path, and the owner's step: add each missing script
   to the default branch, or write each path in the registry as a `.ps1`
-  file under `.factory/`.
+  file under `.factory/`. The status reason holds 1000 characters, and one
+  step starts at most two kinds. So the reason cuts a work type name to 40
+  characters and a path to 80, with `...` at the cut. If one kind's reason
+  is still longer than 495 characters, it names only the first script with
+  a problem and counts the rest (`Get-SfWorkerScriptCut`).
 - **Not known** (hard rule 13). The registry has no entry for the kind, or
   an answer is not in the check's shape. The job waits for the owner. A
   read that GitHub does not answer is a failed read (section 14.1): the job
