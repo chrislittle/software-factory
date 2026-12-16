@@ -8,23 +8,37 @@
 # more than one maker (review round 1). The guard never reads it.
 
 function Get-SfModelFamilyName {
-    <# The two families the rule knows, in the words the status comment uses. #>
+    <#
+        The families the rule knows, in the words the status comment uses.
+        This is the one list: the sentence reads its known words from here
+        (SF-MODEL-FAMILY-GEMINI-1 added Gemini).
+    #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ Claude = 'Claude'; Gpt = 'GPT' }
+    [pscustomobject]@{ Claude = 'Claude'; Gpt = 'GPT'; Gemini = 'Gemini' }
 }
 
 function Get-SfWorkTypeModelFamily {
     <#
         The model family of one registry entry, from its model field. The
         field is split at each comma and each " and "; every part must be one
-        model name as its maker writes it:
+        model name as its maker writes it, or one model id as a tool takes
+        it:
         - "Claude <Name> <version>" (Claude Opus 5.5): Claude;
-        - "GPT-<version>" with an optional name (GPT-6.1 Sol): GPT.
+        - "GPT-<version>" with an optional name (GPT-6.1 Sol): GPT;
+        - "Gemini <version> <Name>", with one or more names, each of which
+          can join two words with a dash (Gemini 4 Carbon, Gemini 2.5
+          Flash-Lite): Gemini (SF-MODEL-FAMILY-GEMINI-1);
+        - an id in lower case: the maker (claude, gpt or gemini), then
+          parts joined by dashes, one of which is the version
+          (claude-opus-4.6, gpt-5.4, gemini-4-carbon): the maker's family
+          (SF-MODEL-FAMILY-GEMINI-1; the forms are in its item file, with
+          the pages and the date they were read).
         All parts of one maker give that family. Anything else is $null (Not
         known): models of two makers, a part that is not a model name ("to
-        be measured", "or another model", "No model"), an empty part, no
-        entry or no model text. The compare holds the case of each word.
+        be measured", "or another model", "No model"), a maker with no
+        version ("Gemini", "gpt"), an empty part, no entry or no model text.
+        The compare holds the case of each word.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -38,6 +52,14 @@ function Get-SfWorkTypeModelFamily {
         $name = $part.Trim()
         if ($name -cmatch '^Claude [A-Z][a-z]+ [0-9]+(\.[0-9]+)*$') { $found.Add($names.Claude) }
         elseif ($name -cmatch '^GPT-[0-9]+(\.[0-9]+)*( [A-Z][a-z]+)?$') { $found.Add($names.Gpt) }
+        elseif ($name -cmatch '^Gemini [0-9]+(\.[0-9]+)*( [A-Z][a-z]+(-[A-Z][a-z]+)?)+$') { $found.Add($names.Gemini) }
+        elseif ($name -cmatch '^(?<maker>claude|gpt|gemini)(-[a-z]+)*-[0-9]+(\.[0-9]+)*(-[a-z]+)*$') {
+            switch -CaseSensitive ($Matches['maker']) {
+                'claude' { $found.Add($names.Claude) }
+                'gpt' { $found.Add($names.Gpt) }
+                'gemini' { $found.Add($names.Gemini) }
+            }
+        }
         else { return $null }
     }
     $families = @($found | Sort-Object -Unique -CaseSensitive)
@@ -73,16 +95,18 @@ function Get-SfModelFamilySentence {
         - both families known and the same: "The builder and the reviewer
           are of one model family: <family>.";
         - two known families that differ: $null, nothing is added;
-        - anything else (a family that is $null, a word outside the two, a
-          value that is not a document): the Not known sentence.
+        - anything else (a family that is $null, a word outside the families
+          of Get-SfModelFamilyName, a value that is not a document): the
+          Not known sentence.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter()][AllowNull()][object]$Families)
     $notKnown = 'Not known: whether the builder and the reviewer are of one model family.'
     if ($Families -isnot [System.Collections.IDictionary]) { return $notKnown }
-    $names = Get-SfModelFamilyName
-    $known = @($names.Claude, $names.Gpt)
+    # SF-MODEL-FAMILY-GEMINI-1: every family the rule can give, from the one
+    # list, so a new family is never read as Not known here.
+    $known = @((Get-SfModelFamilyName).PSObject.Properties.Value)
     $builder = $Families['builder']
     $reviewer = $Families['reviewer']
     if ($builder -isnot [string] -or $reviewer -isnot [string] -or $known -cnotcontains $builder -or $known -cnotcontains $reviewer) { return $notKnown }
