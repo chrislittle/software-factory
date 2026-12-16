@@ -82,7 +82,9 @@ means that the owner chooses before the item is built.
    that write starts no run. The run with no issue does not step a job at
    To sort (`Select-SfJobsToStep`). So no run asks the decider (rank 8),
    and the job stays at To sort. Added on 2026-12-16 by the review of
-   SF-INTAKE-1.
+   SF-INTAKE-1. Built on 2026-12-16: the run with no issue steps each job
+   at To sort that does not wait for the owner. The run that makes a job
+   ticket steps it in that run.
 6. SF-DECIDER-WORKFLOW-1: no decider workflow exists, so no decider answer
    counts. A comment that the coordinator writes with `GITHUB_TOKEN` starts
    no workflow (design section 14.5). So on this host, the question comment
