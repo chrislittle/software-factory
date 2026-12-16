@@ -66,7 +66,8 @@ function Test-SfFactoryReady {
     $copilotOn = $false
     try {
         $reg = ConvertFrom-SfWorkTypeRegistry -Json ([string]$target['files']['.factory/work-types.json'])
-        if ($reg.Result -eq 'ok') { $copilotOn = [bool]@($reg.Registry['workTypes'] | Where-Object { $_['on'] -eq $true -and (Test-SfCopilotAgentWorkType -Entry $_) }).Count }
+        # The one rule the line and the bootstrap use (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
+        if ($reg.Result -eq 'ok') { $copilotOn = Test-SfCopilotAgentOn -Registry $reg.Registry }
     }
     catch { $copilotOn = $false }
     if ($copilotOn) {
