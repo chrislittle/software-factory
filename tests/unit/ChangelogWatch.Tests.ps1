@@ -90,6 +90,11 @@ Describe 'SF-CHANGELOG-WATCH-1: the Claude Code releases reader' {
         # The text form: ConvertFrom-Json on some PowerShell versions keeps it.
         ConvertTo-SfUtcDate '2026-12-09T23:59:59Z' | Should -Be ([datetime]'2026-12-09')
         ConvertTo-SfUtcDate '2026-12-10T01:00:00+05:00' | Should -Be ([datetime]'2026-12-09')
+        # Two hours from midnight on each side: on a machine west of UTC the
+        # first is the day before on its own clock, east of UTC the second is
+        # the day after. (On a machine at UTC, local time cannot differ.)
+        ConvertTo-SfUtcDate '2026-12-10T02:00:00Z' | Should -Be ([datetime]'2026-12-10')
+        ConvertTo-SfUtcDate '2026-12-09T22:00:00Z' | Should -Be ([datetime]'2026-12-09')
         ConvertTo-SfUtcDate ([datetime]::new(2026, 12, 10, 0, 0, 1, [DateTimeKind]::Utc)) | Should -Be ([datetime]'2026-12-10')
         # A local DateTime: the same moment, on this machine's clock.
         $local = [datetime]::new(2026, 12, 10, 0, 0, 1, [DateTimeKind]::Utc).ToLocalTime()
