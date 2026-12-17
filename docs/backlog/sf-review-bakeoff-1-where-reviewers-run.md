@@ -34,7 +34,12 @@ tasks, not reviews.
   that Adaptive and Max are in public preview. The page estimates about
   $0.25 for a review at Lite, $1.50 at Balanced and $10 at Max
   (https://docs.github.com/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review,
-  read 2026-12-15). The table records, for each branch and each level, the
+  read 2026-12-15). The GitHub changelog of 2026-12-15 says that Adaptive
+  and Max are now generally available. It says that GitHub's built-in
+  default effort changes from Balanced to Adaptive on 2027-01-14. Automatic
+  reviews at Adaptive cost 30% less until 2026-12-31, 23:59 PT
+  (https://blog.github.com/changelog/2026-12-15-copilot-code-review-max-adaptive-security-scans-and-holiday-discount/,
+  read 2026-12-17). The table records, for each branch and each level, the
   findings and the cost. It also records the level that Adaptive chose, if
   the review shows it (not verified). If Adaptive passes the same rule as
   Max, Adaptive becomes the default effort level of the Copilot reviewer,
