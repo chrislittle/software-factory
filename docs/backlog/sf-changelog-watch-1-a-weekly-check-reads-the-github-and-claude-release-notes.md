@@ -42,6 +42,7 @@ workflow:
   changes no part of the factory, and no target gets it.
 - Spend: 200 Copilot AI credits for each run, 400 for each day. The credits
   go on the account whose token is the `COPILOT_GITHUB_TOKEN` secret.
+  The 200 are split: 175 for the agent, 25 for threat detection.
 - The secret: the owner makes the token and the secret
   (SF-CHANGELOG-WATCH-RUN-1).
 
@@ -49,15 +50,15 @@ workflow:
 
 - `gh aw compile` makes the lock file, and a test fails when the lock file
   does not match its source.
-- Each entry is in one list, also an entry that appears after the run of
-  its week, and a run again on the same day lists nothing new.
+- Each entry is in one evaluated list, also an entry that appears after the
+  run of its week, and a run again after an evaluated run lists nothing new.
 - A source that cannot be read, a page with no entry at all, or a page that
   does not reach back to the first day of the window shows as "Not read"
   and fails the run.
 - The security pass reads the workflow (AGENTS.md section 5: CI, anything
   under `.github/`).
 - The first run by `workflow_dispatch`, with its run id, is
-  SF-CHANGELOG-WATCH-RUN-1: it needs the owner's secret.
+  SF-CHANGELOG-WATCH-RUN-1.
 
 ## Done (2026-12-17)
 
@@ -98,49 +99,94 @@ workflow:
   to 2026-12-16 (33 GitHub changelog, 7 Claude Code, 18 Claude platform).
 
 **The window.** The last 14 whole days in UTC; the day of the run is in the
-next window. The job reads the earlier lists of the workflow on the issue,
-and leaves out each entry that they named. A date on a release note is a
-label, not the time it appeared, so a window of seven days would lose an
-entry that appears after Monday's run with Sunday's date. The overlap of
-14 days lists it the next week. The record of what was listed is on GitHub,
-in the issue: the job keeps no other state.
+next window. A date on a release note is a label, not the time it appeared,
+so a window of seven days would lose an entry that appears after Monday's
+run with Sunday's date. The overlap of 14 days lists it the next week. The
+job reads the earlier lists of the workflow on the issue, and leaves out
+each entry that an evaluated list named: a list with the agent's comment
+for the same two days. A list that the agent did not evaluate hides
+nothing. The record is on GitHub, in the issue: the job keeps no other
+state.
 
-**Tests.** `tests/unit/ChangelogWatch.Tests.ps1`, 62 tests, on made-up pages
-in `tests/fixtures/release-notes/`: the three readers, the UTC day, the
-window edges, "Not read" for a failed read, an empty read and a page of
-another shape, the report and its cut at 60,000 characters, the issue
-lookup (oldest, never a pull request, every page, a stop when every page is
-full), and the workflow and lock file (body hash, compiler version, every
-run line in the lock file, caps, schedule, runners, the grants of each job,
-the agent's tools, the one safe output, secrets, the agent's condition, the
-not-read job, and the instructions). `tests/unit/_AgenticWorkflow.ps1`
-reads the files.
+**Each entry has one key:** its date, its title and its link, as its line in
+the list starts. A Claude platform bullet has the link of the page with its
+day and a hash of its text, so two bullets of one day have two keys. A
+bracket or a space in a link is encoded, and a line break in a title is a
+space, so each key reads back as it was written. A changed title is a new
+key: the entry is listed again.
 
-**Mutation checks: 23 applied, 23 caught.** The window takes the day of the
-run; a page with no entry is a quiet week; a failed read throws out of the
-report; a UTC DateTime turned to local time; a text date turned to local
-time; a DateTime date not turned to UTC; the lookup takes a pull request;
-the lookup does not unroll a page; the lookup says "not found" after full
-pages; the issue copy is not cut; a title is not decoded; the labels are
-left out; continuation lines are dropped; the **Not read** heading is left
-out; the cron, the instructions and the notes step changed without a
-compile; the credit cap raised; the not-read job exits 0 in the lock file;
-the issue step always runs; the agent may edit; the data rule is removed.
-The first round missed two: the text date branch never ran, and the
-`exit 1` check matched another job's script. Each got its own test, and
-both were then caught. The text date mutation is caught only on a machine
-that is not at UTC: at UTC, local time cannot differ.
+**A long list** is split into posts of under 60,000 characters, each with
+the head line, so no key is lost to a cut. The full list, with the text of
+each entry, goes to the agent as an artifact.
+
+**The caps.** 175 AI credits for the agent and 25 for threat detection: 200
+for each run, as the owner set. Without its own cap, gh aw gives threat
+detection 400 of its own.
+
+**Tests.** `tests/unit/ChangelogWatch.Tests.ps1`, 93 tests, on made-up pages
+in `tests/fixtures/release-notes/`: the readers (index, entry page, Claude
+Code releases, Claude platform), the UTC day, the window edges, "Not read"
+for a failed read, an empty read, a page of another shape, an index entry
+of another shape, a page that does not reach the first day and an entry
+page that fails; the keys and their read back; the evaluated lists; the
+split list; the issue lookup and the read of the earlier lists; the tool
+itself, run end to end in a child PowerShell with fake web reads; and the
+workflow and lock file (body hash, compiler version, every run line, caps,
+schedule, runners, the grants of each job, the agent's exact tool list, the
+one safe output, secrets, the agent's condition, the not-read job, and the
+instructions). `tests/unit/_AgenticWorkflow.ps1` reads the files.
+
+**Mutation checks: 41 applied before the GPT review, 41 caught.** The first
+round (23): the window takes the day of the run; a page with no entry is a
+quiet week; a failed read throws out of the report; a UTC DateTime, a text
+date and a DateTime date not turned to UTC; the lookup takes a pull
+request, does not unroll a page, says "not found" after full pages; a title
+is not decoded; the labels are left out; continuation lines are dropped;
+the **Not read** heading is left out; the cron, the instructions and the
+notes step changed without a compile; the credit cap raised; the not-read
+job exits 0; the issue step always runs; the agent may edit; the data rule
+is removed. The first try missed two (the text date branch never ran; the
+`exit 1` check matched another job); each got its own test. The text date
+mutation is caught only on a machine that is not at UTC. Review fixes (7):
+no reach-back check; the reach-back allows the first day; listed entries
+not left out; posts of anyone read; mentions not protected; **Not read**
+after the lists; one more shell command in the lock file. Second review
+fixes (11): the tool does not pass the keys; the tool reads no issue; the
+tool goes on without its token; the issue read skips comments; no stop
+after full pages; any bot post counts as a list; a line break kept in the
+key; a failed entry stays in its list; a failed entry's title not
+protected; entry pages not read; an entry page of another shape gives no
+text. The GPT review fixes are in the next section.
+
+**Reviews.** Three independent reviews, each fixed in this branch:
+
+- The first (Claude, sf-reviewer) found: a page that ended inside the
+  window counted as a whole read; an entry that appeared after Monday's run
+  with an earlier date was never listed; the tool test read the `.md` file,
+  not the lock file; an `@` name from a release note would mention an
+  account; a cut list could lose its **Not read** part.
+- The second (Claude, sf-reviewer, on the fixes) found: the `@` name of an
+  entry whose page failed was not protected; nothing tested how the tool
+  reads the earlier lists; a failed entry page was never read again; the
+  instructions disagreed on a **Not read** entry; a key could repeat or
+  hide an entry; another post of github-actions[bot] could hide an entry;
+  the tool went on without its token.
+- The third (GPT 6.1 SOL at high effort, through the Copilot CLI, read
+  only; 54 AI credits) found: threat detection had its own cap of 400
+  outside the owner's 200; an index entry that the reader could not read
+  was skipped, so a partial read could look whole; a list posted before a
+  failed agent run was taken as done, so its entries were never evaluated;
+  a failed read can drop out of the window before the next run; a platform
+  bullet with the same first sentence as another got the same key, and a
+  bracket in a link broke the key; a cut list lost the keys of its last
+  entries; one test checked an old sentence of the instructions.
 
 **Found on the way.**
 
 - The GitHub changelog index gives titles only. So the job also reads the
-  page of each new entry, and takes the text of its `markdown-body` div. A
-  page that cannot be read is "Not read" for that entry, and the run fails.
-- The independent review found three defects, each fixed in this branch
-  with tests: a page that ended inside the window counted as a whole read;
-  an entry that appeared after Monday's run with an earlier date was never
-  listed (now a 14-day window that leaves out what earlier lists named); and
-  the tool test read the `.md` file, not the lock file. It also found that an
-  `@` name from a release note would mention an account, and that a cut list
-  could lose its **Not read** part. Both are fixed.
-- The first run needs the owner's secret (SF-CHANGELOG-WATCH-RUN-1).
+  page of each new entry, and takes the text of its `markdown-body` div.
+- A read that fails is "Not read", and the run fails. A run by hand reads
+  only the 14 days before its own day, so the list asks for that run the
+  same day.
+- The first run needs the owner's secret (SF-CHANGELOG-WATCH-RUN-1). The
+  secret was set on 2026-12-17.

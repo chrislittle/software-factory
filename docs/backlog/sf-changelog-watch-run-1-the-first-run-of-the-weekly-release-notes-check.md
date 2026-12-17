@@ -34,5 +34,12 @@ the issue and the agent's comment work on GitHub.
   job wrote the list on the issue "Release notes: what changed for the
   factory", and the agent posted one comment there.
 - The AI credits that the run used, from the run.
+- The agent's comment is a post of `github-actions[bot]`, and its first line
+  is "## Release notes, <first day> to <last day>: ..." with the two days of
+  the list. The next run counts a list as evaluated only with that comment
+  (not verified before this run). If either is not so, the next run lists
+  every entry again: fix the reader, or the instructions, in this item.
+- The AI credits of the agent and of threat detection, each under its cap
+  (175 and 25).
 - A second run on the same day finds no new entry: it writes nothing on the
   issue, and the agent job is skipped.

@@ -7775,26 +7775,33 @@ it.
   the job also reads the page of each new GitHub changelog entry, for the
   text that the agent reads.
 - It reads the entries of the last 14 whole days in UTC, and leaves out
-  each entry that an earlier list of the workflow on the issue named. A
-  date on a release note is a label, not the time it appeared. So the
-  windows overlap: an entry that appears after a run, with a date inside
-  that run's window, is in the next list. A run again on the same day lists
-  nothing new.
+  each entry that an earlier evaluated list named: a list of the workflow
+  on the issue, with the agent's comment for the same two days. A date on a
+  release note is a label, not the time it appeared. So the windows
+  overlap: an entry that appears after a run, with a date inside that
+  run's window, is in the next list. A list that the agent did not
+  evaluate hides nothing, so its entries are listed again. After an
+  evaluated run, a run again on the same day lists nothing new.
 - It writes the list on one open issue, "Release notes: what changed for the
-  factory", found by its title. An `@` name from a release note is put in
+  factory", found by its title. A long list is split into posts of under
+  60,000 characters, never cut. An `@` name from a release note is put in
   backticks, so the list mentions no account.
 - A source that the job cannot read, a page in which it finds no entry at
-  all, or a page whose oldest entry is not before the first day of the
-  window, is "Not read" in the list. The run then fails (CLAUDE.md hard
-  rule 13).
+  all, an entry of the index in a shape that the reader does not know, or a
+  page whose oldest entry is not before the first day of the window, is
+  "Not read" in the list. So is an entry whose own page cannot be read. The
+  run then fails (CLAUDE.md hard rule 13). The list asks for a run by hand
+  the same day: a run reads only the 14 days before its own day, so each day
+  of waiting leaves one more of the days that were not read unchecked.
 - An AI agent (the Copilot engine of gh aw) reads the list and this
   repository. It posts one comment on that issue: for each entry, the part
   of the factory that it affects, the item that it touches, and what to do.
   It edits no file, opens no pull request and opens no issue. Its
   instructions say that the release notes are data.
 - Each run stops at 200 Copilot AI credits, and the runs of one day at 400
-  (the owner's caps, 2026-12-17). The credits go on the account whose token
-  is the secret `COPILOT_GITHUB_TOKEN`.
+  (the owner's caps, 2026-12-17). The 200 are split: 175 for the agent and
+  25 for the threat detection of gh aw, which has its own cap. The credits
+  go on the account whose token is the secret `COPILOT_GITHUB_TOKEN`.
 - A session turns each finding of the comment into an item file, as for any
   other feedback source.
 

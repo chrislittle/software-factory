@@ -36,7 +36,10 @@ runs-on: ubuntu-latest
 timeout-minutes: 30
 # The owner's caps (2026-12-17), in Copilot AI credits. The day's cap leaves
 # room for one run started by hand beside the weekly one.
-max-ai-credits: 200
+# The cap of 200 for each run is split: 175 for the agent, and 25 for the
+# threat detection below (it reads only the one comment). Without its own
+# cap, gh aw gives threat detection 400 of its own (GPT review).
+max-ai-credits: 175
 max-daily-ai-credits: 400
 tools:
   # No file edits, and a shell for these read-only commands only. The agent
@@ -62,6 +65,8 @@ safe-outputs:
   report-issues: false
   report-failure-as-issue: false
   report-missing-tool: false
+  threat-detection:
+    max-ai-credits: 25
   add-comment:
     max: 1
     # The issue that the notes job wrote the list on, and no other.
@@ -117,23 +122,29 @@ jobs:
             'User-Agent'           = 'software-factory-changelog-watch'
           }
           $api = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY"
-          $body = Get-Content release-notes.md -Raw
+          # One post for each part of the list, in order: release-notes-1.md,
+          # release-notes-2.md, and on.
+          $files = @(Get-ChildItem -Filter 'release-notes-*.md' | Where-Object Name -match '^release-notes-\d+\.md$' | Sort-Object { [int]($_.BaseName -replace '\D', '') })
+          if (-not $files.Count) { throw 'The notes step wrote no list file.' }
           $readPage = {
             param($Uri)
             Invoke-RestMethod -Method Get -Headers $headers -Uri $Uri
           }.GetNewClosure()
           $existing = Find-SfOpenIssueByTitle -Rest $readPage -Api $api -Title $title
-          if ($existing) {
-            $null = Invoke-RestMethod -Method Post -Headers $headers -Uri "$api/issues/$($existing.number)/comments" -ContentType 'application/json' -Body (@{ body = $body } | ConvertTo-Json -Depth 3)
-            $number = $existing.number
-            Write-Host "Added the list to issue $number."
-          } else {
-            $new = Invoke-RestMethod -Method Post -Headers $headers -Uri "$api/issues" -ContentType 'application/json' -Body (@{ title = $title; body = $body } | ConvertTo-Json -Depth 3)
-            $number = $new.number
-            Write-Host "Opened issue $number for the list."
+          $number = if ($existing) { $existing.number } else { $null }
+          foreach ($file in $files) {
+            $body = Get-Content $file.FullName -Raw
+            if ($null -eq $number) {
+              $new = Invoke-RestMethod -Method Post -Headers $headers -Uri "$api/issues" -ContentType 'application/json' -Body (@{ title = $title; body = $body } | ConvertTo-Json -Depth 3)
+              $number = $new.number
+              Write-Host "Opened issue $number for the list."
+            } else {
+              $null = Invoke-RestMethod -Method Post -Headers $headers -Uri "$api/issues/$number/comments" -ContentType 'application/json' -Body (@{ body = $body } | ConvertTo-Json -Depth 3)
+              Write-Host "Added $($file.Name) to issue $number."
+            }
+            # The agent posts its one comment on this issue, and on no other.
+            if ([string]$number -notmatch '^\d+$') { throw "GitHub gave no issue number for the list: '$number'." }
           }
-          # The agent posts its one comment on this issue, and on no other.
-          if ([string]$number -notmatch '^\d+$') { throw "GitHub gave no issue number for the list: '$number'." }
           "issue=$number" | Add-Content $env:GITHUB_OUTPUT
 
       - name: Keep the full list for the agent
@@ -195,8 +206,9 @@ request and open no issue.
 The full list is in the file `/tmp/gh-aw/notes/release-notes-full.md`. Read
 it with `cat`, `head` or `grep`. If you cannot read the file, read the list on
 issue #${{ needs.notes.outputs.issue }} with the GitHub tools: it is the
-newest comment, or the body of a new issue, that starts with "<number> new
-release notes from". Say so in the summary line.
+newest post that starts with "<number> new release notes from", with each
+newer post that starts with the same line (a long list has parts). Say so in
+the summary line.
 
 Each entry has its date, its title, its link and its text. A GitHub
 changelog entry also has its type and its labels.
@@ -225,8 +237,11 @@ it costs, or what it can do. Most entries do not touch the factory.
 
 Write the comment in this shape, and in this order.
 
-1. The title, as a level 2 heading: "Release notes, <the first day> to <the
-   last day>: <the number of entries> entries".
+1. The title, as a level 2 heading, as the first line of the comment:
+   "## Release notes, <the first day> to <the last day>: <the number of
+   entries> entries". Copy the two days from the first line of the list,
+   in the form 2026-12-03. The next run reads this line: without it, the
+   next run lists the same entries again.
 2. One summary line. Say how many entries affect the factory, and whether
    any entry can stop a part of the factory from working.
 3. `### Affects the factory`, a table with the columns

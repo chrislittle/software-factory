@@ -11,12 +11,13 @@
     an entry that appears after a run, dated inside its window, is in the next
     list. It writes two files in -OutDir:
 
-    - release-notes.md: titles and links, for the one open issue;
+    - release-notes-1.md (and -2, -3 for a long list): titles and links,
+      one file for each post on the one open issue;
     - release-notes-full.md: the same list with the text of each entry, for
       the AI agent.
 
     In GitHub Actions it also writes the outputs found and unread, and the
-    full list to the job summary. A source that cannot be read is "Not read":
+    issue copy to the job summary. A source that cannot be read is "Not read":
     the tool reports it and does not fail, so the issue still gets the list.
     The workflow fails the run for it in its own job.
 
@@ -90,14 +91,17 @@ $report = Get-SfReleaseNotesReport -Read $read -ReadEntry $readEntry -Now $Now -
 
 $null = New-Item -ItemType Directory -Force -Path $OutDir
 $outFull = [System.IO.Path]::GetFullPath($OutDir)
-[System.IO.File]::WriteAllText((Join-Path $outFull 'release-notes.md'), $report.Issue)
+# One file for each post of the list: release-notes-1.md, release-notes-2.md, and on.
+for ($k = 0; $k -lt $report.IssueParts.Count; $k++) {
+    [System.IO.File]::WriteAllText((Join-Path $outFull "release-notes-$($k + 1).md"), $report.IssueParts[$k])
+}
 [System.IO.File]::WriteAllText((Join-Path $outFull 'release-notes-full.md'), $report.Full)
 
 if ($env:GITHUB_OUTPUT) {
     "found=$($report.Found)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
     "unread=$($report.Unread)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
 }
-# The issue copy: it is cut at 60,000 characters. The full copy, with the text of each entry, can be far longer; it goes to the agent as an artifact.
+# The issue copy. The full copy, with the text of each entry, can be far longer; it goes to the agent as an artifact.
 if ($env:GITHUB_STEP_SUMMARY) { $report.Issue | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY }
 
 foreach ($n in $report.NotRead) { Write-Host "Not read: $($n.Source) - $($n.Reason)" }

@@ -41,6 +41,17 @@ BeforeAll {
         }.GetNewClosure()
     }
 
+    # The posts that a run leaves on the issue: each list post of the notes
+    # job, and the agent's comment on it. Only an evaluated list hides its
+    # entries from the next run (GPT review of SF-CHANGELOG-WATCH-1).
+    function script:New-EvaluatedPosts([string[]]$Lists) {
+        foreach ($body in $Lists) {
+            [pscustomobject]@{ Login = 'github-actions[bot]'; Body = $body }
+            $range = [regex]::Match($body, '\A\d+ new release notes from (?<r>\S+ to \S+)\.').Groups['r'].Value
+            if ($range) { [pscustomobject]@{ Login = 'github-actions[bot]'; Body = "## Release notes, ${range}: 1 entries`n`nNo entry." } }
+        }
+    }
+
     # 2026-12-17 07:00 UTC: the window is 2026-12-10 to 2026-12-16, whole days.
     $script:now = [datetimeoffset]::new(2026, 12, 17, 7, 0, 0, [timespan]::Zero)
 }
@@ -114,7 +125,10 @@ Describe 'SF-CHANGELOG-WATCH-1: the Claude platform release notes reader' {
         $e.Count | Should -Be 4
         $e[0].Date | Should -Be ([datetime]'2026-12-17')
         $e[0].Text | Should -Match '^An example feature of the API is now generally available\.'
-        $e[0].Url | Should -Be 'https://platform.claude.com/docs/en/release-notes/overview'
+        # The page, with the day and a hash of the text: two bullets of one day
+        # with the same first sentence get two keys.
+        $e[0].Url | Should -Match '^https://platform\.claude\.com/docs/en/release-notes/overview#2026-12-17-[0-9a-f]{8}$'
+        $e[1].Url | Should -Not -Be $e[0].Url
         $e[1].Text | Should -Be 'A second entry on the same day. It goes on over a second line.'
         $e[2].Date | Should -Be ([datetime]'2026-12-10')
         $e[3].Date | Should -Be ([datetime]'2026-12-09')
@@ -242,7 +256,7 @@ Describe 'SF-CHANGELOG-WATCH-1 review: an entry that appears late is listed the 
             [pscustomobject]@{ Login = 'github-actions[bot]'; Body = "3 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-14 [A](https://example.com/a) - Release; Copilot`n- 2026-12-13 [B](https://example.com/b)`n| [C](https://example.com/c) | x |" }
             [pscustomobject]@{ Login = 'someone'; Body = '- 2026-12-12 [D](https://example.com/d)' }
         )
-        $keys = @(Get-SfListedKey -Posts $posts)
+        $keys = @(Get-SfListedKey -Posts ($posts + @(New-EvaluatedPosts -Lists @($posts[0].Body))[1]))
         $keys | Should -Be @('2026-12-14 [A](https://example.com/a)', '2026-12-13 [B](https://example.com/b)')
     }
 
@@ -256,7 +270,7 @@ Describe 'SF-CHANGELOG-WATCH-1 review: an entry that appears late is listed the 
     It 'a run again after a run lists nothing new: it reads the keys from the first list' {
         $deep = $script:html + '<li data-entry><time datetime="2026-11-01">x</time><a href="/changelog/2026-11-01-old/"><span>old</span></a></li>'
         $first = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $deep }) -Now $script:now -Days 7
-        $keys = @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $first.Issue }))
+        $keys = @(Get-SfListedKey -Posts @(New-EvaluatedPosts -Lists $first.IssueParts))
         $keys.Count | Should -Be $first.Found
         $first.Unread | Should -Be 0
         $first.Found | Should -BeGreaterThan 2
@@ -269,7 +283,7 @@ Describe 'SF-CHANGELOG-WATCH-1 review: an entry that appears late is listed the 
         $without = $deep.Replace('datetime="2026-12-14"', 'datetime="2026-12-11"')
         $late = $deep.Replace('<li class="_entry_x1" data-entry data-types="retired"', '<li class="_entry_x1" data-entry data-types="new-releases" data-labels="copilot"><time datetime="2026-12-16">DEC.16</time><a href="/changelog/2026-12-16-a-late-entry/"><span>A late entry</span></a></li><li class="_entry_x1" data-entry data-types="retired"').Replace('datetime="2026-12-14"', 'datetime="2026-12-11"')
         $lastWeek = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $without }) -Now $script:now -Days 7
-        $keys = @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $lastWeek.Issue }))
+        $keys = @(Get-SfListedKey -Posts @(New-EvaluatedPosts -Lists $lastWeek.IssueParts))
         $lastWeek.Unread | Should -Be 0
         $thisWeek = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $late }) -Now $script:now.AddDays(7) -Days 14 -Listed $keys
         @($thisWeek.Entries | ForEach-Object Title) | Should -Contain 'A late entry'
@@ -324,7 +338,7 @@ Describe 'SF-CHANGELOG-WATCH-1: the text of each GitHub changelog entry' {
         $r.NotRead[0].Url | Should -Be 'https://blog.github.com/changelog/2026-12-10-an-event-is-blocked/'
         $r.NotRead[0].Reason | Should -Match 'HTTP 404'
         @($r.Entries | ForEach-Object Title) | Should -Not -Contain 'An event is blocked by default'
-        $keys = @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $r.Issue }))
+        $keys = @(Get-SfListedKey -Posts @(New-EvaluatedPosts -Lists $r.IssueParts))
         $keys | Should -Not -Contain '2026-12-10 [An event is blocked by default](https://blog.github.com/changelog/2026-12-10-an-event-is-blocked/)'
         $page = $script:entryHtml
         $again = Get-SfReleaseNotesReport -Read (New-FakeRead) -ReadEntry { param($Url) $page }.GetNewClosure() -Now $script:now -Days 7 -Listed $keys
@@ -371,7 +385,9 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
 
     It 'reads the issue body and every page of comments' {
         $page1 = @(1..100 | ForEach-Object { [pscustomobject]@{ user = [pscustomobject]@{ login = 'someone' }; body = 'a comment' } })
-        $page2 = @([pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-12 [B](https://example.com/b)" })
+        $page2 = @([pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-12 [B](https://example.com/b)" }
+            [pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "## Release notes, 2026-12-03 to 2026-12-09: 1 entries" }
+            [pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "## Release notes, 2026-12-10 to 2026-12-16: 1 entries" })
         $f = New-FakeRest -Issues @($script:issue) -Comments @{ 1 = $page1; 2 = $page2 }
         $keys = @(Get-SfListedKeyFromIssue -Rest $f.Rest -Api 'https://api.example.com/repos/contoso/factory')
         $keys | Should -Be @('2026-12-14 [Runners & rules: a "quoted" change](https://blog.github.com/changelog/2026-12-14-runners-and-rules/)', '2026-12-12 [B](https://example.com/b)')
@@ -391,10 +407,33 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
         @(Get-SfListedKey -Posts @($agent)).Count | Should -Be 0
     }
 
+    It 'a list that the agent did not evaluate hides nothing: its entries are listed again' {
+        $list = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-12 [B](https://example.com/b)"
+        @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $list })).Count | Should -Be 0
+        $otherRange = [pscustomobject]@{ Login = 'github-actions[bot]'; Body = '## Release notes, 2026-12-03 to 2026-12-09: 2 entries' }
+        @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $list }, $otherRange)).Count | Should -Be 0
+        $byPerson = [pscustomobject]@{ Login = 'someone'; Body = '## Release notes, 2026-12-10 to 2026-12-16: 2 entries' }
+        @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $list }, $byPerson)).Count | Should -Be 0
+    }
+
+    It 'an index entry that the reader cannot read makes the source Not read, never a quiet week' {
+        $odd = $script:html.Replace('href="/changelog/2026-12-14-runners-and-rules/"', "href='/changelog/2026-12-14-runners-and-rules/'")
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $odd }) -Now $script:now -Days 7
+        $r.NotRead[0].Source | Should -Be 'GitHub changelog'
+        $r.NotRead[0].Reason | Should -Match 'Entry 2 of the index page is not in the shape'
+    }
+
+    It 'a link with brackets or a space gives a key that reads back' {
+        $e = [pscustomobject]@{ Date = [datetime]'2026-12-12'; Title = 'T'; Url = 'https://example.com/a_(b) c'; Kind = ''; Labels = @(); Text = '' }
+        Get-SfReleaseNoteKey $e | Should -Be '2026-12-12 [T](https://example.com/a_%28b%29%20c)'
+        $body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n" + (Format-SfReleaseNoteLine $e)
+        @(Get-SfListedKey -Posts @(New-EvaluatedPosts -Lists @($body))) | Should -Be @(Get-SfReleaseNoteKey $e)
+    }
+
     It 'a title with a line break gives a key that reads back' {
         $e = [pscustomobject]@{ Date = [datetime]'2026-12-12'; Title = "Two`nlines  here"; Url = 'https://example.com/x'; Kind = ''; Labels = @(); Text = '' }
         $body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n" + (Format-SfReleaseNoteLine $e)
-        @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $body })) | Should -Be @(Get-SfReleaseNoteKey $e)
+        @(Get-SfListedKey -Posts @(New-EvaluatedPosts -Lists @($body))) | Should -Be @(Get-SfReleaseNoteKey $e)
     }
 
     It 'the tool, run with fake web reads, leaves out what the issue listed and reads each entry page' {
@@ -409,6 +448,7 @@ Remove-Item Env:GITHUB_OUTPUT, Env:GITHUB_STEP_SUMMARY, Env:GITHUB_RUN_ID -Error
 $global:fx = $Fixtures; $global:body = $Body
 function global:Invoke-RestMethod { param($Method, $Headers, $Uri, $MaximumRetryCount, $RetryIntervalSec)
     if ($Uri -like '*/issues?state=open*page=1') { return , @([pscustomobject]@{ number = 7; title = 'Release notes: what changed for the factory'; user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = $global:body; pull_request = $null }) }
+    if ($Uri -like '*/comments*page=1') { return , @([pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = '## Release notes, 2026-12-03 to 2026-12-09: 1 entries' }) }
     if ($Uri -like '*/issues*') { return , @() }
     throw "unexpected $Uri" }
 function global:Invoke-WebRequest { param($Uri, $Headers, $TimeoutSec, $MaximumRetryCount, $RetryIntervalSec, $UserAgent)
@@ -424,7 +464,7 @@ function global:Invoke-WebRequest { param($Uri, $Headers, $TimeoutSec, $MaximumR
         $tool = Join-Path $script:repoRoot 'tools' 'Get-SfReleaseNotes.ps1'
         $log = & pwsh -NoProfile -NonInteractive -File $fake $script:fixtures $tool $out $script:listBody 2>&1 | Out-String
         $LASTEXITCODE | Should -Be 0 -Because $log
-        $list = [IO.File]::ReadAllText((Join-Path $out 'release-notes.md'))
+        $list = [IO.File]::ReadAllText((Join-Path $out 'release-notes-1.md'))
         $list | Should -Not -Match 'runners-and-rules' -Because 'the issue listed it'
         $list | Should -Match '2026-12-10-an-event-is-blocked'
         [IO.File]::ReadAllText((Join-Path $out 'release-notes-full.md')) | Should -Match 'You can now use an example feature'
@@ -467,13 +507,14 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the list mentions nobody, and Not read st
         (Get-SfReleaseNotesReport -Read $read -Now $script:now -Days 7).Issue | Should -Match 'refused for `@someone`'
     }
 
-    It 'the Not read part comes before the lists, so a cut list keeps it' {
+    It 'the Not read part comes first, so the first post of a long list holds it' {
         $many = '<ul>' + ((1..900 | ForEach-Object { "<li data-entry><time datetime=`"2026-12-12`">x</time><a href=`"/changelog/2026-12-12-entry-$_/`"><span>" + ('A long title of an entry ' * 4) + "$_</span></a></li>" }) -join '') + '<li data-entry><time datetime="2026-12-01">x</time><a href="/changelog/2026-12-01-old/"><span>old</span></a></li></ul>'
         $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Fail 'release-json' -Text @{ 'changelog-html' = $many }) -Now $script:now -Days 7
-        $r.Issue | Should -Match 'The list was cut here'
-        $r.Issue.IndexOf('**Not read**') | Should -BeGreaterThan 0
-        $r.Issue.IndexOf('**Not read**') | Should -BeLessThan $r.Issue.IndexOf('## GitHub changelog')
-        $r.Issue | Should -Match 'HTTP 503'
+        $r.IssueParts.Count | Should -BeGreaterThan 1
+        $r.IssueParts[0].IndexOf('**Not read**') | Should -BeGreaterThan 0
+        $r.IssueParts[0].IndexOf('**Not read**') | Should -BeLessThan $r.IssueParts[0].IndexOf('## GitHub changelog')
+        $r.IssueParts[0] | Should -Match 'HTTP 503'
+        $r.IssueParts[0] | Should -Match 'Run the workflow again by hand today\. A run reads only the 7 days before its own day: each day of waiting leaves one more day from 2026-12-10 on not checked\.'
     }
 }
 
@@ -504,12 +545,18 @@ Describe 'SF-CHANGELOG-WATCH-1: the report' {
         $r.Issue | Should -Not -Match 'An example change to cloud sessions' -Because 'the issue lists titles and links only'
     }
 
-    It 'an issue copy too long for GitHub is cut, and says where the rest is' {
+    It 'a list too long for one GitHub comment is split into parts; each part names the window, and the next run reads the keys of every part' {
         $many = '<ul>' + ((1..900 | ForEach-Object { "<li data-entry><time datetime=`"2026-12-12`">x</time><a href=`"/changelog/2026-12-12-entry-$_/`"><span>" + ('A long title of an entry ' * 4) + "$_</span></a></li>" }) -join '') + '<li data-entry><time datetime="2026-12-01">x</time><a href="/changelog/2026-12-01-old/"><span>old</span></a></li></ul>'
         $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $many }) -Now $script:now -Days 7
-        $r.Issue.Length | Should -BeLessThan 60001
-        $r.Issue | Should -Match 'The list was cut here'
+        $r.IssueParts.Count | Should -BeGreaterThan 1
+        foreach ($part in $r.IssueParts) {
+            $part.Length | Should -BeLessThan 60001
+            $part | Should -Match ('^' + $r.Found + ' new release notes from 2026-12-10 to 2026-12-16\. 0 sources could not be read\. Part \d+ of ' + $r.IssueParts.Count + '\.')
+        }
+        $r.Issue | Should -Not -Match 'cut'
         $r.Full | Should -Match 'entry-900/'
+        $keys = @(Get-SfListedKey -Posts @(New-EvaluatedPosts -Lists $r.IssueParts))
+        $keys.Count | Should -Be $r.Found
     }
 }
 
@@ -613,15 +660,19 @@ Describe 'SF-CHANGELOG-WATCH-1: the workflow file and its lock file' {
     }
 
     It 'the lock file names each limit of the .md file' {
-        $script:lock | Should -Match '(?m)^\s+GH_AW_MAX_AI_CREDITS: "200"\s*$'
+        $script:lock | Should -Match '(?m)^\s+GH_AW_MAX_AI_CREDITS: "175"\s*$'
+        $script:lock | Should -Match '(?m)^\s+GH_AW_MAX_AI_CREDITS="25"\s*$' -Because 'threat detection has its own cap of 25'
+        $script:lock | Should -Not -Match 'DETECTION_MAX_AI_CREDITS' -Because 'no repository variable can raise the cap of threat detection'
         $script:lock | Should -Match '(?m)^\s+GH_AW_MAX_DAILY_AI_CREDITS: "400"\s*$'
-        (Get-ItJobText $script:lock 'agent') | Should -Match '(?m)^\s+timeout-minutes: 30\s*$'
+        # The run step of the agent: gh aw gives the whole job 60 minutes.
+        (Get-ItJobText $script:lock 'agent') | Should -Match '(?m)^ {8}timeout-minutes: 30\s*$'
         (Get-ItHeader $script:lock 'metadata').agent_model | Should -BeNullOrEmpty -Because 'no model is named in the .md file'
     }
 
-    It 'a run stops at 30 minutes and 200 AI credits, and the runs of one day at 400' {
+    It 'the agent stops at 30 minutes; a run stops at 200 AI credits (175 for the agent, 25 for threat detection), and the runs of one day at 400' {
         $script:parts.Front | Should -Match '(?m)^timeout-minutes: 30\s*$'
-        $script:parts.Front | Should -Match '(?m)^max-ai-credits: 200\s*$'
+        $script:parts.Front | Should -Match '(?m)^max-ai-credits: 175\s*$'
+        @(Get-ItBlock $script:parts.Front 'safe-outputs/threat-detection') | Should -Be @('max-ai-credits: 25')
         $script:parts.Front | Should -Match '(?m)^max-daily-ai-credits: 400\s*$'
     }
 
@@ -715,7 +766,7 @@ Describe 'SF-CHANGELOG-WATCH-1: the workflow file and its lock file' {
     }
 
     It 'the safe output is one comment, on the issue the notes job wrote, and nothing else' {
-        @(Get-ItBlock $script:parts.Front 'safe-outputs' | ForEach-Object { ($_ -split ':')[0] } | Sort-Object) | Should -Be @('add-comment', 'footer', 'report-failure-as-issue', 'report-issues', 'report-missing-tool')
+        @(Get-ItBlock $script:parts.Front 'safe-outputs' | ForEach-Object { ($_ -split ':')[0] } | Sort-Object) | Should -Be @('add-comment', 'footer', 'report-failure-as-issue', 'report-issues', 'report-missing-tool', 'threat-detection')
         @(Get-ItBlock $script:parts.Front 'safe-outputs/add-comment') | Should -Be @('max: 1', 'target: ${{ needs.notes.outputs.issue }}', 'pull-requests: false')
         foreach ($name in 'GH_AW_SAFE_OUTPUTS_CONFIG', 'GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG') {
             $config = Get-ItSafeOutputsConfig $script:lock $name
@@ -802,8 +853,12 @@ Describe 'SF-CHANGELOG-WATCH-1: the instructions treat the release notes as data
         $script:body | Should -Match '(?s)Never state how GitHub, Azure or\s+Claude behave from your own knowledge\.'
     }
 
-    It 'a source that was not read gets no evaluation' {
-        $script:body | Should -Match '(?s)A source under \*\*Not read\*\* was not read: name it in the summary line,\s+and evaluate nothing for it\.'
+    It 'a source or an entry that was not read gets no evaluation' {
+        $script:body | Should -Match '(?s)A source or an entry under \*\*Not read\*\* was not read: name it in the\s+summary line, and evaluate nothing for it\.'
+    }
+
+    It 'the comment starts with the line that the next run reads: the two days of the list' {
+        $script:body | Should -Match '(?s)"## Release notes, <the first day> to <the last day>: <the number of\s+entries> entries"\. Copy the two days from the first line of the list,\s+in the form 2026-12-03\.'
     }
 
     It 'the comment has its shape: a title, a summary line and three parts in order' {

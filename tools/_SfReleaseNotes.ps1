@@ -55,7 +55,12 @@ function ConvertFrom-SfChangelogHtml {
         $chunk = $Html.Substring($starts[$i], $end - $starts[$i])
         $date = [regex]::Match($chunk, '<time\b[^>]*\bdatetime="(?<d>\d{4}-\d{2}-\d{2})"')
         $link = [regex]::Match($chunk, '(?s)<a\b[^>]*\bhref="(?<u>/changelog/\d{4}-\d{2}-\d{2}-[^"]+)"[^>]*>(?<t>.*?)</a>')
-        if (-not $date.Success -or -not $link.Success) { continue }
+        # GPT review of SF-CHANGELOG-WATCH-1: an entry that the reader cannot
+        # read is a partial read. Skipping it would let the other entries
+        # stand for a whole read, and a new entry would be lost.
+        if (-not $date.Success -or -not $link.Success) {
+            throw "Entry $($i + 1) of the index page is not in the shape that this reader knows (a time element with a datetime date, and a link to /changelog/<date>-<slug>/). Its shape may have changed."
+        }
         $kind = [regex]::Match($chunk, '(?s)</time>\s*<span\b[^>]*>(?<k>[^<]+)</span>')
         $labels = @([regex]::Matches($chunk, '<a\b[^>]*\bhref="/changelog/\?label=[^"]*"[^>]*>(?<l>[^<]+)</a>') | ForEach-Object { ConvertTo-SfPlainText $_.Groups['l'].Value })
         [pscustomobject]@{
@@ -152,7 +157,12 @@ function ConvertFrom-SfReleaseNotesMarkdown {
     $flush = {
         if ($null -ne $current -and $null -ne $date) {
             $text = ($current -join ' ').Trim()
-            $entries.Add([pscustomobject]@{ Date = $date; Title = Get-SfFirstSentence $text; Url = $link; Kind = ''; Labels = @(); Text = $text })
+            # All bullets are on one page. The link of each gets the day and a
+            # hash of its whole text, so two bullets of one day with the same
+            # first sentence have two keys (GPT review of SF-CHANGELOG-WATCH-1).
+            $hash = -join ([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))[0..3] | ForEach-Object { $_.ToString('x2') })
+            $anchor = '{0}#{1}-{2}' -f $link, $date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture), $hash
+            $entries.Add([pscustomobject]@{ Date = $date; Title = Get-SfFirstSentence $text; Url = $anchor; Kind = ''; Labels = @(); Text = $text })
         }
     }
     foreach ($line in ($Markdown -split '\r?\n')) {
@@ -209,7 +219,9 @@ function Get-SfReleaseNoteKey($Entry) {
     # link. A later run reads the keys back from the posts on the issue.
     # One line, so that the key reads back from the post as it was written.
     $title = Protect-SfMention ((($Entry.Title -replace '\s+', ' ').Trim()).Replace('[', '(').Replace(']', ')'))
-    '{0} [{1}]({2})' -f $Entry.Date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture), $title, $Entry.Url
+    # A bracket or a space in a link would end the link in the read back.
+    $url = ([string]$Entry.Url).Replace('(', '%28').Replace(')', '%29').Replace(' ', '%20')
+    '{0} [{1}]({2})' -f $Entry.Date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture), $title, $url
 }
 
 function Format-SfReleaseNoteLine($Entry) {
@@ -222,19 +234,27 @@ function Format-SfReleaseNoteLine($Entry) {
 function Get-SfListedKey {
     <#
     .SYNOPSIS
-        The keys of the entries that earlier lists named: each line that
-        starts "- <date> [<title>](<link>)" in a list that the notes job
-        wrote: a post of github-actions[bot] whose first line is "<number>
-        new release notes from". A post of a person, or another post of
-        github-actions[bot] (the agent's comment, another workflow), is left
-        out, so it cannot hide an entry from the next list.
+        The keys of the entries that earlier lists named and that the agent
+        evaluated: each line that starts "- <date> [<title>](<link>)" in a
+        list that the notes job wrote - a post of github-actions[bot] whose
+        first line is "<number> new release notes from <first> to <last>." -
+        when a post of github-actions[bot] that starts "## Release notes,
+        <first> to <last>" (the agent's comment) is also on the issue.
+    .DESCRIPTION
+        A post of a person, or another post of github-actions[bot], is not a
+        list, so it cannot hide an entry from the next list. A list that the
+        agent did not evaluate (the agent failed, or threat detection stopped
+        its comment) hides nothing: its entries are listed again in the next
+        run, while they are in its window (GPT review of SF-CHANGELOG-WATCH-1).
     .PARAMETER Posts
         Objects with Login and Body: the issue and its comments.
     #>
     param([object[]]$Posts = @())
-    foreach ($post in $Posts) {
-        if ([string]$post.Login -ne 'github-actions[bot]') { continue }
-        if ([string]$post.Body -notmatch '\A\d+ new release notes from \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}\.') { continue }
+    $bot = @($Posts | Where-Object { [string]$_.Login -eq 'github-actions[bot]' })
+    $evaluated = @($bot | ForEach-Object { [regex]::Match([string]$_.Body, '\A## Release notes, (?<r>\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2})\b') } | Where-Object Success | ForEach-Object { $_.Groups['r'].Value })
+    foreach ($post in $bot) {
+        $head = [regex]::Match([string]$post.Body, '\A\d+ new release notes from (?<r>\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2})\.')
+        if (-not $head.Success -or $evaluated -notcontains $head.Groups['r'].Value) { continue }
         foreach ($m in [regex]::Matches([string]$post.Body, '(?m)^- (?<k>\d{4}-\d{2}-\d{2} \[[^\]\r\n]*\]\([^)\s]+\))')) { $m.Groups['k'].Value }
     }
 }
@@ -339,17 +359,20 @@ function Get-SfReleaseNotesReport {
     $first = $window.Since.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)
     $run = if ($env:GITHUB_REPOSITORY -and $env:GITHUB_RUN_ID) { "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" } else { '' }
 
+    $head = "$($entries.Count) new release notes from $first to $last. $($notRead.Count) sources could not be read."
     $build = {
         param([bool]$WithText)
         $lines = [System.Collections.Generic.List[string]]::new()
-        $lines.Add("$($entries.Count) new release notes from $first to $last. $($notRead.Count) sources could not be read.")
+        $lines.Add('Each entry links to its release note. An entry that an earlier evaluated list named is not listed again. The comment below this list says what each entry means for the factory.')
         $lines.Add('')
-        $lines.Add('Each entry links to its release note. An entry that an earlier list named is not listed again. The comment below this list says what each entry means for the factory.')
-        $lines.Add('')
-        # Before the lists, so a list cut for its length keeps it.
+        # First, so the first post of a long list holds it.
         if ($notRead.Count) {
             $lines.Add('**Not read** - the check could not read these sources. Nobody knows whether they changed:')
             foreach ($n in $notRead) { $lines.Add("- **$($n.Source)** ($($n.Url)) - $(Protect-SfMention $n.Reason)") }
+            $lines.Add('')
+            # GPT review of SF-CHANGELOG-WATCH-1: the window moves on. A day
+            # that is not read again before it leaves the window is not checked.
+            $lines.Add("Run the workflow again by hand today. A run reads only the $Days days before its own day: each day of waiting leaves one more day from $first on not checked.")
             $lines.Add('')
         }
         foreach ($name in $bySource.Keys) {
@@ -371,18 +394,27 @@ function Get-SfReleaseNotesReport {
             $lines.Add('')
         }
         if ($run) { $lines.Add("_Checked by [this run]($run)._") }
-        $lines -join "`n"
+        , $lines.ToArray()
     }
 
-    $full = & $build $true
-    $issue = & $build $false
-    # GitHub refuses an issue comment over 65,536 characters, and a refused
-    # comment is a lost list. The full copy keeps every entry.
-    if ($issue.Length -gt 60000) {
-        $cut = $issue.LastIndexOf("`n", 59000)
-        $where = if ($run) { "the file release-notes-full.md of the release-notes artifact of [this run]($run)" } else { 'the file release-notes-full.md of the release-notes artifact of the run' }
-        $issue = $issue.Substring(0, $cut) + "`n`n**The list was cut here.** The whole list is in $where."
+    $full = (@($head, '') + (& $build $true)) -join "`n"
+    # GitHub refuses an issue comment over 65,536 characters. A list is never
+    # cut: a cut list would lose the keys of its last entries, and the next
+    # run would list them again (GPT review of SF-CHANGELOG-WATCH-1). A long
+    # list is split into parts, each one post, and each starts with the head
+    # line, so the next run reads the keys of every part.
+    $parts = [System.Collections.Generic.List[string]]::new()
+    $part = [System.Collections.Generic.List[string]]::new()
+    $size = 0
+    foreach ($line in (& $build $false)) {
+        if ($size + $line.Length + 1 -gt 55000 -and $part.Count) { $parts.Add(($part -join "`n")); $part.Clear(); $size = 0 }
+        $part.Add($line); $size += $line.Length + 1
     }
+    if ($part.Count) { $parts.Add(($part -join "`n")) }
+    $issueParts = @(for ($k = 0; $k -lt $parts.Count; $k++) {
+            $label = if ($parts.Count -gt 1) { " Part $($k + 1) of $($parts.Count)." } else { '' }
+            "$head$label`n`n$($parts[$k])"
+        })
 
     [pscustomobject]@{
         Since   = $window.Since
@@ -391,8 +423,9 @@ function Get-SfReleaseNotesReport {
         Found   = $entries.Count
         NotRead = $notRead.ToArray()
         Unread  = $notRead.Count
-        Issue   = $issue
-        Full    = $full
+        Issue      = $issueParts -join "`n`n"
+        IssueParts = $issueParts
+        Full       = $full
     }
 }
 
