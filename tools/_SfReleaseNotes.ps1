@@ -207,7 +207,8 @@ function Protect-SfMention([string]$Text) {
 function Get-SfReleaseNoteKey($Entry) {
     # The start of the entry's line in the list: its date, its title and its
     # link. A later run reads the keys back from the posts on the issue.
-    $title = Protect-SfMention ($Entry.Title.Replace('[', '(').Replace(']', ')'))
+    # One line, so that the key reads back from the post as it was written.
+    $title = Protect-SfMention ((($Entry.Title -replace '\s+', ' ').Trim()).Replace('[', '(').Replace(']', ')'))
     '{0} [{1}]({2})' -f $Entry.Date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture), $title, $Entry.Url
 }
 
@@ -222,17 +223,48 @@ function Get-SfListedKey {
     <#
     .SYNOPSIS
         The keys of the entries that earlier lists named: each line that
-        starts "- <date> [<title>](<link>)" in a post of the workflow
-        (github-actions[bot]). A post of anyone else is left out, so a
-        comment cannot hide an entry from the next list.
+        starts "- <date> [<title>](<link>)" in a list that the notes job
+        wrote: a post of github-actions[bot] whose first line is "<number>
+        new release notes from". A post of a person, or another post of
+        github-actions[bot] (the agent's comment, another workflow), is left
+        out, so it cannot hide an entry from the next list.
     .PARAMETER Posts
         Objects with Login and Body: the issue and its comments.
     #>
     param([object[]]$Posts = @())
     foreach ($post in $Posts) {
         if ([string]$post.Login -ne 'github-actions[bot]') { continue }
+        if ([string]$post.Body -notmatch '\A\d+ new release notes from \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}\.') { continue }
         foreach ($m in [regex]::Matches([string]$post.Body, '(?m)^- (?<k>\d{4}-\d{2}-\d{2} \[[^\]\r\n]*\]\([^)\s]+\))')) { $m.Groups['k'].Value }
     }
+}
+
+function Get-SfListedKeyFromIssue {
+    <#
+    .SYNOPSIS
+        The keys of the entries that earlier lists named, read from the open
+        release notes issue and its comments. No issue (the first run) gives
+        no key. A read that fails, or comments that fill every page read,
+        throws: a list without the earlier keys would name each entry again.
+    .PARAMETER Rest
+        param($Uri): one GET of the GitHub REST API, or throws.
+    #>
+    param(
+        [Parameter(Mandatory)][scriptblock]$Rest,
+        [Parameter(Mandatory)][string]$Api,
+        [int]$MaxPages = 50
+    )
+    $issue = Find-SfOpenIssueByTitle -Rest $Rest -Api $Api -Title (Get-SfReleaseNotesIssueTitle)
+    if (-not $issue) { return }
+    $posts = [System.Collections.Generic.List[object]]::new()
+    $posts.Add([pscustomobject]@{ Login = [string]$issue.user.login; Body = [string]$issue.body })
+    for ($page = 1; $page -le $MaxPages; $page++) {
+        $comments = @(& $Rest "$Api/issues/$($issue.number)/comments?per_page=100&page=$page" | ForEach-Object { $_ } | Where-Object { $null -ne $_ })
+        foreach ($c in $comments) { $posts.Add([pscustomobject]@{ Login = [string]$c.user.login; Body = [string]$c.body }) }
+        if ($comments.Count -lt 100) { break }
+        if ($page -eq $MaxPages) { throw "The comments of issue $($issue.number) fill all $MaxPages pages of 100 that were read. The earlier lists were not all read." }
+    }
+    Get-SfListedKey -Posts $posts.ToArray()
 }
 
 function Get-SfReleaseNotesReport {
@@ -285,15 +317,17 @@ function Get-SfReleaseNotesReport {
                 throw "The page does not reach back to $($window.Since.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)): its oldest entry is of $oldest. The days before that were not read."
             }
             $kept = @($all | Where-Object { $_.Date -ge $window.Since -and $_.Date -lt $window.Until -and -not $known.Contains((Get-SfReleaseNoteKey $_)) } | Sort-Object -Property Date -Descending -Stable)
-            foreach ($e in $kept) { $e | Add-Member -NotePropertyName Source -NotePropertyValue $source.Name -Force; $entries.Add($e) }
             if ($ReadEntry -and $source.Kind -eq 'changelog-html') {
-                foreach ($e in $kept) {
-                    # One page that cannot be read is Not read for that entry:
-                    # the entry stays in the list by its title, and the run fails.
-                    try { $e.Text = ConvertFrom-SfChangelogEntryHtml -Html ([string](& $ReadEntry $e.Url)) }
-                    catch { $notRead.Add([pscustomobject]@{ Source = "$($source.Name): $($e.Title)"; Url = $e.Url; Reason = $_.Exception.Message }) }
+                $withText = foreach ($e in $kept) {
+                    # A page that cannot be read is Not read for that entry,
+                    # and the run fails. The entry is not in the source's list,
+                    # so no earlier list names it, and the next run reads it again.
+                    try { $e.Text = ConvertFrom-SfChangelogEntryHtml -Html ([string](& $ReadEntry $e.Url)); $e }
+                    catch { $notRead.Add([pscustomobject]@{ Source = "$($source.Name): $(Protect-SfMention (($e.Title -replace '\s+', ' ').Trim()))"; Url = $e.Url; Reason = $_.Exception.Message }) }
                 }
+                $kept = @($withText)
             }
+            foreach ($e in $kept) { $e | Add-Member -NotePropertyName Source -NotePropertyValue $source.Name -Force; $entries.Add($e) }
             $bySource[$source.Name] = $kept
         }
         catch {

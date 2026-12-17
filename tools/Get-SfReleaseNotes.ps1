@@ -25,12 +25,15 @@
     limit of the GitHub REST API.
 .PARAMETER Days
     The number of whole days before today (UTC) to read.
+.PARAMETER Now
+    The time of the run. The default is now; a test gives a fixed time.
 .PARAMETER OutDir
     The folder for the two files.
 #>
 [CmdletBinding()]
 param(
     [int]$Days = 14,
+    [datetimeoffset]$Now = [datetimeoffset]::UtcNow,
     [string]$OutDir = '.'
 )
 
@@ -41,6 +44,9 @@ $ErrorActionPreference = 'Stop'
 # open release notes issue. A failed read stops the run: a list without them
 # would name each entry again.
 $listed = @()
+if ($env:GITHUB_ACTIONS -eq 'true' -and -not ($env:GITHUB_REPOSITORY -and $env:SF_NOTES_TOKEN)) {
+    throw 'In GitHub Actions the tool needs GITHUB_REPOSITORY and SF_NOTES_TOKEN to read the earlier lists. Without them, each entry would be listed again.'
+}
 if ($env:GITHUB_REPOSITORY -and $env:SF_NOTES_TOKEN) {
     $gh = @{
         Authorization          = "Bearer $env:SF_NOTES_TOKEN"
@@ -51,19 +57,8 @@ if ($env:GITHUB_REPOSITORY -and $env:SF_NOTES_TOKEN) {
     $apiBase = if ($env:GITHUB_API_URL) { $env:GITHUB_API_URL } else { 'https://api.github.com' }
     $api = "$apiBase/repos/$env:GITHUB_REPOSITORY"
     $readPage = { param($Uri) Invoke-RestMethod -Method Get -Headers $gh -Uri $Uri -MaximumRetryCount 2 -RetryIntervalSec 10 }.GetNewClosure()
-    $issue = Find-SfOpenIssueByTitle -Rest $readPage -Api $api -Title (Get-SfReleaseNotesIssueTitle)
-    if ($issue) {
-        $posts = [System.Collections.Generic.List[object]]::new()
-        $posts.Add([pscustomobject]@{ Login = [string]$issue.user.login; Body = [string]$issue.body })
-        for ($page = 1; $page -le 50; $page++) {
-            $comments = @(& $readPage "$api/issues/$($issue.number)/comments?per_page=100&page=$page" | ForEach-Object { $_ } | Where-Object { $null -ne $_ })
-            foreach ($c in $comments) { $posts.Add([pscustomobject]@{ Login = [string]$c.user.login; Body = [string]$c.body }) }
-            if ($comments.Count -lt 100) { break }
-            if ($page -eq 50) { throw "The comments of issue $($issue.number) fill all 50 pages of 100 that were read. The earlier lists were not all read." }
-        }
-        $listed = @(Get-SfListedKey -Posts $posts.ToArray())
-        Write-Host "Issue $($issue.number): $($listed.Count) entries named by earlier lists."
-    }
+    $listed = @(Get-SfListedKeyFromIssue -Rest $readPage -Api $api)
+    Write-Host "$($listed.Count) entries named by earlier lists."
 }
 
 $read = {
@@ -91,7 +86,7 @@ $readEntry = {
     [string]$content
 }
 
-$report = Get-SfReleaseNotesReport -Read $read -ReadEntry $readEntry -Now ([datetimeoffset]::UtcNow) -Days $Days -Listed $listed
+$report = Get-SfReleaseNotesReport -Read $read -ReadEntry $readEntry -Now $Now -Days $Days -Listed $listed
 
 $null = New-Item -ItemType Directory -Force -Path $OutDir
 $outFull = [System.IO.Path]::GetFullPath($OutDir)

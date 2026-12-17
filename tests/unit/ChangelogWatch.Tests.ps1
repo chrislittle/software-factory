@@ -239,7 +239,7 @@ Describe 'SF-CHANGELOG-WATCH-1 review: an entry that appears late is listed the 
 
     It 'reads the keys of the entries listed in the posts of the workflow, and of no one else' {
         $posts = @(
-            [pscustomobject]@{ Login = 'github-actions[bot]'; Body = "3 new release notes`n`n- 2026-12-14 [A](https://example.com/a) - Release; Copilot`n- 2026-12-13 [B](https://example.com/b)`n| [C](https://example.com/c) | x |" }
+            [pscustomobject]@{ Login = 'github-actions[bot]'; Body = "3 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-14 [A](https://example.com/a) - Release; Copilot`n- 2026-12-13 [B](https://example.com/b)`n| [C](https://example.com/c) | x |" }
             [pscustomobject]@{ Login = 'someone'; Body = '- 2026-12-12 [D](https://example.com/d)' }
         )
         $keys = @(Get-SfListedKey -Posts $posts)
@@ -280,7 +280,7 @@ Describe 'SF-CHANGELOG-WATCH-1 review: an entry that appears late is listed the 
         Get-SfReleaseNotesIssueTitle | Should -Be 'Release notes: what changed for the factory'
         $md = [IO.File]::ReadAllText((Join-Path $script:repoRoot '.github' 'workflows' 'changelog-watch.md'))
         $md | Should -Match '(?m)^\s+\$title = Get-SfReleaseNotesIssueTitle\s*$'
-        [IO.File]::ReadAllText((Join-Path $script:repoRoot 'tools' 'Get-SfReleaseNotes.ps1')) | Should -Match 'Get-SfReleaseNotesIssueTitle'
+        [IO.File]::ReadAllText((Join-Path $script:repoRoot 'tools' 'Get-SfReleaseNotes.ps1')) | Should -Match 'Get-SfListedKeyFromIssue -Rest'
     }
 }
 
@@ -315,7 +315,7 @@ Describe 'SF-CHANGELOG-WATCH-1: the text of each GitHub changelog entry' {
         $r.Issue | Should -Not -Match 'You can now use an example feature'
     }
 
-    It 'an entry page that cannot be read is Not read: the entry stays in the list, and the run fails' {
+    It 'an entry page that cannot be read is Not read, and the run fails; the entry is not in its source''s list, so the next run reads it again' {
         $page = $script:entryHtml
         $readEntry = { param($Url) if ($Url -like '*an-event-is-blocked*') { throw 'HTTP 404' }; $page }.GetNewClosure()
         $r = Get-SfReleaseNotesReport -Read (New-FakeRead) -ReadEntry $readEntry -Now $script:now -Days 7
@@ -323,7 +323,12 @@ Describe 'SF-CHANGELOG-WATCH-1: the text of each GitHub changelog entry' {
         $r.NotRead[0].Source | Should -Be 'GitHub changelog: An event is blocked by default'
         $r.NotRead[0].Url | Should -Be 'https://blog.github.com/changelog/2026-12-10-an-event-is-blocked/'
         $r.NotRead[0].Reason | Should -Match 'HTTP 404'
-        @($r.Entries | ForEach-Object Title) | Should -Contain 'An event is blocked by default'
+        @($r.Entries | ForEach-Object Title) | Should -Not -Contain 'An event is blocked by default'
+        $keys = @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $r.Issue }))
+        $keys | Should -Not -Contain '2026-12-10 [An event is blocked by default](https://blog.github.com/changelog/2026-12-10-an-event-is-blocked/)'
+        $page = $script:entryHtml
+        $again = Get-SfReleaseNotesReport -Read (New-FakeRead) -ReadEntry { param($Url) $page }.GetNewClosure() -Now $script:now -Days 7 -Listed $keys
+        @($again.Entries | ForEach-Object Title) | Should -Be @('An event is blocked by default')
     }
 
     It 'an entry that an earlier list named is not read again' {
@@ -340,7 +345,115 @@ Describe 'SF-CHANGELOG-WATCH-1: the text of each GitHub changelog entry' {
     }
 }
 
+Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
+
+    BeforeAll {
+        $script:listBody = "3 new release notes from 2026-12-03 to 2026-12-09. 0 sources could not be read.`n`n## GitHub changelog`n`n- 2026-12-14 [Runners & rules: a `"quoted`" change](https://blog.github.com/changelog/2026-12-14-runners-and-rules/) - Improvement`n"
+        function script:New-FakeRest([object[]]$Issues, [hashtable]$Comments = @{}, [string]$FailOn) {
+            $calls = [System.Collections.Generic.List[string]]::new()
+            $rest = {
+                param($Uri)
+                $calls.Add($Uri)
+                if ($FailOn -and $Uri -like "*$FailOn*") { throw 'HTTP 502' }
+                if ($Uri -match '/issues\?state=open&per_page=100&page=(?<p>\d+)$') { if ($Matches.p -eq '1') { , $Issues } else { , @() }; return }
+                if ($Uri -match '/issues/\d+/comments\?per_page=100&page=(?<p>\d+)$') { $c = $Comments[[int]$Matches.p]; if ($c) { , $c } else { , @() }; return }
+                throw "unexpected $Uri"
+            }.GetNewClosure()
+            [pscustomobject]@{ Rest = $rest; Calls = $calls }
+        }
+        $script:issue = [pscustomobject]@{ number = 7; title = 'Release notes: what changed for the factory'; user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = $script:listBody; pull_request = $null }
+    }
+
+    It 'no issue (the first run) gives no key' {
+        $f = New-FakeRest -Issues @()
+        @(Get-SfListedKeyFromIssue -Rest $f.Rest -Api 'https://api.example.com/repos/contoso/factory').Count | Should -Be 0
+    }
+
+    It 'reads the issue body and every page of comments' {
+        $page1 = @(1..100 | ForEach-Object { [pscustomobject]@{ user = [pscustomobject]@{ login = 'someone' }; body = 'a comment' } })
+        $page2 = @([pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-12 [B](https://example.com/b)" })
+        $f = New-FakeRest -Issues @($script:issue) -Comments @{ 1 = $page1; 2 = $page2 }
+        $keys = @(Get-SfListedKeyFromIssue -Rest $f.Rest -Api 'https://api.example.com/repos/contoso/factory')
+        $keys | Should -Be @('2026-12-14 [Runners & rules: a "quoted" change](https://blog.github.com/changelog/2026-12-14-runners-and-rules/)', '2026-12-12 [B](https://example.com/b)')
+        @($f.Calls | Where-Object { $_ -like '*/comments*' }).Count | Should -Be 2
+    }
+
+    It 'throws when the comments fill every page read, or a read fails' {
+        $full = @(1..100 | ForEach-Object { [pscustomobject]@{ user = [pscustomobject]@{ login = 'someone' }; body = 'x' } })
+        $f = New-FakeRest -Issues @($script:issue) -Comments @{ 1 = $full; 2 = $full }
+        { Get-SfListedKeyFromIssue -Rest $f.Rest -Api 'https://api.example.com/repos/contoso/factory' -MaxPages 2 } | Should -Throw '*fill all 2 pages*'
+        $g = New-FakeRest -Issues @($script:issue) -FailOn '/comments'
+        { Get-SfListedKeyFromIssue -Rest $g.Rest -Api 'https://api.example.com/repos/contoso/factory' } | Should -Throw '*502*'
+    }
+
+    It 'a post of github-actions[bot] that is not a list of the notes job hides nothing' {
+        $agent = [pscustomobject]@{ Login = 'github-actions[bot]'; Body = "## Release notes, 2026-12-10 to 2026-12-16: 4 entries`n- 2026-12-14 [A](https://example.com/a)" }
+        @(Get-SfListedKey -Posts @($agent)).Count | Should -Be 0
+    }
+
+    It 'a title with a line break gives a key that reads back' {
+        $e = [pscustomobject]@{ Date = [datetime]'2026-12-12'; Title = "Two`nlines  here"; Url = 'https://example.com/x'; Kind = ''; Labels = @(); Text = '' }
+        $body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n" + (Format-SfReleaseNoteLine $e)
+        @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $body })) | Should -Be @(Get-SfReleaseNoteKey $e)
+    }
+
+    It 'the tool, run with fake web reads, leaves out what the issue listed and reads each entry page' {
+        # A child pwsh: the fake Invoke-RestMethod and Invoke-WebRequest are
+        # global functions there, so the tool reaches no web at all.
+        $fake = Join-Path $TestDrive 'fake.ps1'
+        $out = Join-Path $TestDrive 'out'
+        [IO.File]::WriteAllText($fake, @'
+param($Fixtures, $Tool, $Out, $Body)
+$env:GITHUB_ACTIONS = 'true'; $env:GITHUB_REPOSITORY = 'contoso/factory'; $env:SF_NOTES_TOKEN = 'fake'; $env:GITHUB_API_URL = 'https://api.example.com'
+Remove-Item Env:GITHUB_OUTPUT, Env:GITHUB_STEP_SUMMARY, Env:GITHUB_RUN_ID -ErrorAction SilentlyContinue
+$global:fx = $Fixtures; $global:body = $Body
+function global:Invoke-RestMethod { param($Method, $Headers, $Uri, $MaximumRetryCount, $RetryIntervalSec)
+    if ($Uri -like '*/issues?state=open*page=1') { return , @([pscustomobject]@{ number = 7; title = 'Release notes: what changed for the factory'; user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = $global:body; pull_request = $null }) }
+    if ($Uri -like '*/issues*') { return , @() }
+    throw "unexpected $Uri" }
+function global:Invoke-WebRequest { param($Uri, $Headers, $TimeoutSec, $MaximumRetryCount, $RetryIntervalSec, $UserAgent)
+    $f = switch -Wildcard ($Uri) {
+        'https://blog.github.com/changelog/' { 'github-changelog.html'; break }
+        'https://blog.github.com/changelog/*' { 'github-changelog-entry.html' }
+        '*claude-code/releases*' { 'claude-code-releases.json' }
+        '*release-notes/overview.md' { 'claude-platform.md' }
+        default { throw "unexpected $Uri" } }
+    [pscustomobject]@{ Content = [IO.File]::ReadAllText((Join-Path $global:fx $f)) } }
+& $Tool -Days 7 -Now ([datetimeoffset]'2026-12-17T07:00:00Z') -OutDir $Out
+'@)
+        $tool = Join-Path $script:repoRoot 'tools' 'Get-SfReleaseNotes.ps1'
+        $log = & pwsh -NoProfile -NonInteractive -File $fake $script:fixtures $tool $out $script:listBody 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $log
+        $list = [IO.File]::ReadAllText((Join-Path $out 'release-notes.md'))
+        $list | Should -Not -Match 'runners-and-rules' -Because 'the issue listed it'
+        $list | Should -Match '2026-12-10-an-event-is-blocked'
+        [IO.File]::ReadAllText((Join-Path $out 'release-notes-full.md')) | Should -Match 'You can now use an example feature'
+    }
+
+    It 'the tool stops in GitHub Actions without its token: it would list each entry again' {
+        $fake = Join-Path $TestDrive 'notoken.ps1'
+        [IO.File]::WriteAllText($fake, @'
+param($Tool, $Out)
+$env:GITHUB_ACTIONS = 'true'; $env:GITHUB_REPOSITORY = 'contoso/factory'
+Remove-Item Env:SF_NOTES_TOKEN -ErrorAction SilentlyContinue
+function global:Invoke-WebRequest { throw 'no web in this test' }
+function global:Invoke-RestMethod { throw 'no web in this test' }
+& $Tool -Days 7 -OutDir $Out
+'@)
+        $log = & pwsh -NoProfile -NonInteractive -File $fake (Join-Path $script:repoRoot 'tools' 'Get-SfReleaseNotes.ps1') (Join-Path $TestDrive 'out2') 2>&1 | Out-String
+        $LASTEXITCODE | Should -Not -Be 0
+        $log | Should -Match 'needs GITHUB_REPOSITORY and SF_NOTES_TOKEN'
+    }
+}
+
 Describe 'SF-CHANGELOG-WATCH-1 review: the list mentions nobody, and Not read stays in a cut list' {
+
+    It 'an @name in the title of an entry whose page failed is in backticks too' {
+        $html = '<li data-entry><time datetime="2026-12-12">x</time><a href="/changelog/2026-12-12-x/"><span>Ask @copilot (preview) [beta] now</span></a></li><li data-entry><time datetime="2026-12-01">x</time><a href="/changelog/2026-12-01-y/"><span>old</span></a></li>'
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $html }) -ReadEntry { throw 'HTTP 404' } -Now $script:now -Days 7
+        $r.Issue | Should -Match '`@copilot`'
+        $r.Issue | Should -Not -Match '(?<!`)@copilot'
+    }
 
     It 'an @name in a title is in backticks, so the post mentions nobody' {
         $html = '<li data-entry><time datetime="2026-12-12">x</time><a href="/changelog/2026-12-12-x/"><span>Ask @copilot and @octo-org/team now</span></a></li><li data-entry><time datetime="2026-12-01">x</time><a href="/changelog/2026-12-01-y/"><span>old</span></a></li>'

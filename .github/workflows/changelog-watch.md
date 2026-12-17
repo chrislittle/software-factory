@@ -201,8 +201,8 @@ release notes from". Say so in the summary line.
 Each entry has its date, its title, its link and its text. A GitHub
 changelog entry also has its type and its labels.
 
-A source under **Not read** was not read: name it in the summary line,
-and evaluate nothing for it.
+A source or an entry under **Not read** was not read: name it in the
+summary line, and evaluate nothing for it. The next run reads it again.
 
 ## Step 2: find what each entry touches
 
@@ -253,8 +253,6 @@ Write "No entry." in place of the table when no entry affects the factory.
   of the entry in quotation marks. If the list does not show the fact, write
   "not verified". Never state how GitHub, Azure or
   Claude behave from your own knowledge.
-- An entry that is under **Not read** has its title only. Say what the
-  title shows, and write "not verified" for the rest.
 
 ## How to write the comment
 

@@ -1,28 +1,32 @@
 # SF-CHANGELOG-WATCH-RUN-1: the first run of the weekly release notes check, after the owner sets its secret
 
-**OPEN.** Filed 2026-12-17 by SF-CHANGELOG-WATCH-1. Kind: owner action, then a run. It needs the owner's hands.
+**OPEN.** Filed 2026-12-17 by SF-CHANGELOG-WATCH-1. Kind: a run, after the merge of SF-CHANGELOG-WATCH-1.
 
-> **Open board** | Waiting on the owner | 20 | **SF-CHANGELOG-WATCH-RUN-1** | **The weekly release notes check has not run: it needs the secret COPILOT_GITHUB_TOKEN** |
+> **Open board** | Open work | 142 | **SF-CHANGELOG-WATCH-RUN-1** | **The weekly release notes check has not run yet: one run by hand after the merge** |
 
 ## What is wrong
 
-The agent job of `.github/workflows/changelog-watch.lock.yml` reads the
-secret `COPILOT_GITHUB_TOKEN`. The factory repository has no such secret.
-Without it, the gh aw jobs fail at each Monday run, and no comment is
-posted.
+The weekly release notes check has not run. No run shows that the list,
+the issue and the agent's comment work on GitHub.
+
+## Done before the run
+
+- The secret `COPILOT_GITHUB_TOKEN` is set in the factory repository
+  (2026-12-17, by the owner). It is a fine-grained personal access token
+  of the owner's account, named `software-factory-changelog-watch`, whose
+  only permission is the account permission Copilot Requests: Read. The
+  steps came from the gh aw page "Authentication"
+  (https://github.github.com/gh-aw/reference/auth/, read 2026-12-17). The
+  Copilot AI credits of each run go on that account (200 for each run, 400
+  for each day). Before the token expires, the owner makes a new one and
+  replaces the secret.
 
 ## What to do
 
-1. The owner makes the token that gh aw asks for, and sets it as the
-   repository secret `COPILOT_GITHUB_TOKEN` of the factory repository. The
-   Copilot AI credits of each run go on that account (200 for each run, 400
-   for each day). The steps are on GitHub's gh aw pages; read them, with the
-   date, before the owner does it. The token never goes into a file, a
-   comment or a chat.
-2. A session starts one run with the Run workflow button
+1. A session starts one run with the Run workflow button
    (`workflow_dispatch`), with the owner's go-ahead for that run.
-3. Read the run, the list on the issue and the comment. Turn each finding
-   of the comment into an item file.
+2. Read the run, the list on the issue and the comment. Fix each finding
+   of the comment, or file it as an item when it needs the owner.
 
 ## What it must prove
 
