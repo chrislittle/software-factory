@@ -123,7 +123,7 @@ each entry, goes to the agent as an artifact.
 for each run, as the owner set. Without its own cap, gh aw gives threat
 detection 400 of its own.
 
-**Tests.** `tests/unit/ChangelogWatch.Tests.ps1`, 93 tests, on made-up pages
+**Tests.** `tests/unit/ChangelogWatch.Tests.ps1`, 96 tests, on made-up pages
 in `tests/fixtures/release-notes/`: the readers (index, entry page, Claude
 Code releases, Claude platform), the UTC day, the window edges, "Not read"
 for a failed read, an empty read, a page of another shape, an index entry
@@ -136,7 +136,7 @@ schedule, runners, the grants of each job, the agent's exact tool list, the
 one safe output, secrets, the agent's condition, the not-read job, and the
 instructions). `tests/unit/_AgenticWorkflow.ps1` reads the files.
 
-**Mutation checks: 41 applied before the GPT review, 41 caught.** The first
+**Mutation checks: 54 applied, 54 caught.** The first
 round (23): the window takes the day of the run; a page with no entry is a
 quiet week; a failed read throws out of the report; a UTC DateTime, a text
 date and a DateTime date not turned to UTC; the lookup takes a pull
@@ -156,9 +156,18 @@ tool goes on without its token; the issue read skips comments; no stop
 after full pages; any bot post counts as a list; a line break kept in the
 key; a failed entry stays in its list; a failed entry's title not
 protected; entry pages not read; an entry page of another shape gives no
-text. The GPT review fixes are in the next section.
+text. GPT review fixes (10): an unreadable index entry skipped; a platform
+link without its hash; brackets in a link not encoded; an unevaluated list
+hides its entries; a person marks a list evaluated; a long list in one
+post; a part without the head line; the retry note left out; the cap of
+threat detection raised in the lock file; the cap of the agent raised in
+the lock file. The two lock file mutations escaped at first: each cap is
+in the lock file more than once, and the test found the copy that did not
+change. The test now reads every copy, and both were then caught. Fourth
+review fixes (3): a list takes the comment of an earlier list; a change in
+spaces gives a new key; a long reason is not cut.
 
-**Reviews.** Three independent reviews, each fixed in this branch:
+**Reviews.** Four independent reviews, each fixed in this branch:
 
 - The first (Claude, sf-reviewer) found: a page that ended inside the
   window counted as a whole read; an entry that appeared after Monday's run
@@ -180,6 +189,12 @@ text. The GPT review fixes are in the next section.
   bullet with the same first sentence as another got the same key, and a
   bracket in a link broke the key; a cut list lost the keys of its last
   entries; one test checked an old sentence of the instructions.
+- The fourth (Claude, sf-reviewer, on the GPT fixes) found: a second list
+  of the same day took the agent's comment of the first, so its entries were
+  hidden with no evaluation; the retry note was not in plain words; the Done
+  section gave no mutation for the GPT fixes. It also found that a change in
+  spaces gave a platform bullet a new key, and that a long reason could
+  make a post too long. Each is fixed.
 
 **Found on the way.**
 

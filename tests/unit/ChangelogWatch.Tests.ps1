@@ -385,8 +385,8 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
 
     It 'reads the issue body and every page of comments' {
         $page1 = @(1..100 | ForEach-Object { [pscustomobject]@{ user = [pscustomobject]@{ login = 'someone' }; body = 'a comment' } })
-        $page2 = @([pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-12 [B](https://example.com/b)" }
-            [pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "## Release notes, 2026-12-03 to 2026-12-09: 1 entries" }
+        $page2 = @([pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "## Release notes, 2026-12-03 to 2026-12-09: 1 entries" }
+            [pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-12 [B](https://example.com/b)" }
             [pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "## Release notes, 2026-12-10 to 2026-12-16: 1 entries" })
         $f = New-FakeRest -Issues @($script:issue) -Comments @{ 1 = $page1; 2 = $page2 }
         $keys = @(Get-SfListedKeyFromIssue -Rest $f.Rest -Api 'https://api.example.com/repos/contoso/factory')
@@ -414,6 +414,36 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
         @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $list }, $otherRange)).Count | Should -Be 0
         $byPerson = [pscustomobject]@{ Login = 'someone'; Body = '## Release notes, 2026-12-10 to 2026-12-16: 2 entries' }
         @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $list }, $byPerson)).Count | Should -Be 0
+    }
+
+    It 'two runs on one day: the second list does not take the comment of the first' {
+        $bot = { param($Body) [pscustomobject]@{ Login = 'github-actions[bot]'; Body = $Body } }
+        $listA = "1 new release notes from 2026-12-10 to 2026-12-16. 1 sources could not be read.`n`n- 2026-12-12 [A](https://example.com/a)"
+        $listB = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-13 [B](https://example.com/b)"
+        $comment = '## Release notes, 2026-12-10 to 2026-12-16: 1 entries'
+        # Run 1: list A, then its comment. Run 2: list B, and its agent failed.
+        @(Get-SfListedKey -Posts @((& $bot $listA), (& $bot $comment), (& $bot $listB))) | Should -Be @('2026-12-12 [A](https://example.com/a)')
+        # A comment before a list is not the comment of that list.
+        @(Get-SfListedKey -Posts @((& $bot $comment), (& $bot $listB))).Count | Should -Be 0
+        # The parts of one list count together, with the one comment after them.
+        $part1 = "2 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read. Part 1 of 2.`n`n- 2026-12-12 [A](https://example.com/a)"
+        $part2 = "2 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read. Part 2 of 2.`n`n- 2026-12-13 [B](https://example.com/b)"
+        @(Get-SfListedKey -Posts @((& $bot $part1), (& $bot $part2), (& $bot $comment))) | Should -Be @('2026-12-12 [A](https://example.com/a)', '2026-12-13 [B](https://example.com/b)')
+    }
+
+    It 'a change in spaces only gives a platform bullet the same key' {
+        $a = @(ConvertFrom-SfReleaseNotesMarkdown -Markdown "### December 12, 2026`n`n* One  fact.`n  Two facts." -PageUrl 'https://example.com/p')
+        $b = @(ConvertFrom-SfReleaseNotesMarkdown -Markdown "### December 12, 2026`n`n* One fact. Two facts." -PageUrl 'https://example.com/p')
+        $a[0].Url | Should -Be $b[0].Url
+    }
+
+    It 'a long reason of a failed read is one line of at most 500 characters' {
+        $long = 'x' * 2000
+        $read = { param($Source) if ($Source.Kind -eq 'notes-md') { throw ("line one`nline two " + $long) }; (& (New-FakeRead) $Source) }.GetNewClosure()
+        $r = Get-SfReleaseNotesReport -Read $read -Now $script:now -Days 7
+        $line = @($r.Issue -split "`n" | Where-Object { $_ -like '- **Claude platform release notes**' + '*' })[0]
+        $line | Should -Match 'line one line two x+\.\.\.$'
+        $line.Length | Should -BeLessThan 650
     }
 
     It 'an index entry that the reader cannot read makes the source Not read, never a quiet week' {
@@ -514,7 +544,7 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the list mentions nobody, and Not read st
         $r.IssueParts[0].IndexOf('**Not read**') | Should -BeGreaterThan 0
         $r.IssueParts[0].IndexOf('**Not read**') | Should -BeLessThan $r.IssueParts[0].IndexOf('## GitHub changelog')
         $r.IssueParts[0] | Should -Match 'HTTP 503'
-        $r.IssueParts[0] | Should -Match 'Run the workflow again by hand today\. A run reads only the 7 days before its own day: each day of waiting leaves one more day from 2026-12-10 on not checked\.'
+        $r.IssueParts[0] | Should -Match 'Run the workflow again by hand today\. A run reads only the 7 days before its own day\. A run on a later day does not read 2026-12-10\.'
     }
 }
 

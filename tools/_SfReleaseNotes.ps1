@@ -160,7 +160,7 @@ function ConvertFrom-SfReleaseNotesMarkdown {
             # All bullets are on one page. The link of each gets the day and a
             # hash of its whole text, so two bullets of one day with the same
             # first sentence have two keys (GPT review of SF-CHANGELOG-WATCH-1).
-            $hash = -join ([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))[0..3] | ForEach-Object { $_.ToString('x2') })
+            $hash = -join ([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes(($text -replace '\s+', ' ')))[0..3] | ForEach-Object { $_.ToString('x2') })
             $anchor = '{0}#{1}-{2}' -f $link, $date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture), $hash
             $entries.Add([pscustomobject]@{ Date = $date; Title = Get-SfFirstSentence $text; Url = $anchor; Kind = ''; Labels = @(); Text = $text })
         }
@@ -250,12 +250,31 @@ function Get-SfListedKey {
         Objects with Login and Body: the issue and its comments.
     #>
     param([object[]]$Posts = @())
-    $bot = @($Posts | Where-Object { [string]$_.Login -eq 'github-actions[bot]' })
-    $evaluated = @($bot | ForEach-Object { [regex]::Match([string]$_.Body, '\A## Release notes, (?<r>\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2})\b') } | Where-Object Success | ForEach-Object { $_.Groups['r'].Value })
-    foreach ($post in $bot) {
-        $head = [regex]::Match([string]$post.Body, '\A\d+ new release notes from (?<r>\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2})\.')
-        if (-not $head.Success -or $evaluated -notcontains $head.Groups['r'].Value) { continue }
-        foreach ($m in [regex]::Matches([string]$post.Body, '(?m)^- (?<k>\d{4}-\d{2}-\d{2} \[[^\]\r\n]*\]\([^)\s]+\))')) { $m.Groups['k'].Value }
+    # The posts in their order on the issue (the body, then the comments,
+    # oldest first). The workflow queues its runs, so the agent's comment of
+    # a run comes after its list and before the list of the next run. A
+    # list counts as evaluated only with the agent's comment that comes
+    # after it and before the next list: two runs on one day have the same
+    # two days, and one run must not take the comment of the other
+    # (review of SF-CHANGELOG-WATCH-1).
+    $pending = [System.Collections.Generic.List[string]]::new()
+    $range = $null
+    foreach ($post in $Posts) {
+        if ([string]$post.Login -ne 'github-actions[bot]') { continue }
+        $body = [string]$post.Body
+        $head = [regex]::Match($body, '\A\d+ new release notes from (?<r>\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2})\.(?<p> \S+ sources could not be read\. Part (?<k>\d+) of \d+\.)?')
+        if ($head.Success) {
+            # A later part of the same list adds to it; any other list starts anew.
+            $later = $head.Groups['k'].Success -and [int]$head.Groups['k'].Value -gt 1 -and $range -eq $head.Groups['r'].Value
+            if (-not $later) { $pending.Clear(); $range = $head.Groups['r'].Value }
+            foreach ($m in [regex]::Matches($body, '(?m)^- (?<k>\d{4}-\d{2}-\d{2} \[[^\]\r\n]*\]\([^)\s]+\))')) { $pending.Add($m.Groups['k'].Value) }
+            continue
+        }
+        $comment = [regex]::Match($body, '\A## Release notes, (?<r>\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2})\b')
+        if ($comment.Success -and $null -ne $range -and $comment.Groups['r'].Value -eq $range) {
+            foreach ($k in $pending) { $k }
+            $pending.Clear(); $range = $null
+        }
     }
 }
 
@@ -368,11 +387,16 @@ function Get-SfReleaseNotesReport {
         # First, so the first post of a long list holds it.
         if ($notRead.Count) {
             $lines.Add('**Not read** - the check could not read these sources. Nobody knows whether they changed:')
-            foreach ($n in $notRead) { $lines.Add("- **$($n.Source)** ($($n.Url)) - $(Protect-SfMention $n.Reason)") }
+            foreach ($n in $notRead) {
+                # A reason is an error message: at most 500 characters, on one line.
+                $reason = ([string]$n.Reason -replace '\s+', ' ').Trim()
+                if ($reason.Length -gt 500) { $reason = $reason.Substring(0, 497) + '...' }
+                $lines.Add("- **$($n.Source)** ($($n.Url)) - $(Protect-SfMention $reason)")
+            }
             $lines.Add('')
             # GPT review of SF-CHANGELOG-WATCH-1: the window moves on. A day
             # that is not read again before it leaves the window is not checked.
-            $lines.Add("Run the workflow again by hand today. A run reads only the $Days days before its own day: each day of waiting leaves one more day from $first on not checked.")
+            $lines.Add("Run the workflow again by hand today. A run reads only the $Days days before its own day. A run on a later day does not read $first.")
             $lines.Add('')
         }
         foreach ($name in $bySource.Keys) {

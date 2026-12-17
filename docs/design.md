@@ -7776,7 +7776,8 @@ it.
   text that the agent reads.
 - It reads the entries of the last 14 whole days in UTC, and leaves out
   each entry that an earlier evaluated list named: a list of the workflow
-  on the issue, with the agent's comment for the same two days. A date on a
+  on the issue, with the agent's comment for the same two days after it and
+  before the next list. A date on a
   release note is a label, not the time it appeared. So the windows
   overlap: an entry that appears after a run, with a date inside that
   run's window, is in the next list. A list that the agent did not
@@ -7791,8 +7792,8 @@ it.
   page whose oldest entry is not before the first day of the window, is
   "Not read" in the list. So is an entry whose own page cannot be read. The
   run then fails (CLAUDE.md hard rule 13). The list asks for a run by hand
-  the same day: a run reads only the 14 days before its own day, so each day
-  of waiting leaves one more of the days that were not read unchecked.
+  the same day. A run reads only the 14 days before its own day, so a run on
+  a later day does not read the first day of the list.
 - An AI agent (the Copilot engine of gh aw) reads the list and this
   repository. It posts one comment on that issue: for each entry, the part
   of the factory that it affects, the item that it touches, and what to do.
