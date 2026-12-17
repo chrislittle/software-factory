@@ -207,6 +207,107 @@ Describe 'SF-CHANGELOG-WATCH-1: a source that cannot be read is Not read, never 
     }
 }
 
+Describe 'SF-CHANGELOG-WATCH-1 review: a page that does not reach the first day is Not read' {
+
+    It 'a page whose oldest entry is inside the window is Not read: the days before it were not read' {
+        $short = ($script:html -split '(?=<li class="_entry_x1")')[0..2] -join ''
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $short }) -Now $script:now -Days 7
+        $r.Unread | Should -Be 1
+        $r.NotRead[0].Source | Should -Be 'GitHub changelog'
+        $r.NotRead[0].Reason | Should -Match 'does not reach back to 2026-12-10'
+    }
+
+    It 'a page whose oldest entry is on the first day is Not read too: that day may be only partly there' {
+        $md = "### December 14, 2026`n`n* a`n`n### December 10, 2026`n`n* b"
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'notes-md' = $md }) -Now $script:now -Days 7
+        $r.Unread | Should -Be 1
+        $r.NotRead[0].Source | Should -Be 'Claude platform release notes'
+    }
+
+    It 'a page with an entry before the first day is read in full' {
+        (Get-SfReleaseNotesReport -Read (New-FakeRead) -Now $script:now -Days 7).Unread | Should -Be 0
+    }
+}
+
+Describe 'SF-CHANGELOG-WATCH-1 review: an entry that appears late is listed the next week' {
+
+    It 'the key of an entry is the start of its line in the list' {
+        $e = @(ConvertFrom-SfChangelogHtml -Html $script:html -BaseUrl 'https://blog.github.com')[1]
+        Get-SfReleaseNoteKey $e | Should -Be '2026-12-14 [Runners & rules: a "quoted" change](https://blog.github.com/changelog/2026-12-14-runners-and-rules/)'
+        (Format-SfReleaseNoteLine $e).StartsWith('- ' + (Get-SfReleaseNoteKey $e)) | Should -BeTrue
+    }
+
+    It 'reads the keys of the entries listed in the posts of the workflow, and of no one else' {
+        $posts = @(
+            [pscustomobject]@{ Login = 'github-actions[bot]'; Body = "3 new release notes`n`n- 2026-12-14 [A](https://example.com/a) - Release; Copilot`n- 2026-12-13 [B](https://example.com/b)`n| [C](https://example.com/c) | x |" }
+            [pscustomobject]@{ Login = 'someone'; Body = '- 2026-12-12 [D](https://example.com/d)' }
+        )
+        $keys = @(Get-SfListedKey -Posts $posts)
+        $keys | Should -Be @('2026-12-14 [A](https://example.com/a)', '2026-12-13 [B](https://example.com/b)')
+    }
+
+    It 'leaves out an entry that an earlier list named' {
+        $listed = @('2026-12-14 [Runners & rules: a "quoted" change](https://blog.github.com/changelog/2026-12-14-runners-and-rules/)', '2026-12-10 [v9.1.2](https://github.com/anthropics/claude-code/releases/tag/v9.1.2)')
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead) -Now $script:now -Days 7 -Listed $listed
+        $r.Found | Should -Be 2
+        @($r.Entries | ForEach-Object Title) | Should -Not -Contain 'v9.1.2'
+    }
+
+    It 'a run again after a run lists nothing new: it reads the keys from the first list' {
+        $deep = $script:html + '<li data-entry><time datetime="2026-11-01">x</time><a href="/changelog/2026-11-01-old/"><span>old</span></a></li>'
+        $first = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $deep }) -Now $script:now -Days 7
+        $keys = @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $first.Issue }))
+        $keys.Count | Should -Be $first.Found
+        $first.Unread | Should -Be 0
+        $first.Found | Should -BeGreaterThan 2
+        (Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $deep }) -Now $script:now -Days 7 -Listed $keys).Found | Should -Be 0
+    }
+
+    It 'an entry dated in last week, that appears after last week''s run, is in this week''s list' {
+        # Last week's run did not see the entry of 2026-12-16: it appeared later.
+        $deep = $script:html + '<li data-entry><time datetime="2026-11-01">x</time><a href="/changelog/2026-11-01-old/"><span>old</span></a></li>'
+        $without = $deep.Replace('datetime="2026-12-14"', 'datetime="2026-12-11"')
+        $late = $deep.Replace('<li class="_entry_x1" data-entry data-types="retired"', '<li class="_entry_x1" data-entry data-types="new-releases" data-labels="copilot"><time datetime="2026-12-16">DEC.16</time><a href="/changelog/2026-12-16-a-late-entry/"><span>A late entry</span></a></li><li class="_entry_x1" data-entry data-types="retired"').Replace('datetime="2026-12-14"', 'datetime="2026-12-11"')
+        $lastWeek = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $without }) -Now $script:now -Days 7
+        $keys = @(Get-SfListedKey -Posts @([pscustomobject]@{ Login = 'github-actions[bot]'; Body = $lastWeek.Issue }))
+        $lastWeek.Unread | Should -Be 0
+        $thisWeek = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $late }) -Now $script:now.AddDays(7) -Days 14 -Listed $keys
+        @($thisWeek.Entries | ForEach-Object Title) | Should -Contain 'A late entry'
+        @($thisWeek.Entries | ForEach-Object Title) | Should -Not -Contain 'An event is blocked by default' -Because 'last week listed it'
+    }
+
+    It 'the issue title is one value, used by the read and by the issue step' {
+        Get-SfReleaseNotesIssueTitle | Should -Be 'Release notes: what changed for the factory'
+        $md = [IO.File]::ReadAllText((Join-Path $script:repoRoot '.github' 'workflows' 'changelog-watch.md'))
+        $md | Should -Match '(?m)^\s+\$title = Get-SfReleaseNotesIssueTitle\s*$'
+        [IO.File]::ReadAllText((Join-Path $script:repoRoot 'tools' 'Get-SfReleaseNotes.ps1')) | Should -Match 'Get-SfReleaseNotesIssueTitle'
+    }
+}
+
+Describe 'SF-CHANGELOG-WATCH-1 review: the list mentions nobody, and Not read stays in a cut list' {
+
+    It 'an @name in a title is in backticks, so the post mentions nobody' {
+        $html = '<li data-entry><time datetime="2026-12-12">x</time><a href="/changelog/2026-12-12-x/"><span>Ask @copilot and @octo-org/team now</span></a></li><li data-entry><time datetime="2026-12-01">x</time><a href="/changelog/2026-12-01-y/"><span>old</span></a></li>'
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $html }) -Now $script:now -Days 7
+        $r.Issue | Should -Match 'Ask `@copilot` and `@octo-org/team` now'
+        $r.Issue | Should -Not -Match '(?<!`)@copilot'
+    }
+
+    It 'an @name in a reason is in backticks too' {
+        $read = { param($Source) if ($Source.Kind -eq 'notes-md') { throw 'refused for @someone' } ; (& (New-FakeRead) $Source) }.GetNewClosure()
+        (Get-SfReleaseNotesReport -Read $read -Now $script:now -Days 7).Issue | Should -Match 'refused for `@someone`'
+    }
+
+    It 'the Not read part comes before the lists, so a cut list keeps it' {
+        $many = '<ul>' + ((1..900 | ForEach-Object { "<li data-entry><time datetime=`"2026-12-12`">x</time><a href=`"/changelog/2026-12-12-entry-$_/`"><span>" + ('A long title of an entry ' * 4) + "$_</span></a></li>" }) -join '') + '<li data-entry><time datetime="2026-12-01">x</time><a href="/changelog/2026-12-01-old/"><span>old</span></a></li></ul>'
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Fail 'release-json' -Text @{ 'changelog-html' = $many }) -Now $script:now -Days 7
+        $r.Issue | Should -Match 'The list was cut here'
+        $r.Issue.IndexOf('**Not read**') | Should -BeGreaterThan 0
+        $r.Issue.IndexOf('**Not read**') | Should -BeLessThan $r.Issue.IndexOf('## GitHub changelog')
+        $r.Issue | Should -Match 'HTTP 503'
+    }
+}
+
 Describe 'SF-CHANGELOG-WATCH-1: the report' {
 
     It 'the issue copy says the counts and the window, lists each entry with its link, and names the run' {
@@ -235,7 +336,7 @@ Describe 'SF-CHANGELOG-WATCH-1: the report' {
     }
 
     It 'an issue copy too long for GitHub is cut, and says where the rest is' {
-        $many = '<ul>' + ((1..900 | ForEach-Object { "<li data-entry><time datetime=`"2026-12-12`">x</time><a href=`"/changelog/2026-12-12-entry-$_/`"><span>" + ('A long title of an entry ' * 4) + "$_</span></a></li>" }) -join '') + '</ul>'
+        $many = '<ul>' + ((1..900 | ForEach-Object { "<li data-entry><time datetime=`"2026-12-12`">x</time><a href=`"/changelog/2026-12-12-entry-$_/`"><span>" + ('A long title of an entry ' * 4) + "$_</span></a></li>" }) -join '') + '<li data-entry><time datetime="2026-12-01">x</time><a href="/changelog/2026-12-01-old/"><span>old</span></a></li></ul>'
         $r = Get-SfReleaseNotesReport -Read (New-FakeRead -Text @{ 'changelog-html' = $many }) -Now $script:now -Days 7
         $r.Issue.Length | Should -BeLessThan 60001
         $r.Issue | Should -Match 'The list was cut here'
@@ -408,11 +509,24 @@ Describe 'SF-CHANGELOG-WATCH-1: the workflow file and its lock file' {
         $script:lock | Should -Match '(?m)^permissions: \{\}\s*$'
     }
 
-    It 'the agent has a shell for four read commands only, no shell-backed CLI and no file edits' {
+    It 'the .md file asks for a shell of four read commands, no shell-backed CLI and no file edits' {
         $tools = @(Get-ItBlock $script:parts.Front 'tools')
         $tools | Should -Contain 'bash: ["cat", "head", "grep", "wc"]'
         $tools | Should -Contain 'cli-proxy: false'
         $tools | Should -Contain 'edit: false'
+    }
+
+    It 'the agent command line of the lock file allows exactly these tools, and no write tool' {
+        # Review of SF-CHANGELOG-WATCH-1: GitHub runs the lock file, and gh aw
+        # adds its own read-only commands to the four of the .md file. Each
+        # of these reads or prints; none writes a file (the agent has no
+        # write grant), and its one output passes the threat detection job.
+        $shellAllowed = @('cat', 'date', 'echo', 'github:*', 'grep', 'head', 'ls', 'printf', 'pwd', 'safeoutputs:*', 'sort', 'tail', 'uniq', 'wc', 'yq')
+        $line = [regex]::Match($script:lock, '--allow-tool github (?<rest>.*?) --add-dir').Groups['rest'].Value
+        $line | Should -Not -BeNullOrEmpty
+        @([regex]::Matches($line, 'shell\((?<c>[^)]+)\)') | ForEach-Object { $_.Groups['c'].Value } | Sort-Object) | Should -Be ($shellAllowed | Sort-Object) -Because 'a new shell command needs its reason here'
+        $allowed = @([regex]::Matches("--allow-tool github $line", "--allow-tool '?(?:\\'')?(?<t>[^' ]+)") | ForEach-Object { $_.Groups['t'].Value -replace "\\$", '' })
+        foreach ($a in $allowed) { $a | Should -Match '^(github|safeoutputs|shell\([^)]+\))$' -Because "allowed tool $a" }
         $script:lock | Should -Not -Match '--allow-all-tools|shell\(\*\)|--allow-tool write'
         $script:lock | Should -Match '--deny-tool workflow'
     }

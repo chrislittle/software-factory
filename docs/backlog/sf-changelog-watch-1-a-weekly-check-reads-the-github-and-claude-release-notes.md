@@ -49,10 +49,11 @@ workflow:
 
 - `gh aw compile` makes the lock file, and a test fails when the lock file
   does not match its source.
-- The list of a week holds each entry of the last seven whole days once, and
-  a run again on the same day gives the same list.
-- A source that cannot be read, or a page with no entry at all, shows as
-  "Not read" and fails the run.
+- Each entry is in one list, also an entry that appears after the run of
+  its week, and a run again on the same day lists nothing new.
+- A source that cannot be read, a page with no entry at all, or a page that
+  does not reach back to the first day of the window shows as "Not read"
+  and fails the run.
 - The security pass reads the workflow (AGENTS.md section 5: CI, anything
   under `.github/`).
 - The first run by `workflow_dispatch`, with its run id, is
@@ -68,9 +69,11 @@ workflow:
   `workflow_dispatch`. Jobs: `notes` (reads the sources, writes the issue),
   `notes-not-read` (fails the run when a source was not read), and the gh aw
   jobs `activation`, `agent`, `detection`, `safe_outputs` and `conclusion`.
-  The agent has `contents: read`, `issues: read`, four read-only shell
-  commands, no file edits, and one safe output: one comment on the issue
-  that the `notes` job wrote.
+  The agent has `contents: read`, `issues: read`, no file edits, and one
+  safe output: one comment on the issue that the `notes` job wrote. The
+  `.md` file asks for four shell commands; the lock file allows 13 shell
+  commands that read or print, and the github and safeoutputs tools. A test
+  holds that exact list.
 - `tools/_SfReleaseNotes.ps1`: the three sources, a reader for each, the
   window, the report and the lookup of the one open issue. Pure: nothing
   reads the web.
@@ -94,9 +97,13 @@ workflow:
 - One run of the tool on the PC read all three: 58 entries from 2026-12-10
   to 2026-12-16 (33 GitHub changelog, 7 Claude Code, 18 Claude platform).
 
-**The window.** The last seven whole days in UTC, and the day of the run is
-in the next window. So two runs a week apart list each day once, and a run
-again on the same day gives the same list. The job keeps no state.
+**The window.** The last 14 whole days in UTC; the day of the run is in the
+next window. The job reads the earlier lists of the workflow on the issue,
+and leaves out each entry that they named. A date on a release note is a
+label, not the time it appeared, so a window of seven days would lose an
+entry that appears after Monday's run with Sunday's date. The overlap of
+14 days lists it the next week. The record of what was listed is on GitHub,
+in the issue: the job keeps no other state.
 
 **Tests.** `tests/unit/ChangelogWatch.Tests.ps1`, 62 tests, on made-up pages
 in `tests/fixtures/release-notes/`: the three readers, the UTC day, the

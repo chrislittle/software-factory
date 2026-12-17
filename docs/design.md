@@ -7772,14 +7772,19 @@ it.
   releases of Claude Code, and the Claude platform release notes. The RSS
   feed of the GitHub changelog holds only the newest 10 entries, so the job
   reads the index page (read 2026-12-17).
-- It lists the entries of the last seven whole days in UTC. The day of the
-  run is in the next window, so each day is in one list, and a run again on
-  the same day gives the same list.
+- It reads the entries of the last 14 whole days in UTC, and leaves out
+  each entry that an earlier list of the workflow on the issue named. A
+  date on a release note is a label, not the time it appeared. So the
+  windows overlap: an entry that appears after a run, with a date inside
+  that run's window, is in the next list. A run again on the same day lists
+  nothing new.
 - It writes the list on one open issue, "Release notes: what changed for the
-  factory", found by its title.
-- A source that the job cannot read, or a page in which it finds no entry
-  at all, is "Not read" in the list. The run then fails (CLAUDE.md hard rule
-  13).
+  factory", found by its title. An `@` name from a release note is put in
+  backticks, so the list mentions no account.
+- A source that the job cannot read, a page in which it finds no entry at
+  all, or a page whose oldest entry is not before the first day of the
+  window, is "Not read" in the list. The run then fails (CLAUDE.md hard
+  rule 13).
 - An AI agent (the Copilot engine of gh aw) reads the list and this
   repository. It posts one comment on that issue: for each entry, the part
   of the factory that it affects, the item that it touches, and what to do.

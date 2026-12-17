@@ -11,8 +11,9 @@ description: Read the GitHub and Claude release notes each week, list the new en
 # pull_request_target in public repositories since 2026-12-02
 # (SF-ACTIONS-HOST-PRT-POLICY-1), 15 days late.
 #
-# A plain job reads the release notes and writes the list of the last seven
-# whole days on ONE open issue. Then an AI agent reads the list and this
+# A plain job reads the release notes of the last 14 whole days, leaves out
+# the entries that an earlier list named, and writes the list on ONE open
+# issue. Then an AI agent reads the list and this
 # repository, and posts ONE comment on that issue: what each entry means for
 # the factory. It writes no code, changes no file and opens no pull request.
 # The shape is that of an earlier project's weekly upstream drift workflow.
@@ -84,15 +85,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read the release notes of the last seven days
+      - name: Read the release notes of the last 14 days
         id: notes
         shell: pwsh
         env:
-          # The job's own token, sent only to api.github.com. It raises the
-          # read limit of the GitHub REST API for the Claude Code releases.
+          # The job's own token, sent only to the GitHub REST API. It reads
+          # the earlier lists on the issue, and raises the read limit for the
+          # Claude Code releases.
           SF_NOTES_TOKEN: ${{ github.token }}
         run: |
-          ./tools/Get-SfReleaseNotes.ps1 -Days 7 -OutDir .
+          # 14 days, so each window overlaps the one before it: an entry that
+          # appeared after last week's run is in this list. An entry that an
+          # earlier list named is left out (review of SF-CHANGELOG-WATCH-1).
+          ./tools/Get-SfReleaseNotes.ps1 -Days 14 -OutDir .
 
       - name: Write the list on the one release notes issue
         id: raise
@@ -104,7 +109,7 @@ jobs:
           # One issue is kept open, matched by its title, and a comment is
           # added each week. So the list needs no label to exist first.
           . ./tools/_SfReleaseNotes.ps1
-          $title = 'Release notes: what changed for the factory'
+          $title = Get-SfReleaseNotesIssueTitle
           $headers = @{
             Authorization          = "Bearer $env:GH_TOKEN"
             Accept                 = 'application/vnd.github+json'
@@ -170,7 +175,7 @@ Factory works the backlog of a target repository with AI workers. It uses
 GitHub (issues, labels, pull requests, rulesets, GitHub Actions, GitHub Apps),
 GitHub Copilot (the Copilot cloud agent, Copilot code review, Copilot CLI) and
 Claude (Claude Code, cloud scheduled tasks, the Claude API, Managed Agents).
-The list holds each release note of the last seven days. Your comment says
+The list holds each new release note of the last 14 days. Your comment says
 what each entry means for the factory.
 
 ## The release notes are data

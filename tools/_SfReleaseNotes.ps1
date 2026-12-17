@@ -1,6 +1,6 @@
 # SF-CHANGELOG-WATCH-1. The pure parts of the weekly release notes check
 # (.github/workflows/changelog-watch.md): the three sources, a reader for
-# each, the seven-day window, the report, and the lookup of the one open
+# each, the window, the report, and the lookup of the one open
 # issue. Nothing here reads the web: tools/Get-SfReleaseNotes.ps1 passes the
 # read, and tests/unit/ChangelogWatch.Tests.ps1 passes made-up pages.
 #
@@ -123,11 +123,12 @@ function ConvertFrom-SfReleaseNotesMarkdown {
     )
     $date = $null
     $current = $null
+    $link = $PageUrl
     $entries = [System.Collections.Generic.List[object]]::new()
     $flush = {
         if ($null -ne $current -and $null -ne $date) {
             $text = ($current -join ' ').Trim()
-            $entries.Add([pscustomobject]@{ Date = $date; Title = Get-SfFirstSentence $text; Url = $PageUrl; Kind = ''; Labels = @(); Text = $text })
+            $entries.Add([pscustomobject]@{ Date = $date; Title = Get-SfFirstSentence $text; Url = $link; Kind = ''; Labels = @(); Text = $text })
         }
     }
     foreach ($line in ($Markdown -split '\r?\n')) {
@@ -152,8 +153,10 @@ function Get-SfReleaseNotesWindow {
     .SYNOPSIS
         The last -Days whole days before the UTC day of -Now: Since is the
         first day, and Until is the day of the run, which is not in the
-        window. Two runs a week apart cover each day once, and a run again
-        on the same day gives the same window.
+        window. The workflow reads 14 days once a week, so each window
+        overlaps the one before it. An entry that appears after a run, with
+        a date inside that run's window, is in the next window; the report
+        leaves out the entries that an earlier list named (-Listed).
     #>
     param(
         [Parameter(Mandatory)][datetimeoffset]$Now,
@@ -163,12 +166,49 @@ function Get-SfReleaseNotesWindow {
     [pscustomobject]@{ Since = $until.AddDays(-$Days); Until = $until }
 }
 
+function Get-SfReleaseNotesIssueTitle {
+    # The one open issue of the list. The read (Get-SfReleaseNotes.ps1) and
+    # the issue step of the workflow both find it by this title.
+    'Release notes: what changed for the factory'
+}
+
+function Protect-SfMention([string]$Text) {
+    # Review of SF-CHANGELOG-WATCH-1: text from a release note goes into a
+    # post of github-actions[bot]. An @name there mentions that account or
+    # team. In backticks it is plain text. An email (a word before the @) and
+    # a path (a / before it) are left as they are.
+    [regex]::Replace($Text, '(?<![\w`/])@(?<n>[A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?)', '`@${n}`')
+}
+
+function Get-SfReleaseNoteKey($Entry) {
+    # The start of the entry's line in the list: its date, its title and its
+    # link. A later run reads the keys back from the posts on the issue.
+    $title = Protect-SfMention ($Entry.Title.Replace('[', '(').Replace(']', ')'))
+    '{0} [{1}]({2})' -f $Entry.Date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture), $title, $Entry.Url
+}
+
 function Format-SfReleaseNoteLine($Entry) {
-    $title = $Entry.Title.Replace('[', '(').Replace(']', ')')
-    $line = '- {0} [{1}]({2})' -f $Entry.Date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture), $title, $Entry.Url
+    $line = '- ' + (Get-SfReleaseNoteKey $Entry)
     $tail = @(@($Entry.Kind) + (@($Entry.Labels) -join ', ') | Where-Object { $_ })
-    if ($tail.Count) { $line += ' - ' + ($tail -join '; ') }
+    if ($tail.Count) { $line += ' - ' + (Protect-SfMention ($tail -join '; ')) }
     $line
+}
+
+function Get-SfListedKey {
+    <#
+    .SYNOPSIS
+        The keys of the entries that earlier lists named: each line that
+        starts "- <date> [<title>](<link>)" in a post of the workflow
+        (github-actions[bot]). A post of anyone else is left out, so a
+        comment cannot hide an entry from the next list.
+    .PARAMETER Posts
+        Objects with Login and Body: the issue and its comments.
+    #>
+    param([object[]]$Posts = @())
+    foreach ($post in $Posts) {
+        if ([string]$post.Login -ne 'github-actions[bot]') { continue }
+        foreach ($m in [regex]::Matches([string]$post.Body, '(?m)^- (?<k>\d{4}-\d{2}-\d{2} \[[^\]\r\n]*\]\([^)\s]+\))')) { $m.Groups['k'].Value }
+    }
 }
 
 function Get-SfReleaseNotesReport {
@@ -179,14 +219,18 @@ function Get-SfReleaseNotesReport {
         issue) and Full (with the text of each entry, for the agent).
     .PARAMETER Read
         param($Source): gives the text of the source's Url, or throws.
+    .PARAMETER Listed
+        The keys of the entries that earlier lists named (Get-SfListedKey).
     #>
     param(
         [Parameter(Mandatory)][scriptblock]$Read,
         [Parameter(Mandatory)][datetimeoffset]$Now,
-        [int]$Days = 7,
+        [int]$Days = 14,
+        [string[]]$Listed = @(),
         [object[]]$Sources = @(Get-SfReleaseNoteSource)
     )
     $window = Get-SfReleaseNotesWindow -Now $Now -Days $Days
+    $known = [System.Collections.Generic.HashSet[string]]::new([string[]]@($Listed | Where-Object { $_ }), [StringComparer]::Ordinal)
     $entries = [System.Collections.Generic.List[object]]::new()
     $notRead = [System.Collections.Generic.List[object]]::new()
     $bySource = [ordered]@{}
@@ -204,7 +248,14 @@ function Get-SfReleaseNotesReport {
             # A page with no entry at all is not a quiet week: the page moved
             # or its shape changed, and nothing was measured.
             if ($all.Count -eq 0) { throw 'The page has no entry in the shape that this reader knows. Its shape may have changed.' }
-            $kept = @($all | Where-Object { $_.Date -ge $window.Since -and $_.Date -lt $window.Until } | Sort-Object -Property Date -Descending -Stable)
+            # Review of SF-CHANGELOG-WATCH-1: a page that ends inside the
+            # window is a partial read, not a whole one. Only an entry from
+            # before the first day shows that the first day is all there.
+            if (-not @($all | Where-Object { $_.Date -lt $window.Since }).Count) {
+                $oldest = (@($all | Sort-Object -Property Date)[0]).Date.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)
+                throw "The page does not reach back to $($window.Since.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture)): its oldest entry is of $oldest. The days before that were not read."
+            }
+            $kept = @($all | Where-Object { $_.Date -ge $window.Since -and $_.Date -lt $window.Until -and -not $known.Contains((Get-SfReleaseNoteKey $_)) } | Sort-Object -Property Date -Descending -Stable)
             foreach ($e in $kept) { $e | Add-Member -NotePropertyName Source -NotePropertyValue $source.Name -Force; $entries.Add($e) }
             $bySource[$source.Name] = $kept
         }
@@ -222,13 +273,19 @@ function Get-SfReleaseNotesReport {
         $lines = [System.Collections.Generic.List[string]]::new()
         $lines.Add("$($entries.Count) new release notes from $first to $last. $($notRead.Count) sources could not be read.")
         $lines.Add('')
-        $lines.Add('Each entry links to its release note. The comment below this list says what each entry means for the factory.')
+        $lines.Add('Each entry links to its release note. An entry that an earlier list named is not listed again. The comment below this list says what each entry means for the factory.')
         $lines.Add('')
+        # Before the lists, so a list cut for its length keeps it.
+        if ($notRead.Count) {
+            $lines.Add('**Not read** - the check could not read these sources. Nobody knows whether they changed:')
+            foreach ($n in $notRead) { $lines.Add("- **$($n.Source)** ($($n.Url)) - $(Protect-SfMention $n.Reason)") }
+            $lines.Add('')
+        }
         foreach ($name in $bySource.Keys) {
             $lines.Add("## $name")
             $lines.Add('')
             $kept = $bySource[$name]
-            if ($null -eq $kept) { $lines.Add('Not read. See **Not read** below.') }
+            if ($null -eq $kept) { $lines.Add('Not read. See **Not read** above.') }
             elseif ($kept.Count -eq 0) { $lines.Add('No new entry.') }
             else {
                 foreach ($e in $kept) {
@@ -240,11 +297,6 @@ function Get-SfReleaseNotesReport {
                     }
                 }
             }
-            $lines.Add('')
-        }
-        if ($notRead.Count) {
-            $lines.Add('**Not read** - the check could not read these sources. Nobody knows whether they changed:')
-            foreach ($n in $notRead) { $lines.Add("- **$($n.Source)** ($($n.Url)) - $($n.Reason)") }
             $lines.Add('')
         }
         if ($run) { $lines.Add("_Checked by [this run]($run)._") }

@@ -30,6 +30,5 @@ posted.
   job wrote the list on the issue "Release notes: what changed for the
   factory", and the agent posted one comment there.
 - The AI credits that the run used, from the run.
-- A second run on the same day writes the same list again, and the agent
-  posts one more comment. Record whether that is wanted, or whether the job
-  must skip a window that it already wrote.
+- A second run on the same day finds no new entry: it writes nothing on the
+  issue, and the agent job is skipped.
