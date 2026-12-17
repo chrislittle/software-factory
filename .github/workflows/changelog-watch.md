@@ -198,9 +198,8 @@ issue #${{ needs.notes.outputs.issue }} with the GitHub tools: it is the
 newest comment, or the body of a new issue, that starts with "<number> new
 release notes from". Say so in the summary line.
 
-Each entry has its date, its title and its link. A GitHub changelog entry has
-its type and its labels, and no text. A Claude Code release and a Claude
-platform note have their text.
+Each entry has its date, its title, its link and its text. A GitHub
+changelog entry also has its type and its labels.
 
 A source under **Not read** was not read: name it in the summary line,
 and evaluate nothing for it.
@@ -254,8 +253,8 @@ Write "No entry." in place of the table when no entry affects the factory.
   of the entry in quotation marks. If the list does not show the fact, write
   "not verified". Never state how GitHub, Azure or
   Claude behave from your own knowledge.
-- A GitHub changelog entry has its title only. Say what the title shows, and
-  write "not verified" for the rest.
+- An entry that is under **Not read** has its title only. Say what the
+  title shows, and write "not verified" for the rest.
 
 ## How to write the comment
 

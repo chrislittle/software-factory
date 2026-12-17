@@ -80,7 +80,18 @@ $read = {
     [string]$content
 }
 
-$report = Get-SfReleaseNotesReport -Read $read -Now ([datetimeoffset]::UtcNow) -Days $Days -Listed $listed
+# The page of each new GitHub changelog entry: the index has titles only.
+# Only a page of the GitHub changelog is read, and with no token.
+$readEntry = {
+    param($Url)
+    if (([uri]$Url).Host -ne 'blog.github.com') { throw "The link is not a page of the GitHub changelog: $Url" }
+    $response = Invoke-WebRequest -Uri $Url -Headers @{ 'User-Agent' = 'software-factory-changelog-watch' } -TimeoutSec 60 -MaximumRetryCount 2 -RetryIntervalSec 10
+    $content = $response.Content
+    if ($content -is [byte[]]) { $content = [System.Text.Encoding]::UTF8.GetString($content) }
+    [string]$content
+}
+
+$report = Get-SfReleaseNotesReport -Read $read -ReadEntry $readEntry -Now ([datetimeoffset]::UtcNow) -Days $Days -Listed $listed
 
 $null = New-Item -ItemType Directory -Force -Path $OutDir
 $outFull = [System.IO.Path]::GetFullPath($OutDir)
@@ -91,7 +102,8 @@ if ($env:GITHUB_OUTPUT) {
     "found=$($report.Found)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
     "unread=$($report.Unread)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
 }
-if ($env:GITHUB_STEP_SUMMARY) { $report.Full | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY }
+# The issue copy: it is cut at 60,000 characters. The full copy, with the text of each entry, can be far longer; it goes to the agent as an artifact.
+if ($env:GITHUB_STEP_SUMMARY) { $report.Issue | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY }
 
 foreach ($n in $report.NotRead) { Write-Host "Not read: $($n.Source) - $($n.Reason)" }
 Write-Host "$($report.Found) new release notes from $($report.Since.ToString('yyyy-MM-dd')) to $($report.Until.AddDays(-1).ToString('yyyy-MM-dd')). $($report.Unread) sources could not be read."

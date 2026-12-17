@@ -133,6 +133,14 @@ that is not at UTC: at UTC, local time cannot differ.
 
 **Found on the way.**
 
-- A GitHub changelog entry in the list has its title, type and labels only.
-  The agent judges it by its title (SF-CHANGELOG-WATCH-TEXT-1).
+- The GitHub changelog index gives titles only. So the job also reads the
+  page of each new entry, and takes the text of its `markdown-body` div. A
+  page that cannot be read is "Not read" for that entry, and the run fails.
+- The independent review found three defects, each fixed in this branch
+  with tests: a page that ended inside the window counted as a whole read;
+  an entry that appeared after Monday's run with an earlier date was never
+  listed (now a 14-day window that leaves out what earlier lists named); and
+  the tool test read the `.md` file, not the lock file. It also found that an
+  `@` name from a release note would mention an account, and that a cut list
+  could lose its **Not read** part. Both are fixed.
 - The first run needs the owner's secret (SF-CHANGELOG-WATCH-RUN-1).

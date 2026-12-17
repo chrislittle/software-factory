@@ -284,6 +284,62 @@ Describe 'SF-CHANGELOG-WATCH-1 review: an entry that appears late is listed the 
     }
 }
 
+Describe 'SF-CHANGELOG-WATCH-1: the text of each GitHub changelog entry' {
+
+    BeforeAll {
+        $script:entryHtml = [IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests' 'fixtures' 'release-notes' 'github-changelog-entry.html'))
+    }
+
+    It 'takes the text of the entry, and leaves out the menus, the share links and the footer' {
+        $text = ConvertFrom-SfChangelogEntryHtml -Html $script:entryHtml
+        $text | Should -Match '^You can now use an example feature in the cloud & on the web\.'
+        $text | Should -Match 'a code block'
+        $text | Should -Match 'A first point\. A second point ?\.'
+        $text | Should -Match 'Ask @copilot about it\.$'
+        $text | Should -Not -Match 'Menu text|Share on a site|Footer text|Changelog'
+    }
+
+    It 'throws on a page in another shape: the text was not read' {
+        { ConvertFrom-SfChangelogEntryHtml -Html '<html><body><p>Another shape</p></body></html>' } | Should -Throw '*markdown-body*'
+        { ConvertFrom-SfChangelogEntryHtml -Html '<div class="markdown-body">   </div>' } | Should -Throw '*no text*'
+    }
+
+    It 'the full list has the text of each GitHub entry in the window; the issue copy has none' {
+        $urls = [System.Collections.Generic.List[string]]::new()
+        $page = $script:entryHtml
+        $readEntry = { param($Url) $urls.Add($Url); $page }.GetNewClosure()
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead) -ReadEntry $readEntry -Now $script:now -Days 7
+        $urls | Should -Be @('https://blog.github.com/changelog/2026-12-14-runners-and-rules/', 'https://blog.github.com/changelog/2026-12-10-an-event-is-blocked/')
+        $r.Unread | Should -Be 0
+        $r.Full | Should -Match 'You can now use an example feature'
+        $r.Issue | Should -Not -Match 'You can now use an example feature'
+    }
+
+    It 'an entry page that cannot be read is Not read: the entry stays in the list, and the run fails' {
+        $page = $script:entryHtml
+        $readEntry = { param($Url) if ($Url -like '*an-event-is-blocked*') { throw 'HTTP 404' }; $page }.GetNewClosure()
+        $r = Get-SfReleaseNotesReport -Read (New-FakeRead) -ReadEntry $readEntry -Now $script:now -Days 7
+        $r.Unread | Should -Be 1
+        $r.NotRead[0].Source | Should -Be 'GitHub changelog: An event is blocked by default'
+        $r.NotRead[0].Url | Should -Be 'https://blog.github.com/changelog/2026-12-10-an-event-is-blocked/'
+        $r.NotRead[0].Reason | Should -Match 'HTTP 404'
+        @($r.Entries | ForEach-Object Title) | Should -Contain 'An event is blocked by default'
+    }
+
+    It 'an entry that an earlier list named is not read again' {
+        $urls = [System.Collections.Generic.List[string]]::new()
+        $page = $script:entryHtml
+        $readEntry = { param($Url) $urls.Add($Url); $page }.GetNewClosure()
+        $listed = @('2026-12-14 [Runners & rules: a "quoted" change](https://blog.github.com/changelog/2026-12-14-runners-and-rules/)')
+        $null = Get-SfReleaseNotesReport -Read (New-FakeRead) -ReadEntry $readEntry -Now $script:now -Days 7 -Listed $listed
+        $urls | Should -Be @('https://blog.github.com/changelog/2026-12-10-an-event-is-blocked/')
+    }
+
+    It 'the tool reads each entry page' {
+        [IO.File]::ReadAllText((Join-Path $script:repoRoot 'tools' 'Get-SfReleaseNotes.ps1')) | Should -Match '-ReadEntry \$readEntry'
+    }
+}
+
 Describe 'SF-CHANGELOG-WATCH-1 review: the list mentions nobody, and Not read stays in a cut list' {
 
     It 'an @name in a title is in backticks, so the post mentions nobody' {

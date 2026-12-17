@@ -109,6 +109,30 @@ function Get-SfFirstSentence([string]$Text) {
     $sentence
 }
 
+function ConvertFrom-SfChangelogEntryHtml {
+    <#
+    .SYNOPSIS
+        The text of one entry page of the GitHub changelog: the div whose
+        class starts with markdown-body (read 2026-12-17), as plain text. The
+        menus, the share links and the footer are outside that div. A page
+        without it, or with no text in it, throws: the text was not read.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Html)
+    $start = [regex]::Match($Html, '<div\s+class="markdown-body[^"]*"[^>]*>')
+    if (-not $start.Success) { throw 'The entry page has no markdown-body div. Its shape may have changed.' }
+    $from = $start.Index + $start.Length
+    $depth = 1
+    $tag = [regex]::new('<div\b|</div\s*>', 'IgnoreCase').Match($Html, $from)
+    while ($tag.Success) {
+        if ($tag.Value -like '</*') { $depth--; if ($depth -eq 0) { break } } else { $depth++ }
+        $tag = $tag.NextMatch()
+    }
+    $end = if ($tag.Success) { $tag.Index } else { $Html.Length }
+    $text = ConvertTo-SfPlainText $Html.Substring($from, $end - $from)
+    if (-not $text) { throw 'The markdown-body div of the entry page has no text.' }
+    $text
+}
+
 function ConvertFrom-SfReleaseNotesMarkdown {
     <#
     .SYNOPSIS
@@ -221,9 +245,14 @@ function Get-SfReleaseNotesReport {
         param($Source): gives the text of the source's Url, or throws.
     .PARAMETER Listed
         The keys of the entries that earlier lists named (Get-SfListedKey).
+    .PARAMETER ReadEntry
+        param($Url): gives the HTML of one GitHub changelog entry page, or
+        throws. The index page has titles only, so the agent gets the text of
+        each new entry from its own page. Without it, an entry has no text.
     #>
     param(
         [Parameter(Mandatory)][scriptblock]$Read,
+        [scriptblock]$ReadEntry,
         [Parameter(Mandatory)][datetimeoffset]$Now,
         [int]$Days = 14,
         [string[]]$Listed = @(),
@@ -257,6 +286,14 @@ function Get-SfReleaseNotesReport {
             }
             $kept = @($all | Where-Object { $_.Date -ge $window.Since -and $_.Date -lt $window.Until -and -not $known.Contains((Get-SfReleaseNoteKey $_)) } | Sort-Object -Property Date -Descending -Stable)
             foreach ($e in $kept) { $e | Add-Member -NotePropertyName Source -NotePropertyValue $source.Name -Force; $entries.Add($e) }
+            if ($ReadEntry -and $source.Kind -eq 'changelog-html') {
+                foreach ($e in $kept) {
+                    # One page that cannot be read is Not read for that entry:
+                    # the entry stays in the list by its title, and the run fails.
+                    try { $e.Text = ConvertFrom-SfChangelogEntryHtml -Html ([string](& $ReadEntry $e.Url)) }
+                    catch { $notRead.Add([pscustomobject]@{ Source = "$($source.Name): $($e.Title)"; Url = $e.Url; Reason = $_.Exception.Message }) }
+                }
+            }
             $bySource[$source.Name] = $kept
         }
         catch {
@@ -309,7 +346,7 @@ function Get-SfReleaseNotesReport {
     # comment is a lost list. The full copy keeps every entry.
     if ($issue.Length -gt 60000) {
         $cut = $issue.LastIndexOf("`n", 59000)
-        $where = if ($run) { "the summary of [this run]($run)" } else { 'the summary of the run' }
+        $where = if ($run) { "the file release-notes-full.md of the release-notes artifact of [this run]($run)" } else { 'the file release-notes-full.md of the release-notes artifact of the run' }
         $issue = $issue.Substring(0, $cut) + "`n`n**The list was cut here.** The whole list is in $where."
     }
 

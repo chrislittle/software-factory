@@ -7771,7 +7771,9 @@ it.
 - A plain job reads three sources: the GitHub changelog index, the GitHub
   releases of Claude Code, and the Claude platform release notes. The RSS
   feed of the GitHub changelog holds only the newest 10 entries, so the job
-  reads the index page (read 2026-12-17).
+  reads the index page (read 2026-12-17). The index gives titles only, so
+  the job also reads the page of each new GitHub changelog entry, for the
+  text that the agent reads.
 - It reads the entries of the last 14 whole days in UTC, and leaves out
   each entry that an earlier list of the workflow on the issue named. A
   date on a release note is a label, not the time it appeared. So the
