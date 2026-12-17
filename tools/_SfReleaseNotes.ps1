@@ -294,7 +294,7 @@ function Get-SfListedKeyFromIssue {
         [Parameter(Mandatory)][string]$Api,
         [int]$MaxPages = 50
     )
-    $issue = Find-SfOpenIssueByTitle -Rest $Rest -Api $Api -Title (Get-SfReleaseNotesIssueTitle)
+    $issue = Find-SfOpenIssueByTitle -Rest $Rest -Api $Api -Title (Get-SfReleaseNotesIssueTitle) -Author 'github-actions[bot]'
     if (-not $issue) { return }
     $posts = [System.Collections.Generic.List[object]]::new()
     $posts.Add([pscustomobject]@{ Login = [string]$issue.user.login; Body = [string]$issue.body })
@@ -471,11 +471,17 @@ function Find-SfOpenIssueByTitle {
     .PARAMETER MaxPages
         Pages of 100 read at most. A list that fills every one of them is a
         stop, never "not found": "not found" opens a second issue.
+    .PARAMETER Author
+        When given, only an issue that this login opened. The release notes
+        issue is opened by github-actions[bot]; an issue with the same title
+        from a person is not the list's issue (security pass of
+        SF-CHANGELOG-WATCH-1).
     #>
     param(
         [Parameter(Mandatory)][scriptblock]$Rest,
         [Parameter(Mandatory)][string]$Api,
         [Parameter(Mandatory)][string]$Title,
+        [string]$Author = '',
         [int]$MaxPages = 50
     )
     $found = [System.Collections.Generic.List[object]]::new()
@@ -483,6 +489,7 @@ function Find-SfOpenIssueByTitle {
         $listed = @(& $Rest "$Api/issues?state=open&per_page=100&page=$page" | ForEach-Object { $_ } | Where-Object { $null -ne $_ })
         foreach ($item in $listed) {
             if ($item.pull_request) { continue }
+            if ($Author -and [string]$item.user.login -ne $Author) { continue }
             if ([string]$item.title -eq $Title) { $found.Add($item) }
         }
         if ($listed.Count -lt 100) {
