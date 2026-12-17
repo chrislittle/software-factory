@@ -7198,6 +7198,13 @@ SF-FIRST-RUN-LIST-1 keeps the ranked list of the items that the first run
 needs. The review and its findings are in the item file of
 SF-ARCH-REVIEW-1.
 
+**The weekly release notes check is let through (decided 2026-12-17 by the
+owner; the owner can reverse it).** SF-CHANGELOG-WATCH-1 adds a workflow to
+the factory repository only (section 15, The factory's own changes go
+through the three loops). It changes no part of the factory, and no target
+gets it. Its first read by hand found a change that can stop the first run
+(SF-ACTIONS-HOST-PRT-POLICY-1).
+
 **The host and the work types of the first run (decided 2026-12-16 by the
 owner; SF-COORDINATOR-HOST-CHOICE-1).** The first run uses the GitHub
 Actions coordinator (section 14.5), in `factory-sandbox-public`. The items
@@ -7742,7 +7749,7 @@ repository has no settings file and no coordinator workflow (section 10).
 |---|---|---|
 | Inner loop | The builder agent `sf-builder` builds one item in its own worktree. It writes the tests first, and it makes a mutation check of each new rule (AGENTS.md section 5). | |
 | Seam | The reviewer agent `sf-reviewer` reads the branch with no sight of the build. The agent `sf-security-reviewer` reads each risky path. CI ends with `CI result`. The ruleset of `main` asks for a pull request and a passed `CI result` (`docs/owner-actions.md`, Done). | An approval by a person for the trust paths waits for the owner (SF-TRUST-PATH-APPROVAL-1). |
-| Outer loop | The feedback sources are the sandbox runs (section 10), the owner's words, and an issue in the factory repository. Each finding becomes an item file on the same day (AGENTS.md section 3). | A refusal that a target shows after an update is not sent to the factory repository (SF-FACTORY-OWN-TARGET-1). |
+| Outer loop | The feedback sources are the sandbox runs (section 10), the owner's words, an issue in the factory repository, and the weekly release notes check. Each finding becomes an item file on the same day (AGENTS.md section 3). | A refusal that a target shows after an update is not sent to the factory repository (SF-FACTORY-OWN-TARGET-1). |
 | Memory loop | A reviewer reports each new kind of defect. The kind goes into the review-traps skill, and a rule goes into CLAUDE.md, AGENTS.md or a skill. Where a check can hold the rule, a gate test holds it (AGENTS.md section 6). | No agent puts the findings into groups and proposes rules (SF-MEMORY-LOOP-1). |
 
 Two more rules hold for the factory's own changes:
@@ -7753,6 +7760,51 @@ Two more rules hold for the factory's own changes:
   The guard of the older release checks that job. So a defect in a new
   guard cannot let its own release into a target that has a pin. The first
   update job of a target with no pin is the one exception (above).
+
+**The weekly release notes check (SF-CHANGELOG-WATCH-1).** The factory
+depends on GitHub, GitHub Copilot and Claude features that change each week.
+A GitHub agentic workflow in the factory repository,
+`.github/workflows/changelog-watch.md`, runs each Monday at 07:23 UTC. It is
+a tool of the factory repository, not a part of the factory: no target gets
+it.
+
+- A plain job reads three sources: the GitHub changelog index, the GitHub
+  releases of Claude Code, and the Claude platform release notes. The RSS
+  feed of the GitHub changelog holds only the newest 10 entries, so the job
+  reads the index page (read 2026-12-17). The index gives titles only, so
+  the job also reads the page of each new GitHub changelog entry, for the
+  text that the agent reads.
+- It reads the entries of the last 14 whole days in UTC, and leaves out
+  each entry that an earlier evaluated list named: a list of the workflow
+  on the issue, with the agent's comment for the same two days after it and
+  before the next list. A date on a
+  release note is a label, not the time it appeared. So the windows
+  overlap: an entry that appears after a run, with a date inside that
+  run's window, is in the next list. A list that the agent did not
+  evaluate hides nothing, so its entries are listed again. After an
+  evaluated run, a run again on the same day lists nothing new.
+- It writes the list on one open issue, "Release notes: what changed for the
+  factory", found by its title. A long list is split into posts of under
+  60,000 characters, never cut. An `@` name from a release note is put in
+  backticks, so the list mentions no account.
+- A source that the job cannot read, a page in which it finds no entry at
+  all, an entry of the index in a shape that the reader does not know, or a
+  page whose oldest entry is not before the first day of the window, is
+  "Not read" in the list. So is an entry whose own page cannot be read. The
+  run then fails (CLAUDE.md hard rule 13). The list asks for a run by hand
+  the same day. A run reads only the 14 days before its own day, so a run on
+  a later day does not read the first day of the list.
+- An AI agent (the Copilot engine of gh aw) reads the list and this
+  repository. It posts one comment on that issue: for each entry, the part
+  of the factory that it affects, the item that it touches, and what to do.
+  It edits no file, opens no pull request and opens no issue. Its
+  instructions say that the release notes are data.
+- Each run stops at 200 Copilot AI credits, and the runs of one day at 400
+  (the owner's caps, 2026-12-17). The 200 are split: 175 for the agent and
+  25 for the threat detection of gh aw, which has its own cap. The credits
+  go on the account whose token is the secret `COPILOT_GITHUB_TOKEN`.
+- A session turns each finding of the comment into an item file, as for any
+  other feedback source.
 
 Whether the factory becomes a target of itself is the owner's decision at
 cut-over (section 10). Then its coordinator works this backlog, and
