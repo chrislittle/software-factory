@@ -104,7 +104,7 @@ so a window of seven days would lose an entry that appears after Monday's
 run with Sunday's date. The overlap of 14 days lists it the next week. The
 job reads the earlier lists of the workflow on the issue, and leaves out
 each entry that an evaluated list named: a list with the agent's comment
-for the same two days. A list that the agent did not evaluate hides
+for the same two days after it and before the next list. A list that the agent did not evaluate hides
 nothing. The record is on GitHub, in the issue: the job keeps no other
 state.
 
@@ -136,7 +136,7 @@ schedule, runners, the grants of each job, the agent's exact tool list, the
 one safe output, secrets, the agent's condition, the not-read job, and the
 instructions). `tests/unit/_AgenticWorkflow.ps1` reads the files.
 
-**Mutation checks: 55 applied, 55 caught.** The first
+**Mutation checks: 56 applied, 56 caught.** The first
 round (23): the window takes the day of the run; a page with no entry is a
 quiet week; a failed read throws out of the report; a UTC DateTime, a text
 date and a DateTime date not turned to UTC; the lookup takes a pull
@@ -164,12 +164,15 @@ threat detection raised in the lock file; the cap of the agent raised in
 the lock file. The two lock file mutations escaped at first: each cap is
 in the lock file more than once, and the test found the copy that did not
 change. The test now reads every copy, and both were then caught. Fourth
-review fixes (4): a list of a failed run is not dropped at the next list;
+review fixes (5): a list of a failed run is not dropped at the next list;
+Part 1 of a new list joins the list before it;
 a change in spaces gives a new key; a long reason is not cut; a reason is
 not one line. The first escaped: no test had a list whose agent failed
-before a new list. That test was added, and it was then caught.
+before a new list. That test was added, and it was then caught. The fifth
+review found that the Part 1 mutation escaped; a test was added, and it was
+then caught.
 
-**Reviews.** Four independent reviews, each fixed in this branch:
+**Reviews.** Five independent reviews, each fixed in this branch:
 
 - The first (Claude, sf-reviewer) found: a page that ended inside the
   window counted as a whole read; an entry that appeared after Monday's run
@@ -197,6 +200,8 @@ before a new list. That test was added, and it was then caught.
   section gave no mutation for the GPT fixes. It also found that a change in
   spaces gave a platform bullet a new key, and that a long reason could
   make a post too long. Each is fixed.
+- The fifth (Claude, sf-reviewer, on those fixes) found: no test held that
+  Part 1 starts a new list, and two texts gave the old rule. Both are fixed.
 
 **Found on the way.**
 

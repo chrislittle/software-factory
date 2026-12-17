@@ -239,7 +239,8 @@ function Get-SfListedKey {
         list that the notes job wrote - a post of github-actions[bot] whose
         first line is "<number> new release notes from <first> to <last>." -
         when a post of github-actions[bot] that starts "## Release notes,
-        <first> to <last>" (the agent's comment) is also on the issue.
+        <first> to <last>" (the agent's comment) comes after it and before
+        the next list.
     .DESCRIPTION
         A post of a person, or another post of github-actions[bot], is not a
         list, so it cannot hide an entry from the next list. A list that the

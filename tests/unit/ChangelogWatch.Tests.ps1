@@ -426,6 +426,11 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
         # Run 1's agent failed; run 2 posts its list and its comment. Only the
         # entries of run 2 count: list A was never evaluated.
         @(Get-SfListedKey -Posts @((& $bot $listA), (& $bot $listB), (& $bot $comment))) | Should -Be @('2026-12-13 [B](https://example.com/b)')
+        # Part 1 of a list starts that list anew, also with the same two days:
+        # the unevaluated list A does not join list B.
+        $b1 = "2 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read. Part 1 of 2.`n`n- 2026-12-13 [B](https://example.com/b)"
+        $b2 = "2 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read. Part 2 of 2.`n`n- 2026-12-14 [C](https://example.com/c)"
+        @(Get-SfListedKey -Posts @((& $bot $listA), (& $bot $b1), (& $bot $b2), (& $bot $comment))) | Should -Be @('2026-12-13 [B](https://example.com/b)', '2026-12-14 [C](https://example.com/c)')
         # A comment before a list is not the comment of that list.
         @(Get-SfListedKey -Posts @((& $bot $comment), (& $bot $listB))).Count | Should -Be 0
         # The parts of one list count together, with the one comment after them.
