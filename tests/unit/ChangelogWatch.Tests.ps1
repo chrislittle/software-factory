@@ -660,8 +660,16 @@ Describe 'SF-CHANGELOG-WATCH-1: the workflow file and its lock file' {
     }
 
     It 'the lock file names each limit of the .md file' {
-        $script:lock | Should -Match '(?m)^\s+GH_AW_MAX_AI_CREDITS: "175"\s*$'
-        $script:lock | Should -Match '(?m)^\s+GH_AW_MAX_AI_CREDITS="25"\s*$' -Because 'threat detection has its own cap of 25'
+        # Every value that sets the cap, in each job: the lock file names each
+        # cap more than once, and one changed copy must fail this test.
+        $capsOf = { param($Text) @([regex]::Matches($Text, 'GH_AW_MAX_AI_CREDITS(?::\s*|=)"(?<v>\d+)"') | ForEach-Object { $_.Groups['v'].Value }) }
+        $agentCaps = & $capsOf (Get-ItJobText $script:lock 'agent')
+        $agentCaps.Count | Should -BeGreaterThan 1
+        $agentCaps | Should -Be (@('175') * $agentCaps.Count)
+        $detectionCaps = & $capsOf (Get-ItJobText $script:lock 'detection')
+        $detectionCaps.Count | Should -BeGreaterThan 1 -Because 'threat detection has its own cap'
+        $detectionCaps | Should -Be (@('25') * $detectionCaps.Count)
+        @(& $capsOf $script:lock | Where-Object { $_ -notin '175', '25' }) | Should -BeNullOrEmpty -Because 'no other cap is in the lock file'
         $script:lock | Should -Not -Match 'DETECTION_MAX_AI_CREDITS' -Because 'no repository variable can raise the cap of threat detection'
         $script:lock | Should -Match '(?m)^\s+GH_AW_MAX_DAILY_AI_CREDITS: "400"\s*$'
         # The run step of the agent: gh aw gives the whole job 60 minutes.
