@@ -136,7 +136,7 @@ schedule, runners, the grants of each job, the agent's exact tool list, the
 one safe output, secrets, the agent's condition, the not-read job, and the
 instructions). `tests/unit/_AgenticWorkflow.ps1` reads the files.
 
-**Mutation checks: 54 applied, 54 caught.** The first
+**Mutation checks: 55 applied, 55 caught.** The first
 round (23): the window takes the day of the run; a page with no entry is a
 quiet week; a failed read throws out of the report; a UTC DateTime, a text
 date and a DateTime date not turned to UTC; the lookup takes a pull
@@ -164,8 +164,10 @@ threat detection raised in the lock file; the cap of the agent raised in
 the lock file. The two lock file mutations escaped at first: each cap is
 in the lock file more than once, and the test found the copy that did not
 change. The test now reads every copy, and both were then caught. Fourth
-review fixes (3): a list takes the comment of an earlier list; a change in
-spaces gives a new key; a long reason is not cut.
+review fixes (4): a list of a failed run is not dropped at the next list;
+a change in spaces gives a new key; a long reason is not cut; a reason is
+not one line. The first escaped: no test had a list whose agent failed
+before a new list. That test was added, and it was then caught.
 
 **Reviews.** Four independent reviews, each fixed in this branch:
 
