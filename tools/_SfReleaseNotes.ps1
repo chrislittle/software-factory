@@ -69,6 +69,17 @@ function ConvertFrom-SfChangelogHtml {
     }
 }
 
+function ConvertTo-SfUtcDate {
+    <#
+    .SYNOPSIS
+        The UTC day of a time that the GitHub REST API gives. ConvertFrom-Json
+        can give it as a DateTime already (of kind Utc or Local), or as text.
+    #>
+    param([Parameter(Mandatory)]$Value)
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime().Date }
+    [datetimeoffset]::Parse([string]$Value, [cultureinfo]::InvariantCulture).UtcDateTime.Date
+}
+
 function ConvertFrom-SfReleaseJson {
     <#
     .SYNOPSIS
@@ -79,13 +90,8 @@ function ConvertFrom-SfReleaseJson {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Json)
     if (-not $Json.Trim()) { return }
     foreach ($r in @($Json | ConvertFrom-Json)) {
-        # ConvertFrom-Json can give published_at as a DateTime already; a
-        # DateTime of kind Local is turned back to UTC, so the date is the
-        # UTC date on every machine.
-        $at = $r.published_at
-        $utc = if ($at -is [datetime]) { $at.ToUniversalTime() } else { [datetimeoffset]::Parse([string]$at, [cultureinfo]::InvariantCulture).UtcDateTime }
         [pscustomobject]@{
-            Date   = $utc.Date
+            Date   = ConvertTo-SfUtcDate $r.published_at
             Title  = if ([string]$r.name) { [string]$r.name } else { [string]$r.tag_name }
             Url    = [string]$r.html_url
             Kind   = ''

@@ -86,6 +86,16 @@ Describe 'SF-CHANGELOG-WATCH-1: the Claude Code releases reader' {
         @(ConvertFrom-SfReleaseJson -Json $script:json)[1].Title | Should -Be 'v9.1.2'
     }
 
+    It 'gives the UTC day of a time as text, as a UTC DateTime, and as a local DateTime' {
+        # The text form: ConvertFrom-Json on some PowerShell versions keeps it.
+        ConvertTo-SfUtcDate '2026-12-09T23:59:59Z' | Should -Be ([datetime]'2026-12-09')
+        ConvertTo-SfUtcDate '2026-12-10T01:00:00+05:00' | Should -Be ([datetime]'2026-12-09')
+        ConvertTo-SfUtcDate ([datetime]::new(2026, 12, 10, 0, 0, 1, [DateTimeKind]::Utc)) | Should -Be ([datetime]'2026-12-10')
+        # A local DateTime: the same moment, on this machine's clock.
+        $local = [datetime]::new(2026, 12, 10, 0, 0, 1, [DateTimeKind]::Utc).ToLocalTime()
+        ConvertTo-SfUtcDate $local | Should -Be ([datetime]'2026-12-10')
+    }
+
     It 'reads a date in UTC whatever the time zone of the machine' {
         $e = @(ConvertFrom-SfReleaseJson -Json '[{"tag_name":"v1","published_at":"2026-12-09T23:59:59Z","html_url":"https://example.com/1","body":""}]')
         $e[0].Date | Should -Be ([datetime]'2026-12-09')
@@ -467,7 +477,9 @@ Describe 'SF-CHANGELOG-WATCH-1: the workflow file and its lock file' {
         $job = Get-ItJobText $script:lock 'notes-not-read'
         $job | Should -Match '(?m)^    needs: notes\s*$'
         $job | Should -Match "(?m)^    if: always\(\) && needs\.notes\.outputs\.unread != '' && needs\.notes\.outputs\.unread != '0'\s*$"
-        $job | Should -Match 'exit 1'
+        # The step's own exit, right after its error line: other scripts of
+        # the lock file have an exit 1 of their own.
+        $job | Should -Match '(?m)could not be read - see the release notes issue"\s*\r?\n\s+exit 1\s*$'
     }
 
     It 'the notes job writes the issue only when it has something to say' {
