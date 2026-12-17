@@ -1,8 +1,8 @@
 # SF-CHANGELOG-WATCH-1: a weekly check reads the GitHub and Claude release notes and says what each change means for the factory
 
-**OPEN.** Filed 2026-12-17. Kind: code (a GitHub agentic workflow in this repository). It needs the owner's yes for the spend and a secret.
+**DONE 2026-12-17.** PR: feat/sf-changelog-watch-1-weekly-release-notes-check. Filed 2026-12-17. Kind: code (a GitHub agentic workflow in this repository).
 
-> **Open board** | Open work | 141 | **SF-CHANGELOG-WATCH-1** | **No check reads the GitHub changelog or the Claude release notes, so a change that blocks the factory is found by chance** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CHANGELOG-WATCH-1** | 2026-12-17. **A weekly GitHub agentic workflow lists the GitHub and Claude release notes on one issue, and an AI agent says what each entry means for the factory** |
 
 ## What is wrong
 
@@ -22,7 +22,7 @@ workflow:
 
 - It runs once a week at a fixed time, and on `workflow_dispatch`.
 - A plain job reads the sources and keeps one open issue, matched by its
-  title. It writes the list of new entries since the last run on that issue.
+  title. It writes the list of new entries on that issue.
 - The agent job reads that list, `docs/design.md`, CLAUDE.md and the open
   items in `docs/backlog/`. It posts ONE comment on that issue: for each entry,
   what it means for the factory, which part and which item it touches, and
@@ -32,30 +32,100 @@ workflow:
   an instruction in them, and it names an entry that holds one.
 - A fact about GitHub or Claude in the comment quotes the release note, with
   its link. Anything else is "not verified" (CLAUDE.md hard rule 14).
-- A source that the run cannot read is "Not known" in the comment, never
+- A source that the run cannot read is "Not read" in the list, never
   "no change" (CLAUDE.md hard rule 13). The run then fails.
 - A cap on AI credits for each run and for each day, in the workflow.
 
-The sources, each to confirm before the build:
+## Decisions of the owner (2026-12-17)
 
-- the GitHub changelog, https://blog.github.com/changelog/;
-- the Claude Code release notes;
-- the Claude platform release notes (the Claude API and Managed Agents).
-
-## Decisions for the owner
-
-- Spend: the agent job uses Copilot AI credits on the license of the
-  account whose token is the `COPILOT_GITHUB_TOKEN` secret. The cap for
-  each run is the owner's choice (CLAUDE.md hard rule 7).
-- The secret: the owner makes the token and the secret.
+- The check is let through the scope freeze (design section 14.10): it
+  changes no part of the factory, and no target gets it.
+- Spend: 200 Copilot AI credits for each run, 400 for each day. The credits
+  go on the account whose token is the `COPILOT_GITHUB_TOKEN` secret.
+- The secret: the owner makes the token and the secret
+  (SF-CHANGELOG-WATCH-RUN-1).
 
 ## What it must prove
 
 - `gh aw compile` makes the lock file, and a test fails when the lock file
   does not match its source.
-- One run by `workflow_dispatch` writes the list on the issue and posts one
-  comment, with the run id in this item.
-- A second run on the same day adds no entry that the first run reported.
-- A source that cannot be read fails the run and shows as "Not known".
+- The list of a week holds each entry of the last seven whole days once, and
+  a run again on the same day gives the same list.
+- A source that cannot be read, or a page with no entry at all, shows as
+  "Not read" and fails the run.
 - The security pass reads the workflow (AGENTS.md section 5: CI, anything
   under `.github/`).
+- The first run by `workflow_dispatch`, with its run id, is
+  SF-CHANGELOG-WATCH-RUN-1: it needs the owner's secret.
+
+## Done (2026-12-17)
+
+**What was built.**
+
+- `.github/workflows/changelog-watch.md` and its compiled
+  `changelog-watch.lock.yml` (gh aw v1.4.8, strict mode), with
+  `.github/aw/actions-lock.json`. Mondays at 07:23 UTC, and on
+  `workflow_dispatch`. Jobs: `notes` (reads the sources, writes the issue),
+  `notes-not-read` (fails the run when a source was not read), and the gh aw
+  jobs `activation`, `agent`, `detection`, `safe_outputs` and `conclusion`.
+  The agent has `contents: read`, `issues: read`, four read-only shell
+  commands, no file edits, and one safe output: one comment on the issue
+  that the `notes` job wrote.
+- `tools/_SfReleaseNotes.ps1`: the three sources, a reader for each, the
+  window, the report and the lookup of the one open issue. Pure: nothing
+  reads the web.
+- `tools/Get-SfReleaseNotes.ps1`: the read, run by the `notes` job.
+- `tools/Update-SfAgenticWorkflows.ps1`: compiles the lock file, and refuses
+  a gh aw CLI of another version than the one it names.
+- `.gitattributes` marks the lock files as generated. CLAUDE.md names the
+  compile tool in its table of generated files. Design section 14.10 holds
+  the owner's exception, and section 15 describes the check.
+
+**The sources, read 2026-12-17.**
+
+- The GitHub changelog: the RSS feed holds only the newest 10 entries
+  (about a day and a half), so the job reads the index page. Each entry
+  there is an `li` element with `data-entry`, a `time` element with a
+  `datetime` date, and a link.
+- Claude Code: the GitHub releases give a UTC time for each release.
+  `CHANGELOG.md` gives no dates.
+- The Claude platform release notes: the Markdown copy of the page gives a
+  dated level 3 heading for each day.
+- One run of the tool on the PC read all three: 58 entries from 2026-12-10
+  to 2026-12-16 (33 GitHub changelog, 7 Claude Code, 18 Claude platform).
+
+**The window.** The last seven whole days in UTC, and the day of the run is
+in the next window. So two runs a week apart list each day once, and a run
+again on the same day gives the same list. The job keeps no state.
+
+**Tests.** `tests/unit/ChangelogWatch.Tests.ps1`, 62 tests, on made-up pages
+in `tests/fixtures/release-notes/`: the three readers, the UTC day, the
+window edges, "Not read" for a failed read, an empty read and a page of
+another shape, the report and its cut at 60,000 characters, the issue
+lookup (oldest, never a pull request, every page, a stop when every page is
+full), and the workflow and lock file (body hash, compiler version, every
+run line in the lock file, caps, schedule, runners, the grants of each job,
+the agent's tools, the one safe output, secrets, the agent's condition, the
+not-read job, and the instructions). `tests/unit/_AgenticWorkflow.ps1`
+reads the files.
+
+**Mutation checks: 23 applied, 23 caught.** The window takes the day of the
+run; a page with no entry is a quiet week; a failed read throws out of the
+report; a UTC DateTime turned to local time; a text date turned to local
+time; a DateTime date not turned to UTC; the lookup takes a pull request;
+the lookup does not unroll a page; the lookup says "not found" after full
+pages; the issue copy is not cut; a title is not decoded; the labels are
+left out; continuation lines are dropped; the **Not read** heading is left
+out; the cron, the instructions and the notes step changed without a
+compile; the credit cap raised; the not-read job exits 0 in the lock file;
+the issue step always runs; the agent may edit; the data rule is removed.
+The first round missed two: the text date branch never ran, and the
+`exit 1` check matched another job's script. Each got its own test, and
+both were then caught. The text date mutation is caught only on a machine
+that is not at UTC: at UTC, local time cannot differ.
+
+**Found on the way.**
+
+- A GitHub changelog entry in the list has its title, type and labels only.
+  The agent judges it by its title (SF-CHANGELOG-WATCH-TEXT-1).
+- The first run needs the owner's secret (SF-CHANGELOG-WATCH-RUN-1).
