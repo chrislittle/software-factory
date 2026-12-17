@@ -380,7 +380,13 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
 
     It 'an issue with the title that a person opened is not the list''s issue' {
         $mine = [pscustomobject]@{ number = 3; title = 'Release notes: what changed for the factory'; user = [pscustomobject]@{ login = 'someone' }; body = $script:listBody; pull_request = $null }
-        $f = New-FakeRest -Issues @($mine)
+        # The person's issue holds an evaluated list of github-actions[bot]: it
+        # must still not count, because it is not the list's issue.
+        $botPosts = @(
+            [pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = "1 new release notes from 2026-12-10 to 2026-12-16. 0 sources could not be read.`n`n- 2026-12-12 [B](https://example.com/b)" }
+            [pscustomobject]@{ user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = '## Release notes, 2026-12-10 to 2026-12-16: 1 entries' }
+        )
+        $f = New-FakeRest -Issues @($mine) -Comments @{ 1 = $botPosts }
         @(Get-SfListedKeyFromIssue -Rest $f.Rest -Api 'https://api.example.com/repos/contoso/factory').Count | Should -Be 0
         $g = New-FakeRest -Issues @($mine, $script:issue)
         (Find-SfOpenIssueByTitle -Rest $g.Rest -Api 'https://api.example.com/repos/contoso/factory' -Title 'Release notes: what changed for the factory' -Author 'github-actions[bot]').number | Should -Be 7
