@@ -378,6 +378,16 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
         $script:issue = [pscustomobject]@{ number = 7; title = 'Release notes: what changed for the factory'; user = [pscustomobject]@{ login = 'github-actions[bot]' }; body = $script:listBody; pull_request = $null }
     }
 
+    It 'an issue with the title that a person opened is not the list''s issue' {
+        $mine = [pscustomobject]@{ number = 3; title = 'Release notes: what changed for the factory'; user = [pscustomobject]@{ login = 'someone' }; body = $script:listBody; pull_request = $null }
+        $f = New-FakeRest -Issues @($mine)
+        @(Get-SfListedKeyFromIssue -Rest $f.Rest -Api 'https://api.example.com/repos/contoso/factory').Count | Should -Be 0
+        $g = New-FakeRest -Issues @($mine, $script:issue)
+        (Find-SfOpenIssueByTitle -Rest $g.Rest -Api 'https://api.example.com/repos/contoso/factory' -Title 'Release notes: what changed for the factory' -Author 'github-actions[bot]').number | Should -Be 7
+        $md = [IO.File]::ReadAllText((Join-Path $script:repoRoot '.github' 'workflows' 'changelog-watch.md'))
+        $md | Should -Match "Find-SfOpenIssueByTitle -Rest \`$readPage -Api \`$api -Title \`$title -Author 'github-actions\[bot\]'"
+    }
+
     It 'no issue (the first run) gives no key' {
         $f = New-FakeRest -Issues @()
         @(Get-SfListedKeyFromIssue -Rest $f.Rest -Api 'https://api.example.com/repos/contoso/factory').Count | Should -Be 0

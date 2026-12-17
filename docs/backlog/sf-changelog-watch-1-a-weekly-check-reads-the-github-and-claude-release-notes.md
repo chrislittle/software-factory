@@ -123,7 +123,7 @@ each entry, goes to the agent as an artifact.
 for each run, as the owner set. Without its own cap, gh aw gives threat
 detection 400 of its own.
 
-**Tests.** `tests/unit/ChangelogWatch.Tests.ps1`, 96 tests, on made-up pages
+**Tests.** `tests/unit/ChangelogWatch.Tests.ps1`, 97 tests, on made-up pages
 in `tests/fixtures/release-notes/`: the readers (index, entry page, Claude
 Code releases, Claude platform), the UTC day, the window edges, "Not read"
 for a failed read, an empty read, a page of another shape, an index entry
@@ -136,7 +136,7 @@ schedule, runners, the grants of each job, the agent's exact tool list, the
 one safe output, secrets, the agent's condition, the not-read job, and the
 instructions). `tests/unit/_AgenticWorkflow.ps1` reads the files.
 
-**Mutation checks: 56 applied, 56 caught.** The first
+**Mutation checks: 57 applied, 57 caught.** The first
 round (23): the window takes the day of the run; a page with no entry is a
 quiet week; a failed read throws out of the report; a UTC DateTime, a text
 date and a DateTime date not turned to UTC; the lookup takes a pull
@@ -202,6 +202,10 @@ then caught.
   make a post too long. Each is fixed.
 - The fifth (Claude, sf-reviewer, on those fixes) found: no test held that
   Part 1 starts a new list, and two texts gave the old rule. Both are fixed.
+- The security pass (sf-security-reviewer) found nothing to fix. Its one
+  note: the issue lookup took an issue with the title that a person opened.
+  Now it takes only an issue that github-actions[bot] opened, with a test
+  and a mutation (the 57th).
 
 **Found on the way.**
 

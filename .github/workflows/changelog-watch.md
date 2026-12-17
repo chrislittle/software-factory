@@ -130,7 +130,7 @@ jobs:
             param($Uri)
             Invoke-RestMethod -Method Get -Headers $headers -Uri $Uri
           }.GetNewClosure()
-          $existing = Find-SfOpenIssueByTitle -Rest $readPage -Api $api -Title $title
+          $existing = Find-SfOpenIssueByTitle -Rest $readPage -Api $api -Title $title -Author 'github-actions[bot]'
           $number = if ($existing) { $existing.number } else { $null }
           foreach ($file in $files) {
             $body = Get-Content $file.FullName -Raw
