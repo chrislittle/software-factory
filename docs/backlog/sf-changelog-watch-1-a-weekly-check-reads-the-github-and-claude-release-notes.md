@@ -136,7 +136,7 @@ schedule, runners, the grants of each job, the agent's exact tool list, the
 one safe output, secrets, the agent's condition, the not-read job, and the
 instructions). `tests/unit/_AgenticWorkflow.ps1` reads the files.
 
-**Mutation checks: 57 applied, 57 caught.** The first
+**Mutation checks: 58 applied, 58 caught.** The first
 round (23): the window takes the day of the run; a page with no entry is a
 quiet week; a failed read throws out of the report; a UTC DateTime, a text
 date and a DateTime date not turned to UTC; the lookup takes a pull
@@ -205,7 +205,12 @@ then caught.
 - The security pass (sf-security-reviewer) found nothing to fix. Its one
   note: the issue lookup took an issue with the title that a person opened.
   Now it takes only an issue that github-actions[bot] opened, with a test
-  and a mutation (the 57th).
+  and two mutations (the filter, and the read of the earlier lists without
+  it). A last check found that the first commit of this fix held its
+  callers and its test but not the filter: a mutation run before the commit
+  had put the old file back. The filter was committed, and the second
+  mutation escaped until the test gave the person's issue posts of the
+  workflow.
 
 **Found on the way.**
 
