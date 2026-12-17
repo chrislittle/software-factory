@@ -423,6 +423,9 @@ Describe 'SF-CHANGELOG-WATCH-1 review: the earlier lists come from the issue' {
         $comment = '## Release notes, 2026-12-10 to 2026-12-16: 1 entries'
         # Run 1: list A, then its comment. Run 2: list B, and its agent failed.
         @(Get-SfListedKey -Posts @((& $bot $listA), (& $bot $comment), (& $bot $listB))) | Should -Be @('2026-12-12 [A](https://example.com/a)')
+        # Run 1's agent failed; run 2 posts its list and its comment. Only the
+        # entries of run 2 count: list A was never evaluated.
+        @(Get-SfListedKey -Posts @((& $bot $listA), (& $bot $listB), (& $bot $comment))) | Should -Be @('2026-12-13 [B](https://example.com/b)')
         # A comment before a list is not the comment of that list.
         @(Get-SfListedKey -Posts @((& $bot $comment), (& $bot $listB))).Count | Should -Be 0
         # The parts of one list count together, with the one comment after them.
