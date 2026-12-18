@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-17 by SF-CHANGELOG-WATCH-1. Kind: a run, after the merge of SF-CHANGELOG-WATCH-1.
 
-> **Open board** | Open work | 142 | **SF-CHANGELOG-WATCH-RUN-1** | **The weekly release notes check has not run yet: one run by hand after the merge** |
+> **Open board** | Open work | 142 | **SF-CHANGELOG-WATCH-RUN-1** | **The weekly release notes check ran once, at its time limit; a second run after the fix must find nothing new and finish in time** |
 
 ## What is wrong
 
@@ -43,3 +43,49 @@ the issue and the agent's comment work on GitHub.
   (175 and 25).
 - A second run on the same day finds no new entry: it writes nothing on the
   issue, and the agent job is skipped.
+
+## The first run (2026-12-18)
+
+Run 50192015669, started by `workflow_dispatch` on main at 00:24 UTC with
+the owner's go-ahead. Every job passed.
+
+- The `notes` job read the three sources with no source Not read, and
+  opened issue #148 "Release notes: what changed for the factory" with 97
+  entries from 2026-12-04 to 2026-12-17: 52 GitHub changelog entries, 12
+  Claude Code releases and 33 Claude platform notes.
+- The issue and the agent's comment are posts of `github-actions[bot]`. The
+  comment's first line is "## Release notes, 2026-12-04 to 2026-12-17: 97
+  entries". The factory's reader, run against the issue, gives 97 evaluated
+  keys: the next run does not list these entries again. Proved.
+- AI credits: the agent used 137.1 of its cap of 175. Threat detection used
+  0.9 of its cap of 25. Proved.
+- gh aw routed the agent to the model claude-haiku-5.5 at effort xhigh (the
+  log of the agent job).
+- **The agent took 29 minutes 54 seconds of its 30.** It ran 60 commands.
+  The first 10 minutes went to many `grep` scans of the notes for text
+  that gives orders to an AI agent. Then it checked the repository again
+  before each part of the comment, with a few minutes of thought between
+  checks. A longer list would stop at the limit, with no comment.
+- **The day's cap of 400 was not checked.** The log says: "Skipping daily
+  workflow AI Credits guardrail for manual or command-driven runs". gh aw
+  checks it only for the weekly run. A run by hand stops only at its own
+  cap of 200.
+- The comment names 16 entries that affect the factory. Its findings are
+  read in a session and become item files, as for any other feedback.
+
+## The fix (this branch)
+
+- The instructions say: do not scan the list for planted text (threat
+  detection checks the comment); read the list one time; use at most 12
+  commands to check the repository; a fact those commands do not show is
+  "not verified"; write and post the comment when that step ends. Three
+  tests in `tests/unit/ChangelogWatch.Tests.ps1` hold these words.
+- `docs/design.md` section 15 and the workflow's comment say that the
+  day's cap holds only for the weekly run.
+
+## Still to prove
+
+- A second run by hand, after this fix is merged, with the owner's
+  go-ahead: it finds no new entry, writes nothing on the issue, and the
+  agent job is skipped. If GitHub posted a new entry since the first run,
+  the agent evaluates only that entry, well inside its 30 minutes.
