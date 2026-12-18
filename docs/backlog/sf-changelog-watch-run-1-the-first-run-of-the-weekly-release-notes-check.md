@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-17 by SF-CHANGELOG-WATCH-1. Kind: a run, after the merge of SF-CHANGELOG-WATCH-1.
 
-> **Open board** | Open work | 142 | **SF-CHANGELOG-WATCH-RUN-1** | **The weekly release notes check ran once, at its time limit; a second run after the fix must find nothing new and finish in time** |
+> **Open board** | Open work | 142 | **SF-CHANGELOG-WATCH-RUN-1** | **The weekly release notes check works when started by hand; the first weekly run on Monday must show that the day's cap is checked** |
 
 ## What is wrong
 
@@ -41,8 +41,12 @@ the issue and the agent's comment work on GitHub.
   every entry again: fix the reader, or the instructions, in this item.
 - The AI credits of the agent and of threat detection, each under its cap
   (175 and 25).
-- A second run on the same day finds no new entry: it writes nothing on the
-  issue, and the agent job is skipped.
+- A second run on the same day lists only the entries that GitHub or
+  Anthropic posted after the first run, and none of the first list. (This
+  said "finds no new entry" before the second run: that holds only when
+  nothing was posted between the two runs.)
+- A run with no new entry writes nothing on the issue, and the agent job is
+  skipped.
 
 ## The first run (2026-12-18)
 
@@ -94,11 +98,31 @@ the owner's go-ahead. Every job passed.
   does not check the day's cap for a run by hand, and that its check of the
   weekly run is not verified.
 
+## The second run (2026-12-18)
+
+Run 50301651414, started by `workflow_dispatch` on main at 13:07 UTC after
+the fix (pull request 150) was merged, with the owner's go-ahead. Every job
+passed.
+
+- The `notes` job read the same 14 days, 2026-12-04 to 2026-12-17, with no
+  source Not read. It left out the 97 entries of the first list, and listed
+  2 new GitHub changelog entries dated 2026-12-17: "Corrected VS Code agent
+  counts in Copilot usage metrics" and "GitHub Copilot app versions now
+  available in the usage metrics API". GitHub posted them after the first
+  run read the changelog. The window of 14 days caught them, as designed.
+- The agent took 2 minutes 18 seconds and 1.8 AI credits, model
+  claude-haiku-5.5. Threat detection used 0.8. The first run took 29
+  minutes 54 seconds and 137.1 credits for 97 entries.
+- Its comment starts "## Release notes, 2026-12-04 to 2026-12-17: 2
+  entries", a post of `github-actions[bot]` after the list. So the next run
+  leaves out these 2 entries too.
+- Proved: an earlier evaluated list hides its entries, a new entry in the
+  same window is still listed, and the agent finishes well inside its time.
+  A run that finds no entry at all (the agent job skipped) is not seen yet.
+
 ## Still to prove
 
-- A second run by hand, after this fix is merged, with the owner's
-  go-ahead: it finds no new entry, writes nothing on the issue, and the
-  agent job is skipped. If GitHub posted a new entry since the first run,
-  the agent evaluates only that entry, well inside its 30 minutes.
 - The first weekly run (Monday 2026-12-21, 07:23 UTC): its log shows that
   gh aw checks the day's cap of 400.
+- A run with no new entry: the agent job is skipped and nothing is written
+  on the issue. Any later run that finds nothing shows it.
