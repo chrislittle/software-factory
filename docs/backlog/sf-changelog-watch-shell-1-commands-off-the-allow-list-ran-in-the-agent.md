@@ -1,8 +1,8 @@
 # SF-CHANGELOG-WATCH-SHELL-1: commands that are not on the allow list ran in the release notes agent
 
-**OPEN.** Filed 2026-12-18 by SF-CHANGELOG-WATCH-RUN-1. Kind: probe.
+**DECIDED.** Closed 2026-12-18 with no probe: the owner removed the check (SF-CHANGELOG-WATCH-OFF-1). A new agentic workflow must do this probe first. Filed 2026-12-18 by SF-CHANGELOG-WATCH-RUN-1. Kind: probe.
 
-> **Open board** | Open work | 144 | **SF-CHANGELOG-WATCH-SHELL-1** | **The release notes agent ran sed, cut and cd, which are not on its allow list: what the Copilot CLI checks in a shell command is not known** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CHANGELOG-WATCH-SHELL-1** | 2026-12-18. **Closed with the check, not probed: the release notes agent ran sed, cut and cd, which are not on its allow list** |
 
 ## What is wrong
 
