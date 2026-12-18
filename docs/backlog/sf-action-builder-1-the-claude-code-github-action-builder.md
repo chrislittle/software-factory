@@ -46,8 +46,8 @@ stays a choice.
   (the bot rule and the `GITHUB_TOKEN` rule above). Section 5, One identity
   for each role, names this builder's GitHub identity. The workflow reads
   the job only from the start record (section 7, The rules for every place).
-- The sandbox run shows that read commands with shell syntax (a `$` or a
-  pipe) run in the builder, or the item names the allow rule that it adds
+- The sandbox run shows that read commands with shell syntax (a `$` or
+  brackets) run in the builder, or the item names the allow rule that it adds
   for them (the v2.1.347 change above).
 - A catalogue entry with `runsOn` `github-hosted-runner`, its limit, its
   time limit, its model, and its start, status and stop scripts or the

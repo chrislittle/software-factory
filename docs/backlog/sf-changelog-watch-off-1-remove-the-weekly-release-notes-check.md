@@ -19,7 +19,7 @@ session checked the 16 against the release pages and the code:
   stops a part. Most rows said "not verified" or "probe".
 - One entry can stop a part: Claude Code v2.1.347 asks for permission
   for read-only Bash commands with shell syntax in the Claude Code GitHub
-  Action. A sandbox run of that builder also shows it. This branch adds it
+  Action. The first sandbox run of that builder will show it. This branch adds it
   to SF-ACTION-BUILDER-1, with its source.
 
 The factory runs no real job yet, so a sandbox run finds such a change
