@@ -29,6 +29,14 @@ What limits harm today: the agent job has `contents: read` and
 and its only output is one comment through the safe output, which threat
 detection checks. None of these is measured for this case.
 
+## Decided (2026-12-18)
+
+The owner removed the release notes check (SF-CHANGELOG-WATCH-OFF-1), so
+this probe of its agent is not made. The same question for the factory's
+Copilot CLI builder on the PC moved to SF-PC-COPILOT-DENIALS-1, which stays
+open. The steps below are kept for a session that adds an agentic workflow
+again.
+
 ## What to do
 
 1. In factory-sandbox, run a small gh aw workflow with the same tools and an

@@ -32,8 +32,8 @@ facts below are as those pages state them. None is measured.
    today, and can each one use a key that it cannot read?
 2. **A token budget per worker.** Agensh has a token_budget skill that stops
    a run at a set limit, off by default (REPRODUCE.md sections 3.4 and 3.5).
-   The factory caps Copilot AI credits per agentic workflow run (design
-   section 15). The question: does every builder host the factory starts
+   The removed release notes check capped Copilot AI credits for each run
+   (SF-CHANGELOG-WATCH-1). The question: does every builder host the factory starts
    have a cap that stops the run, and does the job then wait for the owner
    (CLAUDE.md hard rule 13), never retry in a loop?
 3. **A tester that is not the builder.** Agensh can start independent tester

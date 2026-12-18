@@ -27,6 +27,13 @@ read 2026-12-14) that the design must answer:
 - The GitHub Actions coordinator writes its labels as
   `github-actions[bot]` with `GITHUB_TOKEN`, and those events start no
   workflow run (design section 14.5).
+- Claude Code v2.1.347 changed the Claude Code GitHub Actions: a read-only
+  Bash command with shell syntax, such as `$` or brackets, now needs the
+  app's permission or a `Bash` allow rule (release notes of v2.1.347,
+  https://github.com/anthropics/claude-code/releases/tag/v2.1.347, read
+  2026-12-18). The same release says that a Bash allow rule no longer
+  covers a command that `xargs` runs. The builder's allowed tools must
+  let its usual read commands run.
 
 Related: SF-CLAUDE-ACTION-REVIEWER-1 measures the same Action as a reviewer.
 SF-CLOUD-BUILDER-1 is the Claude cloud builder in Anthropic's cloud, which
@@ -39,6 +46,9 @@ stays a choice.
   (the bot rule and the `GITHUB_TOKEN` rule above). Section 5, One identity
   for each role, names this builder's GitHub identity. The workflow reads
   the job only from the start record (section 7, The rules for every place).
+- The sandbox run shows that read commands with shell syntax (a `$` or a
+  pipe) run in the builder, or the item names the allow rule that it adds
+  for them (the v2.1.347 change above).
 - A catalogue entry with `runsOn` `github-hosted-runner`, its limit, its
   time limit, its model, and its start, status and stop scripts or the
   reason that a place needs none. A schema change, if one is needed, bumps

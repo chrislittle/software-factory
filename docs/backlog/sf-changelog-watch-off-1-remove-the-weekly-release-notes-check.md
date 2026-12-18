@@ -19,7 +19,8 @@ session checked the 16 against the release pages and the code:
   stops a part. Most rows said "not verified" or "probe".
 - One entry can stop a part: Claude Code v2.1.347 asks for permission
   for read-only Bash commands with shell syntax in the Claude Code GitHub
-  Action. A sandbox run of that builder also shows it.
+  Action. A sandbox run of that builder also shows it. This branch adds it
+  to SF-ACTION-BUILDER-1, with its source.
 
 The factory runs no real job yet, so a sandbox run finds such a change
 too. Each comment needs a session to check it. The owner decided on
@@ -45,6 +46,16 @@ Changed:
   short note on what the check did, and the outer loop no longer names it.
 - SF-CHANGELOG-WATCH-RUN-1 and SF-CHANGELOG-WATCH-SHELL-1 are closed as
   DECIDED, with the proofs that were not made.
+- The open question of SHELL-1 also holds for the Copilot CLI builder on
+  the PC: can a chained command get past its deny rule for `curl`? That
+  question moved to SF-PC-COPILOT-DENIALS-1, which stays open.
+- SF-BUILDER-IDEAS-AGENSH-1 no longer points at design section 15 for a
+  credit cap.
+
+Review: sf-reviewer said FIX FIRST with three findings, each fixed in this
+branch. The SHELL-1 gap for the PC builder moved to SF-PC-COPILOT-DENIALS-1.
+The v2.1.347 change went into SF-ACTION-BUILDER-1. The line on issue 148
+now says what happens at merge.
 
 Git history keeps every removed file. No test was added: the change only
 removes code, and the full suite runs without the removed tests.
@@ -53,4 +64,5 @@ Not in the repository, for the owner:
 
 - The repository secret `COPILOT_GITHUB_TOKEN` and the fine-grained token
   behind it are not used now. The owner can delete both.
-- Issue 148 ("Release notes: what changed for the factory") is closed.
+- The session closes issue 148 ("Release notes: what changed for the
+  factory") when this pull request merges.
