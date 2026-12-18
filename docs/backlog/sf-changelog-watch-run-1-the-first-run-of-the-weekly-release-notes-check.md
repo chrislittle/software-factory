@@ -88,7 +88,7 @@ the owner's go-ahead. Every job passed.
   not read every entry writes "## Release notes not evaluated: <the
   reason>" in place of the title line. A test shows that the reader then
   counts no entry of that list.
-- Mutation checks: 6 applied, 6 caught (each new rule of the instructions
+- Mutation checks: 8 applied, 8 caught (each new rule of the instructions
   removed or turned around).
 - `docs/design.md` section 15 and the workflow's comment say that the
   day's cap holds only for the weekly run.
