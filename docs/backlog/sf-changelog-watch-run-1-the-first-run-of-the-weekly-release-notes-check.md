@@ -1,8 +1,8 @@
 # SF-CHANGELOG-WATCH-RUN-1: the first run of the weekly release notes check, after the owner sets its secret
 
-**OPEN.** Filed 2026-12-17 by SF-CHANGELOG-WATCH-1. Kind: a run, after the merge of SF-CHANGELOG-WATCH-1.
+**DECIDED.** Closed 2026-12-18: the owner removed the check (SF-CHANGELOG-WATCH-OFF-1), so the weekly run never happens. Filed 2026-12-17 by SF-CHANGELOG-WATCH-1. Kind: a run, after the merge of SF-CHANGELOG-WATCH-1.
 
-> **Open board** | Open work | 142 | **SF-CHANGELOG-WATCH-RUN-1** | **The weekly release notes check works when started by hand; the first weekly run on Monday must show that the day's cap is checked** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CHANGELOG-WATCH-RUN-1** | 2026-12-18. **Closed with the check: two runs by hand worked, and the weekly run never happens** |
 
 ## What is wrong
 
@@ -120,9 +120,14 @@ passed.
   same window is still listed, and the agent finishes well inside its time.
   A run that finds no entry at all (the agent job skipped) is not seen yet.
 
-## Still to prove
+## Not proved, and closed (2026-12-18)
 
-- The first weekly run (Monday 2026-12-21, 07:23 UTC): its log shows that
-  gh aw checks the day's cap of 400.
-- A run with no new entry: the agent job is skipped and nothing is written
-  on the issue. Any later run that finds nothing shows it.
+The owner removed the check on 2026-12-18 (SF-CHANGELOG-WATCH-OFF-1). These
+two proofs were not made, and no run will make them:
+
+- The first weekly run (Monday 2026-12-21, 07:23 UTC) was to show that gh
+  aw checks the day's cap of 400.
+- A run with no new entry was to show that the agent job is skipped and
+  nothing is written on the issue.
+
+A session that adds an agentic workflow again must prove both first.
