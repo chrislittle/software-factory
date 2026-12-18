@@ -7803,9 +7803,10 @@ it.
   (the owner's caps, 2026-12-17). The 200 are split: 175 for the agent and
   25 for the threat detection of gh aw, which has its own cap. The credits
   go on the account whose token is the secret `COPILOT_GITHUB_TOKEN`.
-- gh aw checks the cap of 400 for a day only for the weekly run. It does
-  not check it for a run started by hand: the log of the first run says so
-  (run 50192015669, 2026-12-18). A run by hand stops only at its own cap.
+- gh aw does not check the cap of 400 for a day for a run started by hand:
+  the log of the first run says so (run 50192015669, 2026-12-18). A run by
+  hand stops only at its own cap. That gh aw checks it for the weekly run
+  is not verified until the first weekly run.
 - The first run took 30 minutes for the agent, the limit of its step, and
   used 137 AI credits. Threat detection used 0.9. The agent spent the time
   on many checks of the notes and of the repository. Its instructions now

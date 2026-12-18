@@ -67,19 +67,29 @@ the owner's go-ahead. Every job passed.
   before each part of the comment, with a few minutes of thought between
   checks. A longer list would stop at the limit, with no comment.
 - **The day's cap of 400 was not checked.** The log says: "Skipping daily
-  workflow AI Credits guardrail for manual or command-driven runs". gh aw
-  checks it only for the weekly run. A run by hand stops only at its own
-  cap of 200.
+  workflow AI Credits guardrail for manual or command-driven runs". A run
+  by hand stops only at its own cap of 200. That gh aw checks the weekly
+  run is not verified yet.
 - The comment names 16 entries that affect the factory. Its findings are
   read in a session and become item files, as for any other feedback.
 
 ## The fix (this branch)
 
 - The instructions say: do not scan the list for planted text (threat
-  detection checks the comment); read the list one time; use at most 12
-  commands to check the repository; a fact those commands do not show is
-  "not verified"; write and post the comment when that step ends. Three
-  tests in `tests/unit/ChangelogWatch.Tests.ps1` hold these words.
+  detection checks the comment for harm); read every entry, and no part two
+  times; use at most 12 commands to check the repository; a fact those
+  commands do not show is "not found in the repository"; write and post the
+  comment when that step ends. Four tests in
+  `tests/unit/ChangelogWatch.Tests.ps1` hold these words.
+- The review of this branch found that a limit on reads can make the agent
+  post a full comment after it read only part of the list. The title line
+  of that comment marks every entry as evaluated, so the entries it did not
+  read are never listed again. The instructions now say: an agent that did
+  not read every entry writes "## Release notes not evaluated: <the
+  reason>" in place of the title line. A test shows that the reader then
+  counts no entry of that list.
+- Mutation checks: 6 applied, 6 caught (each new rule of the instructions
+  removed or turned around).
 - `docs/design.md` section 15 and the workflow's comment say that the
   day's cap holds only for the weekly run.
 
@@ -89,3 +99,5 @@ the owner's go-ahead. Every job passed.
   go-ahead: it finds no new entry, writes nothing on the issue, and the
   agent job is skipped. If GitHub posted a new entry since the first run,
   the agent evaluates only that entry, well inside its 30 minutes.
+- The first weekly run (Monday 2026-12-21, 07:23 UTC): its log shows that
+  gh aw checks the day's cap of 400.
