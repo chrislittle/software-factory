@@ -90,8 +90,9 @@ the owner's go-ahead. Every job passed.
   counts no entry of that list.
 - Mutation checks: 8 applied, 8 caught (each new rule of the instructions
   removed or turned around).
-- `docs/design.md` section 15 and the workflow's comment say that the
-  day's cap holds only for the weekly run.
+- `docs/design.md` section 15 and the workflow's comment say that gh aw
+  does not check the day's cap for a run by hand, and that its check of the
+  weekly run is not verified.
 
 ## Still to prove
 

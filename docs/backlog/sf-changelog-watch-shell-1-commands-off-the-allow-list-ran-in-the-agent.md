@@ -14,7 +14,7 @@ safeoutputs tools. `tests/unit/ChangelogWatch.Tests.ps1` holds that exact
 list.
 
 In the first run (run 50192015669, 2026-12-18), the agent's log shows
-commands such as `cd <dir> && sed -n ... | cut ...` and `ls docs/backlog`
+commands such as `cd <dir> && sed -n ... | cut ...` and `cd <dir> && ls`
 that ran. `sed`, `cut` and `cd` are not on the list. The same run refused
 `python3 -c ...` and `awk ...` with "Denied, no one to approve shell
 command".
