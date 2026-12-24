@@ -8121,6 +8121,12 @@ parameter that the prompt shows. It holds the prompts of the user guide to
 the prompts of the README, word for word. It checks each command of the
 guide in the same way as each command of the README.
 
+`tests/unit/AgentGuide.Tests.ps1` holds the rules of the guide that a prompt
+depends on: the plan and the owner's yes before a change, what the agent asks
+first, the steps that only the owner does, and no secret value. A change to
+the guide or to a prompt also gets the independent review and the security
+pass (AGENTS.md section 5).
+
 ### How the agent ends
 
 The agent runs `Test-SfFactoryReady` for the target. It gives the owner each
@@ -8161,4 +8167,4 @@ a test holds the table to `Get-SfFactoryReadiness`.
 | The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
 | A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
 | The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
-| The guide and the prompts as a risky path of the factory repository | not decided | SF-AGENT-GUIDE-RISKY-PATH-1 |
+| The guide and the prompts as a risky path of the factory repository | decided 2026-12-10 and done: they are on the list of AGENTS.md section 5, so a change to them gets the review and the security pass | SF-AGENT-GUIDE-RISKY-PATH-1 |
