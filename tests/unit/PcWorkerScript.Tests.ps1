@@ -90,6 +90,15 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         $read.Result | Should -BeExactly 'ok'
     }
 
+    It 'a module path that the brief cannot quote starts no worker, and the answer says why' {
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { throw 'no start in this test' }
+        Mock -ModuleName SoftwareFactory Get-SfPcModuleArgument { $null }
+        $r = Invoke-SfTestScript -Folder (New-SfTestFolder -Clone) -InputJson (New-SfTestInput)
+        $r.Doc.result | Should -BeExactly 'failed'
+        $r.Doc.reason | Should -BeExactly 'The folder path of the factory module on this PC has a character that a command cannot hold safely. Move the module to a folder with letters, digits and spaces only. The script started no worker.'
+        Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 0 -Exactly
+    }
+
     It 'the worker runs the program that the sign-in read finds: <Tool> runs /example/bin/<Program>' -ForEach @(
         @{ Tool = 'claude-code'; WorkType = 'claude-code-pc-builder'; Program = 'claude' }
         @{ Tool = 'copilot-cli'; WorkType = 'copilot-cli-pc-builder'; Program = 'copilot' }

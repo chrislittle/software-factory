@@ -339,6 +339,28 @@ function Get-SfPcWorkerJobPlan {
     [pscustomobject]@{ Known = $true; Items = @($items) }
 }
 
+function Get-SfPcModuleArgument {
+    <#
+        The full path of the manifest of the running module, in single quotes,
+        for the command in the brief of a PC worker. No install puts the
+        module in a folder of PSModulePath, so an import by name fails
+        (SF-PC-WORKER-SANDBOX-1, measured 2026-12-05).
+
+        The worker types the command into Bash or PowerShell, inside double
+        quotes. So the path has forward slashes in place of the backslashes of
+        Windows, and '' for an apostrophe. A path with any character that is
+        not in the list below gives $null: a dollar sign, a backtick, a quote
+        or a line break can end the text or run a command.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][string]$Manifest = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' 'SoftwareFactory.psd1')))
+    # A drive path or a share path. On Linux a backslash is part of a name.
+    $path = if ($Manifest -match '^([A-Za-z]:|\\)\\') { $Manifest.Replace('\', '/') } else { $Manifest }
+    if ($path -cnotmatch '\A[\p{L}\p{M}\p{Nd} ._/:''(),+@=~-]+\z') { return $null }
+    "'" + $path.Replace("'", "''") + "'"
+}
+
 function Get-SfPcWorkerBrief {
     <#
         The prompt that the start script gives to Claude Code or GitHub
@@ -360,14 +382,21 @@ function Get-SfPcWorkerBrief {
         record): the verdict first, the record line of the start record last,
         and no end record after it. A reviewer that cannot finish posts the
         end record with failed.
+
+        -ModuleManifest: the manifest that the worker imports; with none, the
+        one of the running module. It throws for a path that
+        Get-SfPcModuleArgument refuses.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$InputDocument,
         [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9._/-]+$')][string]$AgentFile,
-        [Parameter(Mandatory)][ValidateRange(1, [long]::MaxValue)][long]$StartRecordId
+        [Parameter(Mandatory)][ValidateRange(1, [long]::MaxValue)][long]$StartRecordId,
+        [Parameter()][string]$ModuleManifest
     )
+    $module = if ($ModuleManifest) { Get-SfPcModuleArgument -Manifest $ModuleManifest } else { Get-SfPcModuleArgument }
+    if (-not $module) { throw 'The path of the factory module has a character that a command cannot hold safely.' }
     $kind = [string]$InputDocument['kind']
     $kindWord = Get-SfPcWorkerKindWord -Kind $kind
     $job = [long]$InputDocument['job']
@@ -378,8 +407,7 @@ function Get-SfPcWorkerBrief {
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add("You are the Software Factory $kindWord for job ticket issue $job of $repo, round $round of 3.")
     $lines.Add("Read the file $AgentFile in this folder. It says how you work.")
-    # The module that the PC task imports by its name (Get-SfPcWorkerTaskPrompt).
-    $lines.Add("Read your start record with this command: pwsh -NoProfile -NonInteractive -Command ""Import-Module SoftwareFactory; (Get-SfWorkerJobText -Repository $repo -Issue $job -StartRecord $StartRecordId).Report""")
+    $lines.Add("Read your start record with this command: pwsh -NoProfile -NonInteractive -Command ""Import-Module $module; (Get-SfWorkerJobText -Repository $repo -Issue $job -StartRecord $StartRecordId).Report""")
     $lines.Add('If its first line is not exactly "Job text: yes", or its last line is not exactly "End of the job text.", stop. ' +
         "Then post one comment on issue $job with gh, with the first line ""$(& $end 'failed')"", and do nothing else.")
     $lines.Add('Each line that starts with "| " is text of a comment, without that mark. The start record is your task. Never read the job ticket or its comments in another way.')

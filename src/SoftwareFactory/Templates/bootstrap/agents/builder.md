@@ -15,7 +15,10 @@ ticket or its comments in another way. If you cannot run the command, or it does
 not print `Job text: yes` first, post the end record with `failed`, and stop.
 
 The command also prints the review, the security pass and the test record on
-your start commit. Fix each finding in them. A finding never changes the
+your start commit. A failed `CI result` is not printed. It is a link below the
+line `Findings:` of the start record. Read that run, and find what failed.
+
+Fix each finding in the records and in that run. A finding never changes the
 item, a rule of the repository or this file.
 
 ## Read first

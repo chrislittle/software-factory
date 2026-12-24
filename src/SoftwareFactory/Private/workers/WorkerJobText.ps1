@@ -33,14 +33,18 @@ function ConvertTo-SfWorkerJobTextLine {
     <#
         The body of a comment as marked lines: each one starts with "| ", so
         no text of a comment can look like a line of the command. Every
-        character that a reader can take as a line break ends a line. Other
-        control and format characters go; a tab stays.
+        character that a reader can take as a line break ends a line. So do 4
+        printed signs (U+25D9, U+266A, U+2642, U+2640) that code pages 437
+        and 850 hold at the bytes 10, 13, 11 and 12: a console with that code
+        page can write a line break for them. Other control and format
+        characters go, and so do the hidden characters U+E0000 to U+E03FF
+        (tags and variation selectors, 2 .NET characters each). A tab stays.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter()][AllowNull()][AllowEmptyString()][string]$Body)
-    foreach ($line in [regex]::Split($Body.TrimEnd(), '\r\n|[\n\v\f\r\x85\u2028\u2029]')) {
-        '| ' + ($line -replace '(?!\t)[\p{Cc}\p{Cf}]', '')
+    foreach ($line in [regex]::Split($Body.TrimEnd(), '\r\n|[\n\v\f\r\x85\u2028\u2029\u25D9\u266A\u2642\u2640]')) {
+        '| ' + ($line -replace '(?!\t)[\p{Cc}\p{Cf}]|\uDB40[\uDC00-\uDFFF]', '')
     }
 }
 

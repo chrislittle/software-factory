@@ -80,17 +80,20 @@ author check (SF-COORDINATOR-SOURCE-1).
 
 **The token of a PC builder (SR-04, fix 4) stays open. It needs the owner.**
 
-- SF-WORKER-ADMIN-TOKEN-1 (open) holds it: the switch of `gh` on the PC to a
-  fine-grained token, and its sandbox probe. The owner's steps are action 15
-  of `docs/owner-actions.md`. The design is section 5, The worker's token on
-  the PC, with the permissions and the GitHub pages read on 2026-12-11.
+- SF-WORKER-ADMIN-TOKEN-1 (open) holds it. The probe of the fine-grained
+  token ran on 2026-12-11. Left there: the switch of `gh` on the PC to that
+  token (action 15 of `docs/owner-actions.md`), the readiness line with that
+  token in a sandbox, and the same calls on a public repository. The design
+  is section 5, The worker's token on the PC.
 - That design gives the token each target, the factory repository and the
-  sandbox repositories. The review asked for the target repository only.
+  sandbox repositories. The review asked for the target only. No item held
+  that difference. It is now a question for the owner in
+  SF-WORKER-ADMIN-TOKEN-1, Found again (SR-04, 2026-12-24).
 - SF-WORKER-OS-ACCOUNT-1 (open) holds what the token does not close: a PC
   worker runs as the owner's Windows account.
 - Both apply only while a PC work type is on. A new install sets none on.
 
-**Tests.** `tests/unit/WorkerJobText.Tests.ps1` (new, 38 tests). Before the
+**Tests.** `tests/unit/WorkerJobText.Tests.ps1` (new, 38 tests before the review). Before the
 code, the 37 tests of that time all failed. The other one came from a
 mutation that survived. It finds each Markdown file under
 `src/` and each work type script itself, so a new worker prompt with no data
@@ -111,3 +114,31 @@ are now caught.
 owner's paste of the new prompt into each cloud worker task) and
 SF-COPILOT-AGENT-UNTRUSTED-TEXT-1 (the Copilot cloud agent cannot run the
 command).
+
+### Review round 1 (2026-12-24)
+
+The independent review said FIX FIRST: 2 to fix, 4 notes. Each finding and
+what was done:
+
+- MUST FIX 1: the PC brief imported the module by its name, and that import
+  was measured to fail on the PC. Fixed: the brief names the full path of
+  the manifest of the running module (`Get-SfPcModuleArgument`), quoted for
+  Bash and PowerShell. A path that cannot be quoted safely starts no worker,
+  and the start script answers `failed` with the reason. A test runs the
+  command of the brief in pwsh and in bash, from a folder with spaces and
+  apostrophes. The design and SF-WORKER-UNTRUSTED-TEXT-SANDBOX-1 are
+  corrected.
+- MUST FIX 2: no open item held the scope of the PC token, and the words on
+  its probe were wrong. Fixed: the question is in SF-WORKER-ADMIN-TOKEN-1,
+  and the part above is corrected.
+- Note 3: new agent definitions with an old pasted prompt make each worker
+  fail. The order (the prompt first) is in SF-WORKER-UNTRUSTED-TEXT-SANDBOX-1
+  and in `src/routines/README.md`.
+- Note 4: two printed signs can become line breaks on a console with code
+  page 437 or 850, and hidden tag characters passed. Fixed in the command.
+  The same code pages have two more signs, at the bytes 11 and 12: they also
+  end a line now.
+- Note 5: `builder.md` names the failed `CI result` that arrives as a link.
+- Note 6: `docs/architecture.md` names the second command, and its counts of
+  tests and exported cmdlets are corrected.
+- Mutation checks of this round: MUTATION-LINE

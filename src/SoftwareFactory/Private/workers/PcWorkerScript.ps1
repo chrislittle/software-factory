@@ -309,6 +309,7 @@ function Get-SfPcWorkerScriptAnswer {
             if (-not [System.IO.Directory]::Exists($clone)) { return (& $say 'failed' 'The worker folder has no clone of the default branch.') }
             $startRecordId = Read-SfPcStartRecordFile -Folder $Folder -Job ([long]$InputDocument['job'])
             if ($null -eq $startRecordId) { return (& $say 'failed' 'The worker folder has no start record id from the command.') }
+            if (-not (Get-SfPcModuleArgument)) { return (& $say 'failed' 'The folder path of the factory module on this PC has a character that a command cannot hold safely. Move the module to a folder with letters, digits and spaces only. The script started no worker.') }
             $brief = Get-SfPcWorkerBrief -InputDocument $InputDocument -AgentFile $AgentFile -StartRecordId $startRecordId
             $command = Get-SfPcWorkerCommand -Tool $Tool -Brief $brief
             # What runs for the tool, found as the sign-in read finds it

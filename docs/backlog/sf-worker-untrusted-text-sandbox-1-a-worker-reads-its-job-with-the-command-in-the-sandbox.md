@@ -15,8 +15,17 @@ definitions. Unit tests with a mocked GitHub ran it. No worker did.
 `src/routines/cloud-worker.prompt.md` must be pasted into each cloud worker
 task. Until then a cloud worker uses the old prompt: it reads the start
 record by its comment id, and nothing stops it from a read of the job ticket.
+
+**The order.** First paste the new prompt into each cloud worker task of the
+target. Then add the new agent definitions to the target. The new definitions
+tell a worker to use the command that its prompt names. The old prompt names
+no command, so a worker with the old prompt and the new definitions posts the
+end record with `failed`. The other order is safe: the new prompt works with
+the old definitions.
+
 A target that has agent definitions already keeps its old ones, because the
-bootstrap does not change them.
+bootstrap does not change them. A new install writes the new definitions, so
+its cloud worker tasks need the new prompt from the start.
 
 ## What it must prove
 
@@ -28,9 +37,10 @@ bootstrap does not change them.
 - One run where the command says `Job text: Not known` (for example an
   edited start record): the worker posts the end record with `failed`, and
   does no work.
-- One PC builder run with the new brief, on Windows: Claude Code runs the
-  command with no permission denial, and `Import-Module SoftwareFactory`
-  finds the module. Only while a PC work type is on.
+- One PC builder run with the new brief, on Windows: the worker runs the
+  command with no permission denial, in Bash and in PowerShell. The command
+  imports the module by its full path, with forward slashes. Unit tests ran
+  it in both shells on Linux only. Only while a PC work type is on.
 - Whether the output of the command reaches the worker whole when a record is
   long. The last line `End of the job text.` shows a cut at the end. A tool
   that cuts the middle of an output is not covered, and is not measured.

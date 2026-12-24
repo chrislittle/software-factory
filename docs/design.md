@@ -4404,7 +4404,8 @@ section 5 rejects.
   the start record: the script name, the repository, the job ticket, the
   work type, the kind, the round, the start commit, the rules commit and the
   job's branch. The worker reads the item and the findings from the start
-  record, with the command `Get-SfWorkerJobText` (below).
+  record, with the command `Get-SfWorkerJobText` (below). A failed
+  `CI result` is a link in the start record, and the builder reads that run.
 - Each number has a lowest and a highest value in both schemas: the job
   ticket from 1 to 9999999999, the largest issue number that the
   coordinator takes (section 5), and the round from 1 to 3. The reader also
@@ -4461,8 +4462,10 @@ repository, the job ticket and the comment id of the start record.
   `End of the job text.`. Each line of a comment starts with `| `. A line
   of the command never does. So the text of a comment cannot look like a
   heading or like a second record. Each character that a reader can take as
-  a line break starts a new marked line. Other control and format characters
-  go, but not the tab.
+  a line break starts a new marked line. So does each of the 4 printed signs
+  that code pages 437 and 850 hold at the bytes 10 to 13. Other control and
+  format characters go, and so do the hidden characters U+E0000 to U+E03FF.
+  The tab stays.
 - The first line is `Job text: Not known`, with the reason and no text of a
   comment, when: a read fails; the settings file names no coordinator
   source; the id is not a start record of the coordinator on this job
@@ -4878,9 +4881,15 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   works. A process that git started can hold the pipe open. Then the
   command keeps the lines it read, and with no line the reason is Not known.
 - The worker reads its start record by its comment id, with the command
-  `Get-SfWorkerJobText` of the module that the PC has, as the cloud worker
-  does (What a worker reads as its task, above). Any account that can comment can post a newer comment with
-  the same first line. The command writes the id of the start record that
+  `Get-SfWorkerJobText`, as the cloud worker does (What a worker reads as
+  its task, above). The brief imports the module by the full path of the
+  manifest of the running module, not by its name: no install puts the
+  module in a folder of `PSModulePath`, and an import by name failed on the
+  PC (SF-PC-WORKER-SANDBOX-1, measured 2026-12-05). The path is quoted for
+  Bash and for PowerShell. When it holds a character that cannot be quoted
+  safely in both, for example a dollar sign, the start script answers
+  `failed` and starts no worker. Any account that can comment can post a
+  newer comment with the same first line. The command writes the id of the start record that
   it checked into `start-record.json` in the worker folder, and the start
   script puts the id in the worker's brief. A file, not a field of the
   script input: only the module on the PC writes and reads it, and a new

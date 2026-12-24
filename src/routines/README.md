@@ -73,6 +73,9 @@ Why the worker reads its job with `Get-SfWorkerJobText`: any GitHub account
 can comment on a job ticket of a public target. The command prints only the
 start record of the coordinator and the trusted records of the job (design
 section 7, What a worker reads as its task; SF-WORKER-UNTRUSTED-TEXT-1).
+Paste a prompt with this command into each cloud worker task before the
+target gets agent definitions that name the command. A worker with an older
+prompt and the new definitions posts the end record with `failed`.
 
 Why two events start one worker: each run posts a claim comment on the job
 ticket, waits, and reads the job ticket again. Only the lowest claim starts
