@@ -67,7 +67,7 @@ BeforeAll {
         @{
             repository = 'contoso/app'; defaultBranch = 'main'; private = $false; hasCommits = $true; paths = @($Files.Keys); files = $Files; blobs = @{}
             labels = @(); issues = @(@{ number = 2; title = 'Factory control'; author = 'contoso-owner'; labels = @() }); openBootstrapPullRequest = $null
-            bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
+            bootstrapBranches = @(); ghLogin = 'contoso-owner'
         }
     }
     function New-SfFakeSource {
