@@ -64,12 +64,15 @@ them for Windows only) uses real files and real symbolic links.
 `tests/unit/PcWorkerStart.Tests.ps1` has 4 new tests.
 
 Mutation checks: 70 applied, 70 caught. A first round of 70 left 8 that no
-test caught. Three of the 8 were a second check of the same thing: the delete
-walk became simpler, and the reader of the workers and the check of the root
-got a test each. The others got a test (the lock file, the name of a job
-folder, the place where a run begins, a young folder with its clone). The
+test caught. Two were a second check of the same thing in the delete walk,
+which is simpler now. The other six got a test: the lock file, the name of a
+job folder, a Not known read of the workers, a root that is a link, the place
+where a run begins, and a young folder with its clone. The
 second round left one (a refused name directly in the worker folder). It got
 a test, and then it was caught.
+
+Full suite on Linux after main was merged in: 7921 passed, 0 failed, 4
+skipped. The junction test is one of the 4. The node tests passed.
 
 Known limits:
 
