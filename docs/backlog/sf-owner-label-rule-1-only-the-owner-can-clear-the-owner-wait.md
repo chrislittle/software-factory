@@ -79,9 +79,21 @@ can raise the round by one, or set the work type before routing
 Actions host each workflow of the target has the coordinator's identity
 (SF-ACTIONS-HOST-IDENTITY-1).
 
-**Tests.** @@TESTS@@
+**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (110 tests of the parser,
+the rules and the step table). `tests/unit/Coordinator.Tests.ps1` has a new
+part with whole runs on a model of GitHub: a removed wait, a reset round, a
+changed work type, the owner's repair of each, a failed read, a late event,
+the coordinator's own work type write, and a run stopped before each write.
+New cases are in JobReader, MergeProof, Guard and the guard attack list.
+Tests changed on purpose: three coordinator tests that said the run reads no
+issue events, and four merge proof tests of a failed read, which now also
+give a null `ownerWait`.
 
-**Mutation checks.** @@MUT@@
+**Mutation checks.** 63 applied, 63 caught. The first pass caught 60. The three
+that survived showed three missing tests (a run's own label must not hide
+another account's change; the job read must read the events when the status
+shows a wait and the label is gone; an event with no App field after a pause
+is Not known). The tests were added, and each mutation is now caught.
 
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),

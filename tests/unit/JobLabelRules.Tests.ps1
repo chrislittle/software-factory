@@ -248,6 +248,7 @@ Describe 'the round and the work type: Not known is its own answer' {
 
     It 'a label the run wrote does not hide the change of another account' {
         (Get-SfRules -Labels @('round:1') -Events (New-SfRuleEvent @('coordinator +round:1', 'worker -round:1', 'worker +round:1')) -OwnLabels @('round:1')).round | Should -Not -BeNullOrEmpty
+        (Get-SfRules -Labels @('round:1') -Events (New-SfRuleEvent @('worker +round:1')) -OwnLabels @('round:1')).round | Should -Not -BeNullOrEmpty
     }
 }
 

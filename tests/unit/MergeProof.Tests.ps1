@@ -1179,6 +1179,15 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
         $proof.mergingStoppedForRelease | Should -BeExactly $false
     }
 
+    It 'gives null, not off, when the label is gone and an event of it has no performed_via_github_app field (SF-OWNER-LABEL-RULE-1)' {
+        $answers = New-SfTestAnswers
+        $set = New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001
+        $gone = New-SfTestEvent -Kind unlabeled -Label 'factory:paused' -Id 50000000002
+        $set.Remove('performed_via_github_app')
+        Set-SfTestControl -Answers $answers -Labels @() -Events @($set, $gone)
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeNullOrEmpty
+    }
+
     It 'compares the owner login with its case' {
         $answers = New-SfTestAnswers
         Set-SfTestControl -Answers $answers -Labels @('factory:paused') -Events @(New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001 -Login 'Contoso-Owner')

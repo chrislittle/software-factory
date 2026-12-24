@@ -704,6 +704,7 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
             @{ What = 'with no state'; Labels = @('round:1'); Status = $null; Want = $false }
             @{ What = 'with the wait label and a status that shows the wait'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $true; Want = $false }
             @{ What = 'with the wait label and a status that does not show it'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $false; Want = $true }
+            @{ What = 'with no wait label and a status that shows the wait: somebody removed it'; Labels = @('factory:ready'); Status = $true; Want = $true }
             @{ What = 'with the wait label and no status'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $null; Want = $true }
         ) {
             $body = $null
