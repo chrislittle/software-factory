@@ -90,7 +90,7 @@ could reach it.
 - SF-CI-RESULT-STEP-1 (filed before): the step of the `CI result` job.
 - SF-CI-RESULT-READ-TREE-1: the older line reader can be fooled about `needs`
   and `if` of the `CI result` job. SF-CI-RESULT-STEP-1 may close it.
-- SF-ORDINAL-COMPARE-1: the older exact comparisons of the guard and the merge
+- SF-ORDINAL-COMPARE-2: the older exact comparisons of the guard and the merge
   proof do not see some hidden characters.
 
 **Review round 1 (commit `ecb1af0`: FIX FIRST).**
@@ -109,7 +109,7 @@ could reach it.
 3. The guard's Not known reason now says how to write the workflow. No schema
    field changed. The reason does not name the line; the bootstrap does.
 4. Filed: SF-CI-RESULT-READ-TREE-1.
-5. Filed: SF-ORDINAL-COMPARE-1.
+5. Filed: SF-ORDINAL-COMPARE-2.
 6. The review-traps skill has the three new kinds, and the powershell-traps
    skill has the comparison.
 7. A service with the id `continue-on-error` made the guard refuse each merge.
