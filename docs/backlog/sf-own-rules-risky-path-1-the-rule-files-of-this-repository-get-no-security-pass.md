@@ -1,8 +1,8 @@
 # SF-OWN-RULES-RISKY-PATH-1: the rule files of this repository are not on its list of risky paths
 
-**OPEN.** Filed 2026-12-24 by SF-AGENT-GUIDE-RISKY-PATH-1. Kind: rules. The owner decides.
+**OPEN.** Filed 2026-12-24 by SF-AGENT-GUIDE-RISKY-PATH-1. Kind: rules. The owner decides (`docs/owner-actions.md`, action 19).
 
-> **Open board** | Open work | 97 | **SF-OWN-RULES-RISKY-PATH-1** | **A change to the rule files of the factory's own repository can go in with no review and no security pass, while the same change in a target always gets the pass** |
+> **Open board** | Waiting on the owner | 24 | **SF-OWN-RULES-RISKY-PATH-1** | **A change to the rule files of the factory's own repository can go in with no review and no security pass, while the same change in a target always gets the pass** |
 
 ## What is wrong
 

@@ -601,6 +601,18 @@ and what waits for it.
     - What waits: every start of the Copilot cloud agent with no PC, and the
       sandbox run of SF-COPILOT-AGENT-START-NO-PC-1.
 
+19. **Decide if a change to this repository's own rule files gets a security pass**
+    (SF-OWN-RULES-RISKY-PATH-1).
+    - `CLAUDE.md`, `AGENTS.md` and `.claude/` say what each builder and
+      reviewer of the factory does. Today a change to them is a change to
+      documents, with no review. In a target, the same files always get the
+      security pass.
+    - The choices: add the three to the risky paths of AGENTS.md section 5,
+      or leave the list as it is.
+    - The build session recommends the first choice. Its cost is one review
+      and one security pass for each such change.
+    - What waits: nothing. Until you decide, the list stays as it is.
+
 ## Done
 
 - 2026-12-10: the owner decided that a change to the agent guide or to a
