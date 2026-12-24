@@ -1515,6 +1515,21 @@ Describe 'a worker folder that is a link (SF-PC-WORKER-FOLDER-MOVE-1, review of 
         Get-SfTestNames -Folder $script:outside | Should -Be $script:kept
     }
 
+    It 'a worker folder that is there under a link as <Where> posts no claim, and keeps its files' -ForEach @(
+        @{ Where = 'the job folder' }, @{ Where = 'the worker root' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        New-SfTestLink -Path $(if ($Where -ceq 'the job folder') { [System.IO.Path]::GetDirectoryName($folder) } else { $env:SF_PC_WORKER_ROOT }) -Target $script:outside
+        $null = [System.IO.Directory]::CreateDirectory($folder)
+        [System.IO.File]::WriteAllText((Join-Path $folder 'keep.txt'), 'keep')
+        $before = Get-SfTestNames -Folder $script:outside
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: $script:linkWords The command posted no claim."
+        Get-SfTestNames -Folder $script:outside | Should -Be $before
+    }
+
     It 'a link whose target is gone posts no claim, and makes no target' {
         $null = Add-SfTestStartRecord -Hub $script:h
         New-SfTestLink -Path (Get-SfTestWorkerFolder -Hub $script:h) -Target $script:outside
