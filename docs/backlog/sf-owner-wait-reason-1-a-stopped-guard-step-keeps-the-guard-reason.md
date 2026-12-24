@@ -98,4 +98,8 @@ before).
 - Tests: kill-resume with one failed read, with CI in progress again, and with
   a read that keeps failing, each with the lock and with no lock; each answer
   of the table in `StepTable.Tests.ps1`.
-- Mutation checks: MUTCOUNT.
+- Mutation checks: 15 applied, 15 caught: the read wait not passed on; every
+  action of the read wait kept; every wait ends the search; no answer ends it;
+  a start does not end it; the state not checked; each of Ready, Building,
+  Review and CI left out; no wait after the guard kept open; each one kept
+  open; each of the pause, the release stop and the version left out.
