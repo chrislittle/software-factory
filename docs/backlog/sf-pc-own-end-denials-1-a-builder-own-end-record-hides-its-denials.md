@@ -205,3 +205,7 @@ FactoryWords. CI runs the full suite on the head.
    folder part leaves it out, when the line says the denials.
 3. The read of the names of one folder has no limit. The design says why.
 4. The paragraph "Measured" above says what the planted folders held.
+
+Mutation checks of these notes: 3 applied, 3 caught (the workers of unread
+lines not left out, a line with other words left out too, no time limit for
+the status logs).
