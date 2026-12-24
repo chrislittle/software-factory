@@ -196,6 +196,7 @@ Describe 'the work type: the coordinator sets it once, and only an owner replace
         @{ What = 'an owner set it before routing'; Labels = @('worker:a'); Lines = @('owner +worker:a') }
         @{ What = 'an owner replaced it'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner -worker:a', 'owner +worker:b') }
         @{ What = 'an owner added the new type and then removed the old one'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner +worker:b', 'owner -worker:a') }
+        @{ What = 'a type is gone with no event, and an owner added the correct type and then removed another one'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'worker +worker:c', 'owner +worker:b', 'owner -worker:c') }
         @{ What = 'a type is gone with no event, and an owner set another one'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner +worker:b') }
         @{ What = 'an owner cleared the change of a worker with another label, and the coordinator routed again'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'worker -worker:a', 'worker +worker:a', 'owner -worker:c', 'coordinator +worker:b', 'worker -worker:a') }
         @{ What = 'an owner removed it, and the coordinator routed again'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner -worker:a', 'coordinator +worker:b') }

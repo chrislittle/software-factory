@@ -92,7 +92,7 @@ can (SF-OWNER-LABEL-SANDBOX-1). On the GitHub
 Actions host each workflow of the target has the coordinator's identity
 (SF-ACTIONS-HOST-IDENTITY-1).
 
-**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (181 tests of the parser,
+**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (182 tests of the parser,
 the rules and the step table, after review round 3). `tests/unit/Coordinator.Tests.ps1` has a new
 part with whole runs on a model of GitHub: a removed wait, a reset round, a
 changed work type, the owner's repair of each, a failed read, a late event,
@@ -202,7 +202,11 @@ label that the run wrote and that is gone is Not known.
    first builder.
 5. The trap is in the review-traps skill.
 
-Mutations of the round: @@MUT@@
+Mutations of the round: 61 applied, 61 caught (all mutations of the
+changed file, the new rules included). The first pass left two survivors of
+62. One was a missing test: the owner adds the correct type first and then
+removes another one. One was a condition that changed nothing: the code no
+longer has it.
 
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),

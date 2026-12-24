@@ -130,7 +130,7 @@ function Get-SfTrustedLabelProblem {
         if ($one.By -ceq 'owner') {
             $lost = $null
             if ($one.Kind -ceq 'labeled') {
-                foreach ($older in @($on.Keys)) { $settled[$older] = ($older -cne $label) }
+                foreach ($older in @($on.Keys)) { $settled[$older] = $true }
                 $on[$label] = 'trusted'
                 $last = $label
             }
