@@ -33,6 +33,16 @@ BeforeAll {
     $script:commitA = 'a' * 40
     $script:start = [DateTimeOffset]::Parse('2026-12-05T10:00:00Z')
 
+    # SF-TEST-PATH-LENGTH-1: the worker folders are in one folder with a short
+    # name in the temporary folder, not in TestDrive. The factory refuses a
+    # clone path longer than 160 characters, and TestDrive adds 37 characters
+    # to the temporary folder path: with a longer one, 43 tests failed. No
+    # -Force: a folder that exists is an error, so two test runs never share
+    # one. AfterAll removes it.
+    $script:workerRoots = Join-Path ([System.IO.Path]::GetTempPath()) ('sfw-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+    $null = New-Item -ItemType Directory -Path $script:workerRoots -ErrorAction Stop
+    $script:workerRootCount = 0
+
     function New-SfTestStartBody {
         <# A start record as the coordinator writes it (its own writer). #>
         param([string]$Kind = 'builder', [int]$Round = 1, [string]$StartCommit = '', [string]$WorkType = $script:pcBuilder, [string]$RulesCommit = '', [long]$Issue = 7)
@@ -155,7 +165,8 @@ BeforeAll {
         <# Points the module's boundary at the model; call inside an It or a BeforeEach. #>
         param($Hub)
         $script:hub = $Hub
-        $env:SF_PC_WORKER_ROOT = Join-Path $TestDrive ('workers-' + [guid]::NewGuid().ToString('n'))
+        $script:workerRootCount++
+        $env:SF_PC_WORKER_ROOT = Join-Path $script:workerRoots ([string]$script:workerRootCount)
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorTargetFile {
             $h = $script:hub
             Test-SfTestCall -Hub $h -What "the read of $Path"
@@ -314,6 +325,7 @@ BeforeAll {
 
 AfterAll {
     Remove-Item Env:SF_PC_WORKER_ROOT -ErrorAction SilentlyContinue
+    if ($script:workerRoots) { Remove-Item -LiteralPath $script:workerRoots -Recurse -Force -ErrorAction SilentlyContinue }
     Unblock-SfExternalCalls
 }
 
@@ -508,7 +520,9 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $script:h.clones.Count | Should -Be 0
         $script:h.scriptRuns.Count | Should -Be 0
         $r.Started | Should -Be 0
-        ($r.Report -join "`n") | Should -Match 'Issue 7, builder, round 1: The path of the clone is \d+ characters long, and the limit is 160\. Set SF_PC_WORKER_ROOT to a shorter full path\. The command posted no claim\.'
+        # The clone path after the root: /<12 characters>/builder-1-<8 characters>/clone.
+        $length = $env:SF_PC_WORKER_ROOT.Length + 1 + 12 + 1 + 'builder-1-'.Length + 8 + 1 + 'clone'.Length
+        ($r.Report -join "`n") | Should -Match "Issue 7, builder, round 1: The path of the clone is $length characters long, and the limit is 160\. Set SF_PC_WORKER_ROOT to a shorter full path\. The command posted no claim\."
     }
 
     It 'the worker folder holds the full names of the worker before the clone' {
