@@ -649,7 +649,7 @@ Describe 'work-type registry: routing (design section 7)' {
             @{ What = 'a job with no local suite answer'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = $false; needsPcTool = $false }; Running = @{}; Want = '*local suite*' }
             @{ What = 'a risk answer that is text'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = 'no'; needsPcTool = $false; needsLocalSuite = $false }; Running = @{}; Want = '*risky*' }
             @{ What = 'a running count that could not be read'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'claude-code-pc-builder' = $null }; Want = '*running jobs*' }
-            @{ What = 'running jobs of a type the registry does not hold'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'old-builder' = 1 }; Want = '*not in the registry*' }
+            @{ What = 'running jobs of a type the registry does not hold'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'old-builder' = 1 }; Want = '*not a builder in the registry*' }
         ) {
             $r = Select-SfType (New-SfRegistry) $Job $Running
             $r.Result | Should -Be 'not-known'

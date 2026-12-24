@@ -5972,6 +5972,31 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         @($gh.calls | Where-Object { $_ -like "GET *contents/$script:routeItem" }).Count | Should -Be 0
     }
 
+    # SF-REGISTRY-REMOVE-1: job 9 runs on a work type that the owner took out
+    # of the registry.
+    It 'a job runs on a type that is not in the registry: a <Complexity> job <Word>' -ForEach @(
+        @{ Complexity = 'simple'; Extra = @(); Started = 'copilot-coding-agent'; Word = 'still gets a builder with no shared limit' }
+        @{ Complexity = 'complex'; Extra = @(); Started = $null; Reason = 'Not known: jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. Put the work type back and set it to off, or let those jobs finish. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.'; Word = 'for the shared PC limit gets no builder' }
+        @{ Complexity = 'complex'; Extra = @('worker:claude-code-pc-builder'); Started = $null; Reason = 'Not known: jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. Put the work type back and set it to off, or let those jobs finish. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.'; Word = 'that has the label of a PC builder gets no builder' }
+    ) {
+        $gh = New-SfRouteGitHub -Complexity $Complexity -Extra $Extra
+        Add-SfFakeIssue -Gh $gh -Number 9 -Title 'SF-DEMO-9: a job on a removed type' -Labels @('factory:building', 'worker:old-pc-builder', 'round:1')
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $starts = @(Get-SfStarts $gh)
+        if ($Started) {
+            $starts.Count | Should -Be 1
+            $starts[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $Started"
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        }
+        else {
+            $starts.Count | Should -Be 0
+            $gh.issues['7'].labels | Should -Contain 'factory:ready'
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $Reason
+        }
+    }
+
     It 'an item file that main does not hold: the job waits for the owner with the path, and gets no work type label' {
         $gh = New-SfRouteGitHub -Item $null
         Use-SfFakeGitHub $gh

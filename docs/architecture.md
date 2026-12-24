@@ -263,7 +263,7 @@ It is the one place that says which tool fills each role.
 - **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds each work type. The install copies it. Only the starter set is on: the work types of the first end-to-end run ([design section 7, The starter set](design.md); [SF-WORKTYPE-STARTER-SET-1](backlog/sf-worktype-starter-set-1-a-built-in-starter-set-of-work-types.md)). A work type whose tool the owner does not have is off. The owner adds another work type with `-AcceptUnproven <key>`.
 - **Proof values.** Each entry is `proven`, `to-prove` or `not-built`. No owner can accept a `not-built` entry, and routing never uses one.
 - **Writes.** Nothing. The owner changes the registry with a pull request.
-- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1), [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) and [`StarterSet.Tests.ps1`](../tests/unit/StarterSet.Tests.ps1).
+- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1), [`RegistryRemovedType.Tests.ps1`](../tests/unit/RegistryRemovedType.Tests.ps1), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1), [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) and [`StarterSet.Tests.ps1`](../tests/unit/StarterSet.Tests.ps1).
 
 | Role | Catalogue entries (proof value); the entry of the starter set in bold |
 |---|---|
