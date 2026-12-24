@@ -159,8 +159,8 @@ Describe 'the three conditions of a delete' {
         @{ Name = 'a start record of another round'; Set = { New-SfTestTicket -Round 2 }; Line = 'Not known: the start record on the job ticket is not the one' }
         @{ Name = 'the process runs'; Set = { New-SfTestTicket; $script:alive['1007'] = $true }; Line = 'The process of the worker still runs' }
         @{ Name = 'the process cannot be read'; Set = { New-SfTestTicket; $script:alive['1007'] = 'throw' }; Line = 'Not known: the command could not read the worker process' }
-        @{ Name = 'worker.json cannot be read'; Set = { New-SfTestTicket; [System.IO.File]::WriteAllText((Join-Path (Get-SfTestPath) 'worker.json'), 'no') }; Line = 'Not known: the command could not read which process' }
-        @{ Name = 'worker.json is gone and the wrapper is there'; Set = { New-SfTestTicket; [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker.json')); [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker-command.json')) }; Line = 'Not known: the command could not read which process' }
+        @{ Name = 'worker.json cannot be read'; Set = { New-SfTestTicket; [System.IO.File]::WriteAllText((Join-Path (Get-SfTestPath) 'worker.json'), 'no') }; Line = 'Not known: the command could not read which process the worker had. If you know that the worker does not run, delete the folder ' }
+        @{ Name = 'worker.json is gone and the wrapper is there'; Set = { New-SfTestTicket; [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker.json')); [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker-command.json')) }; Line = 'Not known: the command could not read which process the worker had. If you know that the worker does not run, delete the folder ' }
         @{ Name = 'the id of the process runs with another start time, and there is no exit code'; Set = { New-SfTestTicket; $script:idRuns['1007'] = $true }; Line = 'Not known: a process with the id of the worker runs, and the folder has no exit code of the worker. If you know that the worker does not run, delete the folder ' }
     ) {
         $folder = New-SfTestFolder

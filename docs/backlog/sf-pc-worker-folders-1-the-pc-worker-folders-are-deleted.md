@@ -128,7 +128,8 @@ something through a link that came after the check:
 - The report line for a process that has the id of an old worker says what
   the owner can do.
 
-Mutation checks of this round: @M2@.
+Mutation checks of this round: 18 applied, 18 caught, one of them
+after a new test for the advice in the report line.
 
 Known limits:
 
