@@ -78,8 +78,13 @@ Describe 'the module manifest' {
         $script:manifest.PrivateData.PSData.ProjectUri | Should -Match '^https://example\.com/'
     }
 
-    It 'names no licence until the owner chooses one' {
-        $script:manifest.PrivateData.PSData.ContainsKey('LicenseUri') | Should -BeFalse
+    # SF-SHARING-FILES-1: the owner chose the MIT licence on 2026-12-10. Before,
+    # this test said that the manifest names no licence.
+    It 'names the MIT licence, and the copyright line of the LICENSE file' {
+        $script:manifest.PrivateData.PSData.LicenseUri | Should -BeExactly 'https://choosealicense.com/licenses/mit/'
+        $line = @(Get-Content -LiteralPath (Join-Path $script:repoRoot 'LICENSE') | Where-Object { $_ -match '^Copyright\b' })
+        $line.Count | Should -Be 1
+        $script:manifest.Copyright | Should -BeExactly "$($line[0])."
     }
 }
 

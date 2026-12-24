@@ -8,7 +8,7 @@
     # The project's name, never a person (CLAUDE.md hard rule 11).
     Author            = 'Software Factory'
     CompanyName       = 'Software Factory'
-    Copyright         = 'The Software Factory project.'
+    Copyright         = 'Copyright (c) 2026 the Software Factory contributors.'
     Description       = 'The Software Factory works the backlog of one GitHub repository with AI workers. It holds the bootstrap that puts the factory into a repository, the check of what a repository still needs, the guard, the step table, the work-type registry and the owner''s merge command.'
     PowerShellVersion = '7.2'
     CompatiblePSEditions = @('Core')
@@ -43,9 +43,11 @@
         PSData = @{
             Tags       = @('GitHub', 'automation', 'CI', 'backlog', 'PSEdition_Core')
             # A placeholder until the owner chooses where the project is
-            # public (design section 12). LicenseUri is left out until the
-            # owner chooses a licence.
+            # public (design section 12).
             ProjectUri = 'https://example.com/software-factory'
+            # The MIT licence (SF-SHARING-FILES-1). The page of the licence,
+            # because the address of the LICENSE file names a real account.
+            LicenseUri = 'https://choosealicense.com/licenses/mit/'
         }
     }
 }
