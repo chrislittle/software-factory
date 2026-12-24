@@ -629,16 +629,32 @@ and what waits for it.
       GitHub are not verified.
     - What waits: SF-STRANGER-RUNS-SANDBOX-1.
 
-21. **Decide if a change to the agent files that the factory installs gets a security pass**
+21. **Decide which more files that give an agent its rules get the review and the security pass, and how a change to a rule file is judged**
     (SF-OWN-RULES-RISKY-PATH-2).
-    - The install writes three agent files into a target: the builder, the
-      reviewer and the security reviewer. Their source is in this repository.
-      Today a change to that source is a change to documents, with no review.
-    - The choices: add these files, and the rule files of other agent tools,
-      to the risky paths of AGENTS.md section 5, or leave the list as it is.
-    - The build session recommends the first choice. Its cost is one review
-      and one security pass for each such change.
-    - What waits: nothing. Until you decide, the list stays as it is.
+    - Question 1: three groups of files are not on the list of risky paths of
+      AGENTS.md section 5. A change to them can be read as a change to
+      documents only, with no review. The groups are:
+      1. the agent files that the install writes into a target (the builder,
+         the reviewer and the security reviewer);
+      2. the decider's prompt;
+      3. the rule files of other agent tools, and a rule file in a subfolder.
+      - The choices: add the three groups to the list, or leave the list as it
+        is. The build session recommends to add them.
+    - Question 2: a reviewer can read its rules from the branch that it
+      reviews. So a rule that the branch makes weaker can judge itself.
+      - The choices: the reviewers judge a rule file by its text before the
+        branch, or they work as today. The build session recommends the first
+        choice.
+    - Question 3: must the skill of the security pass name the defects of a
+      rule file, for example a new tool of a saved agent?
+      - The choices: name them, or leave the skill as it is. The build session
+        recommends to name them, as things to look at and not as sure defects.
+    - Question 4: a review asks for a new entry in the review-traps skill,
+      and the branch adds it after the verdict. Does the branch need a full
+      review again?
+      - The choices: a full review, or only the check of that diff. The build
+        session recommends the check of that diff, and the security pass.
+    - What waits: nothing. Until you decide, the rules stay as they are.
 
 ## Done
 

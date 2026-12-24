@@ -33,12 +33,9 @@ range, ignore the rest and say so in your report. Read the diff cold.
 - The diff: `git -C <worktree> diff <range>` (`main...HEAD` when the task
   names no range). Read product code, cloud scheduled task prompts, scripts
   and workflows. Skip tests, and skip docs other than the rule files of this
-  repository, the agent guide and the prompts that the owner copies
-  (`docs/agent-guide.md`, `README.md`, `docs/user-guide.md`).
-- When the diff touches the rule files of this repository (`CLAUDE.md`,
-  `AGENTS.md` and `.claude/`), read each one also as it was before the branch:
-  `git -C <worktree> show <start of the range>:<file>`. Your own rules can come
-  from the files that the branch changes.
+  repository (`CLAUDE.md`, `AGENTS.md` and `.claude/`), the agent guide and the
+  prompts that the owner copies (`docs/agent-guide.md`, `README.md`,
+  `docs/user-guide.md`).
 - How the factory already guards what the diff touches: the boundary folder,
   the guard's refusals, who can set each label the step table reads.
 

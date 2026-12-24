@@ -6,9 +6,10 @@
 
 ## The owner's decision (2026-12-24)
 
-The owner chose the first choice below: add `CLAUDE.md`, `AGENTS.md` and
-`.claude/` to the list of risky paths. The owner answered "yes" to that
-recommendation in the conversation of the build session.
+The question, in the conversation of the build session: "Should I add
+`CLAUDE.md`, `AGENTS.md` and `.claude/` to the risky paths, so that a change to
+them gets the review and the security pass?" The owner answered "yes". The
+decision ends there.
 
 ## What is wrong
 
@@ -50,40 +51,48 @@ repository.
 - AGENTS.md section 5 names the rule files of this repository as one risky
   path: `CLAUDE.md`, `AGENTS.md`, and each file in `.claude/`. That folder has
   the skills and the saved agents today. A settings file there counts too.
-- No edit is too small. A branch that adds one entry to
+- AGENTS.md applies the decision with two more sentences. They are not the
+  owner's words. No edit is too small: a branch that adds one entry to
   `.claude/skills/review-traps/SKILL.md` gets the review and the security
-  pass. This is also true when the review of that branch asked for the entry.
-  So a branch on no other risky path can get a security pass late.
-- A work item file in `docs/backlog/` stays a change to documents.
+  pass. A work item file in `docs/backlog/` stays a change to documents.
 - The security-review skill and the agent `sf-security-reviewer` name the rule
-  files, and the pass does not skip them as documents. The skill says what to
-  look for in them. The reviewer can load its own rules from the files that
-  the branch changes. So it also reads each file as it was before the branch,
-  and judges the change by that text.
-- AGENTS.md section 0, design sections 12 and 15, `docs/architecture.md` and
+  files, and the pass does not skip them as documents.
+- Design sections 12 and 15, `docs/architecture.md` and
   `docs/owner-actions.md` agree. Owner action 19 is in Done.
 - `tools/Update-SfCopilotInstructions.ps1` ran.
 - The product's own floor of risky paths (`Get-SfRiskyPathFloor`) did not
   change.
 
 **Tests.** `tests/unit/AgentGuide.Tests.ps1` holds the entry of the list word
-for word, and each of the three names. It refuses a second sentence about an
-exemption in the section. It holds the skill, the agent and the design row.
-Before the documents changed, 7 of its tests failed for that reason.
+for word, and each of the three names. It holds the skill, the agent and the
+design row. It also refuses a second exemption in the two sections of the
+review and the security pass. That check knows these words only: "exempt", and
+"no", "not need", "without" or "skip" before "review" or "security pass" in one
+sentence. Before the documents changed, the tests of the list, the skill, the
+agent and the design row failed.
 
-**Mutation checks:** 22 applied, 22 caught. 9 changed AGENTS.md: each of the
-three names removed, only the skills of `.claude/`, an exception for a small
-edit, an exception for an entry that the review asked for, a work item file as
-a rule file, the old exemption, and a second exemption. 5 changed the skill,
-4 the agent and 1 the design row. 3 broke the test's own checks. The first run
-caught 21: no test held the line of the agent that reads the older text. That
-line has a test now, and the mutation is caught.
+**Mutation checks:** 21 applied, 21 caught, on the text after review round 1.
+10 changed AGENTS.md: each of the three names removed, only the skills of
+`.claude/`, an exception for a small edit, a work item file as a rule file, the
+old exemption, and a second exemption in three forms. 3 changed the skill, 3
+the agent and 1 the design row. 4 broke the test's own checks.
 
-**Full suite.** 7575 passed, 0 failed, 3 skipped. The node tests passed: 11 files.
+**Full suite,** before review round 1: 7575 passed, 0 failed, 3 skipped. The
+node tests passed: 11 files.
 
-**What the test does not hold.** The new sentence of AGENTS.md section 0. It
-repeats section 5.
+**Review round 1 (FIX FIRST: 3 to fix, and a note).**
 
-**Filed.** SF-OWN-RULES-RISKY-PATH-2 (owner action 21): the agent files that
-the install writes into a target, the decider's prompt, and the rule files of
-other agent tools are not on the list.
+- The design and the test recorded more than the owner decided. The owner's
+  part now ends at the question and the "yes".
+- Owner action 21 asked less than its item, and stated as a fact what "can be
+  read as" a change to documents. It asks the same now.
+- Design section 15 counts the rows of section 12 that name it. The new row
+  made that count false. The new row does not name section 15 now.
+- The branch had rules beside the decision: a rule file judged by its text
+  before the branch, and a list of defects in the skill. They are out. They are
+  choices for the owner in SF-OWN-RULES-RISKY-PATH-2.
+- The check for a second exemption knew only "exempt". It knows more words now.
+
+**Filed.** SF-OWN-RULES-RISKY-PATH-2 (owner action 21): more files that give an
+agent its rules, a changed rule that can judge itself, what the pass looks for,
+and an entry added after the verdict.
