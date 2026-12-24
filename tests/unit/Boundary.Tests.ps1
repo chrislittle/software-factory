@@ -270,7 +270,8 @@ BeforeAll {
                     }
                     elseif ($bare -eq 'new-object') {
                         $made = Get-SfStartedProgram -Command $cmd -Cmdlet 'New-Object' -Parameter 'TypeName'
-                        # The binder knows -ComObject on Windows only.
+                        # The binder knows -ComObject on Windows only. On Linux it takes
+                        # a word after it as the type.
                         if (@($cmd.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and 'ComObject' -like "$($_.ParameterName)*" }).Count) { $made = $null }
                         if ($cmd.Extent.Text -match $netTypes) { "${rel}:$line makes a network object" }
                         # The name with its namespace is found as a string, below.
@@ -452,6 +453,7 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'New-Object -Debug of a run-time type'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Debug `$t 'gh' }" }
         @{ What = 'New-Object -Verbose ProcessStartInfo'; Says = 'makes an object that starts a process'; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { New-Object -Verbose ProcessStartInfo 'gh' }" }
         @{ What = 'New-Object -Com'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Com:WScript.Shell }" }
+        @{ What = 'New-Object -Com and a word after it'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Com WScript.Shell Contoso.Type }" }
         # The same review: a program or a cmdlet that starts another program.
         @{ What = 'env gh'; Says = 'starts another program'; Code = "function Move-SfJob { env gh pr merge 1 }" }
         @{ What = 'sudo gh'; Says = 'starts another program'; Code = "function Move-SfJob { sudo gh pr merge 1 }" }

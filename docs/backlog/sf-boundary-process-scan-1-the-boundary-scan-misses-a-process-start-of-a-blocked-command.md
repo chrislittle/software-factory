@@ -72,8 +72,11 @@ line once.
 By the same decision, `Start-Process` counts when its first argument is a
 run-time value, and `New-Object` when its type is not plain text. Each
 `Invoke-Expression` counts, and each call of a program that starts another
-program (`env`, `sudo`, `cmd`, `sh`, `Invoke-Item` and others). SF-GATES-2
-reads `-FilePath` by its name.
+program (`env`, `sudo`, `cmd`, `sh`, `Invoke-Item` and others).
+
+**`-FilePath` by name is part of this item now.** SF-GATES-2 asked for it. The
+function `Get-SfStartedProgram` is the one of its branch (commit dd7e6fe),
+extended to the type of `New-Object`, so the two branches hold one reader.
 
 **The repository check found no violation** in `src/` with the new rules.
 
@@ -129,8 +132,27 @@ the code; `git -C:dir push` was found already. The new trap kind is in the
 review-traps skill. Mutation checks of the fix round: 24 applied, 24 caught.
 17 break a new rule each, and 7 remove one program that has a planted case
 from the list of programs that start another one. In the first run, the short
-form of `-TypeName` survived; it has a case now. The other names of that list
-have no planted case of their own.
+form of `-TypeName` survived; it had a case after that.
+
+**Re-check of f7295ce: FIX FIRST.** The hand-made reading of the parameters
+lost calls that e8c48fc found (`Start-Process -WindowStyle:Hidden gh`,
+`New-Object -Verbose $t 'gh'`), and gave a false alarm for
+`Start-Process -Wait:$true notepad`. PowerShell's own binder
+(`StaticParameterBinder`) reads the parameters now. Each form of the re-check
+has a planted case: 13 more calls to find and 2 more forms to leave alone. 17
+cases failed before the code. Two rules stay beside the binder: a splatted
+table counts, because the binder reads nothing in it, and `-ComObject` counts,
+because the binder does not know it on Linux.
+
+**A case for each program that starts another one.** All 20 names of
+`$starters` have a planted case now.
+
+**Mutation checks on the last code: 70 applied, 70 caught.** The first 37 ran
+again, 5 of them (M10 to M13 and M34) in the form that the new code has. 5
+break the other rules of the fix round, 8 break the reading by the binder, and
+20 remove one name of `$starters` each. In the first run 2 survived, both on
+`-ComObject`; a planted case catches them now. These runs left out the two
+tests that read the repository, so a planted case catches each one.
 
 **Left out:** SF-BOUNDARY-INDIRECT-CALLS-1 holds the forms that the scan still
 does not see. A run on 2026-12-24 planted them, and the scan found none.
