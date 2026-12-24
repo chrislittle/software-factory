@@ -64,6 +64,11 @@ the copyright line of the `LICENSE` file. Before the change, 13 of the 14 new
 tests and the changed test failed. The one that passed checks the matchers on
 planted text.
 
+**Mutation checks.** 20 applied, 20 caught: four edits of `LICENSE` (the
+name, the year, the title, one word), three README links, three edits of
+`SECURITY.md` (an address, the secret rule, the route while the form is off),
+five links of `CONTRIBUTING.md`, `LicenseUri`, `Copyright`, and each of the
+three rules of the licence check.
 
 **Found on the way.**
 
