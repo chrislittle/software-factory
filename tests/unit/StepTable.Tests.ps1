@@ -2504,6 +2504,25 @@ Describe 'the step table: the test record step (SF-TEST-RECORD-WRITER-1)' {
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 
+    # SF-RUNNING-WORKER-NO-END-1: this wait ends at the time limit of the
+    # worker. A reviewer pushes nothing, so past its limit the builder starts.
+    # A builder past its limit can still push, so the job waits for the owner.
+    It 'a <Kind> past its time limit does not keep that wait: the step is <Step>' -ForEach @(
+        @{ Kind = 'reviewer'; Step = 'back-to-builder'; Starts = 1 }
+        @{ Kind = 'security-reviewer'; Step = 'back-to-builder'; Starts = 1 }
+        @{ Kind = 'builder'; Step = 'wait-for-owner'; Starts = 0 }
+    ) {
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict 'NO TEST')
+        $late = New-SfWorker -Kind $Kind -Round 2 -StartCommit $script:TH -State 'running'
+        $job = New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'NO TEST'); workers = @((New-SfWorker -Round 2 -StartCommit $script:B), $late) }
+        (Get-SfStep $job).Step | Should -BeExactly 'wait'
+        # The reader's words for a worker past its limit (Add-SfWorkerTimeLimit).
+        $late['state'] = 'failed'; $late['pastLimit'] = $true; $late['limitMinutes'] = 1440
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly $Step
+        (Get-SfDo $out 'start-worker').Count | Should -Be $Starts
+    }
+
     It 'a risky job whose builder runs on a GitHub-hosted runner: the test record sends it back to no builder, and the job waits for the owner (SF-ROUTE-RISK-LABEL-1)' {
         # The guard's decision comes from the labels with no risk label, so
         # its one refusal is the test record. The job's own labels hold
