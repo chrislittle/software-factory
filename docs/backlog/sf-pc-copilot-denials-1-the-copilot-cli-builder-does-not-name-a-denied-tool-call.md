@@ -110,7 +110,9 @@ test that asked for no reason is replaced, because the rule changed.
 output of Claude Code, and the words dropped at each of the four ends.
 
 **The full suite.** `./tools/Invoke-SfTests.ps1` on Linux, with main merged
-in, passed. Only this item file changed after it, and its gates ran again.
+in, passed. Commit 6353cf1f records it. `main` was merged into the branch again
+after that commit, and the full suite did not run here on that result. `CI
+result` on the pull request runs it on the last commit.
 
 **Not measured on Windows.** The builder ran the tests on Linux only. No
 Copilot CLI builder ran on the PC with this code. SF-PC-WORKER-SANDBOX-1 holds
