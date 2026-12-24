@@ -23,6 +23,10 @@ reviewer reports it under NEW TRAP KINDS).
 - A function's help block keeps the old behaviour beside the new contract.
   Spot: read the whole help block of each function whose body changed.
 - A schema `description` still describes the old field after the edit.
+- A reworded sentence leaves a negative assertion on the old words ("does not
+  say X"). No code prints the old words now, so the test cannot fail. Spot:
+  search tests/ for the old words. Make the code print the new sentence in
+  the wrong place, and check that the test fails.
 
 ## A failure branch undoes the new rule
 
@@ -98,6 +102,11 @@ reviewer reports it under NEW TRAP KINDS).
 - A .NET pattern that ends in `$` also matches before a line feed at the end
   of the text, so an id with a line feed passes. Spot: each pattern that
   decides if a value is an id or a version ends in `\z`.
+- A depth limit on written nesting that a walk through references goes
+  around: the reader stops at 40 levels, but a chain of 5000 aliases is 5000
+  calls deep and one level in the text. Spot: for each function that calls
+  itself, ask what one step follows (a level, or a reference), and run it on a
+  long chain. Then ask what the caller does when it throws.
 - `@(Get-Summary).Count` after a function changed from a list to a summary:
   always 1. Spot: open the function each counted result comes from.
 
@@ -209,6 +218,13 @@ reviewer reports it under NEW TRAP KINDS).
 - An undo that clears a value without checking that the factory set it (a
   label the owner set by hand).
 - Two classifiers that read one GitHub or Azure status in two ways.
+- Two readers of one text that are compared on one field, while the guard
+  trusts other fields from the weaker reader. Spot: list each field that the
+  guard uses, and which reader gave it.
+- An exact comparison in PowerShell (`-ceq`, `-cin`, `-ccontains`) of text from
+  outside. It ignores some characters that nobody sees, for example U+200B.
+  Spot: run the comparison with U+200B in the passing word (the
+  powershell-traps skill).
 - An action that decides "is anybody working on this job" from the stored
   state, while its siblings ask the lock.
 - A hand-kept list of steps or labels that leaves out one with the same risk.
