@@ -434,7 +434,7 @@ Some frequent reasons:
 | Reason | What to do |
 |---|---|
 | The reviewer asked for a fix in round 3. | Round 4 never starts. Read the findings. Then stop the job, or write a new item for the rest. |
-| GitHub did not answer 3 runs in a row. | Look at Connections. When the reads work again, remove the label. If GitHub still fails, the job waits again. |
+| GitHub did not answer for 2 hours. | Look at Connections. When the reads work again, the coordinator removes the label itself on its next run. If the label stays, remove it. If you remove it while GitHub still fails, the job waits again. |
 | The coordinator starts no builder. The work type has no start script on the default branch. | Add each script that the reason names to the default branch. Then remove the label. The next run reads the scripts again and starts the worker. |
 | The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
 | The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |

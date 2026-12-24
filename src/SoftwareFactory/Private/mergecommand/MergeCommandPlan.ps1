@@ -176,7 +176,7 @@ function New-SfMergeCommandStatus {
     }
 
     $doc = [ordered]@{
-        schemaVersion = 3
+        schemaVersion = 4
         issue         = $Issue
         item          = $Existing['item']
         state         = 'merged'
@@ -188,6 +188,8 @@ function New-SfMergeCommandStatus {
         ciResult      = [ordered]@{ result = 'passed'; commit = $Head; link = $ciLink }
         needsOwner    = [bool]($all -ccontains 'factory:needs-owner')
         failedReadRuns = 0
+        failedReadSince = $null
+        readWaitAt    = $null
         reason        = ('The pull request is merged at commit {0}.' -f (Get-SfShortCommit $Head))
         doneMeans     = Get-SfStatusDoneMeansField -Status $Existing
         merge         = [ordered]@{ commit = $Head; reviewLink = $reviewLink; ciRunLink = $ciLink }

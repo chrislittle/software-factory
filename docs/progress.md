@@ -166,7 +166,8 @@ of merges.
   - SF-ACTIONS-HOST-1 (33): the coordinator in a GitHub Actions workflow. It
     ran live in `factory-sandbox`.
   - SF-PAUSE-WORKERS-1 and SF-READ-WAIT-1 (34): the pause stops new workers;
-    a failed read waits up to 3 runs before it asks you.
+    a failed read waits before it asks you. Since SF-READ-WAIT-TIME-1 the
+    limit is 2 hours, and the wait ends when GitHub answers again.
   - SF-ACTIONS-BOOTSTRAP-1 and SF-TOOLS-COPILOT-1 (35): a Copilot-only team
     can install the factory. In `factory-sandbox-new` the GitHub Actions
     coordinator moved a job to Building with no Claude. The hourly run is off

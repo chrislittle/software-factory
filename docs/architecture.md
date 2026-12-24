@@ -191,7 +191,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 
 - **Code.** [`Public/Invoke-SfCoordinatorRun.ps1`](../src/SoftwareFactory/Public/Invoke-SfCoordinatorRun.ps1) is the entry point. [`Private/coordinator/`](../src/SoftwareFactory/Private/coordinator/) holds the run, the job reader, the lock and the host check. [`Private/external/CoordinatorGitHub.ps1`](../src/SoftwareFactory/Private/external/CoordinatorGitHub.ps1) holds its GitHub calls.
 - **How a run starts.** The Claude Code cloud scheduled task runs the fixed prompt [`src/routines/coordinator.prompt.md`](../src/routines/coordinator.prompt.md). When `command -v pwsh` finds no PowerShell, the prompt downloads one pinned PowerShell file and checks its hash. Then it runs the entry point. The GitHub Actions workflow runs the template [`factory-coordinator.yml`](../src/SoftwareFactory/Templates/bootstrap/factory-coordinator.yml), which the install copies into the target.
-- **Which jobs.** A run for an issue steps that job. A run with no issue (`-Issue none`) does intake first, then reads the open issues and steps each job ticket at To sort, Ready, Building, Review or CI that does not wait for the owner (`Select-SfJobsToStep`). So it steps at To sort the job ticket that intake made in the same run ([SF-INTAKE-HOURLY-1](backlog/sf-intake-hourly-1-the-hourly-run-does-not-step-a-job-at-to-sort.md)).
+- **Which jobs.** A run for an issue steps that job. A run with no issue (`-Issue none`) does intake first, then reads the open issues and steps each job ticket at To sort, Ready, Building, Review or CI that does not wait for the owner (`Select-SfJobsToStep`). It reads the comments of each job ticket that waits for the owner, and steps it only when failed reads alone made it wait (`Get-SfWaitingJobNeed`). So it steps at To sort the job ticket that intake made in the same run ([SF-INTAKE-HOURLY-1](backlog/sf-intake-hourly-1-the-hourly-run-does-not-step-a-job-at-to-sort.md)).
 - **Reads.**
   - the settings file and the registry, from the default branch;
   - the job ticket and every comment on it;
@@ -210,7 +210,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 - **The lock.** With `-Lock comments`, for the cloud scheduled task, a run posts `claim job N token <random>`, waits 10 seconds, and reads the lock issue. After the last release, the claim with the lowest comment id wins. With `-Lock none`, for the GitHub Actions workflow, a concurrency group lets one run go at a time.
 - **The host check.** `Get-SfCoordinatorHostProblem` reads the registry first. A run does nothing when the registry names the other host, or when the registry cannot be read.
 - **Limits.** No step after 7 minutes, a claim is stale after 30 minutes, and 5 steps for one job in one run.
-- **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment. At 3 runs in a row, the job waits for the owner.
+- **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment, and `failedReadSince` holds the time of the first one. When the reads fail for 2 hours, in 3 runs in a row or more, the job waits for the owner. When all reads work again, the coordinator ends that wait if the issue events show that it set the label for it ([`ReadWait.ps1`](../src/SoftwareFactory/Private/steps/ReadWait.ps1), design section 14.1).
 - **Failed lock reads** ([SF-LOCK-UNKNOWN-1](backlog/sf-lock-unknown-1-a-lock-read-that-keeps-failing-reaches-the-owner.md), design section 5). A run that cannot read the lock issue writes nothing to the job. If it posts no release, it posts a lock note. A note comes from a run that could not read the lock issue, from a lock read that was Not known, or from a run that did steps and could not post its release. A run that holds the lock and counts 3 notes after the job's last release and after the owner's last answer makes the job wait for the owner, with the reason "Lock: Not known". The owner's answer is the time an owner last removed `factory:needs-owner` from the job ticket, read from its issue events. A run that held the lock at its last read that worked, with a claim younger than 15 minutes, posts its release after a failed read.
 - **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (343), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (32). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (64). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
 
@@ -227,7 +227,7 @@ It makes no call to GitHub.
   - at Building and at Review, for a job with no `risk:` label, whether the branch changes a risky path ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step);
   - at each worker start, whether the scripts of its work type are on the default branch ([`WorkerScriptGate.ps1`](../src/SoftwareFactory/Private/steps/WorkerScriptGate.ps1)). With no answer, the step table asks the coordinator to read them (`ask-scripts`). A missing script starts no worker, and the job waits for the owner.
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
-- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v3) between two HTML comment markers, under plain lines for the owner.
+- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v4) between two HTML comment markers, under plain lines for the owner.
 - **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (240), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59), [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) (11) and [`WorkerScriptGate.Tests.ps1`](../tests/unit/WorkerScriptGate.Tests.ps1) (27). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
 
 ### 3.5 Routing
@@ -353,7 +353,7 @@ No live PowerShell object crosses a boundary.
 |---|---|---|---|
 | `target-settings` | 4 | the install; the owner | the coordinator, the merge proof, the app |
 | `work-types` | 2 | the install; the owner | the coordinator, routing, the app |
-| `job-status` | 3 | the coordinator; the merge command | the coordinator, the app |
+| `job-status` | 4 | the coordinator; the merge command | the coordinator, the app |
 | `merge-proof` | 4 | `New-SfMergeProof` | the guard |
 | `guard-decision` | 3 | the guard | the step table, the merge command |
 | `app-snapshot` | 1 | `Start-SfApp`, `tools/Export-SfAppSnapshot.ps1` | the page |
@@ -417,7 +417,7 @@ The PC, the session and the control panel hold no state of a job (design rule 4)
 | The state of a job | One `factory:` label on the job ticket |
 | The round, the work type, the risk, the scope and the complexity | `round:<n>`, `worker:<type>`, `risk:`, `scope:` and `complexity:` labels |
 | Waits for the owner | The label `factory:needs-owner`, beside the state label |
-| The reason, the checks and the count of failed reads | The status comment of the job ticket |
+| The reason, the checks, and the count and the time of failed reads | The status comment of the job ticket |
 | A worker that runs, and its result | A start record and an end record, comments on the job ticket |
 | The start of a cloud worker | The label `start:<kind>`, which only makes an event, and claim comments on the job ticket |
 | A review verdict | A record comment with `Verdict:` and the commit it reviewed |

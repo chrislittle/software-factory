@@ -119,7 +119,7 @@ test('a version 1 status comment is still shown: the reader still reads it (SF-R
   // reader accepts it and leaves it as it was, so a snapshot can hold one.
   const v1 = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-status/version-1.json'), 'utf8'));
   eq(v1.schemaVersion, 1, 'the fixture is version 1');
-  eq(JOB_STATUS.schemaVersion, 3, 'the sample is version 3');
+  eq(JOB_STATUS.schemaVersion, 4, 'the sample is version 4');
   const s = app.statusOf({ result: 'ok', document: v1, reason: null, commentLink: null, updatedAt: null });
   eq(s.known, true, 'known');
   eq(s.doc.reason, v1.reason, 'reason');
@@ -136,22 +136,32 @@ test('a version 2 status comment is still shown: the reader still reads it (SF-D
   eq(s.doc.reason, v2.reason, 'reason');
 });
 
-test('a version 3 status comment, with what "done" means, is shown (SF-DONE-MEANS-1)', () => {
-  // Changed on purpose by SF-DONE-MEANS-1: version 3 was a shape the app did
-  // not read. The step table writes version 3 now.
-  eq(JOB_STATUS.schemaVersion, 3, 'the sample is version 3');
+test('a version 3 status comment is still shown: the reader still reads it (SF-READ-WAIT-TIME-1)', () => {
+  // The coordinator wrote version 3 before SF-READ-WAIT-TIME-1, with no times.
+  const v3 = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-status/version-3.json'), 'utf8'));
+  eq(v3.schemaVersion, 3, 'the fixture is version 3');
+  eq(Object.prototype.hasOwnProperty.call(v3, 'readWaitAt'), false, 'the fixture has no readWaitAt');
+  const s = app.statusOf({ result: 'ok', document: v3, reason: null, commentLink: null, updatedAt: null });
+  eq(s.known, true, 'known');
+  eq(s.doc.reason, v3.reason, 'reason');
+});
+
+test('a version 4 status comment, with what "done" means, is shown (SF-DONE-MEANS-1, SF-READ-WAIT-TIME-1)', () => {
+  // Changed on purpose by SF-READ-WAIT-TIME-1: version 4 was a shape the app
+  // did not read. The step table writes version 4 now.
+  eq(JOB_STATUS.schemaVersion, 4, 'the sample is version 4');
   eq(JOB_STATUS.doneMeans.answer, 'written', 'the sample holds a written answer');
   const s = app.statusOf({ result: 'ok', document: JOB_STATUS, reason: null, commentLink: null, updatedAt: null });
   eq(s.known, true, 'known');
   eq(s.doc.reason, JOB_STATUS.reason, 'reason');
-  eq(JOB_MERGED.schemaVersion, 3, 'the merged sample is version 3');
+  eq(JOB_MERGED.schemaVersion, 4, 'the merged sample is version 4');
   eq(app.statusOf({ result: 'ok', document: JOB_MERGED, reason: null }).known, true, 'the merged sample');
 });
 
 test('a status with a shape the app does not read is Not known', () => {
   for (const bad of [
-    Object.assign({}, JOB_STATUS, { schemaVersion: 4 }),
-    Object.assign({}, JOB_STATUS, { schemaVersion: '3' }),
+    Object.assign({}, JOB_STATUS, { schemaVersion: 5 }),
+    Object.assign({}, JOB_STATUS, { schemaVersion: '4' }),
     Object.assign({}, JOB_STATUS, { schemaVersion: 0 }),
     Object.assign({}, JOB_STATUS, { state: 'flying' }),
     Object.assign({}, JOB_STATUS, { needsOwner: 'yes' }),

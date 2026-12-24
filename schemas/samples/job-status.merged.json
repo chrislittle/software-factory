@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "issue": 42,
   "item": "SF-DEMO-1",
   "state": "merged",
@@ -24,6 +24,8 @@
   },
   "needsOwner": false,
   "failedReadRuns": 0,
+  "failedReadSince": null,
+  "readWaitAt": null,
   "reason": "The pull request is merged at commit 3333333.",
   "doneMeans": {
     "answer": "none",

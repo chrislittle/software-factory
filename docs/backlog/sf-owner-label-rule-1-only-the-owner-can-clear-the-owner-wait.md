@@ -27,6 +27,12 @@ SR-13) asks for the same rule where these labels gate something: the
 removal of `factory:needs-owner` counts only from an owner's own label
 event. Use the pause's reader; do not build a second one.
 
+**One removal is not an owner's** (added 2026-12-24 by SF-READ-WAIT-TIME-1).
+The coordinator removes `factory:needs-owner` itself when failed reads caused
+the wait and all reads work again (design section 14.1). It does so only when
+the issue events show that it set that label itself. A rule that counts only
+an owner's removal must let this one count, or such a job waits for ever.
+
 ## What it must prove
 
 - The design change in `docs/design.md` first: which label events count

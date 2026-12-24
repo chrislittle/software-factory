@@ -1,8 +1,8 @@
 # SF-READ-WAIT-TIME-1: a short GitHub fault clears itself and does not leave the job waiting for the owner
 
-**OPEN.** Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 7). Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-read-wait-time-1-a-short-fault-clears-itself. Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 7). Kind: code.
 
-> **Open board** | Stage 1: pieces | 72 | **SF-READ-WAIT-TIME-1** | **A short GitHub fault can put a job in a wait for the owner that never clears itself** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-READ-WAIT-TIME-1** | 2026-12-24. **A job waits for the owner only after 2 hours of failed reads, and the coordinator ends that wait when GitHub answers again** |
 
 ## What is wrong
 

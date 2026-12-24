@@ -54,18 +54,21 @@ BeforeAll {
             The coordinator's status comment for the job at CI, written by the
             factory's own writer. -Version 1 or 2 gives a comment that a
             coordinator wrote before job-status version 2 (SF-READ-WAIT-1) or
-            version 3 (SF-DONE-MEANS-1): the writer writes version 3 only, so
-            that body is put together here. -DoneMeans is the doneMeans field
-            of a version 3 comment; the default is the answer none.
+            version 3 (SF-DONE-MEANS-1), and -Version 3 one from before version
+            4 (SF-READ-WAIT-TIME-1): the writer writes version 4 only, so that
+            body is put together here. -DoneMeans is the doneMeans field of a
+            version 3 or 4 comment; the default is the answer none.
         #>
-        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt, [ValidateSet(1, 2, 3)][int]$Version = 3, [AllowNull()][System.Collections.IDictionary]$DoneMeans = $null)
+        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt, [ValidateSet(1, 2, 3, 4)][int]$Version = 4, [AllowNull()][System.Collections.IDictionary]$DoneMeans = $null)
         $doc = [ordered]@{
-                schemaVersion = 3; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
+                schemaVersion = 4; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
                 review        = [ordered]@{ verdict = 'ship'; commit = $script:head; link = $script:reviewLink }
                 security      = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                 ciResult      = [ordered]@{ result = 'passed'; commit = $script:head; link = $script:prRunLink }
                 needsOwner    = $false
                 failedReadRuns = 0
+                failedReadSince = $null
+                readWaitAt    = $null
                 reason        = 'The guard allowed the merge at commit c2f35db. The job waits for the merge call.'
                 doneMeans     = $(if ($null -ne $DoneMeans) { $DoneMeans } else { [ordered]@{ answer = 'none'; sentences = @() } })
                 merge         = $null
@@ -76,9 +79,10 @@ BeforeAll {
             $doc.reason = 'The pull request is merged at commit {0}.' -f $MergedAt.Substring(0, 7)
             $doc.merge = [ordered]@{ commit = $MergedAt; reviewLink = $script:reviewLink; ciRunLink = $script:prRunLink }
         }
-        if ($Version -ne 3) {
+        if ($Version -ne 4) {
             $doc.schemaVersion = $Version
-            $doc.Remove('doneMeans')
+            $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
+            if ($Version -ne 3) { $doc.Remove('doneMeans') }
             if ($Version -eq 1) { $doc.Remove('failedReadRuns') }
             return ("State: CI. Round 1 of 3.`n$($doc.reason)`n`n<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n")
         }
@@ -325,10 +329,12 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
     }
 
     # Changed on purpose by SF-DONE-MEANS-1: the merge command writes version
-    # 3 now, over a comment of version 1 or 2, with the doneMeans answer none.
-    It 'reads a version <Version> status comment (written before version 3) and writes version 3 over it, with the count 0 and the answer none' -ForEach @(
+    # 3 over a comment of version 1 or 2, with the doneMeans answer none. Since
+    # SF-READ-WAIT-TIME-1 it writes version 4, over version 3 too.
+    It 'reads a version <Version> status comment (written before version 4) and writes version 4 over it, with the count 0 and the answer none' -ForEach @(
         @{ Version = 1 }
         @{ Version = 2 }
+        @{ Version = 3 }
     ) {
         $old = New-SfMcStatusBody -Version $Version
         (& (Get-Module SoftwareFactory) { param($b) ConvertFrom-SfStatusComment -Body $b } $old).Status.schemaVersion | Should -Be $Version
@@ -336,8 +342,10 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'merged'
         $doc = Get-SfMcStatusDoc
-        $doc.schemaVersion | Should -Be 3
+        $doc.schemaVersion | Should -Be 4
         $doc.failedReadRuns | Should -Be 0
+        $doc.failedReadSince | Should -BeNullOrEmpty
+        $doc.readWaitAt | Should -BeNullOrEmpty
         $doc.state | Should -BeExactly 'merged'
         $doc.doneMeans.answer | Should -BeExactly 'none'
         @($doc.doneMeans.sentences).Count | Should -Be 0

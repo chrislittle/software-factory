@@ -50,7 +50,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 112,
               "item": "EX-EXPORT-4",
               "state": "to-sort",
@@ -75,6 +75,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": true,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The decider is not sure which work type takes the item. The job waits for the owner.",
               "doneMeans": {
                 "answer": "none",
@@ -123,7 +125,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 110,
               "item": "EX-IMPORT-2",
               "state": "review",
@@ -148,6 +150,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The reviewer reads the head commit.",
               "doneMeans": {
                 "answer": "none",
@@ -175,7 +179,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 109,
               "item": "EX-SAMPLE-1",
               "state": "ci",
@@ -200,6 +204,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": true,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "CI result failed in round 3 of 3. No round 4 starts. The job waits for the owner.",
               "doneMeans": {
                 "answer": "none",
@@ -228,7 +234,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 108,
               "item": "EX-RELEASE-2",
               "state": "review",
@@ -253,6 +259,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": true,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The item changes a workflow file, so the owner runs a branch scan.",
               "doneMeans": {
                 "answer": "none",
@@ -279,7 +287,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 107,
               "item": "EX-TEST-3",
               "state": "ci",
@@ -304,6 +312,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "CI result failed on the head commit. The coordinator sends the job back to the builder for round 3.",
               "doneMeans": {
                 "answer": "none",
@@ -331,7 +341,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 106,
               "item": "EX-OUTPUT-1",
               "state": "review",
@@ -356,6 +366,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The security reviewer reads the head commit.",
               "doneMeans": {
                 "answer": "none",
@@ -382,7 +394,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 105,
               "item": "EX-SETTINGS-2",
               "state": "building",
@@ -407,6 +419,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The reviewer asked for a fix. The builder works on round 2.",
               "doneMeans": {
                 "answer": "none",
@@ -433,7 +447,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 104,
               "item": "EX-HELP-1",
               "state": "building",
@@ -458,6 +472,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The builder started on round 1.",
               "doneMeans": {
                 "answer": "none",
@@ -486,7 +502,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 103,
               "item": "EX-REPORT-1",
               "state": "building",
@@ -511,6 +527,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The builder started on round 1.",
               "doneMeans": {
                 "answer": "none",
@@ -537,7 +555,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 102,
               "item": "EX-LOG-1",
               "state": "ready",
@@ -562,6 +580,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The job waits for a free builder slot.",
               "doneMeans": {
                 "answer": "none",
@@ -605,7 +625,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 99,
               "item": "EX-ARCHIVE-1",
               "state": "review",
@@ -630,6 +650,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The reviewer reads the head commit.",
               "doneMeans": {
                 "answer": "none",
@@ -656,7 +678,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 98,
               "item": "EX-CONFIG-1",
               "state": "merged",
@@ -681,6 +703,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The guard found every proof. The pull request is merged at commit bbbbbbb.",
               "doneMeans": {
                 "answer": "none",
@@ -709,7 +733,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 97,
               "item": "EX-EXPORT-1",
               "state": "stopped",
@@ -734,6 +758,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The owner stopped the job. Another item replaces it.",
               "doneMeans": {
                 "answer": "none",
@@ -760,7 +786,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 96,
               "item": "EX-README-1",
               "state": "merged",
@@ -785,6 +811,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The guard found every proof. The pull request is merged at commit ccccccc.",
               "doneMeans": {
                 "answer": "none",
@@ -816,7 +844,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 3,
+              "schemaVersion": 4,
               "issue": 95,
               "item": "EX-DATE-1",
               "state": "merged",
@@ -841,6 +869,8 @@ window.SF_DEMO_SNAPSHOT = {
               },
               "needsOwner": false,
               "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
               "reason": "The guard found every proof. The pull request is merged at commit ddddddd.",
               "doneMeans": {
                 "answer": "none",

@@ -37,8 +37,11 @@ function Invoke-SfCoordinatorRun {
           reads the open issues fresh and steps every open job ticket at To
           sort, Ready, Building, Review or CI that does not wait for the
           owner (Select-SfJobsToStep; SF-INTAKE-HOURLY-1), from a start that
-          moves with the hour (Get-SfSweepOrder). So a job ticket that intake
-          made in this run is stepped at To sort in this run, when GitHub
+          moves with the hour (Get-SfSweepOrder). A job that waits for the
+          owner is in the list too, but the run only reads its comments, and
+          steps it only when failed reads alone made it wait
+          (Get-SfWaitingJobNeed; SF-READ-WAIT-TIME-1). So a job ticket that
+          intake made in this run is stepped at To sort in this run, when GitHub
           lists it.
         With -Lock comments each job runs under its own lock
         (Invoke-SfCoordinatorJob), claimed only when a read of the job before
@@ -122,6 +125,7 @@ function Invoke-SfCoordinatorRun {
     $isOpenJob = { param($doc) $doc -is [System.Collections.IDictionary] -and $doc['state'] -ceq 'open' -and (Test-SfAppJobIssue -Issue $doc) }
     $unreadWords = ''
     $intakeWords = ''
+    $waiting = [long[]]@()
     if ($Issue -ceq 'none') {
         # Intake first (design section 4, Intake; SF-INTAKE-1): one job
         # ticket for each OPEN item file with none. Its line ends the summary.
@@ -132,7 +136,11 @@ function Invoke-SfCoordinatorRun {
         $intakeWords = ' ' + (Invoke-SfCoordinatorIntake -Context $context)
         try { $open = Read-SfCoordinatorOpenIssues -Repository $Repository }
         catch { return (& $done ('Not known: the coordinator could not read the open issues. It stepped no job.' + $intakeWords)) }
-        $picked = [long[]]@(Select-SfJobsToStep -Issues $open -SkipIssues $context.SkipIssues)
+        # A job that waits for the owner is reached with one read: only a
+        # wait that failed reads caused can end by itself (design section
+        # 14.1; SF-READ-WAIT-TIME-1).
+        $waiting = [long[]]@(Select-SfJobsToStep -Issues $open -SkipIssues $context.SkipIssues -Waiting)
+        $picked = [long[]]@(@(Select-SfJobsToStep -Issues $open -SkipIssues $context.SkipIssues) + $waiting | Sort-Object)
         if (-not $picked.Count) { return (& $done ('No open job ticket needs a step.' + $intakeWords)) }
         # The start moves with the hour, so every job is reached within a
         # bounded count of hourly runs (design section 5; SF-COORDINATOR-EVENTS-1).
@@ -188,8 +196,17 @@ function Invoke-SfCoordinatorRun {
         # (design section 5, One job that throws; SF-RUN-JOB-ISOLATION-1).
         # Nothing is written here: the run does not know at this place
         # whether it holds the lock of the job.
-        try { $lines.Add((Invoke-SfCoordinatorJob -Context $context -Job $job)) }
+        try {
+            if ($waiting -contains $job) {
+                $need = Get-SfWaitingJobNeed -Context $context -Job $job
+                if ($need.Line) { $lines.Add($need.Line) }
+                if (-not $need.Step) { continue }
+            }
+            $lines.Add((Invoke-SfCoordinatorJob -Context $context -Job $job))
+        }
         catch { $lines.Add("Job ${job}: Not known: the coordinator stopped the job on an error. $(Get-SfCoordinatorErrorWords -ErrorRecord $_) The next run reads the job again.") }
     }
-    & $done (($lines -join ' ') + $unreadWords + $intakeWords) $lines.ToArray()
+    # Every job of the run waits for the owner, and no wait can end by itself.
+    $stepped = if ($lines.Count) { $lines -join ' ' } else { 'No open job ticket needs a step.' }
+    & $done ($stepped + $unreadWords + $intakeWords) $lines.ToArray()
 }

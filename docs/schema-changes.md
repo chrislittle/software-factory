@@ -9,6 +9,29 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## job-status v3 -> v4 (2026-12-24, SF-READ-WAIT-TIME-1)
+
+**Change.** `schemaVersion` is 4. Two new required fields, each a UTC time
+(`2026-12-24T10:00:00Z`) or null. `failedReadSince` is the time from which
+the coordinator counts the failed reads of `failedReadRuns`. `readWaitAt` is
+the read wait mark: the time at which failed reads alone made the job wait
+for the owner. A document with `readWaitAt` must have `needsOwner` true and a
+`failedReadSince`. No other field changed.
+
+**Why.** Failed reads counted runs, so a burst of events reached the limit in
+minutes. The wait for the owner then never ended, also when GitHub answered
+again. The limit is now a time, and the mark lets the coordinator find its
+own wait again (design section 14.1).
+
+**Old documents.** The reader reads versions 1, 2 and 3 too. An older
+document has null for the two times. An older count with no time is counted
+from the next failed read, and an older wait for the owner stays, because
+nothing proves its cause. An older document that holds one of the two fields
+is Not known. The next status write is version 4. The fixture
+`tests/fixtures/job-status/version-3.json` is the sample as it was. The app
+reads versions 1 to 4. An app from before this change shows Not known for a
+version 4 comment.
+
 ## decider-input v1 new (2026-12-16, SF-DECIDER-PROMPT-1)
 
 **Change.** A new schema, `decider-input`: the data that the decider's

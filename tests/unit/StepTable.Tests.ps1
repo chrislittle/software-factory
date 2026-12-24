@@ -41,6 +41,8 @@ BeforeAll {
             mergeCall     = 'allowed'
             paused        = $false
             failedReads   = @()
+            # SF-READ-WAIT-TIME-1: the time of the run.
+            now           = [DateTimeOffset]::new(2026, 12, 24, 12, 0, 0, [TimeSpan]::Zero)
             # SF-ROUTE-RISK-LABEL-1: the branch risk step reads the changed
             # files of the branch; by default they are on no risky path.
             branchRisk    = [ordered]@{ result = 'normal'; reason = $null }
@@ -1221,12 +1223,12 @@ Describe 'the step table: unknown is its own answer' {
     It 'a status comment of an unknown schema version: Not known, not written over' {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
         $body = Write-SfBody $doc
-        # Version 3 is the version this factory writes (SF-DONE-MEANS-1), so
-        # the unknown version is 4.
-        $body2 = $body -replace '"schemaVersion": 3', '"schemaVersion": 4'
+        # Version 4 is the version this factory writes (SF-READ-WAIT-TIME-1),
+        # so the unknown version is 5.
+        $body2 = $body -replace '"schemaVersion": 4', '"schemaVersion": 5'
         $body2 | Should -Not -Be $body
         $out = Get-SfStep (New-SfJob @{ statusComment = $body2 })
-        $out.Reason | Should -BeLike 'Not known:*schema version 4*'
+        $out.Reason | Should -BeLike 'Not known:*schema version 5*'
         (Get-SfDo $out 'write-status').Count | Should -Be 0
     }
 
@@ -1837,10 +1839,15 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
     BeforeAll {
         # A status comment the step table wrote, with a count of failed reads.
         function New-SfCountedBody {
-            param([int]$Count, [string[]]$Labels = @('factory:ready', 'worker:pc-claude'), [switch]$NeedsOwner)
+            # -Since: the first failed read, 2 hours and 30 minutes before the
+            # time of the run (New-SfJob), so only the count can hold the job.
+            param([int]$Count, [string[]]$Labels = @('factory:ready', 'worker:pc-claude'), [switch]$NeedsOwner, [AllowNull()][object]$Since = '2026-12-24T09:30:00Z', [AllowNull()][object]$Mark = $null, [string]$Reason)
             $doc = (Get-SfStep (New-SfJob @{ labels = $Labels; builderRoom = $false })).Status
             $doc.failedReadRuns = $Count
             $doc.needsOwner = [bool]$NeedsOwner
+            $doc.failedReadSince = $(if ($Count) { $Since } else { $null })
+            $doc.readWaitAt = $Mark
+            if ($Reason) { $doc.reason = $Reason }
             Write-SfBody $doc
         }
         function Get-SfCount { param($Out) $Out.Status.failedReadRuns }
@@ -1855,7 +1862,10 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         Get-SfCount $out | Should -Be 1
         $out.Status.needsOwner | Should -BeFalse
         $out.Status.state | Should -Be 'ready'
-        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the branch. This is run 1 of 3 in a row with a failed read. The job waits for the next run.'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the branch. The coordinator counts the time of the failed reads from 2026-12-24 12:00 UTC. This is run 1 of 3 in a row with a failed read. The job waits for the next run. If the reads fail for 2 hours, the job waits for the owner.'
+        # SF-READ-WAIT-TIME-1: the time of the first failed read, and no mark.
+        $out.Status.failedReadSince | Should -BeExactly '2026-12-24T12:00:00Z'
+        $out.Status.readWaitAt | Should -BeNullOrEmpty
     }
 
     It 'a second failed read in a row: count 2, still no owner flag' {
@@ -1866,7 +1876,7 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         $out.Reason | Should -BeLike '*run 2 of 3*'
     }
 
-    It 'a third failed read in a row: the job waits for the owner, the status comment first, then the label, with the read in the reason' {
+    It 'a third failed read in a row, over 2 hours: the job waits for the owner, the status comment first, then the label, with the read in the reason' {
         $out = Get-SfStep (New-SfJob @{ failedReads = @('the job ticket', 'the branch'); statusComment = (New-SfCountedBody 2) })
         $out.Step | Should -Be 'read-wait'
         $out.NeedsOwner | Should -BeTrue
@@ -1874,7 +1884,9 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
         Get-SfCount $out | Should -Be 3
         $out.Status.needsOwner | Should -BeTrue
-        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the job ticket and the branch in 3 runs in a row.'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the job ticket and the branch. The reads of this job failed for 2 hours or more, since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait.'
+        $out.Status.failedReadSince | Should -BeExactly '2026-12-24T09:30:00Z'
+        $out.Status.readWaitAt | Should -BeExactly '2026-12-24T12:00:00Z'
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 
@@ -1960,8 +1972,8 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         Get-SfDoOrder $out | Should -Be 'write-status'
         Get-SfCount $out | Should -Be 2
         $out.Status.state | Should -Be 'ready'
-        # Version 3 since SF-DONE-MEANS-1.
-        $out.Status.schemaVersion | Should -Be 3
+        # Version 4 since SF-READ-WAIT-TIME-1.
+        $out.Status.schemaVersion | Should -Be 4
         { Write-SfBody $out.Status } | Should -Not -Throw
     }
 
@@ -1972,8 +1984,8 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         (Read-SfBody $body).Result | Should -Be 'ok'
         $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = $body })
         Get-SfCount $out | Should -Be 1
-        # Version 3 since SF-DONE-MEANS-1, with the doneMeans answer none.
-        $out.Status.schemaVersion | Should -Be 3
+        # Version 4 since SF-READ-WAIT-TIME-1, with the doneMeans answer none.
+        $out.Status.schemaVersion | Should -Be 4
         $out.Status.doneMeans.answer | Should -BeExactly 'none'
         { Write-SfBody $out.Status } | Should -Not -Throw
     }
@@ -2003,6 +2015,239 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         foreach ($c in 0..3) {
             $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = $(if ($c) { New-SfCountedBody $c } else { $null }) })
             foreach ($a in (Get-SfDo $out 'write-status')) { { Write-SfBody $a.status } | Should -Not -Throw }
+        }
+    }
+
+    Context 'the limit is a time (SF-READ-WAIT-TIME-1)' {
+        BeforeAll {
+            $script:t0 = [DateTimeOffset]::new(2026, 12, 24, 12, 0, 0, [TimeSpan]::Zero)
+            $script:waits = @('factory:ready', 'worker:pc-claude', 'factory:needs-owner')
+            function Get-SfReadLife {
+                # One run at each minute given, each on the status the run before wrote.
+                param([int[]]$Minutes)
+                $body = $null
+                foreach ($m in $Minutes) {
+                    $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = $body; now = $script:t0.AddMinutes($m) })
+                    $w = Get-SfDo $out 'write-status'
+                    if ($w.Count) { $body = Write-SfBody $w[0].status }
+                    $out
+                }
+            }
+        }
+
+        It 'five failed reads in two minutes: no run makes the job wait for the owner' {
+            # The times are 30 seconds apart: 0, 0.5, 1, 1.5 and 2 minutes.
+            $body = $null
+            foreach ($s in 0, 30, 60, 90, 120) {
+                $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = $body; now = $script:t0.AddSeconds($s) })
+                $out.NeedsOwner | Should -BeFalse -Because "$s seconds"
+                (Get-SfDo $out 'labels').Count | Should -Be 0 -Because "$s seconds"
+                $w = Get-SfDo $out 'write-status'
+                if ($w.Count) { $body = Write-SfBody $w[0].status }
+            }
+            (Read-SfBody $body).Status.failedReadRuns | Should -Be 3
+        }
+
+        It 'failed reads at minutes <Minutes>: the last run waits for the owner is <Owner>' -ForEach @(
+            @{ Minutes = @(0, 60, 119); Owner = $false }
+            @{ Minutes = @(0, 60, 120); Owner = $true }
+            @{ Minutes = @(0, 1, 2, 3, 121); Owner = $true }
+            # Two short faults that are far apart are 2 runs, not one long fault.
+            @{ Minutes = @(0, 600); Owner = $false }
+            @{ Minutes = @(0, 600, 601); Owner = $true }
+        ) {
+            $outs = @(Get-SfReadLife -Minutes $Minutes)
+            $outs[-1].NeedsOwner | Should -Be $Owner
+            @($outs[0..($outs.Count - 2)] | Where-Object NeedsOwner).Count | Should -Be 0
+        }
+
+        It 'an old count with <What>: the time is Not known, starts at this run, and the job does not wait for the owner' -ForEach @(
+            @{ What = 'no time (a version 3 comment)'; Since = $null; Version3 = $true }
+            @{ What = 'a first time after the time now'; Since = '2026-12-24T12:00:01Z' }
+            @{ What = 'a first time that is no time'; Since = '2026-13-45T10:00:00Z' }
+        ) {
+            $body = New-SfCountedBody 3 -Since $Since
+            if ($Version3) {
+                $doc = (Read-SfBody $body).Status
+                $doc.schemaVersion = 3; $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
+                $body = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
+            }
+            (Read-SfBody $body).Result | Should -Be 'ok'
+            $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = $body })
+            $out.NeedsOwner | Should -BeFalse
+            Get-SfCount $out | Should -Be 3
+            $out.Status.failedReadSince | Should -BeExactly '2026-12-24T12:00:00Z'
+            $out.Reason | Should -BeLike '*Not known: the time of the first failed read.*'
+            # The next runs measure it.
+            $later = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = (Write-SfBody $out.Status); now = $script:t0.AddMinutes(120) })
+            $later.NeedsOwner | Should -BeTrue
+        }
+
+        It 'a failed read with no time of the run is Not known: the job waits for the owner, with no mark' {
+            $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); now = $null })
+            $out.NeedsOwner | Should -BeTrue
+            $out.Status.readWaitAt | Should -BeNullOrEmpty
+            $out.Reason | Should -BeLike 'Not known:*no time for the failed read.'
+        }
+
+        It 'a second run in the same wait writes nothing: the words do not move with the clock' {
+            $first = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = (New-SfCountedBody 3 -Since '2026-12-24T11:00:00Z') })
+            $again = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = (Write-SfBody $first.Status); now = $script:t0.AddMinutes(9) })
+            @($again.Actions).Count | Should -Be 0
+        }
+    }
+
+    Context 'the end of a read wait (SF-READ-WAIT-TIME-1)' {
+        BeforeAll {
+            $script:waits = @('factory:ready', 'worker:pc-claude', 'factory:needs-owner')
+            $script:marked = New-SfCountedBody 3 -NeedsOwner -Mark '2026-12-24T11:30:00Z' -Reason 'Not known: the coordinator could not read the branch.'
+        }
+
+        It 'all reads work and the label is the coordinator''s own: the label goes first, then the status comment, and the job goes on' {
+            $out = Get-SfStep (New-SfJob @{ labels = $script:waits; statusComment = $script:marked; readWaitLabel = 'own' })
+            $out.Step | Should -Be 'end-read-wait'
+            $out.Wait | Should -BeFalse
+            $out.NeedsOwner | Should -BeFalse
+            Get-SfDoOrder $out | Should -Be 'labels,write-status'
+            (Get-SfDo $out 'labels')[0].remove | Should -Be @('factory:needs-owner')
+            @((Get-SfDo $out 'labels')[0].add).Count | Should -Be 0
+            $w = $out.Status
+            $w.needsOwner | Should -BeFalse
+            $w.failedReadRuns | Should -Be 0
+            $w.failedReadSince | Should -BeNullOrEmpty
+            $w.readWaitAt | Should -BeNullOrEmpty
+            $w.state | Should -Be 'ready'
+            # The next step on what this step wrote is the job's own step.
+            (Get-SfStep (New-SfJob @{ statusComment = (Write-SfBody $w) })).Step | Should -Be 'start-builder'
+        }
+
+        It 'the next step starts a worker and its scripts are not read yet: the step asks for them and writes nothing; a failed read of them keeps the wait' {
+            $change = @{ labels = $script:waits; statusComment = $script:marked; readWaitLabel = 'own'; workerScripts = $null }
+            $ask = Get-SfStep (New-SfJob $change)
+            $ask.Step | Should -Be 'ask-scripts'
+            @($ask.Actions | Where-Object { $_.do -ne 'ask-scripts' }).Count | Should -Be 0
+            $still = Get-SfStep (New-SfJob ($change + @{ failedReads = @('the scripts of the work type') }))
+            $still.NeedsOwner | Should -BeTrue
+            @($still.Actions).Count | Should -Be 0
+            # A label that is not the coordinator's needs no ask.
+            $change.readWaitLabel = 'other'
+            (Get-SfStep (New-SfJob $change)).NeedsOwner | Should -BeTrue
+        }
+
+        It 'a stop between the two writes: the label is gone and the mark stays; the next run steps the job and takes the mark away' {
+            $out = Get-SfStep (New-SfJob @{ statusComment = $script:marked })
+            $out.Step | Should -Be 'start-builder'
+            $out.Status.readWaitAt | Should -BeNullOrEmpty
+            $out.Status.needsOwner | Should -BeFalse
+            $wait = Get-SfStep (New-SfJob @{ statusComment = $script:marked; builderRoom = $false })
+            Get-SfDoOrder $wait | Should -Be 'write-status'
+            $wait.Status.readWaitAt | Should -BeNullOrEmpty
+        }
+
+        It 'the same stop at Stopped, a state the step table does not move: the whole wait goes from the status comment' {
+            $body = New-SfCountedBody 3 -Labels @('factory:ready', 'worker:pc-claude') -NeedsOwner -Mark '2026-12-24T11:30:00Z'
+            $doc = (Read-SfBody $body).Status; $doc.state = 'stopped'
+            $out = Get-SfStep (New-SfJob @{ labels = @('factory:stopped', 'worker:pc-claude'); statusComment = (Write-SfBody $doc) })
+            Get-SfDoOrder $out | Should -Be 'write-status'
+            $out.Status.needsOwner | Should -BeFalse
+            $out.Status.readWaitAt | Should -BeNullOrEmpty
+            $out.Status.reason | Should -BeExactly 'The job is stopped.'
+        }
+
+        It 'the label is not the read wait''s: it stays, and the mark goes' {
+            $out = Get-SfStep (New-SfJob @{ labels = $script:waits; statusComment = $script:marked; readWaitLabel = 'other' })
+            $out.NeedsOwner | Should -BeTrue
+            Get-SfDoOrder $out | Should -Be 'write-status'
+            $out.Status.needsOwner | Should -BeTrue
+            $out.Status.readWaitAt | Should -BeNullOrEmpty
+            $out.Reason | Should -BeExactly 'The job waits for the owner.'
+        }
+
+        It 'who set the label is Not known (<What>): the wait stays and nothing is written' -ForEach @(
+            @{ What = 'the answer not-known'; Change = @{ readWaitLabel = 'not-known' } }
+            @{ What = 'no answer'; Change = @{} }
+            @{ What = 'an answer with another case'; Change = @{ readWaitLabel = 'OWN' } }
+        ) {
+            $job = New-SfJob (@{ labels = $script:waits; statusComment = $script:marked } + $Change)
+            $out = Get-SfStep $job
+            $out.NeedsOwner | Should -BeTrue
+            @($out.Actions).Count | Should -Be 0
+            $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the branch.'
+        }
+
+        It 'a read still fails: the wait stays and nothing is written, also for the coordinator''s own label' {
+            $out = Get-SfStep (New-SfJob @{ labels = $script:waits; statusComment = $script:marked; readWaitLabel = 'own'; failedReads = @('the branch') })
+            $out.NeedsOwner | Should -BeTrue
+            @($out.Actions).Count | Should -Be 0
+        }
+
+        It 'a second reason stands while all reads work: the label stays, the status comment gets that reason and loses the mark' {
+            $out = Get-SfStep (New-SfJob @{ labels = $script:waits; statusComment = $script:marked; readWaitLabel = 'own'; readErrors = @('the CI result') })
+            $out.NeedsOwner | Should -BeTrue
+            Get-SfDoOrder $out | Should -Be 'write-status'
+            $out.Status.needsOwner | Should -BeTrue
+            $out.Status.readWaitAt | Should -BeNullOrEmpty
+            $out.Status.reason | Should -BeExactly 'Not known: the coordinator could not read the CI result.'
+        }
+
+        It 'a wait for the owner with no mark stays when all reads work, whoever set the label (<What>)' -ForEach @(
+            @{ What = 'a version 4 wait for another reason'; Old = $false }
+            @{ What = 'a version 3 wait after 3 failed reads: its cause is not proven'; Old = $true }
+        ) {
+            $body = New-SfCountedBody $(if ($Old) { 3 } else { 0 }) -NeedsOwner -Reason 'The reviewer asked for a fix in round 3.'
+            if ($Old) {
+                $doc = (Read-SfBody $body).Status
+                $doc.schemaVersion = 3; $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
+                $body = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
+            }
+            $out = Get-SfStep (New-SfJob @{ labels = $script:waits; statusComment = $body; readWaitLabel = 'own' })
+            $out.NeedsOwner | Should -BeTrue
+            @($out.Actions).Count | Should -Be 0
+            $out.Reason | Should -BeExactly 'The reviewer asked for a fix in round 3.'
+        }
+
+        It 'the owner set the label while the reads failed, and the status comment shows no wait: the status says the owner''s wait, with no mark' {
+            $out = Get-SfStep (New-SfJob @{ labels = $script:waits; statusComment = (New-SfCountedBody 3); failedReads = @('the branch') })
+            $out.NeedsOwner | Should -BeTrue
+            Get-SfDoOrder $out | Should -Be 'write-status'
+            $out.Status.needsOwner | Should -BeTrue
+            $out.Status.readWaitAt | Should -BeNullOrEmpty
+            $out.Status.reason | Should -BeExactly 'The job waits for the owner.'
+        }
+
+        It 'labels that could not be read beside a status comment that shows a wait: nothing is written over that wait' {
+            $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = (New-SfCountedBody 0 -NeedsOwner -Reason 'The reviewer asked for a fix in round 3.') })
+            @($out.Actions).Count | Should -Be 0
+            $out.Reason | Should -BeExactly 'The reviewer asked for a fix in round 3.'
+        }
+
+        It 'another wait for the owner while the comment has the mark (<What>): the status comment first, with no mark, then the label' -ForEach @(
+            @{ What = 'a stop'; Change = @{ stopReason = 'The coordinator could not do a step.' }; Want = 'The coordinator could not do a step.' }
+            @{ What = 'a stop with labels that cannot be read'; Change = @{ labels = @('factory:ready', 'factory:building', 'worker:pc-claude'); stopReason = 'The coordinator could not do a step.' }; Want = 'The coordinator could not do a step.' }
+            @{ What = 'a part that cannot be read'; Change = @{ readErrors = @('the CI result') }; Want = 'Not known: the coordinator could not read the CI result.' }
+        ) {
+            $out = Get-SfStep (New-SfJob (@{ statusComment = $script:marked } + $Change))
+            Get-SfDoOrder $out | Should -Be 'write-status,labels'
+            $w = (Get-SfDo $out 'write-status')[0].status
+            $w.readWaitAt | Should -BeNullOrEmpty
+            $w.needsOwner | Should -BeTrue
+            $w.reason | Should -BeExactly $Want
+            (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
+            { Write-SfBody $w } | Should -Not -Throw
+        }
+
+        It 'with no mark, another wait keeps the order of before: the label first, then the status comment' {
+            $out = Get-SfStep (New-SfJob @{ readErrors = @('the CI result') })
+            Get-SfDoOrder $out | Should -Be 'labels,write-status'
+        }
+
+        It 'a status that cannot be built from the job, beside the mark: the old status document carries the reason, and the mark goes first' {
+            # An item ID the schema refuses makes the status document of the
+            # step not writable.
+            $out = Get-SfStep (New-SfJob @{ statusComment = $script:marked; item = 'not an item'; readErrors = @('the CI result') })
+            Get-SfDoOrder $out | Should -Be 'write-status,labels'
+            (Get-SfDo $out 'write-status')[0].status.readWaitAt | Should -BeNullOrEmpty
+            $out.Reason | Should -BeExactly 'Not known: the coordinator could not write the status comment.'
         }
     }
 }
