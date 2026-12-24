@@ -52,6 +52,10 @@ const FILE = () => at('https:', 'claude.ai', '');
 const DEMO = () => at('http:', '127.0.0.1', '50123', '?demo');
 const answer = (status, text) => ({ ok: status >= 200 && status < 300, status, text: async () => text });
 
+/* The word of each sentence of the search that says nothing matches. The test
+ * of the reads that worked proves that this finds the present sentence. */
+const NO_MATCH = /\bmatch(es)?\b/;
+
 /* Words and marks that say a read ended: Not known, the hatch, a pass or a
  * fail. The first view must have none of them. */
 const ENDED = [/Not known/i, /class="nkbox"/, /state-nk/, /class="pill /, /Passed|Failed|SHIP\b/];
@@ -190,7 +194,7 @@ test('a resize, a new fragment or a search while the first read runs keeps the f
   eq(endedMarks(els.nav ? els.nav.innerHTML : ''), [], 'no rail from empty state');
   fire(els.doc.input, { target: { value: 'build', getAttribute: k => (k === 'data-i' ? 'gq' : null) } });
   ok(els.gres.innerHTML.includes(global.SEARCH_WORDS.reading), 'the search says that the app reads');
-  ok(!/No job ticket or pull request matches/.test(els.gres.innerHTML), 'the search does not say that nothing matches');
+  ok(!NO_MATCH.test(els.gres.innerHTML), 'the search does not say that nothing matches');
   // The read ends: the page paints what it read, on the screen of the fragment.
   global.ui.open = []; global.ui.openers = []; global.ui.search = '';
   const doc = JSON.parse(SAMPLE_TEXT);
@@ -293,7 +297,6 @@ function searched(failed) {
   if (failed.includes('pulls')) { e.pullRequests = null; e.reads.pullRequests = { result: 'failed', readAt: e.readAt, reason: PULLS_WHY }; }
   return e;
 }
-const NO_MATCH = /\bmatch(es)?\b/;
 
 test('the search after a read that failed as a whole says Not known with why, never that nothing matches', async () => {
   const got = await searchFor(null, 'build');
@@ -316,7 +319,7 @@ test('the search after the read of the job tickets failed shows the pull request
   const none = await searchFor(searched(['issues']), 'summary');
   ok(none.text.includes('Job tickets: Not known') && none.text.includes(ISSUES_WHY), 'no pull request found: still Not known with why');
   ok(!/No job ticket/.test(none.text), 'it says nothing about a job ticket');
-  ok(none.text.includes('No pull request has "summary" in its number.'), 'what the search looked at: ' + none.text);
+  ok(none.text.includes('No pull request whose text says "Closes #&lt;issue&gt;" has "summary" in its number.'), 'what the search looked at: ' + none.text);
 });
 
 test('the search after the read of the pull requests failed shows the job tickets, and says Pull requests: Not known', async () => {
@@ -350,6 +353,7 @@ test('the search counts the job tickets whose item is Not known', async () => {
 test('the search after reads that worked says that nothing matches, or what matches, and no Not known', async () => {
   const none = await searchFor(searched([]), 'zzz');
   ok(none.text.includes('No job ticket, and no pull request of a job ticket, matches "zzz".'), 'nothing matches: ' + none.text);
+  ok(NO_MATCH.test(none.text), 'NO_MATCH finds the sentence that the page prints now');
   ok(!/Not known/.test(none.text), 'nothing is unknown');
   const got = await searchFor(searched([]), '#52');
   eq(got.rows, 1, 'the job of the pull request');

@@ -2244,7 +2244,9 @@ function drawerHTML(id, title, kind, body, meta, demo) {
  * reading true: the first read runs, so no answer is known yet, and the
  * search says that, never that nothing matches (SF-APP-FIRST-LOAD-1).
  * facts (searchFacts): a read that failed shows as Not known with why, and
- * "matches" is said only of a read that worked (SF-APP-SEARCH-NOT-KNOWN-1). */
+ * "matches" is said only of a read that worked (SF-APP-SEARCH-NOT-KNOWN-1).
+ * The snapshot leaves out a pull request whose text has no "Closes #", so
+ * the words name the pull requests that the read holds, never all of them. */
 function searchHTML(results, q, demo, reading, facts) {
   const close = '<button type="button" class="btn sm" data-close="search">' + esc(PARTS.search.button) + '</button>';
   const box = body => '<div class="gres" role="dialog" aria-label="Search results" data-part="search">' + body + close + '</div></div>';
@@ -2254,7 +2256,7 @@ function searchHTML(results, q, demo, reading, facts) {
   const f = facts || { whole: false, jobsWhy: null, pullsWhy: null, pulls: [], itemsNotKnown: 0 };
   const count = results.length + f.pulls.length;
   const text = '"' + esc(q) + '"';
-  const none = f.jobsWhy !== null ? (f.pullsWhy !== null ? '' : 'No pull request has ' + text + ' in its number.')
+  const none = f.jobsWhy !== null ? (f.pullsWhy !== null ? '' : 'No pull request whose text says "Closes #' + esc('<issue>') + '" has ' + text + ' in its number.')
     : f.pullsWhy !== null ? 'No job ticket matches ' + text + '.' : 'No job ticket, and no pull request of a job ticket, matches ' + text + '.';
   const words = [
     count >= LIMITS.searchResults ? 'The first ' + LIMITS.searchResults + ' results.' : count ? count + (count === 1 ? ' result.' : ' results.') : none,
