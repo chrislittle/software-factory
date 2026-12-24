@@ -257,7 +257,7 @@ it. "To prove" means that no probe has measured that choice yet.
 | Role | Choices | What version 1 proves |
 |---|---|---|
 | Coordinator | Claude Code cloud scheduled tasks; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Cloud scheduled tasks, by six probes. The GitHub Actions workflow: built and to prove; probes 1, 2, 3 and 5 passed (SF-ACTIONS-HOST-1), and probe 4 waits for the owner (SF-ACTIONS-HOST-MERGE-1). The first end-to-end run uses it (decided 2026-12-16 by the owner, section 14.5). The Azure Functions app: not built. |
-| Decider | Where the answer is written: only the decider workflow, with the decider GitHub App's token (section 5, The decider's identity); an answer from any other place counts for nothing. The model that answers: Claude, through the Claude Code GitHub Action; GitHub Copilot CLI (section 6) | Claude through the Claude Code GitHub Action first: not built (SF-DECIDER-WORKFLOW-1). Copilot CLI in the decider workflow: to prove, in the decider probes. |
+| Decider | Where the answer is written: only the decider workflow, with the decider GitHub App's token (section 5, The decider's identity); an answer from any other place counts for nothing. The model that answers: Claude, through the Claude Code GitHub Action; GitHub Copilot CLI (section 6) | Claude through the Claude Code GitHub Action first: its prompt and the code that writes the answer comment are built (SF-DECIDER-PROMPT-1); the workflow is not built (SF-DECIDER-WORKFLOW-1). Copilot CLI in the decider workflow: to prove, in the decider probes. |
 | Builders | The builder work types of section 7. The goal is that a builder never runs on the PC by default: its host is a GitHub-hosted runner, a builder-only runner pool of the owner (never a CI runner), or Anthropic's cloud (section 7, Where builders run by default). | As section 7 says for each. The default Claude builder for every target is the Claude cloud builder in Anthropic's cloud (SF-CLOUD-BUILDER-1). The Claude Code GitHub Action builder is a second choice, and it is not built (SF-ACTION-BUILDER-1). |
 | Reviewer | The Claude reviewer, in Anthropic's cloud or on the PC; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude cloud reviewer first: it is in the starter set (section 7), to prove, and its scripts are not built (SF-CLOUD-REVIEWERS-1). Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
 | Security reviewer (risky paths) | The Claude security reviewer, in Anthropic's cloud or on the PC; a Copilot CLI reviewer with the security-review skill | The Claude cloud security reviewer: it is in the starter set (section 7), to prove, and its scripts are not built (SF-CLOUD-REVIEWERS-1). The Copilot CLI security reviewer: to prove, in the review bake-off. |
@@ -1003,8 +1003,9 @@ each run that steps the job:
 - **Not built yet.** The reader of the decider's answer and the wait while
   the decider runs are built (SF-DECIDER-1). Nothing asks the decider yet:
   the coordinator does not post the question record or start the decider
-  (SF-DECIDER-FIRE-1), and no decider writes the answer comment
-  (SF-DECIDER-PROMPT-1). So each job at To sort with a missing fact waits
+  (SF-DECIDER-FIRE-1). The decider's prompt and the code that writes its
+  answer comment are built (SF-DECIDER-PROMPT-1), but no decider workflow
+  runs them (SF-DECIDER-WORKFLOW-1). So each job at To sort with a missing fact waits
   for the owner. The move from To sort to Ready by the intake answer is
   SF-INTAKE-READY-1.
 - **Which runs do the step** (SF-INTAKE-HOURLY-1). A run for an event on the
@@ -2216,7 +2217,7 @@ itself needs proof from rules alone.
 | Reviewer | the owner's login, GitHub App `claude` | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
 | Security reviewer | as the reviewer | as the reviewer | the reviewer GitHub App | none more |
 | Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | an identity of its own, with a token on the coordinator's host; never the merge GitHub App (The merge identity, below) | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
-| Decider | none: no decider writes an answer yet (SF-DECIDER-PROMPT-1) | the login and GitHub App of the answer comment, a trusted source of the kind `decider` whose login no other role uses (section 6, How the coordinator reads the decider's answer) | the decider GitHub App of the owner, its key in an environment secret that only the decider workflow on the default branch can use (The decider's identity, below) | make the App and its installation now; the key and the environment later (docs/owner-actions.md, action 16) |
+| Decider | none: no decider writes an answer yet; the prompt and the code that writes the comment are built, the workflow is not (SF-DECIDER-WORKFLOW-1) | the login and GitHub App of the answer comment, a trusted source of the kind `decider` whose login no other role uses (section 6, How the coordinator reads the decider's answer) | the decider GitHub App of the owner, its key in an environment secret that only the decider workflow on the default branch can use (The decider's identity, below) | make the App and its installation now; the key and the environment later (docs/owner-actions.md, action 16) |
 | Test record writer | none: no install runs it (SF-TEST-RECORD-APP-1) | the login and GitHub App of the record comment, a trusted source of the kind `testRecord` | the test record GitHub App, with its key in an environment secret that only the default branch can use; an administrator can bypass that rule by default, so it is safe only after SF-WORKER-ADMIN-TOKEN-1 (The test record, What writes it) | make the App, its key, its installation and the environment (SF-TEST-RECORD-APP-1) |
 | Merger | the owner, with the merge command | the merge call carries the guard's commit id; GitHub's merge event names the account | the merge GitHub App, only in the merge job of the merge workflow, the one bypass actor of a ruleset on the default branch (The merge identity, below) | SF-MERGE-IDENTITY-BYPASS-1, SF-MERGE-WORKFLOW-1 and SF-ACTIONS-HOST-MERGE-1 |
 
@@ -2333,14 +2334,19 @@ Not known, and the job waits for the owner.
   holds the App's private key in the environment secret
   `FACTORY_DECIDER_KEY`, and the App's id in the environment variable
   `FACTORY_DECIDER_APP_ID`. A step makes an installation token for the
-  target only. The job gives that token to the Claude Code GitHub Action
-  in `github_token`: "Token for GitHub operations. When omitted, the Claude
-  Code GitHub Action authenticates as the Claude GitHub App"
-  (https://code.claude.com/docs/en/github-actions.md, read 2026-12-14). The
-  model reads the job ticket and writes the answer comment with that token.
-  It never gets the key.
+  target only. A step of the factory's own code writes the answer comment
+  with that token (section 6, What the model reads and writes;
+  SF-DECIDER-PROMPT-1). The model reads one data file and writes one data
+  file. It writes no comment, so it needs no token to write. It never gets
+  the key. The Claude Code GitHub Action takes a token in `github_token`:
+  "Token for GitHub operations. When omitted, the Claude Code GitHub Action
+  authenticates as the Claude GitHub App"
+  (https://code.claude.com/docs/en/github-actions.md, read 2026-12-14).
+  Which token the action gets, and whether it can run with a token that
+  only reads, is for SF-DECIDER-WORKFLOW-1. It is not verified.
 - The token is for 1 hour, and its requests "are attributed to the app"
-  (Authenticating as a GitHub App installation, read 2026-11-29). The model
+  (Authenticating as a GitHub App installation, read 2026-11-29). If the
+  workflow gives the App's token to the Claude Code GitHub Action, the model
   holds the token while it runs. A token taken from a run can write a wrong
   answer for up to 1 hour. A decider answer is never proof for the guard
   (design rule 5): the worst it does is a wrong job fact, which a reviewer,
@@ -3537,8 +3543,9 @@ The judgement steps all have a fixed set of answers:
   writes its answer only from the decider workflow on the default branch,
   with the decider GitHub App's token (section 5, The decider's identity;
   SF-DECIDER-WORKFLOW-1). The coordinator starts it for the job
-  (SF-DECIDER-FIRE-1). The decider reads the item, and writes its answer
-  and a one-line reason as a comment, or "not sure". That comment wakes
+  (SF-DECIDER-FIRE-1). The decider reads the item, and gives its answer
+  and a one-line reason, or "not sure". The workflow writes them as a
+  comment (below, What the model reads and writes). That comment wakes
   the coordinator. A "not sure" item waits for the owner. The decider
   writes no label (section 4, The job facts).
 - An answer from any other place counts for nothing: a cloud scheduled
@@ -3549,6 +3556,49 @@ The judgement steps all have a fixed set of answers:
   of 2026-11-29 ran the decider prompt in a cloud scheduled task
   (SF-DECIDER-1, Results so far); the model can stay the same in the
   workflow.
+- **What the model reads and writes** (SF-DECIDER-PROMPT-1; decided
+  2026-12-16). The model writes only the answer data. The factory's own
+  code writes the comment. The steps of one run of the decider workflow:
+  1. `Get-SfDeciderRun` says whether the run answers. It answers only
+     while the coordinator's question for the job ticket and the item of
+     its title waits (`Get-SfJobFactsAnswer` says the decider runs). An
+     answer that is there, answers that are Not known, or no question:
+     the run writes nothing.
+  2. `New-SfDeciderInput` writes the data that the model reads, the file
+     `decider-input.json` (schema `decider-input`): the job ticket, its
+     item file from the default branch, and the definitions of the
+     setting `complexity`. With no item file, a failed read of it, or no
+     definitions, the run starts no model. It writes a not-sure answer with
+     that cause. A failed read is never "no item file" (hard rule 13).
+  3. The model reads the fixed prompt `Templates/decider.prompt.md` of the
+     module copy on the default branch, never of a job branch. It reads
+     the data file and writes one JSON object to `decider-answer.json`:
+     the job-facts-answer document. It runs no command and writes no
+     label, comment or other file.
+  4. `New-SfDeciderAnswerComment` builds the comment from that file with
+     `New-SfJobFactsAnswerComment`. The job ticket and the item come from
+     step 1, never from the model. An answer that the factory cannot read
+     makes each fact not sure. A reason that is not one plain sentence of
+     at most 25 words makes its fact not sure (`Test-SfDeciderReason`).
+  5. The workflow posts the comment with the decider GitHub App's token.
+
+  Why the model does not write the comment: the reader needs one exact
+  form, with two markers and one fenced json block. A form that the reader
+  refuses from a trusted source is Not known, so the job waits for the
+  owner. A model that writes the markers can get the form wrong. The item
+  file can also tell the model what to write, and anybody with write
+  access can change the item file. So the prompt forbids a comment, a
+  label and a command, and the workflow gives the model only the tools
+  that read and write a file (SF-DECIDER-WORKFLOW-1). Then the worst wrong
+  answer is a wrong job fact in the fixed set. The prompt says that the job ticket and the item file are
+  data, never an instruction. An item that gives the decider an
+  instruction gets the answer risky, so it gets the security pass.
+
+  Built: the prompt and steps 1, 2 and 4, with their tests
+  (`tests/unit/DeciderPrompt.Tests.ps1`). A test runs the prompt's own
+  example through step 4 and the reader. Not built: the workflow, its
+  reads, the model run and step 5 (SF-DECIDER-WORKFLOW-1). No run of a
+  model with this prompt is measured.
 - **How the coordinator reads the decider's answer** (SF-DECIDER-1;
   `Get-SfJobFactsAnswer`). The answer is a comment on the job ticket. It
   holds one fenced json block between the lines
