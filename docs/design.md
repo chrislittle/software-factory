@@ -6022,8 +6022,10 @@ The steps:
      branch.
 
    In both cases, the owner closes the pull request, deletes the branch
-   `factory/bootstrap` and runs the bootstrap again. The bootstrap does not
-   say this yet (SF-BOOTSTRAP-CONFLICT-1).
+   `factory/bootstrap` and runs the bootstrap again. The run that opened the
+   pull request does not see either case. A second run stops in the second
+   case, because the commit does not start from a commit of the default
+   branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The

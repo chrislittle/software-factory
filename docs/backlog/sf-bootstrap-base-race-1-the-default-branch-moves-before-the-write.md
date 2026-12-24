@@ -62,7 +62,9 @@ GitHub shows a conflict and refuses the merge when both change the same lines
 (SF-BOOTSTRAP-PIN-SANDBOX-1). If a force push took commits out of the default
 branch during the run, the bootstrap's commit still has them as ancestors. A
 merge commit then brings them back into the default branch. The old code did
-not have this case, because it built on the head after the force push.
+not have this case, because it built on the head after the force push. A
+second run stops on such a pull request, as before: its commit does not start
+from a commit of the default branch.
 SF-BOOTSTRAP-CONFLICT-1 holds the words for the owner in both cases.
 
 **Not changed.** The compare that tells whether the default branch holds the
@@ -111,4 +113,12 @@ SF-BOOTSTRAP-CONFLICT-1 (the bootstrap says what to do with a conflict).
    that a check of the bootstrap failed.
 6. The review-traps skill has the new kind.
 
-**Mutation checks of round 1: MUTCOUNT.** MUTLIST
+**Mutation checks of round 1: 16 applied, 15 caught.** The survivor removed a
+test for a missing size that the next test already covers, so that term is
+gone from the code. Caught: the file list not checked; a null answer read as
+an empty target; a `tree` of any type; an empty list refused; `recursive`
+left out; the file text not checked; a content of any type; any size read as
+an empty file; an empty file refused; a text read at no commit; the text of
+the pull request, and of the default branch, read at another commit; the
+refused commit named as a read; the report does not know a check; the report
+says that GitHub said it.

@@ -105,7 +105,7 @@ function Read-SfBootstrapFileText {
     $answer = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $Path)" -Query @{ ref = $Commit }
     $content = if ($answer -is [System.Collections.IDictionary]) { $answer['content'] } else { $null }
     $base64 = if ($content -is [string]) { $content -replace '\s', '' } else { '' }
-    if (-not $base64 -and ($content -isnot [string] -or $null -eq $answer['size'] -or $answer['size'] -ne 0)) {
+    if (-not $base64 -and ($content -isnot [string] -or $answer['size'] -ne 0)) {
         throw "Not known: GitHub gave no text for the file $Path at the commit $Commit in $Repository."
     }
     [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))

@@ -15,7 +15,8 @@ branch `factory/bootstrap`, and run the bootstrap again.
 
 A force push during the run has the same answer. The bootstrap's commit still
 has the removed commits as ancestors, so a merge commit brings them back into
-the default branch. No line tells the owner.
+the default branch. A second run stops there and says "Its commit does not
+start from a commit of the default branch". It does not give the three steps.
 
 `Read-SfBootstrapTarget` does not read whether the pull request can merge.
 
@@ -23,8 +24,8 @@ the default branch. No line tells the owner.
 
 - When GitHub says that the open bootstrap pull request has a conflict, Your
   actions gives the three steps in place of the merge line (test).
-- When the parent of the bootstrap's commit is not in the default branch, Your
-  actions does not say to merge, and gives the same three steps (test).
+- When the parent of the bootstrap's commit is not in the default branch, the
+  bootstrap still stops, and its reasons give the same three steps (test).
 - When GitHub gives no answer yet, the line says Not known, and never says
   that there is no conflict (test).
 - The field that says it is named with its documentation page and the date it
