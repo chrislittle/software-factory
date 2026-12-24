@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-24 by SF-STRANGER-RUNS-1. Kind: design and code.
 
-> **Open board** | Open work | 144 | **SF-STRANGER-RUNS-2** | **A finished CI run of a fork, a closed issue and each comment on a cloud scheduled task can still start a run for a stranger** |
+> **Open board** | Open work | 144 | **SF-STRANGER-RUNS-2** | **A finished CI run of a fork, a closed issue, a label from an issue template and each comment on a cloud scheduled task can still start a run for a stranger** |
 
 ## What is wrong
 
@@ -29,8 +29,15 @@ no limit on comments, or after the limit ended:
    (`src/routines/README.md`). GitHub events over the hourly cap are dropped
    (design section 5). Whether the trigger can filter on the author of a
    comment is not verified. The limit on comments is the only stop today.
-   The cloud worker tasks start only on a label, and a stranger cannot set a
-   label.
+   The cloud worker tasks start only on a label. A stranger cannot set a
+   label by hand, but see way 5.
+5. **An issue template of the target that sets a label.** A stranger opens an
+   issue from the template. The condition skips the job for `opened`. If
+   GitHub also sends `labeled` for the template's label, that event starts
+   the job: the condition does not judge its sender. That GitHub sends
+   `labeled` in this case is not verified. A template that sets a label of
+   the factory is worse: a stranger's issue then has a label that a trusted
+   account sets by hand today.
 
 ## What it must prove
 
@@ -39,6 +46,10 @@ no limit on comments, or after the limit ended:
   and a mutation check of each.
 - For ways 2 and 3: a decision, written in design section 14.5, to accept
   them or to stop them.
+- For way 5: a sandbox issue from a template with a label, opened by an
+  account with no access, with the events that GitHub sent. If `labeled` is
+  one of them, a condition on that event, with a test and a mutation check.
+  Also a check of what a factory label from a template does.
 - For way 4: Claude's page of the trigger filters, read with the date. Then
   the filter in `src/routines/README.md`, or the words that say it cannot be
   done.

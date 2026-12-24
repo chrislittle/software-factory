@@ -543,7 +543,7 @@ You make the token and put it in the environment yourself. Never give it to the 
 Comment limit is Passed for a private target. For a public target, it is Passed only while GitHub lets only collaborators comment.
 In a public repository, any GitHub account can comment on a job ticket. To set the limit, open the Settings of the repository on GitHub, then Moderation options, then Interaction limits.
 GitHub keeps the limit for at most 6 months. The line names the day when the limit ends. Set the limit again before that day. The factory does not set it.
-Coordinator is also Missing when the workflow of the GitHub Actions coordinator does not name an owner or a trusted source of the settings file. A comment from that account can then start no run.
+Coordinator is also Missing when the workflow of the GitHub Actions coordinator does not name an owner or a trusted source of the settings file. When GitHub does not show the membership of that account, its comment or its new issue can fail to start a run.
 
 ---
 

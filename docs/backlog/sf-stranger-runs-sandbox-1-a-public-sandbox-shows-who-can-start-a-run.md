@@ -8,17 +8,33 @@
 
 SF-STRANGER-RUNS-1 tests the condition with payloads that the tests write
 from GitHub's published description. docs.github.com was not open to that
-session, so no page was read in full. These facts are not measured:
+session. Another session of this work read the pages that design sections 13
+and 14.5 name, on 2026-12-24. These facts are not measured:
 
 1. The author association of a comment by the owner, by the cloud builder
    through the GitHub App `claude`, by the decider GitHub App, and by a
-   member whose organization membership is private.
+   member whose organization membership is private. Also `comment.user.type`
+   of each GitHub App: the field is optional in GitHub's published webhook
+   description (`@octokit/openapi-webhooks-types` 12.2.1), and the condition
+   skips the job for a bot's comment that has no type and no association that
+   counts.
 2. That a job which its condition skips takes no place in the concurrency
    group of the workflow, and uses no minutes. The group holds 100 waiting
-   runs, and an event over that number is lost.
+   runs, and GitHub cancels a run over that number
+   (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency,
+   read 2026-12-24 by another session of this work; not opened from this
+   container). So if skipped runs take places, a stranger who posts a flood
+   of comments can cancel real events: a finished CI run, or the owner's
+   approval. The host has no hourly backstop by default, so such a job stands
+   still until the next event for it.
 3. What `GET repos/<o>/<r>/interaction-limits` answers with no limit, with a
    limit, and with a limit of the account or the organization that owns the
-   repository; and the permission that the read needs.
+   repository; and the permission that the read needs. GitHub's page states
+   no permission for the read
+   (https://docs.github.com/en/rest/interactions/repos, read 2026-12-24 by
+   another session of this work; not opened from this container). It says
+   that a write gets HTTP 409 when the owning user or organization has a
+   limit. So the owner may have to set the limit there.
 4. That the limit "collaborators only" lets the decider GitHub App, the
    reviewer GitHub App, the GitHub App `claude` and the Copilot cloud agent
    comment. If it stops one of them, the advice to the owner is wrong for

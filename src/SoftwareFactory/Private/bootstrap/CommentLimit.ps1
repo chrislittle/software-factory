@@ -9,9 +9,12 @@
 # GitHub's REST description (npm @octokit/openapi-types 30.0.0, "Get
 # interaction restrictions for a repository"): limit is existing_users,
 # contributors_only or collaborators_only; expires_at is a time; with no
-# restriction the response is empty. The place of the setting is from GitHub's
-# page "Limiting interactions in your repository" (a web search extract; the
-# page was not opened).
+# restriction the response is empty. GitHub's page says the same, and that
+# each limit ends after six months at most
+# (https://docs.github.com/en/rest/interactions/repos, read 2026-12-24 by
+# another session of this work; not opened from this container). The place of
+# the setting is from GitHub's page "Limiting interactions in your repository"
+# (a web search extract; design section 13 names the page).
 
 function Get-SfCommentLimitStep {
     <# How the owner sets the limit, in the words of Your actions and of the readiness line. #>
@@ -41,6 +44,7 @@ function Get-SfCommentLimitAction {
             'In a public repository, any GitHub account can comment on a job ticket, and a comment can start a coordinator run.'
             (Get-SfCommentLimitStep -Repository $Repository)
             'The limit also stops new issues and new pull requests of other accounts.'
+            'Not known: whether the GitHub Apps of the factory can comment under the limit. Nobody measured it.'
             "The factory does not set the limit. Test-SfFactoryReady -Repository $Repository shows the day when it ends."
         ) -join ' ')
 }

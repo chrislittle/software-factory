@@ -100,7 +100,7 @@ function Get-SfCoordinatorCommentProblem {
     }
     $missing = @(Get-SfCoordinatorPersonLogin -Settings $Settings | Where-Object { $named -notcontains $_ })
     if ($missing.Count) {
-        "The coordinator workflow $path does not name $($missing -join ' and '). A comment from such an account can start no run. Add each account to both lists of accounts in the if: condition."
+        "The coordinator workflow $path does not name $($missing -join ' and '). When GitHub does not show the membership of such an account, its comment or its new issue can fail to start a run. Add each account to both lists of accounts in the if: condition."
     }
 }
 

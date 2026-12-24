@@ -627,8 +627,9 @@ and what waits for it.
     - The limit also stops new issues and new pull requests of other
       accounts.
     - The factory only reads the limit. It never sets it.
-    - Not verified: the exact words of the page on GitHub, and that the
-      GitHub Apps of the factory can still comment.
+    - Not known: whether the GitHub Apps of the factory can still comment
+      under the limit. Nobody measured it. The exact words of the page on
+      GitHub are not verified.
     - What waits: SF-STRANGER-RUNS-SANDBOX-1.
 
 ## Done

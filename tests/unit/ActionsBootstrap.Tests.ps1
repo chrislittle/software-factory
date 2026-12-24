@@ -509,6 +509,39 @@ Describe 'a second run, and a newer factory commit' {
         ($plan.YourActions -join "`n") | Should -Match "The module copy in \.factory/module/ is not the copy of factory commit $($script:commitA.Substring(0, 7)): 1 file differs\. The bootstrap does not write over it\."
     }
 
+    It 'writes no coordinator workflow beside a copy it does not update (<Case>), and Your actions says why' -ForEach @(
+        @{ Case = 'changed'; Edit = $true; Recorded = $true; Relation = 'older' }
+        @{ Case = 'newer'; Edit = $false; Recorded = $true; Relation = 'newer' }
+        @{ Case = 'sibling'; Edit = $false; Recorded = $true; Relation = 'sibling' }
+        @{ Case = 'not in the clone'; Edit = $false; Recorded = $false; Relation = 'older' }
+    ) {
+        # SF-STRANGER-RUNS-1 review: the new workflow gives -CommentBot, and
+        # an older module copy has no such parameter, so each run would fail.
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        $files = $after.files.Clone(); $files.Remove($script:workflowPath)
+        if ($Edit) { $files['.factory/module/src/SoftwareFactory/Private/steps/Step.ps1'] = "x`n" }
+        $source = @{ Commit = $script:commitB; Files = $script:filesB; RecordedCommit = $script:commitA; Relation = $Relation }
+        if ($Recorded) { $source.RecordedFiles = $script:filesA }
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files -Labels $after.labels) -Source (New-SfFakeSource @source)
+        $plan.Stop | Should -BeFalse
+        Get-SfPlanFile $plan $script:workflowPath | Should -BeNullOrEmpty
+        @($plan.YourActions | Where-Object { $_ -match '^The bootstrap does not write \.github/workflows/factory-coordinator\.yml\.' }).Count | Should -Be 1
+        # No advice about lines in a file that is not there.
+        @($plan.YourActions | Where-Object { $_ -match 'hourly backstop' }).Count | Should -Be 0
+    }
+
+    It 'writes the missing coordinator workflow in the same pull request as the update of an older copy' {
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        $files = $after.files.Clone(); $files.Remove($script:workflowPath)
+        $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files -Labels $after.labels) -Source $source
+        Get-SfPlanFile $plan $script:workflowPath | Should -Not -BeNullOrEmpty
+        (Get-SfPlanFile $plan $script:commitPath).text | Should -BeExactly "$($script:commitB)`n"
+        @($plan.YourActions | Where-Object { $_ -match 'hourly backstop' }).Count | Should -Be 1
+    }
+
     It 'with the same factory commit, says a changed copy differs and plans nothing' {
         $target = New-SfTestTarget
         $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)

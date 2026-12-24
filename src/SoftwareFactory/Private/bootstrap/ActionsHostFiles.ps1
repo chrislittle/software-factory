@@ -77,16 +77,24 @@ function Get-SfCoordinatorWorkflowPlan {
         What the bootstrap does with the coordinator workflow. State: add (a
         File to put into the pull request), same (the target has the text the
         template gives), differs (the target has another text: the bootstrap
-        never changes it), or stop (the name of the CI workflow is not known).
+        never changes it), held (the target has none, and its module copy may
+        not run it), or stop (the name of the CI workflow is not known).
         -Ci is the CI plan (Get-SfCiPlan); the CI workflow is the one it reads
         or writes. -Settings is the settings file, read: the workflow names
         its owners and trusted sources (SF-STRANGER-RUNS-1). A workflow that
         has the template's text and more accounts is the same; one that
         lacks an account differs, and Sentence names the account.
+        -CopyState is the State of Get-SfModuleCopyPlan. The workflow gives
+        the run the parameter -CommentBot. After the pull request, only a
+        copy that is new, current or updated is known to take it; with
+        another copy, each run could fail (SF-STRANGER-RUNS-1 review).
         Sentence is for Your actions or the stop.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)]$Ci, [Parameter(Mandatory)][object]$Settings)
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)]$Ci, [Parameter(Mandatory)][object]$Settings,
+        [Parameter(Mandatory)][ValidateSet('add', 'current', 'update', 'changed', 'not-older', 'not-known')][string]$CopyState
+    )
     $path = Get-SfCoordinatorWorkflowPath
     $result = { param($state, $sentence, $file) [pscustomobject]@{ State = $state; Sentence = $sentence; File = $file } }
     $ciText = $null
@@ -119,6 +127,10 @@ function Get-SfCoordinatorWorkflowPlan {
         if ($ours -and -not $problems.Count) { return (& $result 'same' $null $null) }
         $words = @(if (-not $ours) { "$path is not the factory's coordinator workflow. The bootstrap does not change it. Compare it with the template of the factory." }) + $problems
         return (& $result 'differs' ($words -join ' ') $null)
+    }
+    if ($CopyState -cnotin 'add', 'current', 'update') {
+        $root = Get-SfModuleCopyRoot
+        return (& $result 'held' "The bootstrap does not write $path. The module copy in $root is possibly too old to run it. Another line of Your actions says what is wrong with the copy. Correct that, or remove $root from $($Target['defaultBranch']). Then run the bootstrap again." $null)
     }
     & $result 'add' $null ([pscustomobject]@{ path = $path; text = $text; change = 'add' })
 }

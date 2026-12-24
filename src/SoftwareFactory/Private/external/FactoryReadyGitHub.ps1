@@ -157,7 +157,8 @@ function Get-SfCommentLimitState {
         repos/<o>/<r>/interaction-limits. Returns Status, Message and Body,
         as Invoke-SfGhReadAnswer does, with one difference: GitHub says "If
         there are no restrictions, you will see an empty response" (npm
-        @octokit/openapi-types 30.0.0, read 2026-12-24), so a success with no
+        @octokit/openapi-types 30.0.0, read 2026-12-24; design section 13
+        names the page), so a success with no
         text is an empty Body, and a text that is no JSON is a null Body.
         Get-SfCommentLimitLine reads the answer. It writes nothing: the owner
         sets the limit.

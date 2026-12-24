@@ -1,7 +1,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
-# SF-STRANGER-RUNS-1 (review finding SR-04): a stranger starts no coordinator
-# run on a public target (design section 14.5, Who can start a run; section
-# 13, The comment limit).
+# SF-STRANGER-RUNS-1 (review finding SR-04): a stranger's comment, new issue
+# or fork pull request event steps no job on a public target (design section
+# 14.5, Who can start a run; section 13, The comment limit). The other ways
+# are open (SF-STRANGER-RUNS-2).
 #
 # The condition of the coordinator workflow is RUN here with event payloads
 # (_GitHubExpression.ps1), from the text the bootstrap writes. The list of
@@ -219,9 +220,20 @@ Describe 'the list of accounts in the coordinator workflow' {
         $old = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Logins 'contoso-owner' }
         $got = @(Get-SfProblem $old)
         $got.Count | Should -Be 1
-        $got[0] | Should -BeExactly 'The coordinator workflow .github/workflows/factory-coordinator.yml does not name contoso-deputy and contoso-reviewer. A comment from such an account can start no run. Add each account to both lists of accounts in the if: condition.'
+        $got[0] | Should -BeExactly 'The coordinator workflow .github/workflows/factory-coordinator.yml does not name contoso-deputy and contoso-reviewer. When GitHub does not show the membership of such an account, its comment or its new issue can fail to start a run. Add each account to both lists of accounts in the if: condition.'
         # A private target has the same condition, so the same loss.
         @(Get-SfProblem $old -Private $true).Count | Should -Be 1
+    }
+
+    It 'the sentence about a missing account is true: with the association <Association>, its comment and its new issue give <Runs>' -ForEach @(
+        @{ Association = 'NONE'; Runs = $false }, @{ Association = 'CONTRIBUTOR'; Runs = $false }
+        @{ Association = 'OWNER'; Runs = $true }, @{ Association = 'MEMBER'; Runs = $true }, @{ Association = 'COLLABORATOR'; Runs = $true }
+    ) {
+        $old = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Logins 'contoso-owner' }
+        @(Get-SfProblem $old) | Should -Match 'does not name contoso-deputy'
+        $who = New-SfAuthored 'contoso-deputy' $Association
+        Test-SfJobRuns (New-SfEvent 'issue_comment' @{ action = 'created'; comment = $who }) $old | Should -Be $Runs
+        Test-SfJobRuns (New-SfEvent 'issues' @{ action = 'opened'; issue = $who }) $old | Should -Be $Runs
     }
 
     It 'sees an account that only one of the two lists names as missing' {
@@ -244,11 +256,11 @@ Describe 'the plan of the coordinator workflow, with the accounts of the setting
     BeforeAll {
         $script:planSettings = [pscustomobject]@{ owners = @('contoso-owner'); trustedSources = @() }
         function Get-SfPlanFor {
-            param([string]$Have)
+            param([string]$Have, [string]$CopyState = 'add')
             $target = @{ paths = @('.github/workflows/factory-coordinator.yml'); private = $false; files = @{ '.github/workflows/factory-coordinator.yml' = $Have } }
             if (-not $Have) { $target.paths = @(); $target.files = @{} }
             $ci = [pscustomobject]@{ State = 'new-workflow'; Sentence = ''; Workflow = $null; File = [pscustomobject]@{ path = '.github/workflows/ci.yml'; text = "name: CI`n" } }
-            InModuleScope SoftwareFactory -Parameters @{ t = $target; c = $ci; s = $script:planSettings } { param($t, $c, $s) Get-SfCoordinatorWorkflowPlan -Target $t -Ci $c -Settings $s }
+            InModuleScope SoftwareFactory -Parameters @{ t = $target; c = $ci; s = $script:planSettings; m = $CopyState } { param($t, $c, $s, $m) Get-SfCoordinatorWorkflowPlan -Target $t -Ci $c -Settings $s -CopyState $m }
         }
         function Get-SfTextFor { param([string[]]$Logins) InModuleScope SoftwareFactory -Parameters @{ l = $Logins } { param($l) Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Logins $l } }
     }
@@ -257,6 +269,17 @@ Describe 'the plan of the coordinator workflow, with the accounts of the setting
         $p = Get-SfPlanFor
         $p.State | Should -BeExactly 'add'
         $p.File.text | Should -BeExactly (Get-SfTextFor 'contoso-owner')
+    }
+    It 'writes a new workflow beside a module copy that is <CopyState>' -ForEach @(@{ CopyState = 'add' }, @{ CopyState = 'current' }, @{ CopyState = 'update' }) {
+        (Get-SfPlanFor -CopyState $CopyState).State | Should -BeExactly 'add'
+    }
+    It 'holds a new workflow back beside a module copy that is <CopyState>: the copy may not take -CommentBot' -ForEach @(@{ CopyState = 'changed' }, @{ CopyState = 'not-older' }, @{ CopyState = 'not-known' }) {
+        $p = Get-SfPlanFor -CopyState $CopyState
+        $p.State | Should -BeExactly 'held'
+        $p.File | Should -BeNullOrEmpty
+        $p.Sentence | Should -Match '^The bootstrap does not write \.github/workflows/factory-coordinator\.yml\. '
+        # A workflow the target has is not touched, so nothing is held back.
+        (Get-SfPlanFor (Get-SfTextFor 'contoso-owner') $CopyState).State | Should -BeExactly 'same'
     }
     It 'is the same for the text it writes, and for a list with one more account' {
         (Get-SfPlanFor (Get-SfTextFor 'contoso-owner')).State | Should -BeExactly 'same'
@@ -442,6 +465,8 @@ Describe 'Test-SfFactoryReady: the comment limit and the accounts of the coordin
         $step[0] | Should -Match 'at most 6 months'
         $step[0] | Should -Match 'Then set it again'
         $step[0] | Should -Match 'Test-SfFactoryReady'
+        # Nobody measured it (SF-STRANGER-RUNS-SANDBOX-1), so the owner reads it.
+        $step[0] | Should -Match 'Not known: whether the GitHub Apps of the factory can comment under the limit\. Nobody measured it\.'
     }
 
     It 'Your actions does not ask the owner of a private target, and asks with a condition when GitHub does not say' {

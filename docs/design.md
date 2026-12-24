@@ -6394,17 +6394,22 @@ The owner publishes it with his own key; no build session publishes it
 - **The comment limit** (SF-STRANGER-RUNS-1). On a public target, any GitHub
   account can comment on a job ticket. GitHub can limit who comments, opens
   issues and opens pull requests in a public repository (Settings, Moderation
-  options, Interaction limits; GitHub's page "Limiting interactions in your
-  repository", a search extract read 2026-12-24). The limit covers each
-  coordinator host.
+  options, Interaction limits;
+  https://docs.github.com/en/communities/moderating-comments-and-conversations/limiting-interactions-in-your-repository,
+  read 2026-12-24 by another session of this work; not opened from this
+  container). The limit covers each coordinator host. GitHub's two pages do
+  not say the same about "collaborators only": this page says that it limits
+  users without write access, and the REST page below says users who are not
+  collaborators. Which one is true for a collaborator who can only read is
+  not verified.
   - **It ends.** GitHub keeps a limit for one day, three days, one week, one
     month or six months at most. Then every account can comment again. The
-    owner sets it again. No page or field read on 2026-12-24 gives a
-    permanent limit for comments.
+    owner sets it again. The REST page below says that every limit ends.
   - **The factory only reads it.** The readiness line Comment limit, after
     the merge environment, reads `GET repos/<o>/<r>/interaction-limits`
     (GitHub's REST description, npm `@octokit/openapi-types` 30.0.0, read
-    2026-12-24). The answer has `limit` and `expires_at`, or it is empty when
+    2026-12-24; https://docs.github.com/en/rest/interactions/repos, read 2026-12-24 by another
+    session of this work; not opened from this container). The answer has `limit` and `expires_at`, or it is empty when
     there is no limit.
   - Passed: the target is private (no read), or the limit is
     `collaborators_only` and it has not ended. The line names the day when
@@ -6415,7 +6420,9 @@ The owner publishes it with his own key; no build session publishes it
     that GitHub does not call public or private.
   - Not verified: that the limit lets the GitHub Apps of the factory comment
     (the decider, the reviewer, `claude`, the Copilot cloud agent), and the
-    permission that the read needs (SF-STRANGER-RUNS-SANDBOX-1).
+    permission that the read needs: the REST page states none
+    (SF-STRANGER-RUNS-SANDBOX-1). Your actions says the first one to the
+    owner.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29
@@ -6822,7 +6829,12 @@ holds:
   when it cannot name one CI workflow (none has a `name:` line, more than one
   runs on pull requests, or one cannot be read), or when the name could leave
   its quotes in the YAML. A workflow file the target has already is never
-  changed; when its text is not the template's, Your actions says so.
+  changed; when its text is not the template's, Your actions says so. The
+  workflow gives the run the parameter `-CommentBot`, and an older module
+  copy does not take it. So when the target has no workflow, and has a module
+  copy that this pull request neither finds current nor updates, the
+  bootstrap does not write the workflow, and Your actions says why
+  (SF-STRANGER-RUNS-1).
 - `.github/workflows/factory-merge.yml`, the merge workflow, from the
   template `Templates/bootstrap/factory-merge.yml` with no change
   (SF-MERGE-WORKFLOW-1; section 5, The merge identity). It runs the merge
@@ -6981,7 +6993,8 @@ and its write (SF-BOOTSTRAP-BASE-RACE-1).
   (SF-ACTIONS-HOST-EVENTS-1).
 - **Who can start a run** (SF-STRANGER-RUNS-1; review finding SR-04). On a
   public target, any GitHub account can comment, open an issue and open a
-  pull request. The same condition skips the job for a stranger:
+  pull request. The same condition skips the job for a stranger in three
+  cases, and in no other (What stays open, below):
   - A comment (`issue_comment`): the job runs when the author association of
     the comment is `OWNER`, `MEMBER` or `COLLABORATOR`, when the login is in
     the list of accounts of the workflow, or when the author is a bot.
@@ -7028,18 +7041,30 @@ and its write (SF-BOOTSTRAP-BASE-RACE-1).
   published webhook description (the npm packages
   `@octokit/openapi-webhooks-types` 12.2.1 and `@octokit/webhooks-types`
   7.6.1, read 2026-12-24). `==` and `contains` on an array ignore case
-  (GitHub's page on expressions, a search extract read 2026-12-24).
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions,
+  read 2026-12-24 by another session of this work; not opened from this
+  container). `user.type` is optional in the first package. A comment of a
+  bot with no type is judged as a person's comment, so it can be skipped.
 - What stays open:
   - No sandbox run measured the condition (SF-STRANGER-RUNS-SANDBOX-1).
   - A comment of a stranger still makes a workflow run whose job is skipped.
     That such a run takes no place in the queue of 100 waiting runs is not
-    verified (the same item).
-  - An organization member counts as trusted here. That each member has write
-    access is not verified. Such a comment only starts a run.
+    verified. GitHub cancels a run over that number
+    (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency,
+    read 2026-12-24 by another
+    session of this work; not opened from this container).
+    So if skipped runs take places, a flood of comments can cancel real
+    events (the same item).
+  - An organization member counts as trusted here. GitHub's page says that
+    `MEMBER` is a member of the organization that owns the repository. It
+    does not state write access
+    (https://docs.github.com/en/graphql/reference/issues, read 2026-12-24 by another
+    session of this work; not opened from this container). Such a comment only starts a run.
   - Other ways of a stranger to start a run are in SF-STRANGER-RUNS-2: a
     finished CI run of a fork's pull request, the close of an own issue, an
-    issue that a bot opens, and each comment on a target whose coordinator or
-    decider is a cloud scheduled task.
+    issue that a bot opens, an issue from an issue template that sets a
+    label, and each comment on a target whose coordinator or decider is a
+    cloud scheduled task.
 - The condition guards only a branch whose workflow file is unchanged. The
   events page does not say which workflow file a dispatch on a branch runs;
   if it is the branch's file, a branch that changes the file can remove the

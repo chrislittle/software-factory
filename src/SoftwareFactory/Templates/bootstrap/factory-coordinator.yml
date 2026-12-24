@@ -52,8 +52,10 @@ jobs:
     # schedule has no event payload, and GitHub runs it only on the default
     # branch.
     #
-    # A stranger starts no run (SF-STRANGER-RUNS-1; design section 14.5, Who
-    # can start a run). A comment, and an issue that is opened, count from an
+    # A comment, a new issue or a fork's pull request event of a stranger
+    # skips this job (SF-STRANGER-RUNS-1; design section 14.5, Who can start a
+    # run). The finished CI run of a fork's pull request does not skip it
+    # (SF-STRANGER-RUNS-2). A comment, and an issue that is opened, count from an
     # account of the repository, from an account in the list (the owners and
     # the trusted sources of the settings file), or from a bot. The run judges
     # a bot that comments from the settings file (SF_COMMENT_BOT, below). A

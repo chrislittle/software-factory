@@ -2,7 +2,7 @@
 
 **DONE 2026-12-24.** PR: fix/sf-stranger-runs-1-a-stranger-starts-no-run. Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-04, fixes 2 and 3). Kind: design and code.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-STRANGER-RUNS-1** | 2026-12-24. **A stranger's comment, new issue or fork steps no job on the GitHub Actions host, and the readiness check reads the comment limit** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-STRANGER-RUNS-1** | 2026-12-24. **On the GitHub Actions host, a stranger's comment, new issue or fork pull request event steps no job, and the readiness check reads the comment limit; a fork's finished CI run is still open** |
 
 ## What it is
 
@@ -42,8 +42,9 @@ SR-04) asks for:
 Not one page of docs.github.com was read in full: the build session could not
 open that site. The facts come from GitHub's published descriptions (npm
 packages) and from web search extracts, each named with its date in design
-sections 13 and 14.5. So the first point of "What it must prove" is proven
-from the REST description, not from the page.
+sections 13 and 14.5. Another session of this work read the pages on
+2026-12-24, and design sections 13 and 14.5 cite them that way. The page of
+the read is https://docs.github.com/en/rest/interactions/repos.
 
 What changed:
 
@@ -80,10 +81,36 @@ now takes an account out of each list.
 What stays open:
 
 - SF-STRANGER-RUNS-2: a finished CI run of a fork, the close of an own issue,
-  an issue that a bot opens, and every comment on a target with a cloud
-  scheduled task.
+  an issue that a bot opens, a label from an issue template, and every comment
+  on a target with a cloud scheduled task.
 - SF-STRANGER-RUNS-SANDBOX-1: every sandbox proof, also whether a skipped run
   takes a place in the queue of 100.
 - SF-ACTIONS-WORKFLOW-UPDATE-1 (open before): a target that has the older
   workflow does not get the new condition by itself. The readiness check and
   Your actions say so.
+
+### The independent review (2026-12-24, at 1e38cfb): 3 to fix, 4 notes
+
+1. The sentence about an account missing from the list said that its comment
+   can start no run. That is false for an account that GitHub shows as OWNER,
+   MEMBER or COLLABORATOR. Fixed in the sentence and in the user guide. A new
+   test runs the condition for that account with five associations.
+2. The board line and the comment in the workflow template claimed too much:
+   the finished CI run of a fork's pull request still starts a run. Fixed
+   there, and in design section 14.5, the architecture document and the
+   header of the test file.
+3. SF-STRANGER-RUNS-2 and design section 14.5 did not name an issue template
+   that sets a label. Added as way 5.
+4. The bootstrap could add the new workflow beside an older module copy that
+   does not take `-CommentBot`, and then each run fails. Fixed: with a copy
+   that is changed, not older or not known, it does not write the workflow,
+   and Your actions says why.
+5. Your actions did not say that nobody measured whether the factory's GitHub
+   Apps can comment under the limit. Fixed.
+6. `comment.user.type` is optional. Named in design section 14.5 and in
+   SF-STRANGER-RUNS-SANDBOX-1.
+7. Whether a skipped run takes a place in the queue of 100 is not proven. The
+   design and SF-STRANGER-RUNS-SANDBOX-1 say so. They now also say what
+   follows if it does: a flood of comments can cancel real events.
+
+Mutation checks of this round: @@MUT@@

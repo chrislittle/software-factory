@@ -5,8 +5,11 @@
 # contains, fromJSON and format. Anything else throws, so a condition it
 # cannot run never passes a test.
 #
-# The rules, from GitHub's page "Evaluate expressions in workflows and
-# actions" (a web search extract, read 2026-12-24; the page was not opened):
+# The rules, from GitHub's page
+# https://docs.github.com/en/actions/reference/workflows-and-actions/expressions
+# (read 2026-12-24 by another session of this work; not opened from this
+# container. That session confirmed that == and contains ignore the case; the
+# other rules are from a web search extract of the page):
 # == ignores the case of strings; two values of different types compare as
 # numbers (null is 0, an empty string is 0, any other text is not a number);
 # contains looks for an equal item in an array, and for a part of the text in

@@ -1182,7 +1182,7 @@ function New-SfBootstrapPlan {
     # The coordinator workflow names the owners and the trusted sources of
     # the settings file, so its plan comes after that file (SF-STRANGER-RUNS-1).
     if ($actionsOn) {
-        $workflowPlan = Get-SfCoordinatorWorkflowPlan -Target $Target -Ci $ci -Settings $settings
+        $workflowPlan = Get-SfCoordinatorWorkflowPlan -Target $Target -Ci $ci -Settings $settings -CopyState $copyPlan.State
         if ($workflowPlan.State -eq 'stop') {
             $stopReasons.Add($workflowPlan.Sentence)
             return (& $stopped $roleCheck)
@@ -1381,15 +1381,19 @@ function New-SfBootstrapPlan {
                 ) -join ' '))
         # GitHub Actions minutes (design section 14.5, Cost). The workflow
         # has no schedule: the hourly backstop is the owner's choice.
-        $actions.Add((@(
-                    'The GitHub Actions coordinator runs on GitHub events, and each run uses GitHub Actions minutes.'
-                    'In a private repository, these minutes count against the minutes that your GitHub plan includes.'
-                    "The coordinator workflow has no hourly backstop. To add one, put these lines under on: in $(Get-SfCoordinatorWorkflowPath):"
-                    (Get-SfCoordinatorScheduleText).TrimEnd("`n")
-                    'The backstop starts about 720 short runs each month.'
-                ) -join "`n"))
+        # A workflow that is held back has no lines to add a schedule to.
+        if ($workflowPlan.State -cne 'held') {
+            $actions.Add((@(
+                        'The GitHub Actions coordinator runs on GitHub events, and each run uses GitHub Actions minutes.'
+                        'In a private repository, these minutes count against the minutes that your GitHub plan includes.'
+                        "The coordinator workflow has no hourly backstop. To add one, put these lines under on: in $(Get-SfCoordinatorWorkflowPath):"
+                        (Get-SfCoordinatorScheduleText).TrimEnd("`n")
+                        'The backstop starts about 720 short runs each month.'
+                    ) -join "`n"))
+        }
         switch ($workflowPlan.State) {
             'differs' { $actions.Add($workflowPlan.Sentence) }
+            'held' { $actions.Add($workflowPlan.Sentence) }
         }
         # The merge workflow merges nothing until the owner gives it the
         # merge GitHub App and chooses it in the settings file (design
