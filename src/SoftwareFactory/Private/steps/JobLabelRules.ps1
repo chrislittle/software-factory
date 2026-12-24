@@ -19,12 +19,17 @@ function Get-SfOwnerWaitState {
         proof's ownerWait) and the step table reads it (labelRules).
 
         - The label is on: $true, whoever set it. More waiting is always safe.
-        - The label is off: any account can have set the wait, and only an
-          owner's own unlabeled event clears it. After a removal by another
-          account it is $true, until an owner removes the label.
+        - The label is off: the newest event of the label gives the answer,
+          whatever came before it, so no earlier event can turn a removal by
+          another account into a pass (review round 2). No event: $false.
+          Removed by an owner: $false. Removed by a known account that is not
+          an owner: $true, also when no event shows that the label was on: a
+          removal proves it. The coordinator then sets the label again, and an
+          owner can clear it.
         - $null: the labels, the events or the owners are not readable; the
-          events say that the label is on, and it is off (GitHub can list an
-          event late; not verified); or the author of a removal is Not known.
+          newest event says that the label is on, and it is off (GitHub can
+          list an event late; not verified); or the author of the removal is
+          Not known.
     #>
     [CmdletBinding()]
     param(
@@ -37,17 +42,10 @@ function Get-SfOwnerWaitState {
     if ($Labels -contains $name) { return $true }
     $list = Get-SfLabelEventList -Events $Events -Owners $Owners -Name $name
     if ($null -eq $list) { return $null }
-    $on = $false
-    $waits = $false
-    $unknown = $false
-    foreach ($one in $list) {
-        if ($one.Kind -ceq 'labeled') { $on = $true; $waits = $true; continue }
-        $on = $false
-        if ($one.By -ceq 'owner') { $waits = $false; $unknown = $false }
-        elseif ($one.By -ceq 'unknown') { $unknown = $true }
-    }
-    if ($on -or ($waits -and $unknown)) { return $null }
-    $waits
+    if (-not $list.Count) { return $false }
+    $newest = $list[-1]
+    if ($newest.Kind -cne 'unlabeled' -or $newest.By -ceq 'unknown') { return $null }
+    $newest.By -cne 'owner'
 }
 
 function Get-SfTrustedLabelProblem {
@@ -66,16 +64,24 @@ function Get-SfTrustedLabelProblem {
           identity in the hands of a worker cannot do it (SR-01);
         - a labeled event of any other account does not count. On a label that
           is on and counts, it changes nothing;
-        - an unlabeled event that is not an owner's, of the label that counted
-          last, is a change that does not count. The coordinator removes only
-          an older round: it adds the new label first
-          (Set-SfCoordinatorLabels).
+        - an unlabeled event that is not an owner's, of the round that counted
+          last or of a work type that counts, is a change that does not count.
+          Of an older round it changes nothing. The coordinator adds the new
+          round before it removes the old one (Set-SfCoordinatorLabels), so
+          its removal of the last round says that an event is not listed yet:
+          Not known, until its event of the same or the next round. It never
+          removes a work type;
+        - events that do not fit together are Not known (review round 2): a
+          removal of a label that no event shows as on, and the removal of a
+          label that a Not known author set, because it can be the one that
+          counted.
         Then each label of the kind that is on the job ticket must count.
 
         Not known (Known $false): the labels, the events, the owners or the
         sources are not readable; the author of a change is Not known; or the
         labels and the events do not agree. -OwnLabels: the labels that this
-        run wrote. They count when GitHub does not list their event yet.
+        run wrote. They count when GitHub does not list their event yet, and
+        they never hide a change of another account.
     #>
     [CmdletBinding()]
     param(
@@ -104,6 +110,9 @@ function Get-SfTrustedLabelProblem {
     }
     # Each label that the events say is on: trusted, other or unknown. A label
     # that they say is off is $null.
+    # $last: the label that counted last. $lost: why the events do not count
+    # as they are: other (a change of another account), unknown, or
+    # coordinator (its own change of the round is not listed whole yet).
     $on = @{}
     $last = $null
     $lost = $null
@@ -114,29 +123,53 @@ function Get-SfTrustedLabelProblem {
             if ($one.Kind -ceq 'labeled') { $on[$label] = 'trusted'; $last = $label }
             else {
                 $on[$label] = $null
-                $last = @($on.Keys | Where-Object { $on[$_] -ceq 'trusted' } | Sort-Object)[-1]
+                if ($null -eq $last -or $on[$last] -cne 'trusted') { $last = @($on.Keys | Where-Object { $on[$_] -ceq 'trusted' } | Sort-Object)[-1] }
             }
             continue
         }
         if ($one.Kind -ceq 'labeled') {
-            if ($on[$label] -ceq 'trusted') { continue }
-            if ($one.By -ceq 'coordinator' -and (& $mayFollow $label $last)) { $on[$label] = 'trusted'; $last = $label }
-            else { $on[$label] = $(if ($one.By -ceq 'unknown') { 'unknown' } else { 'other' }) }
+            # A Not known part before this event: the label that counts is
+            # not sure, so nobody can say what the coordinator may set now.
+            $doubt = $lost -ceq 'unknown' -or @($on.Keys | Where-Object { $_ -cne $label -and $on[$_] -ceq 'unknown' }).Count
+            if ($on[$label] -ceq 'trusted' -and ($label -ceq $last -or $one.By -ceq 'other')) { continue }
+            if ($one.By -ceq 'coordinator' -and (& $mayFollow $label $last) -and -not $doubt) {
+                $on[$label] = 'trusted'
+                $last = $label
+                if ($lost -ceq 'coordinator') { $lost = $null }
+            }
+            elseif ($one.By -ceq 'coordinator' -and $on[$label] -ceq 'trusted') { continue }
+            # Another account that sets the label of a Not known author again
+            # does not make that author clear.
+            elseif ($one.By -ceq 'unknown' -or $on[$label] -ceq 'unknown' -or ($doubt -and $one.By -ceq 'coordinator')) { $on[$label] = 'unknown' }
+            else { $on[$label] = 'other' }
             continue
         }
-        if ($label -ceq $last -and $on[$label] -ceq 'trusted' -and $lost -cne 'other') { $lost = $(if ($one.By -ceq 'unknown') { 'unknown' } else { 'other' }) }
+        $was = $on[$label]
         $on[$label] = $null
+        $why = if ($null -eq $was -or $was -ceq 'unknown') { 'unknown' }
+        elseif ($was -ceq 'trusted' -and ($label -ceq $last -or $Kind -ceq 'workType')) {
+            if ($one.By -ceq 'coordinator' -and $Kind -ceq 'workType') { 'other' } else { $one.By }
+        }
+        else { $null }
+        # The worst one stays: other, then unknown, then coordinator.
+        if ($why -and $lost -cne 'other' -and -not ($lost -ceq 'unknown' -and $why -ceq 'coordinator')) { $lost = $why }
     }
 
     $now = @($Labels | Where-Object { $_ -like "$prefix*" } | ForEach-Object { $_.ToLowerInvariant() })
     foreach ($own in @($OwnLabels | Where-Object { $_ -like "$prefix*" } | ForEach-Object { $_.ToLowerInvariant() })) {
-        if ($now -ccontains $own -and $null -eq $on[$own]) { $on[$own] = 'trusted'; $last = $own }
+        if ($now -ccontains $own -and $null -eq $on[$own]) {
+            $on[$own] = 'trusted'
+            $last = $own
+            if ($lost -ceq 'coordinator') { $lost = $null }
+        }
     }
     if ($lost -ceq 'other' -or @($now | Where-Object { $on[$_] -ceq 'other' }).Count) { return (& $answer $true (Get-SfTrustedLabelWords -Kind $Kind)) }
     if ($lost -or @($now | Where-Object { $on[$_] -cne 'trusted' }).Count) { return (& $answer $false $null) }
-    # The events say that the newest label is on, and the job ticket does not
-    # have it.
-    if ($null -ne $last -and $null -ne $on[$last] -and $now -cnotcontains $last) { return (& $answer $false $null) }
+    # The events say that a label is on, and the job ticket does not have it.
+    # Only an older round that counted may be gone: the coordinator removes it
+    # last, and it decides nothing.
+    $gone = @($on.Keys | Where-Object { $null -ne $on[$_] -and $now -cnotcontains $_ -and -not ($Kind -ceq 'round' -and $on[$_] -ceq 'trusted' -and $_ -cne $last) })
+    if ($gone.Count) { return (& $answer $false $null) }
     & $answer $true $null
 }
 

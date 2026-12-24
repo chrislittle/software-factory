@@ -94,6 +94,14 @@ Describe 'the owner wait: only an owner''s own event clears it' {
         @{ What = 'only another label changed'; Lines = @('worker +factory:ready', 'worker -factory:ready'); On = $false; Want = $false }
         @{ What = 'the label is off, and no event removed it'; Lines = @('coordinator +factory:needs-owner'); On = $false; Want = $null }
         @{ What = 'the author of the removal is Not known'; Lines = @('coordinator +factory:needs-owner', 'noField -factory:needs-owner'); On = $false; Want = $null }
+        # Review round 2: a removal that no event of a set label comes before.
+        @{ What = 'the only event is a removal by a worker'; Lines = @('worker -factory:needs-owner'); On = $false; Want = $true }
+        @{ What = 'the only event is a removal by the coordinator'; Lines = @('coordinator -factory:needs-owner'); On = $false; Want = $true }
+        @{ What = 'the only event is a removal by a Not known author'; Lines = @('noField -factory:needs-owner'); On = $false; Want = $null }
+        @{ What = 'the only event is a removal by an owner'; Lines = @('owner -factory:needs-owner'); On = $false; Want = $false }
+        @{ What = 'an owner cleared the wait, and a worker removed the label with no event that set it'; Lines = @('coordinator +factory:needs-owner', 'owner -factory:needs-owner', 'worker -factory:needs-owner'); On = $false; Want = $true }
+        @{ What = 'an owner cleared the wait, and a Not known author removed the label with no event that set it'; Lines = @('coordinator +factory:needs-owner', 'owner -factory:needs-owner', 'noField -factory:needs-owner'); On = $false; Want = $null }
+        @{ What = 'a Not known author removed it, and a worker removed the next one'; Lines = @('coordinator +factory:needs-owner', 'noField -factory:needs-owner', 'coordinator +factory:needs-owner', 'worker -factory:needs-owner'); On = $false; Want = $true }
         @{ What = 'the author of the removal is Not known, and an owner removed it after that'; Lines = @('coordinator +factory:needs-owner', 'noField -factory:needs-owner', 'coordinator +factory:needs-owner', 'owner -factory:needs-owner'); On = $false; Want = $false }
     ) {
         Get-SfWait -Labels @(if ($On) { $script:wait } else { 'factory:ci' }) -Events (New-SfRuleEvent $Lines) | Should -Be $Want
@@ -140,6 +148,8 @@ Describe 'the round: only an owner lowers it, and the coordinator raises it by o
         @{ What = 'the coordinator went on from the round of an owner'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator +round:3', 'owner -round:3', 'owner -round:2', 'owner -round:1', 'owner +round:1', 'coordinator +round:2', 'coordinator -round:1') }
         @{ What = 'an owner removed the round, and the coordinator starts at 1'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'owner -round:2', 'coordinator +round:1') }
         @{ What = 'an owner put back what a worker changed'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2', 'worker +round:1', 'owner -round:1', 'owner +round:2') }
+        @{ What = 'the coordinator removed the round and set the same one again'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'coordinator -round:1', 'coordinator +round:1') }
+        @{ What = 'a worker set a round label and removed it'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'worker +round:3', 'worker -round:3') }
         @{ What = 'a worker removed an older round label'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'worker -round:1') }
         @{ What = 'a worker set the label that was on'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker +round:2') }
     ) {
@@ -158,6 +168,7 @@ Describe 'the round: only an owner lowers it, and the coordinator raises it by o
         @{ What = 'a worker removed the round label'; Labels = @(); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2') }
         @{ What = 'a worker removed the round label and set the same one'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2', 'worker +round:2') }
         @{ What = 'a worker removed the round label, and the coordinator set round 1'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2', 'coordinator +round:1') }
+        @{ What = 'an owner lowered the round and removed one other label, and a worker removed the round of the owner'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator +round:3', 'owner -round:1', 'owner +round:1', 'owner -round:3', 'worker -round:1') }
         @{ What = 'the label name is in capitals'; Labels = @('Round:1'); Lines = @('worker +Round:1') }
     ) {
         $rules = Get-SfRules -Labels $Labels -Events (New-SfRuleEvent $Lines)
@@ -188,6 +199,9 @@ Describe 'the work type: the coordinator sets it once, and only an owner replace
         @{ What = 'a worker replaced the type of the owner'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'worker -worker:a', 'worker +worker:b') }
         @{ What = 'the coordinator''s own identity replaced it'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'coordinator +worker:b', 'coordinator -worker:a') }
         @{ What = 'a worker removed it'; Labels = @(); Lines = @('coordinator +worker:a', 'worker -worker:a') }
+        @{ What = 'the coordinator''s own identity removed it'; Labels = @(); Lines = @('coordinator +worker:a', 'coordinator -worker:a') }
+        @{ What = 'the coordinator''s own identity removed it, and GitHub does not list the next type yet'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'coordinator -worker:a') }
+        @{ What = 'an owner set two types, and a worker removed the older one'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'owner +worker:b', 'worker -worker:a') }
         @{ What = 'a worker removed it, and the coordinator routed again'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'worker -worker:a', 'coordinator +worker:b') }
     ) {
         $rules = Get-SfRules -Labels $Labels -Events (New-SfRuleEvent $Lines)
@@ -206,6 +220,19 @@ Describe 'the round and the work type: Not known is its own answer' {
         @{ What = 'the newest round label is gone, and no event removed it'; Labels = @(); Lines = @('coordinator +round:1') }
         @{ What = 'the author of the label is Not known'; Labels = @('round:1'); Lines = @('noField +round:1') }
         @{ What = 'the author of the removal is Not known'; Labels = @(); Lines = @('coordinator +worker:a', 'noField -worker:a') }
+        # Review round 2: events that do not agree with each other.
+        @{ What = 'a Not known author set a round, and a worker removed it'; Labels = @(); Lines = @('noField +round:3', 'worker -round:3') }
+        @{ What = 'a Not known author set a work type, and a worker removed it'; Labels = @(); Lines = @('noField +worker:a', 'worker -worker:a') }
+        @{ What = 'a Not known author set a round, and it is gone with no event'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'noField +round:3') }
+        @{ What = 'a worker set a round, and it is gone with no event'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'worker +round:3') }
+        @{ What = 'an owner set two types, and the older one is gone with no event'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'owner +worker:b') }
+        @{ What = 'a Not known author set the older round again'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'noField +round:1', 'worker -round:1') }
+        @{ What = 'a worker removed a round that no event set'; Labels = @(); Lines = @('worker -round:2') }
+        @{ What = 'the coordinator removed a round that no event set'; Labels = @('round:3'); Lines = @('coordinator -round:2', 'coordinator +round:1', 'coordinator +round:2', 'coordinator +round:3', 'coordinator -round:2') }
+        @{ What = 'a Not known author removed a round that no event set'; Labels = @(); Lines = @('noField -round:2') }
+        @{ What = 'a worker removed a work type that no event set'; Labels = @('worker:a'); Lines = @('coordinator +worker:a', 'worker -worker:b') }
+        @{ What = 'the coordinator removed the old round, and GitHub does not list the new one yet'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator -round:1') }
+        @{ What = 'the coordinator removed the newest round, and no round is left'; Labels = @(); Lines = @('coordinator +round:1', 'coordinator -round:1') }
         @{ What = 'the owner wait is Not known'; Labels = @(); Lines = @('coordinator +factory:needs-owner') }
     ) {
         (Get-SfRules -Labels $Labels -Events (New-SfRuleEvent $Lines)).known | Should -BeFalse
@@ -249,6 +276,168 @@ Describe 'the round and the work type: Not known is its own answer' {
     It 'a label the run wrote does not hide the change of another account' {
         (Get-SfRules -Labels @('round:1') -Events (New-SfRuleEvent @('coordinator +round:1', 'worker -round:1', 'worker +round:1')) -OwnLabels @('round:1')).round | Should -Not -BeNullOrEmpty
         (Get-SfRules -Labels @('round:1') -Events (New-SfRuleEvent @('worker +round:1')) -OwnLabels @('round:1')).round | Should -Not -BeNullOrEmpty
+        # The run raised the round, and a worker removed the old label before
+        # the run did: GitHub does not list the new label yet.
+        (Get-SfRules -Labels @('round:2') -Events (New-SfRuleEvent @('coordinator +round:1', 'worker -round:1')) -OwnLabels @('round:2')).round | Should -Not -BeNullOrEmpty
+        (Get-SfRules -Labels @('worker:b') -Events (New-SfRuleEvent @('coordinator +worker:a', 'worker -worker:a')) -OwnLabels @('worker:b')).workType | Should -Not -BeNullOrEmpty
+    }
+
+    It 'a label the run wrote does not make a Not known part of the events clear: <What>' -ForEach @(
+        @{ What = 'a removal by a Not known author'; Lines = @('coordinator +round:1', 'noField -round:1') }
+        @{ What = 'a removal that no event comes before'; Lines = @('worker -round:3') }
+        @{ What = 'an event of that label by a Not known author'; Lines = @('coordinator +round:1', 'noField +round:2') }
+    ) {
+        (Get-SfRules -Labels @('round:2') -Events (New-SfRuleEvent $Lines) -OwnLabels @('round:2')).known | Should -BeFalse
+    }
+
+    It 'the coordinator moves from round <From> to round <To>, and GitHub lists any part of the two events: never a change of another account' -ForEach @(
+        @{ From = 1; To = 2 }, @{ From = 2; To = 3 }
+    ) {
+        $before = @(if ($From -eq 2) { 'coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1' } else { 'coordinator +round:1' })
+        $new = @("coordinator +round:$To", "coordinator -round:$From")
+        foreach ($listed in @(), @($new[0]), @($new[1]), $new) {
+            foreach ($labels in @("round:$To"), @("round:$From", "round:$To")) {
+                $events = New-SfRuleEvent (@($before) + @($listed))
+                $because = "listed: $($listed -join ', '); labels: $($labels -join ', ')"
+                (Get-SfRules -Labels $labels -Events $events).round | Should -BeNullOrEmpty -Because $because
+                if ($labels.Count -eq 2 -and $listed -contains $new[1]) { continue }
+                $own = Get-SfRules -Labels $labels -Events $events -OwnLabels @("round:$To")
+                $own.round | Should -BeNullOrEmpty -Because $because
+                $own.known | Should -BeTrue -Because "the run wrote round $To; $because"
+            }
+        }
+        (Get-SfRules -Labels @("round:$To") -Events (New-SfRuleEvent (@($before) + @($new)))).known | Should -BeTrue
+    }
+}
+
+# Review round 2: the review found sequences of events that no table held. So
+# these tests build EVERY sequence of up to 4 events (the owner wait) or 3
+# events (the round and the work type), with every author. The properties come
+# from the design, not from the code.
+Describe 'every short sequence of label events' {
+    BeforeAll {
+        # The parser has its own tests. Here it gives the sequence as it is, so
+        # that thousands of sequences take seconds.
+        function Invoke-SfAllSequences {
+            param([Parameter(Mandatory)][string[]]$Labels, [Parameter(Mandatory)][int]$Longest, [Parameter(Mandatory)][scriptblock]$Do, [hashtable]$With = @{})
+            InModuleScope SoftwareFactory -Parameters @{ names = $Labels; longest = $Longest; do = $Do; with = $With } {
+                param($names, $longest, $do, $with)
+                $script:sfSequence = @()
+                function Get-SfLabelEventList { , @($script:sfSequence) }
+                $letters = @(foreach ($kind in 'labeled', 'unlabeled') { foreach ($by in 'owner', 'coordinator', 'other', 'unknown') { foreach ($name in $names) {
+                                [pscustomobject]@{ Kind = $kind; Label = $name; By = $by; Key = "$by $kind $name" } } } })
+                $level = @(, @())
+                $all = [System.Collections.Generic.List[object]]::new()
+                $all.Add(@())
+                foreach ($n in 1..$longest) {
+                    $level = @(foreach ($s in $level) { foreach ($l in $letters) { , (@($s) + $l) } })
+                    $all.AddRange([object[]]$level)
+                }
+                # A block made here runs in the module, where the rules are.
+                . ([scriptblock]::Create($do.ToString())) $all $letters $with
+            }
+        }
+    }
+
+    It 'the owner wait: only no event, or an owner''s removal as the newest event, is a pass' {
+        $out = Invoke-SfAllSequences -Labels @('factory:needs-owner') -Longest 4 -Do {
+            param($all, $letters)
+            $bad = [System.Collections.Generic.List[string]]::new()
+            $count = 0
+            $ownerRemoves = @($letters | Where-Object Key -CEQ 'owner unlabeled factory:needs-owner')
+            foreach ($s in $all) {
+                $script:sfSequence = $s
+                $count++
+                $off = Get-SfOwnerWaitState -Labels @('factory:ci') -Events @() -Owners @('contoso-owner')
+                $on = Get-SfOwnerWaitState -Labels @('factory:needs-owner') -Events @() -Owners @('contoso-owner')
+                $newest = if ($s.Count) { $s[-1] } else { $null }
+                $want = if ($null -eq $newest) { $false }
+                elseif ($newest.Kind -ceq 'labeled' -or $newest.By -ceq 'unknown') { $null }
+                else { $newest.By -cne 'owner' }
+                $same = if ($null -eq $want) { $null -eq $off } else { $off -is [bool] -and $off -eq $want }
+                if (-not $same) { $bad.Add("off, $(@($s.Key) -join '; '): '$off', not '$want'") }
+                if ($on -isnot [bool] -or -not $on) { $bad.Add("on, $(@($s.Key) -join '; '): '$on'") }
+                # The way out: an owner's own removal always clears the wait.
+                $script:sfSequence = @($s) + $ownerRemoves
+                $cleared = Get-SfOwnerWaitState -Labels @() -Events @() -Owners @('contoso-owner')
+                if ($cleared -isnot [bool] -or $cleared) { $bad.Add("an owner's removal after $(@($s.Key) -join '; '): '$cleared'") }
+            }
+            [pscustomobject]@{ Count = $count; Bad = @($bad) }
+        }
+        $out.Count | Should -Be 4681 -Because '1 + 8 + 64 + 512 + 4096 sequences'
+        @($out.Bad | Select-Object -First 5) | Should -BeNullOrEmpty
+    }
+
+    It 'the <Kind>: a sequence that does not fit together, or holds a change that does not count, is never a pass' -ForEach @(
+        @{ Kind = 'round'; Low = 'round:1'; High = 'round:2' }, @{ Kind = 'workType'; Low = 'worker:a'; High = 'worker:b' }
+    ) {
+        $out = Invoke-SfAllSequences -Labels @($Low, $High) -Longest 3 -With @{ Kind = $Kind; Low = $Low; High = $High } -Do {
+            param($all, $letters, $with)
+            $bad = [System.Collections.Generic.List[string]]::new()
+            $pass = @{}
+            $ask = { param($sequence, $labels) $script:sfSequence = $sequence; Get-SfTrustedLabelProblem -Kind $with.Kind -Labels $labels -Events @() -Owners @('contoso-owner') -CoordinatorSources @() }
+            $sets = @(@(), @($with.Low), @($with.High), @($with.Low, $with.High))
+            foreach ($s in $all) {
+                foreach ($labels in $sets) {
+                    $a = & $ask $s $labels
+                    $pass["$(@($s.Key) -join ';')|$($labels -join ',')"] = ($a.Known -and -not $a.Problem)
+                }
+            }
+            foreach ($s in $all) {
+                $key = @($s.Key) -join ';'
+                # What GitHub's events say about each label, and what is wrong.
+                # $counted: set by an owner, or by the coordinator with no
+                # other label of the kind on. $counts: set by one of the two.
+                $on = @{}; $counts = @{}; $counted = @{}; $misfit = $false; $taken = $false
+                foreach ($e in $s) {
+                    if ($e.By -ceq 'owner') { $misfit = $false; $taken = $false }
+                    if ($e.Kind -ceq 'labeled') {
+                        if (-not $on[$e.Label]) { $on[$e.Label] = $true; $counts[$e.Label] = $false; $counted[$e.Label] = $false }
+                        if ($e.By -ceq 'owner' -or ($e.By -ceq 'coordinator' -and @($on.Keys | Where-Object { $on[$_] }).Count -eq 1)) { $counted[$e.Label] = $true }
+                        if ($e.By -cin 'owner', 'coordinator') { $counts[$e.Label] = $true }
+                        continue
+                    }
+                    if ($e.By -cne 'owner') {
+                        if (-not $on[$e.Label]) { $misfit = $true }
+                        # The only label of the kind, and it counted.
+                        elseif ($counted[$e.Label] -and @($on.Keys | Where-Object { $on[$_] }).Count -eq 1 -and $e.By -ceq 'other') { $taken = $true }
+                    }
+                    $on[$e.Label] = $false
+                }
+                foreach ($labels in $sets) {
+                    if (-not $pass["$key|$($labels -join ',')"]) { continue }
+                    $say = "$key with [$($labels -join ', ')]"
+                    if ($misfit) { $bad.Add("a removal of a label that is not on: $say") }
+                    if ($taken) { $bad.Add("another account removed the label that counted: $say") }
+                    foreach ($l in $labels) {
+                        if (-not $on[$l]) { $bad.Add("$l is on with no event: $say") }
+                        elseif (-not $counts[$l]) { $bad.Add("nobody who may set $l set it: $say") }
+                    }
+                    # Off, and no event removed it. Only an older round may.
+                    $stay = @($on.Keys | Where-Object { $on[$_] -and $labels -cnotcontains $_ })
+                    if ($stay.Count -and ($with.Kind -ceq 'workType' -or -not $labels.Count)) { $bad.Add("$($stay -join ', ') is off with no event: $say") }
+                    # A Not known author is one of the three others. A pass
+                    # must be a pass whoever each of them is.
+                    $people = @(, @($s.Key))
+                    for ($i = 0; $i -lt $s.Count; $i++) {
+                        if ($s[$i].By -cne 'unknown') { continue }
+                        $people = @(foreach ($keys in $people) { foreach ($by in 'owner', 'coordinator', 'other') {
+                                    $named = @($keys); $named[$i] = $named[$i] -creplace '^unknown', $by; , $named } })
+                    }
+                    foreach ($keys in $people) {
+                        if (-not $pass["$($keys -join ';')|$($labels -join ',')"]) { $bad.Add("not a pass when it is $($keys -join '; '): $say") }
+                    }
+                }
+                # The way out that the words for the owner give.
+                $repair = @($letters | Where-Object { $_.By -ceq 'owner' -and $_.Kind -ceq 'unlabeled' }) + @($letters | Where-Object Key -CEQ "owner labeled $($with.Low)")
+                $a = & $ask (@($s) + $repair) @($with.Low)
+                if (-not $a.Known -or $a.Problem) { $bad.Add("the owner cannot clear: $key") }
+            }
+            [pscustomobject]@{ Count = $pass.Count; Passes = @($pass.Values | Where-Object { $_ }).Count; Bad = @($bad) }
+        }
+        $out.Count | Should -Be 17476 -Because '1 + 16 + 256 + 4096 sequences, each with 4 sets of labels'
+        $out.Passes | Should -BeGreaterThan 100 -Because 'a rule that refuses everything proves nothing'
+        @($out.Bad | Select-Object -First 5) | Should -BeNullOrEmpty
     }
 }
 

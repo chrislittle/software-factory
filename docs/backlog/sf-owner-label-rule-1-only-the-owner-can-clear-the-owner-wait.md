@@ -82,8 +82,8 @@ can (SF-OWNER-LABEL-SANDBOX-1). On the GitHub
 Actions host each workflow of the target has the coordinator's identity
 (SF-ACTIONS-HOST-IDENTITY-1).
 
-**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (110 tests of the parser,
-the rules and the step table). `tests/unit/Coordinator.Tests.ps1` has a new
+**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (160 tests of the parser,
+the rules and the step table, after review round 2). `tests/unit/Coordinator.Tests.ps1` has a new
 part with whole runs on a model of GitHub: a removed wait, a reset round, a
 changed work type, the owner's repair of each, a failed read, a late event,
 the coordinator's own work type write, and a run stopped before each write.
@@ -128,7 +128,50 @@ the rewritten functions were run again, and each was caught.
 Mutations of the round: 9 applied, 9 caught (5 new, and 4 run again on the
 changed function).
 
+**Review round 2** (commit 45d6391, FIX FIRST). Every finding was correct.
+
+1. The owner wait: a removal by another account gave "does not wait" when no
+   event showed that the label was on. Now the newest event gives the answer.
+   A removal by a known account that is not an owner always waits, and one by
+   a Not known author is always Not known. An owner's own removal always
+   clears the wait.
+2. The round and the work type: the removal of a label that a Not known
+   author set was a pass. So was a removal of a label that no event set. Both
+   are Not known.
+3. A normal round change of the coordinator read as a change of another
+   account when GitHub listed the removal and not yet the new label. It is
+   Not known, and no problem for the run that wrote the label. A removal by
+   another account is still a violation.
+4. A run that stops between two label removals was on main before this
+   branch: filed as SF-LABEL-REPAIR-PARTIAL-1.
+
+The rule for the round and the work type is now a state machine that accepts
+only sequences that fit together. New tests build every sequence of up to 4
+events for the owner wait, and of up to 3 events with two labels for the
+round and for the work type, with each author. They hold each answer to the
+design: 4681 sequences, and 17476 cases for each kind. They found more than
+the review did:
+
+- another account set the label of a Not known author again, and that hid the
+  Not known author;
+- the coordinator set a label while an earlier Not known event was open;
+- the coordinator set an older round again, and it did not count as the
+  newest;
+- a label that the events show as on was gone with no event, and that was a
+  pass. The design already said Not known. An older round is the exception;
+- an owner removed one other label, and the newest round of the owner was
+  then not the one that counted.
+
+One time, sequences of 4 events were run too (279620 cases for each kind),
+with no error. They take 5 minutes, so they are not in the suite.
+
+The same kind of gap is in the pause's reader on main. It is filed as
+SF-CONTROL-LABEL-REMOVAL-1.
+
+Mutations of the round: @@M@@
+
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),
-SF-STATE-LABEL-RULE-1 (the state and risk labels are still plain labels) and
-SF-APP-OWNER-WAIT-EVENTS-1 (the app reads the wait from the label only).
+SF-STATE-LABEL-RULE-1 (the state and risk labels are still plain labels),
+SF-APP-OWNER-WAIT-EVENTS-1 (the app reads the wait from the label only),
+SF-LABEL-REPAIR-PARTIAL-1 and SF-CONTROL-LABEL-REMOVAL-1 (review round 2).

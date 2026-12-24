@@ -1150,7 +1150,7 @@ Which events count:
 | Label | Who can set it | Who can clear or change it |
 |---|---|---|
 | `factory:needs-owner` | any account. More waiting is always safe. | only an owner, with an `unlabeled` event of the owner's own |
-| `round:<n>` | an owner: any round. The coordinator: the same round, or one round more. The first round it sets is 1, or 2 if no round label was set before. | only an owner can lower the round, or remove the newest round label |
+| `round:<n>` | an owner: any round. The coordinator: the same round, or one round more. The first round it sets is 1, or 2 if no round label was set before. | only an owner can lower the round, or remove the newest round label. The coordinator removes the old round label after it adds the next one. |
 | `worker:<type>` | an owner: any type. The coordinator: a type when the job has none (routing), or the same type again. | only an owner can remove or replace the work type |
 
 What the factory does with them, at To sort, Ready, Building, Review and CI.
@@ -1163,7 +1163,14 @@ Merged and Stopped are not checked: the step table moves nothing there.
   one time each, however often the label is removed. No other step
   runs. The guard refuses the merge in the same case (merge proof version 6,
   the field `ownerWait`). To go on, an owner removes the label on the GitHub
-  page of the job ticket.
+  page of the job ticket. While the label is off, the newest event of the
+  label gives the answer, whatever came before it:
+  - no event: nobody set the wait, and the job does not wait;
+  - an owner removed it: the job does not wait;
+  - a known account that is not an owner removed it: the job waits. This is
+    also so when no event shows that the label was on: a removal proves it;
+  - an account that is Not known removed it, or the event set the label: Not
+    known.
 - **The round and the work type.** If a label on the job ticket was not set
   by an account of the table, or another account removed the label that
   counted, the job waits for the owner. To clear it, an owner removes each
@@ -1176,12 +1183,23 @@ Merged and Stopped are not checked: the step table moves nothing there.
   id, no time or no label name, or an event with a Not known author is never
   a pass. Labels and events that do not agree are also Not known: a label is
   on the job ticket and no event set it, or it is off and no event removed
-  it. GitHub can list an event late (not verified). So each of these is a
+  it. One case is not a problem: an older round label that counted is off,
+  because it decides nothing. The events must also agree with each other: a removal of a round or a
+  work type label that no event shows as on is Not known. So is the removal
+  of a label that a Not known author set, because that label can be the one
+  that counted. GitHub can list an event late (not verified). So each of these is a
   failed read (section 14.1): the job waits for the next run, and for the
   owner after 3 runs in a row. An owner's own event on the label makes a Not
   known author clear. The guard reads each of them as Not known and refuses.
+- **The coordinator's own change of the round.** The coordinator adds the new
+  round label first, and then removes the old one. If the events show only the
+  removal of the newest round, by the coordinator, then the event of the new
+  label is not listed yet. This is Not known, and never a change of another
+  account: the next run reads again. The coordinator never removes a work type
+  label, so such a removal does not count.
 - **The run's own label writes.** A label that the run itself wrote counts as
-  the coordinator's, also when GitHub does not list its event yet.
+  the coordinator's, also when GitHub does not list its event yet. It never
+  hides a change that another account made.
 
 The coordinator must keep its identity in `trustedSources`. For each host:
 
