@@ -10,8 +10,8 @@
 BeforeDiscovery {
     $script:registryVersions = @(1, 2, 3 | ForEach-Object { @{ Version = $_ } })
     $script:statusVersions = @(1, 2, 3 | ForEach-Object { @{ Version = $_ } })
-    $script:settingsVersions = @(2..9 | ForEach-Object { @{ Version = $_ } })
-    $script:moveVersions = @(1..9 | ForEach-Object { @{ Version = $_ } })
+    $script:settingsVersions = @(2..10 | ForEach-Object { @{ Version = $_ } })
+    $script:moveVersions = @(1..10 | ForEach-Object { @{ Version = $_ } })
 }
 
 BeforeAll {
@@ -111,11 +111,11 @@ Describe 'a list of one: the files of the target and the status comment' {
     It 'the moves of the settings file refuse a list with one version <Version> settings file in it' -ForEach $moveVersions {
         $move = { param($t) InModuleScope SoftwareFactory -Parameters @{ t = $t } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' } }
         $text = Get-SfSettingsText -Version $Version
-        ((& $move $text) | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 9
+        ((& $move $text) | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 10
         { & $move (Get-SfListOfOne $text) } | Should -Throw -ExpectedMessage '*no schema version that the factory can move*'
     }
 
-    It 'the bootstrap plan stops at a list with one version <Version> settings file in it' -ForEach @(@{ Version = 1 }, @{ Version = 9 }) {
+    It 'the bootstrap plan stops at a list with one version <Version> settings file in it' -ForEach @(@{ Version = 1 }, @{ Version = 10 }) {
         $plan = {
             param($t)
             $files = @{ 'README.md' = "# App`n"; '.factory/settings.json' = $t }
