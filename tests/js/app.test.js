@@ -203,6 +203,26 @@ test('a status that names another state than the label is a problem', () => {
   eq(v.disagree, 'The status comment says Review. The labels say CI.', 'disagree');
 });
 
+// SF-OWNER-WAIT-REASON-1: the status keeps needsOwner false beside the label
+// while the reason of the wait is not found yet, so the label gives the wait.
+test('the status record takes the wait for the owner from the label', () => {
+  const entry = repo();
+  const line = (labels, field) => {
+    const job = jobOf(entry, 42);
+    job.labels = labels;
+    job.status.document.needsOwner = field;
+    return app.statusRecord(app.jobView(job, entry.pullRequests)).find(l => l.startsWith('waits for the owner: '));
+  };
+  const plain = ['factory:review', 'round:2'];
+  const waits = plain.concat('factory:needs-owner');
+  eq(line(waits, false), 'waits for the owner: yes', 'label on, field false');
+  eq(line(waits, true), 'waits for the owner: yes', 'label on, field true');
+  eq(line(plain, true), 'waits for the owner: no', 'label off, field true');
+  eq(line(plain, false), 'waits for the owner: no', 'label off, field false');
+  eq(line(null, true), 'waits for the owner: Not known', 'labels not read, field true');
+  eq(line(null, false), 'waits for the owner: Not known', 'labels not read, field false');
+});
+
 test('a work type comes from one worker label, then the status', () => {
   eq(app.workTypeOf(['worker:pc-claude'], null), 'pc-claude', 'label');
   eq(app.workTypeOf(['worker:a', 'worker:b'], null), null, 'two labels');

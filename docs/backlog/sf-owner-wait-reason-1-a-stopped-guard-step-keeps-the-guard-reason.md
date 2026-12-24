@@ -103,3 +103,16 @@ before).
   a start does not end it; the state not checked; each of Ready, Building,
   Review and CI left out; no wait after the guard kept open; each one kept
   open; each of the pause, the release stop and the version left out.
+
+### Review round 2 (the re-check: FIX FIRST, 1 to fix)
+
+- **MUST FIX, fixed.** The status record in the job panel of the app took the
+  wait from the field `needsOwner`. It said "waits for the owner: no" for a job
+  with the label whose reason is not found yet. It now takes the wait from the
+  label, and says "Not known" when the labels could not be read.
+- SF-NEEDS-OWNER-WORDS-1 said that no reader goes wrong. That was not true, and
+  it is corrected.
+- Test: one node test, with the label on, off and not read, each with the field
+  true and false. It failed before the change.
+- Mutation checks: 3 applied, 3 caught: the field used again; the answer for
+  labels that were not read left out; the two answers changed over.

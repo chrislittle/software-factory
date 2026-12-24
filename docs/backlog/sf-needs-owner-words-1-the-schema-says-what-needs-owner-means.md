@@ -12,8 +12,11 @@ also writes false beside the label, when the reason of the wait is not found
 yet (design section 5, A wait whose reason needs the guard). A failed read of
 the job ticket already did that before.
 
-The app takes the label for the wait, and the field for the reason only. So
-nothing goes wrong today. The next reader of the field can trust the words.
+One reader did trust the words: the status record in the job panel of the app
+said "waits for the owner: no" for a job with the label.
+SF-OWNER-WAIT-REASON-1 corrected it. The app now takes the wait from the
+label, and the field only tells it that the reason is there. The next reader
+of the field can make the same error.
 A schema change needs a new version, and two open branches already take the
 next versions, so this item waits for them.
 
