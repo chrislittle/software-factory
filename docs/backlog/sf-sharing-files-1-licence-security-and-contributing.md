@@ -1,8 +1,8 @@
 # SF-SHARING-FILES-1: the factory has a licence, a SECURITY.md and a CONTRIBUTING.md
 
-**OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: documents. The owner decided the licence on 2026-12-10 (SF-OWNER-DECISIONS-1): MIT.
+**DONE 2026-12-24.** PR: docs/sf-sharing-files-1-licence-security-contributing. Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: documents. The owner decided the licence on 2026-12-10 (SF-OWNER-DECISIONS-1): MIT.
 
-> **Open board** | Open work | 12 | **SF-SHARING-FILES-1** | **The factory has no licence file, no security policy and no guide for contributors: the owner chose the MIT licence** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-SHARING-FILES-1** | 2026-12-24. **The factory has the MIT licence, a security policy and a guide for contributors** |
 
 ## The owner's decision (2026-12-10, SF-OWNER-DECISIONS-1)
 
@@ -34,3 +34,49 @@ After the decision, this item adds:
   real name or email: CLAUDE.md hard rule 11).
 - GitHub shows the licence on the repository page (read with `gh repo view
   --json licenseInfo`).
+
+## Done (2026-12-24)
+
+**What changed.**
+
+- `LICENSE`: the standard MIT text, from `_licenses/mit.txt` of
+  `github/choosealicense.com` (read 2026-12-24). The copyright line is
+  "Copyright (c) 2026 the Software Factory contributors".
+- `SECURITY.md`: GitHub's private report form, what to do when the form is
+  not there, and that nobody puts a secret in an issue. It holds no contact
+  address.
+- `CONTRIBUTING.md`: a short page that points to `AGENTS.md`, `CLAUDE.md`,
+  `SECURITY.md` and `LICENSE`.
+- The places that said there is no licence: `README.md` (Working on the
+  product, Licence), `docs/architecture.md` and `docs/owner-actions.md`
+  (action 6 is under Done). The review reports and the closed items keep
+  their old text, because they are records of their dates.
+- `SoftwareFactory.psd1`: `LicenseUri` is the page of the MIT licence on
+  choosealicense.com. The address of the `LICENSE` file names a real account
+  (CLAUDE.md hard rule 11). `Copyright` says the same as the `LICENSE` file.
+- `docs/design.md` has no change: its decision table already says MIT, and
+  no part of the factory changed.
+
+**Tests.** New: `tests/unit/SharingFiles.Tests.ps1` (14). Changed on purpose:
+the licence test in `tests/unit/ModulePackage.Tests.ps1` said that the
+manifest names no licence. Now it holds the manifest to the MIT licence and to
+the copyright line of the `LICENSE` file. Before the change, 13 of the 14 new
+tests and the changed test failed. The one that passed checks the matchers on
+planted text.
+
+
+**Found on the way.**
+
+- Private vulnerability reporting was off on 2026-12-24 (GitHub's REST
+  interface answered `"enabled": false`). The owner switches it on:
+  owner action 18, SF-PRIVATE-REPORTING-1 (new item).
+- A module package built from `src/SoftwareFactory` alone does not hold
+  `LICENSE`. SF-MODULE-PACKAGE-1 now names it.
+
+**Sources.** The network of the build session refused `docs.github.com`. The
+session read the GitHub pages in their public source, `github/docs`, at a
+commit of 2026-12-23. The addresses in the files come from the paths there.
+
+**Not verified yet.** GitHub shows the licence on the repository page only
+after the merge. The coordinating session reads it then with
+`gh repo view --json licenseInfo`.
