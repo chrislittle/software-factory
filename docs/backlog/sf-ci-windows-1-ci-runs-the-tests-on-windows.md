@@ -100,7 +100,7 @@ Mutation checks: 31 applied, 31 caught.
   step passes with a problem.
 
 The full `./tools/Invoke-SfTests.ps1` on Linux with main merged in: 72 files,
-6170 passed, 0 failed, 3 skipped in 581 s, and the node tests passed.
+6202 passed, 0 failed, 3 skipped in 647 s, and the node tests passed.
 
 Not proven yet:
 
