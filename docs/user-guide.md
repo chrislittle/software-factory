@@ -5,6 +5,7 @@ You do not need to be a programmer to use it.
 It tells you how to read the control panel and how to do your daily tasks.
 
 The [README](../README.md) tells you how to install the factory.
+Before the install, read [which plans you need](plans.md).
 You can ask an AI agent to do the install: section 12 has the prompts that you copy.
 Section 11 tells you what you decide, and what the factory decides.
 The [design](design.md) tells you how each part works inside.
