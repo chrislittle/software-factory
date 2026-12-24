@@ -386,12 +386,12 @@ Describe 'the bootstrap plan: a new repository' {
     # complexity, so a complex job may run on the PC and in Anthropic's
     # cloud. The version is read from the text, because the reader's
     # result always says 8.
-    It 'writes settings version 9: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
+    It 'writes settings version 10: the gh account is the one owner, and no control issue and no version in work are named (SF-MERGE-PROOF-2)' {
         $text = (Get-SfPlanFile $script:plan '.factory/settings.json').text
         $settings = Read-SfTargetSettings -Json $text
-        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 9
+        ($text | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 10
         ($text | ConvertFrom-Json -AsHashtable).Contains('complexity') | Should -BeFalse -Because 'the bootstrap writes no complexity: the defaults of design section 9 apply'
-        @($settings.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud') -Because 'a new file is version 9, with the default of version 8'
+        @($settings.complexity.complex.runsOn) | Should -Be @('pc', 'anthropic-cloud') -Because 'a new file is version 10, with the default of version 8'
         ($text | ConvertFrom-Json -AsHashtable).Contains('gamingCheck') | Should -BeFalse -Because 'the bootstrap writes no gamingCheck: the owner switches the gaming check on when the reviewers write the line'
         $settings.gamingCheck | Should -BeFalse
         ($text | ConvertFrom-Json -AsHashtable).Contains('testRecord') | Should -BeFalse -Because 'the bootstrap writes no testRecord section, so the test record check is off until the test record workflow and its GitHub App are in the install (SF-TEST-RECORD-APP-1)'
@@ -1082,7 +1082,7 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
         $plan.Stop | Should -BeTrue
         ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
-        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 9, but the reader refuses the result'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 10, but the reader refuses the result'
     }
 }
 

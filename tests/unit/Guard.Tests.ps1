@@ -300,9 +300,14 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'the settings field is missing'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.Remove('settings') } }
         # SF-TEST-RECORD-WRITER-1: version 6 was the newest. SF-DECIDER-1: version 7 was.
-        # SF-ROUTE-BUILDER-HOST-1: version 8 is. SF-MERGE-WORKFLOW-1: version 9 is.
-        @{ What = 'the settings reader refuses settings version 10, one past the newest'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
-           Change = { param($pr) $pr.settings.schemaVersion = 10 } }
+        # SF-ROUTE-BUILDER-HOST-1: version 8 was. SF-MERGE-WORKFLOW-1: version 9 was.
+        # SF-RISKY-GLOB-1: version 10 is.
+        @{ What = 'the settings reader refuses settings version 11, one past the newest'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
+           Change = { param($pr) $pr.settings.schemaVersion = 11 } }
+        # SF-RISKY-GLOB-1: a pattern the factory reads as plain text protects
+        # nothing, so the settings that hold it are Not known, whatever changed.
+        @{ What = 'a risky path pattern holds a brace list, and no security pass is on record'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
+           Change = { param($pr) $pr.settings.risk.securityPassPaths = @('src/{a,b}/k.ps1'); $pr.changedFiles = @(@{ path = 'src/a/k.ps1' }); $pr.securityPass = @{ found = $false } } }
         # SF-GAMING-REVIEW-1: a version 3 file cannot switch the gaming check on.
         @{ What = 'the settings reader refuses settings version 3 with gamingCheck of version 4'; Want = 'settings:notKnown'; Text = 'Settings: Not known. The guard could not read the settings file.'; Owner = $true
            Change = { param($pr) $pr.settings.schemaVersion = 3 } }

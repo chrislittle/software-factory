@@ -587,7 +587,8 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     # SF-JOB-FACTS-1: and on to version 5.
     # SF-TEST-RECORD-WRITER-1: and on to version 6. SF-DECIDER-1: version 7.
     # SF-ROUTE-BUILDER-HOST-1: version 8. SF-MERGE-WORKFLOW-1: version 9.
-    It 'moves a version 1 settings file to version 9, through versions 2, 3, 4, 5, 6, 7 and 8, and keeps every field the owner wrote' {
+    # SF-RISKY-GLOB-1: version 10.
+    It 'moves a version 1 settings file to version 10, through versions 2, 3, 4, 5, 6, 7, 8 and 9, and keeps every field the owner wrote' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = $script:v1Settings }) -Choice 'claude'
         $plan.Stop | Should -BeFalse
         $f = Get-SfPlanFile $plan '.factory/settings.json'
@@ -602,7 +603,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         # job, the PC only, so the file means what it meant
         # (SF-ROUTE-BUILDER-HOST-1, review round 1).
         $moved = $f.text | ConvertFrom-Json -AsHashtable
-        $moved['schemaVersion'] | Should -Be 9
+        $moved['schemaVersion'] | Should -Be 10
         $moved.Contains('testRecord') | Should -BeFalse
         $moved.Contains('gamingCheck') | Should -BeFalse
         @($moved['complexity'].Keys) | Should -Be @('complex')
@@ -615,7 +616,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $s.spendLimits.routineRunsPerHour | Should -Be 7
         @($s.trustedSources).Count | Should -Be 4
         $plan.ControlIssue.Make | Should -BeTrue
-        ($plan.Notes -join "`n") | Should -Match 'has schema version 1\. The pull request moves it to version 9\.'
+        ($plan.Notes -join "`n") | Should -Match 'has schema version 1\. The pull request moves it to version 10\.'
     }
 
     It 'while a bootstrap branch is in the way, says the next pull request moves the file and makes the issue, and claims no write' {
@@ -628,7 +629,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $all = $plan.YourActions -join "`n"
         $all | Should -Not -Match 'Make one issue'
         $all | Should -Not -Match 'The bootstrap wrote'
-        ($plan.Notes -join "`n") | Should -Match 'The next bootstrap pull request moves it to version 9'
+        ($plan.Notes -join "`n") | Should -Match 'The next bootstrap pull request moves it to version 10'
         $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
         ($lines -join "`n") | Should -Match "Control issue: none yet\. The bootstrap makes the issue 'Factory control' with its next pull request\."
     }
@@ -636,7 +637,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     It 'stops when a version 1 settings file stays refused after the move, and says so' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' }) -Choice 'claude'
         $plan.Stop | Should -BeTrue
-        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 9, but the reader refuses the result'
+        ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 10, but the reader refuses the result'
     }
 
     It 'never changes a version 2 settings file that names no control issue; it names the issue it found' {
@@ -895,8 +896,9 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
         { InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) ConvertTo-SfSettingsVersion5 -Text $t } } | Should -Throw -ExpectedMessage '*is not of schema version 4*'
     }
 
-    # SF-ROUTE-BUILDER-HOST-1: the moves ended at version 8. SF-MERGE-WORKFLOW-1: they end at version 9.
-    It 'the moves run in order from the version of the file: <From> to 9' -ForEach @(
+    # SF-ROUTE-BUILDER-HOST-1: the moves ended at version 8. SF-MERGE-WORKFLOW-1: they ended at version 9.
+    # SF-RISKY-GLOB-1: they end at version 10.
+    It 'the moves run in order from the version of the file: <From> to 10' -ForEach @(
         @{ From = 1 }
         @{ From = 2 }
         @{ From = 3 }
@@ -906,6 +908,7 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
         @{ From = 7 }
         @{ From = 8 }
         @{ From = 9 }
+        @{ From = 10 }
     ) {
         $one = $script:v1Settings
         $two = InModuleScope SoftwareFactory -Parameters @{ t = $one } { param($t) ConvertTo-SfSettingsVersion2 -Text $t -Owner 'contoso-owner' -ControlIssue 4 }
@@ -916,10 +919,11 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
         $seven = InModuleScope SoftwareFactory -Parameters @{ t = $six } { param($t) ConvertTo-SfSettingsVersion7 -Text $t }
         $eight = InModuleScope SoftwareFactory -Parameters @{ t = $seven } { param($t) ConvertTo-SfSettingsVersion8 -Text $t }
         $nine = InModuleScope SoftwareFactory -Parameters @{ t = $eight } { param($t) ConvertTo-SfSettingsVersion9 -Text $t }
-        $start = @{ 1 = $one; 2 = $two; 3 = $three; 4 = $four; 5 = $five; 6 = $six; 7 = $seven; 8 = $eight; 9 = $nine }[$From]
+        $ten = InModuleScope SoftwareFactory -Parameters @{ t = $nine } { param($t) ConvertTo-SfSettingsVersion10 -Text $t }
+        $start = @{ 1 = $one; 2 = $two; 3 = $three; 4 = $four; 5 = $five; 6 = $six; 7 = $seven; 8 = $eight; 9 = $nine; 10 = $ten }[$From]
         $out = InModuleScope SoftwareFactory -Parameters @{ t = $start } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' -ControlIssue 4 }
-        $out | Should -BeExactly $nine
-        ($out | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 9
+        $out | Should -BeExactly $ten
+        ($out | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 10
         # The move to 8 keeps the old meaning: a complex job on the PC only.
         @(($out | ConvertFrom-Json -AsHashtable)['complexity']['complex']['runsOn']) | Should -Be @('pc')
         ($out | ConvertFrom-Json -AsHashtable)['controlIssue'] | Should -Be 4
@@ -927,7 +931,7 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
     }
 
     It 'the moves stop at a version that has no move: <What>' -ForEach @(
-        @{ What = 'version 10'; Text = '{"schemaVersion":10}' }
+        @{ What = 'version 11'; Text = '{"schemaVersion":11}' }
         @{ What = 'version 0'; Text = '{"schemaVersion":0}' }
         @{ What = 'no version'; Text = '{"owners":[]}' }
     ) {

@@ -290,7 +290,7 @@ and what waits for it.
       1. Make sure that the reviewer and the security reviewer in
          `trustedSources` post from GitHub Apps that no builder uses.
       2. Set `factoryMergesByItself` to `true`.
-      3. Set `mergeCall` to `merge-workflow`, with `schemaVersion` 9.
+      3. Set `mergeCall` to `merge-workflow`, with `schemaVersion` 10.
       The merge workflow merges with no press of yours. With
       `factoryMergesByItself` false, the factory refuses the settings file.
       Then the merge command asks the merge workflow, and GitHub refuses no

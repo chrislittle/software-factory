@@ -275,7 +275,7 @@ The factory has script templates for the builders in `Templates/bootstrap/work-t
 
 ### 3.7 The settings file
 
-The settings file is `.factory/settings.json` in the target (schema `target-settings` v7).
+The settings file is `.factory/settings.json` in the target (schema `target-settings` v10).
 It holds what is special to one target.
 
 - **Code.** [`Public/Read-SfTargetSettings.ps1`](../src/SoftwareFactory/Public/Read-SfTargetSettings.ps1) and [`Private/settings/`](../src/SoftwareFactory/Private/settings/). [`Public/Test-SfRiskyPath.ps1`](../src/SoftwareFactory/Public/Test-SfRiskyPath.ps1) is the one classifier of risky paths.
@@ -289,7 +289,7 @@ It holds what is special to one target.
   - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run. Version 8 changed the default places of a complex job; an older file keeps the PC only;
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
-- **Rules.** The reader reads versions 2 to 8. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Rules.** The reader reads versions 2 to 10. It refuses a file with an unknown schema version or with a required setting that is not there. It refuses a path pattern that holds `!`, `{`, `}` or a comma: write one path pattern for each path. It names each reason.
 - **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (88).
 
 ### 3.8 The install, or bootstrap

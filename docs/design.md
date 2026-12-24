@@ -3906,6 +3906,17 @@ each such job goes to a builder on the PC or in Anthropic's cloud. That is
 strict on purpose. The guard
 still reads the real changed files at the merge.
 
+**A pattern with `!`, `{`, `}` or a comma is refused (decided 2026-12-24 by
+the owner; SF-RISKY-GLOB-1).** The factory has no rule that removes a path
+(`!infra/**`) and no list in braces (`src/{a,b}/k.ps1`). It read each of
+these characters as plain text, so such a pattern protected no path that the
+owner meant. The settings reader now refuses the pattern, names it, and says
+how to write it: one path pattern for each path (section 9). The other choice
+was to support lists in braces. The owner chose the refusal, because it is
+the safe choice. The refusal is for each list of path patterns in the
+settings file, and for a file of each schema version. Settings version 10 has
+the rule in its schema.
+
 The floor of risky paths (section 5, Merging) counts for routing too, so
 a job whose Paths line names `CLAUDE.md` or `.claude/agents` is risky: it
 goes to a builder on the PC or in Anthropic's cloud. The floor patterns that start with `**/` (`**/CLAUDE.md`,
@@ -5490,7 +5501,14 @@ Azure region.
 A path pattern names a file or a folder from the root of the repository, with
 / between folders. A pattern with no `*` and no `?` matches that path and
 every path under it. The reader refuses a pattern that cannot match a path,
-and says how to write one. One function answers "is this path risky" for the
+and says how to write one. The reader also refuses a pattern that holds `!`,
+`{`, `}` or a comma (settings version 10; section 7, When a Paths entry is
+risky). The factory reads these characters as plain text, so the pattern
+would protect nothing. The owner writes one path pattern for each path, such
+as `src/a/**` and `src/b/**`. If a real path holds one of these characters,
+the owner writes `?` in its place. The rule is the same for the four lists:
+`risk.securityPassPaths`, `risk.layer2ScanPaths`,
+`testRecord.notNeededPaths` and `testRecord.testPaths`. One function answers "is this path risky" for the
 whole factory, from this file and the floor of risky paths (section 5,
 Merging).
 

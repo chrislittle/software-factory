@@ -440,7 +440,7 @@ Describe 'settings version 6: the test command and the test patterns (SF-TEST-RE
 
     It 'reads testCommand and testPaths of a version 6 file' {
         $s = New-SfTestSettings $script:mainSection
-        $s.schemaVersion | Should -Be 9
+        $s.schemaVersion | Should -Be 10
         @($s.testRecord.testCommand) | Should -Be @($script:mainSection.testCommand)
         @($s.testRecord.testPaths) | Should -Be @($script:mainSection.testPaths)
     }
@@ -461,9 +461,9 @@ Describe 'settings version 6: the test command and the test patterns (SF-TEST-RE
         { Read-SfTargetSettings -Json $text } | Should -Throw -ExpectedMessage "*schema version $Version, and it has the field testRecord.testPaths of version 6. Set schemaVersion to 6."
     }
 
-    It 'reads a version 5 file with a testRecord section of version 5 as version 9' {
+    It 'reads a version 5 file with a testRecord section of version 5 as version 10' {
         $s = Read-SfTargetSettings -Json (New-SfTestSettingsText -Section @{ notNeededPaths = @('docs/**') } -Version 5)
-        $s.schemaVersion | Should -Be 9
+        $s.schemaVersion | Should -Be 10
         @($s.testRecord.notNeededPaths) | Should -Be @('docs/**')
     }
 
@@ -476,7 +476,7 @@ Describe 'settings version 6: the test command and the test patterns (SF-TEST-RE
         $after.schemaVersion | Should -Be 6
         $after.testRecord.notNeededPaths | Should -Be @('docs/**')
         ($after | ConvertTo-Json -Depth 20) -replace '"schemaVersion": 6', '"schemaVersion": 5' | Should -BeExactly ((ConvertFrom-Json -InputObject $v5) | ConvertTo-Json -Depth 20)
-        (Read-SfTargetSettings -Json $moved).schemaVersion | Should -Be 9
+        (Read-SfTargetSettings -Json $moved).schemaVersion | Should -Be 10
     }
 
     It 'the move of version 5 to version 6 refuses a text of version <Version>' -ForEach @(@{ Version = 4 }, @{ Version = 6 }) {
@@ -484,12 +484,12 @@ Describe 'settings version 6: the test command and the test patterns (SF-TEST-RE
         { InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) ConvertTo-SfSettingsVersion6 -Text $t } } | Should -Throw -ExpectedMessage '*not of schema version 5*'
     }
 
-    # SF-DECIDER-1: the newest version was 7. SF-ROUTE-BUILDER-HOST-1: it was 8. SF-MERGE-WORKFLOW-1: it is 9 now.
-    It 'the newest move runs a version 5 file to version 9, and gives a version 9 file back as it is' {
+    # SF-DECIDER-1: the newest version was 7. SF-ROUTE-BUILDER-HOST-1: it was 8. SF-MERGE-WORKFLOW-1: it was 9. SF-RISKY-GLOB-1: it is 10 now.
+    It 'the newest move runs a version 5 file to version 10, and gives a version 10 file back as it is' {
         $v5 = New-SfTestSettingsText -Section $null -Version 5
-        $v9 = New-SfTestSettingsText -Section $null -Version 9
+        $v10 = New-SfTestSettingsText -Section $null -Version 10
         $a = InModuleScope SoftwareFactory -Parameters @{ t = $v5 } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' }
-        (ConvertFrom-Json $a).schemaVersion | Should -Be 9
-        InModuleScope SoftwareFactory -Parameters @{ t = $v9 } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' } | Should -BeExactly $v9
+        (ConvertFrom-Json $a).schemaVersion | Should -Be 10
+        InModuleScope SoftwareFactory -Parameters @{ t = $v10 } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' } | Should -BeExactly $v10
     }
 }
