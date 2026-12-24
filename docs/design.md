@@ -255,8 +255,9 @@ Every choice is proven in the sandbox (section 10) before a real target uses
 it. "To prove" means that no probe has measured that choice yet.
 [Which plans you need](plans.md) says which GitHub, Claude and GitHub Copilot
 plan each choice needs, one row for each entry of the catalogue
-(SF-PLAN-TABLE-1). Each cell there has a documentation page with the date it
-was read, or says "not verified".
+(SF-PLAN-TABLE-1). Each cell there names a documentation page with the date
+it was read, or starts with "Not verified". This design is never a source for
+a cell: a cell can link it only as a note after "Not verified".
 
 | Role | Choices | What version 1 proves |
 |---|---|---|

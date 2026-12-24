@@ -9,12 +9,14 @@
 #   catalogue, never from a list in this file;
 # - no row names a choice that the catalogue does not have;
 # - each cell of each table names a documentation page with the date it was
-#   read, or says "not verified";
-# - a cell with only the design as its source is a fact about the factory
-#   (what a part uses), so it starts with "None". The design is no source for
-#   what a plan of GitHub or Claude holds;
-# - the Claude cell and the GitHub Copilot cell say "None" exactly when the
-#   catalogue's field `needs` does not name that product;
+#   read, or STARTS with "Not verified". Those words later in a cell excuse
+#   nothing: "GitHub Enterprise only, and that is not verified" is a claim
+#   with no source;
+# - the design is never a source. A cell may link it only as a note, after
+#   "Not verified";
+# - the Claude cell and the GitHub Copilot cell say that the factory does not
+#   use that product exactly when the catalogue's field `needs` does not name
+#   it;
 # - the README, the user guide and the design point to the table.
 #
 # WHAT THIS CANNOT CHECK: that a page says what the cell says. A person or a
@@ -55,20 +57,22 @@ BeforeAll {
         <# Why a cell has no good source, or nothing when it has one. #>
         param([string]$Cell)
         $links = [regex]::Matches($Cell, '\[[^\]]+\]\((?<url>[^)\s]+)\)(?<read>, read (?<date>\d{4}-\d{2}-\d{2}))?')
+        $open = $Cell -cmatch '^Not verified\b'
         $pages = 0
         foreach ($link in $links) {
             $url = $link.Groups['url'].Value
+            if ($url -match '^design\.md#') {
+                if (-not $open) { 'the design is no source: only a cell that starts with Not verified may link it' }
+                continue
+            }
             if (-not $link.Groups['read'].Success) { "no read date after $url"; continue }
             $day = [datetime]::MinValue
             if (-not [datetime]::TryParseExact($link.Groups['date'].Value, 'yyyy-MM-dd', [cultureinfo]::InvariantCulture, 'None', [ref]$day)) { "no real date after $url"; continue }
             if ($day -gt [datetime]::UtcNow.AddDays(1)) { "a date in the future after $url"; continue }
             if ($url -match '^https://(docs\.github\.com|code\.claude\.com|platform\.claude\.com)/\S+') { $pages++ }
-            elseif ($url -match '^design\.md#') {
-                if ($Cell -cmatch '^None\b') { $pages++ } else { 'the design is the source of a cell that does not start with None' }
-            }
             else { "not a documentation page: $url" }
         }
-        if ($pages -eq 0 -and $Cell -notmatch '(?i)\bnot verified\b') { 'no documentation page with a date, and no "not verified"' }
+        if ($pages -eq 0 -and -not $open) { 'no documentation page with a date, and it does not start with Not verified' }
     }
 
     $script:tables = @(Get-SfPlanTable $script:plans)
@@ -98,38 +102,42 @@ Describe 'The plan table has a row for each choice of the catalogue' {
         }
     }
 
-    It 'says None for a product exactly when the catalogue does not need it' {
+    It 'says that the factory does not use a product exactly when the catalogue does not need it' {
         $seen = @{ claude = 0; copilot = 0; neither = 0 }
         foreach ($entry in $script:entries) {
             $row = @($script:choices[0].Rows | Where-Object { (Get-SfRowKey $_) -ceq $entry.key })[0]
             $claude = $entry.needs -ceq 'claude'
             $copilot = $entry.needs -clike 'copilot-*'
             $seen[$(if ($claude) { 'claude' } elseif ($copilot) { 'copilot' } else { 'neither' })]++
-            ($row['Claude plan'] -cmatch '^None\b') | Should -Be (-not $claude) -Because "the Claude cell of $($entry.key)"
-            ($row['GitHub Copilot plan'] -cmatch '^None\b') | Should -Be (-not $copilot) -Because "the GitHub Copilot cell of $($entry.key)"
+            ($row['Claude plan'] -cmatch '^Not verified\. The factory does not use Claude here\b') | Should -Be (-not $claude) -Because "the Claude cell of $($entry.key)"
+            ($row['GitHub Copilot plan'] -cmatch '^Not verified\. The factory does not use GitHub Copilot here\b') | Should -Be (-not $copilot) -Because "the GitHub Copilot cell of $($entry.key)"
         }
         # Each kind is there, so the loop proved something about each.
         $seen.Values | ForEach-Object { $_ | Should -BeGreaterThan 0 }
     }
 }
 
-Describe 'Each cell has a source with a date, or says not verified' {
+Describe 'Each cell has a source with a date, or starts with Not verified' {
     It 'finds the fault of a planted cell: <Cell>' -ForEach @(
         @{ Cell = 'GitHub Pro'; Want = 'no documentation page' }
         @{ Cell = ''; Want = 'no documentation page' }
         @{ Cell = 'GitHub Pro ([Plans](https://docs.github.com/en/x))'; Want = 'no read date' }
-        @{ Cell = 'GitHub Pro. Not verified ([Plans](https://docs.github.com/en/x))'; Want = 'no read date' }
+        @{ Cell = 'Not verified. GitHub Pro ([Plans](https://docs.github.com/en/x))'; Want = 'no read date' }
         @{ Cell = 'GitHub Pro ([Plans](https://docs.github.com/en/x), read 2026-13-40)'; Want = 'no real date' }
         @{ Cell = 'GitHub Pro ([Plans](https://docs.github.com/en/x), read 2999-01-01)'; Want = 'in the future' }
         @{ Cell = 'GitHub Pro ([a blog](https://example.com/x), read 2026-12-24)'; Want = 'not a documentation page' }
-        @{ Cell = 'GitHub Pro ([the design](design.md#7-work-types), read 2026-12-24)'; Want = 'does not start with None' }
+        @{ Cell = 'GitHub Pro ([the design](design.md#7-work-types), read 2026-12-24)'; Want = 'the design is no source' }
+        @{ Cell = 'None. GitHub Free gives every feature to a private repository ([the design](design.md#7-work-types))'; Want = 'the design is no source' }
+        @{ Cell = 'None'; Want = 'no documentation page' }
+        @{ Cell = 'GitHub Enterprise only, and that is not verified'; Want = 'no documentation page' }
+        @{ Cell = 'GitHub Enterprise only. Not verified'; Want = 'no documentation page' }
     ) {
         (@(Get-SfPlanCellFault $Cell) -join '; ') | Should -Match $Want
     }
 
     It 'takes a good cell: <Cell>' -ForEach @(
         @{ Cell = 'GitHub Pro ([Plans](https://docs.github.com/en/x), read 2026-11-29)' }
-        @{ Cell = 'None ([the design](design.md#7-work-types), read 2026-12-24)' }
+        @{ Cell = 'Not verified. The factory does not use Claude here ([the design](design.md#7-work-types))' }
         @{ Cell = 'Not verified' }
     ) {
         @(Get-SfPlanCellFault $Cell).Count | Should -Be 0
@@ -154,8 +162,22 @@ Describe 'Each cell has a source with a date, or says not verified' {
         $features = @($script:tables | Where-Object { $_.Columns -ccontains 'Part' -and $_.Heading -match 'GitHub feature' })
         $features.Count | Should -Be 1
         $features[0].Columns | Should -Be @('Part', 'GitHub plan, public target', 'GitHub plan, private target')
-        $names = @($features[0].Rows | ForEach-Object { $_['Part'] }) -join "`n"
-        foreach ($want in 'ruleset', 'environment secret', 'GitHub Actions minutes', 'merge queue') { $names | Should -Match $want }
+        $names = @($features[0].Rows | ForEach-Object { $_['Part'] })
+        $wants = '^Issues, labels and pull requests$', 'ruleset or branch protection', '^An environment secret', '^GitHub Actions minutes', '^A GitHub App that you make$', '^The merge queue$'
+        $names.Count | Should -Be $wants.Count
+        foreach ($want in $wants) { @($names -match $want).Count | Should -Be 1 -Because $want }
+    }
+
+    It 'has a row for each home of the control panel' {
+        $panel = @($script:tables | Where-Object { $_.Heading -ceq 'The control panel' })
+        $panel.Count | Should -Be 1
+        @($panel[0].Rows | ForEach-Object { $_['Part'] }) | Should -Be @('The page on your PC (`Start-SfApp`)', 'The Claude artifact')
+    }
+
+    It 'says that nothing checks the merge queue' {
+        # The first text said that the factory keeps it off. No code does.
+        $row = @($script:tables.Rows | Where-Object { $_['Part'] -ceq 'The merge queue' })[0]
+        foreach ($column in 'GitHub plan, public target', 'GitHub plan, private target') { $row[$column] | Should -Match 'Keep it off: nothing checks this yet' }
     }
 
     It 'links only to headings of the design that exist' {

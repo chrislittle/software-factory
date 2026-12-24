@@ -38,8 +38,8 @@ whether his plans are enough.
   Copilot plan, and the GitHub plan for a public and for a private target.
   A second table has the GitHub features that more than one choice uses:
   rules of the default branch, environment secrets, GitHub Actions minutes,
-  GitHub Apps and the merge queue (which the factory keeps off). A third
-  table has the control panel. A short answer comes first.
+  GitHub Apps and the merge queue (which the factory does not use, and nothing
+  checks that it is off). A third table has the control panel. A short answer comes first.
 - Pointers: the README (What you need, and the documentation map), the
   start of the user guide, and section 3a of `docs/design.md`.
   SF-OWNER-SETUP-GUIDE-1 and SF-SETUP-LEVELS-1 are not built, so each item
@@ -53,26 +53,48 @@ build session refused docs.github.com. So each GitHub fact is one that this
 repository read before, with its old date, and every other GitHub cell says
 "Not verified". SF-PLAN-TABLE-GITHUB-1 (new) reads those pages.
 
-**A rule for the design as a source.** A cell can name the design only when
-it says "None": what a part uses is a fact of the factory. The design is no
-source for what a plan holds.
+**The design is not a source.** Each cell names a documentation page with
+its date, or starts with "Not verified". After those words a cell can say
+what the factory uses, with a link to the section of the design.
 
-**Tests.** `tests/unit/PlanTable.Tests.ps1` (new, 22 tests) reads the keys,
+**Tests.** `tests/unit/PlanTable.Tests.ps1` (new, 28 tests) reads the keys,
 the roles and the field `needs` from the catalogue. It failed first, because
 the page was not there. `ProductNames.Tests.ps1` now reads `docs/plans.md`
 too. No test can check that a page says what a cell says.
 
-**Mutation checks: 23 applied, 23 caught.**
+**The independent review (FIX FIRST), and what changed.**
+
+1. The page said that the factory keeps the merge queue off. Nothing does.
+   It now says: the factory does not use it, keep it off, and nothing checks
+   this yet. SF-OUTSIDE-MERGE-CHECK-1 changes the row when it builds the
+   check.
+2. The first version let the design be the source of a "None" cell. The
+   item does not allow that. The 57 such cells now start with "Not
+   verified", and the test has no exception.
+3. The short answer for a private target left out the start of the Copilot
+   cloud agent and the keys of the GitHub Apps. It names them now.
+4. "Not verified" anywhere in a cell excused a claim with no source. The
+   cell must now start with those words. Each row of the two small tables is
+   held by the test.
+5. The Claude cells left out the third-party providers. Each cell whose page
+   names them has them now.
+
+The review-traps skill has two new entries: a rule told as a thing the
+factory does, and a sourcing rule that a builder loosens in its own test.
+
+**Mutation checks: 29 applied, 29 caught** (run again after the
+review).
 
 - The page: a row removed, a row doubled, an unknown choice, a wrong role,
-  a Claude cell "None" where Claude is needed, a GitHub Copilot cell with a
-  plan where none is needed, a GitHub Copilot cell "None" where it is
-  needed, a date removed, a source removed, the merge queue row removed,
-  the Actions minutes row removed, a link to a heading that is not there.
+  a wrong Claude cell, two wrong GitHub Copilot cells, a date removed, a
+  source removed, a link to a heading that is not there, a design-only
+  "None" cell, a claim that ends with "not verified", and each of these rows
+  removed: merge queue, Actions minutes, GitHub App, Claude artifact. Also
+  the merge queue row with its old words.
 - The catalogue: an entry with a new key.
 - The pointers: each of the four removed.
 - The cell check: no read date, no real date, a future date, any website,
-  the design as the source of a plan, an empty cell.
+  the design as a source, an empty cell, "not verified" at any place.
 
 **Left out.** SF-PLAN-TABLE-GITHUB-1: the GitHub cells that say "Not
 verified".

@@ -40,8 +40,9 @@ Read these pages again too, and change the date. The facts are from
 
 ## What it must prove
 
-- Each GitHub and GitHub Copilot cell of `docs/plans.md` that says "Not
-  verified" either names a page with the date of the work, or the Done
+- Each GitHub and GitHub Copilot cell of `docs/plans.md` that starts with
+  "Not verified", and does not say that the factory does not use the thing,
+  either names a page with the date of the work, or the Done
   section says which pages were read and do not say it.
 - `tests/unit/PlanTable.Tests.ps1` stays green.
 - The short answer in `docs/plans.md` agrees with the changed cells.
