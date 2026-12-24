@@ -620,7 +620,7 @@ and what waits for it.
 
 - 2026-12-10: the owner said yes to a Windows CI job (old action 9). It costs
   no money, because the repository is public (SF-OWNER-DECISIONS-1).
-  SF-CI-WINDOWS-1 builds it.
+  SF-CI-WINDOWS-1 built it on 2026-12-24.
 - 2026-12-10: the owner chose the MIT licence (action 6). SF-SHARING-FILES-1
   added `LICENSE`, `SECURITY.md` and `CONTRIBUTING.md` on 2026-12-24.
 - 2026-11-29: the owner made software-factory public. Measured after: the

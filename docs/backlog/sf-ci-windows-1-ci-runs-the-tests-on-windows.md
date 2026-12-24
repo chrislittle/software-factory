@@ -1,8 +1,8 @@
 # SF-CI-WINDOWS-1: the factory's CI runs the tests on Windows too
 
-**OPEN.** Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: CI. The owner decided on 2026-12-10 (SF-OWNER-DECISIONS-1): add the Windows job.
+**DONE 2026-12-24.** PR: feat/sf-ci-windows-1-windows-test-job. Filed 2026-11-29 by SF-ARCH-REVIEW-1. Kind: CI. The owner decided on 2026-12-10 (SF-OWNER-DECISIONS-1): add the Windows job.
 
-> **Open board** | Open work | 10 | **SF-CI-WINDOWS-1** | **The factory's CI tests on Linux only, and the owner and most builders use Windows: the owner decided to add a Windows job** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CI-WINDOWS-1** | 2026-12-24. **CI runs the gates, the Pester tests and the node tests on Windows too, and CI result needs them** |
 
 ## The owner's decision (2026-12-10, SF-OWNER-DECISIONS-1)
 
@@ -38,9 +38,7 @@ Found again by SF-SECURITY-REVIEW-1 (SR-07), 2026-11-29: CI tests on Linux only,
 
 Finding 3 (blocks the main goal): a Windows target has no builder off the PC. `src/routines/cloud-worker.prompt.md` steps 3 and 9 install Linux PowerShell and the factory's own test tools for every target; the runner pool is Ubuntu (design line 3772); routing knows only `pc-tools` and `local-suite` (`JobRouting.ps1:236-246`); the PC worker clone limit is 180 seconds and the path limit is 160 (`PcWorkerStart.ps1:50,141-146`); the factory's CI runs on Linux only.
 
-## Part 1: the job is built, and no Windows run is measured (2026-12-24)
-
-This item stays open until a pull request shows the job on Windows.
+## Done (2026-12-24)
 
 What changed:
 
@@ -54,9 +52,6 @@ What changed:
 - The step "Every share made the same split" of `CI result` reads the reports
   of both systems. Each rule holds for each system, and a message names the
   system. The two systems must also count the same test files.
-- Why 3 shares: one full run took 736 seconds on a PC with Windows 11 on
-  2026-11-30, and the repository has more tests now. The time on a GitHub
-  runner is not measured. If the measured time says so, the count can change.
 - One run now has 8 jobs, and it had 5.
 
 Tests that a system skips, each with its reason in the test file:
@@ -77,8 +72,9 @@ What the read of the tests and the runner for faults on Windows found:
   same bytes on both systems. The split counts no carriage return.
 - The split and the file lists use forward slashes on both systems.
 - The tests that make a commit give their own name and email to git.
-- Not known until a run shows it: tests with a time limit on a slow runner,
-  and the path of the temporary folder of the runner.
+- Two risks that only a run can show: tests with a time limit on a slow
+  runner, and the path of the runner's temporary folder. No test failed for
+  either one in the run below.
 
 Tests: 45 cases in `tests/unit/CiResult.Tests.ps1`, and 34 before. They hold
 the Windows job to the rules of the Linux job, and run the split check with
@@ -102,7 +98,35 @@ Mutation checks: 31 applied, 31 caught.
 The full `./tools/Invoke-SfTests.ps1` on Linux with main merged in: 72 files,
 6202 passed, 0 failed, 3 skipped in 647 s, and the node tests passed.
 
-Not proven yet:
+The first run on Windows, measured (pull request 174, run 51641798962 on the
+head f24b3ed, 2026-12-24). The runner image was `windows-2025-vs2026`,
+Microsoft Windows Server 2025. `CI result` passed.
 
-- One pull request shows the Windows job passed on its head commit.
-- The minutes of one run: not measured.
+| Share | Windows: job time | Windows: files | Windows: tests | Linux: job time |
+|---|---|---|---|---|
+| 1 of 3 | 7m10s | 27 | 2146 passed in 363 s | 5m19s |
+| 2 of 3 | 6m26s | 23 | 2478 passed in 354 s | 7m04s |
+| 3 of 3 | 3m53s | 24 | 1665 passed, 1 skipped in 202 s | 3m25s |
+| All | 17m29s added up; 7m11s from the first start to the last end | 74 | 6289 passed, 1 skipped, 0 failed | 7m06s from the first start to the last end |
+
+- Share 1 on Windows also ran PSScriptAnalyzer (81 warnings, no error) and
+  the 10 node test files. All passed.
+- Linux gave 6287 passed, 3 skipped and 0 failed. So each system has 6290
+  tests, and the skipped ones are the ones in the table above.
+- Both systems made the split 2f520536fec7 of the same 74 files.
+  The head has 73 test files. The run had one more, from `main`: it is a pull
+  request run, and GitHub merged `main` into the commit that it tested.
+- The whole run took 7m29s, from its start to the end of `CI result`.
+- The run is also the first one on Windows of the tests of
+  SF-TEST-PATH-LENGTH-1. They passed at the usual length of the runner's
+  temporary folder path, and in the test with the longer path.
+- This is one run. It does not show how much the times change from run to run,
+  or that no test fails now and then on Windows.
+
+Why the count of 3 shares stays: the slowest Windows share took 6 seconds more
+than the slowest Linux share. So the Windows job does not make the run much
+longer. Two shares would take about 9 minutes each, from the 17m29s added up,
+and would make the run longer. More shares would not make it shorter while the
+Linux job stays the same.
+
+No new item. The tests found no fault of the product or of a test on Windows.
