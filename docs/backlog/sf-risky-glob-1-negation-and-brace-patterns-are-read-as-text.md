@@ -88,14 +88,17 @@ expects did not change. The floor test in `tests/unit/Settings.Tests.ps1` with
 `!CLAUDE.md` changed on purpose: the reader took that pattern before, and
 refuses it now.
 
-**Mutation checks: 23 applied, 23 caught.** Each of `!`, `{`, `}` and the
+**Mutation checks: 24 applied, 24 caught.** Each of `!`, `{`, `}` and the
 comma left out of the field table (4) and of the schema (4). In the reader:
 no sentence for a character; the characters not taken out before the second
 check; no second check; no hint for a character; the other hint for each
 refusal; older versions not refused; the result says 9; version 10 not known.
 `testRecord.testPaths` with a pattern that takes any text. The move writes 9;
 the move takes any version; the last move left out. The bootstrap writes 9.
-No default places for version 10 in the module, and in the app.
+No default places for version 10 in the module, and in the app. The attack
+list's unknown version back at 10. The no-merge gate refused the first form
+of the refusal code (a method call), so the code uses operators; the five
+reader mutations of that code ran again on the last form.
 
 **Filed.** SF-RISKY-GLOB-2: square brackets, round brackets and `|` have the
 same defect, and a real path can hold them, so the owner decides.
