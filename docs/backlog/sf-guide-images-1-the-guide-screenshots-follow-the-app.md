@@ -49,7 +49,7 @@ Two things can go wrong:
   `job-panel.png`. Those screens now name the file and the field of each
   value, and say which values the factory does not use yet.
 - Every picture shows the words of SF-APP-WORDS-1 (2026-12-24). The top bar
-  says "In work" and "The example data is from", where each picture of a whole
+  says "In work" and "The example data has the date", where each picture of a whole
   screen says "Working on" and "The example data is dated". A builder station
-  says "Building now", the Versions screen says "In work", and the pause
-  dialog says that the label stops every merge of the factory.
+  says "Jobs at Build", the Versions screen says "In work", and the pause
+  dialog says that the factory does not merge while the label is there.
