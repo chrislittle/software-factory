@@ -79,6 +79,7 @@ jobs:
             labels                   = $Labels
             issues                   = $Issues
             openBootstrapPullRequest = $OpenPullRequest
+            bootstrapBranches        = @()
             ghLogin                  = 'contoso-owner'
         }
     }
@@ -87,7 +88,7 @@ jobs:
         <# An open bootstrap pull request exactly as the bootstrap made it from this plan. #>
         param($Plan)
         @{
-            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
+            number = 7; branch = 'factory/bootstrap'; url = 'https://example.com/pull/7'; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($Plan.Files | ForEach-Object { @{ path = $_.path; status = $(if ($_.change -eq 'add') { 'added' } else { 'modified' }); text = $_.text } })
         }
     }
@@ -973,7 +974,7 @@ Describe 'the bootstrap plan: a second run plans nothing' {
 
     It 'does not write over a bootstrap branch that has no open pull request' {
         $target = New-SfTestTarget
-        $target.bootstrapBranchExists = $true
+        $target.bootstrapBranches = @(@{ name = 'factory/bootstrap'; commit = 'c' * 40; history = 'not-in-default'; reason = '' })
         $plan = Get-SfPlan $target
         $plan.Files | Should -BeNullOrEmpty
         $plan.PullRequest | Should -BeNullOrEmpty

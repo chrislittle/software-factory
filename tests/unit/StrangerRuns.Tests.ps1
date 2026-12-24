@@ -400,7 +400,7 @@ Describe 'Test-SfFactoryReady: the comment limit and the accounts of the coordin
             param($Private = $false)
             InModuleScope SoftwareFactory -Parameters @{ p = $Private } {
                 param($p)
-                $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; private = $p; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; blobs = @{}; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+                $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; private = $p; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; blobs = @{}; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
                 $source = @{ State = 'ok'; Reason = ''; Commit = 'a' * 40; MainRef = 'origin/main'; Files = @(@{ path = 'src/SoftwareFactory/a.ps1'; text = "a`n"; blob = (Get-SfGitBlobId -Text "a`n") }); Recorded = $null }
                 $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('claude-cloud-reviewer', 'claude-cloud-security-reviewer') } -FactorySource $source
                 if ($plan.Stop) { throw ($plan.StopReasons -join ' ') }

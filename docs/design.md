@@ -6282,7 +6282,7 @@ Content-Security-Policy. These things are different:
 | A paid read of the trust code by a person (SF-HUMAN-SECURITY-READ-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no. A GitHub Copilot model of another family reads all the trust code once (SF-TRUST-CROSS-FAMILY-READ-1). The owner's words: "I have no funding to pay anyone". |
 | Code signing of the factory's releases (SF-SIGNING-1) | not decided. Put off by the owner on 2026-12-10 until a job goes through the sandbox (SF-FLOWS-1). Azure Artifact Signing was measured to accept the owner's credit subscription; the account was then deleted. |
 | A PowerShell Gallery account and its API key (section 14.6) | the owner makes them and publishes from his own PC, with the key in his own keeping, never in a repository secret; the build session never holds it |
-| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
+| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. The job is a matrix of 3 shares of the test files, as the Linux job is. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7, How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-DECISION-1, SF-COPILOT-AGENT-START-NO-PC-1) | Decided 2026-12-15 by the owner: one way for every owner, inside GitHub. The coordinator adds the label `start:copilot-cloud-agent`, and a factory workflow of the target makes the call with a fine-grained personal access token. The owner makes the token for the target repository only, with the permissions of GitHub's page, and picks its expiry date. The token is the secret `FACTORY_COPILOT_START_TOKEN` of the GitHub Actions environment `factory-copilot-start`, which allows only the default branch, never a repository secret (the security pass of review round 1, 2026-12-15); a private target on GitHub Free has no environment secrets, so there the agent cannot start with no PC. The factory warns before the token expires. The reasons: one path for each lane (the GitHub Copilot lane stays in GitHub, the Claude lane in Anthropic's cloud); one way to build and test, not two; and a token for one repository is narrower than Claude's connected GitHub access, which reaches every repository that the owner granted. The probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1); the owner rejected the Claude task because it mixes the two paths. Not proven: the token from a workflow, and whether the Copilot Business or Enterprise limit applies (SF-COPILOT-AGENT-START-TOKEN-PROBE-1). Choice A of 2026-11-30, the command on the PC with `gh` as the owner, stays only as an opt-in for an owner who turns PC builders on. |
@@ -6414,8 +6414,58 @@ The steps:
      environment writes none of them.
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
-   commit. While that pull request is open, or that branch is there, the
-   bootstrap opens no second one. The bootstrap builds that commit on the
+   commit. While that pull request is open, the bootstrap opens no second
+   one. The branch can stay after its pull request merges
+   (SF-BOOTSTRAP-BRANCH-REUSE-1). So the names are a fixed list:
+   `factory/bootstrap`, then `factory/bootstrap-2` to `factory/bootstrap-9`.
+   The bootstrap reads every name on the list, and the open pull requests of
+   each branch that is there. When no pull request is open, it asks GitHub
+   to compare the head commit of each branch with the commit that step 1
+   read. The answers are:
+
+   | The default branch has the head commit of the branch | What the bootstrap does |
+   |---|---|
+   | yes, for every branch | It takes the first free name on the list. When no name is free, it asks the owner to delete the merged branches |
+   | no, for one branch | It writes no file and no pull request. Your actions names the branch and its commit, and says when to delete it |
+   | Not known, for one branch | It writes no file and no pull request. Your actions says Not known, with what GitHub answered |
+
+   - The answer is yes only when the status is `ahead` or `identical` and the
+     merge base is the head commit of the branch. It is no only when the
+     status is `behind` or `diverged` and the merge base is another commit.
+     Each other answer, and a failed read, is Not known. The four status
+     words and the merge base are in GitHub's OpenAPI description, "Compare
+     two commits" (github/rest-api-description at commit 969698b, read
+     2026-12-24).
+   - A squash merge or a rebase merge makes new commits, so the default
+     branch does not have the commit of the branch. The bootstrap cannot see
+     that merge in the history. The answer is no, and the owner deletes the
+     branch.
+   - The bootstrap compares with the commit that it read, not with the
+     branch name. A merge that comes after that read is not in the files of
+     the plan, so it does not count.
+   - Two runs at one time take the same name. The call that makes a branch
+     is a POST to `git/refs`, which moves no branch. The second run gets a
+     refused write, and opens no pull request. This holds only while no
+     bootstrap branch is deleted between the reads of the two runs. After
+     such a deletion, the two runs can take two names and open two pull
+     requests. The next run finds both and stops.
+   - An open pull request counts only when its branch is in the target. The
+     bootstrap reads the full name of the head repository. When GitHub does
+     not give it, the bootstrap stops as Not known.
+   - When GitHub gives the target another name than the owner typed, the
+     bootstrap stops and gives the new name. Letter case does not matter. An
+     old name would go into the files that the bootstrap writes.
+   - The line that lets the owner delete a merged branch names the commit
+     that was read. The owner deletes the branch only while GitHub shows
+     that commit as its head.
+   - The bootstrap never moves or deletes a branch, so it loses no commit.
+   - When more than one bootstrap pull request is open, the bootstrap stops
+     and names each one.
+
+   The branch names and the history answers have no sandbox run yet
+   (SF-BOOTSTRAP-REUSE-SANDBOX-1).
+
+   The bootstrap builds its commit on the
    commit that step 1 read, and does not read the head again. So a push to
    the default branch during the run is not in the plan, and it is not in the
    bootstrap's commit. Two cases follow:
@@ -6427,8 +6477,8 @@ The steps:
      pull request then brings the removed commits back into the default
      branch.
 
-   In both cases, the owner closes the pull request, deletes the branch
-   `factory/bootstrap` and runs the bootstrap again. The run that opened the
+   In both cases, the owner closes the pull request, deletes its branch
+   and runs the bootstrap again. The run that opened the
    pull request does not see either case. A second run stops in the second
    case, because the commit does not start from a commit of the default
    branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
@@ -7382,8 +7432,9 @@ source only when the GitHub Actions coordinator is on.
   file will be deleted"
   (https://docs.github.com/en/rest/git/trees#create-a-tree, read
   2026-11-29). The same rule as every bootstrap pull request applies: one
-  branch, `factory/bootstrap`, and no second pull request while it is open
-  or the branch is there.
+  new branch, no second pull request while one is open, and none while a
+  bootstrap branch has a commit that the default branch does not have
+  (section 13, step 5).
 - The copy is unchanged, and its commit is newer than the clone's, or not in
   its history: the bootstrap never writes over it, and Your actions says
   which. A different commit is not always a newer one.
