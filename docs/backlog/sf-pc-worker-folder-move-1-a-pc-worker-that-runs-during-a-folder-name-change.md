@@ -72,7 +72,10 @@ tests now have the worker folder that the command leaves. The tests of the
 new rules failed on the old code. The tests that a stopped run recovers passed
 on the old code too: they hold what must not change.
 
-**Mutation checks.** PENDING
+**Mutation checks.** 27 applied, 27 caught: the check of the folder and each of
+its two proofs, the words of a stop and of a status, the claim file before
+the claim, the clear, each answer for a folder with no `worker.json`, the
+two answers of the start script, and the boundary.
 
 **Not measured on Windows.** All tests ran on Linux.
 SF-PC-WORKER-FOLDER-MOVE-SANDBOX-1 holds the run on Windows.
