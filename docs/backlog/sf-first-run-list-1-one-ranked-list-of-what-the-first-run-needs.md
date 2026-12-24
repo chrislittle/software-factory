@@ -100,7 +100,9 @@ means that the owner chooses before the item is built.
    code that writes its answer comment from the model's answer data. The
    decider workflow of rank 6 runs them; no model run is measured yet.
 8. SF-DECIDER-FIRE-1: no step of the step table asks the decider about a
-   job at To sort.
+   job at To sort. Built on 2026-12-24: the coordinator writes the question
+   and starts the decider workflow with `workflow_dispatch`. It asks nothing
+   until the decider workflow of rank 6 is there and on.
 9. SF-INTAKE-READY-1: no step moves a job from To sort to Ready
    (`Get-SfNextStep`, the To sort branch), so every job stops there.
 10. SF-DECIDER-SOURCE-1: its sandbox run proves that an answer from the

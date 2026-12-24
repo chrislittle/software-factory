@@ -337,7 +337,7 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $c['body'] = & (Get-Module SoftwareFactory) {
             param($b)
             $s = (ConvertFrom-SfStatusComment -Body $b).Status
-            $s = Copy-SfStatusAsVersion4 -Status $s
+            $s = Copy-SfStatusAsVersion5 -Status $s
             $s.needsOwner = $true; $s.failedReadRuns = 3; $s.failedReadSince = '2026-12-24T09:30:00Z'; $s.readWaitAt = '2026-12-24T12:00:00Z'
             ConvertTo-SfStatusComment -Status $s
         } ([string]$c['body'])

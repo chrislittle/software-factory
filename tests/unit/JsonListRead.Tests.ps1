@@ -42,6 +42,7 @@ BeforeAll {
         param([int]$Version)
         $doc = Get-SfSample 'job-status.json' | ConvertFrom-Json -AsHashtable
         $doc['schemaVersion'] = $Version
+        if ($Version -lt 5) { $doc.Remove('staleHead') }
         if ($Version -lt 4) { foreach ($field in 'failedReadSince', 'readWaitAt') { $doc.Remove($field) } }
         if ($Version -lt 3) { $doc.Remove('doneMeans') }
         if ($Version -lt 2) { $doc.Remove('failedReadRuns') }
