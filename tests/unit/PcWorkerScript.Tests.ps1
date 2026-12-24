@@ -975,6 +975,7 @@ Describe 'no call that only one operating system has' {
             'src/SoftwareFactory/Public/Invoke-SfPcWorkerScript.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerStart.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerScript.ps1'
+            'src/SoftwareFactory/Private/workers/PcWorkerFolder.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerProcess.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerGitHub.ps1'
             'src/SoftwareFactory/Private/external/PcToolSignInProcess.ps1'
@@ -999,7 +1000,7 @@ Describe 'no call that only one operating system has' {
     }
 
     It 'the command, the scripts, the boundary and the prompt hold none' {
-        $script:osFiles.Count | Should -Be 15
+        $script:osFiles.Count | Should -Be 16
         foreach ($rel in $script:osFiles) {
             $path = Join-Path $script:repoRoot $rel
             [System.IO.File]::Exists($path) | Should -BeTrue -Because "$rel must exist"
