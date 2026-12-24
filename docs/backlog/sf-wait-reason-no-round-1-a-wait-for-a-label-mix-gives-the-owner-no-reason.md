@@ -11,8 +11,10 @@ two state labels, no state label, two round labels, no round label where one
 is necessary, or two work type labels. It then writes the label
 `factory:needs-owner` and no status comment, because the labels give no state
 or no round to write (`canWriteStatus`). The status comment keeps its old
-reason, such as "A worker runs.", and `needsOwner` false. The owner sees that
-the job waits, and not why. The user guide has no row for it.
+reason, such as "A worker runs.", and `needsOwner` false. The app then says
+that the status comment gives no reason (SF-STOP-OLD-REASON-1 has the same
+words for another cause: a write that failed). The owner sees that the job
+waits, and not why. The user guide has no row for it.
 
 SF-OWNER-LABEL-RULE-1 closed this for its own stops only: the status comment
 keeps its state and round, and gets the reason. The code for that

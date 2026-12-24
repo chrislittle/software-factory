@@ -248,7 +248,7 @@ owner's own removal clears it.
 
 The tests are in `tests/unit/Coordinator.Tests.ps1` (the repair and the label
 rules agree), `JobLabelRules.Tests.ps1` and `JobReader.Tests.ps1`. Twelve
-failed before the change. Mutations of the round: @@M@@
+failed before the change. Mutations of the round: 12 applied, 12 caught.
 
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),
