@@ -179,11 +179,11 @@ function Get-SfTestRecordVerdict {
 }
 
 function Get-SfTestRunResultSchemaText {
-    <# The test-run-result schema, from schemas/ in the same clone, or module copy, as the module. #>
+    <# The test-run-result schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'test-run-result.schema.json'))
+    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/test-run-result.schema.json'
     [System.IO.File]::ReadAllText($schemaPath)
 }
 
