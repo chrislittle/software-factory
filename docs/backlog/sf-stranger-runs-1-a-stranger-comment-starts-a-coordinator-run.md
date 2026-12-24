@@ -137,3 +137,7 @@ the line about the copy that they point to).
   owner takes out of the settings file stays in the list of the workflow.
   Filed as way 6 of SF-STRANGER-RUNS-2. Note 2: the finished CI run of a fork
   still starts a run. It is way 1 of that item.
+- After the merge of main, CI failed: the new gate of the agent guide
+  (SF-AGENT-GUIDE-RISKY-PATH-1) holds a list of the rules of the guide, and
+  this branch adds one: an agent never sets the limit. The rule is on the list
+  now, so a change that takes it out of the guide fails.
