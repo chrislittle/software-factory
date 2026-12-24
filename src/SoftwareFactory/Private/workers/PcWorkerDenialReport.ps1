@@ -167,21 +167,29 @@ function Get-SfPcStatusDenials {
         StartRecordId. For each one whose line holds the words: when an
         earlier run showed them, the words go out of the line now; else it
         returns one pending mark (Complete-SfPcDenialLines). After -Until, it
-        reads no log more: the line stays as it is, with no mark.
+        reads no log more: the line stays as it is, with no mark. When such a
+        line says the denials, the path of its mark goes into Unread of
+        -State: the same report then gives that worker no second line.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Lines,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Workers,
-        [Parameter(Mandatory)][DateTimeOffset]$Until
+        [Parameter(Mandatory)][DateTimeOffset]$Until,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$State
     )
+    $isLate = $false
     foreach ($one in $Workers) {
         $read = $null
         for ($i = 0; $i -lt $Lines.Count; $i++) {
             $line = $Lines[$i]
             if (-not $line.StartsWith("$($one.Head): ", [System.StringComparison]::Ordinal) -or -not $line.Contains('Claude Code')) { continue }
             if ($null -eq $read) {
-                if ((Get-SfCoordinatorClock) -ge $Until) { return }
+                if (-not $isLate) { $isLate = (Get-SfCoordinatorClock) -ge $Until }
+                if ($isLate) {
+                    if ($line -cmatch 'Claude Code denied |Permission denials of Claude Code: ') { $State.Unread += Get-SfPcDenialMarkPath -Folder $one.Folder -StartRecordId $one.StartRecordId }
+                    continue
+                }
                 $read = Read-SfPcOwnDenials -Folder $one.Folder
             }
             $words = Get-SfPcWorkerDenialWords -Read $read
@@ -206,6 +214,11 @@ function Get-SfPcDenialFolders {
         no name of a worker folder. After -Until it stops, and sets Cut of
         -State to $true. Each run has a new random order, so no folder is
         always behind the others.
+
+        The read of the names in one folder is one step with no look at the
+        clock: 400,000 names took 13.7 seconds in the review. To stop inside
+        it would be worse. The file system gives the names in its own order,
+        so the last names would come in no run.
     #>
     [CmdletBinding()]
     param(
@@ -300,10 +313,10 @@ function Add-SfPcDenialLines {
         if ($problem) { $Lines.Add("The command read no worker log. $problem"); return }
         $limits = Get-SfPcWorkerLimits
         $last = $Began.AddSeconds($limits.TaskSeconds - 3 * $limits.MarginSeconds)
+        $state = @{ Cut = $false; Unread = @() }
         $endOfPart = { $end = (Get-SfCoordinatorClock).AddSeconds(10); if ($last -lt $end) { $last } else { $end } }
-        foreach ($one in @(Get-SfPcStatusDenials -Lines $Lines -Workers $Workers -Until (& $endOfPart))) { $pending.Add($one) }
-        $state = @{ Cut = $false }
-        $taken = @($pending | ForEach-Object { $_.MarkPath })
+        foreach ($one in @(Get-SfPcStatusDenials -Lines $Lines -Workers $Workers -Until (& $endOfPart) -State $state)) { $pending.Add($one) }
+        $taken = @($pending | ForEach-Object { $_.MarkPath }) + $state.Unread
         $list = @(Get-SfPcDenialFolders -Root $Root -Repository $Repository -Registry $Registry -Until (& $endOfPart) -State $state | Where-Object { $taken -cnotcontains $_.MarkPath } | Sort-Object { $_.Mark -ceq 'not-known' }, { Get-Random })
         if ($state.Cut) { $Lines.Add('Not known: the command had no time to look at every worker folder. Each run takes the folders in a new random order.') }
         $until = & $endOfPart

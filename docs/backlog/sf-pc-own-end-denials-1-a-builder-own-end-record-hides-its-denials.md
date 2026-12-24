@@ -178,7 +178,12 @@ list passed only because its second run had a faster clock.
 **Measured** (Linux, the real clock, 4,000 planted folders with a
 `worker-folder.json` of about 45 KB, no mark written): the true worker was
 named in 8 of 12 runs, and the step took 10 seconds in each. The review saw 0
-of 3 before.
+of 3 before. These planted folders had no `worker.log`, so none of them got a
+line: only the list was slow. In the set of the reviewer each planted folder
+had a log, and the true worker was named in 1 of 6 runs. There each planted
+folder in the list also waits for one of the 20 lines and for the time of the
+logs. Each line that shows gets its mark in a true run, so the number that
+waits goes down.
 
 **Mutation checks.** 16 applied, 16 caught. Two passed at first, and got a
 test: the worker folders of one job in a fixed order, and one limit for the
@@ -190,3 +195,13 @@ limit of 20 lines, and a cut list not said.
 
 This round ran the touched test files, Ledger, Boundary, SourceHygiene and
 FactoryWords. CI runs the full suite on the head.
+
+### The notes of the second re-check (2026-12-24, SHIP at 7766050e)
+
+1. A check of the test of the 20 lines failed for 2 of 200 seeds, because the
+   order of the file system is not fixed. The check is gone: the honest
+   worker, last by path, proves the rule. The test passed for 200 seeds.
+2. A worker whose status line was not read in time got a second line. Now the
+   folder part leaves it out, when the line says the denials.
+3. The read of the names of one folder has no limit. The design says why.
+4. The paragraph "Measured" above says what the planted folders held.

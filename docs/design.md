@@ -5458,6 +5458,12 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     list of the folders, and the logs of those folders. Each part has its own
     10 seconds, and begins no read after them, or after the first 510 seconds
     of a run. So planted folders cannot take the time of the logs.
+  - One read that began goes on to its end. The read of the names of one folder
+    is such a read: 400,000 names took 13.7 seconds (Linux, the review of
+    2026-12-24). A stop inside it would hide the last names in every run,
+    because the file system gives them in its own order.
+  - A status line whose log the command had no time to read keeps its words,
+    and gets no mark. The report then gives that worker no second line.
   - One report shows the lines of 20 worker folders at most. The report says
     how many of the listed folders wait, and only a line that shows gets a
     mark. Each run takes the folders in a new random order, those with no mark

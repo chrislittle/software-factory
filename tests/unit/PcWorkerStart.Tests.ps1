@@ -1655,8 +1655,6 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $next = Get-SfTestDenialLines (Invoke-SfTestRun)
         $next | Should -Not -Contain $honest
         $next[20] | Should -BeLike '*wait for a later run: 2.'
-        # The places change from run to run.
-        @(Compare-Object $lines[0..19] $next[0..19]).Count | Should -BeGreaterThan 2
     }
 
     It 'the logs of the workers of the plan do not take the time of the other logs' {
@@ -1676,6 +1674,29 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         }
         $got | Should -Contain 'Issue 7, builder, round 1: Claude Code denied 1 tool call: Bash "git push".'
         $got | Should -Not -Contain $script:cutLine
+    }
+
+    It 'a status line whose log was not read in time keeps its words, and the worker gets no second line' {
+        foreach ($job in 7..9) { $null = New-SfTestWorkerFolder -Job $job }
+        $got = InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; n = $script:repo; g = ($script:registryText | ConvertFrom-Json -AsHashtable); f = @(7..9 | ForEach-Object { Get-SfTestWorkerFolder -Job $_ }); w = $script:deniedWords } {
+            param($r, $n, $g, $f, $w)
+            Mock Read-SfPcOwnDenials {
+                if ($Folder -ceq $f[0]) { $null = Wait-SfCoordinatorSeconds -Seconds 11 }
+                Read-SfPcWorkerDenials -Folder $Folder
+            }
+            $lines = [System.Collections.Generic.List[string]]::new()
+            # The line of job 9 has other words of its status script, so its denials are in no line yet.
+            $texts = @("The worker ended. $w", "The worker ended. $w", 'Claude Code gave no answer.')
+            $workers = @(foreach ($i in 0..2) { $lines.Add("Issue $($i + 7), builder, round 1: $($texts[$i])"); [pscustomobject]@{ Head = "Issue $($i + 7), builder, round 1"; Folder = $f[$i]; StartRecordId = 5001 } })
+            $marks = @(Add-SfPcDenialLines -Root $r -Repository $n -Registry $g -Lines $lines -Workers $workers -Began (Get-SfCoordinatorClock))
+            [pscustomobject]@{ Lines = $lines.ToArray(); Marks = @($marks | ForEach-Object { $_.MarkPath }) }
+        }
+        @($got.Lines | Where-Object { $_.StartsWith('Issue 7,') }).Count | Should -Be 1
+        @($got.Lines | Where-Object { $_.StartsWith('Issue 8,') }).Count | Should -Be 1
+        $got.Lines | Should -Contain "Issue 9, builder, round 1: $script:deniedWords"
+        # Job 8 has no mark yet: a later run reads its log.
+        $got.Marks | Should -Not -Contain "$(Get-SfTestWorkerFolder -Job 8).5001"
+        $got.Marks.Count | Should -Be 2
     }
 
     It 'reads no log for a line of a status script after the time limit: the line stays, and gets no mark' {
