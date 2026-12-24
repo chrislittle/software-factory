@@ -22,8 +22,8 @@
 #   worker only when the settings file lets that account end a worker of that
 #   kind (Test-SfWorkerEndAuthor). Otherwise its claims and its end records
 #   would count for nothing, and each run would claim again.
-# - One PC for each target. The status script reads this PC only: a worker
-#   on another PC reads as not running here (SF-PC-WORKER-TWO-PCS-1).
+# - One PC for each target. The command knows this PC only: a worker whose
+#   claim another PC won is Not known here (SF-PC-WORKER-TWO-PCS-1).
 #
 # Pure: no call leaves the process.
 
@@ -152,31 +152,6 @@ function Get-SfPcWorkerPathProblem {
     $length = (Join-Path $Folder 'clone').Length
     if ($length -le $limit) { return $null }
     "The path of the clone is $length characters long, and the limit is $limit. Set SF_PC_WORKER_ROOT to a shorter full path. The command posted no claim."
-}
-
-function Get-SfPcWorkerLinkProblem {
-    <#
-        The reason that the command starts no worker in -Folder, or $null: a
-        folder in its path is a link, or cannot be read
-        (Get-SfPcFolderLinkProblem). The folder, or its job folder, may not be
-        there yet: the check begins at the first part of the path that is
-        there. A link whose target is gone is there too (GetAttributes reads
-        the link). Through a link, the move, the delete and the clone would
-        act in another place (SF-PC-OWN-END-DENIALS-1, review finding of
-        2026-12-24). Get-SfPcFolderLinkWords adds what the owner can do.
-    #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Folder)
-    $there = $Folder
-    while ($there) {
-        try { $null = [System.IO.File]::GetAttributes($there); break }
-        catch [System.IO.FileNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
-        catch [System.IO.DirectoryNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
-        catch { break }
-    }
-    if (-not $there) { return 'Not known: the command could not read a folder in the path of the worker folder.' }
-    Get-SfPcFolderLinkProblem -Path $there
 }
 
 function Get-SfPcCloneFailureWords {

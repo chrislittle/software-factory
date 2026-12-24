@@ -5264,7 +5264,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   most 42 characters, for any owner, repository or work type name. The
   command computes the same folder for the start, the status and the stop
   script of one worker. It writes the full names into `worker-folder.json`
-  in the folder, before the clone, for a person who reads the folder.
+  in the folder, before the clone.
 - Before the claim, the command checks the length of the path of the clone.
   Over 160 characters, it posts no claim, and the line of the worker says
   to set `SF_PC_WORKER_ROOT` to a shorter full path. On Windows 11, git
@@ -5308,6 +5308,72 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   has no end record, the command reads the comments again, and then
   writes the end record `failed`. On `factory:stopped` the command runs the
   stop script, and then writes the end record `failed`.
+- A worker folder that the command cannot find is Not known (built,
+  SF-PC-WORKER-FOLDER-MOVE-1). The command finds a folder by its name. A
+  new module version can give another name, and then a worker that runs is
+  in a folder that the command does not find. The command does not look for
+  the older names. The refusal also covers a name that nobody listed, a
+  changed `SF_PC_WORKER_ROOT`, a deleted folder and a second PC.
+  - Before the claim, the command writes the file `claim-<token>` into the
+    worker folder, with the token of the claim. After the claim won, it
+    clears the rest of the folder and writes `worker-folder.json`, with the
+    id of the start record.
+  - For a claimed worker, the folder counts only with the claim file of the
+    lowest claim, or with `worker-folder.json` for the same start record.
+    A worker of an older module has only the second file.
+  - Without that proof, the command runs no status script and no stop
+    script, and writes no end record. It makes no folder. The line names
+    the possible causes, and says
+    that the worker can still run and push. For a stopped job, the line
+    also says that the command stopped nothing.
+  - A link (a symbolic link or a junction). When the worker folder, the job
+    folder, the worker root or a folder above it is a link, the command
+    posts no claim. A clear, a claim file or a clone would act where the
+    link points. The line says to set `SF_PC_WORKER_ROOT` to the full path
+    with no link, or to remove a link that is the worker folder itself.
+    A path that the command cannot read is refused in the same way, and the
+    line says to make sure that the account can read it. Both lines name the
+    worker folder by its last two names, never by the full path.
+    This is the rule of SF-PC-WORKER-FOLDERS-1 for a delete, also for a
+    root that the owner made a link. The command checks before it writes
+    the claim file, and again just before the clear. The check and the list
+    of the files are two steps: a change between them is a limit.
+    `worker-folder.json`, the start record file and the clone come only
+    after the second check. The status and the stop script read through a
+    link: they delete nothing, and the files still prove the worker. So a
+    worker that runs under a linked root is still read and stopped.
+  - The clear deletes first what proves the folder for an earlier claim,
+    then `run-worker.ps1`, then the rest. So a clear that stops partway
+    never says that an earlier worker did not start.
+  - The start writes `run-worker.ps1` before the process begins, and
+    removes it when no process began. So a folder with no `worker.json`
+    has three answers. With no `run-worker.ps1`, no worker started: the
+    status and the stop script answer `not-running`. With
+    `run-worker.ps1` and `exit.json`, the worker ended. With
+    `run-worker.ps1` alone, or none of the files of the command, the
+    answer is `not-known`.
+  - What the command can know, and what it cannot:
+
+    | Case | What the command says |
+    |---|---|
+    | The run stopped after its claim, in the clone, or before the start script wrote `run-worker.ps1` | Known: no worker started. A later run writes the end record `failed`. |
+    | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner or the time limit ends the wait. |
+    | The run stopped in the clear, before it deleted the `run-worker.ps1` of an earlier start | Not known, also when nothing started |
+    | A `worker-folder.json` that the command cannot read, or an older module that stopped just after its claim | Not known |
+    | The folder has another name, or another root | Not known |
+    | The owner deleted the folder | Not known |
+    | Another PC won the claim (SF-PC-WORKER-TWO-PCS-1) | Not known |
+    | The factory deleted the folder of an ended worker (SF-PC-WORKER-FOLDERS-1) | Not read: that worker has its end record. |
+
+  - What ends the wait: the time limit of the work type (section 14.3). It
+    is not built (SF-WORKER-TIME-LIMIT-1). Until then the coordinator
+    reads a builder that runs, and the job waits. The line gives the owner
+    the end record to post when the worker does not run, and names the
+    accounts that count: one in `owners` for a builder, and a trusted
+    source of the same kind for a reviewer or a security reviewer. The
+    coordinator reads that comment as a failed worker. The job ticket and
+    the app do not show the line (SF-PC-WORKER-NOT-KNOWN-WORD-1).
+  - A builder that is Not known keeps its place in the limit of PC workers.
 - Time: the command checks the time before each step. It starts a worker
   only in the first 260 seconds of a run, and runs a script only in the
   first 450 seconds. So the command ends in the 10 minutes of the prompt.
@@ -5445,12 +5511,19 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     writes a mark, the command checks the path again. The check and the read
     are two steps, so a process that changes the folder between them is a
     limit.
-  - A start has the same rule for its worker folder
-    (`Get-SfPcFolderLinkProblem`): a link in the path posts no claim. The
-    command checks again after the claim, before it moves, deletes or clones.
   - A start into the folder of an earlier worker, whose denials no finished
-    run showed, sets that folder aside (`<name>-old-<8 characters>`) and
-    deletes only its clone. The next run can still read the log.
+    run showed, first copies its names and its log to a new folder beside it
+    (`<name>-old-<8 characters>`). That comes after the claim and the second
+    check for a link, and before the clear deletes anything. It is a copy: the
+    folder keeps its name and the file `claim-<token>` at every point where a
+    run can stop. The log gets its name in the new folder when it is whole. A
+    log over 8 MB gives an empty file of that size, which reads as too large.
+  - A start that stops before the clear is complete leaves files of the earlier
+    worker in the folder. The status script of the new worker reads them. The
+    denials in that log are not of the new worker, so its line leaves them
+    out, and the line of the earlier worker names them. A folder with a claim
+    file and no `worker-folder.json` gives no line of its own: its log was
+    shown, or it is in the copy.
   - Each part that deletes a worker folder must keep this true: the log of a
     Claude Code worker goes only when a mark of an earlier run is there. The
     marks go with the folder, after it.
@@ -5473,9 +5546,11 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     run is the part of the folders that the run lists, times the part of the
     waiting folders that it shows. No folder keeps a place before the others.
   - Between the start of the process and the write of `worker.json`, another
-    run cannot tell that the worker runs. So a folder with no `worker.json` and
-    no `exit.json`, and with a `run-worker.ps1` younger than the grace time of
-    a claim (15 minutes), gets no line yet.
+    run cannot tell that the worker runs. So a folder that says that a process
+    began (`run-worker.ps1`, and no `worker.json` and no `exit.json`) gets no
+    line until `run-worker.ps1` is as old as the grace time of a claim (15
+    minutes). After that, its denials are Not known, one time. The status
+    script answers Not known for such a folder at any age.
   - The JSON output changes only what Claude Code prints. The builder still
     posts its end record with `gh`.
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
@@ -5503,7 +5578,8 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   2026-12-05). The folder that `tools/Build-SfModulePackage.ps1` makes holds
   them, and it works by its name (section 14.6; SF-MODULE-PACKAGE-1).
 - One PC for each target. The status script reads the processes of this PC
-  only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
+  only. A worker whose claim another PC won is Not known here
+  (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
   folder (SF-PC-WORKER-FOLDERS-1).
 - A test reads the files of the PC part for calls that only one operating
   system has.
