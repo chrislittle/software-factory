@@ -33,12 +33,24 @@ BeforeAll {
     $script:resultScript = Save-SfStepScript -Step 'Every job passed' -File 'ci-result.ps1'
     $script:splitScript = Save-SfStepScript -Step 'Every share made the same split' -File 'ci-split.ps1'
 
-    # The lines of the tests job, and its shares: the list of the matrix.
-    $testsAt = [Array]::IndexOf($script:lines, '  tests:')
-    $testsEnd = [Array]::FindIndex($script:lines, $testsAt + 1, [Predicate[string]] { param($l) $l -match '^  [a-z][a-z0-9-]*:\s*$' })
-    $script:testsJob = @($script:lines[($testsAt + 1)..($testsEnd - 1)])
-    $matrix = @($script:testsJob | Where-Object { $_ -match '^        shard: \[(?<l>[0-9, ]+)\]$' } | ForEach-Object { $Matches['l'] })
-    $script:shards = @($matrix -split ',' | ForEach-Object { [int]$_.Trim() })
+    # The lines of a job of ci.yml, without its id.
+    function Get-SfCiJobLines {
+        param([string]$Id)
+        $at = [Array]::IndexOf($script:lines, "  ${Id}:")
+        if ($at -lt 0) { throw "ci.yml has no job '$Id'." }
+        $end = [Array]::FindIndex($script:lines, $at + 1, [Predicate[string]] { param($l) $l -match '^  [a-z][a-z0-9-]*:\s*$' })
+        @($script:lines[($at + 1)..($end - 1)])
+    }
+    # The lines of a step of a job, after its name, with no blank line.
+    function Get-SfCiStepLines {
+        param([string[]]$Job, [string]$Step)
+        $at = [Array]::IndexOf($Job, "      - name: $Step")
+        if ($at -lt 0) { throw "The job has no step '$Step'." }
+        foreach ($l in $Job[($at + 1)..($Job.Count - 1)]) {
+            if ($l -match '^      - ') { break }
+            if ($l.Trim() -and $l -notmatch '^\s*#') { $l }
+        }
+    }
 
     function Invoke-SfCiResult {
         param([AllowEmptyString()][string]$Needs)
@@ -71,6 +83,12 @@ Describe 'the CI result job' {
         $r.Exit | Should -Be 0
     }
 
+    It 'fails when only the Windows job is <_>' -ForEach @('failure', 'cancelled', 'skipped', '') {
+        $r = Invoke-SfCiResult ('{"js":{"result":"success"},"tests":{"result":"success"},"windows":{"result":"' + $_ + '"}}')
+        $r.Exit | Should -Be 1
+        $r.Output | Should -Match 'did not pass: windows'
+    }
+
     It 'fails when a job is <_>' -ForEach @('failure', 'cancelled', 'skipped', '') {
         $r = Invoke-SfCiResult ('{"tests":{"result":"success"},"js":{"result":"' + $_ + '"}}')
         $r.Exit | Should -Be 1
@@ -84,14 +102,15 @@ Describe 'the CI result job' {
 }
 
 # SF-CI-SHARD-1: the tests job is a matrix, and each job runs one share of the
-# test files. The step "Every share made the same split" is lifted out of
-# ci.yml and RUN, on reports that the test tool's own function writes.
-Describe 'the shares of the tests job' {
+# test files. SF-CI-WINDOWS-1: so is the windows job. The step "Every share
+# made the same split" is lifted out of ci.yml and RUN, on reports that the
+# test tool's own function writes.
+Describe 'the shares of the test jobs' {
     BeforeAll {
         . (Join-Path $script:repoRoot 'tools' 'Invoke-SfPesterParallel.ps1')
 
         function New-SfReports {
-            <# The outputs of the tests job for 3 shares of 70 files. -Change edits the reports. #>
+            <# The outputs of a test job for 3 shares of 70 files. -Change edits the reports. #>
             param([scriptblock]$Change)
             $made = [ordered]@{}
             foreach ($s in @(1, 20), @(2, 26), @(3, 24)) {
@@ -103,47 +122,80 @@ Describe 'the shares of the tests job' {
         }
 
         function Invoke-SfSplitCheck {
-            param([AllowEmptyString()][string]$Reports)
-            $env:SF_REPORTS = $Reports
+            <# Runs the step. The reports of the system that is not given are good ones. #>
+            param([AllowEmptyString()][string]$Linux = (New-SfReports), [AllowEmptyString()][string]$Windows = (New-SfReports))
+            $env:SF_REPORTS_LINUX = $Linux
+            $env:SF_REPORTS_WINDOWS = $Windows
             try {
                 $out = & pwsh -NoProfile -NonInteractive -File $script:splitScript 2>&1
                 [pscustomobject]@{ Exit = $LASTEXITCODE; Output = ($out -join "`n") }
             }
-            finally { Remove-Item Env:SF_REPORTS -ErrorAction SilentlyContinue }
+            finally { Remove-Item Env:SF_REPORTS_LINUX, Env:SF_REPORTS_WINDOWS -ErrorAction SilentlyContinue }
         }
     }
 
-    It 'has shares 1 to the count, and one output for each share' {
-        $script:shards.Count | Should -BeGreaterThan 1
-        $script:shards | Should -Be @(1..$script:shards.Count)
-        $outputs = @($script:testsJob | Where-Object { $_ -match '^      share_' })
-        $outputs | Should -Be @($script:shards | ForEach-Object { "      share_${_}: `${{ steps.pester.outputs.share_$_ }}" })
-        $script:testsJob | Should -Contain '      fail-fast: false'
+    It 'the job <Id> runs on <RunsOn>, has shares 1 to the count, and one output for each share' -ForEach @(
+        @{ Id = 'tests'; RunsOn = 'ubuntu-latest' }
+        @{ Id = 'windows'; RunsOn = 'windows-latest' }
+    ) {
+        $job = Get-SfCiJobLines $Id
+        @($job | Where-Object { $_ -match '^    runs-on:' }) | Should -Be @("    runs-on: $RunsOn")
+        $matrix = @($job | Where-Object { $_ -match '^        shard: \[(?<l>[0-9, ]+)\]$' } | ForEach-Object { $Matches['l'] })
+        $shards = @($matrix -split ',' | ForEach-Object { [int]$_.Trim() })
+        $shards.Count | Should -BeGreaterThan 1
+        $shards | Should -Be @(1..$shards.Count)
+        $outputs = @($job | Where-Object { $_ -match '^      share_' })
+        $outputs | Should -Be @($shards | ForEach-Object { "      share_${_}: `${{ steps.pester.outputs.share_$_ }}" })
+        $job | Should -Contain '      fail-fast: false'
     }
 
-    It 'gives each job its share and the count of the matrix, and the runner gets them' {
+    It 'the job <Id> gives each job its share and the count of the matrix, and the runner gets them' -ForEach @(
+        # The Windows job has no -NoJs: its share 1 runs the node tests too.
+        @{ Id = 'tests'; Step = 'Gates and Pester tests'; NoJs = '-NoJs '; Want = 'True 2 5 out-file' }
+        @{ Id = 'windows'; Step = 'Gates, Pester tests and node tests'; NoJs = ''; Want = 'False 2 5 out-file' }
+    ) {
         # The whole step, line by line: one more argument (-TestsOnly, or
         # -TestPath) would run less than every check, and every job would pass.
-        $stepAt = [Array]::IndexOf($script:testsJob, '      - name: Gates and Pester tests')
-        $stepAt | Should -BeGreaterThan 0
-        $step = @($script:testsJob[($stepAt + 1)..($script:testsJob.Count - 1)] | Where-Object { $_.Trim() })
-        $step | Should -Be @(
+        $stepLines = @(Get-SfCiStepLines -Job (Get-SfCiJobLines $Id) -Step $Step)
+        $stepLines | Should -Be @(
             '        id: pester'
             '        shell: pwsh'
             '        env:'
             '          SF_SHARD: ${{ matrix.shard }}'
             '          SF_SHARD_COUNT: ${{ strategy.job-total }}'
-            '        run: ./tools/Invoke-SfTests.ps1 -NoJs -Shard $env:SF_SHARD -ShardCount $env:SF_SHARD_COUNT -ShardReport $env:GITHUB_OUTPUT'
+            "        run: ./tools/Invoke-SfTests.ps1 $NoJs-Shard `$env:SF_SHARD -ShardCount `$env:SF_SHARD_COUNT -ShardReport `$env:GITHUB_OUTPUT"
         )
-        $run = @($step | Where-Object { $_ -match '^        run: ' })
+        $run = @($stepLines | Where-Object { $_ -match '^        run: ' })
         # The command itself runs, on a stand-in for the runner. The stand-in
         # has CmdletBinding: a plain param() drops an unknown argument in
         # silence.
-        $dir = Join-Path $TestDrive 'wiring'
+        $dir = Join-Path $TestDrive "wiring-$Id"
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $dir 'tools'))
         [System.IO.File]::WriteAllText((Join-Path $dir 'tools' 'Invoke-SfTests.ps1'), '[CmdletBinding()] param([switch]$NoJs, [int]$Shard, [int]$ShardCount, [string]$ShardReport) "$NoJs $Shard $ShardCount $ShardReport"')
         [System.IO.File]::WriteAllText((Join-Path $dir 'step.ps1'), ('Set-Location -LiteralPath $PSScriptRoot; $env:SF_SHARD = "2"; $env:SF_SHARD_COUNT = "5"; $env:GITHUB_OUTPUT = "out-file"; ' + ($run[0] -replace '^\s*run: ', '')))
-        & pwsh -NoProfile -NonInteractive -File (Join-Path $dir 'step.ps1') | Should -BeExactly 'True 2 5 out-file'
+        & pwsh -NoProfile -NonInteractive -File (Join-Path $dir 'step.ps1') | Should -BeExactly $Want
+    }
+
+    It 'the Windows job installs the same modules, with the same step, and the versions are the ones the runner pins' {
+        $name = 'Install Pester and PSScriptAnalyzer at the pinned versions'
+        $linux = @(Get-SfCiStepLines -Job (Get-SfCiJobLines 'tests') -Step $name)
+        @(Get-SfCiStepLines -Job (Get-SfCiJobLines 'windows') -Step $name) | Should -Be $linux
+        $runner = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tools' 'Invoke-SfTests.ps1'))
+        foreach ($pair in @('Pester', 'PesterVersion'), @('PSScriptAnalyzer', 'AnalyzerVersion')) {
+            $pin = [regex]::Match($runner, "\[string\]\`$$($pair[1]) = '([0-9.]+)'").Groups[1].Value
+            $pin | Should -Not -BeNullOrEmpty
+            ($linux -join "`n") | Should -Match ([regex]::Escape("@{ Name = '$($pair[0])'; Version = '$pin' }"))
+        }
+    }
+
+    It 'every action is pinned by its full commit SHA, and the workflow token only reads' {
+        $uses = @($script:lines | Where-Object { $_ -match '^\s*(- )?uses:' })
+        $uses.Count | Should -Be 3 -Because 'each job but CI result checks the commit out'
+        $uses | Should -Match '^\s*(- )?uses: [\w./-]+@[0-9a-f]{40} # v\d'
+        $at = [Array]::IndexOf($script:lines, 'permissions:')
+        $script:lines[$at + 1] | Should -BeExactly '  contents: read'
+        $script:lines[$at + 2] | Should -BeExactly ''
+        @($script:lines | Where-Object { $_ -match '^\s*permissions\s*:' }).Count | Should -Be 1
     }
 
     It 'no job and no step can fail in silence, or be skipped by a condition' {
@@ -153,15 +205,15 @@ Describe 'the shares of the tests job' {
         @($script:lines | Where-Object { $_ -match '^\s*(- )?["'']?if["'']?\s*:' }) | Should -Be @('    if: ${{ always() }}')
     }
 
-    It 'the split check reads the outputs of the tests job' {
+    It 'the split check reads the outputs of both test jobs' {
         $stepAt = [Array]::IndexOf($script:lines, '      - name: Every share made the same split')
         $stepAt | Should -BeGreaterThan ([Array]::IndexOf($script:lines, '  ci-result:'))
-        $script:lines[($stepAt + 1)..($stepAt + 4)] | Should -Be @('        shell: pwsh', '        env:', '          SF_REPORTS: ${{ toJSON(needs.tests.outputs) }}', '        run: |')
+        $script:lines[($stepAt + 1)..($stepAt + 5)] | Should -Be @('        shell: pwsh', '        env:', '          SF_REPORTS_LINUX: ${{ toJSON(needs.tests.outputs) }}', '          SF_REPORTS_WINDOWS: ${{ toJSON(needs.windows.outputs) }}', '        run: |')
     }
 
     It 'passes when every share reports the same split and the files add up' {
-        $r = Invoke-SfSplitCheck (New-SfReports)
-        $r.Output | Should -Match 'Every share made the split 0123456789ab, and the shares ran all 70 test files\.'
+        $r = Invoke-SfSplitCheck
+        foreach ($system in 'Linux', 'Windows') { $r.Output | Should -Match "${system}: Every share made the split 0123456789ab, and the shares ran all 70 test files\." }
         $r.Exit | Should -Be 0
     }
 
@@ -193,19 +245,41 @@ Describe 'the shares of the tests job' {
         @{ What = 'a report is empty'; Want = 'The report share_2 cannot be read'; Change = { param($m) $m.share_2 = '' } }
         @{ What = 'a report has more text after it'; Want = 'The report share_2 cannot be read'; Change = { param($m) $m.share_2 += ' x' } }
     ) {
-        $r = Invoke-SfSplitCheck (New-SfReports $Change)
-        $r.Output | Should -Match $Want
+        # Each system in turn has the bad reports, and the other has good ones.
+        $bad = New-SfReports $Change
+        foreach ($system in 'Linux', 'Windows') {
+            $given = @{ $system = $bad }
+            $r = Invoke-SfSplitCheck @given
+            $r.Output | Should -Match "${system}: .*$Want"
+            $r.Exit | Should -Be 1
+        }
+    }
+
+    It 'passes when the two systems have another count of shares, and each ran every file' {
+        $two = [ordered]@{ share_1 = 'share 1 of 2, split ffffffffffff, files 30 of 70'; share_2 = 'share 2 of 2, split ffffffffffff, files 40 of 70' } | ConvertTo-Json
+        (Invoke-SfSplitCheck -Windows $two).Exit | Should -Be 0
+    }
+
+    It 'fails when the two systems count the test files differently, and each adds up' {
+        $r = Invoke-SfSplitCheck -Windows (New-SfReports { param($m) foreach ($k in @($m.Keys)) { $m[$k] = $m[$k] -replace 'of 70', 'of 69' }; $m.share_1 = $m.share_1 -replace 'files 20', 'files 19' })
+        $r.Output | Should -Match 'Linux and Windows do not agree on the count of test files: 70, 69'
         $r.Exit | Should -Be 1
     }
 
     It 'fails when no share reported: "<_>"' -ForEach @('{}', '', 'null') {
-        $r = Invoke-SfSplitCheck $_
-        $r.Output | Should -Match 'No share reported its split'
-        $r.Exit | Should -Be 1
+        foreach ($system in 'Linux', 'Windows') {
+            $given = @{ $system = $_ }
+            $r = Invoke-SfSplitCheck @given
+            $r.Output | Should -Match "${system}: No share reported its split"
+            $r.Exit | Should -Be 1
+        }
     }
 
     It 'fails when the reports are not JSON' {
-        (Invoke-SfSplitCheck '{ broken').Exit | Should -Not -Be 0
+        # The good reports of Linux come first: they must not stand in for
+        # the reports of Windows that cannot be read.
+        (Invoke-SfSplitCheck -Linux '{ broken').Exit | Should -Not -Be 0
+        (Invoke-SfSplitCheck -Windows '{ broken').Exit | Should -Not -Be 0
     }
 
     # The guard and the bootstrap read a CI workflow with this reader. The
@@ -226,13 +300,9 @@ Describe 'the shares of the tests job' {
 # limit, were cancelled and made CI result fail on main. The limit is 30 minutes:
 # about 3.5 times the slowest measured run, so a slow runner does not turn
 # main red, and a run that hangs still stops.
-Describe 'the Gates and Pester tests job' {
+Describe 'the time limit of the test jobs' {
 
-    It 'has a time limit of 30 minutes' {
-        $jobAt = [Array]::IndexOf($script:lines, '  tests:')
-        $jobAt | Should -BeGreaterThan 0
-        $next = [Array]::FindIndex($script:lines, $jobAt + 1, [Predicate[string]] { param($l) $l -match '^  [a-z][a-z0-9-]*:\s*$' })
-        $job = $script:lines[($jobAt + 1)..($next - 1)]
-        @($job | Where-Object { $_ -match '^    timeout-minutes:' }) | Should -Be @('    timeout-minutes: 30')
+    It 'the job <_> has a time limit of 30 minutes' -ForEach @('tests', 'windows') {
+        @(Get-SfCiJobLines $_ | Where-Object { $_ -match '^    timeout-minutes:' }) | Should -Be @('    timeout-minutes: 30')
     }
 }
