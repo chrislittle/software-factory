@@ -19,6 +19,8 @@ task only (the cloud scheduled task).
 - Make each line of Your actions point to its section of the guide, not to
   an action number in this repository's own log.
 - Fit the guide to the setup levels of SF-SETUP-LEVELS-1.
+- Point to the table of plans, `docs/plans.md` (SF-PLAN-TABLE-1), before the
+  first step.
 
 ## What it must prove
 

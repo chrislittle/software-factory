@@ -690,7 +690,9 @@ function ConvertTo-SfSettingsNewestVersion {
         [AllowNull()][object]$ControlIssue = $null,
         [object[]]$TrustedSources = @()
     )
-    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
+    # -NoEnumerate: a list with one object in it must stay a list, never
+    # read as that object (SF-JSON-LIST-READ-1).
+    $read = ConvertFrom-Json -InputObject $Text -NoEnumerate -ErrorAction Stop
     $field = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
     $version = if ($null -ne $field -and ($field.Value -is [long] -or $field.Value -is [int])) { $field.Value } else { $null }
     if ($null -eq $version -or $version -lt 1 -or $version -gt 9) {
