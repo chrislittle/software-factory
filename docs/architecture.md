@@ -195,6 +195,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 
 - **Code.** [`Public/Invoke-SfCoordinatorRun.ps1`](../src/SoftwareFactory/Public/Invoke-SfCoordinatorRun.ps1) is the entry point. [`Private/coordinator/`](../src/SoftwareFactory/Private/coordinator/) holds the run, the job reader, the lock and the host check. [`Private/external/CoordinatorGitHub.ps1`](../src/SoftwareFactory/Private/external/CoordinatorGitHub.ps1) holds its GitHub calls.
 - **How a run starts.** The Claude Code cloud scheduled task runs the fixed prompt [`src/routines/coordinator.prompt.md`](../src/routines/coordinator.prompt.md). When `command -v pwsh` finds no PowerShell, the prompt downloads one pinned PowerShell file and checks its hash. Then it runs the entry point. The GitHub Actions workflow runs the template [`factory-coordinator.yml`](../src/SoftwareFactory/Templates/bootstrap/factory-coordinator.yml), which the install copies into the target.
+- **Who can start a run.** On the GitHub Actions host, the workflow skips its job for a stranger's comment, a stranger's new issue, and a pull request event of a fork. Other ways stay open, for example the finished CI run of a fork's pull request ([SF-STRANGER-RUNS-2](backlog/sf-stranger-runs-2-the-other-ways-a-stranger-starts-a-run.md)). The run steps no job for a comment of a bot that is no trusted source ([design section 14.5](design.md#145-the-coordinator-host-is-a-choice-in-the-registry), SF-STRANGER-RUNS-1). The cloud scheduled task has no such rule.
 - **Which jobs.** A run for an issue steps that job. A run with no issue (`-Issue none`) does intake first, then reads the open issues and steps each job ticket at To sort, Ready, Building, Review or CI that does not wait for the owner (`Select-SfJobsToStep`). So it steps at To sort the job ticket that intake made in the same run ([SF-INTAKE-HOURLY-1](backlog/sf-intake-hourly-1-the-hourly-run-does-not-step-a-job-at-to-sort.md)).
 - **Reads.**
   - the settings file and the registry, from the default branch;
@@ -442,6 +443,7 @@ So a run that stops at any point leaves a state that the next run can read, and 
 That is a hard rule (CLAUDE.md hard rule 2), and the `Boundary` gate fails on a call anywhere else.
 
 - `GitHubRest.ps1` holds `Invoke-SfGitHubRest`, the one general call to the GitHub REST interface through `gh api`.
+- Every call that is not a GET must be on one list, `Get-SfGitHubWriteShape`, with its method and the exact shape of its path. The boundary refuses any other call before `gh` runs ([design section 14.1](design.md#141-the-boundary-retries-safe-calls-and-a-failed-read-is-a-wait)).
 - It retries a safe call up to 3 times: a GET, a label add, a label remove and a comment edit ([design section 14.1](design.md#141-the-boundary-retries-safe-calls-and-a-failed-read-is-a-wait)).
 - It never retries a new comment, a new pull request or the merge call. An error after such a call is Not known.
 - Each part has its own boundary file in that folder, for example `CoordinatorGitHub.ps1` and `MergeProofGitHub.ps1`. `WorkerScriptRun.ps1` runs a worker script in a new `pwsh` process, with a time limit.
@@ -508,7 +510,6 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - On the GitHub Actions host, the coordinator cannot open the pull request with its `pull-requests: read` token: [SF-ACTIONS-HOST-PR-1](backlog/sf-actions-host-pr-1-the-actions-coordinator-cannot-open-the-pull-request.md).
 - The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).
-- The general REST call takes a POST to any path: [SF-REST-POST-PATHS-1](backlog/sf-rest-post-paths-1-limit-post-to-the-paths-the-factory-uses.md).
 - Private vulnerability reporting was off on 2026-12-24. [SECURITY.md](../SECURITY.md) says how to report a defect while it is off. The owner switches it on ([owner action 18](owner-actions.md)).
 - The fixes from the whole-system review of security and practice. The [review report](reviews/2026-11-30-security-and-engineering-review.md) lists each finding and the item that holds it.
 
