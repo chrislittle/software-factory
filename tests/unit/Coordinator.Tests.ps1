@@ -942,11 +942,11 @@ Describe 'Invoke-SfCoordinatorRun: a stop between two label removals is repaired
             $body = InModuleScope SoftwareFactory -Parameters @{ st = $From; r = $Round; w = $script:pcBuilder } {
                 param($st, $r, $w)
                 ConvertTo-SfStatusComment -Status ([ordered]@{
-                        schemaVersion = 3; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = $w; ciRunners = $null
+                        schemaVersion = 4; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = $w; ciRunners = $null
                         review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                         security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                         ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                        needsOwner = $false; failedReadRuns = 0; reason = 'A worker runs.'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
+                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; reason = 'A worker runs.'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
                     })
             }
             $null = Add-SfFakeComment -Gh $g -Issue 7 -Body $body

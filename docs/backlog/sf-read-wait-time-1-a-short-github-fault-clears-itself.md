@@ -179,4 +179,7 @@ correct.
 The new tests failed first for their reason. Mutations of the round: 6
 applied, 6 caught.
 
+The merge of main brought tests of SF-LABEL-REPAIR-PARTIAL-1 that wrote a
+version 3 status comment, with no conflict. They write version 4 now.
+
 The pull request stays a draft for the owner, because of pull request 168.
