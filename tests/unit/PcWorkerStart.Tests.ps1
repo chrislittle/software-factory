@@ -2046,6 +2046,126 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
     }
 
+    # The joined start: the claim file, the copy of the unshown log and the
+    # clear (SF-PC-OWN-END-DENIALS-1 with SF-PC-WORKER-FOLDER-MOVE-1).
+    It 'stopped at <Point> into the folder of an earlier worker: the denials show one time, and the new worker has one state' -ForEach @(
+        @(foreach ($k in 1..3) { @{ Point = "step $k of a start"; Kill = $k; Copies = 9; Deletes = 99 } }) +
+        @(foreach ($k in 0..1) { @{ Point = "copy $($k + 1)"; Kill = 0; Copies = $k; Deletes = 99 } }) +
+        @{ Point = 'the middle of the copy of the log'; Kill = 0; Copies = 9; Deletes = 99; Part = $true } +
+        @(foreach ($k in 0..7) { @{ Point = "delete $($k + 1)"; Kill = 0; Copies = 9; Deletes = $k } })
+    ) {
+        $script:h.realScripts = $true
+        Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        foreach ($name in "claim-$('o' * 32)", 'run-worker.ps1', 'start-record.json') { [System.IO.File]::WriteAllText((Join-Path $folder $name), '{}') }
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone'))
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.killAt = $Kill
+        $script:left = @{ Copies = $Copies; Deletes = $Deletes; Part = [bool]$Part }
+        # The process of the run ends there: nothing after it works, also no mark and no report.
+        Mock -ModuleName SoftwareFactory Copy-SfPcUnshownFile {
+            if ($script:left.Copies -le 0) { $script:hub.dead = $true; throw 'The run stopped.' }
+            $script:left.Copies--
+            if ($script:left.Part -and $From.EndsWith('worker.log')) { [System.IO.File]::WriteAllText($To, '{ "type": "res'); $script:hub.dead = $true; throw 'The run stopped.' }
+            [System.IO.File]::Copy($From, $To)
+        }
+        Mock -ModuleName SoftwareFactory Remove-SfPcWorkerFolderEntry {
+            if ($script:left.Deletes -le 0) { $script:hub.dead = $true; throw 'The run stopped.' }
+            $script:left.Deletes--
+            if ($Entry -is [System.IO.DirectoryInfo]) { [System.IO.Directory]::Delete($Entry.FullName, $true) } else { $Entry.Delete() }
+        }
+        Mock -ModuleName SoftwareFactory Complete-SfPcDenialLines -ParameterFilter { $script:hub.dead } { throw 'The run stopped.' }
+        { Invoke-SfPcWorkerRun -Repository $script:repo } | Should -Throw 'The run stopped.'
+
+        # The proof of the claim is in the folder at every point after the claim file.
+        @([System.IO.Directory]::GetFiles($folder, 'claim-*') | Where-Object { $_ -notlike '*claim-oooo*' }).Count | Should -Be 1
+        $script:h.dead = $false
+        $script:h.killAt = 0
+        $script:left = @{ Copies = 9; Deletes = 99; Part = $false }
+        $reports = [System.Collections.Generic.List[string]]::new()
+        foreach ($minutes in 0, 30, 1, 1) {
+            $script:h.now = $script:h.now.AddMinutes($minutes)
+            foreach ($line in @((Invoke-SfTestRun).Report)) { $reports.Add($line) }
+        }
+        $all = $reports -join "`n"
+        [regex]::Matches($all, 'gh api').Count | Should -Be 1
+        $reports | Should -Contain $script:deniedLine
+        $all | Should -Not -Match 'Permission denials of Claude Code: Not known'
+        $all | Should -Not -Match 'no folder on this PC'
+        # Step 1 is the claim itself: no claim is there, so the next run starts the worker.
+        # In the model a start script writes no worker.json, so that worker ends too.
+        $claims = @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ')
+        $claims.Count | Should -Be 1
+        $starts = @(Get-SfTestRuns -Hub $script:h -Script start).Count
+        $starts | Should -Be $(if ($Kill -eq 1) { 1 } else { 0 })
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ') | Should -Be @('end worker builder round 1 commit none result failed')
+    }
+
+    It 'a start with no stop into the folder of an earlier worker: the claim file and the new names stay, and the copy has the log only' {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        $record = Add-SfTestStartRecord -Hub $script:h
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+        $token = (@(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ')[0] -split ' ')[-1]
+        [System.IO.File]::Exists((Join-Path $folder "claim-$token")) | Should -BeTrue
+        ([System.IO.File]::ReadAllText((Join-Path $folder 'worker-folder.json')) | ConvertFrom-Json).startRecord | Should -Be $record.id
+        $aside = @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder), '*-old-*'))
+        $aside.Count | Should -Be 1
+        @([System.IO.Directory]::GetFileSystemEntries($aside[0]) | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Sort-Object) | Should -Be @('worker-folder.json', 'worker.log')
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'a log over the limit costs no copy, and stays too large in the copy' {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001 -Log ''
+        $file = [System.IO.File]::OpenWrite((Join-Path $folder 'worker.log'))
+        try { $file.SetLength(30000000) } finally { $file.Dispose() }
+        $said = InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; f = $folder; e = @($script:registryText | ConvertFrom-Json -AsHashtable)[0]['workTypes'].Where({ $_['key'] -ceq $script:pcBuilder })[0] } {
+            param($r, $f, $e)
+            Copy-SfPcUnshownLog -Root $r -Folder $f -Entry $e
+            $aside = @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($f), '*-old-*'))[0]
+            [pscustomobject]@{ Length = [System.IO.FileInfo]::new((Join-Path $aside 'worker.log')).Length; Before = (Read-SfPcWorkerDenials -Folder $f); After = (Read-SfPcWorkerDenials -Folder $aside) }
+        }
+        $said.Length | Should -Be 8388609
+        $said.After.Known | Should -BeFalse
+        $said.After.Why | Should -BeExactly $said.Before.Why
+    }
+
+    It 'a worker process that began with no worker.json: the status says Not known each time, and the denials are said when it is <Age> seconds old: <Lines>' -ForEach @(@{ Age = 60; Lines = 0 }, @{ Age = 5000; Lines = 1 }) {
+        $script:h.realScripts = $true
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestPcClaim -Hub $script:h -At $script:start.AddMinutes(-30)
+        $folder = Get-SfTestDenialFolder
+        [System.IO.File]::WriteAllText((Join-Path $folder 'worker.log'), '')
+        $wrapper = Join-Path $folder 'run-worker.ps1'
+        [System.IO.File]::WriteAllText($wrapper, 'x')
+        [System.IO.File]::SetLastWriteTimeUtc($wrapper, $script:h.now.UtcDateTime.AddSeconds(-$Age))
+        foreach ($expected in $Lines, 0) {
+            $report = @((Invoke-SfTestRun).Report)
+            @($report | Where-Object { $_ -match 'began a worker process, and the folder has no worker\.json\. The worker can still run' }).Count | Should -Be 1
+            @($report | Where-Object { $_ -match 'Permission denials of Claude Code: Not known' }).Count | Should -Be $expected
+        }
+    }
+
+    It 'the words of a Copilot CLI builder stay in its line as they are, one time, with no mark and no second line' {
+        $script:h.realScripts = $true
+        Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+        $script:h.issues['7'].labels = @('factory:building', "worker:$script:copilotBuilder", 'round:1')
+        $record = Add-SfTestStartRecord -Hub $script:h -WorkType $script:copilotBuilder
+        $null = Add-SfTestPcClaim -Hub $script:h -WorkType $script:copilotBuilder -At $script:start.AddMinutes(-30)
+        $null = New-SfTestWorkerFolder -WorkType $script:copilotBuilder -StartRecord $record.id
+        $first = @((Invoke-SfTestRun).Report | Where-Object { $_ -match 'Permission denials' })
+        $first | Should -Be @('Issue 7, builder, round 1: the worker ended with no end record. The command wrote the end record with failed. The status script said: Permission denials of Copilot CLI: Not known. The factory cannot read denied tool calls from the output of Copilot CLI.')
+        @((Invoke-SfTestRun).Report -match 'Permission denials').Count | Should -Be 0
+        @(Get-ChildItem -LiteralPath $env:SF_PC_WORKER_ROOT -Recurse -File -Filter '*.denials-*').Count | Should -Be 0
+    }
+
+    It 'a start into the folder of an earlier Copilot CLI builder keeps no copy' {
+        $script:h.issues['7'].labels = @('factory:building', "worker:$script:copilotBuilder", 'round:1')
+        $folder = New-SfTestWorkerFolder -WorkType $script:copilotBuilder -StartRecord 4001
+        $null = Add-SfTestStartRecord -Hub $script:h -WorkType $script:copilotBuilder
+        (Invoke-SfTestRun).Started | Should -Be 1
+        @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder), '*-old-*')).Count | Should -Be 0
+    }
+
     It 'the mark of an earlier worker does not hide the denials of the next worker in the same folder' {
         $folder = New-SfTestWorkerFolder -StartRecord 4001
         $null = Invoke-SfTestRun
@@ -2183,7 +2303,9 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
 
     It 'a status line whose log was not read in time keeps its words, and the worker gets no second line' {
         foreach ($job in 7..9) { $null = New-SfTestWorkerFolder -Job $job }
-        $got = InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; n = $script:repo; g = ($script:registryText | ConvertFrom-Json -AsHashtable); f = @(7..9 | ForEach-Object { Get-SfTestDenialFolder -Job $_ }); w = $script:deniedWords } {
+        # The folder of job 10 still holds the log of an earlier worker.
+        $null = New-SfTestWorkerFolder -Job 10 -StartRecord 4001
+        $got = InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; n = $script:repo; g = ($script:registryText | ConvertFrom-Json -AsHashtable); f = @(7..10 | ForEach-Object { Get-SfTestDenialFolder -Job $_ }); w = $script:deniedWords } {
             param($r, $n, $g, $f, $w)
             Mock Read-SfPcOwnDenials {
                 if ($Folder -ceq $f[0]) { $null = Wait-SfCoordinatorSeconds -Seconds 11 }
@@ -2191,13 +2313,14 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
             }
             $lines = [System.Collections.Generic.List[string]]::new()
             # The line of job 9 has other words of its status script, so its denials are in no line yet.
-            $texts = @("The worker ended. $w", "The worker ended. $w", 'Claude Code gave no answer.')
-            $workers = @(foreach ($i in 0..2) { $lines.Add("Issue $($i + 7), builder, round 1: $($texts[$i])"); [pscustomobject]@{ Head = "Issue $($i + 7), builder, round 1"; Folder = $f[$i]; StartRecordId = 5001 } })
+            $texts = @("The worker ended. $w", "The worker ended. $w", 'Claude Code gave no answer.', "The worker ended. $w")
+            $workers = @(foreach ($i in 0..3) { $lines.Add("Issue $($i + 7), builder, round 1: $($texts[$i])"); [pscustomobject]@{ Head = "Issue $($i + 7), builder, round 1"; Folder = $f[$i]; StartRecordId = 5001 } })
             $marks = @(Add-SfPcDenialLines -Root $r -Repository $n -Registry $g -Lines $lines -Workers $workers -Began (Get-SfCoordinatorClock))
             [pscustomobject]@{ Lines = $lines.ToArray(); Marks = @($marks | ForEach-Object { $_.MarkPath }) }
         }
         @($got.Lines | Where-Object { $_.StartsWith('Issue 7,') }).Count | Should -Be 1
         @($got.Lines | Where-Object { $_.StartsWith('Issue 8,') }).Count | Should -Be 1
+        @($got.Lines | Where-Object { $_.StartsWith('Issue 10,') }).Count | Should -Be 1
         $got.Lines | Should -Contain "Issue 9, builder, round 1: $script:deniedWords"
         # Job 8 has no mark yet: a later run reads its log.
         $got.Marks | Should -Not -Contain "$(Get-SfTestDenialFolder -Job 8).5001"
