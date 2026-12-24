@@ -35,3 +35,12 @@ limit. It stops a worker only on `factory:stopped`. When this item gives a
 work type its time limit, the PC command must also run the stop script of
 a PC worker past that limit, and then write the end record `failed`. A
 test and a mutation check for it.
+
+## Note from SF-PC-WORKER-FOLDER-MOVE-1 (2026-12-24)
+
+The PC command does not run the stop script for a worker whose folder it
+cannot find on the PC, and it writes no end record: the worker is Not known
+and can still run. Only the time limit ends that wait without the owner.
+Past the limit, the step table reads the worker as failed from its start
+record, also when the PC command cannot stop it. A test for that case, and
+a test that the line of the PC command still says that the worker can push.

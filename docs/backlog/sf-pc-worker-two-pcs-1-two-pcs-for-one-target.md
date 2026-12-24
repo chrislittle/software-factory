@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: code.
 
-> **Open board** | Open work | 66 | **SF-PC-WORKER-TWO-PCS-1** | **With the PC task on two PCs for one target, the second PC reads the first PC's worker as ended and writes the end record failed** |
+> **Open board** | Open work | 66 | **SF-PC-WORKER-TWO-PCS-1** | **With the PC task on two PCs for one target, the second PC reads the first PC's worker as Not known and cannot stop it** |
 
 ## What it is
 
@@ -15,6 +15,13 @@ worker still runs.
 
 The Your actions line tells the owner to make the task on one PC only.
 Nothing checks it.
+
+## Note from SF-PC-WORKER-FOLDER-MOVE-1 (2026-12-24)
+
+The false end record is gone. The second PC has no folder with the winning
+claim, so it reads the worker as Not known and writes nothing. It also
+cannot stop that worker, and its line does not name the other PC. A claim
+that names its PC is still to build.
 
 ## What it must prove
 

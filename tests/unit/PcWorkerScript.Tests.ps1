@@ -33,6 +33,12 @@ BeforeAll {
         $folder = Join-Path $TestDrive ('w-' + [guid]::NewGuid().ToString('n'))
         $null = [System.IO.Directory]::CreateDirectory($folder)
         if ($Clone) { $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone')) }
+        if ($Clone) {
+            InModuleScope SoftwareFactory -Parameters @{ f = $folder } {
+                param($f)
+                Write-SfPcWorkerFolderFile -Folder $f -Repository 'contoso/target' -Job 7 -Worker ([ordered]@{ kind = 'builder'; round = 1; startCommit = $null; workType = 'claude-code-pc-builder'; id = 5001 })
+            }
+        }
         if ($Clone -and -not $NoStartRecord) { InModuleScope SoftwareFactory -Parameters @{ f = $folder } { param($f) Write-SfPcStartRecordFile -Folder $f -Job 7 -StartRecordId 5001 } }
         $folder
     }
@@ -259,6 +265,89 @@ Describe 'the status and stop script answers' {
         $r.Doc.result | Should -BeExactly $Answer
         if ($Stop -ceq 'none') { Should -Invoke -ModuleName SoftwareFactory Stop-SfPcWorkerProcess -Times 0 -Exactly }
         else { Should -Invoke -ModuleName SoftwareFactory Stop-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter { $Id -eq 4242 -and $StartTicks -eq 639003000000000000 } }
+    }
+}
+
+Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
+    BeforeAll {
+        $script:byHand = 'If you know that the worker does not run, post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
+        $script:types = @{ 'claude-code-pc-builder' = 'claude-code'; 'copilot-cli-pc-builder' = 'copilot-cli' }
+        function Write-SfTestFile { param([string]$Folder, [string]$Name, [string]$Text = '# text') [System.IO.File]::WriteAllText((Join-Path $Folder $Name), $Text) }
+    }
+
+    It '<Script> of <WorkType>: <Name> answers <Answer>' -ForEach @(
+        foreach ($t in 'claude-code-pc-builder', 'copilot-cli-pc-builder') {
+            foreach ($s in 'status', 'stop') {
+                @{ Script = $s; WorkType = $t; Name = 'no file of the command'; Files = @(); Answer = 'not-known'; Reason = 'The folder does not show if a worker started. The worker can still run and push.' }
+                @{ Script = $s; WorkType = $t; Name = 'the names of the worker'; Files = @('worker-folder.json'); Answer = 'not-running'; Reason = 'No worker started in this folder on this PC.' }
+                @{ Script = $s; WorkType = $t; Name = 'the file of a claim'; Files = @('claim-' + 't' * 32); Answer = 'not-running'; Reason = 'No worker started in this folder on this PC.' }
+                @{ Script = $s; WorkType = $t; Name = 'the wrapper of a start'; Files = @('worker-folder.json', 'run-worker.ps1'); Answer = 'not-known'; Reason = 'The start script began a worker process, and the folder has no worker.json. The worker can still run and push.' }
+            }
+        }
+    ) {
+        Mock -ModuleName SoftwareFactory Stop-SfPcWorkerProcess { throw 'must not stop' }
+        $folder = New-SfTestFolder
+        foreach ($f in $Files) { Write-SfTestFile -Folder $folder -Name $f }
+        $r = Invoke-SfTestScript -Script $Script -Folder $folder -WorkType $WorkType -Tool $script:types[$WorkType] -InputJson (New-SfTestInput -Script $Script -WorkType $WorkType)
+        $r.Doc.result | Should -BeExactly $Answer
+        $want = if ($Answer -ceq 'not-known') { "$Reason $script:byHand" } else { $Reason }
+        $r.Doc.reason | Should -BeExactly $want
+        Should -Invoke -ModuleName SoftwareFactory Stop-SfPcWorkerProcess -Times 0 -Exactly
+    }
+
+    It 'a wrapper that wrote its exit code <Code> ended: status <Status>, stop not-running' -ForEach @(
+        @{ Code = 0; Status = 'finished' }, @{ Code = 3; Status = 'failed' }
+    ) {
+        $folder = New-SfTestFolder -Clone
+        Write-SfTestFile -Folder $folder -Name 'run-worker.ps1'
+        Write-SfTestFile -Folder $folder -Name 'exit.json' -Text "{ ""exitCode"": $Code }"
+        (Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)).Doc.result | Should -BeExactly $Status
+        $stop = (Invoke-SfTestScript -Script stop -Folder $folder -InputJson (New-SfTestInput -Script stop)).Doc
+        $stop.result | Should -BeExactly 'not-running'
+        $stop.reason | Should -BeExactly 'The worker process was not running.'
+    }
+
+    It 'a start whose worker.json it cannot write: <Name>' -ForEach @(
+        @{ Name = 'a worker that it stopped is failed, and the next status knows that nothing runs'; StopFails = $false; Answer = 'failed'; Reason = 'The script could not write worker.json. It stopped the worker.'; Next = 'not-running' }
+        @{ Name = 'a worker that it could not stop is Not known'; StopFails = $true; Answer = 'not-known'; Reason = 'The script could not write worker.json, and it could not stop the worker. The worker can still run and push.'; Next = 'not-known' }
+    ) {
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { [pscustomobject]@{ Path = "/example/bin/$Name"; Kind = 'program' } }
+        # The wrapper is there, and a folder has the name of worker.json.
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess {
+            [System.IO.File]::WriteAllText((Join-Path $Folder 'run-worker.ps1'), '# the wrapper')
+            $null = [System.IO.Directory]::CreateDirectory((Join-Path $Folder 'worker.json'))
+            [pscustomobject]@{ Id = 4242; StartTicks = [long]639003000000000000 }
+        }
+        $fails = $StopFails
+        Mock -ModuleName SoftwareFactory Stop-SfPcWorkerProcess { if ($fails) { throw 'did not end' }; 'stopped' }.GetNewClosure()
+        $folder = New-SfTestFolder -Clone
+        $r = Invoke-SfTestScript -Folder $folder -InputJson (New-SfTestInput)
+        $r.Doc.result | Should -BeExactly $Answer
+        $r.Doc.reason | Should -BeExactly $Reason
+        (Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)).Doc.result | Should -BeExactly $Next
+    }
+
+    It 'a start that fails after the process began is Not known, never failed' {
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { [pscustomobject]@{ Path = "/example/bin/$Name"; Kind = 'program' } }
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { [System.IO.File]::WriteAllText((Join-Path $Folder 'run-worker.ps1'), '# the wrapper'); throw 'The start time cannot be read.' }
+        $r = Invoke-SfTestScript -Folder (New-SfTestFolder -Clone) -InputJson (New-SfTestInput)
+        $r.Doc.result | Should -BeExactly 'not-known'
+        $r.Doc.reason | Should -BeExactly 'The script could not tell if the worker process started. The worker can still run and push.'
+    }
+
+    It 'the boundary keeps run-worker.ps1 only when a process began: <Name>' -ForEach @(
+        @{ Name = 'no process'; Begins = $false }, @{ Name = 'a process, and then an error'; Begins = $true }
+    ) {
+        $script:processBegins = $Begins
+        Mock -ModuleName SoftwareFactory Invoke-SfPcWithoutSessionVariable { if ($script:processBegins) { $null = & $Action }; throw 'planted' }
+        $folder = New-SfTestFolder -Clone
+        {
+            InModuleScope SoftwareFactory -Parameters @{ f = $folder; e = $script:pwsh } {
+                param($f, $e) Start-SfPcWorkerProcess -Folder $f -FilePath $e -Arguments @('-NoProfile', '-NonInteractive', '-Command', 'exit 0') -WorkingDirectory (Join-Path $f 'clone')
+            }
+        } | Should -Throw 'planted'
+        [System.IO.File]::Exists((Join-Path $folder 'run-worker.ps1')) | Should -Be $Begins
+        if ($Begins) { Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue }
     }
 }
 
@@ -838,7 +927,8 @@ Describe 'the script templates of the PC builders' {
         foreach ($name in 'start', 'status', 'stop') {
             $text = [System.IO.File]::ReadAllText((Join-Path $script:templates "$Key/$name.ps1"))
             # A start for another work type is refused, so no tool starts; a
-            # status or a stop in an empty folder answers not-running.
+            # status or a stop in a folder where nothing started answers
+            # not-running.
             $in = if ($name -ceq 'start') { New-SfTestInput -Script start -WorkType $other } else { New-SfTestInput -Script $name -WorkType $Key }
             $folder = New-SfTestFolder -Clone
             $ran = InModuleScope SoftwareFactory -Parameters @{ s = $text; i = $in; f = $folder; m = $script:manifest } {

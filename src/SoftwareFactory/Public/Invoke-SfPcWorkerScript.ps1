@@ -27,14 +27,18 @@ function Invoke-SfPcWorkerScript {
           start   started; already-running (the worker of this folder runs);
                   refused (another work type or kind, or a worker that ran
                   in this folder already); failed (no clone, or the process
-                  did not start);
+                  did not start); not-known (the process began, and the
+                  script then lost it);
           status  running; finished or failed (exit.json, by exit code);
-                  not-running (no worker started here, or it ended with no
-                  exit.json); not-known (worker.json cannot be read). When
+                  not-running (the files show that no worker started here,
+                  or it ended with no exit.json); not-known (worker.json
+                  cannot be read, or it is missing and the files do not show
+                  that nothing runs, SF-PC-WORKER-FOLDER-MOVE-1). When
                   a Claude Code worker ended, the reason also names the tool
                   calls that Claude Code denied, from worker.log, or says
                   that they are Not known (SF-PC-BUILDER-GH-DENIED-1);
-          stop    stopped; not-running; failed (the process did not end).
+          stop    stopped; not-running; failed (the process did not end);
+                  not-known (no worker.json, as for status).
     .OUTPUTS
         The exit code for the script: 0 when the result is written, 2 when
         the input is refused.
