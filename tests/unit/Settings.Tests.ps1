@@ -1177,13 +1177,13 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
         )
     }
 
-    It 'the floor is exactly the list the design names' {
+    It 'the floor is exactly the list of the fixture, which the app is held to too (SF-APP-RISKY-FLOOR-1)' {
+        # The list was written here before. The fixture holds it now, and
+        # tests/js/app-risky-floor.test.js holds the app to the same file.
+        $fixture = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..' 'fixtures' 'risky-path-floor.json')) | ConvertFrom-Json -AsHashtable
+        @($fixture['paths']).Count | Should -BeGreaterThan 0
         $floor = InModuleScope SoftwareFactory { Get-SfRiskyPathFloor }
-        @($floor) | Should -Be @(
-            '.github/**', '.factory/**', '.claude/**', '**/.claude/**', 'CLAUDE.md', '**/CLAUDE.md', 'AGENTS.md', '**/AGENTS.md', 'CONTRIBUTING.md'
-            'CLAUDE.local.md', '**/CLAUDE.local.md', 'GEMINI.md', '**/GEMINI.md', 'AGENTS.override.md', '**/AGENTS.override.md'
-            'AGENTS.local.md', '**/AGENTS.local.md', 'AGENT.md', '**/AGENT.md', 'REVIEW.md', '**/REVIEW.md'
-            '.mcp.json', '.cursor/**', '.agents/**', '.codex/**', '.windsurfrules', '.windsurf/**', '.devin/**')
+        @($floor) | Should -BeExactly @($fixture['paths']) -Because 'a change of Get-SfRiskyPathFloor needs the same list, in the same order, as "paths" in tests/fixtures/risky-path-floor.json and as RISKY_PATH_FLOOR in src/app/index.html'
     }
 
     It 'the floor is exactly the list in docs/design.md, section 5, Merging (SF-RISKY-FLOOR-2)' {
