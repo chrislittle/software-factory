@@ -131,4 +131,6 @@ is removed starts nothing. `WorkTypeLabel.Tests.ps1` (43) and
 `StepTable.Tests.ps1` (2 more) hold the reasons, their length and the two
 waits. The new tests failed on the code before this round.
 
-Mutation checks of this round: @@MUT@@
+Mutation checks of this round: 29 applied, 29 caught. They cover the step and
+the label words of each cause, which wait each cause gives, the order of the
+causes, and the reader of the answer in the step table.
