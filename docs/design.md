@@ -6830,11 +6830,14 @@ holds:
   runs on pull requests, or one cannot be read), or when the name could leave
   its quotes in the YAML. A workflow file the target has already is never
   changed; when its text is not the template's, Your actions says so. The
-  workflow gives the run the parameter `-CommentBot`, and an older module
-  copy does not take it. So when the target has no workflow, and has a module
-  copy that this pull request neither finds current nor updates, the
-  bootstrap does not write the workflow, and Your actions says why
-  (SF-STRANGER-RUNS-1).
+  workflow gives the run the parameter `-CommentBot`, and not every module
+  copy takes it. The bootstrap knows that a copy takes it only when the copy
+  is new, current or updated in this pull request. A copy that is changed,
+  newer than the factory clone, not in its history or not known is not
+  proven to take it. So when the target has no workflow and has such a copy,
+  the bootstrap does not write the workflow. Your actions says that the
+  bootstrap cannot tell, and its line about the module copy says what the
+  bootstrap found (SF-STRANGER-RUNS-1).
 - `.github/workflows/factory-merge.yml`, the merge workflow, from the
   template `Templates/bootstrap/factory-merge.yml` with no change
   (SF-MERGE-WORKFLOW-1; section 5, The merge identity). It runs the merge

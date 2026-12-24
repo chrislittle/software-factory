@@ -510,10 +510,12 @@ Describe 'a second run, and a newer factory commit' {
     }
 
     It 'writes no coordinator workflow beside a copy it does not update (<Case>), and Your actions says why' -ForEach @(
-        @{ Case = 'changed'; Edit = $true; Recorded = $true; Relation = 'older' }
-        @{ Case = 'newer'; Edit = $false; Recorded = $true; Relation = 'newer' }
-        @{ Case = 'sibling'; Edit = $false; Recorded = $true; Relation = 'sibling' }
-        @{ Case = 'not in the clone'; Edit = $false; Recorded = $false; Relation = 'older' }
+        @{ Case = 'changed'; Edit = $true; Recorded = $true; Relation = 'older'; Other = 'The module copy in .* 1 file differs\.' }
+        @{ Case = 'newer'; Edit = $false; Recorded = $true; Relation = 'newer'; Other = 'which is newer than commit' }
+        @{ Case = 'sibling'; Edit = $false; Recorded = $true; Relation = 'sibling'; Other = 'which is not in the history of commit' }
+        @{ Case = 'not in the clone'; Edit = $false; Recorded = $false; Relation = 'older'; Other = '^Module copy: Not known\. .* this factory clone does not have it' }
+        @{ Case = 'relation not known'; Edit = $false; Recorded = $true; Relation = 'none'; Other = '^Module copy: Not known\. .* could not tell whether' }
+        @{ Case = 'factory source not read'; Edit = $false; Recorded = $false; Relation = 'older'; Unread = $true; Other = '^Module copy: Not known\. .* could not read the factory module' }
     ) {
         # SF-STRANGER-RUNS-1 review: the new workflow gives -CommentBot, and
         # an older module copy has no such parameter, so each run would fail.
@@ -523,10 +525,16 @@ Describe 'a second run, and a newer factory commit' {
         if ($Edit) { $files['.factory/module/src/SoftwareFactory/Private/steps/Step.ps1'] = "x`n" }
         $source = @{ Commit = $script:commitB; Files = $script:filesB; RecordedCommit = $script:commitA; Relation = $Relation }
         if ($Recorded) { $source.RecordedFiles = $script:filesA }
-        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files -Labels $after.labels) -Source (New-SfFakeSource @source)
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files -Labels $after.labels) -Source $(if ($Unread) { @{ State = 'not-known'; Reason = 'git is not on PATH.' } } else { New-SfFakeSource @source })
         $plan.Stop | Should -BeFalse
         Get-SfPlanFile $plan $script:workflowPath | Should -BeNullOrEmpty
-        @($plan.YourActions | Where-Object { $_ -match '^The bootstrap does not write \.github/workflows/factory-coordinator\.yml\.' }).Count | Should -Be 1
+        # The line about the copy says what is wrong. The line about the
+        # workflow points to it and claims nothing about the copy's age: a
+        # newer copy is held back too. It does not advise to remove the copy,
+        # which the Copilot start can be using.
+        $held = @($plan.YourActions | Where-Object { $_ -match '^The bootstrap does not write \.github/workflows/factory-coordinator\.yml\.' })
+        $held | Should -BeExactly 'The bootstrap does not write .github/workflows/factory-coordinator.yml. It cannot tell whether the module copy in .factory/module/ can run this workflow. Another line of Your actions says what the bootstrap found about the copy. Correct that first. Then run the bootstrap again.'
+        @($plan.YourActions | Where-Object { $_ -match $Other }).Count | Should -Be 1
         # No advice about lines in a file that is not there.
         @($plan.YourActions | Where-Object { $_ -match 'hourly backstop' }).Count | Should -Be 0
     }

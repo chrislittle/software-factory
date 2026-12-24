@@ -101,9 +101,9 @@ What stays open:
    header of the test file.
 3. SF-STRANGER-RUNS-2 and design section 14.5 did not name an issue template
    that sets a label. Added as way 5.
-4. The bootstrap could add the new workflow beside an older module copy that
+4. The bootstrap could add the new workflow beside a module copy that possibly
    does not take `-CommentBot`, and then each run fails. Fixed: with a copy
-   that is changed, not older or not known, it does not write the workflow,
+   that is changed, newer than the clone, not in its history or not known, it does not write the workflow,
    and Your actions says why.
 5. Your actions did not say that nobody measured whether the factory's GitHub
    Apps can comment under the limit. Fixed.
@@ -115,3 +115,16 @@ What stays open:
 
 Mutation checks of this round: 11 applied, 11 caught (8 on the held workflow, 2
 on the two sentences, 1 on the condition for an opened issue).
+
+### The re-check (2026-12-24, at d20c6f7): 1 to fix, 1 note
+
+1. The line of Your actions about the held workflow said that the module copy
+   is possibly too old. That is false for a copy newer than the factory clone.
+   It also advised to remove the copy, which could stop a Copilot start that
+   uses it. Fixed: the line says that the bootstrap cannot tell whether the
+   copy can run the workflow, and points to the line about the copy. The
+   advice to remove it is gone. The test compares both lines for six cases:
+   changed, newer, not in the history, and three that are not known.
+2. The design gave only "older" as the reason. Corrected.
+
+Mutation checks of this round: @@MUT@@

@@ -129,8 +129,7 @@ function Get-SfCoordinatorWorkflowPlan {
         return (& $result 'differs' ($words -join ' ') $null)
     }
     if ($CopyState -cnotin 'add', 'current', 'update') {
-        $root = Get-SfModuleCopyRoot
-        return (& $result 'held' "The bootstrap does not write $path. The module copy in $root is possibly too old to run it. Another line of Your actions says what is wrong with the copy. Correct that, or remove $root from $($Target['defaultBranch']). Then run the bootstrap again." $null)
+        return (& $result 'held' "The bootstrap does not write $path. It cannot tell whether the module copy in $(Get-SfModuleCopyRoot) can run this workflow. Another line of Your actions says what the bootstrap found about the copy. Correct that first. Then run the bootstrap again." $null)
     }
     & $result 'add' $null ([pscustomobject]@{ path = $path; text = $text; change = 'add' })
 }
