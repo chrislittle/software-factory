@@ -394,7 +394,8 @@ test('Settings and Version rules come from the settings file; a value not set sa
   eq(Object.fromEntries(app.settingsRows(entry).rows)['Who makes the merge call'], 'The merge workflow, with the merge GitHub App', 'the merge workflow');
   const sampleRepo = repo(true);
   const vs = app.versionLimitRows(sampleRepo);
-  eq(vs.rows[0][1], 'Not set. The default of the design applies.', 'the snapshot sample sets no limit');
+  // SF-APP-HONEST-1: no code uses a limit yet, so no default applies.
+  eq(vs.rows[0][1], 'Not set', 'the snapshot sample sets no limit');
   eq(app.versionFacts(sampleRepo).inWork, 'None', 'no version in work');
   sampleRepo.settings.document.versionInWork = '1.2.0';
   eq(app.versionFacts(sampleRepo).inWork, '1.2.0', 'the version in work');

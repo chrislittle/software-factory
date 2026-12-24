@@ -64,6 +64,9 @@ reviewer reports it under NEW TRAP KINDS).
   rule: mutate the value in the generator and regenerate.
 - A static AST gate that reads a named argument passes a splatted call, or a
   call through a variable (`& $cmd`).
+- An AST gate that reads `CommandElements` misses `-Name:value`: the value is
+  in `CommandParameterAst.Argument`. Spot: plant the colon form with another
+  argument after it.
 - A reader keys on a field that no writer writes, and its test passes because
   the test builds the record by hand with that field. Spot: for each field a
   reader takes from a stored document, find the line that writes it.
@@ -129,6 +132,9 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A "Not set" sentence that says what then happens ("no part makes the merge
+  call"), written without the reader's default. Spot: find the field's
+  `Default` in its reader, and follow that value to the code that uses it.
 - A rule that the design states is told to the owner as a thing the factory
   does ("the factory keeps it off"), while no code enforces or checks it.
   Spot: for each "the factory keeps, blocks or checks", find the line in src/

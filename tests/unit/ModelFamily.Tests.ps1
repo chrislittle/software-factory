@@ -92,6 +92,7 @@ Describe 'the model family of a work type, from its model field' {
         @{ Model = 'Several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol)'; Why = 'models of two makers' }
         @{ Model = 'Claude Opus 5.5, GPT-6.1 Sol'; Why = 'models of two makers, as a plain list' }
         @{ Model = 'The model chosen in Copilot CLI (to be measured)'; Why = 'still to be measured' }
+        @{ Model = 'The model set in GitHub Copilot CLI, or fixed by an organization setting'; Why = 'words that name no model' }
         @{ Model = 'Claude Opus 5.5 (to be measured)'; Why = 'a Claude model that is still to be measured' }
         @{ Model = 'Claude Opus 5.5 or another model'; Why = 'words that are not a model name' }
         @{ Model = 'No model: the step table and the guard are plain code'; Why = 'no model' }
@@ -300,8 +301,8 @@ Describe 'the coordinator gives the step table the model families of the job' {
     }
 
     It 'three jobs with builders of Claude, GPT and Not known and the one reviewer: each status comment says its own fact at Review' {
-        # Review round 1: the Copilot CLI builder's model is still to be
-        # measured, so its family is Not known, never "GitHub Copilot".
+        # Review round 1: the Copilot CLI builder's model is set in the tool or by
+        # an organization, so its family is Not known, never "GitHub Copilot".
         $claude = ConvertTo-SfTestJob -WorkType 'claude-code-pc-builder' -Number 7
         $gpt = ConvertTo-SfTestJob -WorkType 'copilot-coding-agent' -Number 8
         $cli = ConvertTo-SfTestJob -WorkType 'copilot-cli-pc-builder' -Number 9

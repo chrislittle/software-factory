@@ -13,8 +13,8 @@ schema in `/schemas`. Never pass live PowerShell objects across a boundary.
 | Document | Who writes it | Who reads it |
 |---|---|---|
 | Job ticket status (the one status comment on each issue, as data) | the coordinator | the coordinator, the guard, the app |
-| Per-target settings file | the owner, through the app | the coordinator, the guard, the decider |
-| Work-type registry | the owner, through the app | the coordinator, the app |
+| Per-target settings file | the bootstrap; then the owner, with a pull request | the coordinator, the guard, the decider |
+| Work-type registry | the bootstrap; then the owner, with a pull request | the coordinator, the app |
 | Merge proof (the proof for one merge, with the settings file in it) | the coordinator | the guard |
 | Guard decision | the guard | the coordinator, the status comment, the app |
 | App snapshot (what the app shows, read from GitHub at one time) | `tools/Export-SfAppSnapshot.ps1`, `Start-SfApp` | the app's snapshot source, the app's server source |
