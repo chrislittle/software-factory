@@ -351,6 +351,14 @@ Describe 'no link is followed' {
         (Invoke-SfTestCleanup)[0] | Should -Match 'did not delete all of the clone of the worker\. Not known: the command could not delete every file\.'
         @($script:deletes | Where-Object { $_.EndsWith('... ') }).Count | Should -Be 0
     }
+
+    It 'the delete of the worker folder asks for each name too' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        [System.IO.File]::WriteAllText((Join-Path $folder '... '), 'x')
+        (Invoke-SfTestCleanup)[0] | Should -Match 'did not delete all of the worker folder\. Not known: the command could not delete every file\.'
+        @($script:deletes | Where-Object { $_.EndsWith('... ') }).Count | Should -Be 0
+    }
 }
 
 Describe 'only a folder that the factory made' {

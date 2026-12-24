@@ -59,11 +59,17 @@ junction, a read-only Git object, a locked file and the move of a folder that
 is in use are in SF-PC-WORKER-FOLDERS-WINDOWS-1. The test for a junction is
 written, and it is skipped on Linux.
 
-Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 77 tests, one of
+Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 82 tests, one of
 them for Windows only) uses real files and real symbolic links.
 `tests/unit/PcWorkerStart.Tests.ps1` has 4 new tests.
 
-Mutation checks: @@MUT@@
+Mutation checks: 70 applied, 70 caught. A first round of 70 left 8 that no
+test caught. Three of the 8 were a second check of the same thing: the delete
+walk became simpler, and the reader of the workers and the check of the root
+got a test each. The others got a test (the lock file, the name of a job
+folder, the place where a run begins, a young folder with its clone). The
+second round left one (a refused name directly in the worker folder). It got
+a test, and then it was caught.
 
 Known limits:
 
