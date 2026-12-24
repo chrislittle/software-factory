@@ -41,7 +41,7 @@ and 14.5 name, on 2026-12-24. These facts are not measured:
    that install.
 5. The words of the page Interaction limits, as the owner sees them.
 
-The owner sets the limit (docs/owner-actions.md, action 18). A comment of a
+The owner sets the limit (docs/owner-actions.md, action 19). A comment of a
 stranger needs a second account.
 
 ## What it must prove
