@@ -1,8 +1,8 @@
 # SF-APP-SEARCH-NOT-KNOWN-1: the search says that nothing matches when the read of the job tickets failed
 
-**OPEN.** Filed 2026-12-14 by SF-APP-FIRST-LOAD-1 (the review round). Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-app-search-not-known-1-search-shows-not-known. Filed 2026-12-14 by SF-APP-FIRST-LOAD-1 (the review round). Kind: code.
 
-> **Open board** | Open work | 126 | **SF-APP-SEARCH-NOT-KNOWN-1** | **The search says that no job ticket matches when the app could not read the job tickets** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-SEARCH-NOT-KNOWN-1** | 2026-12-24. **The search shows what it found, and says Not known with why for each read that failed** |
 
 ## What is wrong
 
@@ -22,3 +22,44 @@ search then says that the app reads the job tickets.
 - After a read that worked and found no match, the search still says that
   nothing matches.
 - A mutation check for each case.
+
+## Done (2026-12-24)
+
+What changed, in `src/app/index.html`:
+
+- `searchFacts` gives the search what it knows beside its job rows: why the
+  job tickets or the pull requests are Not known, and how many job tickets
+  have an item that is Not known. `searchHTML` shows it.
+- A read that failed shows as "Job tickets: Not known" or "Pull requests: Not
+  known", with why. When nothing was read, one box names both.
+- When only the read of the job tickets failed, the search shows the pull
+  requests whose number matches, with the link that Repository also shows.
+- When only the read of the pull requests failed, the search shows the job
+  tickets that match. It says "No job ticket matches" when there is none.
+- The search counts the job tickets whose status was not read or is not
+  there: their item cannot be found.
+- After reads that worked, the search says that nothing matches. The sentence
+  now says "no pull request of a job ticket", because the snapshot holds no
+  other pull request.
+- When the page stops with an error before it shows a read, the search said
+  for ever that the app reads the job tickets. It now says Not known with why.
+- A sibling of the same kind, fixed here: History said "None" for the pull
+  request and the merge time when the read of the pull requests failed. It
+  now says Not known.
+- `docs/design.md` section 11 (The first view) says the rule.
+
+A read that was cut short: the page cannot tell. The snapshot has only "ok" or
+"failed" for a read. A failed page of a list makes the read "failed".
+
+Tests: 10 new node tests in `tests/js/app-first-load.test.js`. Eight of them
+start the page, and the search tests type in its search. `tests/js/app-words.test.js`
+reads the new sentences. The search was also looked at in Chromium: no match,
+a match, each failed read, both failed at 420 pixels wide, and the demo.
+
+Mutation checks: 25 applied, 25 caught. They cover each fact of `searchFacts`,
+each sentence, the limit of 8, the text of a title, the demo link, the page
+that stopped, both History cells and the reason on Repository. The reason on
+Repository survived first; it has a test now.
+
+New items: SF-APP-FILTER-NOT-KNOWN-1, SF-APP-ACTIVITY-NOT-KNOWN-1,
+SF-APP-ITEM-WORDS-1 and SF-APP-PULLS-HEADING-1.

@@ -393,6 +393,15 @@ test('the search after the page stopped with an error says Not known, not that t
   ok(!NO_MATCH.test(got.text), 'it does not say that nothing matches');
 });
 
+test('Repository says why the pull requests are Not known when their read failed', async () => {
+  stillClock();
+  const els = setupPage(at('http:', '127.0.0.1', '50123', '', '#repository'));
+  global.fetch = async () => answer(200, JSON.stringify({ schemaVersion: 1, repositories: [searched(['pulls'])] }));
+  await app.start();
+  ok(els.main.innerHTML.includes(PULLS_WHY), 'with why');
+  ok(!els.main.innerHTML.includes('No pull request of a job ticket is open.'), 'no answer from no data');
+});
+
 test('History says Not known, not None, for the pull requests and the merge time when the read of the pull requests failed', async () => {
   const cells = async (failed) => {
     const entry = searched(failed);
