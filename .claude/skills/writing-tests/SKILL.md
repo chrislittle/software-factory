@@ -112,6 +112,9 @@ Each of these shapes has passed a broken change in an earlier project:
 - A test removes each folder link that it makes, with no recursion. On Windows,
   Pester empties `$TestDrive` through a junction, and a loop of links ends in
   an error of memory.
+- A git repository made in the `BeforeAll` of a file is removed in its
+  `AfterAll`, with `Remove-Item -Recurse -Force`. The object files of git are
+  read-only, and on Windows the last delete of Pester stops at the first one.
 - A test sets each environment variable that its code reads. A cloud session
   has `GH_TOKEN`, and a CI job has none: a test passed in one and failed in the
   other. Run a new test file once with `env -u GH_TOKEN -u GITHUB_TOKEN`.

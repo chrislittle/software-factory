@@ -76,6 +76,9 @@ BeforeAll {
 
 AfterAll {
     Unblock-SfExternalCalls
+    # The object files of git are read-only. At the end of the file, Pester
+    # deletes $TestDrive with no force, and Windows refuses that.
+    if ($script:small -and [System.IO.Directory]::Exists($script:small)) { Remove-Item -LiteralPath $script:small -Recurse -Force }
 }
 
 Describe 'the module manifest' {

@@ -199,4 +199,7 @@ security pass of the whole change was CLEAN with 0 to fix.
 causes were in the tests. A child process needed `GH_TOKEN` from the PC that
 ran it, and CI has none: the test now sets a false value. On Windows, Pester
 followed the folder links that the tests left, and one of them was a loop: each
-test now removes its links. The writing-tests skill has both traps.
+test now removes its links. The second CI run passed each test, but Windows
+failed at the end of the file: Pester could not delete the read-only files of
+the small clone. The file now removes the clone itself. The writing-tests skill
+has the three traps.
