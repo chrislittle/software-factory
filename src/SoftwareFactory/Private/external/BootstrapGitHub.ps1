@@ -153,8 +153,10 @@ function Read-SfBootstrapCommitChange {
     $old = Read-SfBootstrapCommitTree -Repository $Repository -Commit $Parent
     if ($null -eq $new -or $null -eq $old) { return $null }
     $facts = [System.Collections.Generic.List[object]]::new()
-    foreach ($path in @($old.Keys | Where-Object { -not $new.ContainsKey($_) })) { $facts.Add(@{ path = $path; status = 'removed'; text = $null }) }
-    foreach ($path in @($new.Keys)) {
+    # get_Keys(), not .Keys: for a table with an entry named Keys, PowerShell
+    # reads .Keys as that entry, and a repository can hold a file named Keys.
+    foreach ($path in @($old.get_Keys() | Where-Object { -not $new.ContainsKey($_) })) { $facts.Add(@{ path = $path; status = 'removed'; text = $null }) }
+    foreach ($path in @($new.get_Keys())) {
         $now = $new[$path]
         $status = 'added'
         if ($old.ContainsKey($path)) {
@@ -222,7 +224,7 @@ function Read-SfBootstrapTarget {
         commit), paths (every file),
         files (the text of the workflows, the factory files and the backlog
         files), labels, issues (open, not pull requests), and
-        openBootstrapPullRequest (with its branch, author, commits, parent and files,
+        openBootstrapPullRequest (with its branch, author, base branch, commits, parent and files,
         and headCommit, the one commit that all of these belong to, or $null
         when they do not belong to one; others names every further open pull
         request from a branch of the bootstrap),
@@ -332,6 +334,8 @@ function Read-SfBootstrapTarget {
             others          = @($pulls | Select-Object -Skip 1 | ForEach-Object { @{ number = $_.pull['number']; branch = $_.branch } })
             url             = [string]$first['html_url']
             author          = [string]$first['user']['login']
+            # The branch it merges into, or empty when GitHub gave none.
+            base            = $(if ($first['base'] -is [System.Collections.IDictionary]) { [string]$first['base']['ref'] } else { '' })
             headCommit      = $headCommit
             commitCount     = $commits.Count
             parentInDefault = $parentInDefault

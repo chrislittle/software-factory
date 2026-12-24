@@ -46,6 +46,13 @@ character.
   empty on Windows, and `GetEnvironmentVariables()` still listed it
   (SF-PC-WORKER-CLEAN-ENV-1, measured 2026-12-08). Pass
   `[NullString]::Value` to remove a variable.
+- **Never read `.Keys`, `.Values` or `.Count` on a table whose keys come from
+  outside** (file paths, labels, logins). PowerShell gives the ENTRY of that
+  name when there is one: a repository with a root file named `Keys` made
+  `$table.Keys` that one entry (SF-BOOTSTRAP-VOUCH-2, measured 2026-12-24).
+  Use `$table.get_Keys()`, `get_Values()` and `get_Count()`. `@{}` also
+  ignores case, so two paths that differ only in case become one entry: use
+  `[hashtable]::new([System.StringComparer]::Ordinal)`.
 - A `[string]` parameter turns `$null` into an empty string, so a compare with
   `$null` inside the function never matches. Use a null-safe check.
 - `@(Get-Something).Count` counts one summary object as 1. When a function

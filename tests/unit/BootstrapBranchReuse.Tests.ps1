@@ -68,7 +68,7 @@ BeforeAll {
                     '/issues' { return @(if ($g.controlIssue) { @{ number = 42; title = 'Factory control'; html_url = 'u'; user = @{ login = 'contoso-owner' }; labels = @() } }) }
                     '/pulls' {
                         if ($Query['state'] -ne 'open' -or -not $Paginate) { throw 'The search must read every open pull request.' }
-                        return @($g.pulls | Where-Object { "contoso:$($_.branch)" -ceq $Query['head'] } | ForEach-Object { @{ number = $_.number; html_url = 'u'; head = @{ sha = $_.sha; repo = $(if ($_.ContainsKey('repo')) { $_.repo } else { @{ full_name = 'contoso/app' } }) }; user = @{ login = $_.author } } })
+                        return @($g.pulls | Where-Object { "contoso:$($_.branch)" -ceq $Query['head'] } | ForEach-Object { @{ number = $_.number; html_url = 'u'; base = @{ ref = 'main' }; head = @{ sha = $_.sha; repo = $(if ($_.ContainsKey('repo')) { $_.repo } else { @{ full_name = 'contoso/app' } }) }; user = @{ login = $_.author } } })
                     }
                 }
                 # The commit that the bootstrap made, c, from the head of main.
