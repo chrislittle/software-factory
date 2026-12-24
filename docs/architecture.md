@@ -372,9 +372,10 @@ A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](sc
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu runners.
 
-- The job `tests` runs `./tools/Invoke-SfTests.ps1 -NoJs`: the gates and the Pester tests. Its time limit is 30 minutes.
+- The job `tests` is a matrix of 3 jobs. Each job runs `./tools/Invoke-SfTests.ps1 -NoJs` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer. The time limit of each job is 30 minutes.
+- Each job makes the split again, from the files of the commit and the seconds in `tests/test-timings.json`. A share that passed reports its split id and its count of files.
 - The job `js` runs the node tests.
-- The job `CI result` needs both, with `if: always()`. It passes only when every other job gave success.
+- The job `CI result` needs both, with `if: always()`. It passes only when every other job gave success, every share reported the same split, and the files of the shares add up to every test file.
 - Each action is pinned by its full commit SHA. The workflow token has `contents: read` only.
 
 [`tools/Invoke-SfTests.ps1`](../tools/Invoke-SfTests.ps1) pins Pester 5.9.1 and PSScriptAnalyzer 1.25.0, and runs these gates:
@@ -388,7 +389,7 @@ A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](sc
 | [`Ledger`](../tests/unit/Ledger.Tests.ps1) | a malformed item file or board line |
 | [`CopilotInstructions`](../tests/unit/CopilotInstructions.Tests.ps1) | a generated Copilot file that does not match its sources |
 | [`CoordinatorNoMerge`](../tests/unit/CoordinatorNoMerge.Tests.ps1) | a code path of the coordinator that can reach the merge call |
-| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or a time limit of the `tests` job that is not 30 minutes |
+| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` job that is not 30 minutes |
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
@@ -498,7 +499,7 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).
 - The general REST call takes a POST to any path: [SF-REST-POST-PATHS-1](backlog/sf-rest-post-paths-1-limit-post-to-the-paths-the-factory-uses.md).
-- No licence and no security policy: [SF-SHARING-FILES-1](backlog/sf-sharing-files-1-licence-security-and-contributing.md).
+- Private vulnerability reporting was off on 2026-12-24. [SECURITY.md](../SECURITY.md) says how to report a defect while it is off. The owner switches it on ([owner action 18](owner-actions.md)).
 - The fixes from the whole-system review of security and practice. The [review report](reviews/2026-11-30-security-and-engineering-review.md) lists each finding and the item that holds it.
 
 ## 6. The technology, and its trade-offs

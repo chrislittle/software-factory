@@ -104,12 +104,20 @@ reviewer reports it under NEW TRAP KINDS).
   folder order, hashtable order or culture sort).
 - A ruling softened by a late exception: the exception needs its own source
   and a gate that still names it.
+- A builder loosens a rule about sources with an exception in its own test, so
+  the gate passes on what the rule refuses. Spot: read the rule as the owner
+  or the item gave it, and plant a cell or a line that breaks it. The test
+  must fail on it.
 - A change to where a part runs, or a new trigger, updates `docs/design.md`.
 
 ## Unknown turned into an answer
 
 - A failed read stored as `$null`, then a `[bool]` cast or a truthiness test
   reads it as no. Spot: a catch that sets `$null`, and its consumer.
+- A `$null` that meant one thing ("no commit") keeps its truthiness test
+  after a new flag takes over that meaning, so an empty answer skips the block
+  and reads as "nothing there". Spot: when a flag is added, check each old
+  `if ($value)`: it asks the flag, and an empty value throws.
 - A "could not read" path that gives the same result as "checked and clean":
   CI status not found read as passed, a review not found read as SHIP.
 - A lookup that finds nothing still writes the success state, with a note
@@ -124,8 +132,17 @@ reviewer reports it under NEW TRAP KINDS).
 - A "Not set" sentence that says what then happens ("no part makes the merge
   call"), written without the reader's default. Spot: find the field's
   `Default` in its reader, and follow that value to the code that uses it.
+- A rule that the design states is told to the owner as a thing the factory
+  does ("the factory keeps it off"), while no code enforces or checks it.
+  Spot: for each "the factory keeps, blocks or checks", find the line in src/
+  that does it. With no such line, tell the owner what to do and that nothing
+  checks it.
 - A decider answer outside the fixed set read as one of the set. Spot: what
   the parser does with an empty, extra or unknown answer.
+- An absolute negative ("nobody can", "there is no way") concluded from one
+  setting that is off, with no search for the vendor's other route. Spot: for
+  each absolute negative, find the documentation page that rules out every
+  route, or name only the route that is off.
 
 ## Old evidence, lifetimes and concurrency
 
@@ -165,6 +182,9 @@ reviewer reports it under NEW TRAP KINDS).
   follow-up.
 - A reserved value that only the app refuses, while a direct call at the
   boundary lets it through. A hidden button does not count.
+- A file held by a hash of only part of it, so the skipped lines are
+  unchecked. Spot: list the lines the hash leaves out, and plant a text on
+  each one.
 
 ## Words built at run time
 

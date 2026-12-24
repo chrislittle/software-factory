@@ -445,7 +445,9 @@ Describe 'the boundary reads the text of the scripts of the work types' {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
                     '^repos/contoso/app$' { return @{ default_branch = 'main' } }
-                    'git/trees/main$' {
+                    'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
+                    'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
+                    'git/trees/7{40}$' {
                         return @{ truncated = $false; tree = @(
                                 @{ path = 'README.md'; type = 'blob'; sha = 'r1' }
                                 @{ path = '.factory/work-types/copilot-coding-agent/start.ps1'; type = 'blob'; sha = 's1' }
