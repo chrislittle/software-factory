@@ -5521,6 +5521,137 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         @($gh.calls | Where-Object { $_ -like "GET *contents/$script:routeItem" }).Count | Should -Be 0
     }
 
+    # SF-ROUTE-PIN-1: a label that names a type that cannot take the job.
+    It 'the owner''s label names <What>: the job waits with the true reason, for the owner: <Owner>, and no builder starts' -ForEach @(
+        @{ What = 'a type that is off'; Type = 'claude-code-pc-builder'; Off = $true; Owner = $false; Needs = 'none'; Want = 'The work type label of the job ticket names the Claude Code builder on the PC. That work type is off. To start the job, set it on. Or replace the label with the label of another builder.' }
+        @{ What = 'a type that is not accepted'; Type = 'copilot-cli-pc-builder'; Off = $false; Owner = $true; Needs = 'none'; Want = 'The work type label of the job ticket names the GitHub Copilot CLI builder on the PC. That work type is on but not proven. To start the job, the owner accepts it, or its probe passes. Or replace the label with the label of another builder. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+        @{ What = 'a type that is not in the registry'; Type = 'no-such-type'; Off = $false; Owner = $true; Needs = 'none'; Want = 'The work type label of the job ticket names a work type that is not in the registry. Replace the label with the label of a builder in the registry. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+        @{ What = 'a type that cannot take the job'; Type = 'copilot-coding-agent'; Off = $false; Owner = $true; Needs = 'pc-tools'; Want = 'The job needs a tool that only the PC has. The work type label of the job ticket names the GitHub Copilot coding agent. That work type cannot take such a job. Replace the label with the label of a builder that can. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+    ) {
+        $make = {
+            $g = New-SfRouteGitHub -Complexity 'simple' -Item (New-SfRouteItem -Needs $Needs) -Extra @("worker:$Type")
+            if ($Off) {
+                $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+                foreach ($e in $doc.workTypes) { if ($e.key -ceq $Type) { $e.on = $false } }
+                $g.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+            }
+            $g
+        }
+        $check = {
+            param($Gh)
+            (Get-SfStatusDoc $Gh).reason | Should -BeExactly $Want
+            (Get-SfStatusDoc $Gh).needsOwner | Should -Be $Owner
+            @($Gh.issues['7'].labels) -ccontains 'factory:needs-owner' | Should -Be $Owner
+            $Gh.issues['7'].labels | Should -Contain 'factory:ready'
+            @(Get-SfWorkerLabels $Gh) | Should -Be @("worker:$Type")
+            @(Get-SfStarts $Gh).Count | Should -Be 0
+        }
+        $gh = & $make
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        & $check $gh
+        # Kill and resume (hard rule 3): the run stops before each write.
+        $gh.writes | Should -BeGreaterThan 1
+        foreach ($kill in 1..$gh.writes) {
+            $w = & $make
+            Use-SfFakeGitHub $w
+            $w.killAt = $kill
+            $null = Invoke-SfRun
+            $w.dead = $false
+            $w.killAt = 0
+            $w.clock = $w.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            & $check $w
+        }
+    }
+
+    # The way out of each cause: the owner does what the reason says, and the
+    # builder starts. A job with factory:needs-owner does not go on before the
+    # owner removes that label, so its reason must say so.
+    It 'the way out of "<What>": the owner does what the reason says, and one builder starts' -ForEach @(
+        @{ What = 'only off'; Type = 'claude-code-pc-builder'; Set = @{ on = $false }; Say = '*set it on.*'; Undo = @{ on = $true }; Owner = $false }
+        @{ What = 'only off, a builder that reads the item file'; Type = 'copilot-coding-agent'; Set = @{ on = $false }; Say = '*set it on.*'; Undo = @{ on = $true }; Owner = $false }
+        @{ What = 'only off, and the owner replaces the label'; Type = 'copilot-coding-agent'; Set = @{ on = $false }; Say = '*Or replace the label*'; Replace = $true; Owner = $false }
+        @{ What = 'not built, and then it is built'; Type = 'claude-code-pc-builder'; Set = @{ proof = 'not-built' }; Say = '*is not built.*'; Undo = @{ proof = 'proven' }; Owner = $false }
+        @{ What = 'not built, and the owner replaces the label'; Type = 'copilot-coding-agent'; Set = @{ proof = 'not-built' }; Say = '*is not built. Replace the label*'; Replace = $true; Owner = $false }
+        @{ What = 'not accepted'; Type = 'copilot-coding-agent'; Set = @{ proof = 'to-prove'; ownerAcceptsUnproven = $false }; Say = '*the owner accepts it*'; Undo = @{ ownerAcceptsUnproven = $true }; Owner = $true }
+        @{ What = 'off and not accepted'; Type = 'copilot-coding-agent'; Set = @{ on = $false; proof = 'to-prove'; ownerAcceptsUnproven = $false }; Say = '*set it on, and the owner accepts it*'; Undo = @{ on = $true; ownerAcceptsUnproven = $true }; Owner = $true }
+        @{ What = 'not in the registry'; Type = 'no-such-type'; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'not a builder'; Type = 'claude-reviewer'; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'a need that the type cannot do'; Type = 'copilot-coding-agent'; Item = @{ Needs = 'pc-tools' }; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'a risky job on a runner'; Type = 'copilot-coding-agent'; Item = @{ Paths = '.github/workflows/ci.yml' }; Say = '*Replace the work type label*'; Replace = $true; Owner = $true }
+        @{ What = 'no item file on the default branch'; Type = 'copilot-coding-agent'; NoItem = $true; Say = 'Not known: *Put that file on the default branch.*'; Repair = $true; Owner = $true }
+        @{ What = 'a job ticket that names no item file'; Type = 'copilot-coding-agent'; Body = 'No path.'; Say = 'Not known: *Write the path of one item file*'; Repair = $true; Owner = $true }
+        @{ What = 'an item file with no Paths line and no Needs line'; Type = 'copilot-coding-agent'; Bare = $true; Say = 'Not known: *Put one Paths line*Put one Needs line*'; Repair = $true; Owner = $true }
+    ) {
+        $setType = {
+            param($Gh, [hashtable]$Fields)
+            $doc = $Gh.files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable
+            $entry = @($doc.workTypes | Where-Object { $_.key -ceq $Type })[0]
+            foreach ($field in $Fields.Keys) { $entry[$field] = $Fields[$field] }
+            if ($entry.proof -ceq 'not-built') { $entry.Remove('measuredBy') }
+            $Gh.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+        }
+        $itemArgs = if ($Item) { $Item } else { @{} }
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Item (New-SfRouteItem @itemArgs) -Extra @("worker:$Type")
+        if ($Set) { & $setType $gh $Set }
+        if ($NoItem) { $gh.files.Remove($script:routeItem) }
+        if ($Body) { $gh.issues['7'].body = $Body }
+        if ($Bare) { $gh.files[$script:routeItem] = '# SF-DEMO-1: a demo item' }
+        Use-SfFakeGitHub $gh
+        # Four runs: the wait is the same, and no builder starts.
+        foreach ($n in 1..4) {
+            $null = Invoke-SfRun
+            (Get-SfStatusDoc $gh).reason | Should -BeLike $Say
+            (Get-SfStatusDoc $gh).reason -clike '*Then remove the label factory:needs-owner from the job ticket.*' | Should -Be $Owner
+            @($gh.issues['7'].labels) -ccontains 'factory:needs-owner' | Should -Be $Owner
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            $gh.clock = $gh.clock.AddMinutes(31)
+        }
+
+        $want = $Type
+        if ($Undo) { & $setType $gh $Undo }
+        if ($Replace) {
+            $want = $script:pcBuilder
+            $null = $gh.issues['7'].labels.Remove("worker:$Type")
+            $gh.issues['7'].labels.Add("worker:$want")
+        }
+        if ($Repair) {
+            $gh.issues['7'].body = "The item file is $script:routeItem."
+            $gh.files[$script:routeItem] = New-SfRouteItem
+        }
+        if ($Owner) {
+            $null = Invoke-SfRun
+            @(Get-SfStarts $gh).Count | Should -Be 0 -Because 'the label factory:needs-owner is still on the job ticket'
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = $gh.issues['7'].labels.Remove('factory:needs-owner')
+        }
+        $null = Invoke-SfRun
+        $starts = @(Get-SfStarts $gh)
+        $starts.Count | Should -Be 1
+        $starts[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $want"
+        $gh.issues['7'].labels | Should -Contain 'factory:building'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'the owner''s label names the agent on a runner, and it can take the job: the item file is read, and that builder starts' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:agentType")
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:agentType"
+        @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/contents/$script:routeItem" }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'a read of the item file that GitHub does not answer, with a work type label: a failed read, not an owner wait and not a start' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:agentType")
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like "*contents/$script:routeItem" }
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the item file*'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
     # SF-REGISTRY-REMOVE-1: job 9 runs on a work type that the owner took out
     # of the registry.
     It 'a job runs on a type that is not in the registry: a <Complexity> job <Word>' -ForEach @(
@@ -6736,6 +6867,12 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
 
     BeforeAll {
         $script:cloudBuilder = 'claude-cloud-builder'
+        function Add-SfFakeItemFile {
+            <# The item file of job 7 on main, with no needs: the check of the work type label reads it (SF-ROUTE-PIN-1). #>
+            param($Gh)
+            $Gh.issues['7'].body = 'The item file is docs/backlog/sf-demo-1-a-demo-item.md.'
+            $Gh.files['docs/backlog/sf-demo-1-a-demo-item.md'] = "# SF-DEMO-1: a demo item`n`n> **Paths** | docs/demo.md |`n> **Needs** | none |`n"
+        }
         function New-SfCloudGitHub {
             <# Job 7 at Ready for the Claude cloud builder, which the owner set on knowingly. #>
             param([string[]]$Labels = @('factory:ready', "worker:$script:cloudBuilder"))
@@ -6744,6 +6881,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             foreach ($e in $doc.workTypes) { if ($e.key -ceq $script:cloudBuilder) { $e.ownerAcceptsUnproven = $true } }
             $g.files['.factory/work-types.json'] = ($doc | ConvertTo-Json -Depth 20)
             Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels $Labels
+            Add-SfFakeItemFile $g
             $g
         }
         function Get-SfJobWrites { param($Gh) @($Gh.calls | Where-Object { $_ -notlike 'GET *' -and $_ -like '*/issues/7/*' }) }
@@ -6809,6 +6947,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
     It 'writes start:copilot-cloud-agent after the start record of the Copilot cloud agent, and no start:builder (SF-COPILOT-AGENT-START-NO-PC-1)' {
         $g = New-SfFakeGitHub
         Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', 'worker:copilot-coding-agent')
+        Add-SfFakeItemFile $g
         Use-SfFakeGitHub $g
         $null = Invoke-SfRun
         @(Get-SfStarts $g).Count | Should -Be 1

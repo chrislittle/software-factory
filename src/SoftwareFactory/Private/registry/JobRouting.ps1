@@ -180,6 +180,26 @@ function Get-SfItemPathsRisk {
     [pscustomobject]@{ Risky = [bool]@($plain | Where-Object { Test-SfRouteEntryRisky -Settings $Settings -Entry $_ }).Count; Why = $null }
 }
 
+function Get-SfItemNeeds {
+    <#
+        The Needs line of an item file (design section 4). Returns Needs (the
+        words pc-tools and local-suite that the line has; none gives an empty
+        list) and Why ($null, or a "Not known:" sentence; then Needs is
+        $null). One rule for routing and for the check of the work type label
+        (SF-ROUTE-PIN-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $notKnown = { param($why) [pscustomobject]@{ Needs = $null; Why = $why } }
+    $needsLine = Get-SfItemRouteLine -Text $Text -Name 'Needs'
+    if ($null -eq $needsLine) { return (& $notKnown 'Not known: the item file has more than one Needs line.') }
+    if (-not $needsLine['found']) { return (& $notKnown 'Not known: the item file has no Needs line. Whether the job needs a tool that only the PC has, or a local suite run, is not known.') }
+    $words = @($needsLine['value'].Split(',') | ForEach-Object { $_.Trim() })
+    if ($words.Count -eq 1 -and $words[0] -ceq 'none') { return [pscustomobject]@{ Needs = [string[]]@(); Why = $null } }
+    if (@($words | Where-Object { @('pc-tools', 'local-suite') -cnotcontains $_ }).Count) { return (& $notKnown 'Not known: the Needs line of the item file is not none, pc-tools or local-suite.') }
+    [pscustomobject]@{ Needs = [string[]]$words; Why = $null }
+}
+
 function Get-SfJobRouteFacts {
     <#
     .SYNOPSIS
@@ -234,13 +254,9 @@ function Get-SfJobRouteFacts {
     }
 
     # ---- the needs: none, or pc-tools and local-suite, with their case ----
-    $needsLine = Get-SfItemRouteLine -Text $text -Name 'Needs'
-    if ($null -eq $needsLine) { return (& $notKnown 'Not known: the item file has more than one Needs line.') }
-    if (-not $needsLine['found']) { return (& $notKnown 'Not known: the item file has no Needs line. Whether the job needs a tool that only the PC has, or a local suite run, is not known.') }
-    $words = @($needsLine['value'].Split(',') | ForEach-Object { $_.Trim() })
-    $badNeeds = 'Not known: the Needs line of the item file is not none, pc-tools or local-suite.'
-    $isNone = ($words.Count -eq 1 -and $words[0] -ceq 'none')
-    if (-not $isNone -and @($words | Where-Object { @('pc-tools', 'local-suite') -cnotcontains $_ }).Count) { return (& $notKnown $badNeeds) }
+    $needsRead = Get-SfItemNeeds -Text $text
+    if ($null -ne $needsRead.Why) { return (& $notKnown $needsRead.Why) }
+    $words = @($needsRead.Needs)
 
     [pscustomobject]@{
         Job = @{ scope = $scope; complexity = $complexity; risky = [bool]$risky; needsPcTool = ($words -ccontains 'pc-tools'); needsLocalSuite = ($words -ccontains 'local-suite') }
