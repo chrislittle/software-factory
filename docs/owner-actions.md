@@ -226,15 +226,6 @@ and what waits for it.
     - What waits: the proof that an agent with only the prompt does the
       task, shows the plan first, and asks you what it must ask.
 
-13. **Decide if a change to the agent guide or to a prompt gets a security pass**
-    (SF-AGENT-GUIDE-RISKY-PATH-1).
-    - An agent with your GitHub sign-in follows that text. Today a change
-      to it is a change to documents, with no review.
-    - The choices: add the agent guide and the prompts to the risky paths
-      of AGENTS.md section 5, or leave the list as it is.
-    - The build session recommends the first choice.
-    - What waits: nothing. Until you decide, the list stays as it is.
-
 14. **Make the merge GitHub App, and let only that App change main, in a sandbox first**
     (SF-MERGE-IDENTITY-BYPASS-1, design section 5, The merge identity).
     - What was found: GitHub knows nothing of the guard. Every worker writes
@@ -627,7 +618,19 @@ and what waits for it.
       repository security advisory, read 2026-12-24. The live pages were
       not opened.)
 
-19. **Limit comments to collaborators in each public target, and set the limit
+19. **Decide if a change to this repository's own rule files gets a security pass**
+    (SF-OWN-RULES-RISKY-PATH-1).
+    - `CLAUDE.md`, `AGENTS.md` and `.claude/` say what each builder and
+      reviewer of the factory does. Today a change to them is a change to
+      documents, with no review. In a target, the same files always get the
+      security pass.
+    - The choices: add the three to the risky paths of AGENTS.md section 5,
+      or leave the list as it is.
+    - The build session recommends the first choice. Its cost is one review
+      and one security pass for each such change.
+    - What waits: nothing. Until you decide, the list stays as it is.
+
+20. **Limit comments to collaborators in each public target, and set the limit
     again before it ends** (SF-STRANGER-RUNS-1, design section 13, The
     comment limit).
     - Why: in a public repository, any GitHub account can comment on a job
@@ -653,6 +656,9 @@ and what waits for it.
 
 - 2026-12-10: the owner chose the MIT licence (action 6). SF-SHARING-FILES-1
   added `LICENSE`, `SECURITY.md` and `CONTRIBUTING.md` on 2026-12-24.
+- 2026-12-10: the owner decided that a change to the agent guide or to a
+  prompt gets the review and the security pass (SF-AGENT-GUIDE-RISKY-PATH-1).
+  This closes open item 13. AGENTS.md section 5 names both since 2026-12-24.
 - 2026-11-29: the owner made software-factory public. Measured after: the
   coordinator cloud scheduled task could be made and cloned both
   repositories (before, claude.ai answered HTTP 403). This closes the old

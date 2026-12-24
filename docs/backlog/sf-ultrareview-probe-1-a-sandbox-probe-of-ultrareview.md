@@ -10,8 +10,8 @@ Design section 3a (New Claude features and the roles) decided on
 2026-12-04 that ultrareview fits the reviewer role as a paid choice. Every
 fact about it comes from one page, read 2026-12-04
 (https://code.claude.com/docs/en/ultrareview). It is a research preview.
-The page does not give the shape of the `--json` output, and it does not
-say whether a Team or Enterprise plan gets free runs.
+The page does not give the shape of the `--json` output. Read again
+2026-12-24, it says that a Team or Enterprise plan gets no free run.
 
 **What the owner does first:** say yes to at most two runs, and say whether
 they may use usage credits when no free run is left. The owner's sign-in on
