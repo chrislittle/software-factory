@@ -439,3 +439,17 @@ $answer.gitCalls = & $mod { $script:gitCalls }
         }
     }
 }
+
+Describe 'the module copy of a target, in a process of its own' {
+
+    It 'reads its schemas from the copy' {
+        # What the bootstrap writes: src/SoftwareFactory/ and schemas/ in .factory/module/.
+        $copy = Join-Path $TestDrive 'target/.factory/module'
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $copy 'src'))
+        Copy-Item -LiteralPath (Join-Path $script:repoRoot 'src/SoftwareFactory') -Destination (Join-Path $copy 'src/SoftwareFactory') -Recurse
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $copy 'schemas'))
+        [System.IO.File]::WriteAllText((Join-Path $copy 'schemas/work-types.schema.json'), 'the copy of the target')
+        $said = & pwsh -NoProfile -NonInteractive -Command "Import-Module '$copy/src/SoftwareFactory/SoftwareFactory.psd1'; & (Get-Module SoftwareFactory) { Get-SfWorkTypeSchemaText }" 2>&1
+        [string]$said | Should -BeExactly 'the copy of the target'
+    }
+}

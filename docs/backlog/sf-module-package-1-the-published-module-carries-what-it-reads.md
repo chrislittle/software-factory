@@ -98,12 +98,13 @@ then stops when the GitHub Actions coordinator is on: SF-PACKAGE-MODULE-COPY-1.
 
 **Tests.** `tests/unit/ModuleLayout.Tests.ps1` (39, new) has the three
 places, each refusal, and the gate: no part of the module makes a path that
-leaves the module folder. `tests/unit/ModulePackage.Tests.ps1` (30, 6 before)
+leaves the module folder. `tests/unit/ModulePackage.Tests.ps1` (31, 6 before)
 runs the package from `Modules/SoftwareFactory/<version>` in a process of its
 own: `Invoke-SfBootstrap -PlanOnly`, `Test-SfFactoryReady`, each schema, the
 page, the agent guide, and the start script of a worker. The schemas, the
 page and the guide of that copy have a mark, so an answer from the clone
-fails. `tests/unit/NoLiveIdentifiers.Tests.ps1` has 7 more. One test of
+fails. One more test loads the module copy of a target.
+`tests/unit/NoLiveIdentifiers.Tests.ps1` has 7 more. One test of
 `tests/unit/ActionsBootstrap.Tests.ps1` now gives the module folder, because
 the check of the module copy moved.
 
@@ -111,6 +112,11 @@ the check of the module copy moved.
 55: the check of the path itself. Its test passed because the file was not
 there. The test now asks for the refusal of the path. Not mutated: the checks
 of the exit codes of git in the tool.
+
+**Found by the full suite.** The gate that the coordinator never merges reads
+the resolver too, because the coordinator's readers call it. The resolver now
+uses only what the lists of that gate hold. The gate is not changed. The 13
+mutation checks of the resolver ran again after that change.
 
 **Not verified.** How the PowerShell Gallery treats the files, and an install
 with `Install-PSResource`: SF-GALLERY-PUBLISH-1 has both as proofs.
