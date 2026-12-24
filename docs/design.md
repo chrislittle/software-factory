@@ -1627,6 +1627,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   The floor applies to the security pass only, not to the layer-2 scan: the
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
+  The app shows the floor on its Settings and Routing rules screens. One
+  fixture holds the module and the app to the same list
+  (`tests/fixtures/risky-path-floor.json`).
   The rule: the reviewers take the repository's rules from the default
   branch, not from the branch under review (Where a reviewer's rules come
   from, below). Not proven yet: no start script makes the reviewer start in
@@ -1649,6 +1652,83 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   other job of the workflow, or has no `if: always()`. A job added to the CI
   after the bootstrap then cannot fail outside `CI result`
   (SF-CI-RESULT-NEEDS-1).
+- **No job of the CI workflow has `continue-on-error`**
+  (SF-CI-CONTINUE-ON-ERROR-1). The guard refuses the merge when a job of the
+  CI workflow at the head commit has the key on the job or on a step, and
+  names each job. The `CI result` job counts too. Only the plain word `false`
+  passes. `true`, an expression, a text in quotes, an alias and an empty
+  value each refuse, because only `false` is known to change nothing.
+  - **Why, on a step.** The key "Prevents a job from failing when a step
+    fails" (Workflow syntax, `jobs.<job_id>.steps[*].continue-on-error`).
+    When such a step fails, "the `outcome` is `failure`, but the final
+    `conclusion` is `success`" (Contexts, `steps` context). So a test step
+    can fail, its job passes, and `CI result` passes.
+  - **Why, on a job.** The key "Prevents a workflow run from failing when a
+    job fails" (Workflow syntax, `jobs.<job_id>.continue-on-error`). The
+    guard needs each run of the CI workflow to pass, and this key makes a run
+    pass with a failed job. The pages do not say what `needs.<job_id>.result`
+    is for such a job, so what the `CI result` job then reads is not verified
+    (SF-CI-CONTINUE-ON-ERROR-SANDBOX-1). The refusal does not depend on it.
+  - **What it costs.** A target that has the key on a step that is not a test,
+    for example an upload, gets no merge until the owner removes it. The
+    guard cannot tell which step is a test. The bootstrap names each such
+    job at the install (section 13).
+  - **What the guard does not see.** The CI workflow can call a reusable
+    workflow, or use an action of the repository. Each has its own steps in
+    another file, and the guard does not read that file
+    (SF-CI-CALLED-FILES-1). A command that cannot fail (`npm test || true`)
+    and a test script that runs no test are not a shape of the workflow at
+    all. The security reviewer's agent definition names these checks. It
+    reads the change when a changed path is risky; `.github/**` always is.
+  - **The sources.** The pages Workflow syntax for GitHub Actions
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
+    and Contexts reference
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts),
+    read 2026-12-24 from the page source in `github/docs` at commit
+    `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`.
+- **How the factory reads a workflow for the guard**
+  (SF-CI-CONTINUE-ON-ERROR-1, `Read-SfWorkflowYaml`). A builder's branch
+  writes the workflow, so the reader must not be fooled by its form. A search
+  for a word in the lines is not enough: YAML can write one key in quotes, in
+  braces on one line, or through an alias. The reader reads the whole file
+  into a tree, from its first line, and accepts only the YAML shapes that it
+  knows. It never skips a line.
+  - It reads mappings, lists, plain and quoted values, block texts (`|` and
+    `>`), brackets and braces, comments, and anchors and aliases. GitHub reads
+    anchors and aliases (Reusing workflow configurations, YAML anchors and
+    aliases,
+    https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations,
+    read 2026-12-24 from the same source).
+  - It does not read, on purpose: a quoted value over more than one line, a
+    key with an escape in it, an escape that YAML 1.2.2 does not have, a key
+    written with `?`, a tag, a tab outside a block text, an unusual line break, a number after `|` or `>`, an anchor
+    name used two times, and a second document. The proof then says null, and
+    the guard refuses as Not known. The guard's reason says how to write the
+    workflow. The bootstrap names the line.
+  - **It ends in a short time.** The coordinator holds its lock while it
+    reads. A file with more than 200000 characters, or with a line of more
+    than 20000, is Not known. So is a tree that is more than 40 levels deep,
+    and a file whose aliases stand for more than 100000 nodes, for all its
+    jobs together. A chain of aliases is not a level of the tree, so the walk
+    does not call itself for each alias. These limits are the factory's
+    choice. A target with a larger workflow gets no merge.
+  - **The words are exact.** `-ceq` in PowerShell does not see some
+    characters, for example U+200B: it says that `false` with U+200B in it is
+    `false`. So the reader compares each word that lets a job pass with
+    `-cmatch` and `\z`. The other exact comparisons of the proof and the
+    guard do not do this yet (SF-ORDINAL-COMPARE-2).
+  - The key counts at any depth in a job, so a step in a `parallel` group
+    counts. It does not count where GitHub lets the workflow's writer choose
+    the names (the page Workflow syntax, above): under `env`, `with`,
+    `secrets`, `outputs` and `strategy` of a job, under `env` and `with` of a
+    step, under `env` of a container or a service, and as the id of a service.
+    The rule is the place, not the word: `env` at another place leaves
+    nothing out. The value of each service is read.
+  - If the older line reader finds no job named `CI result`, the proof says
+    so only when the tree reader reads the file too. If not, it is Not known:
+    a broken name can hide the job.
+  - The tree and the older line reader (`Read-SfWorkflowJobs`) must give the
+    same jobs. If they do not, the answer is Not known.
 - **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). A test that passes on
   the old code proves nothing about the change. So the guard reads one more
   proof, the test record. The test record says what the new or changed tests
@@ -1978,7 +2058,7 @@ needs it, never an empty answer.
   run (How the factory reads CI result, below). Every workflow run of each
   commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
-  job.
+  job, and each job with `continue-on-error` (merge proof version 6).
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
   request gives, the list is null. GitHub's documentation says the list stops
@@ -3047,6 +3127,38 @@ A run for job N holds the lock while it writes the wait for the owner, so
 two runs never both write to the job. The count lives on the lock issue, on
 GitHub, never in a run (design rule 4).
 
+**The label repair** (SF-LABEL-REPAIR-PARTIAL-1, decided 2026-12-24;
+`Set-SfCoordinatorLabels`, `Get-SfLabelRepair`). Two steps remove two labels,
+the state and the round: Review to Building after a FIX FIRST, and CI to
+Building after a test record. A run can stop after each call. The rules:
+
+- **The order.** The new labels come first, in one call. Then the old labels
+  go, and the state label goes last. So the job has two state labels until
+  the last call, and one half-done state covers each stop. The label writer
+  holds this order, so each caller has it, also the repair itself.
+- **The proof.** The step writes the status comment after the labels. So the
+  status comment still shows the state and the round that the step started
+  from. The repair acts only when the step table moves that state to the new
+  state label. With no status comment, no step ran, and that state is Ready.
+- **The state.** The job has the old and the new state label: the old one
+  goes. A move to Merged is never repaired this way.
+- **The round.** The old round label goes only when all of these are true:
+  the step takes the next round (Review or CI to Building), the job has
+  exactly two round labels, and they are the round of the status comment and
+  the round after it. The repair removes the lower one. So a repair never
+  lowers a round, and it never gives a round after round 3.
+- **A stop from an older version.** Before 2026-12-24 the state label went
+  first. Such a stop leaves one state label, Building, and two round labels.
+  The same proof repairs it. If the job already waits for the owner, the
+  repair keeps `factory:needs-owner`. The owner removes only that label.
+- **All else waits for the owner:** two round labels that this proof does not
+  explain, three round labels, or a status comment that the coordinator
+  cannot read.
+
+A second round label that another account adds after CI goes back to Building
+in the same round looks the same as a stopped step. The repair then keeps the
+higher round. The job loses a round, and it never gets one more.
+
 **One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
 expects (a defect, or a document that the code cannot take) stops one job. It
 never ends the run for the jobs after it. The rules:
@@ -3153,11 +3265,10 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   does nothing on it;
 - does no more steps for a job in this run after a step that started a
   worker; the next run reads the worker;
-- writes a label change as two calls (add, then remove), because GitHub has
-  no single call that does both without replacing every label. If a run
-  stops between them, the next run removes the old state label when the
-  status comment still shows it and the new one is a state the step table
-  moves it to. A move to Merged is never repaired that way;
+- writes a label change as one call that adds, then one call for each label
+  that it removes, because GitHub has no single call that does all of it
+  without replacing every label. If a run stops between two calls, the next
+  run repairs the labels (The label repair, above);
 - makes a job wait for the owner when a step fails, with the reason
   ("The coordinator could not change the labels. The step stopped.");
 - goes on to the next job when one job throws (One job that throws, above).
@@ -5988,6 +6099,10 @@ The first view has no hatch and no colour, and it never says "Not known".
 - When a read fails, the page shows Not known with the read that failed.
 - When the page stops with an error before it shows a read, it shows Not
   known. It never keeps the first view.
+- After a read failed, the search shows what it found in the reads that
+  worked. It shows Not known, with why, for each read that failed
+  (SF-APP-SEARCH-NOT-KNOWN-1). It says that nothing matches only of a read
+  that worked. It also counts the job tickets whose item is Not known.
 
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
@@ -6241,6 +6356,7 @@ Content-Security-Policy. These things are different:
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
 | A licence, and whether the factory's repository goes public (section 14.6) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1, SF-SHARING-FILES-1): the MIT licence. The repository is already public (read 2026-12-10). |
 | Whether a change to the agent guide or to a prompt gets a security pass (section 16; SF-AGENT-GUIDE-RISKY-PATH-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): yes. The agent guide and the prompts go on the list of risky paths in AGENTS.md section 5. |
+| Whether a change to the rule files of the factory's own repository gets the review and the security pass (SF-OWN-RULES-RISKY-PATH-1) | Decided 2026-12-24 by the owner: yes. `CLAUDE.md`, `AGENTS.md` and `.claude/` go on the list of risky paths in AGENTS.md section 5. How the list applies it to a small edit and to a work item file is the text of AGENTS.md, not a part of the owner's answer. |
 | Who approves a change to a trust path of the factory (SF-TRUST-PATH-APPROVAL-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no person. The owner cannot read code, and no money pays a person who can. Four checks take the place of the approval: attack tests that the guard must refuse (SF-GUARD-ATTACK-TESTS-1), a lock on those tests (SF-GUARD-ATTACK-TESTS-LOCK-1), targets that run releases only (SF-FACTORY-PIN-1), and SHIP from reviewers of two model families (SF-TRUST-CROSS-FAMILY-REVIEW-1). These checks are weaker than a person who reads code. The owner's words: "yes this is good". |
 | A paid read of the trust code by a person (SF-HUMAN-SECURITY-READ-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no. A GitHub Copilot model of another family reads all the trust code once (SF-TRUST-CROSS-FAMILY-READ-1). The owner's words: "I have no funding to pay anyone". |
 | Code signing of the factory's releases (SF-SIGNING-1) | not decided. Put off by the owner on 2026-12-10 until a job goes through the sandbox (SF-FLOWS-1). Azure Artifact Signing was measured to accept the owner's credit subscription; the account was then deleted. |
@@ -6362,7 +6478,10 @@ The steps:
      `pull_request` trigger with a branch, path or type filter, or a working
      directory in the workflow's top-level defaults. It names each one, and
      the owner adds the job by hand or changes the workflow. A job added
-     later is the guard's to check (SF-CI-RESULT-NEEDS-1).
+     later is the guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
+     CI has `continue-on-error`, the bootstrap still adds the job, and Your
+     actions names each such job, because the guard refuses each merge until
+     the owner removes it (SF-CI-CONTINUE-ON-ERROR-1).
    - when the GitHub Actions coordinator is on in the registry, new or the
      target's own: its workflow `.github/workflows/factory-coordinator.yml`
      and the module copy in `.factory/module/` (section 14.5, The bootstrap
@@ -6546,7 +6665,9 @@ and makes no second issue.
 
 **An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
 that needs them all. If the target's CI already has a job by that name, the
-bootstrap reads it and says whether it needs every other job.
+bootstrap reads it and says whether it needs every other job, and which jobs
+have `continue-on-error`. The readiness check says Not known when the factory
+cannot read that.
 
 **Removal** is the reverse pull request, and the removal of the factory
 labels. The owner approves both. The target's own files stay as they are.
@@ -8375,7 +8496,7 @@ repository has no settings file and no coordinator workflow (section 10).
 | Inner loop | The builder agent `sf-builder` builds one item in its own worktree. It writes the tests first, and it makes a mutation check of each new rule (AGENTS.md section 5). | |
 | Seam | The reviewer agent `sf-reviewer` reads the branch with no sight of the build. The agent `sf-security-reviewer` reads each risky path. CI ends with `CI result`. The ruleset of `main` asks for a pull request and a passed `CI result` (`docs/owner-actions.md`, Done). | An approval by a person for the trust paths waits for the owner (SF-TRUST-PATH-APPROVAL-1). |
 | Outer loop | The feedback sources are the sandbox runs (section 10), the owner's words, and an issue in the factory repository. Each finding becomes an item file on the same day (AGENTS.md section 3). | A refusal that a target shows after an update is not sent to the factory repository (SF-FACTORY-OWN-TARGET-1). |
-| Memory loop | A reviewer reports each new kind of defect. The kind goes into the review-traps skill, and a rule goes into CLAUDE.md, AGENTS.md or a skill. Where a check can hold the rule, a gate test holds it (AGENTS.md section 6). | No agent puts the findings into groups and proposes rules (SF-MEMORY-LOOP-1). |
+| Memory loop | A reviewer reports each new kind of defect. The kind goes into the review-traps skill, and a rule goes into CLAUDE.md, AGENTS.md or a skill. Where a check can hold the rule, a gate test holds it (AGENTS.md section 6). Each change to these rule files gets the review and the security pass (AGENTS.md section 5). | No agent puts the findings into groups and proposes rules (SF-MEMORY-LOOP-1). |
 
 Two more rules hold for the factory's own changes:
 
