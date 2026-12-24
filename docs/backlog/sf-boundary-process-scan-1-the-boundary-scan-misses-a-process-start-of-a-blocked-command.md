@@ -41,7 +41,8 @@ variable. The two .NET forms are not named there.
 
 ## Done (2026-12-24)
 
-Only `tests/unit/Boundary.Tests.ps1` changed. No file in `src/` changed.
+The code change is in `tests/unit/Boundary.Tests.ps1` only. The review-traps
+skill has one new entry. No file in `src/` changed.
 
 **What `src/` held before the change** (read through the parser):
 
@@ -69,8 +70,8 @@ line of the module loader, in that file and as it is written. It runs the
 files that the scan reads. A test fails when the loader does not have the
 line once.
 
-By the same decision, `Start-Process` counts when its first argument is a
-run-time value, and `New-Object` when its type is not plain text. Each
+By the same decision, `Start-Process` counts when its `-FilePath` is not
+plain text, and `New-Object` when its type is not plain text. Each
 `Invoke-Expression` counts, and each call of a program that starts another
 program (`env`, `sudo`, `cmd`, `sh`, `Invoke-Item` and others).
 
@@ -157,3 +158,6 @@ tests that read the repository, so a planted case catches each one.
 
 **Left out:** SF-BOUNDARY-INDIRECT-CALLS-1 holds the forms that the scan still
 does not see. A run on 2026-12-24 planted them, and the scan found none.
+
+**Re-check of 845301b: SHIP,** 0 to fix. One note: a sentence of this section
+still gave the old rule of `Start-Process`. It is corrected.
