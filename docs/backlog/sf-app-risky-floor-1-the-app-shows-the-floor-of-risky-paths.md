@@ -67,9 +67,9 @@ control, no read and no write.
 
 **Tests.** `tests/js/app-risky-floor.test.js` (6 tests). The first
 version of its tests failed before the change, and the test of the four
-combinations failed before the new words. One Pester
-test in `Settings.Tests.ps1` holds the module. Three tests of
-`app-honest.test.js` have the new words of the rows.
+combinations failed before the new words. One Pester test in
+`Settings.Tests.ps1` holds the module. Three tests of `app-honest.test.js`
+have the new words of the rows.
 
 **Mutation checks.** 20 applied, 20 caught: one entry less and one more in the
 app's list and in the module's, one entry less in the fixture (each suite
@@ -96,11 +96,10 @@ closed:**
    copy is another version can have another floor. SF-FACTORY-VERSION-CHECK-1
    now says so. Nothing is built for it here.
 
-**Mutation checks of this round.** @@ applied, @@ caught: the old row name,
-the old words of an empty list, "None" for an empty list (each screen), a
-filled list read as empty, a wrong list read as empty (each screen), the old
-layer-2 words, the risky paths removed from Routing rules when the registry
-is not read, and the floor shown only when the settings are read.
+**Mutation checks of this round.** 19 applied, 19 caught: the 16 above that
+the node tests catch, run again, and three new ones. The new ones are the old
+row name, the old words of an empty list, and the risky paths removed from
+Routing rules when the registry is not read.
 
 **Left for other items.** SF-FACTORY-VERSION-CHECK-1 (above). The pictures `settings.png` and `routing-rules.png`
 of the user guide show the old screens: SF-GUIDE-IMAGES-1, open, names both.
