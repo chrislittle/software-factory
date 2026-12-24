@@ -62,7 +62,7 @@ that failed (the version 6 answer of the reader, the required time in the
 schema, the words of the read before the claim). Each has a test now, and each
 mutation was run again.
 
-Full suite with main merged in: 7892 passed, 0 failed, 3 skipped, and the 11
+Full suite with main merged in: 8242 passed, 0 failed, 3 skipped, and the 11
 node test files passed. Main moved after that run. The touched test files and
 the changed gates ran again after the last merge.
 

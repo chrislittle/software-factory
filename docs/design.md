@@ -1628,6 +1628,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   The floor applies to the security pass only, not to the layer-2 scan: the
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
+  The app shows the floor on its Settings and Routing rules screens. One
+  fixture holds the module and the app to the same list
+  (`tests/fixtures/risky-path-floor.json`).
   The rule: the reviewers take the repository's rules from the default
   branch, not from the branch under review (Where a reviewer's rules come
   from, below). Not proven yet: no start script makes the reviewer start in
@@ -3124,6 +3127,38 @@ A run for job N holds the lock while it writes the wait for the owner, so
 two runs never both write to the job. The count lives on the lock issue, on
 GitHub, never in a run (design rule 4).
 
+**The label repair** (SF-LABEL-REPAIR-PARTIAL-1, decided 2026-12-24;
+`Set-SfCoordinatorLabels`, `Get-SfLabelRepair`). Two steps remove two labels,
+the state and the round: Review to Building after a FIX FIRST, and CI to
+Building after a test record. A run can stop after each call. The rules:
+
+- **The order.** The new labels come first, in one call. Then the old labels
+  go, and the state label goes last. So the job has two state labels until
+  the last call, and one half-done state covers each stop. The label writer
+  holds this order, so each caller has it, also the repair itself.
+- **The proof.** The step writes the status comment after the labels. So the
+  status comment still shows the state and the round that the step started
+  from. The repair acts only when the step table moves that state to the new
+  state label. With no status comment, no step ran, and that state is Ready.
+- **The state.** The job has the old and the new state label: the old one
+  goes. A move to Merged is never repaired this way.
+- **The round.** The old round label goes only when all of these are true:
+  the step takes the next round (Review or CI to Building), the job has
+  exactly two round labels, and they are the round of the status comment and
+  the round after it. The repair removes the lower one. So a repair never
+  lowers a round, and it never gives a round after round 3.
+- **A stop from an older version.** Before 2026-12-24 the state label went
+  first. Such a stop leaves one state label, Building, and two round labels.
+  The same proof repairs it. If the job already waits for the owner, the
+  repair keeps `factory:needs-owner`. The owner removes only that label.
+- **All else waits for the owner:** two round labels that this proof does not
+  explain, three round labels, or a status comment that the coordinator
+  cannot read.
+
+A second round label that another account adds after CI goes back to Building
+in the same round looks the same as a stopped step. The repair then keeps the
+higher round. The job loses a round, and it never gets one more.
+
 **One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
 expects (a defect, or a document that the code cannot take) stops one job. It
 never ends the run for the jobs after it. The rules:
@@ -3234,11 +3269,10 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   does nothing on it;
 - does no more steps for a job in this run after a step that started a
   worker; the next run reads the worker;
-- writes a label change as two calls (add, then remove), because GitHub has
-  no single call that does both without replacing every label. If a run
-  stops between them, the next run removes the old state label when the
-  status comment still shows it and the new one is a state the step table
-  moves it to. A move to Merged is never repaired that way;
+- writes a label change as one call that adds, then one call for each label
+  that it removes, because GitHub has no single call that does all of it
+  without replacing every label. If a run stops between two calls, the next
+  run repairs the labels (The label repair, above);
 - makes a job wait for the owner when a step fails, with the reason
   ("The coordinator could not change the labels. The step stopped.");
 - goes on to the next job when one job throws (One job that throws, above).
@@ -6101,6 +6135,10 @@ The first view has no hatch and no colour, and it never says "Not known".
 - When a read fails, the page shows Not known with the read that failed.
 - When the page stops with an error before it shows a read, it shows Not
   known. It never keeps the first view.
+- After a read failed, the search shows what it found in the reads that
+  worked. It shows Not known, with why, for each read that failed
+  (SF-APP-SEARCH-NOT-KNOWN-1). It says that nothing matches only of a read
+  that worked. It also counts the job tickets whose item is Not known.
 
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.

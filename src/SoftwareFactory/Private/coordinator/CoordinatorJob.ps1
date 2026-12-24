@@ -744,15 +744,19 @@ function Get-SfLabelRepair {
         The labels to remove after a run stopped inside a label change.
     .DESCRIPTION
         Set-SfCoordinatorLabels adds the new labels, then removes the old
-        ones: GitHub has no single call that does both without replacing
-        every label. A run that stops between the two calls leaves the old
-        state label beside the new one, and the step table reads two state
-        labels as Not known. The status comment is written after the labels,
-        so it still shows the state the step started from. When the job has
-        exactly two state labels, one of them is that state (Ready when the
-        job has no status comment yet: no step ran), and the other is a state
-        the step table moves it to, the old one goes. A round label the same
-        step replaced (round n beside round n + 1) goes with it.
+        ones one by one, the state label last: GitHub has no single call that
+        does all of it without replacing every label. The status comment is
+        written after the labels, so it still shows the state and the round
+        the step started from. It is the proof of the stopped step: the new
+        state must be one that the step table moves that state to (Ready when
+        the job has no status comment yet: no step ran). Two cases:
+        - Two state labels, the old one and the new one: the old one goes.
+        - One state label, the new one: an older version removed the state
+          label first (SF-LABEL-REPAIR-PARTIAL-1). Only a round can be left.
+        In both cases a round label goes only when the step takes the next
+        round (Review or CI to Building), and the two round labels are
+        exactly the round of the status comment and the next one, at most 3.
+        The lower one goes: a repair never lowers a round.
         A move to Merged is never repaired: the merge is never taken from a
         label. Any other mix repairs nothing, and the job waits for the owner.
     #>
@@ -761,7 +765,7 @@ function Get-SfLabelRepair {
     param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Labels, [Parameter()][AllowNull()][AllowEmptyString()][string]$StatusBody)
     $all = @($Labels | ForEach-Object { [string]$_ })
     $states = @($all | Where-Object { $_ -clike 'factory:*' -and $_ -cne 'factory:needs-owner' })
-    if ($states.Count -ne 2) { return , @() }
+    if ($states.Count -notin 1, 2) { return , @() }
     $from = 'ready'
     $fromRound = 1
     if ($null -ne $StatusBody -and $StatusBody -ne '') {
@@ -772,13 +776,14 @@ function Get-SfLabelRepair {
     }
     $moves = @{ 'ready' = @('building'); 'building' = @('review'); 'review' = @('building', 'ci'); 'ci' = @('building') }
     $names = @($states | ForEach-Object { $_.Substring('factory:'.Length) })
-    if ($names -cnotcontains $from -or -not $moves.ContainsKey($from)) { return , @() }
     $to = @($names | Where-Object { $_ -cne $from })
-    if ($to.Count -ne 1 -or $moves[$from] -cnotcontains $to[0]) { return , @() }
+    if ($to.Count -ne 1 -or -not $moves.ContainsKey($from) -or $moves[$from] -cnotcontains $to[0]) { return , @() }
     $remove = [System.Collections.Generic.List[string]]::new()
-    $remove.Add("factory:$from")
     $rounds = @($all | Where-Object { $_ -clike 'round:*' })
-    if ($rounds.Count -eq 2 -and $rounds -ccontains "round:$fromRound" -and $rounds -ccontains "round:$($fromRound + 1)") { $remove.Add("round:$fromRound") }
+    $nextRound = $fromRound + 1
+    $takesNextRound = ($from -cin 'review', 'ci' -and $to[0] -ceq 'building' -and $nextRound -le 3)
+    if ($takesNextRound -and $rounds.Count -eq 2 -and $rounds -ccontains "round:$fromRound" -and $rounds -ccontains "round:$nextRound") { $remove.Add("round:$fromRound") }
+    if ($names -ccontains $from) { $remove.Add("factory:$from") }
     , $remove.ToArray()
 }
 
