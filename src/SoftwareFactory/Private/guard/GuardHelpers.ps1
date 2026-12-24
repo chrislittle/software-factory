@@ -220,8 +220,9 @@ function Get-SfCiWorkflowUnknownText {
         when it does (SF-CI-RESULT-STEP-1, review round 1). $NotRead is the
         proof's list of the workflow files on main that the factory could not
         read: one of them can hold the CI result job, so any one is enough.
-        Each path goes into the sentence, so a path in another form than one
-        of a workflow file is never put there.
+        Each path goes into the sentence. So a path in another form than one
+        of a workflow file, or a very long one, is only counted, and the
+        sentence names three paths at most. The readiness check names all.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -229,10 +230,10 @@ function Get-SfCiWorkflowUnknownText {
     $plain = 'Not known. The guard could not read which workflow on main has the CI result job.'
     if (-not (Test-SfGuardList $NotRead)) { return $plain }
     if ($NotRead.Count) {
-        foreach ($file in $NotRead) {
-            if ($file -isnot [string] -or $file -cnotmatch '^\.github/workflows/[A-Za-z0-9._ -]+\.ya?ml\z') { return $plain }
-        }
-        return "Not known. The guard cannot read these workflow files on main: $($NotRead -join ', '). One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line."
+        $named = @($NotRead | Where-Object { $_ -is [string] -and $_.Length -le 100 -and $_ -cmatch '^\.github/workflows/[A-Za-z0-9._ -]+\.ya?ml\z' } | Select-Object -First 3)
+        $more = $NotRead.Count - $named.Count
+        $files = if (-not $named.Count) { "$more of the workflow files on main" } else { "these workflow files on main: $($named -join ', ')$(if ($more) { " and $more more" })" }
+        return "Not known. The guard cannot read $files. One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line or the job."
     }
     if ($Path -isnot [string] -or $Path.Length -eq 0) { return $plain }
     $null

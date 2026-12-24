@@ -926,7 +926,7 @@ function Get-SfCiPlan {
 
     # The CI result job of each workflow, by the guard's own rule. A file that
     # the factory cannot read could hold the job, so the guard then does not
-    # know which workflow is the CI (Get-SfMergeProofCiWorkflowPath).
+    # know which workflow is the CI (Get-SfMergeProofCiWorkflow).
     $states = @(foreach ($r in $reads) { [pscustomobject]@{ Path = $r.Path; Read = $r.Read; State = (Get-SfCiResultJobState -Path $r.Path -Read $r.Read) } })
     $unclear = @($states | Where-Object { -not $_.State.Known })
     $unclearText = if ($unclear.Count) { @($unclear | ForEach-Object { $_.State.Sentence }) -join ' ' } else { $null }
@@ -950,7 +950,8 @@ function Get-SfCiPlan {
     $unreadable = @($reads | Where-Object { -not $_.Read.Readable })
     if ($unreadable.Count) {
         $u = $unreadable[0]
-        return (& $result 'not-known' $u.Path "CI: Not known. The bootstrap cannot read $($u.Path): $($u.Read.Reason). It changed no workflow. $unclearText" $null)
+        # $unclearText gives the reason: a file that this reader cannot read, the guard's reader cannot read.
+        return (& $result 'not-known' $u.Path "CI: Not known. The bootstrap changed no workflow, because it cannot read $($u.Path). $unclearText" $null)
     }
     # A trigger this reader cannot read may run on pull requests, with
     # filters: the plan stops as not known (review round 2).

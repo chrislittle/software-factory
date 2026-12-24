@@ -164,10 +164,10 @@ function Read-SfWorkflowJobs {
     if ($onAt -ge 0) {
         $null = $lines[$onAt] -match $topKey
         $rest = $Matches['rest']
-        if ($rest -and ($rest -replace '\s+#.*$', '').Trim()) {
+        if ($rest -and ($rest -replace '(^|\s+)#.*$', '').Trim()) {
             # A flow mapping on the on: line ({pull_request: {...}}) can hold
             # filters this reader does not parse: not known (review round 2).
-            if (($rest -replace '\s+#.*$', '').Trim().StartsWith('{')) { $triggerNotRead = 'its on: trigger is written on one line in braces' }
+            if (($rest -replace '(^|\s+)#.*$', '').Trim().StartsWith('{')) { $triggerNotRead = 'its on: trigger is written on one line in braces' }
             else { $onPullRequest = @(ConvertFrom-SfYamlList $rest) -contains 'pull_request' }
         }
         else {
@@ -199,7 +199,7 @@ function Read-SfWorkflowJobs {
 
     if ($jobsAt -lt 0) { return (& $notKnown 'it has no jobs') }
     $null = $lines[$jobsAt] -match $topKey
-    if ($Matches['rest'] -and ($Matches['rest'] -replace '\s+#.*$', '').Trim()) { return (& $notKnown 'its jobs are not written as a block') }
+    if ($Matches['rest'] -and ($Matches['rest'] -replace '(^|\s+)#.*$', '').Trim()) { return (& $notKnown 'its jobs are not written as a block') }
     $jobsBlock = Get-SfYamlBlock -Lines $lines -At $jobsAt
     $jobIndent = $jobsBlock.ChildIndent
     if (-not $jobIndent) { return (& $notKnown 'it has no jobs') }

@@ -915,12 +915,22 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
         ($plan.YourActions -join "`n") | Should -Match 'b\.yaml'
     }
 
+    It 'reads the trigger and the jobs of a workflow that has a comment after on: and after jobs:' {
+        $ci = "on: # when`n  pull_request:`njobs: # what`n  unit:`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'add'
+        $plan.CiResult.Workflow | Should -Be '.github/workflows/ci.yml'
+    }
+
     It 'changes no workflow it cannot read, and says so' {
         $ci = "on: pull_request`njobs: {}`n"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.CiResult.State | Should -Be 'not-known'
         Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
         ($plan.YourActions -join "`n") | Should -Match 'Not known'
+        # The reason is there one time (SF-CI-RESULT-STEP-1, review round 2).
+        [regex]::Matches($plan.CiResult.Sentence, 'its jobs are not written as a block').Count | Should -Be 1
+        $plan.CiResult.Sentence | Should -Match '^CI: Not known\. The bootstrap changed no workflow, because it cannot read \.github/workflows/ci\.yml\. Not known: '
     }
 
     It 'keeps the line endings of a workflow written with CRLF' {

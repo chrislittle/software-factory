@@ -1710,10 +1710,14 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     the readiness check say so before the first merge. This is a choice of the
     factory, and the owner can reverse it.
   - **Which job.** The job whose `name` is exactly `CI result`, plain or in
-    quotes. Two such jobs are Not known. A name with a backslash in quotes
-    makes the file Not known. A name as a block text is read. When it, or a
-    name over more than one line, differs from `CI result` only in its spaces
-    and line breaks, the file is Not known. A name with an expression
+    quotes. Two such jobs are Not known. A name as a block text, over
+    more than one line or with an escape in quotes is read as the text that
+    YAML gives. The file is Not known when that text differs from `CI result`
+    only in its spaces and line breaks. It is also Not known when a block text
+    or an escape gives exactly `CI result`, and when a `name` is empty: GitHub's documentation does not say what it shows
+    for an empty name (Workflow syntax, `jobs.<job_id>.name`,
+    https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
+    read 2026-12-24 from the page source). A name with an expression
     is another name. GitHub can show such a job as `CI result` too: the guard
     then needs both to pass, because every job with that name in the runs
     counts.
@@ -1726,8 +1730,11 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     so the CI workflow is Not known and the guard refuses each merge. The
     merge proof names each such file (`ciWorkflowsNotRead`), and the guard's
     reason names it too. The bootstrap says it in each state of the CI, and
-    the readiness check says Not known. Both give the line. The owner merges
-    the correction, because the guard refuses each merge until then.
+    the readiness check says Not known. Both give the cause, with the line or
+    the job. The guard's reason names three files at most, and counts the
+    others and each file name that it does not write. The agent guide lists
+    the forms, and one test holds the list and the reader together. The owner
+    merges the correction, because the guard refuses each merge until then.
   - **Not known in the proof.** When the file is there and its text does not
     show one clear `CI result` job, `ciResultJob.found` is null. The guard's
     reason then says how to write the file.
@@ -1808,7 +1815,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     written with `?`, a tag, a tab outside a block text, an unusual line break, a number after `|` or `>`, an anchor
     name used two times, and a second document. The proof then says null, and
     the guard refuses as Not known. The guard's reason says how to write the
-    workflow. The bootstrap names the line.
+    workflow. The bootstrap names the line or the job.
   - **It ends in a short time.** The coordinator holds its lock while it
     reads. A file with more than 200000 characters, or with a line of more
     than 20000, is Not known. So is a tree that is more than 40 levels deep,

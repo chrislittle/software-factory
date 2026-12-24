@@ -129,44 +129,32 @@ function ConvertTo-SfMergeProofCiRun {
     [ordered]@{ runs = $runs; workflowRuns = $read.workflowRuns }
 }
 
-function Get-SfMergeProofCiWorkflowPath {
+function Get-SfMergeProofCiWorkflow {
     <#
-        The CI workflow: the one workflow file on main that has a job named CI
-        result, read from the tree of each file (Get-SfCiResultJobState).
-        $null when the files are not readable, when a file has a shape
-        the reader does not know (it could hold the job), or when no file or
-        more than one file has the job.
+        The CI workflow on main, from one read of each file (its tree,
+        Get-SfCiResultJobState): Path and NotRead.
+        - Path: the one workflow file that has a job named CI result. $null
+          when the files are not readable, when a file has a shape the reader
+          does not know (it could hold the job), or when no file or more than
+          one file has the job.
+        - NotRead: the path of each file that the factory cannot read, so
+          that it could hold the job unseen. The guard's reason names them
+          (SF-CI-RESULT-STEP-1). $null when GitHub did not give the files.
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$WorkflowFiles)
-    if ($WorkflowFiles -isnot [System.Collections.IList]) { return $null }
+    $answer = { param($path, $notRead) [pscustomobject]@{ Path = $path; NotRead = $notRead } }
+    if ($WorkflowFiles -isnot [System.Collections.IList]) { return (& $answer $null $null) }
     $withJob = [System.Collections.Generic.List[string]]::new()
+    $notRead = [System.Collections.Generic.List[string]]::new()
     foreach ($file in $WorkflowFiles) {
-        if ($file -isnot [System.Collections.IDictionary] -or $file['path'] -isnot [string] -or $file['text'] -isnot [string]) { return $null }
+        if ($file -isnot [System.Collections.IDictionary] -or $file['path'] -isnot [string] -or $file['text'] -isnot [string]) { return (& $answer $null $null) }
         $found = Find-SfCiResultJob -Tree (Read-SfWorkflowTree -Read (Read-SfWorkflowJobs -Text $file['text']))
-        if (-not $found.Known) { return $null }
-        if ($found.Jobs.Count) { $withJob.Add($file['path']) }
+        if (-not $found.Known) { $notRead.Add($file['path']) }
+        elseif ($found.Jobs.Count) { $withJob.Add($file['path']) }
     }
-    if ($withJob.Count -ne 1) { return $null }
-    $withJob[0]
-}
-
-function Get-SfMergeProofCiWorkflowNotRead {
-    <#
-        The path of each workflow file on main that the factory cannot read,
-        so that it could hold the CI result job unseen: the guard's reason
-        names them (SF-CI-RESULT-STEP-1, review round 1). $null when the
-        files were not read.
-    #>
-    [CmdletBinding()]
-    param([Parameter()][AllowNull()][object]$WorkflowFiles)
-    if ($WorkflowFiles -isnot [System.Collections.IList]) { return $null }
-    $paths = [System.Collections.Generic.List[string]]::new()
-    foreach ($file in $WorkflowFiles) {
-        if ($file -isnot [System.Collections.IDictionary] -or $file['path'] -isnot [string] -or $file['text'] -isnot [string]) { return $null }
-        if (-not (Find-SfCiResultJob -Tree (Read-SfWorkflowTree -Read (Read-SfWorkflowJobs -Text $file['text']))).Known) { $paths.Add($file['path']) }
-    }
-    , $paths.ToArray()
+    $path = if ($withJob.Count -eq 1 -and -not $notRead.Count) { $withJob[0] } else { $null }
+    & $answer $path $notRead.ToArray()
 }
 
 function Get-SfMergeProofCiResultJob {
@@ -480,9 +468,9 @@ function New-SfMergeProof {
     }
 
     # ---- the CI workflow on main, and its CI result job at the head ----
-    $ciWorkflowPath = if ($mainHead) { Get-SfMergeProofCiWorkflowPath -WorkflowFiles $Answers['mainWorkflowFiles'] } else { $null }
-    # Only a path that is not known needs the reason.
-    $ciWorkflowsNotRead = if (-not $mainHead) { $null } elseif ($ciWorkflowPath) { , @() } else { Get-SfMergeProofCiWorkflowNotRead -WorkflowFiles $Answers['mainWorkflowFiles'] }
+    $ciWorkflow = Get-SfMergeProofCiWorkflow -WorkflowFiles $(if ($mainHead) { , $Answers['mainWorkflowFiles'] } else { $null })
+    $ciWorkflowPath = $ciWorkflow.Path
+    $ciWorkflowsNotRead = $ciWorkflow.NotRead
     $ciResultJob = $null
     if ($ciWorkflowPath -and $head -and $Answers['headWorkflowFiles'] -is [System.Collections.IDictionary]) {
         $ciResultJob = Get-SfMergeProofCiResultJob -File $Answers['headWorkflowFiles'][$ciWorkflowPath] -Path $ciWorkflowPath

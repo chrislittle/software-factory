@@ -221,12 +221,22 @@ The owner makes these changes in the CI workflow of the target:
 
 The names `lint` and `tests` are examples.
 
-**The forms that the factory reads.** The factory reads every workflow file on the default branch, because each one can hold the job. If it cannot read one file, the guard refuses each merge. The health check names the file and the line. The owner changes that line and merges the change:
+**The forms that the factory reads.** The factory reads every workflow file on the default branch, because each one can hold the job. If it cannot read one file, the guard refuses each merge. The health check names the file and the cause, with the line or the job. The owner corrects that place and merges the change:
 
-- Write each text in quotes on one line. For a longer text, use `|`.
-- Use a tab, a tag such as `!!str`, or a number after `|` or `>` in no place outside a block text.
-- Use each key one time in its block, and each job id one time.
-- Keep a file at 200,000 characters or less, and a line at 20,000 or less.
+- Write each text in quotes on one line, with nothing but a comment after it. For a longer text, use `|`. An escape such as `\"` must be one that YAML has.
+- Put a text in quotes when it has a colon and a space in it, or starts with a sign such as `@`, `%` or a backtick.
+- Do not use a tag such as `!!str`, or a number after `|` or `>`. Start the text on the line after `|` or `>`.
+- Use a tab only in a text under `|` or `>`, and never before the first letter of a line.
+- Write each key as a word with a colon and a space after it, with no escape in it. Do not use `?`.
+- Use each key one time in its block, and each job id one time. For `jobs`, for a job id and in a job, `Name` and `name` are the same key.
+- In brackets, put no pair in a list (`[b: c]`) and no anchor. End each bracket, and indent its lines more than the key.
+- Give each anchor its own name, from letters, digits, `-` and `_`. `A` and `a` are the same name. Write the anchor before its alias.
+- Write `jobs` as a block with one job or more, not in braces. Write each job id with no quotes, alone on its line, with the keys of the job under it.
+- Give the key `name` of each job one text that is not empty, or remove the key. Write the name `CI result` with no escape, on one line.
+- Give the keys of one block the same indent. In a text under `|` or `>`, no empty line has more spaces than the first line.
+- Write one YAML document in a file, with no control character. Use `---` only before the first key.
+- Keep a file at 200,000 characters or less, and a line at 20,000 or less. Use 40 levels or less, and no long list that many aliases use.
+- In the job `CI result`, use no alias for the job. Write its `needs` as one job id or a list of job ids.
 
 ## Update to the newest release
 

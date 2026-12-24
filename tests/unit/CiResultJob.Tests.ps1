@@ -429,7 +429,7 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         $proof = Invoke-SfTestProof $answers
         $proof.ciWorkflowPath | Should -BeNullOrEmpty
         @($proof.ciWorkflowsNotRead) | Should -Be @('.github/workflows/release.yml')
-        $want = "Not known. The guard cannot read these workflow files on main: .github/workflows/release.yml. One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line."
+        $want = "Not known. The guard cannot read these workflow files on main: .github/workflows/release.yml. One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line or the job."
         $texts = @((Invoke-SfTestGuardOn $proof).reasons | ForEach-Object text)
         $texts | Should -Contain "CI result: $want"
         $texts | Should -Contain "CI result on main: $want"
@@ -445,7 +445,7 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         $answers = InModuleScope SoftwareFactory -Parameters @{ odd = $odd } {
             param($odd)
             foreach ($files in $null, @(@{ path = 'a.yml'; text = $odd }, @{ path = 'b.yml'; text = $null }), @(@{ path = 'a.yml'; text = $odd }, 'b.yml'), @(@{ path = 'a.yml'; text = $odd }), @()) {
-                ConvertTo-Json -InputObject (Get-SfMergeProofCiWorkflowNotRead -WorkflowFiles $files) -Compress
+                ConvertTo-Json -InputObject (Get-SfMergeProofCiWorkflow -WorkflowFiles $files).NotRead -Compress
             }
         }
         $answers | Should -Be @('null', 'null', 'null', '["a.yml"]', '[]')
@@ -455,14 +455,181 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         $path = InModuleScope SoftwareFactory -Parameters @{ g = $script:good } {
             param($g)
             $fake = "on: push`njobs:`n  a:`n    name: Other`n    env: { A: 1,`n    name: CI result`n    }`n    runs-on: x`n"
-            Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake }, @{ path = 'ci.yml'; text = $g })
-            Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake })
-            Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'ci.yml'; text = $g + "Jobs:`n  x:`n    runs-on: x`n" })
+            (Get-SfMergeProofCiWorkflow -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake }, @{ path = 'ci.yml'; text = $g })).Path
+            (Get-SfMergeProofCiWorkflow -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake })).Path
+            (Get-SfMergeProofCiWorkflow -WorkflowFiles @(@{ path = 'ci.yml'; text = $g + "Jobs:`n  x:`n    runs-on: x`n" })).Path
             # The ids are the same in both blocks, so only the count of the keys tells.
-            foreach ($second in 'jobs', 'Jobs') { Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'ci.yml'; text = $g + "${second}:`n  lint:`n    runs-on: x`n  tests:`n    runs-on: x`n  ci-result:`n    runs-on: x`n" }) }
-            Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'tag.yml'; text = "on: push`njobs:`n  a:`n    name: !!str x`n" }, @{ path = 'ci.yml'; text = $g })
+            foreach ($second in 'jobs', 'Jobs') { (Get-SfMergeProofCiWorkflow -WorkflowFiles @(@{ path = 'ci.yml'; text = $g + "${second}:`n  lint:`n    runs-on: x`n  tests:`n    runs-on: x`n  ci-result:`n    runs-on: x`n" })).Path }
+            (Get-SfMergeProofCiWorkflow -WorkflowFiles @(@{ path = 'tag.yml'; text = "on: push`njobs:`n  a:`n    name: !!str x`n" }, @{ path = 'ci.yml'; text = $g })).Path
         }
         @($path) | Should -Be @('ci.yml', $null, $null, $null, $null, $null)
+    }
+
+    # Review round 2: the two answers come from one read of each file.
+    It 'reads each workflow file of main one time, also when none of them can be read' {
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.workflows] = @($answers[$script:keys.workflows]) + @(@{ name = 'release.yml'; path = '.github/workflows/release.yml'; type = 'file' })
+        foreach ($commit in $script:mainHead, $script:head) { $answers["$script:repo/contents/.github/workflows/release.yml?ref=$commit"] = New-SfTestContent -Path '.github/workflows/release.yml' -Text "on: push`njobs:`n  a:`n    runs-on: x`n" }
+        Mock -ModuleName SoftwareFactory Read-SfWorkflowYaml { [pscustomobject]@{ Readable = $false; Reason = 'a test'; Root = $null } }
+        @((Invoke-SfTestProof $answers).ciWorkflowsNotRead).Count | Should -Be 2
+        Should -Invoke -ModuleName SoftwareFactory Read-SfWorkflowYaml -Times 2 -Exactly
+    }
+
+    # Review round 2: the reader gives the text that YAML gives, so a name with
+    # an escape is another name, and only one that spells CI result is unclear.
+    It 'reads a job name with an escape or a backslash in quotes: <Name>' -ForEach @(
+        @{ Name = '"Publish \"docs\""' }, @{ Name = '"a\\b"' }, @{ Name = '"CI result\u0021"' }, @{ Name = '"CI\u200Bresult"' }, @{ Name = '"\U0001F680 Release"' }, @{ Name = "'CI\x20result'" }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText "  tests:`n" "  tests:`n    name: $Name`n") | Should -BeExactly 'allow'
+    }
+
+    It 'does not accept a name that an escape makes into CI result, on any job: <Name>' -ForEach @(
+        @{ Name = '"CI\x20result"' }, @{ Name = '"\u0043I result"' }, @{ Name = '"\U00000043I result"' }, @{ Name = '"CI\tresult"' }, @{ Name = '"CI\_result"' }, @{ Name = '"CI\Nresult"' }, @{ Name = '"CI\nresult\n"' }, @{ Name = '"CI\ result"' }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText 'name: CI result' "name: $Name") | Should -BeExactly $script:unclear
+        Get-SfTestAnswer (Edit-SfTestText "  tests:`n" "  tests:`n    name: $Name`n") | Should -BeExactly $script:unclear
+    }
+
+    It 'gives the text of each escape of YAML 1.2.2, section 5.7, and keeps the raw value' {
+        $all = '\0\a\b\t\n\v\f\r\e\ \"\/\\\N\_\L\P\x41\u00e9\U0001F680\U0010FFFF.'
+        $want = (@(0, 7, 8, 9, 10, 11, 12, 13, 27, 32, 34, 47, 92, 0x85, 0xA0, 0x2028, 0x2029, 0x41, 0xE9, 0xD83D, 0xDE80, 0xDBFF, 0xDFFF, 46) | ForEach-Object { [string][char]$_ }) -join ''
+        $node = (InModuleScope SoftwareFactory -Parameters @{ t = "a: `"$all`"`nb: [`"\x41`", '\x41', c]`n" } { param($t) Read-SfWorkflowYaml -Text $t }).Root.Pairs
+        [string]::Equals($node[0].Value.Text, $want, [System.StringComparison]::Ordinal) | Should -BeTrue
+        $node[0].Value.Value | Should -BeExactly $all
+        @($node[1].Value.Items.Text) | Should -BeExactly @('A', '\x41', 'c')
+        @($node[1].Value.Items.Value) | Should -BeExactly @('\x41', '\x41', 'c')
+    }
+}
+
+Describe 'the forms that the factory reads: the agent guide and the reader agree' {
+
+    # Review round 2. Each case is a form that the reader refuses, with the
+    # reason, the start of the line of the guide that names it, and the same
+    # thing in a form that the reader reads. Put replaces Find in a good file.
+    BeforeDiscovery {
+        $run = '      - run: ./lint.sh'
+        $lint = "  lint:`n"
+        $script:forms = @(
+            @{ Rule = 'Write each text in quotes'; Reason = 'line 8 has a quoted text that does not end on the same line'; Find = $run; Bad = "      - run: './a.sh`n          b'"; Good = "      - run: |`n          ./a.sh`n          b" }
+            @{ Rule = 'Write each text in quotes'; Reason = 'line 8 has text after a quoted value'; Find = $run; Bad = "      - run: 'a' b"; Good = "      - run: 'a b' # c" }
+            @{ Rule = 'Write each text in quotes'; Reason = 'line 8 has an escape in a quoted text that YAML does not have'; Find = $run; Bad = '      - run: "a\q"'; Good = '      - run: "a\\q"' }
+            @{ Rule = 'Put a text in quotes'; Reason = 'line 8 has a colon in a value with no quotes'; Find = $run; Bad = '      - run: echo a: b'; Good = "      - run: 'echo a: b'" }
+            @{ Rule = 'Put a text in quotes'; Reason = 'line 9 has a value that the factory cannot read'; Find = $run; Bad = '      - run: "a"' + "`n        name: @a"; Good = '      - run: "a"' + "`n        name: '@a'" }
+            @{ Rule = 'Put a text in quotes'; Reason = 'line 8 has a value in brackets that the factory cannot read'; Find = $run; Bad = '      - { run: @a }'; Good = "      - { run: '@a' }" }
+            @{ Rule = 'Do not use a tag'; Reason = 'line 8 has a value that the factory cannot read'; Find = $run; Bad = '      - run: !!str a'; Good = "      - run: 'a'" }
+            @{ Rule = 'Do not use a tag'; Reason = 'line 8 starts a block text in a form that the factory does not read'; Find = $run; Bad = "      - run: |2`n          a"; Good = "      - run: |-`n          a" }
+            @{ Rule = 'Use a tab only'; Reason = 'line 8 has a tab'; Find = $run; Bad = "      - run: a`tb"; Good = "      - run: |`n          a`tb" }
+            @{ Rule = 'Use a tab only'; Reason = 'it has a tab at the start of a line'; Find = $run; Bad = "      - run: |`n          a`n          `tb"; Good = "      - run: |`n          a`n          b" }
+            @{ Rule = 'Write each key as'; Reason = 'line 9 is not a key that the factory can read'; Find = $run; Bad = "      - run: a`n        ? shell`n        : bash"; Good = "      - run: a`n        shell: bash" }
+            @{ Rule = 'Write each key as'; Reason = 'line 8 has a key with an escape in it'; Find = $run; Bad = '      - "r\x75n": a'; Good = '      - "run": a' }
+            @{ Rule = 'Write each key as'; Reason = 'line 8 has a key with an escape in it'; Find = $run; Bad = '      - { "r\x75n": a }'; Good = '      - { "run": a }' }
+            @{ Rule = 'Write each key as'; Reason = 'line 8 has a key in brackets that the factory cannot read'; Find = $run; Bad = '      - { run:a }'; Good = '      - { run: a }' }
+            @{ Rule = 'Use each key one time'; Reason = 'line 9 has a key that is there two times'; Find = $run; Bad = "      - run: a`n        run: b"; Good = "      - run: a`n      - run: b" }
+            @{ Rule = 'Use each key one time'; Reason = 'line 8 has a key that is there two times'; Find = $run; Bad = '      - { run: a, run: b }'; Good = '      - { run: a, name: b }' }
+            @{ Rule = 'Use each key one time'; Reason = 'two of its jobs have one id'; Find = $lint; Bad = "  TESTS:`n    runs-on: x`n  lint:`n"; Good = "  lint:`n" }
+            @{ Rule = 'Use each key one time'; Reason = 'it does not have its jobs in one block'; Find = "jobs:`n"; Bad = "Jobs:`n  a:`n    runs-on: x`njobs:`n"; Good = "jobs:`n" }
+            @{ Rule = 'Use each key one time'; Reason = 'the workflow, the job or one of its steps has a key two times'; Find = '    timeout-minutes: 5'; Bad = "    timeout-minutes: 5`n    Timeout-Minutes: 5"; Good = '    timeout-minutes: 5' }
+            @{ Rule = 'In brackets'; Reason = 'line 9 has a list in brackets that the factory cannot read'; Find = $run; Bad = "      - run: a`n        with: { a: [b: c] }"; Good = "      - run: a`n        with: { a: [b, c] }" }
+            @{ Rule = 'In brackets'; Reason = 'line 8 has a mapping in brackets that the factory cannot read'; Find = $run; Bad = '      - { run: "a" "b" }'; Good = '      - { run: "a", name: "b" }' }
+            @{ Rule = 'In brackets'; Reason = 'line 8 has a value in brackets that the factory cannot read'; Find = $run; Bad = '      - { run: &a b }'; Good = '      - { run: b }' }
+            @{ Rule = 'In brackets'; Reason = 'line 8 has text after a value in brackets'; Find = $run; Bad = '      - { run: a } b'; Good = '      - { run: a } # b' }
+            @{ Rule = 'In brackets'; Reason = 'a bracket in it does not end'; Find = "          Write-Host 'Every job passed.'`n"; Bad = "          Write-Host 'Every job passed.'`npermissions: {`n"; Good = "          Write-Host 'Every job passed.'`npermissions: {}`n" }
+            @{ Rule = 'In brackets'; Reason = 'its list of jobs is not clear'; Find = $lint; Bad = "  lint:`n    env: { A: 1,`n  b:`n    }`n"; Good = "  lint:`n    env: { A: 1,`n      b: 2`n    }`n" }
+            @{ Rule = 'Give each anchor'; Reason = 'line 8 has an anchor that the factory does not read'; Find = $run; Bad = '      - run: &a.b c'; Good = '      - run: &a-b c' }
+            @{ Rule = 'Give each anchor'; Reason = 'line 8 has an anchor that the factory does not read'; Find = $run; Bad = '      - run: &a &b c'; Good = '      - run: &a c' }
+            @{ Rule = 'Give each anchor'; Reason = 'line 9 uses an anchor name a second time'; Find = $run; Bad = "      - run: &a b`n      - run: &A c"; Good = "      - run: &a b`n      - run: &c c" }
+            @{ Rule = 'Give each anchor'; Reason = 'line 8 has an alias with no anchor before it'; Find = $run; Bad = '      - run: *a'; Good = "      - run: &a b`n      - run: *a" }
+            @{ Rule = 'Give each anchor'; Reason = 'line 9 has an alias that the factory does not read'; Find = $run; Bad = "      - run: &a b`n      - run: *a.b"; Good = "      - run: &a b`n      - run: *a # b" }
+            @{ Rule = 'Give each anchor'; Reason = 'line 9 has an alias that the factory does not read'; Find = $run; Bad = "      - run: &a b`n      - [*a.b]"; Good = "      - run: &a b`n      - [*a]" }
+            @{ Rule = 'Write `jobs` as'; Reason = 'it has no jobs'; Find = "jobs:`n"; Bad = "work:`n"; Good = "jobs:`n" }
+            @{ Rule = 'Write `jobs` as'; Reason = 'it has no jobs'; Find = "jobs:`n"; Bad = "jobs:`nenv:`n"; Good = "jobs:`n" }
+            @{ Rule = 'Write `jobs` as'; Reason = 'its jobs are not written as a block'; Find = "jobs:`n"; Bad = "jobs: { a: { runs-on: x } }`nenv:`n"; Good = "jobs: # a`n" }
+            @{ Rule = 'Write `jobs` as'; Reason = 'line 5 is not a job id'; Find = $lint; Bad = "  a: { runs-on: x }`n  lint:`n"; Good = "  lint:`n    env: { a: x }`n" }
+            @{ Rule = 'Write `jobs` as'; Reason = 'line 5 is not a job id'; Find = $lint; Bad = "  `"lint`":`n"; Good = "  lint: # a`n" }
+            @{ Rule = 'Write `jobs` as'; Reason = 'line 6 is not indented as a job'; Find = $lint; Bad = "    a:`n  lint:`n"; Good = "  lint:`n" }
+            @{ Rule = 'Write `jobs` as'; Reason = 'its job lint is not a block of keys'; Find = "  lint:`n    runs-on: ubuntu-latest`n    steps:`n      - run: ./lint.sh"; Bad = '  lint:'; Good = "  lint:`n    runs-on: x" }
+            @{ Rule = 'Give the key `name`'; Reason = 'the name of its job lint is not one plain text'; Find = $lint; Bad = "  lint:`n    name:`n"; Good = "  lint:`n    name: 'Publish `"docs`"'`n" }
+            @{ Rule = 'Give the key `name`'; Reason = 'the name of its job lint is not one plain text'; Find = $lint; Bad = "  lint:`n    name: [a]`n"; Good = "  lint:`n    name: `"Publish \`"docs\`"`"`n" }
+            @{ Rule = 'Give the key `name`'; Reason = 'the name of its job lint is not one plain text'; Find = $lint; Bad = "  lint:`n    name: a`n    Name: b`n"; Good = "  lint:`n    name: |`n      a`n" }
+            @{ Rule = 'Give the key `name`'; Reason = 'the name of its job ci-result is CI result with an escape, or with other spaces or line breaks'; Find = 'name: CI result'; Bad = 'name: "CI  result"'; Good = 'name: "CI result"' }
+            @{ Rule = 'Give the keys of one block'; Reason = 'line 9 has an indent that does not agree with the lines above it'; Find = $run; Bad = "      - run: 'a'`n          name: b"; Good = "      - run: 'a'`n        name: b" }
+            @{ Rule = 'Give the keys of one block'; Reason = 'line 10 is less indented than an empty line before it'; Find = $run; Bad = "      - run: |`n              `n          a"; Good = "      - run: |`n`n          a" }
+            @{ Rule = 'Write one YAML document'; Reason = 'line 2 starts or ends a YAML document'; Find = "name: CI`n"; Bad = "name: CI`n---`n"; Good = "---`nname: CI`n" }
+            @{ Rule = 'Write one YAML document'; Reason = 'it has a control character or an unusual line break'; Find = $run; Bad = "      - run: a$([char]7)b"; Good = $run }
+            @{ Rule = 'Keep a file at 200,000'; Reason = 'it has more than 200000 characters'; Find = $run; Bad = "$run`n" + ("# aaaaaaaaaaaaa`n" * 13000); Good = "$run`n" + ("# aaaaaaaaaaaaa`n" * 100) }
+            @{ Rule = 'Keep a file at 200,000'; Reason = 'line 8 has more than 20000 characters'; Find = $run; Bad = $run + ('a' * 20000); Good = $run + ('a' * 15000) }
+            @{ Rule = 'Keep a file at 200,000'; Reason = 'line 8 is too deep'; Find = $run; Bad = "      - [$('[' * 45)$(']' * 45)]"; Good = "      - [$('[' * 20)$(']' * 20)]" }
+            @{ Rule = 'Keep a file at 200,000'; Reason = 'its aliases stand for too many lines'; Find = $lint; Bad = "  long:`n    env:`n      A: &a [$(@(1..9000 | ForEach-Object { 'c' }) -join ",`n      ")]`n$(@(1..12 | ForEach-Object { "  j${_}:`n    steps: *a`n" }) -join '')$lint"; Good = "  long:`n    env:`n      A: &a [c]`n  j:`n    steps: *a`n$lint" }
+            @{ Rule = 'In the job `CI result`'; Reason = 'the job is an alias'; Find = "  ci-result:`n    name: CI result`n"; Bad = "  base:`n    env:`n      A: &j { name: CI result, needs: [lint, tests] }`n  ci-result:`n    *j`n  old:`n"; Good = "  ci-result:`n    name: 'CI result'`n" }
+            @{ Rule = 'In the job `CI result`'; Reason = 'the needs of the job is not a plain list of jobs'; Find = 'needs: [lint, tests]'; Bad = 'needs: { lint: tests }'; Good = "needs:`n      - lint`n      - tests" }
+        )
+    }
+    BeforeAll {
+        $guide = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/agent-guide.md')).Replace("`r`n", "`n")
+        $part = [regex]::Match($guide, '(?s)\n\*\*The forms that the factory reads\.\*\* [^\n]*\n\n(?<rules>(?:- [^\n]+\n)+)\n')
+        $script:rules = @($part.Groups['rules'].Value.TrimEnd("`n") -split "`n" | ForEach-Object { $_.Substring(2) })
+
+        function Get-SfTestState {
+            param([string]$Text)
+            InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) Get-SfCiResultJobState -Path 'ci.yml' -Read (Read-SfWorkflowJobs -Text $t) }
+        }
+        function Get-SfTestReason {
+            <#
+                Each reason that the code of the three readers can give, as a
+                pattern: a part that the code fills in is any text. A call
+                that gives a reason in another way than as a text is an odd one.
+            #>
+            $reasons = [System.Collections.Generic.List[string]]::new()
+            $odd = [System.Collections.Generic.List[string]]::new()
+            foreach ($file in 'WorkflowYaml', 'CiWorkflow', 'CiResultJob') {
+                $path = Join-Path $script:repoRoot "src/SoftwareFactory/Private/bootstrap/$file.ps1"
+                $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)
+                foreach ($node in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -or $n -is [System.Management.Automation.Language.ThrowStatementAst] }, $true)) {
+                    $text = $null; $lead = ''
+                    if ($node -is [System.Management.Automation.Language.CommandAst]) {
+                        $first = $node.CommandElements[0]
+                        if ($node.GetCommandName() -ceq 'New-SfYamlError') { $text = $node.CommandElements[2]; $lead = 'line \d+ ' }
+                        elseif ($first -is [System.Management.Automation.Language.VariableExpressionAst] -and $first.VariablePath.UserPath -cin 'notKnown', 'answer') { $text = $node.CommandElements[1] }
+                        else { continue }
+                    }
+                    elseif ($node.Pipeline.Extent.Text.StartsWith('(New-SfYamlError ')) { continue }
+                    else { $text = $node.Pipeline.PipelineElements[0].Expression }
+                    # A reason that another reader gave, or no reason.
+                    # A throw of another function is not the reader's own.
+                    if ($file -cne 'WorkflowYaml' -and $node -is [System.Management.Automation.Language.ThrowStatementAst] -and -not "$($text.Value)".StartsWith('workflow-yaml: ')) { continue }
+                    if ($text.Extent.Text -cmatch '^(\$\w+\.Reason|\$null)$') { continue }
+                    if ($text -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -and $text -isnot [System.Management.Automation.Language.ExpandableStringExpressionAst]) { $odd.Add($node.Extent.Text); continue }
+                    if ($node -is [System.Management.Automation.Language.ThrowStatementAst] -and -not $text.Value.StartsWith('workflow-yaml: ')) { $odd.Add($node.Extent.Text); continue }
+                    $value = $text.Value -creplace '^workflow-yaml: ', ''
+                    foreach ($nested in @($text.NestedExpressions | Where-Object { $_ })) { $value = $value.Replace($nested.Extent.Text, '~') }
+                    $reasons.Add('^' + $lead + [regex]::Escape($value).Replace('~', '.+') + '\z')
+                }
+            }
+            [pscustomobject]@{ Reasons = @($reasons | Sort-Object -Unique); Odd = $odd.ToArray() }
+        }
+    }
+
+    It 'refuses the form, and reads the same thing in the form of the guide: <Reason> (<Rule>)' -ForEach $script:forms {
+        $bad = Get-SfTestState (Edit-SfTestText $Find $Bad)
+        # The reason of the aliases comes with the sentence on continue-on-error.
+        $bad.Sentence.Contains(": $Reason. The guard then refuses each merge.") | Should -BeTrue -Because $bad.Sentence
+        $good = Get-SfTestState (Edit-SfTestText $Find $Good)
+        $good.Known | Should -BeTrue -Because $good.Sentence
+        $good.Count | Should -Be 1
+        $good.Sentence | Should -Not -Match 'Not known'
+        @($script:rules | Where-Object { $_.StartsWith($Rule, [System.StringComparison]::Ordinal) }).Count | Should -Be 1 -Because "one line of the guide starts with: $Rule"
+    }
+
+    It 'has a case for each line of the guide' -ForEach @(@{ Forms = $script:forms }) {
+        $script:rules.Count | Should -BeGreaterThan 10
+        foreach ($line in $script:rules) { @($Forms | Where-Object { $line.StartsWith($_.Rule, [System.StringComparison]::Ordinal) }).Count | Should -BeGreaterThan 0 -Because "no case proves this line of the guide: $line" }
+    }
+
+    It 'has a case for each reason that the readers can give' -ForEach @(@{ Forms = $script:forms }) {
+        $all = Get-SfTestReason
+        $all.Odd | Should -BeNullOrEmpty -Because 'each reason must be a text that this test can read'
+        $all.Reasons.Count | Should -BeGreaterThan 40
+        foreach ($pattern in $all.Reasons) { @($Forms | Where-Object { $_.Reason -cmatch $pattern }).Count | Should -BeGreaterThan 0 -Because "no case, so no line of the guide, has the reason $pattern" }
     }
 }
 
