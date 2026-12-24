@@ -82,7 +82,7 @@ can (SF-OWNER-LABEL-SANDBOX-1). On the GitHub
 Actions host each workflow of the target has the coordinator's identity
 (SF-ACTIONS-HOST-IDENTITY-1).
 
-**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (160 tests of the parser,
+**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (170 tests of the parser,
 the rules and the step table, after review round 2). `tests/unit/Coordinator.Tests.ps1` has a new
 part with whole runs on a model of GitHub: a removed wait, a reset round, a
 changed work type, the owner's repair of each, a failed read, a late event,
@@ -168,7 +168,9 @@ with no error. They take 5 minutes, so they are not in the suite.
 The same kind of gap is in the pause's reader on main. It is filed as
 SF-CONTROL-LABEL-REMOVAL-1.
 
-Mutations of the round: @@M@@
+Mutations of the round: 50 applied, 50 caught. The first pass left nine
+survivors. Eight were missing tests. One was a better rule than the code: a
+label that the run wrote and that is gone is Not known.
 
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),

@@ -157,7 +157,9 @@ function Get-SfTrustedLabelProblem {
 
     $now = @($Labels | Where-Object { $_ -like "$prefix*" } | ForEach-Object { $_.ToLowerInvariant() })
     foreach ($own in @($OwnLabels | Where-Object { $_ -like "$prefix*" } | ForEach-Object { $_.ToLowerInvariant() })) {
-        if ($now -ccontains $own -and $null -eq $on[$own]) {
+        # Also when it is gone from the job ticket: then it is a label with no
+        # event that removed it.
+        if ($null -eq $on[$own]) {
             $on[$own] = 'trusted'
             $last = $own
             if ($lost -ceq 'coordinator') { $lost = $null }

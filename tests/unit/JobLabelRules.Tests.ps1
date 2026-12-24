@@ -150,6 +150,9 @@ Describe 'the round: only an owner lowers it, and the coordinator raises it by o
         @{ What = 'an owner put back what a worker changed'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2', 'worker +round:1', 'owner -round:1', 'owner +round:2') }
         @{ What = 'the coordinator removed the round and set the same one again'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'coordinator -round:1', 'coordinator +round:1') }
         @{ What = 'a worker set a round label and removed it'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'worker +round:3', 'worker -round:3') }
+        @{ What = 'a Not known author set the label that was on'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'noField +round:1') }
+        @{ What = 'a worker set the older round label again while it was on'; Labels = @('round:1', 'round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'worker +round:1') }
+        @{ What = 'the coordinator set the oldest round label again while it was on'; Labels = @('round:1', 'round:2', 'round:3'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator +round:3', 'coordinator +round:1') }
         @{ What = 'a worker removed an older round label'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'worker -round:1') }
         @{ What = 'a worker set the label that was on'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker +round:2') }
     ) {
@@ -168,6 +171,7 @@ Describe 'the round: only an owner lowers it, and the coordinator raises it by o
         @{ What = 'a worker removed the round label'; Labels = @(); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2') }
         @{ What = 'a worker removed the round label and set the same one'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2', 'worker +round:2') }
         @{ What = 'a worker removed the round label, and the coordinator set round 1'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2', 'coordinator +round:1') }
+        @{ What = 'a worker removed the round, and the coordinator set it, removed it and set it again'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'worker -round:1', 'coordinator +round:1', 'coordinator -round:1', 'coordinator +round:1') }
         @{ What = 'an owner lowered the round and removed one other label, and a worker removed the round of the owner'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator +round:3', 'owner -round:1', 'owner +round:1', 'owner -round:3', 'worker -round:1') }
         @{ What = 'the label name is in capitals'; Labels = @('Round:1'); Lines = @('worker +Round:1') }
     ) {
@@ -186,6 +190,7 @@ Describe 'the work type: the coordinator sets it once, and only an owner replace
         @{ What = 'an owner set it before routing'; Labels = @('worker:a'); Lines = @('owner +worker:a') }
         @{ What = 'an owner replaced it'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner -worker:a', 'owner +worker:b') }
         @{ What = 'an owner added the new type and then removed the old one'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner +worker:b', 'owner -worker:a') }
+        @{ What = 'an owner cleared the change of a worker with another label, and the coordinator routed again'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'worker -worker:a', 'worker +worker:a', 'owner -worker:c', 'coordinator +worker:b', 'worker -worker:a') }
         @{ What = 'an owner removed it, and the coordinator routed again'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner -worker:a', 'coordinator +worker:b') }
     ) {
         $rules = Get-SfRules -Labels $Labels -Events (New-SfRuleEvent $Lines)
@@ -199,6 +204,7 @@ Describe 'the work type: the coordinator sets it once, and only an owner replace
         @{ What = 'a worker replaced the type of the owner'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'worker -worker:a', 'worker +worker:b') }
         @{ What = 'the coordinator''s own identity replaced it'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'coordinator +worker:b', 'coordinator -worker:a') }
         @{ What = 'a worker removed it'; Labels = @(); Lines = @('coordinator +worker:a', 'worker -worker:a') }
+        @{ What = 'the coordinator''s own identity set a second type'; Labels = @('worker:a', 'worker:b'); Lines = @('coordinator +worker:a', 'coordinator +worker:b') }
         @{ What = 'the coordinator''s own identity removed it'; Labels = @(); Lines = @('coordinator +worker:a', 'coordinator -worker:a') }
         @{ What = 'the coordinator''s own identity removed it, and GitHub does not list the next type yet'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'coordinator -worker:a') }
         @{ What = 'an owner set two types, and a worker removed the older one'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'owner +worker:b', 'worker -worker:a') }
@@ -227,6 +233,8 @@ Describe 'the round and the work type: Not known is its own answer' {
         @{ What = 'a worker set a round, and it is gone with no event'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'worker +round:3') }
         @{ What = 'an owner set two types, and the older one is gone with no event'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'owner +worker:b') }
         @{ What = 'a Not known author set the older round again'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'noField +round:1', 'worker -round:1') }
+        @{ What = 'a Not known author removed the type, the coordinator routed, and an owner set the first type'; Labels = @('worker:a', 'worker:b'); Lines = @('coordinator +worker:a', 'noField -worker:a', 'coordinator +worker:b', 'owner +worker:a') }
+        @{ What = 'a removal that does not fit, and then a change of the coordinator that does'; Labels = @('round:1', 'round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'worker -round:3', 'coordinator -round:2', 'coordinator +round:2') }
         @{ What = 'a worker removed a round that no event set'; Labels = @(); Lines = @('worker -round:2') }
         @{ What = 'the coordinator removed a round that no event set'; Labels = @('round:3'); Lines = @('coordinator -round:2', 'coordinator +round:1', 'coordinator +round:2', 'coordinator +round:3', 'coordinator -round:2') }
         @{ What = 'a Not known author removed a round that no event set'; Labels = @(); Lines = @('noField -round:2') }
@@ -280,6 +288,16 @@ Describe 'the round and the work type: Not known is its own answer' {
         # the run did: GitHub does not list the new label yet.
         (Get-SfRules -Labels @('round:2') -Events (New-SfRuleEvent @('coordinator +round:1', 'worker -round:1')) -OwnLabels @('round:2')).round | Should -Not -BeNullOrEmpty
         (Get-SfRules -Labels @('worker:b') -Events (New-SfRuleEvent @('coordinator +worker:a', 'worker -worker:a')) -OwnLabels @('worker:b')).workType | Should -Not -BeNullOrEmpty
+    }
+
+    It 'a label the run wrote that is gone from the job ticket is Not known' {
+        (Get-SfRules -Labels @('round:1') -Events (New-SfRuleEvent @('coordinator +round:1')) -OwnLabels @('round:2')).known | Should -BeFalse
+    }
+
+    It 'a run that wrote two rounds one after the other goes on with the newest' {
+        $rules = Get-SfRules -Labels @('round:3') -Events (New-SfRuleEvent @('coordinator +round:1')) -OwnLabels @('round:2', 'round:3')
+        $rules.known | Should -BeTrue
+        $rules.round | Should -BeNullOrEmpty
     }
 
     It 'a label the run wrote does not make a Not known part of the events clear: <What>' -ForEach @(
