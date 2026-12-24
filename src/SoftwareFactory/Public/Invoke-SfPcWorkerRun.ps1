@@ -145,12 +145,11 @@ function Invoke-SfPcWorkerRun {
         $worker = $item.Worker
         $folder = Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $job -Worker $worker
         # A folder that is missing, or not this worker's, says nothing of the
-        # worker: it was moved (a module that names it in another way, another
-        # worker root) or deleted, or another PC has it. The command makes no
+        # worker. The words name the causes that are known. The command makes no
         # folder here: an empty one reads as "no worker started"
         # (SF-PC-WORKER-FOLDER-MOVE-1).
         if (-not (Test-SfPcWorkerFolderOwner -Folder $folder -StartRecordId ([long]$worker['id']) -Claim $item.Claim)) {
-            $words = 'Not known: the command found no folder of this worker on this PC. The folder was moved or deleted, or another PC started the worker. The worker can still run and push.'
+            $words = 'Not known: no folder on this PC shows that it is the folder of this worker. Possible causes: the folder was moved or deleted, the command cannot read it, another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push.'
             $did = 'The command wrote no end record.'
             if ($name -ceq 'stop') { $words = "the job is stopped. $words"; $did = 'The command stopped nothing and wrote no end record.' }
             return [pscustomobject]@{ Answer = $null; Reason = "$words $did $(Get-SfPcWorkerEndByHandWords -Job $job -Worker $worker)" }
@@ -222,7 +221,7 @@ function Invoke-SfPcWorkerRun {
         if ($item.Action -ceq 'status' -and $ran.Reason) { $said = " The status script said: $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)" }
         switch ($done) {
             'written' {
-                if ($item.Action -ceq 'stop') { $count.Stopped++; $lines.Add("${head}: the job is stopped. The command stopped the worker and wrote the end record with failed.") }
+                if ($item.Action -ceq 'stop') { $count.Stopped++; $lines.Add("${head}: the job is stopped. $(if ($ran.Answer -ceq 'stopped') { 'The command stopped the worker and wrote' } else { 'The worker did not run. The command wrote' }) the end record with failed.") }
                 else { $count.Ended++; $lines.Add("${head}: the worker ended with no end record. The command wrote the end record with failed.$said") }
                 if ($isBuilder -and $runningOf.ContainsKey($key)) { $runningOf[$key]-- }
             }
@@ -237,6 +236,7 @@ function Invoke-SfPcWorkerRun {
 
     # ---- 4. the new start records ----
     $claims = 0
+    $linkHelp = 'If the worker folder itself is the link, remove that link.'
     $toolSignIn = @{}
     $toolProgram = @{}
     foreach ($p2 in @($plans | Where-Object { $_.Item.Action -cin 'start', 'untrusted', 'nothing' })) {
@@ -319,8 +319,11 @@ function Invoke-SfPcWorkerRun {
         # stops after its claim leaves the proof that this PC posted it
         # (SF-PC-WORKER-FOLDER-MOVE-1).
         $token = New-SfLockToken
-        try { Write-SfPcWorkerClaimFile -Folder $folder -Token $token }
+        # A folder behind a link posts no claim: the clear and the clone would
+        # act where the link points.
+        try { $linkProblem = Write-SfPcWorkerClaimFile -Folder $folder -Token $token }
         catch { $lines.Add("${head}: Not known: the command could not write to the worker folder. It posted no claim."); continue }
+        if ($linkProblem) { $lines.Add("${head}: $linkProblem $linkHelp The command posted no claim."); continue }
 
         # The claim: two runs at once start one worker.
         $claims++
@@ -346,11 +349,12 @@ function Invoke-SfPcWorkerRun {
         # The worker folder (computed before the claim), with the full names
         # of the worker and a new clone of the default branch.
         try {
-            Clear-SfPcWorkerFolder -Folder $folder -Token $token
+            $linkProblem = Clear-SfPcWorkerFolder -Folder $folder -Token $token
+            if ($linkProblem) { $lines.Add("${head}: $linkProblem $linkHelp The command cleared nothing and wrote no end record."); continue }
             Write-SfPcWorkerFolderFile -Folder $folder -Repository $Repository -Job $job -Worker $worker
         }
         catch {
-            $lines.Add("${head}: Not known: the command could not make the worker folder. It wrote no end record. The next run reads the worker as not running.")
+            $lines.Add("${head}: Not known: the command could not make the worker folder. It wrote no end record. A later run reads the worker.")
             continue
         }
         try { Copy-SfPcRepository -Repository $Repository -Branch $branch -Destination (Join-Path $folder 'clone') -TimeoutSeconds $limits.CloneSeconds }

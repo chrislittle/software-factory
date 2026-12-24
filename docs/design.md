@@ -5166,9 +5166,26 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     lowest claim, or with `worker-folder.json` for the same start record.
     A worker of an older module has only the second file.
   - Without that proof, the command runs no status script and no stop
-    script, and writes no end record. It makes no folder. The line says
+    script, and writes no end record. It makes no folder. The line names
+    the possible causes, and says
     that the worker can still run and push. For a stopped job, the line
     also says that the command stopped nothing.
+  - A link (a symbolic link or a junction). When the worker folder, the job
+    folder, the worker root or a folder above it is a link, the command
+    posts no claim. A clear, a claim file or a clone would act where the
+    link points. The line says to set `SF_PC_WORKER_ROOT` to the full path
+    with no link, or to remove a link that is the worker folder itself.
+    This is the rule of SF-PC-WORKER-FOLDERS-1 for a delete, also for a
+    root that the owner made a link. The command checks before it writes
+    the claim file, and again just before the clear. The check and the list
+    of the files are two steps: a change between them is a limit.
+    `worker-folder.json`, the start record file and the clone come only
+    after the second check. The status and the stop script read through a
+    link: they delete nothing, and the files still prove the worker. So a
+    worker that runs under a linked root is still read and stopped.
+  - The clear deletes first what proves the folder for an earlier claim,
+    then `run-worker.ps1`, then the rest. So a clear that stops partway
+    never says that an earlier worker did not start.
   - The start writes `run-worker.ps1` before the process begins, and
     removes it when no process began. So a folder with no `worker.json`
     has three answers. With no `run-worker.ps1`, no worker started: the
@@ -5180,8 +5197,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
 
     | Case | What the command says |
     |---|---|
-    | The run stopped after its claim, in the clone, or before the start script began the process | Known: no worker started. A later run writes the end record `failed`. |
-    | The start script stopped after the process began, before `worker.json` | Not known, until the wrapper writes `exit.json`. |
+    | The run stopped after its claim, in the clone, or before the start script wrote `run-worker.ps1` | Known: no worker started. A later run writes the end record `failed`. |
+    | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner or the time limit ends the wait. |
+    | The run stopped in the clear, before it deleted the `run-worker.ps1` of an earlier start | Not known, also when nothing started |
+    | A `worker-folder.json` that the command cannot read, or an older module that stopped just after its claim | Not known |
     | The folder has another name, or another root | Not known |
     | The owner deleted the folder | Not known |
     | Another PC won the claim (SF-PC-WORKER-TWO-PCS-1) | Not known |
@@ -5190,7 +5209,9 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - What ends the wait: the time limit of the work type (section 14.3). It
     is not built (SF-WORKER-TIME-LIMIT-1). Until then the coordinator
     reads a builder that runs, and the job waits. The line gives the owner
-    the end record to post when he knows that the worker does not run. The
+    the end record to post when the worker does not run, and names the
+    accounts that count: one in `owners` for a builder, and a trusted
+    source of the same kind for a reviewer or a security reviewer. The
     coordinator reads that comment as a failed worker. The job ticket and
     the app do not show the line (SF-PC-WORKER-NOT-KNOWN-WORD-1).
   - A builder that is Not known keeps its place in the limit of PC workers.

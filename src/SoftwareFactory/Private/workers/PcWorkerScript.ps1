@@ -125,6 +125,11 @@ function Write-SfPcWorkerClaimFile {
         next (SF-PC-WORKER-FOLDER-MOVE-1). It deletes nothing: a worker of
         another run can be in the folder.
 
+        Returns $null when the file is written. Returns the reason, and
+        writes no file, when the folder or a folder above it is a link
+        (Get-SfPcFolderLinkProblem): the file, the clear and the clone would
+        then act in another place. Throws when it cannot write.
+
         Why before the claim: a run can stop just after its claim. Without
         this file, the next run finds a claim and no folder, and that is the
         same picture as a folder that moved. With it, the next run knows that
@@ -134,25 +139,64 @@ function Write-SfPcWorkerClaimFile {
         nothing.
     #>
     [CmdletBinding()]
+    [OutputType([string])]
     param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token)
     if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
+    # The check comes before the folder is made, so nothing is made behind a
+    # link. It begins at the first part of the path that is there. A link
+    # whose target is gone is there too (GetAttributes reads the link).
+    $there = $Folder
+    while ($there) {
+        try { $null = [System.IO.File]::GetAttributes($there); break }
+        catch [System.IO.FileNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
+        catch [System.IO.DirectoryNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
+    }
+    if (-not $there) { throw 'No part of the path of the worker folder is there.' }
+    $problem = Get-SfPcFolderLinkProblem -Path $there
+    if ($problem) { return $problem }
     $null = [System.IO.Directory]::CreateDirectory($Folder)
     [System.IO.File]::WriteAllText((Join-Path $Folder "claim-$Token"), 'The Software Factory posted the claim with this token from this PC.', [System.Text.UTF8Encoding]::new($false))
+    $null
+}
+
+function Remove-SfPcWorkerFolderEntry {
+    <# Deletes one entry of a worker folder. For a link in the folder it deletes the link, never what the link points to. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.IO.FileSystemInfo]$Entry)
+    if ($Entry -is [System.IO.DirectoryInfo]) { [System.IO.Directory]::Delete($Entry.FullName, $true) } else { $Entry.Delete() }
 }
 
 function Clear-SfPcWorkerFolder {
     <#
         Deletes everything in a worker folder except the file of the claim
-        with -Token, for a new start. The delete of a link deletes the link,
-        never what it points to.
+        with -Token, for a new start. Returns $null, or the reason that it
+        deleted nothing: the folder or a folder above it is a link
+        (Get-SfPcFolderLinkProblem). A list of a linked folder gives the files
+        of its target, so the check is here again, just before the list: the
+        folder can change while the command waits after its claim. The check
+        and the list are two steps, so a change between them is a limit.
+        Throws when an entry cannot be deleted.
+
+        The order, for a run that stops partway:
+        1. what proves the folder for an earlier claim (the other claim files
+           and worker-folder.json). An earlier worker can still run. Without
+           its wrapper, the folder would say that it never started;
+        2. run-worker.ps1. While an old one is there, the folder says that a
+           process of the new claim began;
+        3. the rest.
     #>
     [CmdletBinding()]
+    [OutputType([string])]
     param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token)
     if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
-    foreach ($entry in [System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos()) {
-        if ($entry.Name -ceq "claim-$Token") { continue }
-        if ($entry -is [System.IO.DirectoryInfo]) { [System.IO.Directory]::Delete($entry.FullName, $true) } else { $entry.Delete() }
-    }
+    $problem = Get-SfPcFolderLinkProblem -Path $Folder
+    if ($problem) { return $problem }
+    $entries = @([System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos() | Where-Object { $_.Name -cne "claim-$Token" })
+    $proofs = @($entries | Where-Object { $_.Name -clike 'claim-*' -or $_.Name -ceq 'worker-folder.json' })
+    $wrapper = @($entries | Where-Object { $_.Name -ceq 'run-worker.ps1' })
+    $rest = @($entries | Where-Object { $_ -notin $proofs -and $_ -notin $wrapper })
+    foreach ($entry in $proofs + $wrapper + $rest) { Remove-SfPcWorkerFolderEntry -Entry $entry }
+    $null
 }
 
 function Test-SfPcWorkerFolderOwner {
@@ -166,6 +210,10 @@ function Test-SfPcWorkerFolderOwner {
         False for anything else: no folder, an empty one, the folder of
         another start record, or a file that it cannot read. The command then
         knows nothing of the worker, and says Not known.
+
+        It reads through a link. An owner can move a folder and leave a link
+        to it, and the content still proves the worker. The read, the status
+        script and the stop script delete nothing in the folder.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -190,12 +238,14 @@ function Get-SfPcWorkerNoRecordState {
           ended        run-worker.ps1 and exit.json are there: the wrapper
                        wrote its exit code;
           began        run-worker.ps1 is there and no exit.json: a worker
-                       process began, and it can still run;
+                       process can have begun, and it can still run;
           not-started  no run-worker.ps1, and a file that the command writes
                        before a start is there: no worker began here;
           not-known    none of these files: the folder says nothing.
         Start-SfPcWorkerProcess writes run-worker.ps1 before the process
-        begins, and removes it when no process began.
+        begins, and removes it when no process began. A script that stops
+        between that write and the begin leaves the file with no process:
+        that reads as began, never as not-started.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -211,15 +261,21 @@ function Get-SfPcWorkerNoRecordState {
 
 function Get-SfPcWorkerEndByHandWords {
     <#
-        How the owner ends the wait for a worker whose state is Not known:
-        the end record that he posts himself (design section 7). The command
-        starts a worker only when its own account can end that kind of worker
-        (Test-SfPcPosterCounts), so a comment from that account counts.
+        How a person ends the wait for a worker whose state is Not known: an
+        end record posted by hand (design section 7). The words name the
+        accounts that count (Test-SfWorkerEndAuthor): an account in owners
+        for a builder, and a trusted source of its own kind for a reviewer
+        or a security reviewer.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][System.Collections.IDictionary]$Worker)
-    "If you know that the worker does not run, post this line as a comment on issue ${Job}: " +
+    $who = switch -CaseSensitive ([string]$Worker['kind']) {
+        'reviewer' { 'a trusted source of the kind reviewer' }
+        'security-reviewer' { 'a trusted source of the kind securityReviewer' }
+        default { 'an account in owners' }
+    }
+    "If you know that the worker does not run, post an end record. It counts only from $who in the settings file. Post this line as a comment on issue ${Job}: " +
     (New-SfWorkerEndLine -Kind ([string]$Worker['kind']) -Round ([int]$Worker['round']) -StartCommit ([string]$Worker['startCommit']) -Result failed)
 }
 

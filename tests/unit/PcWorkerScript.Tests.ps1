@@ -270,7 +270,7 @@ Describe 'the status and stop script answers' {
 
 Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
     BeforeAll {
-        $script:byHand = 'If you know that the worker does not run, post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
+        $script:byHand = 'If you know that the worker does not run, post an end record. It counts only from an account in owners in the settings file. Post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
         $script:types = @{ 'claude-code-pc-builder' = 'claude-code'; 'copilot-cli-pc-builder' = 'copilot-cli' }
         function Write-SfTestFile { param([string]$Folder, [string]$Name, [string]$Text = '# text') [System.IO.File]::WriteAllText((Join-Path $Folder $Name), $Text) }
     }
@@ -293,6 +293,15 @@ Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
         $want = if ($Answer -ceq 'not-known') { "$Reason $script:byHand" } else { $Reason }
         $r.Doc.reason | Should -BeExactly $want
         Should -Invoke -ModuleName SoftwareFactory Stop-SfPcWorkerProcess -Times 0 -Exactly
+    }
+
+    It 'the end record by hand names who can post it: a <Kind>' -ForEach @(
+        @{ Kind = 'builder'; Who = 'an account in owners in the settings file' }
+        @{ Kind = 'reviewer'; Who = 'a trusted source of the kind reviewer in the settings file' }
+        @{ Kind = 'security-reviewer'; Who = 'a trusted source of the kind securityReviewer in the settings file' }
+    ) {
+        $words = InModuleScope SoftwareFactory -Parameters @{ k = $Kind } { param($k) Get-SfPcWorkerEndByHandWords -Job 7 -Worker ([ordered]@{ kind = $k; round = 2; startCommit = 'a' * 40 }) }
+        $words | Should -BeExactly "If you know that the worker does not run, post an end record. It counts only from $Who. Post this line as a comment on issue 7: end worker $Kind round 2 commit $('a' * 40) result failed"
     }
 
     It 'a wrapper that wrote its exit code <Code> ended: status <Status>, stop not-running' -ForEach @(

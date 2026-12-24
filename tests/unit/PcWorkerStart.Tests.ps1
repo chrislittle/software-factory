@@ -797,6 +797,7 @@ Describe 'a PC worker that ended, or a stopped job' {
         $body = @($script:h.comments['7'] | Where-Object { ([string]$_.body).StartsWith('end worker ') })[0].body
         $body | Should -Match 'The job is stopped\. The stop script of the builder answered stopped\.'
         $r.Stopped | Should -Be 1
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The command stopped the worker and wrote the end record with failed.'
         $null = $claim
     }
 
@@ -1231,8 +1232,8 @@ Describe 'a worker whose folder the command cannot find is Not known (SF-PC-WORK
         Use-SfTestHub $script:h
         # The status and the stop script answer with the module's own code.
         $script:h.realScripts = $true
-        $script:byHand = 'If you know that the worker does not run, post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
-        $script:noFolder = 'the command found no folder of this worker on this PC. The folder was moved or deleted, or another PC started the worker. The worker can still run and push.'
+        $script:byHand = 'If you know that the worker does not run, post an end record. It counts only from an account in owners in the settings file. Post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
+        $script:noFolder = 'no folder on this PC shows that it is the folder of this worker. Possible causes: the folder was moved or deleted, the command cannot read it, another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push.'
         function Add-SfTestLostWorker {
             <# A claimed worker with no folder of its own on this PC, for each cause. #>
             param([string]$Cause, [string]$WorkType = $script:pcBuilder, [int]$Minutes = 30)
@@ -1335,7 +1336,7 @@ Describe 'a worker whose folder the command cannot find is Not known (SF-PC-WORK
         Add-SfTestLostWorker -Cause 'no folder'
         $r = Invoke-SfTestRun
         $line = @($r.Report | Where-Object { $_ -match 'post this line as a comment on issue 7: ' })[0]
-        $null = Add-SfTestComment -Hub $script:h -Body ($line -replace '^.*post this line as a comment on issue 7: ', '') -App $null -At $script:h.now
+        $null = Add-SfTestComment -Hub $script:h -Body ($line -replace '^.*Post this line as a comment on issue 7: ', '') -App $null -At $script:h.now
         $r2 = Invoke-SfTestRun
         ($r2.Report -join "`n") | Should -Not -Match 'Issue 7'
         $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
@@ -1411,6 +1412,7 @@ Describe 'a run that stopped between the claim and the start still recovers (SF-
         $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
         $r = Invoke-SfTestRun
         $r.Stopped | Should -Be 1
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The worker did not run. The command wrote the end record with failed.'
         Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
     }
 
@@ -1421,7 +1423,7 @@ Describe 'a run that stopped between the claim and the start still recovers (SF-
         $script:h.now = $script:h.now.AddMinutes(30)
         $r = Invoke-SfTestRun
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
-        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: Not known: the status script answered not-known. The start script began a worker process, and the folder has no worker.json. The worker can still run and push. If you know that the worker does not run, post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: Not known: the status script answered not-known. The start script began a worker process, and the folder has no worker.json. The worker can still run and push. If you know that the worker does not run, post an end record. It counts only from an account in owners in the settings file. Post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
         # The wrapper writes exit.json when the tool ends.
         [System.IO.File]::WriteAllText((Join-Path (Get-SfTestWorkerFolder -Hub $script:h) 'exit.json'), '{ "exitCode": 0 }')
         $null = Invoke-SfTestRun
@@ -1467,6 +1469,129 @@ Describe 'a run that stopped between the claim and the start still recovers (SF-
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
         $script:h.clones.Count | Should -Be 0
         @($r.Report) | Should -Contain 'Issue 7, builder, round 1: Not known: the command could not write to the worker folder. It posted no claim.'
+    }
+}
+
+Describe 'a worker folder that is a link (SF-PC-WORKER-FOLDER-MOVE-1, review of 2026-12-24)' {
+    BeforeAll {
+        function New-SfTestLink {
+            <# A folder link: a junction on Windows, a symbolic link elsewhere. #>
+            param([string]$Path, [string]$Target)
+            $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($Path))
+            $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $Path -Target $Target -ErrorAction Stop
+        }
+        function New-SfTestOutside {
+            <# A folder outside the worker root, with files that must survive. #>
+            $outside = Join-Path $script:workerRoots ('out-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+            $null = [System.IO.Directory]::CreateDirectory((Join-Path $outside 'deep'))
+            foreach ($name in 'keep.txt', 'deep/keep.txt', 'run-worker.ps1') { [System.IO.File]::WriteAllText((Join-Path $outside $name), 'keep') }
+            $outside
+        }
+        function Get-SfTestNames {
+            param([string]$Folder)
+            @([System.IO.Directory]::GetFileSystemEntries($Folder, '*', [System.IO.SearchOption]::AllDirectories) | ForEach-Object { $_.Substring($Folder.Length + 1).Replace('\', '/') } | Sort-Object)
+        }
+        $script:kept = @('deep', 'deep/keep.txt', 'keep.txt', 'run-worker.ps1')
+        $script:linkWords = 'Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link. If the worker folder itself is the link, remove that link.'
+    }
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+        $script:outside = New-SfTestOutside
+    }
+
+    It 'a link as <Where> posts no claim, and the target keeps its files and gets none' -ForEach @(
+        @{ Where = 'the worker folder' }, @{ Where = 'the job folder' }, @{ Where = 'the worker root' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        $at = switch ($Where) { 'the worker folder' { $folder } 'the job folder' { [System.IO.Path]::GetDirectoryName($folder) } 'the worker root' { $env:SF_PC_WORKER_ROOT } }
+        New-SfTestLink -Path $at -Target $script:outside
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: $script:linkWords The command posted no claim."
+        Get-SfTestNames -Folder $script:outside | Should -Be $script:kept
+    }
+
+    It 'a folder that becomes a link after the claim is not cleared, and gets no clone: the target keeps its files' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.onWait = {
+            $folder = Get-SfTestWorkerFolder -Hub $script:h
+            [System.IO.Directory]::Delete($folder, $true)
+            New-SfTestLink -Path $folder -Target $script:outside
+        }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: $script:linkWords The command cleared nothing and wrote no end record."
+        Get-SfTestNames -Folder $script:outside | Should -Be $script:kept
+    }
+
+    It 'a worker that runs is still read and stopped through a link: <Where>' -ForEach @(
+        @{ Where = 'the worker folder' }, @{ Where = 'the worker root' }
+    ) {
+        # The owner moved the folder and left a link. The files prove the
+        # worker, and a read or a stop deletes nothing.
+        $script:h.realScripts = $true
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestPcClaim -Hub $script:h -At $script:start.AddMinutes(-30)
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), '{ "id": 4242, "startTicks": 639003000000000000 }')
+        $from = if ($Where -ceq 'the worker root') { $env:SF_PC_WORKER_ROOT } else { $folder }
+        $to = Join-Path $script:workerRoots ('moved-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+        [System.IO.Directory]::Move($from, $to)
+        New-SfTestLink -Path $from -Target $to
+        $before = Get-SfTestNames -Folder $to
+        Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $true }
+        Mock -ModuleName SoftwareFactory Stop-SfPcWorkerProcess { 'stopped' }
+        @((Invoke-SfTestRun).Report) | Should -Contain 'Issue 7, builder, round 1: the worker runs.'
+        $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
+        (Invoke-SfTestRun).Stopped | Should -Be 1
+        Should -Invoke -ModuleName SoftwareFactory Stop-SfPcWorkerProcess -Times 1 -Exactly
+        Get-SfTestNames -Folder $to | Should -Be $before
+    }
+}
+
+Describe 'a clear that stops partway (SF-PC-WORKER-FOLDER-MOVE-1, review of 2026-12-24)' {
+    It 'after <After> deletes: the earlier worker never reads as not started, and the new one never as a worker that ran after the wrapper is gone' -ForEach @(
+        foreach ($k in 0..7) { @{ After = $k } }
+    ) {
+        $folder = Join-Path $TestDrive ('clear-' + [guid]::NewGuid().ToString('n'))
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone'))
+        # An earlier start whose process began, with no worker.json: it can still run.
+        $old = 'o' * 32
+        $new = 'n' * 32
+        foreach ($name in "claim-$old", "claim-$new", 'run-worker.ps1', 'start-record.json', 'worker-command.json', 'worker.log') { [System.IO.File]::WriteAllText((Join-Path $folder $name), 'x') }
+        [System.IO.File]::WriteAllText((Join-Path $folder 'worker-folder.json'), '{ "startRecord": 4001 }')
+        $script:left = $After
+        Mock -ModuleName SoftwareFactory Remove-SfPcWorkerFolderEntry {
+            if ($script:left -le 0) { throw 'The run stopped.' }
+            $script:left--
+            if ($Entry -is [System.IO.DirectoryInfo]) { [System.IO.Directory]::Delete($Entry.FullName, $true) } else { $Entry.Delete() }
+        }
+        $read = InModuleScope SoftwareFactory -Parameters @{ f = $folder; o = $old; n = $new } {
+            param($f, $o, $n)
+            $stopped = $false
+            try { $null = Clear-SfPcWorkerFolder -Folder $f -Token $n } catch { $stopped = $true }
+            $body = 'claim worker builder round 1 commit none type claude-code-pc-builder token '
+            [pscustomobject]@{
+                Stopped  = $stopped
+                OldOwner = Test-SfPcWorkerFolderOwner -Folder $f -StartRecordId 4001 -Claim @{ body = $body + $o }
+                NewOwner = Test-SfPcWorkerFolderOwner -Folder $f -StartRecordId 5001 -Claim @{ body = $body + $n }
+                State    = Get-SfPcWorkerNoRecordState -Folder $f
+            }
+        }
+        $read.Stopped | Should -Be ($After -lt 7)
+        $read.NewOwner | Should -BeTrue
+        # While the folder counts for the earlier worker, it says that a process began.
+        if ($read.OldOwner) { $read.State | Should -BeExactly 'began' }
+        # The two proofs of the earlier worker go first, then the wrapper.
+        $read.State | Should -BeExactly $(if ($After -ge 3) { 'not-started' } else { 'began' })
+        $read.OldOwner | Should -Be ($After -lt 2)
     }
 }
 
