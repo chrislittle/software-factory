@@ -239,12 +239,14 @@ function Build-SfNextStepResult {
     )
     # The ask for a test record run stops in the same way
     # (SF-TEST-RECORD-WRITER-1): it starts a workflow run on the target. So
-    # does the ask for a merge run (SF-MERGE-WORKFLOW-1).
+    # does the ask for a merge run (SF-MERGE-WORKFLOW-1), and the question to
+    # the decider, which spends Claude use (SF-DECIDER-FIRE-1).
     $starts = @($Actions | Where-Object { $_['do'] -ceq 'start-worker' }).Count
-    $asks = @($Actions | Where-Object { $_['do'] -cin 'ask-test-run', 'ask-merge-run' }).Count
+    $asks = @($Actions | Where-Object { $_['do'] -cin 'ask-test-run', 'ask-merge-run', 'ask-decider' }).Count
     if (($starts -or $asks) -and -not ($Context['paused'] -is [bool] -and $Context['paused'] -eq $false)) {
         $none = if ($starts) { 'The coordinator starts no worker.' }
         elseif (@($Actions | Where-Object { $_['do'] -ceq 'ask-merge-run' }).Count) { 'The coordinator asks the merge workflow for no merge call.' }
+        elseif (@($Actions | Where-Object { $_['do'] -ceq 'ask-decider' }).Count) { 'The coordinator does not ask the decider.' }
         else { 'The coordinator asks for no test record run.' }
         if ($Context['paused'] -is [bool] -and $Context['paused']) {
             return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason "The factory is paused. $none")
@@ -466,6 +468,9 @@ function Get-SfFactsStep {
           (a string) for the caller's wait that writes no status, or, when
           -OwnerShown (the status comment still shows a wait for the owner),
           a wait that writes the status again without the wait.
+        - ask (with nothing to add and no owner): the question to the decider,
+          its start, or the wait for its answer (Get-SfDeciderAskStep;
+          SF-DECIDER-FIRE-1).
         A document of any other shape, a label outside the five job fact
         labels, or two labels of one kind is Not known (hard rule 13).
     #>
@@ -482,6 +487,12 @@ function Get-SfFactsStep {
     if (@($add | Where-Object { $_ -isnot [string] -or $allowed -cnotcontains $_ }).Count) { return (& $unreadable) }
     $kinds = @($add | ForEach-Object { $_.Split(':')[0] })
     if (@($kinds | Sort-Object -Unique).Count -ne $kinds.Count) { return (& $unreadable) }
+
+    if ($Facts.Contains('ask')) {
+        $askStep = if (-not $owner -and -not $add.Count) { Get-SfDeciderAskStep -Context $Context -Ask $Facts['ask'] -Reason $why } else { $null }
+        if ($null -eq $askStep) { return (& $unreadable) }
+        return $askStep
+    }
 
     # The status is written in the same step as the label call, so it is
     # built from the labels as they are after it, as the route step does
@@ -618,6 +629,9 @@ function Get-SfNextStep {
         asks for the test record run on that commit; SF-TEST-RECORD-WRITER-1);
         ask-merge-run (commit, pullRequest: the coordinator finds or asks for
         the run of the merge workflow; SF-MERGE-WORKFLOW-1);
+        ask-decider (question, branch: the coordinator writes the question
+        record when question is $null, and starts the decider workflow;
+        SF-DECIDER-FIRE-1);
         merge (commit: the merge call carries it); write-status (status);
         ask-scripts (kinds: the coordinator reads the scripts of the work
         type of each kind and runs this step again; SF-WORKTYPE-SCRIPTS-GATE-1).
@@ -686,6 +700,9 @@ function Get-SfNextStep {
         readWaitAt     = $null
         readWaitShown  = ($read.Result -eq 'ok' -and (Test-SfReadWaitShown -Status $read.Status))
         baseStatus     = $(if ($read.Result -eq 'ok') { $read.Status } else { $null })
+        # The count that the status comment shows now, for a step that writes
+        # the status only to start the count again (SF-DECIDER-FIRE-1).
+        oldFailedReadRuns = $oldCount
         # What "done" means, from the status comment as it is now. A comment
         # that cannot be read is never written over (canWriteStatus above),
         # so the sentences are never lost to a failed read.

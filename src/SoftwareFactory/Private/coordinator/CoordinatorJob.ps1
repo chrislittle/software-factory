@@ -906,7 +906,8 @@ function ConvertTo-SfCoordinatorJob {
         (SF-ROUTE-1), and at To sort the same with factsAnswer (what
         Get-SfJobFactsAnswer read: Result, Text, Cause; SF-DECIDER-1) and
         factsAnswerError for the job facts
-        (SF-ROUTE-INPUTS-1), and at Building and Review with no risk: label
+        (SF-ROUTE-INPUTS-1), with deciderAskError (the plain name of a read
+        for the question to the decider that failed; SF-DECIDER-FIRE-1), and at Building and Review with no risk: label
         riskCompare (GitHub's compare of the default branch's head with the
         head commit), riskError and settings for the branch risk step
         (SF-ROUTE-RISK-LABEL-1) (design section 5, How the coordinator reads
@@ -1052,7 +1053,8 @@ function ConvertTo-SfCoordinatorJob {
     if ($state -eq 'to-sort') {
         if ($Read['itemError']) { $failedReads.Add('the item file') }
         if ($Read['factsAnswerError']) { $failedReads.Add('the answer of the decider') }
-        if (-not $Read['itemError'] -and -not $Read['factsAnswerError']) {
+        if ($Read['deciderAskError']) { $failedReads.Add([string]$Read['deciderAskError']) }
+        if (-not $Read['itemError'] -and -not $Read['factsAnswerError'] -and -not $Read['deciderAskError']) {
             $itemFile = if ($Read.Contains('itemFile')) { $Read['itemFile'] } else { $null }
             # The read of the decider (Get-SfJobFactsAnswer; SF-DECIDER-1). A
             # read that -Read does not hold is not sure for each fact that
