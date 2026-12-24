@@ -11,7 +11,8 @@ the owner the decider's identity. Its key goes in the environment secret
 `FACTORY_DECIDER_KEY` of the environment `factory-decider`, which allows the
 default branch only. The decider workflow
 `.github/workflows/factory-decider.yml` makes an installation token and
-gives it to the Claude Code GitHub Action in `github_token`.
+posts the answer comment with it (design section 6, What the model reads
+and writes).
 
 Nothing writes that workflow yet. The bootstrap does not offer it, and the
 work-type registry has no decider work type that starts it. So even after
@@ -31,8 +32,9 @@ the owner.
   full commit SHA, and no value from an issue or a comment reaches a `run:`
   step through `${{ }}` (the security-review skill, Injection).
 - The workflow takes its prompt from the default branch, never from a job
-  branch, and the prompt writes one answer comment in the form of
-  `New-SfJobFactsAnswerComment` (SF-DECIDER-PROMPT-1).
+  branch. The model writes only the answer data, and the factory's code
+  writes one answer comment (`New-SfDeciderAnswerComment`,
+  SF-DECIDER-PROMPT-1).
 - The Claude credential (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`)
   is inside the spend limits that the owner set (hard rule 7); the design
   says how. Today nothing enforces `claudeApiUsdPerMonth`, and a
@@ -44,6 +46,10 @@ the owner.
   target, never a runner of the target's CI. A test holds the template to
   that rule. A sandbox run on the builder-only pool measures that the job
   starts there and gets the environment's secret.
+- The workflow wires the prompt and the code of SF-DECIDER-PROMPT-1 (the
+  note below). A sandbox run measures that the model, with that prompt,
+  writes an answer file that `New-SfDeciderAnswerComment` keeps as it is,
+  and that an item that gives the decider an instruction gets `risky`.
 - No unit test runs a workflow, makes a token or calls Claude (hard rules 2
   and 7). The sandbox run is SF-DECIDER-SOURCE-1, What it must prove.
 
@@ -76,3 +82,36 @@ When this item changes the proof, it also changes the role-check reason in
 `RegistryRoles.ps1`: today any proof other than `not-built` gives "is off".
 A `to-prove` entry that is on in the file but that the owner did not accept
 must get a true reason (re-check of SF-WORKTYPE-STARTER-SET-1, note).
+
+## Note from SF-DECIDER-PROMPT-1 (2026-12-16): what this item wires
+
+The prompt and the pure code around the model are built (design section 6,
+What the model reads and writes). This item wires them in the workflow, in
+this order, for one job ticket:
+
+1. Read the job ticket, its comments and main's settings file through the
+   boundary. Call `Get-SfDeciderRun`. If its answer is `skip`, write
+   nothing and end the run.
+2. Read the item file at `ItemPath` from the default branch. Call
+   `New-SfDeciderInput`. If it gives a `Cause`, skip step 3, and call
+   `New-SfDeciderAnswerComment -NotSureCause` with that cause in step 4.
+3. Write the `Json` to `decider-input.json` (`Get-SfDeciderFileName`) in
+   the working folder. Run the Claude Code GitHub Action with the text of
+   `Get-SfDeciderPromptText`, from the module copy of the default branch.
+   Give the model the tools that read and write a file only: no Bash, no
+   `gh`, no tool that writes to GitHub. Find out which token the action
+   needs for itself, and give it the narrowest one; the App's token only if
+   it must (design section 5, The decider's identity).
+4. Call `New-SfDeciderAnswerComment` with the text of
+   `decider-answer.json`, or `$null` when the model wrote no file, and the
+   `Item` and the issue number of step 1.
+5. Call `Get-SfDeciderRun` again with a fresh read of the comments. Post
+   the comment with the App's token only if it still says `ask`. Two runs
+   for one job at once can each post an answer, and two answers that do
+   not agree are Not known: a `concurrency` group for each job ticket
+   prevents this.
+
+A test of the workflow template holds each step: the tools of the action,
+the prompt from the module copy, and no `${{ }}` text of an issue in a
+`run:` step. A sandbox run measures that the model writes the answer file
+in the form of the prompt (SF-DECIDER-PROMPT-1 left this to the sandbox).
