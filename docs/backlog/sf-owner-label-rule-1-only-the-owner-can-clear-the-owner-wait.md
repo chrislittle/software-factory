@@ -124,7 +124,8 @@ the rewritten functions were run again, and each was caught.
    rule waits again one time.
 5. The trap is in the review-traps skill.
 
-Mutations of the round: @@M@@
+Mutations of the round: 9 applied, 9 caught (5 new, and 4 run again on the
+changed function).
 
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),
