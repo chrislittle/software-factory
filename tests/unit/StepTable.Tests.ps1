@@ -2384,7 +2384,6 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
             $clean.Step | Should -BeExactly 'wait-for-owner'
             $guard = New-SfRealGuard -Change $noHead -Labels $script:flagged
             $guard.headCommit | Should -BeNullOrEmpty
-            @($guard.reasons | ForEach-Object { $_.text }) | Should -Contain $script:byHandWords
             Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) $clean.Reason
         }
 
@@ -2394,8 +2393,14 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
             (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })).Reason | Should -BeLike '*Another text.*'
         }
 
-        It 'a decision in another shape is Not known' {
-            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = @{ decision = 'allow' } })) 'Not known: the guard decision does not match the guard-decision schema.'
+        It 'a decision in another shape, or with another decision word, is Not known, also when its only refusal is the flag' {
+            $guard = New-SfRealGuard -Labels $script:flagged
+            @($guard.reasons).Count | Should -Be 1
+            $guard.schemaVersion = 2
+            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) 'Not known: the guard decision does not match the guard-decision schema.'
+            $guard = New-SfRealGuard -Labels $script:flagged
+            $guard.decision = 'maybe'
+            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) 'Not known: the guard decision is not allow or refuse.'
         }
 
         It 'a failed test record would start a builder: no builder, no ask for the scripts, and the flag stays' {

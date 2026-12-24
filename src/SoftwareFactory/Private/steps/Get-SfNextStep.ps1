@@ -647,7 +647,7 @@ function Get-SfNextStep {
         # gives no reason for the wait.
         $guardSaid = $Job['guardDecision']
         $onlyFlagRefused = $false
-        if ($null -ne $guardSaid -and (Test-SfGuardDecisionShape -Decision $guardSaid) -and $guardSaid['decision'] -ceq 'refuse' -and ($null -eq $guardSaid['headCommit'] -or $guardSaid['headCommit'] -ceq $branchHead)) {
+        if ($null -ne $guardSaid -and (Test-SfGuardDecisionShape -Decision $guardSaid) -and $guardSaid['decision'] -ceq 'refuse' -and $guardSaid['headCommit'] -ceq $branchHead) {
             $others = @($guardSaid['reasons'] | Where-Object { -not (Test-SfGuardRefusalIsOwnerFlag -Reason $_) })
             if ($others.Count -lt @($guardSaid['reasons']).Count) {
                 $onlyFlagRefused = ($others.Count -eq 0)
