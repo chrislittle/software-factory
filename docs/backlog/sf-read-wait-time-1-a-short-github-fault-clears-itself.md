@@ -49,7 +49,9 @@ So a short GitHub fault becomes hand work for the owner.
   label for that wait. A label of the owner, a second reason and an author
   that is Not known all keep the wait.
 - A wait whose failed read is the scripts of the work type ends only when the
-  scripts can be read.
+  scripts can be read, if the next step starts a worker. If the job starts no
+  worker now (the pause is on, or there is no room for a builder), nothing
+  reads the scripts, and the wait ends.
 - The hourly run reads the comments of each job that waits for the owner, and
   steps only a job with the mark.
 - Schema `job-status` is version 4. The module and the app read versions 1 to

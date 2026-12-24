@@ -231,6 +231,9 @@ function Set-SfStatusDoneMeans {
     $read = ConvertTo-SfDoneMeans -Answer $Answer -Sentences $Sentences
     $doc = Copy-SfStatusAsVersion4 -Status $Status
     $doc['doneMeans'] = $read.DoneMeans
+    # The read wait mark goes: a wait for another reason never stands beside
+    # it (design section 14.1; SF-READ-WAIT-TIME-1).
+    $doc['readWaitAt'] = $null
     if ($read.NeedsOwner) {
         $doc['needsOwner'] = $true
         $doc['reason'] = $read.Reason

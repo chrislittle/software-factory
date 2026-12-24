@@ -19,6 +19,14 @@ It reads three facts, and two of them are measured on comments only:
 If a fact is not as the code expects, the wait stays, and the owner removes
 the label as before. So the unknown fails to the safe side.
 
+One case fails to the other side. The owner can set the label through a tool
+that has the login and the GitHub App of the coordinator source, for example a
+Claude Code session with a cloud scheduled task as the coordinator. If that
+event comes between the read wait mark and the coordinator's own label, it
+looks like the coordinator's, and the coordinator ends the owner's wait. The
+probe must show whether GitHub gives the two the same `actor` and
+`performed_via_github_app`.
+
 ## What it must prove
 
 - A probe in `factory-sandbox` on each of the two hosts: edit the status
@@ -27,3 +35,6 @@ the label as before. So the unknown fails to the safe side.
 - If a fact differs, a fixture with the measured event, and a test of
   `Get-SfReadWaitLabelSetter` that reads it.
 - One live end of a read wait on the GitHub Actions host.
+- The label event of an owner's Claude Code session, beside one of the cloud
+  scheduled task. If they look the same, design section 14.1 keeps the gap as
+  a measured fact, or a change closes it.

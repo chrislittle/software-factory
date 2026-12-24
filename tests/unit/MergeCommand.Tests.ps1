@@ -328,6 +328,24 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $doc.security.needed | Should -BeFalse
     }
 
+    It 'a status comment with a read wait mark: the merge command writes no mark and the count 0 (SF-READ-WAIT-TIME-1)' {
+        $world = New-SfMcAnswers
+        $c = @($world[$script:jobKeys.comments] | ForEach-Object { $_ } | Where-Object { ([string]$_['body']).Contains('<!-- software-factory:job-status -->') })[0]
+        $c['body'] = & (Get-Module SoftwareFactory) {
+            param($b)
+            $s = (ConvertFrom-SfStatusComment -Body $b).Status
+            $s = Copy-SfStatusAsVersion4 -Status $s
+            $s.needsOwner = $true; $s.failedReadRuns = 3; $s.failedReadSince = '2026-12-24T09:30:00Z'; $s.readWaitAt = '2026-12-24T12:00:00Z'
+            ConvertTo-SfStatusComment -Status $s
+        } ([string]$c['body'])
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.readWaitAt | Should -BeNullOrEmpty
+        $doc.failedReadSince | Should -BeNullOrEmpty
+        $doc.failedReadRuns | Should -Be 0
+    }
+
     # Changed on purpose by SF-DONE-MEANS-1: the merge command writes version
     # 3 over a comment of version 1 or 2, with the doneMeans answer none. Since
     # SF-READ-WAIT-TIME-1 it writes version 4, over version 3 too.

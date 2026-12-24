@@ -1387,7 +1387,9 @@ worker whose scripts it cannot see:
   name of the default branch once. Then it reads the start, status and stop
   script of the entry from the default branch, with the file read of
   routing (`Get-SfMergeProofFile`). So a builder start adds 4 GET calls, and
-  the start of the reviewer and the security reviewer adds 7.
+  the start of the reviewer and the security reviewer adds 7. If the status
+  comment holds a count of failed reads, the read before the claim makes
+  these calls too (section 14.1).
 - **The rule.** The rule of the readiness check (section 7, The check
   before a job starts): each path is a `.ps1` file under `.factory/`, and
   each is a file on the default branch. A path outside `.factory/` is never
@@ -1414,7 +1416,7 @@ worker whose scripts it cannot see:
   writes no start record while a script is missing. A run that stops after
   the needs-owner label and before the status reads the scripts again, so
   the status gets the check's reason. Two runs at once: only the run that
-  holds the lock reads the scripts and steps the job.
+  holds the lock steps the job.
 - **The owner's way on.** Add the scripts, then remove "Waits for the
   owner" from the job ticket. The next run reads the scripts again and
   starts the worker.
@@ -3033,7 +3035,9 @@ never ends the run for the jobs after it. The rules:
 - The stop itself can throw: it reads the job and runs the step table again,
   so the same error can come again. Then the run writes one thing more for
   the job, the label `factory:needs-owner`. It writes no status comment,
-  because the read that names the status comment did not work. When the job
+  because the read that names the status comment did not work. There is one
+  exception: a status comment with a read wait mark, or a mark that is Not
+  known (section 14.1, A new wait beside an old mark). When the job
   ticket has no status comment, the app says that the job waits for the
   owner and that the reason is Not known. The run's line has both errors.
   The hourly run then leaves the job alone, so the same error does not come
@@ -6702,7 +6706,13 @@ not proven, the wait stays.
   comment (step `end-read-wait`). Then it steps the job.
 - The next step would start a worker: the run reads the scripts of the work
   type first (section 5, The scripts check before a worker start). They can be
-  the read that failed, so the wait ends only when that read works too.
+  the read that failed, so the wait ends only when that read works too. If the
+  job starts no worker now (the pause is on, or there is no room for a
+  builder), nothing reads the scripts, and the wait ends. A read of the
+  scripts that fails later starts a new count.
+- A job that only waits gets no lock comment (section 5). So if the status
+  comment holds a count of failed reads, the run reads these scripts before
+  the claim too. After a claim, it reads them again on its lock.
 - The step table gives another reason: the label stays. The run writes that
   reason to the status comment, with no mark.
 - The label is not its own: the label stays, and the run takes the mark away.
@@ -6712,28 +6722,64 @@ not proven, the wait stays.
 - Safe to run again (hard rule 3). A run that stops between the two writes
   leaves a job with no label and with the mark. The next run steps it, and
   its status write takes the mark away. If one of the two writes fails, the
-  run writes nothing more, and the next run tries again.
+  run writes nothing more, and the next run tries again. At Merged or
+  Stopped, the hourly run does not step a job with no label. There the
+  status comment keeps the owner flag and the mark until an event of the job
+  comes (SF-READ-WAIT-END-MERGED-1). No label is on, so the job does not wait.
 - A new wait beside an old mark. While the status comment has the mark, a
   wait for another reason writes the status comment first and the label
   second. If that status write fails, the run does not set the label. So an
   old mark never stands beside a label for another reason.
+- The same rule holds when the stop of a job itself throws (section 5, One
+  job that throws). The run reads the comments of the job ticket again. If
+  the status comment has the mark, the run writes the status comment with the
+  reason of the stop and no mark, and then sets the label. If that write
+  fails, or if the mark is Not known (the comments cannot be read, or there
+  are two status comments), it sets no label. The run's line says so, and the
+  next run tries again. A status block that the reader refuses holds no mark
+  that a run can use: only an edit makes it readable, and an edit moves
+  `updated_at` past the label.
 - The hourly run looks at each job that waits for the owner with one read,
   the comments of its job ticket. It steps only a job with the mark. For the
   others it makes no claim and no write.
 
-Two small gaps stay. First, GitHub has no call that removes a label only if
-nobody changed it: if the owner sets `factory:needs-owner` in the seconds
-between the read of the events and the removal, the label is on already, so
-GitHub has no new event for it, and the coordinator removes it. The owner sets
-it again. Second, when the stop of a job itself throws, the run sets the label
-with no status write (section 5, One job that throws). If the mark was written
-less than 5 minutes before, and its label was never set, that label looks like
-the read wait's own. The next runs find the cause again.
+Three small gaps stay. In each one, the coordinator can remove a label that it
+must keep. The owner then sets the label again.
 
-This fits the rule that SF-OWNER-LABEL-RULE-1 will write, that a removal of
-`factory:needs-owner` counts only from an owner. The coordinator removes only
-a label that it set itself, so no wait of an owner is lifted. That item must
-let this one removal count.
+1. GitHub has no call that removes a label only if nobody changed it. If the
+   owner sets `factory:needs-owner` in the seconds between the read of the
+   events and the removal, the label is on already. GitHub then has no new
+   event for it, and the coordinator removes it.
+2. The owner can set the label through a tool that has the login and the
+   GitHub App of the coordinator source, for example a Claude Code session
+   with a cloud scheduled task as the coordinator. If that event comes after
+   the mark and before the coordinator's own label, it is the one event, and
+   it looks like the coordinator's (SF-READ-WAIT-EVENT-PROBE-1).
+3. A job ticket gets a second status comment within 5 minutes of a mark whose
+   label was never set. The run then sets the label for the two status
+   comments. If somebody deletes the second comment, that label looks like the
+   read wait's own. The coordinator writes one status comment, so this needs a
+   second writer.
+
+**The join with SF-OWNER-LABEL-RULE-1.** That item says that only an owner's
+own event clears `factory:needs-owner`. Its rule would set the label again
+after the removal above. The branch that merges second joins the two rules:
+
+- What must count: one removal, the one of the step `end-read-wait`. Its event
+  is `unlabeled`, from the coordinator source. When it was made, the status
+  comment had the mark, and exactly one event of the label came at or after
+  the last change of that comment. That event was `labeled`, from the
+  coordinator source, within 5 minutes. No other event of the label came
+  between it and the removal.
+- What must not count: every other removal by the coordinator source. A cloud
+  worker can have the same login and the same GitHub App, so the source alone
+  proves nothing.
+- The step takes the mark away after the removal. So a later reader cannot see
+  the mark, and the events alone do not prove that it was there. The join must
+  keep that proof on GitHub, in a form that a worker with the same login and
+  GitHub App cannot make, or say plainly that this limit stays.
+- The guard reads the same rule. So the join changes a refusal of the guard,
+  and the joined branch needs the owner's branch scan (AGENTS.md section 5).
 
 ### 14.2 The pause stops new workers
 
@@ -7538,9 +7584,9 @@ says why.
   workflow that the target has (SF-ACTIONS-WORKFLOW-UPDATE-1). The owner
   merges that pull request himself, and the guard does not check it.
 - Each reader refuses a schema version that it does not know. The settings
-  reader reads versions 2, 3 and 4 (`Read-SfTargetSettings`). The registry
-  reader reads versions 1 and 2 (`WorkTypeRegistry.ps1`). The status
-  comment reader reads versions 1, 2 and 3 (`JobStatusComment.ps1`).
+  reader reads versions 2 to 9 (`Read-SfTargetSettings`). The registry
+  reader reads versions 1 to 3 (`WorkTypeRegistry.ps1`). The status
+  comment reader reads versions 1 to 4 (`JobStatusComment.ps1`).
 - Nothing tells an owner that a newer factory commit exists.
 
 ### The version number
@@ -7889,8 +7935,8 @@ security reviewer, CI and the guard. It has no way round any of them.
 
 | Part of the target | How it changes | Built today |
 |---|---|---|
-| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2, to version 3 and to version 4. The bootstrap runs them, in order, for a version 1 file. Nothing runs the moves for a version 2 or 3 file yet: the reader reads versions 2 and 3. |
-| The work-type registry | The same, with its own moves. A work type that is new in the catalogue goes in by the rules of section 13, step 3. | No move. The reader reads version 1. |
+| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2, to version 3 and to version 4. The bootstrap runs them, in order, for a version 1 file. Nothing runs the moves for a file of version 2 or later yet: the reader reads versions 2 to 9. |
+| The work-type registry | The same, with its own moves. A work type that is new in the catalogue goes in by the rules of section 13, step 3. | No move. The reader reads versions 1 to 3. |
 | The module copy (GitHub Actions coordinator) | Each file of the new commit: added, changed or removed (section 14.5). | In the bootstrap |
 | The coordinator workflow | An unchanged copy of the older template gets the new template. A workflow that the owner changed is never written over. | Not built (SF-ACTIONS-WORKFLOW-UPDATE-1) |
 | The `CI result` job | No change, if the target has one. | In the bootstrap |
