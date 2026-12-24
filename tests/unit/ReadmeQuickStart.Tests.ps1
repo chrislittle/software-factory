@@ -1505,7 +1505,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         $good = @(
             '   gh repo clone <factory-owner>/software-factory <factory-folder>'
             'gh auth status'
-            'gh pr list --repo <owner>/<repo> --head factory/bootstrap --state open --json number,url'
+            'gh pr list --repo <owner>/<repo> --state open --limit 1000 --json number,url,headRefName,isCrossRepository'
             'git rev-parse HEAD', 'git switch main', 'git pull --ff-only', 'git diff --stat <old-commit> HEAD -- src/routines'
             'Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1 -Force'
             './tools/Install-SfFactory.ps1 -Repository <owner>/<repo> -PlanOnly'
@@ -1530,7 +1530,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # start. It reads the registry, so it is Not known before the merge.
         $rows.Count | Should -Be 10
         $lines = InModuleScope SoftwareFactory {
-            $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+            $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
             $plan = New-SfBootstrapPlan -Target $target -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
             $target['labels'] = @($plan.Labels | ForEach-Object name)
             @(Get-SfFactoryReadiness -Target $target -Protection @{ State = 'protected'; Reason = $null })
