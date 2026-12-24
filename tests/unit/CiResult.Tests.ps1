@@ -286,6 +286,7 @@ Describe 'the shares of the test jobs' {
     # factory's own CI, with its matrix, must read as complete.
     It 'the factory''s own reader finds that CI result needs every job' {
         . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'CiWorkflow.ps1')
+        . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'WorkflowYaml.ps1')
         $read = Read-SfWorkflowJobs -Text ($script:lines -join "`n")
         $read.Readable | Should -BeTrue
         @($read.Jobs.Id) | Should -Be $script:jobIds
