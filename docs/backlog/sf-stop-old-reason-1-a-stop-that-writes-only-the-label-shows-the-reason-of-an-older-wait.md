@@ -23,11 +23,18 @@ Found by a trace of the code in SF-RUN-JOB-ISOLATION-1; no run showed it.
 So the owner reads a reason that is not the cause of this wait. The job
 state is right, and no worker starts.
 
+A second case, from the review of SF-RUN-JOB-ISOLATION-1: the status comment
+shows no wait (`needsOwner` false), and the stop writes only the label. The
+app then says "The job waits for the owner. The status comment gives no
+reason." That is true, but the owner does not read that the stop failed.
+
 ## What it must prove
 
 - A Pester test: a status comment that shows an older wait, the owner removes
   the label, and then a stop that writes only the label. After the next run
   that can write, the status comment does not hold the old reason.
+- The same test with a status comment that shows no wait: the owner reads why
+  the job waits, or that the reason is Not known.
 - A kill-resume test for the stop between the label and the status comment,
   with an older wait in the status comment (hard rule 3).
 - A mutation that drops the fix makes those tests fail.
