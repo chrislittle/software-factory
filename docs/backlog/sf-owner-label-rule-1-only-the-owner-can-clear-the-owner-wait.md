@@ -250,6 +250,12 @@ The tests are in `tests/unit/Coordinator.Tests.ps1` (the repair and the label
 rules agree), `JobLabelRules.Tests.ps1` and `JobReader.Tests.ps1`. Twelve
 failed before the change. Mutations of the round: 12 applied, 12 caught.
 
+**Review of round 4** (commit 52e53c86): SHIP, 0 to fix. The reviewer ran
+about 600 jobs with a stop before each write and with late or missing events.
+Each ended in the correct state, or waited for the owner. The design now
+states the one case in which the repair acts while the label rules are Not
+known. The new trap kind is in the review-traps skill.
+
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),
 SF-STATE-LABEL-RULE-1 (the state and risk labels are still plain labels),

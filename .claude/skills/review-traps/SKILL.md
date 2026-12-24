@@ -280,6 +280,11 @@ reviewer reports it under NEW TRAP KINDS).
   place on an odd quote or a `<` in a script, and skips what comes after. Spot:
   plant the forbidden tag after a script that holds one unpaired quote.
 
+- A repair that proves a stopped step from label names alone, while a newer
+  rule trusts the same labels by who set them. Spot: for each rule about who
+  may set a label, list each other place that removes or keeps that label by
+  its name.
+
 ## Words built at run time
 
 The plain-language rules do not read a string the code builds at run time.

@@ -23,6 +23,13 @@ The rule of the pause is not the same as the rule of the owner wait: only an
 owner's label counts as a pause. So the fix is not a copy of
 `Get-SfOwnerWaitState`.
 
+**A second place reads a removal too strictly.** `Get-SfOwnerLabelRemovedTime`
+(`Private/mergecommand/MergeWorkflow.ps1`) answers Not known at the first
+removal by an account that it cannot read, also when an owner removed the
+label after it. The decider's rules read that answer, so a later removal by
+the owner does not free the job. A later own removal by an owner is a clear
+answer, and it must count. Found by reading, 2026-12-24. No test shows it yet.
+
 ## What it must prove
 
 - The design first (section 4, The control issue): what a removal with no
@@ -32,4 +39,7 @@ owner's label counts as a pause. So the fix is not a copy of
   an owner, with no event before it that set the label, is never off.
 - An owner's own removal after each of those sequences gives off, so the
   owner always has a way out.
+- The same sequences for `Get-SfOwnerLabelRemovedTime`: an owner's own
+  removal that comes last gives its time, whatever came before it. A last
+  removal by an account that cannot be read is Not known.
 - A mutation check of each new rule.
