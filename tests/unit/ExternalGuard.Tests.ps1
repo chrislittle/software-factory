@@ -18,6 +18,12 @@ Describe 'the external-call guard' {
         { & $name 'anything' } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: '$name' reached the real service*"
     }
 
+    It 'blocks git.exe as it blocks git' {
+        # A folder that does not exist: a broken guard never reaches GitHub.
+        { & 'git.exe' ls-remote (Join-Path $TestDrive 'no-such-remote') 2>$null } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git ls-remote' reached a real remote*"
+        & 'git.exe' rev-parse --is-inside-work-tree | Should -Be 'true'
+    }
+
     It 'blocks the git verbs that reach a remote: <_>' -ForEach @('push', 'fetch', 'pull', 'clone', 'ls-remote') {
         $verb = $_
         { git $verb 'origin' } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git $verb' reached a real remote*"
@@ -45,6 +51,66 @@ Describe 'the external-call guard' {
             'fetch'     { @('--git-dir', (Join-Path $repo '.git'), 'fetch', 'origin') }
         }
         { git @callArgs 2>$null } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git $Verb' reached a real remote*"
+    }
+
+    It 'blocks a git command whose second word reaches a remote: git <Line>' -ForEach @(
+        @{ Line = 'remote update';                 Call = 'remote update' }
+        @{ Line = 'remote prune origin';           Call = 'remote prune' }
+        @{ Line = 'remote show origin';            Call = 'remote show' }
+        @{ Line = 'submodule update --remote';     Call = 'submodule update' }
+        @{ Line = 'archive --remote=<gone> HEAD';  Call = 'archive --remote' }
+        @{ Line = 'fetch-pack <gone> main';        Call = 'fetch-pack' }
+        @{ Line = 'send-pack <gone> main';         Call = 'send-pack' }
+    ) {
+        # SF-GATES-2. A new repository whose origin does not exist, as above.
+        $gone = Join-Path $TestDrive 'no-such-remote'
+        $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        git init -q $repo
+        git -C $repo remote add origin $gone
+        $callArgs = @('-C', $repo) + @($Line -split ' ' | ForEach-Object { $_ -replace '<gone>', $gone })
+        { git @callArgs 2>$null } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git $Call' reached a real remote*"
+    }
+
+    It 'blocks a git command whose words come in one list' {
+        # PowerShell gives each item of the list to git as its own word.
+        $words = @('ls-remote', (Join-Path $TestDrive 'no-such-remote'))
+        { git $words 2>$null } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git ls-remote' reached a real remote*"
+    }
+
+    It 'runs the local git commands that share a word with a blocked one' {
+        $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        git init -q $repo
+        git -C $repo remote add origin ../no-such-remote
+        git -C $repo remote | Should -Be 'origin'
+        (git -C $repo remote -v)[0] | Should -BeLike 'origin*no-such-remote*'
+        git -C $repo submodule status
+        $LASTEXITCODE | Should -Be 0
+        git -C $PSScriptRoot archive --format=tar -o (Join-Path $TestDrive 'x.tar') HEAD ./Boundary.Tests.ps1
+        $LASTEXITCODE | Should -Be 0
+        Join-Path $TestDrive 'x.tar' | Should -Exist
+    }
+
+    It 'git -C:<folder> with a remote command reaches no remote, so the guard needs no rule for it' {
+        # MEASURED 2026-12-24, git 2.43.0 on Linux: git refuses the option
+        # before it reads a command. This test measures the git and the
+        # PowerShell of the machine that runs it. The origin is a real folder
+        # here, so a git that accepted the option would exit with 0.
+        $origin = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        git init -q $origin
+        git init -q $repo
+        git -C $repo remote add origin $origin
+        $real = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+        & $real -C $repo ls-remote origin
+        $LASTEXITCODE | Should -Be 0
+        $out = @(& $real -C:$repo ls-remote origin 2>&1)
+        $LASTEXITCODE | Should -Not -Be 0
+        "$($out[0])" | Should -BeLike 'unknown option: -C:*'
+        # Through the guard, PowerShell drops "-C:" when the function passes
+        # its arguments on, so git reads the folder as its command.
+        $out = @(git -C:$repo ls-remote origin 2>&1)
+        $LASTEXITCODE | Should -Not -Be 0
+        "$($out[0])" | Should -BeLike '*is not a git command*'
     }
 
     It 'still runs local git, which the gates read' {

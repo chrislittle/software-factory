@@ -1,7 +1,6 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
-# Every agent rule lives where Claude Code AND GitHub Copilot both read it -
-# CLAUDE.md, AGENTS.md and .claude/skills - and .github/copilot-instructions.md
-# is generated from those, never edited (AGENTS.md section 0). This holds the
+# Every agent rule lives in CLAUDE.md, AGENTS.md and .claude/skills, never in a
+# file that only one tool reads, and .github/copilot-instructions.md is generated from those, never edited (AGENTS.md section 0). This holds the
 # generated files to their sources, and the sources to the shape the generator
 # reads.
 BeforeAll {

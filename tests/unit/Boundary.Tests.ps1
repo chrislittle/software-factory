@@ -26,21 +26,41 @@
 #   - & (Get-Module <name>) { ... }, a literal script block that runs in a module;
 #   - the one line of the module loader that loads each file of the module.
 # All other forms count: a member, a value in brackets, a string with a variable
-# in it. In the same way, Start-Process, New-Object and Invoke-Expression count
-# when their first argument is not plain text.
+# in it. In the same way, New-Object and Invoke-Expression count when their first
+# argument is not plain text, and Start-Process when its -FilePath is not, by any
+# name or place that PowerShell reads as -FilePath (SF-GATES-2).
+#
+# START-PROCESS GIT COUNTS, LOCAL GIT TOO (SF-GATES-2). Its verb is inside
+# -ArgumentList, as one text or as a list, so a rule for local git there needs a
+# second reader of git's words. No code needs it: a step that runs local git
+# calls git, and the scan reads the verb there.
+#
+# ANOTHER POWERSHELL COUNTS (pwsh, powershell), WHATEVER IT RUNS (SF-GATES-2).
+# Its code can come from -Command, -EncodedCommand, -File or the pipeline, in
+# short forms too. No file outside the boundary folders started one on
+# 2026-12-24.
+#
+# A PAGE (.html) THAT LOADS FROM ANOTHER HOST COUNTS (SF-GATES-2): a src or an
+# href of any tag but a link that a person follows (a, area). The scan reads the
+# text of the page as it is, so a tag inside a comment counts too: only a reader
+# of HTML can tell the two apart.
 #
 # WHAT THIS CANNOT SEE. Review catches these (review-traps, "a static AST
 # gate"), and SF-BOUNDARY-INDIRECT-CALLS-1 is the item for them:
 #   - a script block made from text ([scriptblock]::Create, InvokeScript,
 #     AddScript), C# code in Add-Type, and a COM object;
-#   - another shell (cmd /c, sh -c, pwsh -c, SF-GATES-2 for the last);
+#   - another shell than PowerShell (cmd /c, sh -c);
 #   - an alias that the code makes for a blocked command, and a blocked command
 #     with a module name or a Windows folder in front of it;
 #   - a type found by reflection, by a name that the code builds, or by its
 #     short name in a string, and the Process that Get-Process gives back;
 #   - a variable that Set-Variable or a parameter such as -OutVariable writes;
-#   - the verb of git when it is a run-time value (git $verb);
-#   - a run-time -FilePath of Start-Process after another plain argument.
+#   - the words of git when they are run-time values (git $verb, git remote
+#     $verb), and a git command that starts another one (an alias of git,
+#     submodule foreach).
+# And in the app, with SF-BOUNDARY-PAGE-LOADS-1 as the item: a load in a style
+# (url(), @import) or in srcset, an import from an address, and an address that a
+# script sets.
 #
 # While src/ is empty the repository check passes because there is nothing to
 # read, so the scanner is first proven on files planted in TestDrive: it must
@@ -48,6 +68,8 @@
 # strings alone.
 BeforeAll {
     . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
+    # For Get-SfGitRemoteCall, the rule of which git command reaches a remote.
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
 
     function Get-SfVariableWrite {
@@ -143,9 +165,58 @@ BeforeAll {
         $first -is [System.Management.Automation.Language.StringConstantExpressionAst]
     }
 
+    function Get-SfStartedProgram {
+        <#
+            The program that a Start-Process command names, or nothing when
+            the code does not show it. PowerShell's own binder reads the
+            command: a short name (-File), an alias (-Path), -FilePath:gh, and
+            a program after other parameters.
+        #>
+        param([Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command)
+        # A splatted table can hold -FilePath, and the plain word is then an
+        # argument.
+        if (@($Command.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.VariableExpressionAst] -and $_.Splatted }).Count) { return }
+        # By its full name: the alias "start" exists on Windows only.
+        $text = 'Start-Process' + $Command.Extent.Text.Substring($Command.CommandElements[0].Extent.EndOffset - $Command.Extent.StartOffset)
+        $full = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$null).Find({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true)
+        $bound = [System.Management.Automation.Language.StaticParameterBinder]::BindCommand($full, $true).BoundParameters
+        if (-not $bound.ContainsKey('FilePath')) { return }
+        $value = $bound['FilePath'].Value
+        if ($value -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $value.Value }
+    }
+
+    function Get-SfGitCall {
+        # The remote command that one git command in the code runs, or nothing.
+        param([Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command)
+        $words = foreach ($el in @($Command.CommandElements | Select-Object -Skip 1)) {
+            if ($el -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                # --remote=$url: the option is there to read.
+                $el -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) { $el.Value }
+            elseif ($el -is [System.Management.Automation.Language.CommandParameterAst]) { $el.Extent.Text }
+            else { , $null }
+        }
+        Get-SfGitRemoteCall -Words @($words)
+    }
+
+    function Find-SfPageLoad {
+        # Each src and href of a page that names another host, as
+        # [pscustomobject] Index, Address.
+        param([Parameter(Mandatory)][AllowEmptyString()][string]$Html)
+        foreach ($tag in [regex]::Matches($Html, '(?i)<(?!(?:a|area)[\s/>])[a-z][\w:-]*(?:"[^"]*"|''[^'']*''|[^>"''])*')) {
+            foreach ($m in [regex]::Matches($tag.Value, '(?i)(?<=[\s/"''])(?:xlink:)?(?:src|href)\s*=\s*(?:"(?<u>[^"]*)"|''(?<u>[^'']*)''|(?<u>[^\s>"'']+))')) {
+                # As a browser reads an address: entities, then no line break
+                # or tab, then no space around it, and a backslash is a slash.
+                $address = ([System.Net.WebUtility]::HtmlDecode($m.Groups['u'].Value) -replace '[\t\r\n]').Trim()
+                if ($address -match '^(?!data:)([a-z][a-z0-9+.-]*:|[\\/]{2})') {
+                    [pscustomobject]@{ Index = $tag.Index + $m.Index; Address = $address }
+                }
+            }
+        }
+    }
+
     function Find-SfBoundaryViolation {
         <#
-            Every external call in a .ps1, .psm1, .js, .mjs or .html file under
+            Every external call in a .ps1, .psm1, .js, .mjs, .cjs or .html file under
             $Root/src that is not in a boundary folder, as "path:line what".
         #>
         param(
@@ -162,10 +233,11 @@ BeforeAll {
         $commandNames = @('gh', 'az', 'curl', 'wget', 'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr',
                           'invoke-azrestmethod', 'start-bitstransfer',
                           # The tools of the PC workers talk to Claude or GitHub (SF-PC-TOOL-SIGNIN-1).
-                          'claude', 'copilot')
-        $gitNetworkVerbs = @('push', 'fetch', 'pull', 'clone', 'ls-remote')
-        # git options whose value is the next word (git help git).
-        $gitValueOptions = @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env')
+                          'claude', 'copilot',
+                          # Another PowerShell (SF-GATES-2).
+                          'pwsh', 'powershell')
+        # A blocked command inside a text.
+        $commandText = '(?i)\b(' + ($commandNames -join '|') + ')\b|\bgit\b.*\b(' + ((Get-SfGitRemoteVerb) -join '|') + ')\b'
         # A listener opens a port that a browser or another program can reach
         # (SF-APP-LOCAL-1: Start-SfApp), so it is a network object too.
         $netTypes = 'HttpClient|WebClient|WebRequest|HttpWebRequest|TcpClient|ClientWebSocket|HttpListener|TcpListener|Socket'
@@ -181,7 +253,7 @@ BeforeAll {
             '\bimport\b[^;\n]*[''"](?:node:)?(?:https?|net|tls|child_process)[''"]'
         )
 
-        foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.js', '.mjs', '.html' }) {
+        foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.js', '.mjs', '.cjs', '.html' }) {
             $rel = [System.IO.Path]::GetRelativePath($Root, $file.FullName) -replace '\\', '/'
             if ($allowed | Where-Object { $rel.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) }) { continue }
             if ($null -ne $Scanned) { $Scanned.Add($rel) }
@@ -202,36 +274,25 @@ BeforeAll {
                         "${rel}:$line calls $name"
                     }
                     elseif ($bare -eq 'git') {
-                        # Skip the value of an option that takes one: in
-                        # "git -C dir push" the verb is push, not dir.
-                        $verb = $null
-                        $skipNext = $false
-                        foreach ($el in @($cmd.CommandElements | Select-Object -Skip 1)) {
-                            if ($skipNext) { $skipNext = $false; continue }
-                            $text = if ($el -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $el.Value }
-                                    elseif ($el -is [System.Management.Automation.Language.CommandParameterAst]) { $el.Extent.Text }
-                                    else { $null }
-                            if ($null -eq $text) { if ($null -eq $verb) { $verb = '<run-time value>' }; break }
-                            if ($text -cin $gitValueOptions) { $skipNext = $true; continue }
-                            if ($text -like '-*') { continue }
-                            $verb = $text
-                            break
-                        }
-                        if ($verb -in $gitNetworkVerbs) { "${rel}:$line calls git $verb" }
+                        $verb = Get-SfGitCall -Command $cmd
+                        if ($verb) { "${rel}:$line calls git $verb" }
                     }
                     elseif ($bare -in 'start-process', 'saps', 'start') {
                         # Start-Process gh ... runs the same command another way.
-                        $target = @($cmd.CommandElements | Select-Object -Skip 1 |
-                                Where-Object { $_ -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $_.Value -notlike '-*' } |
-                                ForEach-Object Value)[0]
+                        $target = Get-SfStartedProgram -Command $cmd
                         $tbare = if ($target) { ([System.IO.Path]::GetFileNameWithoutExtension($target)).ToLowerInvariant() }
-                        if ($tbare -in $commandNames -or $tbare -eq 'git') { "${rel}:$line starts $target" }
-                        elseif (-not (Test-SfPlainFirstArgument -Command $cmd)) { "${rel}:$line starts a program that a run-time value names" }
+                        if (-not $target) { "${rel}:$line starts a program that the code does not name" }
+                        elseif ($tbare -in $commandNames -or $tbare -eq 'git') { "${rel}:$line starts $target" }
                     }
                     elseif ($bare -in 'invoke-expression', 'iex') {
                         # A command built as text: any blocked name in the
                         # text counts, because the gate cannot run it to see.
-                        if ($cmd.Extent.Text -match '(?i)\b(gh|az|curl|wget|invoke-restmethod|irm|invoke-webrequest|iwr|claude|copilot)\b|\bgit\b.*\b(push|fetch|pull|clone|ls-remote)\b') {
+                        $texts = $cmd.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true).Value
+                        $gitInText = foreach ($text in $texts) {
+                            [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$null).FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -in 'git', 'git.exe' }, $true) |
+                                ForEach-Object { Get-SfGitCall -Command $_ }
+                        }
+                        if ($cmd.Extent.Text -match $commandText -or $gitInText) {
                             "${rel}:$line runs a blocked command through $name"
                         }
                         elseif (-not (Test-SfPlainFirstArgument -Command $cmd)) { "${rel}:$line runs a run-time value through $name" }
@@ -258,6 +319,12 @@ BeforeAll {
                 }
             }
             else {
+                if ($file.Extension -eq '.html') {
+                    $html = [System.IO.File]::ReadAllText($file.FullName)
+                    foreach ($load in Find-SfPageLoad -Html $html) {
+                        "${rel}:$(($html.Substring(0, $load.Index) -split "`n").Count) loads $($load.Address)"
+                    }
+                }
                 $code = Get-SfCodeOnly -Path $file.FullName -Language CStyle
                 foreach ($rx in $jsCalls) {
                     foreach ($m in [regex]::Matches($code, $rx)) {
@@ -393,6 +460,65 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'Invoke-Expression of a variable'; Code = "function Move-SfJob { Invoke-Expression `$line }" }
         @{ What = 'Invoke-Expression of a string with a variable in it'; Code = "function Move-SfJob { iex `"`$tool pr merge 12`" }" }
         @{ What = 'Invoke-Expression of the pipeline'; Code = "function Move-SfJob { `$line | Invoke-Expression }" }
+        # SF-GATES-2: git itself refuses -C:dir (ExternalGuard.Tests.ps1).
+        @{ What = 'git -C:dir push'; Code = "function Move-SfJob { git -C:dir push }" }
+        # SF-GATES-2: git commands whose first word alone does not say that they
+        # reach a remote, and the low-level ones.
+        @{ What = 'git remote update'; Code = "function Move-SfJob { git remote update }" }
+        @{ What = 'git remote -v update'; Code = "function Move-SfJob { git remote -v update }" }
+        @{ What = 'git remote prune origin'; Code = "function Move-SfJob { git remote prune origin }" }
+        @{ What = 'git remote show origin'; Code = "function Move-SfJob { git remote show origin }" }
+        @{ What = 'git remote add -f o ../o'; Code = "function Move-SfJob { git remote add -f o ../o }" }
+        @{ What = 'git remote add --fetch o ../o'; Code = "function Move-SfJob { git remote add --fetch o ../o }" }
+        @{ What = 'git remote set-head origin -a'; Code = "function Move-SfJob { git remote set-head origin -a }" }
+        @{ What = 'git remote set-head origin --auto'; Code = "function Move-SfJob { git remote set-head origin --auto }" }
+        @{ What = 'git submodule update'; Code = "function Move-SfJob { git submodule update }" }
+        @{ What = 'git submodule update --remote'; Code = "function Move-SfJob { git submodule update --remote }" }
+        @{ What = 'git submodule --quiet update'; Code = "function Move-SfJob { git submodule --quiet update }" }
+        @{ What = 'git submodule add ../o'; Code = "function Move-SfJob { git submodule add ../o }" }
+        @{ What = 'git archive --remote=../o HEAD'; Code = "function Move-SfJob { git archive --remote=../o HEAD }" }
+        @{ What = 'git archive --remote ../o HEAD'; Code = "function Move-SfJob { git archive --remote ../o HEAD }" }
+        @{ What = 'git archive -o x.tar HEAD --remote=../o'; Code = "function Move-SfJob { git archive -o x.tar HEAD --remote=../o }" }
+        @{ What = 'git fetch-pack ../o main'; Code = "function Move-SfJob { git fetch-pack ../o main }" }
+        @{ What = 'git send-pack ../o main'; Code = "function Move-SfJob { git send-pack ../o main }" }
+        @{ What = 'git http-fetch x'; Code = "function Move-SfJob { git http-fetch x }" }
+        @{ What = 'git http-push x'; Code = "function Move-SfJob { git http-push x }" }
+        @{ What = 'git remote-https x'; Code = "function Move-SfJob { git remote-https x }" }
+        @{ What = 'git remote-ext x'; Code = "function Move-SfJob { git remote-ext x }" }
+        @{ What = 'git send-email x'; Code = "function Move-SfJob { git send-email x }" }
+        @{ What = 'git imap-send'; Code = "function Move-SfJob { git imap-send }" }
+        @{ What = 'git request-pull v1 ../o'; Code = "function Move-SfJob { git request-pull v1 ../o }" }
+        @{ What = 'git.exe push'; Code = "function Move-SfJob { & 'git.exe' push }" }
+        @{ What = 'git -C $dir remote update'; Code = "function Move-SfJob { git -C `$dir remote update }" }
+        @{ What = 'git archive --remote of a run-time value'; Code = "function Move-SfJob { git archive --remote=`$url HEAD }" }
+        @{ What = 'git remote update in Invoke-Expression'; Code = "function Move-SfJob { Invoke-Expression 'git remote update' }" }
+        @{ What = 'git fetch-pack in Invoke-Expression'; Code = "function Move-SfJob { iex 'git fetch-pack ../o main' }" }
+        # SF-GATES-2: each start of another PowerShell, whatever it runs.
+        @{ What = 'pwsh -c'; Code = "function Move-SfJob { pwsh -c 'gh pr merge 1' }" }
+        @{ What = 'pwsh -Command'; Code = "function Move-SfJob { pwsh -NoProfile -Command 'Get-Date' }" }
+        @{ What = 'pwsh -EncodedCommand'; Code = "function Move-SfJob { pwsh -EncodedCommand x }" }
+        @{ What = 'pwsh of a script block'; Code = "function Move-SfJob { pwsh { 1 } }" }
+        @{ What = 'powershell.exe'; Code = "function Move-SfJob { & 'powershell.exe' -c 'gh pr merge 1' }" }
+        @{ What = 'pwsh from the pipeline'; Code = "function Move-SfJob { 'gh pr merge 1' | pwsh - }" }
+        @{ What = 'Start-Process pwsh'; Code = "function Move-SfJob { Start-Process pwsh -ArgumentList '-c', 'gh pr merge 1' }" }
+        @{ What = 'pwsh in Invoke-Expression'; Code = "function Move-SfJob { iex 'pwsh -c x' }" }
+        # SF-GATES-2: Start-Process, read by the name of its parameter.
+        @{ What = 'Start-Process with -FilePath after the arguments'; Code = "function Move-SfJob { Start-Process -ArgumentList push -FilePath git }" }
+        @{ What = 'Start-Process with a short parameter name'; Code = "function Move-SfJob { Start-Process -ArgumentList push -File gh }" }
+        @{ What = 'Start-Process with an alias of the parameter'; Code = "function Move-SfJob { Start-Process -Args push -Path gh }" }
+        @{ What = 'Start-Process -FilePath:gh'; Code = "function Move-SfJob { Start-Process -FilePath:gh }" }
+        @{ What = 'Start-Process -FilePath:gh with an argument after it'; Code = "function Move-SfJob { Start-Process -FilePath:gh -ArgumentList 'x' }" }
+        @{ What = 'Start-Process -FilePath: of a variable with an argument after it'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool -ArgumentList 'x' }" }
+        @{ What = 'Start-Process gh after a switch'; Code = "function Move-SfJob { Start-Process -NoNewWindow gh }" }
+        @{ What = 'Start-Process gh after another parameter'; Code = "function Move-SfJob { Start-Process -WindowStyle Hidden gh pr }" }
+        @{ What = 'Start-Process -FilePath of a variable after another parameter'; Code = "function Move-SfJob { Start-Process -WindowStyle Hidden -FilePath `$tool }" }
+        @{ What = 'Start-Process of a variable after another parameter'; Code = "function Move-SfJob { Start-Process -WindowStyle Hidden `$tool }" }
+        @{ What = 'Start-Process of a program and a splatted table'; Code = "function Move-SfJob { Start-Process notepad @with }" }
+        @{ What = 'Start-Process with a parameter name that names two'; Code = "function Move-SfJob { Start-Process -W notepad }" }
+        @{ What = 'Start-Process with no program'; Code = "function Move-SfJob { 'gh' | Start-Process }" }
+        @{ What = 'saps with -FilePath after the arguments'; Code = "function Move-SfJob { saps -ArgumentList push -FilePath git }" }
+        @{ What = 'start with -FilePath after the arguments'; Code = "function Move-SfJob { start -ArgumentList push -FilePath git }" }
+        @{ What = 'Start-Process of local git (SF-GATES-2 keeps this)'; Code = "function Move-SfJob { Start-Process git -ArgumentList 'status' }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Move-SfJob.ps1' = $Code }
         $expected = if ($Count) { $Count } else { 1 }
@@ -411,6 +537,37 @@ Describe 'the external call boundary: the scanner finds what it must' {
     It 'finds a fetch inside a page script' {
         $root = New-SfPlantedRepo @{ 'src/app/index.html' = "<html><script>`nfetch('/x');`n</script></html>" }
         @(Find-SfBoundaryViolation -Root $root).Count | Should -Be 1
+    }
+
+    It 'finds a call in a .cjs file' {
+        $root = New-SfPlantedRepo @{ 'src/app/live-view.cjs' = "const https = require('https');`nfetch('https://example.com/x');" }
+        @(Find-SfBoundaryViolation -Root $root).Count | Should -Be 2
+    }
+
+    # SF-GATES-2: a page that loads a file from another host makes a call that
+    # no function in src/app/external/ makes.
+    It 'finds a page that loads from another host: <What>' -ForEach @(
+        @{ What = 'a script';                  Tag = '<script src="https://example.com/x.js"></script>' }
+        @{ What = 'a style sheet';             Tag = '<link rel="stylesheet" href="https://example.com/x.css">' }
+        @{ What = 'a picture';                 Tag = '<img alt="" src="http://example.com/x.png">' }
+        @{ What = 'the base of each address';  Tag = '<base href="https://example.com/">' }
+        @{ What = 'no scheme';                 Tag = '<script src="//example.com/x.js"></script>' }
+        @{ What = 'no scheme, backslashes';    Tag = '<script src="\\example.com/x.js"></script>' }
+        @{ What = 'single quotes';             Tag = "<script src='https://example.com/x.js'></script>" }
+        @{ What = 'no quotes';                 Tag = '<script src=https://example.com/x.js></script>' }
+        @{ What = 'no quotes and no scheme';   Tag = '<script src=//example.com/x.js></script>' }
+        @{ What = 'capital letters and lines'; AtLine = 4; Tag = "<SCRIPT`n  defer`n  SRC = `"HTTPS://example.com/x.js`"></SCRIPT>" }
+        @{ What = 'a slash for the space';     Tag = '<script/src="https://example.com/x.js"></script>' }
+        @{ What = 'a value with > before it';  Tag = '<script data-x="a>b" src="https://example.com/x.js"></script>' }
+        @{ What = 'the scheme as an entity';   Tag = '<script src="&#104;ttps://example.com/x.js"></script>' }
+        @{ What = 'a space and a line in it';  Tag = "<script src=`" ht`ntps://example.com/x.js`"></script>" }
+        @{ What = 'the second of two';         Tag = '<use href="#a" xlink:href="https://example.com/x.svg"></use>' }
+        @{ What = 'a tag in a comment';        Tag = '<!-- <script src="https://example.com/x.js"></script> -->' }
+    ) {
+        $root = New-SfPlantedRepo @{ 'src/app/index.html' = "<html>`n$Tag`n</html>" }
+        $found = @(Find-SfBoundaryViolation -Root $root)
+        $found.Count | Should -Be 1 -Because $What
+        $found[0] | Should -BeLike "src/app/index.html:$(if ($AtLine) { $AtLine } else { 2 }) loads *example.com*"
     }
 }
 
@@ -454,8 +611,23 @@ Describe 'the external call boundary: the scanner leaves alone what it must' {
         @{ What = 'the name of the type inside a sentence'; Code = "function Step { 'The call of System.Diagnostics.Process is refused.' }" }
         @{ What = 'Start-Process of a local program named in plain text'; Code = "function Step { Start-Process notepad }" }
         @{ What = 'Invoke-Expression of plain text with no blocked command'; Code = "function Step { Invoke-Expression 'Get-Date' }" }
+        # SF-GATES-2.
+        @{ What = 'git commands with a remote word that stay local'; Code = "function Step { git remote; git remote -v; git remote show; git remote show -n origin; git remote add o ../o; git remote get-url origin; git remote set-head origin main; git submodule status; git submodule init; git archive HEAD; git archive -o x.tar HEAD; git log update }" }
+        @{ What = 'git remote text in Invoke-Expression'; Code = "function Step { iex 'git remote -v' }" }
+        @{ What = 'Start-Process of a local program after another parameter'; Code = "function Step { Start-Process -WindowStyle Hidden -ArgumentList gh -FilePath notepad }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Step.ps1' = $Code }
+        @(Find-SfBoundaryViolation -Root $root) | Should -BeNullOrEmpty
+    }
+
+    It 'does not count a page that loads only its own files' {
+        $root = New-SfPlantedRepo @{ 'src/app/index.html' = @'
+<html><head><link rel="stylesheet" href="view.css"><script src="external/data.js"></script><script src="/x.js"></script></head>
+<body><a href="https://example.com/">Read</a><A
+ href="https://example.com/">Read</A><map><area href="https://example.com/"></map>
+<img alt="" src="data:image/png;base64,AA=="><svg xmlns="http://www.w3.org/2000/svg"></svg>
+<div data-src="https://example.com/x">The page names https://example.com/x.js in words.</div></body></html>
+'@ }
         @(Find-SfBoundaryViolation -Root $root) | Should -BeNullOrEmpty
     }
 
@@ -463,6 +635,7 @@ Describe 'the external call boundary: the scanner leaves alone what it must' {
         @{ What = 'Process.Start'; Code = "function Start-SfX { [System.Diagnostics.Process]::Start('gh', 'api user') }" }
         @{ What = 'a ProcessStartInfo'; Code = "function Start-SfX { [System.Diagnostics.ProcessStartInfo]::new('git') }" }
         @{ What = '& of a variable'; Code = "function Start-SfX { param(`$Tool) & `$Tool api user }" }
+        @{ What = 'pwsh -c and git remote update'; Code = "function Start-SfX { pwsh -c 'gh api user'; git remote update }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/external/Start-SfX.ps1' = $Code }
         @(Find-SfBoundaryViolation -Root $root) | Should -BeNullOrEmpty
