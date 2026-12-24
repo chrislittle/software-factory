@@ -1001,11 +1001,11 @@ each run that steps the job:
   again stopped before it wrote the status. So an owner accepts the doubt of
   one answer, never of a later one. A removal by another
   account does not count. If the read of the issue events fails, it is a
-  failed read. That read
-  replaces the reason in the status, so the owner must accept the risk one
-  time more (SF-RISK-ACCEPT-FAILED-READ-1). So the reason stays the same
-  after a stop, and a job with such an answer never goes to Ready in silence
-  (SF-INTAKE-OWNER-REASON-1).
+  failed read. So a job with such an answer never goes to Ready in silence, and
+  the reason stays the same after a stop (SF-INTAKE-OWNER-REASON-1). A failed
+  read of any kind after the owner accepted the risk replaces the reason in
+  the status. The owner must then accept the risk one time more
+  (SF-RISK-ACCEPT-FAILED-READ-1).
 - **Not sure.** No answer, an answer outside the fixed set, a document that
   the schema refuses, or a document for another job ticket or item is "not
   sure" for each fact. For a fact with a not sure answer, the coordinator

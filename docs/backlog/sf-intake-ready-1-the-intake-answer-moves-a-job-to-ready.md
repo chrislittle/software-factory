@@ -109,7 +109,8 @@ accepted the same doubt of a new answer, when the run that asked again never
 wrote its status. The removal must now come after the answer, with four tests
 of the coordinator and the rule tests. The sentences that said that only a job
 with a missing job fact waits now say each new job. A failed read makes the
-owner accept the risk again: SF-RISK-ACCEPT-FAILED-READ-1.
+owner accept the risk again: SF-RISK-ACCEPT-FAILED-READ-1. Seven mutations of
+this fix, seven caught. Then SHIP.
 
 **Not measured.** No model gave an intake answer, and no sandbox run moved a
 job. SF-DECIDER-SANDBOX-1 now names both.
