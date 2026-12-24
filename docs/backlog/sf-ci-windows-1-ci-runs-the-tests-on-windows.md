@@ -80,7 +80,7 @@ What the read of the tests and the runner for faults on Windows found:
 - Not known until a run shows it: tests with a time limit on a slow runner,
   and the path of the temporary folder of the runner.
 
-Tests: 45 cases in `tests/unit/CiResult.Tests.ps1`, and 23 before. They hold
+Tests: 45 cases in `tests/unit/CiResult.Tests.ps1`, and 34 before. They hold
 the Windows job to the rules of the Linux job, and run the split check with
 wrong reports from each system in turn. They also hold the pinned module
 versions of both jobs to `tools/Invoke-SfTests.ps1`, and every action to a
@@ -98,6 +98,9 @@ Mutation checks: 31 applied, 31 caught.
   accepted; the problems of a system lost; the two counts of test files not
   compared; each of the 7 older rules removed; the sum of zero accepted; the
   step passes with a problem.
+
+The full `./tools/Invoke-SfTests.ps1` on Linux with main merged in: 72 files,
+6170 passed, 0 failed, 3 skipped in 581 s, and the node tests passed.
 
 Not proven yet:
 
