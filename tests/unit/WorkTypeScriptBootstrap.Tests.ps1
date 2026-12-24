@@ -39,7 +39,7 @@ BeforeAll {
         @{
             repository = 'contoso/app'; defaultBranch = 'main'; private = $false; hasCommits = $true; paths = @($Files.Keys); files = $Files; blobs = @{}
             labels = @(); issues = @(@{ number = 2; title = 'Factory control'; author = 'contoso-owner'; labels = @() }); openBootstrapPullRequest = $null
-            bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
+            bootstrapBranches = @(); ghLogin = 'contoso-owner'
         }
     }
     function Get-SfPlan {
@@ -113,7 +113,7 @@ BeforeAll {
         <# An open bootstrap pull request exactly as the bootstrap made it from this plan. #>
         param($Plan)
         @{
-            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
+            number = 7; branch = 'factory/bootstrap'; url = 'https://example.com/pull/7'; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($Plan.Files | ForEach-Object { @{ path = $_.path; status = $(if ($_.change -eq 'add') { 'added' } else { 'modified' }); text = $_.text } })
         }
     }
@@ -355,7 +355,7 @@ Describe 'a second run, and a run that stopped on the way' {
     It 'a run that stopped after it pushed the branch writes nothing, and the run after the branch is gone writes the same scripts' {
         $target = New-SfTestTarget
         $first = Get-SfPlan -Target $target
-        $target.bootstrapBranchExists = $true
+        $target.bootstrapBranches = @(@{ name = 'factory/bootstrap'; commit = 'c' * 40; history = 'not-in-default'; reason = '' })
         $stopped = Get-SfPlan -Target $target
         $stopped.Files | Should -BeNullOrEmpty
         $stopped.PullRequest | Should -BeNullOrEmpty
@@ -363,7 +363,7 @@ Describe 'a second run, and a run that stopped on the way' {
         # No pull request holds the scripts while the branch is in the way,
         # so the line names them.
         (Get-SfScriptLine $stopped) -join "`n" | Should -Match ([regex]::Escape('Claude cloud builder is on. The target has no start script'))
-        $target.bootstrapBranchExists = $false
+        $target.bootstrapBranches = @()
         $again = Get-SfPlan -Target $target
         Get-SfScriptFiles $again | Should -Be (Get-SfScriptFiles $first)
     }

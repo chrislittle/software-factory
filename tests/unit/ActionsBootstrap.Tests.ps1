@@ -70,13 +70,13 @@ BeforeAll {
     }
 
     function New-SfTestTarget {
-        param([hashtable]$Files = @{ 'README.md' = "# App`n" }, [string[]]$Labels = @(), $OpenPullRequest = $null, [bool]$BranchExists = $false)
+        param([hashtable]$Files = @{ 'README.md' = "# App`n" }, [string[]]$Labels = @(), $OpenPullRequest = $null)
         $blobs = @{}
         foreach ($k in $Files.Keys) { if ($k.StartsWith('.factory/module/')) { $blobs[$k] = Get-SfBlob $Files[$k] } }
         @{
             repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($Files.Keys); files = $Files; blobs = $blobs
             labels = $Labels; issues = @(@{ number = 2; title = 'Factory control'; author = 'contoso-owner'; labels = @() }); openBootstrapPullRequest = $OpenPullRequest
-            bootstrapBranchExists = $BranchExists; ghLogin = 'contoso-owner'
+            bootstrapBranches = @(); ghLogin = 'contoso-owner'
         }
     }
 
@@ -584,7 +584,7 @@ Describe 'a second run, and a newer factory commit' {
         $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA
         $plan = Get-SfCopilotPlan -Target $after -Source $source
         $status = @{ add = 'added'; change = 'modified'; delete = 'removed' }
-        $open = @{ number = 9; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
+        $open = @{ number = 9; branch = 'factory/bootstrap'; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($plan.Files | ForEach-Object { @{ path = $_.path; status = $status[$_.change]; text = $(if ($_.change -eq 'delete') { $null } else { $_.text }) } }) }
         $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
         $own.Own | Should -BeTrue -Because ($own.Reasons -join ' ')
@@ -673,7 +673,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                     'issues$' { return @() }
                     'pulls$' { return @() }
                     '^user$' { return @{ login = 'contoso-owner' } }
-                    'git/ref/heads/factory/bootstrap$' { throw 'GitHub answered HTTP 404 for GET x.' }
+                    'git/ref/heads/factory/bootstrap(-[2-9])?$' { throw 'GitHub answered HTTP 404 for GET x.' }
                 }
                 throw "unexpected $Path"
             }
@@ -868,6 +868,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                     'git/trees/6{40}$' { return @{ truncated = $false; tree = @(@{ path = '.factory/module/src/Old.ps1'; mode = '100644'; type = 'blob'; sha = 'x1' }) } }
                     'contents/\.factory/module/src/New\.ps1$' { return (& $b64 "x`n") }
                     '^user$' { return @{ login = 'contoso-owner' } }
+                    'git/ref/heads/factory/bootstrap-[2-9]$' { throw 'GitHub answered HTTP 404 for GET x.' }
                     'git/ref/heads/factory/bootstrap$' { return @{ ref = 'x' } }
                 }
                 throw "unexpected $Path"

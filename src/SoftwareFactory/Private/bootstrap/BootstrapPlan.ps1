@@ -940,7 +940,7 @@ function New-SfBootstrapPlan {
     .DESCRIPTION
         -Target: what the boundary read (repository, defaultBranch,
         hasCommits, paths, files: path -> text, labels, issues,
-        openBootstrapPullRequest, bootstrapBranchExists). -Tools: gh, claudeCode, copilotCli
+        openBootstrapPullRequest, bootstrapBranches). -Tools: gh, claudeCode, copilotCli
         (true/false) and copilotCodingAgent (found, not-found, not-known).
         -Owner: acceptUnproven, the to-prove work types the owner sets on
         knowingly; tools, the owner's -Tools choice (claude, copilot, both,
@@ -1217,14 +1217,24 @@ function New-SfBootstrapPlan {
     # One pull request, never a second one while the first is open.
     $open = $Target['openBootstrapPullRequest']
     $pullRequest = $null
-    $branchInTheWay = (-not $open) -and ($Target['bootstrapBranchExists'] -eq $true)
+    $branchPlan = Get-SfBootstrapBranchPlan -Repository $repo -DefaultBranch ([string]$Target['defaultBranch']) -Branches $Target['bootstrapBranches']
+    $branchInTheWay = (-not $open) -and (-not $branchPlan.Name)
     if ($open) {
+        # Two open pull requests can both be merged, and the merge line names
+        # one commit only (SF-BOOTSTRAP-BRANCH-REUSE-1).
+        $others = @($open['others'] | Where-Object { $_ })
+        if ($others.Count) {
+            $listed = @(@{ number = $open['number']; branch = $open['branch'] }) + $others | ForEach-Object { "#$($_.number) from $($_.branch)" }
+            $stopReasons.Add("More than one bootstrap pull request is open in ${repo}: $($listed -join ', ').")
+            $stopReasons.Add('Check them, and close each one that you do not merge. The bootstrap makes nothing while more than one is open.')
+            return (& $stopped $roleCheck)
+        }
         # The bootstrap vouches only for a pull request it made, unchanged:
-        # anyone with write access can open one from factory/bootstrap whose
+        # anyone with write access can open one from a bootstrap branch whose
         # settings name them as a trusted source (security pass).
         $own = Test-SfBootstrapPullRequestOwn -Open $open -Login ([string]$Target['ghLogin']) -Files $files.ToArray()
         if (-not $own.Own) {
-            $stopReasons.Add("A pull request from factory/bootstrap is open in ${repo}: #$($open['number']). The bootstrap did not make it, or it changed after the bootstrap made it.")
+            $stopReasons.Add("A pull request from $($open['branch']) is open in ${repo}: #$($open['number']). The bootstrap did not make it, or it changed after the bootstrap made it.")
             foreach ($r in $own.Reasons) { $stopReasons.Add($r) }
             $stopReasons.Add('Check that pull request before any merge. The bootstrap makes nothing while it is open.')
             return (& $stopped $roleCheck)
@@ -1505,10 +1515,11 @@ function New-SfBootstrapPlan {
         $actions.Add((Get-SfBootstrapMergeAction -Repository $repo -Number $open['number'] -Commit ([string]$open['headCommit'])))
     }
     elseif ($branchInTheWay) {
-        $actions.Add("The branch factory/bootstrap is in $repo, with no open pull request. Delete the branch, then run the bootstrap again. The bootstrap does not write over it.")
+        foreach ($line in $branchPlan.Actions) { $actions.Add($line) }
     }
     elseif ($files.Count) {
         $actions.Add((Get-SfBootstrapMergeAction -Repository $repo))
+        if ($branchPlan.Note) { $notes.Add($branchPlan.Note) }
         $controlLines = @(if ($makeControl) { "The bootstrap made the issue '$controlTitle' for the labels factory:paused and factory:release-stop. Its number is controlIssue in $settingsPath."; '' })
         $fileLines = @(Get-SfBootstrapFileLine -Files $files.ToArray() | ForEach-Object { "- $(ConvertTo-SfPlainText $_)" })
         $body = @(
@@ -1523,7 +1534,7 @@ function New-SfBootstrapPlan {
                 ($actions | ForEach-Object { '- ' + ((ConvertTo-SfPlainAction $_) -replace "`n", ' ') })
             )
         ) -join "`n"
-        $pullRequest = [pscustomobject]@{ branch = 'factory/bootstrap'; base = [string]$Target['defaultBranch']; title = 'Put the Software Factory into this repository'; body = $body }
+        $pullRequest = [pscustomobject]@{ branch = $branchPlan.Name; base = [string]$Target['defaultBranch']; title = 'Put the Software Factory into this repository'; body = $body }
     }
 
     [pscustomobject]@{
@@ -1553,6 +1564,94 @@ function New-SfBootstrapStop {
         Import = @(); PullRequest = $null; ControlIssue = $null; YourActions = @(); Notes = @(); RoleCheck = $null
     }
 }
+
+function Get-SfBootstrapBranchName {
+    <#
+        THE LIST of the branch names the bootstrap may use, in the order it
+        takes them (SF-BOOTSTRAP-BRANCH-REUSE-1): factory/bootstrap, then
+        factory/bootstrap-2 to factory/bootstrap-9. The list is fixed: two
+        runs at one time take the same name, and GitHub refuses to make a
+        branch that is there, so only one of them opens a pull request.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+    'factory/bootstrap'
+    foreach ($n in 2..9) { "factory/bootstrap-$n" }
+}
+
+function Get-SfBootstrapBranchHistory {
+    <#
+        in-default, not-in-default or not-known: whether the default branch
+        holds the head commit of a bootstrap branch. -Compare is GitHub's
+        compare with the branch head as the base and the head commit of the
+        default branch as the head. The two facts it gives must agree: the
+        status (ahead or identical, against behind or diverged) and the merge
+        base, which is the branch head only when the default branch holds it
+        (the guard's rule for "main is merged in"). Anything else is
+        not-known. The status words and merge_base_commit are in GitHub's
+        OpenAPI description (github/rest-api-description at commit 969698b,
+        "Compare two commits", read 2026-12-24).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$BranchHead, [Parameter(Mandatory)][AllowNull()][object]$Compare)
+    $mergeBase = Get-SfMergeProofValue -Object $Compare -Keys 'merge_base_commit', 'sha'
+    if (-not (Test-SfCommitId $BranchHead) -or -not (Test-SfCommitId $mergeBase)) { return 'not-known' }
+    $status = Get-SfMergeProofValue -Object $Compare -Keys 'status'
+    $isBase = $mergeBase -ceq $BranchHead
+    if ($isBase -and $status -cin 'ahead', 'identical') { return 'in-default' }
+    if (-not $isBase -and $status -cin 'behind', 'diverged') { return 'not-in-default' }
+    'not-known'
+}
+
+function Get-SfBootstrapBranchPlan {
+    <#
+        The branch for the next bootstrap pull request, from the branches
+        that are there (bootstrapBranches of Read-SfBootstrapTarget): Name
+        (the first free name, or $null when none may be used), Actions (what
+        the owner does when Name is $null) and Note (why the name is not the
+        first one). One branch whose commit is not in the default branch, or
+        not known to be, stops every name: it can be the work of a run that
+        stopped, and a second branch would be a second bootstrap
+        (SF-BOOTSTRAP-BRANCH-REUSE-1).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$DefaultBranch,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Branches
+    )
+    $actions = @(foreach ($b in $Branches) {
+            if ($b['history'] -ceq 'in-default') { continue }
+            if ($b['history'] -ceq 'not-in-default') {
+                @(
+                    "The branch $($b['name']) is in $Repository, with no open pull request. $DefaultBranch does not have its commit $($b['commit'])."
+                    'A squash merge or a rebase merge of its pull request can leave the branch like this.'
+                    'If its pull request is not merged, look at the commit first. The commit can be lost when you delete the branch.'
+                    'Delete the branch, then run the bootstrap again. The bootstrap does not write over it.'
+                ) -join ' '
+                continue
+            }
+            @(
+                "Not known: the branch $($b['name']) is in $Repository, and the bootstrap could not read if $DefaultBranch has its commit."
+                [string]$b['reason']
+                'Run the bootstrap again. It opens no pull request while this is not known.'
+                'If the answer stays the same, look at the commits of the branch. Delete the branch when you do not need them.'
+            ) -join ' '
+        })
+    if ($actions.Count) { return [pscustomobject]@{ Name = $null; Actions = $actions; Note = $null } }
+    $names = @(Get-SfBootstrapBranchName)
+    $taken = @($Branches | ForEach-Object { [string]$_['name'] })
+    $free = @($names | Where-Object { $taken -cnotcontains $_ })
+    if (-not $free.Count) {
+        $full = "Every branch name of the bootstrap is in $Repository, from $($names[0]) to $($names[-1]). $DefaultBranch has the commits of each one. Delete these branches, then run the bootstrap again."
+        return [pscustomobject]@{ Name = $null; Actions = @($full); Note = $null }
+    }
+    $note = if ($taken.Count) { "The new pull request comes from the branch $($free[0]). You can delete $($taken -join ', '): $DefaultBranch has the commits." } else { $null }
+    [pscustomobject]@{ Name = $free[0]; Actions = @(); Note = $note }
+}
+
 function Get-SfBootstrapMergeAction {
     <#
         The Your actions line that asks for the merge of the bootstrap pull
@@ -1615,7 +1714,7 @@ function ConvertTo-SfPlainTitle {
 function Test-SfBootstrapPullRequestOwn {
     <#
     .SYNOPSIS
-        Says whether an open pull request from factory/bootstrap is the one
+        Says whether an open pull request from a bootstrap branch is the one
         the bootstrap made, unchanged.
     .DESCRIPTION
         Own only when all hold: its author is the account gh runs as

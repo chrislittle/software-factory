@@ -13,7 +13,7 @@ BeforeAll {
     # A target the bootstrap filled, its pull request merged, the labels
     # made, the control issue 42 and the lock issue 43 named.
     $script:readyTarget = InModuleScope SoftwareFactory {
-        $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+        $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
         $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
         $files = @{ 'README.md' = "# A`n" }
         foreach ($f in $plan.Files) { $files[$f.path] = $f.text }
@@ -33,7 +33,7 @@ BeforeAll {
         # stop script of each work type. The bootstrap writes none yet
         # (tests/unit/WorkerScripts.Tests.ps1 holds that case).
         $scripts = @(foreach ($e in @(($files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable)['workTypes'])) { $e['scripts']['start'], $e['scripts']['status'], $e['scripts']['stop'] })
-        @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys) + $scripts; files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); ghLogin = 'contoso-owner' }
+        @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys) + $scripts; files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
     }
 
     function Invoke-SfReady {
@@ -107,7 +107,7 @@ Describe 'Test-SfFactoryReady' {
     }
 
     It 'says Missing for what an empty repository lacks, and Not known for what depends on it' {
-        $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+        $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
         $lines = Invoke-SfReady $t -Protection @{ State = 'not-protected'; Reason = $null }
         (Get-SfLine $lines 'Settings file').Result | Should -Be 'Missing'
         (Get-SfLine $lines 'Work-type registry').Result | Should -Be 'Missing'
@@ -188,7 +188,7 @@ Describe 'Test-SfFactoryReady' {
 
     It 'SR-01: says the reviewer identity is Missing for the bootstrap''s own sources, the owner''s login through claude' {
         $bootstrapSettings = InModuleScope SoftwareFactory {
-            $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+            $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
             $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
             (@($plan.Files | Where-Object path -EQ '.factory/settings.json'))[0].text
         }

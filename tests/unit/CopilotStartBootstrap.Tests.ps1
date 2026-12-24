@@ -66,7 +66,7 @@ BeforeAll {
         @{
             repository = 'contoso/app'; defaultBranch = 'main'; private = $Private; hasCommits = $true; paths = @($Files.Keys); files = $Files; blobs = $blobs
             labels = @(); issues = @(@{ number = 2; title = 'Factory control'; author = 'contoso-owner'; labels = @() }); openBootstrapPullRequest = $null
-            bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
+            bootstrapBranches = @(); ghLogin = 'contoso-owner'
         }
     }
     function Get-SfPlan {
@@ -459,7 +459,7 @@ Describe 'the boundary reads the text of the scripts of the work types' {
                     'issues$' { return @() }
                     '/pulls$' { return @() }
                     '^user$' { return @{ login = 'contoso-owner' } }
-                    'git/ref/heads/factory/bootstrap$' { throw 'HTTP 404' }
+                    'git/ref/heads/factory/bootstrap(-[2-9])?$' { throw 'HTTP 404' }
                 }
                 throw "unexpected $Path"
             }

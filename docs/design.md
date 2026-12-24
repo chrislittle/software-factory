@@ -6058,8 +6058,46 @@ The steps:
      environment writes none of them.
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
-   commit. While that pull request is open, or that branch is there, the
-   bootstrap opens no second one. The bootstrap builds that commit on the
+   commit. While that pull request is open, the bootstrap opens no second
+   one. The branch can stay after its pull request merges
+   (SF-BOOTSTRAP-BRANCH-REUSE-1). So the names are a fixed list:
+   `factory/bootstrap`, then `factory/bootstrap-2` to `factory/bootstrap-9`.
+   The bootstrap reads every name on the list, and the open pull requests of
+   each branch that is there. When no pull request is open, it asks GitHub
+   to compare the head commit of each branch with the commit that step 1
+   read. The answers are:
+
+   | The default branch has the head commit of the branch | What the bootstrap does |
+   |---|---|
+   | yes, for every branch | It takes the first free name on the list. When no name is free, it asks the owner to delete the merged branches |
+   | no, for one branch | It writes no file and no pull request. Your actions names the branch and its commit, and says when to delete it |
+   | Not known, for one branch | It writes no file and no pull request. Your actions says Not known, with what GitHub answered |
+
+   - The answer is yes only when the status is `ahead` or `identical` and the
+     merge base is the head commit of the branch. It is no only when the
+     status is `behind` or `diverged` and the merge base is another commit.
+     Each other answer, and a failed read, is Not known. The four status
+     words and the merge base are in GitHub's OpenAPI description, "Compare
+     two commits" (github/rest-api-description at commit 969698b, read
+     2026-12-24).
+   - A squash merge or a rebase merge makes new commits, so the default
+     branch does not have the commit of the branch. The bootstrap cannot see
+     that merge in the history. The answer is no, and the owner deletes the
+     branch.
+   - The bootstrap compares with the commit that it read, not with the
+     branch name. A merge that comes after that read is not in the files of
+     the plan, so it does not count.
+   - Two runs at one time take the same name. The call that makes a branch
+     is a POST to `git/refs`, which moves no branch. The second run gets a
+     refused write, and opens no pull request.
+   - The bootstrap never moves or deletes a branch, so it loses no commit.
+   - When more than one bootstrap pull request is open, the bootstrap stops
+     and names each one.
+
+   The branch names and the history answers have no sandbox run yet
+   (SF-BOOTSTRAP-REUSE-SANDBOX-1).
+
+   The bootstrap builds its commit on the
    commit that step 1 read, and does not read the head again. So a push to
    the default branch during the run is not in the plan, and it is not in the
    bootstrap's commit. Two cases follow:
@@ -6071,8 +6109,8 @@ The steps:
      pull request then brings the removed commits back into the default
      branch.
 
-   In both cases, the owner closes the pull request, deletes the branch
-   `factory/bootstrap` and runs the bootstrap again. The run that opened the
+   In both cases, the owner closes the pull request, deletes its branch
+   and runs the bootstrap again. The run that opened the
    pull request does not see either case. A second run stops in the second
    case, because the commit does not start from a commit of the default
    branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
@@ -6913,8 +6951,9 @@ source only when the GitHub Actions coordinator is on.
   file will be deleted"
   (https://docs.github.com/en/rest/git/trees#create-a-tree, read
   2026-11-29). The same rule as every bootstrap pull request applies: one
-  branch, `factory/bootstrap`, and no second pull request while it is open
-  or the branch is there.
+  new branch, no second pull request while one is open, and none while a
+  bootstrap branch has a commit that the default branch does not have
+  (section 13, step 5).
 - The copy is unchanged, and its commit is newer than the clone's, or not in
   its history: the bootstrap never writes over it, and Your actions says
   which. A different commit is not always a newer one.

@@ -12,7 +12,8 @@ function Invoke-SfBootstrap {
         3. The plan (New-SfBootstrapPlan): it stops, and names why, when a
            role has no choice that is on.
         4. Unless -PlanOnly: each missing label, then ONE pull request from
-           the new branch factory/bootstrap, built on the commit that step 2
+           a new branch (factory/bootstrap, or the next free name when the
+           branch of a merged run is still there), built on the commit that step 2
            read. If a label write fails, it opens
            no pull request and says what failed.
         It never pushes to the default branch, never starts a worker, and
