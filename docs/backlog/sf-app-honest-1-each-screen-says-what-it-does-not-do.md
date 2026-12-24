@@ -51,7 +51,10 @@ new texts and the reason.
   the app says "Not used by the factory yet to start a worker".
 - More settings than the model have no user: `versionLimits`, `spendLimits`,
   `laterVersionBuilderShare`, `paidTests`, `ciRunners`, `release`,
-  `coordinator.azureRegion`, and the registry's `ciRunners` and `paidBy`.
+  `coordinator.azureRegion`, and the registry's `product`, `ciRunners`,
+  `paidBy` and `measuredBy`.
+- SF-COPILOT-CLI-1 did not measure the model of the Copilot CLI in general. It
+  records one run in which an organization setting fixed the model.
 - More fields were on no screen: `gamingCheck`, `testRecord`, `measuredBy`,
   `scripts` and `ownerAcceptsUnproven`.
 - The catalogue says that no probe measured the Claude reviewers. The demo
@@ -74,17 +77,17 @@ new texts and the reason.
   paths.
 - The Copilot CLI entries say "The model set in GitHub Copilot CLI, or fixed
   by an organization setting", in the catalogue, the samples, the demo and
-  the design (SF-COPILOT-CLI-1). The design's reviewer rows name Claude Opus
+  the design. The design's reviewer rows name Claude Opus
   5.5, to be proven.
 - The design, the user guide and the table of the schemas-and-contracts
   skill match.
 
 The app got no new ability: no edit control, no new read and no new write.
 
-**Tests.** `tests/js/app-honest.test.js` (20 tests). Before the change, 17 of
+**Tests.** `tests/js/app-honest.test.js` (25 tests). Before the change, 17 of
 its first 18 failed. It reads the schemas, so a new field with no place on a
-screen fails. It reads the module's source, so a setting that a part starts
-to use must lose its mark. Two old tests changed to the new words, with the
+screen fails. It reads the module's source, so a field that a part starts to
+use must lose its mark, and a field with no reader must have one. Two old tests changed to the new words, with the
 reason in a comment: the builder with the model behind its name, and the
 default of a version limit.
 

@@ -109,6 +109,9 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A "Not set" sentence that says what then happens ("no part makes the merge
+  call"), written without the reader's default. Spot: find the field's
+  `Default` in its reader, and follow that value to the code that uses it.
 - A decider answer outside the fixed set read as one of the set. Spot: what
   the parser does with an empty, extra or unknown answer.
 

@@ -616,9 +616,10 @@ const VALUE_FILES = {
 };
 
 /* The values that no code of the factory uses yet, as file:field. A name
- * covers every field under it. tests/js/app-honest.test.js holds the
- * settings to the module's source: when a part starts to read one, the test
- * fails until its line here goes away. The model is apart (MODEL_WORDS). */
+ * covers every field under it. tests/js/app-honest.test.js holds the list to
+ * the module's source: when a part starts to read one, the test fails until
+ * its line here goes away. The bootstrap reads measuredBy from its own
+ * catalogue, never from the target's file. The model is apart (MODEL_WORDS). */
 const NOT_USED_YET = [
   'settings:versionLimits',
   'settings:paidTests',
@@ -627,8 +628,10 @@ const NOT_USED_YET = [
   'settings:laterVersionBuilderShare',
   'settings:spendLimits',
   'settings:coordinator.azureRegion',
+  'registry:product',
   'registry:ciRunners',
-  'registry:paidBy'
+  'registry:paidBy',
+  'registry:measuredBy'
 ];
 
 /* The words about a value that the app shows and cannot change. */
@@ -733,11 +736,23 @@ function modelNoteHTML(roles) {
   return '<br><span class="note">' + esc(worker ? MODEL_WORDS.short + '. ' + MODEL_WORDS.tool : VALUE_WORDS.notUsed + '.') + '</span>';
 }
 
+/* The words of a key in a table, or Not known. Only the table's own keys
+ * count: a file can hold "constructor", which every object inherits. */
+function wordOf(table, key) {
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : 'Not known';
+}
+
+/* A text from a file, or Not known for a value that is missing or no text. */
+function textWord(v) {
+  return typeof v === 'string' && v !== '' ? v : 'Not known';
+}
+
 /* A list of texts from a file, in words: None for an empty list the owner
- * wrote, and Not known for a list that is missing or not a list. */
+ * wrote, and Not known for a list that is missing or not a list, and for each
+ * entry that is no text. */
 function listWords(list) {
   if (!Array.isArray(list)) { return 'Not known'; }
-  return list.length ? list.join(', ') : 'None';
+  return list.length ? list.map(textWord).join(', ') : 'None';
 }
 
 /* On, Off or Not known, from the registry's on. */
@@ -897,9 +912,9 @@ function jobView(job, pulls) {
     doc,
     reason: doc ? doc.reason : null,
     ownerReason: doc && doc.needsOwner ? doc.reason : null,
-    ciResult: doc ? (CI_WORDS[doc.ciResult && doc.ciResult.result] || 'Not known') : 'Not known',
-    review: doc ? (REVIEW_WORDS[doc.review && doc.review.verdict] || 'Not known') : 'Not known',
-    security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : (SECURITY_WORDS[sec && sec.verdict] || 'Not known'),
+    ciResult: doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known',
+    review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
+    security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict),
     merged: !!(doc && doc.merge),
     disagree: doc && st.stage !== 'not-known' && doc.state !== st.stage
       ? 'The status comment says ' + STATE_WORDS[doc.state] + '. The labels say ' + STATE_WORDS[st.stage] + '.'
@@ -1158,7 +1173,8 @@ function builderLimit(reg, key, board) {
   const t = reg.types.find(x => x.key === key);
   if (!t) { return { running, limit: key ? 'Limit: Not known. The registry does not name this work type.' : 'Limit: Not known.', pips: null }; }
   const l = t.limit && typeof t.limit === 'object' ? t.limit : null;
-  const words = limitWords(l) + (l && l.reason ? '. ' + l.reason : '');
+  const known = limitWords(t.limit, isBuilder(t));
+  const words = (known === 'Not known' ? 'Limit: Not known' : known) + (l && typeof l.reason === 'string' ? '. ' + l.reason : '');
   if (!l || !Number.isInteger(l.max) || l.max > 8) { return { running, limit: words, pips: null }; }
   const group = l.scope === 'shared' ? reg.types.filter(x => x.limit && x.limit.scope === 'shared' && x.limit.group === l.group).map(x => x.key) : [key];
   return { running, limit: words, pips: { max: l.max, used: group.reduce((n, k) => n + building(k), 0) } };
@@ -1190,7 +1206,7 @@ function liveStages(board, entry, filter) {
       for (const v of jobs) { const k = v.workType || ''; if (!keys.includes(k)) { keys.push(k); } }
       for (const k of keys) {
         const t = reg.types.find(x => x.key === k);
-        const sub = !k ? 'The job ticket names no work type.' : t ? (RUNS_ON_WORDS[t.runsOn] || 'Where it runs: Not known') + '. ' + String(t.product || '') : 'The work type is not in the registry.';
+        const sub = !k ? 'The job ticket names no work type.' : t ? (wordOf(RUNS_ON_WORDS, t.runsOn) === 'Not known' ? 'Where it runs: Not known' : RUNS_ON_WORDS[t.runsOn]) + '. ' + (textWord(t.product) === 'Not known' ? 'Product: Not known' : t.product) : 'The work type is not in the registry.';
         const lim = builderLimit(reg, k, board);
         stations.push(stationOfJobs('building:' + k, workTypeName(entry, k), sub, jobs.filter(v => (v.workType || '') === k), filter,
           { icon: t && t.runsOn === 'pc' ? 'pc' : 'cloud', running: lim.running, limit: lim.limit, pips: lim.pips }));
@@ -1231,8 +1247,14 @@ function placesOf(board, entry, filter) {
     const jobs = running.filter(v => here.some(t => t.key === v.workType));
     if (!here.some(t => t.on === true) && !jobs.length) { continue; }
     const stations = here.filter(t => t.on === true || jobs.some(v => v.workType === t.key))
-      .map(t => stationOfJobs('type:' + t.key, String(t.name || t.key), t.on === true ? 'On' : 'Off', jobs.filter(v => v.workType === t.key), filter, {}));
+      .map(t => stationOfJobs('type:' + t.key, String(t.name || t.key), onWords(t.on), jobs.filter(v => v.workType === t.key), filter, {}));
     cols.push({ key: place, label: RUNS_ON_WORDS[place], sub: stations.length + (stations.length === 1 ? ' work type' : ' work types'), stations });
+  }
+  // A work type whose place the page does not know: its jobs still show.
+  const lost = types.filter(t => wordOf(RUNS_ON_WORDS, t.runsOn) === 'Not known' && running.some(v => v.workType === t.key));
+  if (lost.length) {
+    cols.push({ key: 'place-not-known', label: 'Where it runs: Not known', sub: lost.length + (lost.length === 1 ? ' work type' : ' work types'),
+      stations: lost.map(t => stationOfJobs('type:' + t.key, String(t.name || t.key), onWords(t.on), running.filter(v => v.workType === t.key), filter, {})) });
   }
   const unknown = running.filter(v => !types.some(t => t.key === v.workType));
   if (unknown.length) {
@@ -1264,13 +1286,20 @@ function returnsText(c) {
   };
 }
 
-/* The limit of a work type, in words (design section 7). */
-function limitWords(limit) {
-  if (!limit || typeof limit !== 'object') { return 'None'; }
-  if (limit.scope === 'each-job') { return 'One for each job'; }
-  if (limit.scope === 'type') { return 'At most ' + limit.max + ' at once'; }
-  if (limit.scope === 'shared') { return 'At most ' + limit.max + ' at once, shared by the group ' + limit.group; }
+/* The limit of a work type, in words (design section 7). Only a builder has
+ * one, and must have one: a builder with none is Not known. */
+function limitWords(limit, builder) {
+  if (limit === undefined && builder !== true) { return 'None'; }
+  const l = limit && typeof limit === 'object' ? limit : {};
+  if (l.scope === 'each-job') { return 'One for each job'; }
+  if (l.scope === 'type' && Number.isInteger(l.max)) { return 'At most ' + l.max + ' at once'; }
+  if (l.scope === 'shared' && Number.isInteger(l.max)) { return 'At most ' + l.max + ' at once, shared by the group ' + textWord(l.group); }
   return 'Not known';
+}
+
+/* True for a work type with the role builder. */
+function isBuilder(t) {
+  return Array.isArray(t.roles) && t.roles.includes('builder');
 }
 
 /* The Work types screen: the registry, grouped by role, with the open jobs
@@ -1281,14 +1310,14 @@ function workTypeRows(entry, board) {
   const proofWords = { proven: 'Proven', 'to-prove': 'To prove', 'not-built': 'Not built' };
   const running = key => (board && board.known ? board.jobs.filter(v => isLive(v) && v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
   const row = t => ({
-    key: String(t.key), name: String(t.name || t.key), product: String(t.product || ''), model: String(t.model || 'Not known'),
-    runsOn: RUNS_ON_WORDS[t.runsOn] || 'Not known', ci: Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'None',
-    running: running(t.key), limit: limitWords(t.limit), limitReason: t.limit && t.limit.reason ? String(t.limit.reason) : null,
-    state: onWords(t.on), proof: proofWords[t.proof] || 'Not known',
-    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder'), t.runsOn),
+    key: String(t.key), name: String(t.name || t.key), product: textWord(t.product), model: textWord(t.model),
+    runsOn: wordOf(RUNS_ON_WORDS, t.runsOn), ci: listWords(t.ciRunners),
+    running: running(t.key), limit: limitWords(t.limit, isBuilder(t)), limitReason: t.limit && typeof t.limit.reason === 'string' ? t.limit.reason : null,
+    state: onWords(t.on), proof: wordOf(proofWords, t.proof),
+    paidBy: textWord(t.paidBy), canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder'), t.runsOn),
     roles: Array.isArray(t.roles) ? t.roles.slice() : [],
     order: Number.isInteger(t.order) ? String(t.order) : (Array.isArray(t.roles) && t.roles.includes('builder') ? 'Not known' : 'None: not a builder'),
-    needs: NEEDS_WORDS[t.needs] || 'Not known',
+    needs: wordOf(NEEDS_WORDS, t.needs),
     agentFile: t.agentFile === undefined ? 'None in the registry' : t.agentFile && typeof t.agentFile.path === 'string' ? t.agentFile.path : 'Not known',
     measuredBy: t.measuredBy === undefined ? 'None in the registry' : listWords(t.measuredBy),
     accepted: t.ownerAcceptsUnproven === true ? 'Yes' : t.ownerAcceptsUnproven === false ? 'No' : 'Not known',
@@ -1299,6 +1328,9 @@ function workTypeRows(entry, board) {
     rows: reg.types.filter(t => Array.isArray(t.roles) && t.roles.some(r => g.roles.includes(r)))
       .sort((a, b) => ((a.order || 9999) - (b.order || 9999)) || String(a.name).localeCompare(String(b.name))).map(row)
   })).filter(g => g.rows.length);
+  // A work type with no role the page knows still shows.
+  const other = reg.types.filter(t => !ROLE_GROUPS.some(g => Array.isArray(t.roles) && t.roles.some(r => g.roles.includes(r))));
+  if (other.length) { groups.push({ key: 'not-known', label: 'Role: Not known', rows: other.map(row) }); }
   return { known: true, why: null, groups };
 }
 
@@ -1311,9 +1343,10 @@ function workTypeRows(entry, board) {
  * job never gets one, so its list shows no risky job, whatever canDo says
  * (SF-ROUTE-BUILDER-HOST-1). */
 function canDoWords(list, builder, runsOn) {
+  if (builder === true && !Array.isArray(list)) { return ['Not known']; }
   const words = (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c))
     .filter(c => !(builder === true && c === 'risky-path' && !riskyJobPlace(runsOn)))
-    .map(c => CAN_DO_WORDS[c] || String(c));
+    .map(c => (wordOf(CAN_DO_WORDS, c) === 'Not known' ? textWord(c) : CAN_DO_WORDS[c]));
   return words.length || builder !== true ? words : ['Any job with no special need'];
 }
 
@@ -1378,6 +1411,7 @@ function routingRows(entry) {
       if (t.proof === 'not-built') { skipped = 'Routing skips it: the factory has no code for it yet.'; }
       else if (t.on === false) { skipped = 'Routing skips it: it is off.'; }
       else if (t.on !== true) { skipped = 'Routing skips it: the registry does not say that it is on.'; }
+      else if (t.proof !== 'proven' && t.proof !== 'to-prove') { skipped = 'Routing skips it: the registry does not say that it is proven.'; }
       else if (t.proof === 'to-prove' && t.ownerAcceptsUnproven !== true) { skipped = 'Routing skips it: no probe measured it, and the owner did not accept that.'; }
       return {
         key: String(t.key), order: Number.isInteger(t.order) ? t.order : null, name: String(t.name || t.key),
@@ -1393,7 +1427,7 @@ function trustedSourceWords(x) {
   const t = x && typeof x === 'object' ? x : {};
   const by = t.performedViaGitHubApp === null ? 'with no GitHub App'
     : typeof t.performedViaGitHubApp === 'string' ? 'through the GitHub App ' + t.performedViaGitHubApp : 'GitHub App: Not known';
-  return (SOURCE_KIND_WORDS[t.kind] || 'Not known') + ': ' + (typeof t.login === 'string' ? t.login : 'Not known') + ', ' + by;
+  return wordOf(SOURCE_KIND_WORDS, t.kind) + ': ' + textWord(t.login) + ', ' + by;
 }
 
 /* The Settings screen: the settings file, one row for each fact: [words,
@@ -1410,8 +1444,11 @@ function settingsRows(entry) {
   // A field that the file may leave out: Not set, its words, or Not known.
   const optional = (v, good, words, none) => (v === undefined ? none || 'Not set' : good(v) ? words(v) : 'Not known');
   const text = v => typeof v === 'string' && v !== '';
+  // What the reader's default not-decided does: the coordinator leaves the
+  // merge to the owner's merge command (Get-SfCoordinatorMergeCall).
+  const ownerMerges = 'You merge with your merge command.';
   const merges = {
-    'not-decided': 'Not decided', coordinator: 'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.',
+    'not-decided': 'Not decided. ' + ownerMerges, coordinator: 'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.',
     'azure-functions': 'The Azure Functions app. The factory has no such app yet.', 'owner-command': 'Your merge command',
     'merge-workflow': 'The merge workflow, with the merge GitHub App'
   };
@@ -1425,7 +1462,7 @@ function settingsRows(entry) {
     ['Control issue', d.controlIssue === null ? 'Not set. The guard refuses every merge as Not known.' : Number.isInteger(d.controlIssue) ? '#' + d.controlIssue : 'Not known', 'controlIssue'],
     ['Owners', listWords(d.owners), 'owners'],
     ['Trusted sources', lines(d.trustedSources, trustedSourceWords), 'trustedSources'],
-    ['Who makes the merge call', optional(d.mergeCall, v => Object.keys(merges).includes(mergeKey(v)), v => merges[mergeKey(v)], 'Not set. No part makes the merge call.'), 'mergeCall'],
+    ['Who makes the merge call', optional(d.mergeCall, v => Object.keys(merges).includes(mergeKey(v)), v => merges[mergeKey(v)], 'Not set. ' + ownerMerges), 'mergeCall'],
     ['Lock issue of the coordinator', optional(co.lockIssue, Number.isInteger, v => '#' + v), 'coordinator.lockIssue'],
     ['Azure region of the coordinator', optional(co.azureRegion, text, v => v), 'coordinator.azureRegion'],
     ['Version in work', versionFacts(entry).inWork, 'versionInWork'],
@@ -1434,13 +1471,13 @@ function settingsRows(entry) {
     ['Public repository', rel.publicRepository === null ? 'None' : optional(rel.publicRepository, text, v => v), 'release.publicRepository'],
     ['Later release steps', optional(rel.laterSteps, Array.isArray, v => (v.length ? v.length + '. The Releases screen shows each one.' : 'None')), 'release.laterSteps'],
     ['CI runners', listWords(d.ciRunners), 'ciRunners'],
-    ['Paid tests', lines(d.paidTests, x => { const t = part(x); return (t.name || 'Not known') + ': ' + (t.what || 'Not known'); }), 'paidTests'],
+    ['Paid tests', lines(d.paidTests, x => { const t = part(x); return textWord(t.name) + ': ' + textWord(t.what); }), 'paidTests'],
     ['Paths that need the security pass', listWords(risk.securityPassPaths), 'risk.securityPassPaths'],
     ['Paths that need your layer-2 scan', listWords(risk.layer2ScanPaths), 'risk.layer2ScanPaths'],
     ['The gaming check', optional(d.gamingCheck, v => typeof v === 'boolean', v => (v ? 'On' : 'Off'), 'Not set. The check is off.'), 'gamingCheck'],
     ['The test record check', recordBad ? 'Not known' : d.testRecord === undefined ? 'Not set. The check is off.' : 'On', 'testRecord'],
     ['Paths that need no test record', record(rec.notNeededPaths), 'testRecord.notNeededPaths'],
-    ['Test command of the test record', recordBad ? 'Not known' : optional(rec.testCommand, Array.isArray, v => v.join(' ')), 'testRecord.testCommand'],
+    ['Test command of the test record', recordBad ? 'Not known' : optional(rec.testCommand, v => Array.isArray(v) && v.length > 0 && v.every(text), v => v.join(' ')), 'testRecord.testCommand'],
     ['Test files of the test record', record(rec.testPaths), 'testRecord.testPaths']
   ];
   for (const [k, label] of [['azureUsdPerMonth', 'Azure, US dollars a month'], ['claudeApiUsdPerMonth', 'Claude API, US dollars a month'],
@@ -1452,7 +1489,8 @@ function settingsRows(entry) {
 
 /* The Version rules screen: the limits of each version from the settings
  * file: [words, patch, minor, field]. A limit the file does not give is Not
- * set: no code uses a limit yet, so no default applies (SF-VERSIONS-1). */
+ * set. The reader has a default, but no code uses a limit yet (SF-VERSIONS-1),
+ * so the page claims none. */
 function versionLimitRows(entry) {
   const s = docOf(entry, 'settings');
   if (!s.known) { return { known: false, why: s.why, rows: [] }; }
@@ -1479,9 +1517,9 @@ function computeRows(entry, board) {
   const ciRunners = s.known && Array.isArray(s.doc.ciRunners) ? s.doc.ciRunners.slice() : null;
   if (!reg.known) { return { known: false, why: reg.why, places: [], ciRunners }; }
   const running = key => (board && board.known ? board.jobs.filter(v => isLive(v) && v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
-  const places = Object.keys(RUNS_ON_WORDS).map(p => ({
-    key: p, label: RUNS_ON_WORDS[p],
-    rows: reg.types.filter(t => t.runsOn === p).map(t => ({ key: String(t.key), name: String(t.name || t.key), state: onWords(t.on), running: running(t.key), limit: limitWords(t.limit) }))
+  const places = Object.keys(RUNS_ON_WORDS).concat('not-known').map(p => ({
+    key: p, label: wordOf(RUNS_ON_WORDS, p),
+    rows: reg.types.filter(t => (wordOf(RUNS_ON_WORDS, t.runsOn) === 'Not known' ? 'not-known' : t.runsOn) === p).map(t => ({ key: String(t.key), name: String(t.name || t.key), state: onWords(t.on), running: running(t.key), limit: limitWords(t.limit, isBuilder(t)) }))
   })).filter(p => p.rows.length);
   return { known: true, why: null, places, ciRunners };
 }
@@ -1875,16 +1913,19 @@ function sReleases(m) {
   const rel = s.known && s.doc.release && typeof s.doc.release === 'object' ? s.doc.release : null;
   const step = (n, name, who, you) => '<section class="station' + (you ? ' you' : '') + '"><div class="st-h"><span><span class="stepn">' + n + '</span>' + esc(name) + '</span>' + pill('unk', 'Not known') + '</div>' +
     '<div class="st-s">' + ic(you ? 'you' : 'runner') + '<span>' + esc(who) + '</span></div></section>';
-  const later = rel && Array.isArray(rel.laterSteps) ? rel.laterSteps : [];
+  // An entry that is no object has only values that are Not known.
+  const later = (rel && Array.isArray(rel.laterSteps) ? rel.laterSteps : []).map(x => (x && typeof x === 'object' ? x : {}));
   const startedBy = { factory: 'The settings file gives this step to the factory.', event: 'A GitHub event starts it.', owner: 'You do it.' };
   const target = later.map((x, i) => ({ x, n: 7 + i })).filter(o => o.x.repository !== 'public');
   const pub = later.map((x, i) => ({ x, n: 7 + i })).filter(o => o.x.repository === 'public');
-  const lstep = o => step(o.n, o.x.what, (o.x.workflow ? 'Workflow ' + o.x.workflow + '. ' : '') + (startedBy[o.x.startedBy] || ''), o.x.startedBy === 'owner');
+  const lstep = o => step(o.n, textWord(o.x.what), (o.x.repository === 'target' || o.x.repository === 'public' ? '' : 'Its repository: Not known. ') +
+    (o.x.workflow === null ? '' : 'Workflow ' + textWord(o.x.workflow) + '. ') + (wordOf(startedBy, o.x.startedBy) === 'Not known' ? 'Who starts it: Not known.' : startedBy[o.x.startedBy]), o.x.startedBy === 'owner');
   const col = (title, sub, body, arrow) => '<div class="stage" role="group" aria-label="' + esc(title) + '"><header><h3>' + esc(title) + '</h3><span>' + esc(sub) + '</span></header>' + (arrow ? '<span class="arrow">' + ic('arrow') + '</span>' : '') + body + '</div>';
   const flow = !s.known ? nkYet('Not known', s.why) : '<div class="flow relflow" style="--cols:3">' +
     col('Before the Release button', 'Steps 1 to 5', '<section class="station">' + nkYet('Not known yet', NOT_KNOWN_YET.releases) + '</section>', true) +
-    col(m.entry ? m.entry.repository : 'The repository', 'Step 6 and the steps in this repository', step(6, 'Release', rel ? 'You run workflow ' + rel.workflow + '.' : 'The release workflow: Not known.', true) + target.map(lstep).join(''), pub.length > 0) +
-    (pub.length ? col(rel.publicRepository || 'The public repository', 'The steps in the public repository', pub.map(lstep).join(''), false) : '') + '</div>';
+    col(m.entry ? m.entry.repository : 'The repository', 'Step 6 and the steps in this repository', step(6, 'Release', rel && textWord(rel.workflow) !== 'Not known' ? 'You run workflow ' + rel.workflow + '.' : 'The release workflow: Not known.', true) + target.map(lstep).join('') +
+      (rel && rel.laterSteps !== undefined && !Array.isArray(rel.laterSteps) ? '<section class="station">' + nkYet('Not known', 'The later release steps have a form that the page does not know.') + '</section>' : ''), pub.length > 0) +
+    (pub.length ? col(typeof rel.publicRepository === 'string' ? rel.publicRepository : 'The public repository', 'The steps in the public repository', pub.map(lstep).join(''), false) : '') + '</div>';
   return '<div class="sh"><h1>Releases</h1><p>The steps of a release, from the settings file. The stations in blue are your steps. The factory starts no release step yet.</p><span class="grow"></span>' +
     '<button type="button" class="btn" disabled title="' + esc(NOT_KNOWN_YET.releaseButton) + '">Release</button></div>' +
     '<p class="note">' + esc(NOT_KNOWN_YET.releaseButton) + '</p>' + flow +
@@ -1894,7 +1935,7 @@ function sReleases(m) {
 
 function sRepository(m) {
   const s = docOf(m.entry, 'settings');
-  const pub = s.known && s.doc.release && s.doc.release.publicRepository ? s.doc.release.publicRepository : null;
+  const pub = s.known && s.doc.release && typeof s.doc.release.publicRepository === 'string' ? s.doc.release.publicRepository : null;
   const prs = pullRows(m.entry);
   const body = prs === null ? '<tr><td colspan="5">' + nkYet('Not known', (m.entry && m.entry.reads && m.entry.reads.pullRequests && m.entry.reads.pullRequests.reason) || 'The pull requests could not be read.') + '</td></tr>'
     : prs.map(p => '<tr' + (p.closes.length === 1 ? ' data-row="' + esc(p.closes[0]) + '"' : '') + '><td class="mono">' + (linkHTML(p.link, '#' + esc(p.number), m.demo === true) || '#' + esc(p.number)) +
@@ -1970,7 +2011,7 @@ function sRouting(m) {
       ''
       : nkYet('Not known', c.why));
   const pathsOf = (title, list) => '<h3 class="sub">' + esc(title) + '</h3><p class="note">' + (!Array.isArray(list) ? pill('unk', 'Not known')
-    : list.map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') || 'None') + '</p>';
+    : list.map(x => '<span class="tag">' + esc(textWord(x)) + '</span>').join(' ') || 'None') + '</p>';
   const paths = s.known && s.doc.risk && typeof s.doc.risk === 'object' ? s.doc.risk : {};
   const risk = s.known ? '<h2 class="sec">Risky paths, from the settings file</h2>' +
     pathsOf('Paths that need the security pass', paths.securityPassPaths) + pathsOf('Paths that need the security pass and your layer-2 scan', paths.layer2ScanPaths) +
@@ -2002,7 +2043,7 @@ function sCompute(m) {
       '<td class="r">' + (r.running === null ? 'Not known' : r.running) + '</td><td>' + esc(r.limit) + '</td></tr>').join('')).join(''), {}, 'compute');
   return head + '<h2 class="sec">Where each work type runs</h2>' + places +
     (c.known ? holdsHTML('registry', [['Runs on', 'runsOn'], ['Work type', 'name'], ['State', 'on'], ['Limit', 'limit']]) : '') +
-    '<h2 class="sec">CI runners, from the settings file</h2>' + (c.ciRunners ? '<p class="note">' + (c.ciRunners.map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') || 'None') + '</p>' + holdsHTML('settings', [['CI runners', 'ciRunners']])
+    '<h2 class="sec">CI runners, from the settings file</h2>' + (c.ciRunners ? '<p class="note">' + (c.ciRunners.map(x => '<span class="tag">' + esc(textWord(x)) + '</span>').join(' ') || 'None') + '</p>' + holdsHTML('settings', [['CI runners', 'ciRunners']])
       : nkYet('Not known', docOf(m.entry, 'settings').why || 'The settings file gives no list of CI runners.')) +
     nkYet('Not known yet', NOT_KNOWN_YET.machines);
 }
@@ -2092,7 +2133,8 @@ function jobModelHTML(v, entry) {
 
 /* The CI runners that the status comment of a job names, in words, or null. */
 function statusRunnerWords(v) {
-  return { fixed: 'Fixed CI runners', 'on-demand': 'On-demand CI runners' }[v.doc && v.doc.ciRunners] || null;
+  const words = wordOf({ fixed: 'Fixed CI runners', 'on-demand': 'On-demand CI runners' }, v.doc && v.doc.ciRunners);
+  return words === 'Not known' ? null : words;
 }
 
 /* True when the CI runners of a job can come only from its work type. */
@@ -2106,7 +2148,7 @@ function ciRunnerWords(v, entry) {
   const fromDoc = statusRunnerWords(v);
   if (fromDoc) { return fromDoc; }
   const t = v.workType ? registryOf(entry).types.find(x => x.key === v.workType) : null;
-  return t && Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'Not known';
+  return t && Array.isArray(t.ciRunners) && t.ciRunners.length ? listWords(t.ciRunners) : 'Not known';
 }
 
 /* The job panel: Overview, the GitHub issue and the backlog file. */
@@ -2152,7 +2194,7 @@ function typeDrawerBody(r) {
   const row = (words, field, html) => '<dt>' + esc(words) + '<br>' + fieldHTML(field) + '</dt><dd>' + html + (notUsedYet('registry', field) ? '<br><span class="note">' + esc(VALUE_WORDS.notUsed) + '.</span>' : '') + '</dd>';
   const roles = ROLE_GROUPS.filter(g => g.roles.some(x => r.roles.includes(x))).map(g => g.label).join(', ') || 'Not known';
   return '<div class="scroll"><div class="blk"><h3>Facts</h3><dl class="kv">' +
-    row('Name', 'name', esc(r.name)) + row('Key', 'key', '<span class="mono">' + esc(r.key) + '</span>') + row('Group', 'roles', esc(roles)) + row('Product', 'product', esc(r.product || 'Not known')) +
+    row('Name', 'name', esc(r.name)) + row('Key', 'key', '<span class="mono">' + esc(r.key) + '</span>') + row('Group', 'roles', esc(roles)) + row('Product', 'product', esc(r.product)) +
     row('Model', 'model', esc(r.model) + modelNoteHTML(r.roles)) + row('Runs on', 'runsOn', esc(r.runsOn)) + row('CI runners', 'ciRunners', esc(r.ci)) +
     row('Can take', 'canDo', r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'Not a builder. Routing gives it no job.') + row('Order', 'order', esc(r.order)) +
     row('What you need', 'needs', esc(r.needs)) + row('Paid by', 'paidBy', esc(r.paidBy)) + row('State', 'on', esc(r.state)) + row('Proof', 'proof', esc(r.proof)) +

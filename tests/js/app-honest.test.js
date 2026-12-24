@@ -96,16 +96,30 @@ test('each screen that shows a value of a file names the file, its fields and ho
 
 // ---- the model ------------------------------------------------------------------------
 
-test('a field of the registry that nothing uses is marked, and paidBy has no reader in the module', () => {
-  // The status document of a job has a ciRunners of its own, so a scan cannot
-  // tell its readers from a reader of the registry's: the list is by hand.
-  eq(TYPE_FIELDS.filter(f => app.notUsedYet('registry', f)).sort(), ['ciRunners', 'paidBy'], 'the marked fields');
-  eq(moduleCode().filter(x => /\bpaidBy\b/.test(x.code)).map(x => x.name), [], 'files that name paidBy');
+/* The fields of a registry entry that the module reads: an index into a
+ * variable that holds an entry, and no assignment. WorkTypeRegistry.ps1 checks
+ * the form of a document; the bootstrap reads its own catalogue (HOLDERS). */
+function typeReaders(field, files) {
+  const re = new RegExp("\\$(?:\\w*entry|_|chosen|other|old|new)(?:\\[0\\])?\\[['\"]" + field + "['\"]\\](?!\\s*=[^=])", 'i');
+  return files.filter(x => x.name !== 'WorkTypeRegistry.ps1' && re.test(x.code)).map(x => x.name);
+}
+
+test('a field of the registry is marked as not used exactly when no code of the module reads it', () => {
+  const planted = code => typeReaders('ciRunners', [{ name: 'x', code }]).length;
+  eq([planted("$entry['ciRunners']"), planted("$_['ciRunners'].Count"), planted("$entry[0]['ciRunners']")], [1, 1, 1], 'the matcher finds a read');
+  eq([planted("$entry['ciRunners'] = @()"), planted("$Job['ciRunners']")], [0, 0], 'an assignment and the status of a job are no read');
+  const files = moduleCode();
+  const unread = TYPE_FIELDS.filter(f => !typeReaders(f, files).length);
+  ok(unread.length > 0 && unread.length < 8, 'fields with no reader: ' + unread.join(', '));
+  eq(TYPE_FIELDS.filter(f => app.notUsedYet('registry', f)), unread, 'the marks');
   const panel = app.typeDrawerBody(typeRow(repo(), 'claude-code-pc-builder'));
-  for (const f of ['ciRunners', 'paidBy']) {
+  for (const f of unread) {
     const at = panel.indexOf('<span class="fld">' + f + '</span>');
     ok(panel.slice(at, panel.indexOf('</dd>', at)).includes(NOT_USED), f + ' in the work type panel');
   }
+  // The item that tracks these fields names each one.
+  const item = fs.readFileSync(path.join(REPO, 'docs/backlog/sf-settings-unused-1-settings-that-no-part-uses.md'), 'utf8');
+  eq(unread.filter(f => !item.includes('| registry | `' + f + '` |')), [], 'fields the item does not name');
 });
 
 test('the Model column, the work type panel and the job panel say that the factory does not use the model', () => {
@@ -143,7 +157,7 @@ test('no model text says that a measured model is still to be measured', () => {
     const cli = reg.workTypes.filter(t => /^copilot-cli-/.test(t.key));
     ok(cli.length >= 3, name + ' has the Copilot CLI entries');
     eq(reg.workTypes.filter(t => /to be measured/i.test(t.model)).map(t => t.key), [], name);
-    eq([...new Set(cli.map(t => t.model))], ['The model set in GitHub Copilot CLI, or fixed by an organization setting'], name + ' says what SF-COPILOT-CLI-1 measured');
+    eq([...new Set(cli.map(t => t.model))], ['The model set in GitHub Copilot CLI, or fixed by an organization setting'], name + ' names no model');
   }
 });
 
@@ -278,9 +292,6 @@ test('a required setting that is missing is Not known, never None or a default',
     'Paths that need your layer-2 scan', 'Trusted sources', 'Paid tests', 'Spend limit: Azure, US dollars a month']) { eq(by[k], 'Not known', k); }
   for (const k of ['Public repository', 'Later release steps', 'Builder slots kept for later versions', 'Lock issue of the coordinator', 'Azure region of the coordinator',
     'Paths that need no test record', 'Test command of the test record', 'Test files of the test record']) { ok(/^Not set/.test(by[k]), k + ': ' + by[k]); }
-  eq(by['Who makes the merge call'], 'Not set. No part makes the merge call.', 'merge call');
-  eq(by['The gaming check'], 'Not set. The check is off.', 'gaming check');
-  eq(by['The test record check'], 'Not set. The check is off.', 'test record');
   eq(app.versionFacts(repo({ schemaVersion: 9 })).inWork, 'Not known', 'version in work');
   ok(!text(screen('routing', repo({ schemaVersion: 9 }))).match(/security pass (?:Field[^.]*)?None/), 'Routing does not say None');
 });
@@ -294,6 +305,24 @@ test('each mergeCall of the schema has its own words, and another value has none
   ok(said[all.findIndex(v => /^coordinator-/.test(v))].startsWith('The coordinator.'), 'the coordinator');
   ok(said[all.indexOf('azure-functions')].includes('no such app yet'), 'the Azure Functions app is not built');
   eq(['somebody', 'coordinator', 'toString', 4].map(words), ['Not known', 'Not known', 'Not known', 'Not known'], 'other values');
+});
+
+test('a sentence behind "Not set" says what the reader\'s default does', () => {
+  const table = fs.readFileSync(path.join(REPO, 'src/SoftwareFactory/Private/settings/Get-SfTargetSettingsField.ps1'), 'utf8');
+  const line = name => { const m = table.match(new RegExp("@\\{ Name = '" + name + "';[^\\n]*")); ok(m, 'the field table has ' + name); return m[0]; };
+  ok(line('mergeCall').includes("Default = 'not-decided'"), 'the default of mergeCall');
+  ok(line('gamingCheck').includes('Default = $false'), 'the default of gamingCheck');
+  ok(!line('testRecord').includes('Default'), 'testRecord has no default, and Test-SfTestRecordOn reads none as off');
+  const none = settingsBy({ schemaVersion: 9 });
+  // The coordinator turns not-decided into owner-command, and the merge
+  // command merges for it: "no part makes the merge call" was false (review).
+  const map = fs.readFileSync(path.join(REPO, 'src/SoftwareFactory/Private/coordinator/CoordinatorJob.ps1'), 'utf8');
+  ok(/'not-decided' \{ return 'owner-command' \}/.test(map), 'the coordinator leaves the merge to the owner');
+  eq(none['Who makes the merge call'], 'Not set. You merge with your merge command.', 'mergeCall missing');
+  eq(settingsBy(Object.assign(copy(SETTINGS), { mergeCall: 'not-decided' }))['Who makes the merge call'], 'Not decided. You merge with your merge command.', 'mergeCall not decided');
+  eq([none['The gaming check'], none['The test record check']], ['Not set. The check is off.', 'Not set. The check is off.'], 'the two checks');
+  // Every other missing value makes no claim, so a new sentence comes here first.
+  eq(Object.entries(none).filter(([, v]) => /^Not set./.test(v)).map(([k]) => k), ['Who makes the merge call', 'The gaming check', 'The test record check'], 'the sentences');
 });
 
 test('a value of a wrong form is Not known, never Not set', () => {
@@ -328,6 +357,80 @@ test('a work type with no value for on, needs or model says Not known, on every 
   eq(app.computeRows(e, app.boardOf(e)).places.flatMap(p => p.rows).find(x => x.key === t.key).state, 'Not known', 'Compute');
   const route = app.routingRows(e).rows.find(x => x.key === t.key);
   eq([route.state, route.skipped], ['Not known', 'Routing skips it: the registry does not say that it is on.'], 'Routing');
+});
+
+test('a required value of a work type that is missing is Not known on every screen, never Off, None or a gift', () => {
+  const reg = copy(REGISTRY);
+  const t = reg.workTypes.find(x => x.key === 'claude-code-pc-builder');
+  for (const k of Object.keys(t)) { if (!['key', 'roles', 'runsOn'].includes(k)) { delete t[k]; } }
+  const e = repo(null, reg);
+  e.jobs.find(j => j.issue === 47).labels = ['factory:building', 'worker:' + t.key, 'round:1'];
+  const board = app.boardOf(e), all = { workType: 'all', show: 'all', q: '' };
+  const r = typeRow(e, t.key);
+  eq([r.product, r.ci, r.limit, r.proof, r.paidBy, r.canDo], ['Not known', 'Not known', 'Not known', 'Not known', 'Not known', ['Not known']], 'the row');
+  eq(app.computeRows(e, board).places.flatMap(p => p.rows).find(x => x.key === t.key).limit, 'Not known', 'Compute');
+  const at = app.placesOf(board, e, all).flatMap(c => c.stations).find(s => s.key === 'type:' + t.key);
+  eq(at.sub, 'Not known', 'the Live view by place');
+  const st = app.liveStages(board, e, all).flatMap(s => s.stations).find(s => s.key === 'building:' + t.key);
+  eq([st.limit, st.sub], ['Limit: Not known', 'Your PC. Product: Not known'], 'the Live view by stage');
+  // On with no proof: the module gives it no job.
+  t.on = true;
+  eq(app.routingRows(repo(null, reg)).rows.find(x => x.key === t.key).skipped, 'Routing skips it: the registry does not say that it is proven.', 'Routing');
+  // Only a builder has a limit, and an empty list is the owner's own.
+  const rev = typeRow(e, 'claude-reviewer');
+  eq([rev.limit, rev.ci], ['None', 'None'], 'a reviewer');
+  eq([{ scope: 'type' }, { scope: 'shared', group: 'pc' }, null, 'x', { scope: 'shared', max: 4 }].map(l => app.limitWords(l, true)), ['Not known', 'Not known', 'Not known', 'Not known', 'At most 4 at once, shared by the group Not known'], 'limits of a wrong form');
+});
+
+test('a work type with no role or no place that the page knows still shows, with its jobs', () => {
+  const reg = copy(REGISTRY);
+  const t = reg.workTypes.find(x => x.key === 'claude-code-pc-builder');
+  delete t.roles;
+  t.runsOn = 'constructor';
+  const e = repo(null, reg);
+  e.jobs.find(j => j.issue === 47).labels = ['factory:building', 'worker:' + t.key, 'round:1'];
+  const board = app.boardOf(e);
+  const g = app.workTypeRows(e, board).groups.find(x => x.rows.some(r => r.key === t.key));
+  eq([g.label, g.rows[0].runsOn], ['Role: Not known', 'Not known'], 'Work types');
+  eq(app.computeRows(e, board).places.find(p => p.rows.some(r => r.key === t.key)).label, 'Not known', 'Compute');
+  const col = app.placesOf(board, e, { workType: 'all', show: 'all', q: '' }).find(c => c.stations.some(s => s.jobs.some(v => v.issue === 47)));
+  eq(col && col.label, 'Where it runs: Not known', 'the Live view by place');
+});
+
+test('a value that every object inherits, and an object where a text goes, are Not known', () => {
+  const s = copy(SETTINGS);
+  s.trustedSources = [{ kind: 'constructor', login: {}, performedViaGitHubApp: null }];
+  s.owners = [{}, 'contoso-owner'];
+  s.paidTests = [{ name: {}, what: 'x' }];
+  s.testRecord = { testCommand: ['pwsh', {}] };
+  s.risk.layer2ScanPaths = [{}];
+  s.ciRunners = [{}];
+  const reg = copy(REGISTRY);
+  const t = reg.workTypes.find(x => x.key === 'claude-code-pc-builder');
+  Object.assign(t, { needs: 'constructor', proof: 'constructor', runsOn: 'toString', canDo: ['constructor', {}], product: {}, model: {}, paidBy: {}, ciRunners: [{}], measuredBy: [{}] });
+  const e = repo(s, reg), by = settingsBy(s), r = typeRow(e, t.key);
+  eq(by['Trusted sources'], ['Not known: Not known, with no GitHub App'], 'a source');
+  eq([by['Owners'], by['Paid tests'], by['Test command of the test record']], ['Not known, contoso-owner', ['Not known: x'], 'Not known'], 'lists');
+  eq([r.needs, r.proof, r.runsOn, r.product, r.model, r.paidBy, r.ci, r.measuredBy], Array(8).fill('Not known'), 'the work type');
+  for (const html of [screen('settings', e), screen('routing', e), screen('work-types', e), screen('compute', e), app.typeDrawerBody(r)]) {
+    ok(!/\[object|function |native code/.test(html), 'no object and no source: ' + (html.match(/.{40}(?:\[object|function |native code)/) || [''])[0]);
+  }
+  const j = e.jobs.find(x => x.issue === 47);
+  j.status = { result: 'ok', document: { ciRunners: 'constructor', review: { verdict: 'constructor' }, security: { needed: true, verdict: 'constructor' }, ciResult: { result: 'constructor' } }, reason: null, commentLink: null, updatedAt: null };
+  const v = app.boardOf(e).jobs.find(x => x.issue === 47);
+  ok(!/function |native code/.test(app.jobDrawerBody(v, e, 'overview')), 'the job panel');
+});
+
+test('Releases shows a step with a missing or wrong value, and never breaks', () => {
+  const s = copy(SETTINGS);
+  s.release = { laterSteps: [null, 'x', { what: {}, workflow: {}, repository: 'elsewhere', startedBy: 'constructor' }, { what: 'Copy', workflow: null, repository: 'target', startedBy: 'owner' }] };
+  const words = text(screen('releases', repo(s)));
+  ok(words.includes('The release workflow: Not known.'), 'step 6');
+  eq(words.split('Its repository: Not known. Workflow Not known. Who starts it: Not known.').length - 1, 3, 'three steps the page cannot read: ' + words);
+  ok(words.includes('You do it.'), 'the step after them');
+  ok(!/\[object|undefined|function /.test(words), 'no raw value');
+  s.release = { workflow: 'release.yml', laterSteps: 'x' };
+  ok(text(screen('releases', repo(s))).includes('The later release steps have a form that the page does not know.'), 'a list of a wrong form');
 });
 
 test('values of the files are escaped in every new row', () => {

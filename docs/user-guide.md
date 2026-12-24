@@ -157,8 +157,8 @@ On each screen, a box with grey lines is a part that the page cannot fill.
 - **Not known:** the page tried to read the data, and the read failed or gave a value that the page does not know. The box says why.
 
 A screen that shows a setting names the file and the field that hold it.
-**Not used by the factory yet** beside a value means that no part of the factory uses the value yet. If you change it, nothing else changes.
-**Not set** means that the file leaves out a field that it may leave out.
+**Not used by the factory yet** beside a value means that no part of the factory uses the value yet. The file must still keep its form: if a required value is missing or wrong, the factory refuses the whole file.
+**Not set** means that the file leaves out a field that it may leave out. If the field has a default, the factory uses the default.
 
 ### Live view
 
@@ -264,7 +264,7 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 - The model is a label for now. The column says "Not used by the factory yet to start a worker". The factory does not give the model to the tool yet. Each tool uses the model that is set in the tool itself. [Coming](backlog/sf-model-choice-1-the-owner-model-choice-takes-effect.md).
 - **On** means that the work type is on in the registry.
 - **To prove** means that no probe measured the work type yet.
-- The factory does not use the CI runners of a work type yet.
+- The factory does not use the product, the CI runners, who pays, or the probes of a work type yet.
 - Click **Details** to open the work type panel. It shows every field of that work type, for example what you need for it, its agent file and its scripts.
 - The page cannot change these values. The file `.factory/work-types.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 
@@ -333,6 +333,7 @@ Settings shows how much the factory does without you, from the settings file.
 
 - **The pause** is the one thing that you can change from the page. Section 7 tells you how.
 - **The settings file** lists each setting with its field: for example the control issue, the owners, the trusted sources, the paid tests, and who makes the merge call.
+- If who makes the merge call is not set or not decided, you merge with your merge command.
 - The limits of each version are on the Version rules screen. The complexity of a job is on the Routing rules screen.
 - The factory does not use the spend limits yet. They stop nothing. [Coming](backlog/sf-spend-limit-1-the-coordinator-counts-its-runs.md).
 - The page cannot change these values. The file `.factory/settings.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.

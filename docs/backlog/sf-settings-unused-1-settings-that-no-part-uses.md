@@ -20,12 +20,21 @@ checked their form:
 | settings | `ciRunners` | none found |
 | settings | `release` | none found |
 | settings | `coordinator.azureRegion` | none found |
+| registry | `product` | none found |
 | registry | `ciRunners` | none found |
 | registry | `paidBy` | SF-ROUTE-PATHS-1 names it |
+| registry | `measuredBy` | none found |
 
 The app says "Not used by the factory yet" beside each one (the list
 `NOT_USED_YET` in `src/app/index.html`). That is true, but the owner still
 fills in values that do nothing.
+
+`product`, `paidBy` and `measuredBy` can stay as facts that only the app shows:
+that is one possible decision. The bootstrap reads `measuredBy` from its own
+catalogue, never from the target's file.
+
+A value with no user must still keep its form. A missing `spendLimits`, for
+example, makes the reader refuse the whole settings file.
 
 This is not a defect that stops the first end-to-end run, so the scope freeze
 (design section 14.10) keeps it for later.
@@ -33,7 +42,8 @@ This is not a defect that stops the first end-to-end run, so the scope freeze
 ## What it must prove
 
 - Each field in the table with "none found" has a decision: a part uses it, an
-  open item is named for it, or a schema version removes it (with an entry in
+  open item is named for it, the design says that it is a fact for the owner only,
+  or a schema version removes it (with an entry in
   `docs/schema-changes.md` and a test).
 - `tests/js/app-honest.test.js` passes with the list `NOT_USED_YET` as the
   decision leaves it.
