@@ -107,7 +107,7 @@ function Get-SfCoordinatorErrorWords {
     param([Parameter(Mandatory)][System.Management.Automation.ErrorRecord]$ErrorRecord)
     $words = "Error: $($ErrorRecord.Exception.GetType().Name)"
     $script = if ($null -ne $ErrorRecord.InvocationInfo) { $ErrorRecord.InvocationInfo.ScriptName }
-    if ($script) { $words += " in $([System.IO.Path]::GetFileName($script)), line $($ErrorRecord.InvocationInfo.ScriptLineNumber)" }
+    if ($script) { $words += " in $(($script -split '[\\/]')[-1]), line $($ErrorRecord.InvocationInfo.ScriptLineNumber)" }
     "$words."
 }
 

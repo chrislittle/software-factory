@@ -69,6 +69,10 @@ step limit have a test each. Kill and resume: 14 cases, before each write of
 the failed job and before the first write of the job after it. Before the
 code, each of the first tests failed on the planted error.
 
+The first full run had one failure: the gate of `CoordinatorNoMerge.Tests.ps1`
+refused a static call that is not on its allow-list. The code now uses an
+operator, and the allow-list did not change.
+
 **Mutation checks:** 17 applied, 17 caught.
 
 - M1 no try for each job. M2 no try for the stop.
