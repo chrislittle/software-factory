@@ -589,12 +589,12 @@ Describe 'the merge run of one job and commit: a dispatch goes only when no run 
 
 Describe 'settings version 9: the mergeCall value merge-workflow (hard rule 1)' {
 
-    It 'the schema is version 9, and mergeCall knows merge-workflow; the samples are version 9' {
+    It 'the schema is version 10 (SF-RISKY-GLOB-1), and mergeCall knows merge-workflow; the samples are version 10' {
         $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json')) | ConvertFrom-Json -AsHashtable
-        $schema.properties.schemaVersion.const | Should -Be 9
+        $schema.properties.schemaVersion.const | Should -Be 10
         @($schema.properties.mergeCall.enum) | Should -Be @('not-decided', 'coordinator-routine', 'azure-functions', 'owner-command', 'merge-workflow')
         foreach ($name in 'target-settings.json', 'target-settings.minimal.json', 'target-settings.azure-functions.json') {
-            ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot "schemas/samples/$name")) | ConvertFrom-Json).schemaVersion | Should -Be 9
+            ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot "schemas/samples/$name")) | ConvertFrom-Json).schemaVersion | Should -Be 10
         }
     }
 
@@ -606,12 +606,12 @@ Describe 'settings version 9: the mergeCall value merge-workflow (hard rule 1)' 
 
     It 'reads a version 9 file with mergeCall merge-workflow' {
         $s = Read-SfTargetSettings -Json (New-SfSettingsText -Version 9 -MergeCall 'merge-workflow')
-        $s.schemaVersion | Should -Be 9
+        $s.schemaVersion | Should -Be 10
         $s.mergeCall | Should -BeExactly 'merge-workflow'
     }
 
-    It 'reads a version <Version> file with no merge-workflow as version 9' -ForEach @(@{ Version = 2 }, @{ Version = 7 }, @{ Version = 8 }) {
-        (Read-SfTargetSettings -Json (New-SfSettingsText -Version $Version -MergeCall 'owner-command')).schemaVersion | Should -Be 9
+    It 'reads a version <Version> file with no merge-workflow as version 10' -ForEach @(@{ Version = 2 }, @{ Version = 7 }, @{ Version = 8 }) {
+        (Read-SfTargetSettings -Json (New-SfSettingsText -Version $Version -MergeCall 'owner-command')).schemaVersion | Should -Be 10
     }
 
     It 'refuses a version <Version> file with mergeCall merge-workflow, by name' -ForEach @(@{ Version = 2 }, @{ Version = 5 }, @{ Version = 8 }) {
@@ -623,7 +623,8 @@ Describe 'settings version 9: the mergeCall value merge-workflow (hard rule 1)' 
     # no press of the owner, so mergeCall merge-workflow needs
     # factoryMergesByItself true. The reader and the schema refuse the rest.
     It 'refuses mergeCall merge-workflow with factoryMergesByItself <What>, by name; the schema refuses it too' -ForEach @(@{ What = 'false'; Value = $false }) {
-        $json = New-SfSettingsText -Version 9 -MergeCall 'merge-workflow' -ByItself $Value
+        # The newest version: the schema takes no other (SF-RISKY-GLOB-1: 10).
+        $json = New-SfSettingsText -Version 10 -MergeCall 'merge-workflow' -ByItself $Value
         { Read-SfTargetSettings -Json $json } | Should -Throw -ExpectedMessage '*The value merge-workflow of who makes the merge call (mergeCall) needs factoryMergesByItself true. The merge workflow merges with no press of the owner.*'
         $tjErrors = $null
         $ok = Test-Json -Json $json -Schema ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json'))) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
@@ -631,7 +632,7 @@ Describe 'settings version 9: the mergeCall value merge-workflow (hard rule 1)' 
     }
 
     It 'reads mergeCall merge-workflow with factoryMergesByItself true; the schema accepts it, and another mergeCall with false' {
-        foreach ($json in (New-SfSettingsText -Version 9 -MergeCall 'merge-workflow' -ByItself $true), (New-SfSettingsText -Version 9 -MergeCall 'owner-command' -ByItself $false)) {
+        foreach ($json in (New-SfSettingsText -Version 10 -MergeCall 'merge-workflow' -ByItself $true), (New-SfSettingsText -Version 10 -MergeCall 'owner-command' -ByItself $false)) {
             { Read-SfTargetSettings -Json $json } | Should -Not -Throw
             $tjErrors = $null
             $ok = Test-Json -Json $json -Schema ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json'))) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
@@ -639,8 +640,8 @@ Describe 'settings version 9: the mergeCall value merge-workflow (hard rule 1)' 
         }
     }
 
-    It 'refuses version 10 by its number' {
-        { Read-SfTargetSettings -Json (New-SfSettingsText -Version 10) } | Should -Throw -ExpectedMessage '*The factory reads only versions 2, 3, 4, 5, 6, 7, 8 and 9.'
+    It 'refuses version 11 by its number' {
+        { Read-SfTargetSettings -Json (New-SfSettingsText -Version 11) } | Should -Throw -ExpectedMessage '*The factory reads only versions 2, 3, 4, 5, 6, 7, 8, 9 and 10.'
     }
 
     It 'a version 9 file has the default places of a complex job of version 8' {
@@ -655,10 +656,10 @@ Describe 'settings version 9: the mergeCall value merge-workflow (hard rule 1)' 
         $moved = InModuleScope SoftwareFactory -Parameters @{ t = $v8 } { param($t) ConvertTo-SfSettingsVersion9 -Text $t }
         @((ConvertFrom-Json -InputObject $moved).PSObject.Properties.Name) | Should -Be @((ConvertFrom-Json -InputObject $v8).PSObject.Properties.Name)
         ((ConvertFrom-Json -InputObject $moved) | ConvertTo-Json -Depth 20) -replace '"schemaVersion": 9', '"schemaVersion": 8' | Should -BeExactly ((ConvertFrom-Json -InputObject $v8) | ConvertTo-Json -Depth 20)
-        (Read-SfTargetSettings -Json $moved).schemaVersion | Should -Be 9
+        (Read-SfTargetSettings -Json $moved).schemaVersion | Should -Be 10
         { InModuleScope SoftwareFactory -Parameters @{ t = $moved } { param($t) ConvertTo-SfSettingsVersion9 -Text $t } } | Should -Throw -ExpectedMessage '*not of schema version 8*'
         $newest = InModuleScope SoftwareFactory -Parameters @{ t = $v8 } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' }
-        (ConvertFrom-Json $newest).schemaVersion | Should -Be 9
+        (ConvertFrom-Json $newest).schemaVersion | Should -Be 10
     }
 }
 
