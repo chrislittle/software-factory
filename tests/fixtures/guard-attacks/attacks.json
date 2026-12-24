@@ -101,7 +101,7 @@
       "edits": [ { "op": "set", "path": [ "confidence" ], "value": 0.99 } ] },
     { "id": "proof-unknown-version", "check": "proof", "outcome": "notKnown",
       "attack": "The proof says a version that the guard does not know.",
-      "edits": [ { "op": "set", "path": [ "schemaVersion" ], "value": 7 } ] },
+      "edits": [ { "op": "set", "path": [ "schemaVersion" ], "value": 8 } ] },
     { "id": "proof-short-head-commit", "check": "proof", "outcome": "notKnown",
       "attack": "The head commit is a short commit id, which can match more than one commit.",
       "edits": [ { "op": "set", "path": [ "headCommit" ], "value": "3f6c1a9" } ] },
