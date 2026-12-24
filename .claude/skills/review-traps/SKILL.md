@@ -64,6 +64,9 @@ reviewer reports it under NEW TRAP KINDS).
   rule: mutate the value in the generator and regenerate.
 - A static AST gate that reads a named argument passes a splatted call, or a
   call through a variable (`& $cmd`).
+- An AST gate that reads `CommandElements` misses `-Name:value`: the value is
+  in `CommandParameterAst.Argument`. Spot: plant the colon form with another
+  argument after it.
 - A reader keys on a field that no writer writes, and its test passes because
   the test builds the record by hand with that field. Spot: for each field a
   reader takes from a stored document, find the line that writes it.
