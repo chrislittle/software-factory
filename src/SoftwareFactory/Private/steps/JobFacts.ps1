@@ -28,11 +28,11 @@
 # Every function is pure: no call leaves the process (hard rule 2).
 
 function Get-SfJobFactsAnswerSchemaText {
-    <# The job-facts-answer schema, read from schemas/ in the same clone as the module. #>
+    <# The job-facts-answer schema (Get-SfFactoryFilePath says where it is). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'job-facts-answer.schema.json'))
+    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/job-facts-answer.schema.json'
     [System.IO.File]::ReadAllText($schemaPath)
 }
 

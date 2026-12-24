@@ -26,7 +26,7 @@
 # a target that has everything plans nothing. Pure: no external call.
 
 function Get-SfBootstrapTemplateText {
-    <# One file of Templates/bootstrap, read from the same clone as the module. #>
+    <# One file of Templates/bootstrap, read from the module folder. #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Name)
@@ -36,8 +36,8 @@ function Get-SfBootstrapTemplateText {
 
 function Test-SfBootstrapTemplate {
     <#
-        True when the factory has the file -Name in Templates/bootstrap, in
-        the same clone as the module (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: a
+        True when the factory has the file -Name in Templates/bootstrap, of the
+        module folder (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: a
         script whose template is not there is not written).
     #>
     [CmdletBinding()]

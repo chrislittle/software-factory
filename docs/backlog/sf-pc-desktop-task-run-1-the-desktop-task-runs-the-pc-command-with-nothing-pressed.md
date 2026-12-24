@@ -53,7 +53,9 @@ SF-PC-WORKER-SANDBOX-1:
   no folder of `PSModulePath`. The Your actions line asks for the module
   there, but no install puts it there yet: the module is not on the
   PowerShell Gallery (SF-GALLERY-PUBLISH-1), and a copy of the module
-  folder alone cannot read the registry (SF-MODULE-PACKAGE-1).
+  folder alone cannot read the registry. The folder that
+  `tools/Build-SfModulePackage.ps1` makes can (SF-MODULE-PACKAGE-1, done
+  2026-12-24).
 - The same command with the module imported by its full path from a copy
   of `src/` and `schemas/` ran, and printed its report lines.
 - The `claude` command must be signed in before the first run. Signed out,

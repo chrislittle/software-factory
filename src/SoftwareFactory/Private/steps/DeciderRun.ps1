@@ -37,11 +37,11 @@ function Get-SfDeciderPromptText {
 }
 
 function Get-SfDeciderInputSchemaText {
-    <# The decider-input schema, read from schemas/ in the same clone as the module. #>
+    <# The decider-input schema (Get-SfFactoryFilePath says where it is). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'decider-input.schema.json'))
+    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/decider-input.schema.json'
     [System.IO.File]::ReadAllText($schemaPath)
 }
 

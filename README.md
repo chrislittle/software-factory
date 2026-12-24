@@ -214,6 +214,7 @@ The parts below are for a person who runs the commands. The agent runs the same 
 
 The module is not on the PowerShell Gallery yet. [Coming](docs/backlog/sf-gallery-publish-1-the-module-on-the-powershell-gallery.md): one install from the PowerShell Gallery.
 Until then, run each command from a clone of this repository.
+The installed module will hold the agent guide at the same path, `docs/agent-guide.md`, in its own folder.
 
 ### What it creates, and what it costs
 
