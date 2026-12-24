@@ -1,8 +1,8 @@
 # SF-ROUTE-PIN-1: the owner sets the work type of one job
 
-**OPEN.** Filed 2026-11-28 by SF-REGISTRY-1. Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-route-pin-1-the-true-reason-for-the-wait. Filed 2026-11-28 by SF-REGISTRY-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 36 | **SF-ROUTE-PIN-1** | **A job whose work type label names a type that cannot take it waits with a false reason** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-ROUTE-PIN-1** | 2026-12-24. **A job whose work type label names a type that cannot take it waits for the owner with the true reason.** |
 
 ## What it is
 
@@ -45,3 +45,52 @@ canDo) starts anyway.
   (2026-12-16): each builder start of a job with a `risk:` label reads the
   place of its work type (`Get-SfRiskyBuilderPlaceWords`), also at Ready,
   and `StepTable.Tests.ps1` holds the test.
+
+## Done (2026-12-24)
+
+What was still wrong, on main at 98f4fb2: a type that was off or not accepted
+gave "No builder of this work type has room.". A type outside the registry
+gave "Not known: the coordinator could not count the free builders.". A type
+whose `canDo` does not hold a need of the job started.
+
+What changed:
+
+- The coordinator checks the work type label at Ready
+  (`Get-SfWorkTypeLabelAnswer`, `registry/WorkTypeLabelCheck.ps1`; design
+  section 7, The check of the work type label). The step table reads the
+  answer before the place and the room. Any answer but "can" makes the job
+  wait for the owner with the reason, and no builder starts. The label stays.
+- The facts and the words are routing's own: the Needs line, the Paths line,
+  a `risk:` label, the place rule, and the words for off, not proven and not
+  built. Three parts of routing became functions that both use
+  (`Get-SfItemNeeds`, `Get-SfWorkTypeStopFact`, `Get-SfWorkTypeStartAction`).
+- The coordinator reads the item file for a job with a label only when the
+  type leaves a need open. A PC builder that can take every job starts with no
+  more reads, as before.
+- A fact that nobody could read is Not known, with its cause. A read that
+  GitHub did not answer is a failed read, as for routing.
+
+What is different now for the owner:
+
+- A Ready job of a type that is off waits for the owner. Before, it waited and
+  went on by itself when the type was on again.
+- A label set by hand for a type that cannot take every job needs an item file
+  that the factory can read. Before, the builder started with no such file.
+
+A type at its limit still waits for a free place, and not for the owner: the
+sentence about the room is true there, and the job goes on by itself. This
+differs from the list above ("Each ... waits for the owner").
+
+Tests: `tests/unit/WorkTypeLabel.Tests.ps1` (36), 7 more in
+`StepTable.Tests.ps1`, and 6 more in `Coordinator.Tests.ps1`. Four of those
+run each case from GitHub's answers, and stop the run before each write. The
+fixtures of the cloud builder and the Copilot cloud agent in
+`Coordinator.Tests.ps1` now have an item file, because the check reads it.
+
+Mutation checks: 34 applied, 34 caught. 23 in the check (each cause, each
+unread fact, the order of the causes, the cut of the name), 6 in the step
+table and its reader of the answer, 2 in the shared parts of routing, and 3 in
+the read of the item file.
+
+Not built, as its own item: SF-ROUTE-PIN-PLACES-1 (the setting `complexity`
+and the `scope:` label for a label set by hand).

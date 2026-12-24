@@ -3216,6 +3216,9 @@ job wait for the owner at once.
   (section 7, How the coordinator routes a job). A read of the item file that
   GitHub does not answer is a failed read; an item file that is not on the
   default branch is Not known.
+- At Ready with a work type label: the same item file, only when the type of
+  the label leaves a need of the job open (section 7, The check of the work
+  type label).
 - The settings file and the registry come from the run (section 5, The
   coordinator run): the trusted sources, the owners, the merge call, the
   risky paths and the builder room.
