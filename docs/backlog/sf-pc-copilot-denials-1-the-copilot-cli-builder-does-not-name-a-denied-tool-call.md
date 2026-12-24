@@ -41,7 +41,8 @@ past that deny rule is not known.
 2. If a line names it: add `--output-format json` to the Copilot CLI call
    (`Get-SfPcWorkerCommand`), and read the denials in the status script, as
    for Claude Code. Cite the probe and its date.
-3. If no line names it: record that in this item, and close it as measured.
+3. If no line names it: record that in this item as measured. The item
+   closes when parts 4 and 5 are done too.
 4. In the same probe, run `curl`, `cd x && curl` and `echo x | curl` with
    the builder's deny rule, and record which ran. If one ran, tighten the
    call (a test and a mutation check) or ask the owner.
@@ -94,10 +95,10 @@ an `exit.json` that the script cannot read. The script does not read
 
 **Who reads the reason.** `Invoke-SfPcWorkerRun` puts it into the report line
 of the worker. It never goes into the end record on GitHub: the present tests
-of `PcWorkerStart.Tests.ps1` prove that for each status answer that ends a worker. The longest
-new reason is far below the 1000 characters of the schema. The tool comes from
-the status script of the work type, so a `worker.json` with no tool gives the
-same words.
+of `PcWorkerStart.Tests.ps1` prove that for each status answer that ends a
+worker. The longest new reason is far below the 1000 characters of the schema.
+The tool comes from the status script of the work type, so a `worker.json`
+with no tool gives the same words.
 
 **Tests.** `PcWorkerScript.Tests.ps1`: one test for each of the four ends,
 with a `worker.log` that the script must not read, and a `worker.json` with no
@@ -105,8 +106,11 @@ tool. They failed first on the missing words. Two more tests: a worker that
 runs, and a worker that never started, get no words about denials. The old
 test that asked for no reason is replaced, because the rule changed.
 
-**Mutation checks.** 6 applied, 6 caught: no words at all, the log read as output
-of Claude Code, and the words dropped at each of the four ends.
+**Mutation checks.** 6 applied, 6 caught: no words at all, the log read as
+output of Claude Code, and the words dropped at each of the four ends.
+
+**The full suite.** `./tools/Invoke-SfTests.ps1` on Linux, with main merged
+in, passed. Only this item file changed after it, and its gates ran again.
 
 **Not measured on Windows.** The builder ran the tests on Linux only. No
 Copilot CLI builder ran on the PC with this code. SF-PC-WORKER-SANDBOX-1 holds
