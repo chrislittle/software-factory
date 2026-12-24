@@ -659,6 +659,7 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'the second of two';         Tag = '<use href="#a" xlink:href="https://example.com/x.svg"></use>' }
         @{ What = 'after a script with < and one quote'; AtLine = 3; Tag = "<script>if (i<n) { t = 1 } // `"half`n</script><script src=`"https://example.com/x.js`"></script>" }
         @{ What = 'after a script with < and an open value'; AtLine = 3; Tag = "<script>if (i<n) x=`"half`n</script><script src=`"https://example.com/x.js`"></script>" }
+        @{ What = 'a refresh after a script with < and an open value'; AtLine = 3; Tag = "<script>if (i<n) x=`"half`n</script><meta http-equiv=`"refresh`" content=`"0;url=https://example.com/`">" }
         @{ What = 'after an odd quote in the tag'; Tag = '<img "x src="https://example.com/x.png">' }
         @{ What = 'in a tag that is no refresh'; Tag = '<img http-equiv="refresh" src="https://example.com/x.png">' }
         @{ What = 'once, in a text that two tags hold'; Tag = '<script>if (i<n) y = "<img src=''https://example.com/x.png''>"</script>' }

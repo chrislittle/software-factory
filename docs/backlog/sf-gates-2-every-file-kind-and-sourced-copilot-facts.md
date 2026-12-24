@@ -97,18 +97,18 @@ code 129. Through the guard, PowerShell drops `-C:` when the function passes
 its arguments on, so git reads the folder as its command and stops. A test
 measures both on the machine that runs it.
 
-**Tests.** @N@ new tests: @B@ in Boundary, @E@ in ExternalGuard and 10 in
+**Tests.** 136 new tests: 105 in Boundary, 21 in ExternalGuard and 10 in
 SourceHygiene. In the first version, before the code, 64 cases of Boundary and
 10 of ExternalGuard failed. In the fix round, 34 and 7 failed first. The
 SourceHygiene cases call functions that the test file holds, so a mutation with
 the old list of extensions shows that they fail without the change.
 
-**Mutation checks.** 118 applied, 118 caught, on the last version of each rule:
+**Mutation checks.** 115 applied, 115 caught, on the last version of each rule:
 
-- 57 on the rule for git: each command, option and second word, the place of an
+- 53 on the rule for git: each command, option and second word, the place of an
   unknown word, and the local forms;
 - 6 on the guard: a list of words, a `$null` word, an empty word, and `git.exe`;
-- 45 on the Boundary gate: the reader of git's words, `pwsh`, `powershell`,
+- 46 on the Boundary gate: the reader of git's words, `pwsh`, `powershell`,
   `Start-Process git`, `.cjs`, and each part of the page rule;
 - 10 on SourceHygiene: the old list of extensions, a list with no unknown
   kind, the picture rule, the file names, each kind of git listing, the NUL,
