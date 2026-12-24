@@ -73,16 +73,24 @@ it does not find `RISK:`. So the rule compares character codes.
 
 **Tests.** Pester: BranchRisk, JobFacts, StepTable and Coordinator. Node:
 app-job-facts. Two old tests said that a label in capitals is no risk label;
-they now say the new rule.
+they now say the new rule. A gate in BranchRisk reads the strings of each
+PowerShell file of `src/`: only `Test-SfRiskLabel` may hold text that starts
+with `risk:`, and only the files that write the label may hold `risk:risky`.
+A node test does the same for the page. So a new reader with a compare of its
+own fails. The gate found the `-clike 'risk:*'` that the open branch of
+SF-ROUTE-PIN-1 adds in `WorkTypeLabelCheck.ps1`. That reader must call
+`Test-SfRiskLabel` when both are on main.
 
-**Mutation checks.** 16 applied, 16 caught. The rule: a compare with case; `-ilike`;
+**Mutation checks.** 20 applied, 20 caught. The rule: a compare with case; `-ilike`;
 no colon; the name anywhere in the text; no check that the entry is text.
 Each reader back to the old compare: routing, the step table, the branch risk
 step, the intake step. The check of the label that this run set: the exact
 name only; any label counts; the work type label in any case. The app: a
 compare with case; the name anywhere in the text; `toLowerCase` (it reads the
 Kelvin sign as k); `jobView` back to the old compare. The Coordinator ones ran
-on a copy of its test file that holds only the 4 `It` blocks of this check.
+on a copy of its test file that holds only the 4 `It` blocks of this check. The gate: `risk:risky`
+allowed in each file; a sentence counts as a compare; no pass for the rule's
+own file. The page: a second compare beside `isRiskLabel`.
 
 **Full suite.** The first run had one failure: the merge call gate refused
 `[string]::Equals` in `Read-SfCoordinatorJob`. The code now uses `-contains`,

@@ -319,4 +319,12 @@ test('a job is risky for each label that the shared fixture calls risky, and for
   eq(n, 18, 'every case ran');
 });
 
+test('the page has one compare of a risk label: isRiskLabel', () => {
+  const NAME = /['"`^]risk:(?! )/gi;
+  eq('l.startsWith(\'risk:\')'.match(NAME).length, 1, 'the matcher finds a planted compare');
+  const page = fs.readFileSync(path.join(REPO, PAGE), 'utf8');
+  eq((page.match(NAME) || []).length, 1, 'one place in the page');
+  ok(/['"`^]risk:/i.test(app.isRiskLabel.toString()), 'and it is isRiskLabel');
+});
+
 run('app job facts');
