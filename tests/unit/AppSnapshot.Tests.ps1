@@ -733,6 +733,22 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $said | Should -Not -BeLike '*label of a job state*' -Because 'the pause is no job state'
     }
 
+    It 'does not write over a damaged version 1 file, and says that the schema refuses it: <What> (SF-CONTROL-ISSUE-JOBS-1)' -ForEach @(
+        # The move to version 2 sets a field on each entry it keeps. An entry
+        # that is no object gave a raw PowerShell error there.
+        @{ What = 'no repositories'; Text = '{"schemaVersion":1}' }
+        @{ What = 'repositories is null'; Text = '{"schemaVersion":1,"repositories":null}' }
+        @{ What = 'an entry that is null'; Text = '{"schemaVersion":1,"repositories":[null]}' }
+        @{ What = 'an entry that is text'; Text = '{"schemaVersion":1,"repositories":["contoso/other"]}' }
+        @{ What = 'an entry that is a list'; Text = '{"schemaVersion":1,"repositories":[["contoso/other"]]}' }
+        @{ What = 'an entry that is an empty list'; Text = '{"schemaVersion":1,"repositories":[[]]}' }
+    ) {
+        $damaged = Join-Path $TestDrive 'damaged.json'
+        [System.IO.File]::WriteAllText($damaged, $Text)
+        { & $script:tool -Repository 'contoso/target' -OutFile $damaged 6>$null } | Should -Throw -ExpectedMessage 'The app-snapshot schema refuses the snapshot. The tool writes nothing: *'
+        [System.IO.File]::ReadAllText($damaged) | Should -BeExactly $Text
+    }
+
     It 'names a real job that the settings file names as the control issue (SF-CONTROL-ISSUE-JOBS-1)' {
         $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
         $settings['controlIssue'] = 42

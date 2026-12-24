@@ -513,8 +513,9 @@ function Merge-SfAppSnapshot {
             }
             $kept = ConvertTo-SfAppPlainValue $old
             # Version 1 has no leftOutIssues, and its tool left no issue out:
-            # none, or not known (null) when it did not read the issues.
-            if ($version -eq 1) { $kept['leftOutIssues'] = if ($null -eq $kept['jobs']) { $null } else { , @() } }
+            # none, or not known (null) when it did not read the issues. An
+            # entry that is no object stays as it is, and the schema refuses it.
+            if ($version -eq 1 -and $kept -is [System.Collections.IDictionary]) { $kept['leftOutIssues'] = if ($null -eq $kept['jobs']) { $null } else { , @() } }
             $repositories.Add($kept)
         }
     }

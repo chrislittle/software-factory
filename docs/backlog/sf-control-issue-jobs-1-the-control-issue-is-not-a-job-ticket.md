@@ -120,3 +120,16 @@ number moved to version 2, with version 3 as the version that no reader knows.
 Mutation checks: 24 applied, 24 caught (15 in the snapshot code, 1 in the
 export tool, 3 in the page, 3 in the page's version check and 2 in the
 schema).
+
+### Review round 2 (2026-12-24, on commit 43329828)
+
+1. **A damaged version 1 snapshot file gave a raw PowerShell error.** Fixed.
+   The move to version 2 sets `leftOutIssues` only on an entry that is an
+   object. The schema refuses the rest by name, and the tool writes nothing.
+   Tests: 6 new Pester cases, one for each damaged shape. Mutation check: 1
+   applied, 1 caught.
+2. **A limit.** A job that the settings file names by mistake, and that has no
+   label of a state that the step table knows, gets no line in Problems. The
+   snapshot cannot tell it from a correct control issue or lock issue. The
+   design says which label gives a line (section 4, The control issue), and
+   the test "a correct control issue and lock issue give no word" holds it.
