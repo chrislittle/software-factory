@@ -36,7 +36,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives the head commit, the pull request, the head of main and the merge base GitHub gave' {
-        $script:baseline.schemaVersion | Should -Be 5
+        $script:baseline.schemaVersion | Should -Be 6
         $script:baseline.pullRequest | Should -Be 16
         $script:baseline.headCommit | Should -BeExactly $script:head
         $script:baseline.mainHeadCommit | Should -BeExactly $script:mainHead
@@ -63,6 +63,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         $script:baseline.ciResultJob.found | Should -BeTrue
         @($script:baseline.ciResultJob.missingNeeds).Count | Should -Be 0
         $script:baseline.ciResultJob.hasAlways | Should -BeTrue
+        (ConvertTo-Json -InputObject $script:baseline.ciResultJob.continueOnError -Compress) | Should -BeExactly '[]'
     }
 
     It 'gives every changed file, the labels, and the settings on main as the target holds them' {
@@ -469,6 +470,45 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         $proof.ciResultJob.hasAlways | Should -BeTrue
         $decision = Invoke-SfTestGuardOn $proof
         @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: the CI result job on the head commit does not need these jobs: docs.'
+    }
+
+    # SF-CI-CONTINUE-ON-ERROR-1: from the workflow text at the head to the
+    # guard's answer, on the recorded sandbox workflow.
+    It 'gives the job that has continue-on-error at the head, on the <Level>, and the guard names it' -ForEach @(
+        @{ Level = 'job'; Find = "  ci-result:`n"; Put = "  soft:`n    continue-on-error: true`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 1`n`n  ci-result:`n"; Want = 'soft' }
+        @{ Level = 'step'; Find = "  ci-result:`n"; Put = "  soft:`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 1`n        continue-on-error: `${{ true }}`n`n  ci-result:`n"; Want = 'soft' }
+        @{ Level = 'CI result job'; Find = "    name: CI result`n"; Put = "    name: CI result`n    continue-on-error: true`n"; Want = 'ci-result' }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
+        $text.Contains($Find) | Should -BeTrue -Because 'the planted lines must apply'
+        $bad = $text.Replace($Find, $Put) -replace '(?m)^    needs: \[', $(if ($Want -ceq 'soft') { '    needs: [soft, ' } else { '    needs: [' })
+        $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text $bad
+        $proof = Invoke-SfTestProof $answers
+        @($proof.ciResultJob.missingNeeds).Count | Should -Be 0
+        @($proof.ciResultJob.continueOnError) -join ', ' | Should -BeExactly $Want
+        $decision = Invoke-SfTestGuardOn $proof
+        $decision.decision | Should -BeExactly 'refuse'
+        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly "CI result: these jobs of the CI workflow on the head commit have continue-on-error: $Want. Such a job can pass when a test in it fails."
+        # The word false changes nothing.
+        $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($bad -replace 'continue-on-error: .*', 'continue-on-error: false')
+        @((Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)).reasons | Where-Object check -EQ 'ciResult').Count | Should -Be 0
+    }
+
+    It 'gives null, never an empty list, when the workflow at the head has a shape the reader does not read, and the guard says Not known' {
+        $answers = New-SfTestPassingAnswers
+        $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
+        $find = "    name: CI result`n"
+        $text.Contains($find) | Should -BeTrue
+        $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace($find, "$find    `"continue\x2don-error`": true`n"))
+        $proof = Invoke-SfTestProof $answers
+        $proof.ciResultJob.found | Should -BeTrue
+        $proof.ciResultJob.Contains('continueOnError') | Should -BeTrue
+        $proof.ciResultJob.continueOnError | Should -BeNullOrEmpty
+        (ConvertTo-Json -InputObject $proof.ciResultJob -Compress) | Should -BeLike '*"continueOnError":null*'
+        $reason = @((Invoke-SfTestGuardOn $proof).reasons | Where-Object check -EQ 'ciResult')
+        $reason.outcome | Should -BeExactly 'notKnown'
+        $reason.text | Should -BeExactly 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error.'
     }
 
     It 'reads the CI result job at the head commit, never at main' {

@@ -255,14 +255,97 @@ function Read-SfWorkflowJobs {
     }
 }
 
+function Get-SfWorkflowContinueOnError {
+    <#
+        The jobs of one workflow that have continue-on-error on the job or on
+        a step (SF-CI-CONTINUE-ON-ERROR-1; design section 5, Merging). GitHub
+        lets such a step fail and the job still pass, so CI result can pass
+        on a test that failed.
+
+        Known (false when the text has a shape that the factory does not
+        read, with Reason), Jobs (their ids, in the order of the file; the CI
+        result job counts too) and Sentence (what the bootstrap says, or
+        $null when there is nothing to say).
+
+        It reads the whole file as a tree (Read-SfWorkflowYaml), not the
+        lines that Read-SfWorkflowJobs reads. The two must agree on the jobs:
+        if they do not, one of them was fooled, and the answer is Not known.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read)
+    $notKnown = {
+        param($why)
+        [pscustomobject]@{ Known = $false; Reason = $why; Jobs = [string[]]@(); Sentence = "Not known: the factory cannot read if a job in $Path has continue-on-error: $why. The guard then refuses each merge." }
+    }
+    $yaml = Read-SfWorkflowYaml -Text ($Read.Lines -join "`n")
+    if (-not $yaml.Readable) { return (& $notKnown $yaml.Reason) }
+    # The case of a key is ignored here on purpose: whether GitHub reads
+    # "Jobs" as "jobs" is not verified, so a second spelling is not known.
+    $jobsPairs = @($yaml.Root.Pairs | Where-Object { $_.Key -eq 'jobs' })
+    if ($jobsPairs.Count -ne 1 -or $jobsPairs[0].Value.Kind -cne 'map') { return (& $notKnown 'it does not have its jobs in one block') }
+    $jobPairs = @($jobsPairs[0].Value.Pairs)
+    if (($jobPairs.Key -join ',') -cne (@($Read.Jobs | ForEach-Object Id) -join ',')) { return (& $notKnown 'its list of jobs is not clear') }
+    $ids = [string[]]@($jobPairs | Where-Object { Test-SfYamlContinueOnError -Node $_.Value } | ForEach-Object Key)
+    [pscustomobject]@{
+        Known    = $true
+        Reason   = $null
+        Jobs     = $ids
+        Sentence = $(if ($ids.Count) { "These jobs in $Path have continue-on-error, on the job or on a step: $($ids -join ', '). CI result can then pass when a test fails, and the guard refuses each merge. Remove continue-on-error, or set it to false." })
+    }
+}
+
+function Test-SfYamlContinueOnError {
+    <#
+        True when the node, or a node in it, has the key continue-on-error
+        with any value but the plain word false. true, an expression, a text
+        in quotes, an alias and an empty value all count: only false is known
+        to change nothing.
+
+        A key at any depth counts, so a step in a parallel group and a step
+        that comes through an alias count too. Only the places where the
+        workflow's writer chooses the names are left out: env, with, outputs
+        and strategy (its matrix). GitHub reads no step there.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]$Node,
+        # The anchored nodes that were read already. A few lines of aliases
+        # can stand for millions of nodes; each is read one time.
+        [System.Collections.Generic.HashSet[object]]$Seen = [System.Collections.Generic.HashSet[object]]::new([System.Collections.Generic.ReferenceEqualityComparer]::Instance)
+    )
+    if ($Node.Kind -ceq 'alias') {
+        if (-not $Seen.Add($Node.Target)) { return $false }
+        return (Test-SfYamlContinueOnError -Node $Node.Target -Seen $Seen)
+    }
+    if ($Node.Kind -ceq 'list') {
+        foreach ($item in $Node.Items) { if (Test-SfYamlContinueOnError -Node $item -Seen $Seen) { return $true } }
+        return $false
+    }
+    if ($Node.Kind -cne 'map') { return $false }
+    foreach ($pair in $Node.Pairs) {
+        # -eq ignores case: whether GitHub reads Continue-On-Error is not
+        # verified, and a wrong refusal costs less than a wrong allow.
+        if ($pair.Key -eq 'continue-on-error') {
+            if ($pair.Value.Kind -cne 'scalar' -or $pair.Value.Style -cne 'plain' -or $pair.Value.Value -cne 'false') { return $true }
+            continue
+        }
+        if ($pair.Key -cin 'env', 'with', 'outputs', 'strategy') { continue }
+        if (Test-SfYamlContinueOnError -Node $pair.Value -Seen $Seen) { return $true }
+    }
+    $false
+}
+
 function Get-SfCiResultJobState {
     <#
         What the bootstrap says about a job named "CI result" that is already
-        there: Complete (it needs every other job and runs with if: always()),
-        Missing (the ids of the other jobs it does not need), HasAlways, and
+        there: Complete (it needs every other job, runs with if: always(),
+        and no job of the workflow has continue-on-error), Missing (the ids
+        of the other jobs it does not need), HasAlways, ContinueOnError (the
+        ids of the jobs that have it, or $null when that is not known), and
         one plain Sentence. It never changes the job. The merge proof reads
-        Missing and HasAlways too (SF-CI-RESULT-NEEDS-1): one rule for the
-        bootstrap and the guard.
+        Missing, HasAlways and ContinueOnError too (SF-CI-RESULT-NEEDS-1,
+        SF-CI-CONTINUE-ON-ERROR-1): one rule for the bootstrap and the guard.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read, [Parameter(Mandatory)]$Job)
@@ -272,11 +355,14 @@ function Get-SfCiResultJobState {
     if ($missing.Count) { $sentences.Add("The job CI result in $Path does not need these jobs: $($missing -join ', ').") }
     else { $sentences.Add("The job CI result in $Path needs every other job.") }
     if (-not $Job.HasAlways) { $sentences.Add('It has no if: always(), so it does not run when a job it needs fails.') }
+    $continue = Get-SfWorkflowContinueOnError -Path $Path -Read $Read
+    if ($continue.Sentence) { $sentences.Add($continue.Sentence) }
     [pscustomobject]@{
-        Complete  = (-not $missing.Count -and $Job.HasAlways)
-        Missing   = [string[]]$missing
-        HasAlways = [bool]$Job.HasAlways
-        Sentence  = ($sentences -join ' ')
+        Complete        = (-not $missing.Count -and $Job.HasAlways -and $continue.Known -and -not $continue.Jobs.Count)
+        Missing         = [string[]]$missing
+        HasAlways       = [bool]$Job.HasAlways
+        ContinueOnError = $(if ($continue.Known) { , $continue.Jobs } else { $null })
+        Sentence        = ($sentences -join ' ')
     }
 }
 

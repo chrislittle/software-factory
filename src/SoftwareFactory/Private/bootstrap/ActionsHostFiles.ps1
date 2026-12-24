@@ -88,7 +88,7 @@ function Get-SfCoordinatorWorkflowPlan {
     $ciText = $null
     $ciPath = $null
     if ($Ci.File) { $ciText = [string]$Ci.File.text; $ciPath = [string]$Ci.File.path }
-    elseif ($Ci.Workflow -and $Ci.State -cin 'present-complete', 'present-incomplete') { $ciPath = [string]$Ci.Workflow; $ciText = [string]$Target['files'][$ciPath] }
+    elseif ($Ci.Workflow -and $Ci.State -cin 'present-complete', 'present-incomplete', 'present-not-known') { $ciPath = [string]$Ci.Workflow; $ciText = [string]$Target['files'][$ciPath] }
     if ($null -eq $ciText) {
         return (& $result 'stop' "Not known: the GitHub Actions coordinator needs the name of the one CI workflow, so a finished CI run starts it. $($Ci.Sentence)" $null)
     }

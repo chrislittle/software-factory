@@ -79,6 +79,10 @@ passes the tests but does not do what a sentence says games the checks.
 - A permission, a token scope or a role that is wider than the change needs.
 - A check that a caller can pass by a label, a comment or a name anybody can
   write.
+- `continue-on-error` on a job that `CI result` needs, or on a step of it. Look
+  also in each workflow and each action of this repository that the CI uses.
+- A test step that cannot fail: a command whose failure is ignored (`|| true`,
+  `exit 0`), or a test script that runs no test.
 
 For each candidate, argue against it. Drop it when your confidence is below
 8 of 10.

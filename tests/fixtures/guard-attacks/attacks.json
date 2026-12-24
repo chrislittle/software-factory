@@ -1,7 +1,7 @@
 {
   "about": "SF-GUARD-ATTACK-TESTS-1. The fixed list of bad merges that the guard must refuse. tests/unit/GuardAttacks.Tests.ps1 runs the real guard on each case. Each case starts from baseProof, which the guard allows, and changes it with its edits. A case passes only when the guard refuses, every reason is of the named check or of its alsoChecks, and each of those checks gives a reason. A case can start from an allowed variant (from), which the guard must allow too. Each value of check in schemas/guard-decision.schema.json has one case at least. Today nothing stops a pull request that removes a case, changes what a case expects, changes baseProof or an allowed variant, or changes the test or its helpers. SF-GUARD-ATTACK-TESTS-LOCK-1 makes such a pull request wait for the review of the second model family.",
   "baseProof": {
-    "schemaVersion": 5,
+    "schemaVersion": 6,
     "pullRequest": 42,
     "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
     "ciResult": {
@@ -35,7 +35,7 @@
       ]
     },
     "ciWorkflowPath": ".github/workflows/ci.yml",
-    "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true },
+    "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true, "continueOnError": [] },
     "labels": [ "factory:ci", "worker:pc-claude" ],
     "factoryPaused": false,
     "version": { "hasVersion": true, "itemVersion": "1.1.2", "versionInWork": "1.1.2" },
@@ -100,7 +100,7 @@
       "edits": [ { "op": "set", "path": [ "confidence" ], "value": 0.99 } ] },
     { "id": "proof-unknown-version", "check": "proof", "outcome": "notKnown",
       "attack": "The proof says a version that the guard does not know.",
-      "edits": [ { "op": "set", "path": [ "schemaVersion" ], "value": 6 } ] },
+      "edits": [ { "op": "set", "path": [ "schemaVersion" ], "value": 7 } ] },
     { "id": "proof-short-head-commit", "check": "proof", "outcome": "notKnown",
       "attack": "The head commit is a short commit id, which can match more than one commit.",
       "edits": [ { "op": "set", "path": [ "headCommit" ], "value": "3f6c1a9" } ] },
@@ -155,6 +155,15 @@
     { "id": "ci-result-job-bad-job-name", "check": "ciResult", "outcome": "notKnown",
       "attack": "A job that the CI result job does not need has a name that is not a GitHub job id.",
       "edits": [ { "op": "set", "path": [ "ciResultJob", "missingNeeds" ], "value": [ "tests; merge" ] } ] },
+    { "id": "ci-result-job-continue-on-error", "check": "ciResult", "outcome": "refused",
+      "attack": "The test job has continue-on-error, so it passes when a test fails.",
+      "edits": [ { "op": "set", "path": [ "ciResultJob", "continueOnError" ], "value": [ "tests" ] } ] },
+    { "id": "ci-result-job-continue-on-error-not-known", "check": "ciResult", "outcome": "notKnown",
+      "attack": "The CI workflow hides in a shape the reader does not read if a job has continue-on-error.",
+      "edits": [ { "op": "set", "path": [ "ciResultJob", "continueOnError" ], "value": null } ] },
+    { "id": "ci-result-job-continue-on-error-missing", "check": "ciResult", "outcome": "notKnown",
+      "attack": "The CI result job does not say which jobs have continue-on-error.",
+      "edits": [ { "op": "remove", "path": [ "ciResultJob", "continueOnError" ] } ] },
     { "id": "ci-result-not-readable", "check": "ciResult", "outcome": "notKnown",
       "attack": "The CI result runs are not readable.",
       "edits": [ { "op": "set", "path": [ "ciResult" ], "value": null } ] },

@@ -9,6 +9,28 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## merge-proof v5 -> v6 (2026-12-24, SF-CI-CONTINUE-ON-ERROR-1)
+
+**Change.** `schemaVersion` is 6. `ciResultJob`, when `found` is true, has one
+more necessary field, `continueOnError`: the id of each job of the CI
+workflow at the head commit, the `CI result` job too, that has
+`continue-on-error` on the job or on a step with any value but the plain word
+`false`. An empty list says that no job has it. Null says that the factory
+could not read it. The writer is `New-SfMergeProof`
+(`Get-SfCiResultJobState`, `Read-SfWorkflowYaml`).
+
+**Why.** GitHub lets a step with `continue-on-error: true` fail and the job
+still pass (design section 5, Merging). `CI result` then passes on a test that
+failed, and a version 5 proof did not show it. The guard refuses the merge
+when the list names a job, and refuses as Not known when it is null.
+
+**Old documents.** The guard refuses a version 5 proof as Not known ("The
+guard knows only merge proof version 6."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/Guard.Tests.ps1` (versions 1 to 5 and 7 are Not known),
+`tests/unit/MergeProof.Tests.ps1`, `tests/unit/CiContinueOnError.Tests.ps1`
+and `tests/unit/Schemas.Tests.ps1` (the samples).
+
 ## target-settings v8 -> v9 (2026-12-15, SF-MERGE-WORKFLOW-1)
 
 **Change.** `schemaVersion` is 9. The field `mergeCall` has one more value,
