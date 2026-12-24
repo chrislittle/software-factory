@@ -19,6 +19,10 @@ One routine for each target repository.
 - Triggers: the target's issue events and pull request events, and the
   hourly schedule `41 * * * *` (the backstop; measured in
   SF-ROUTINE-PROBES-1).
+- On a public target, any GitHub account can comment, and each comment
+  starts a run from the owner's Claude plan. The owner limits comments to
+  collaborators (design section 13, The comment limit). The routine itself
+  does not stop a stranger (SF-STRANGER-RUNS-2).
 - Tools: Bash, Read, Glob and Grep.
 - Connectors: none. Make the routine with `clear_mcp_connections: true`.
 - Environment: the "Default" cloud environment. The coordinator needs

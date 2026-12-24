@@ -79,10 +79,14 @@ function Get-SfCoordinatorWorkflowPlan {
         template gives), differs (the target has another text: the bootstrap
         never changes it), or stop (the name of the CI workflow is not known).
         -Ci is the CI plan (Get-SfCiPlan); the CI workflow is the one it reads
-        or writes. Sentence is for Your actions or the stop.
+        or writes. -Settings is the settings file, read: the workflow names
+        its owners and trusted sources (SF-STRANGER-RUNS-1). A workflow that
+        has the template's text and more accounts is the same; one that
+        lacks an account differs, and Sentence names the account.
+        Sentence is for Your actions or the stop.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)]$Ci)
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)]$Ci, [Parameter(Mandatory)][object]$Settings)
     $path = Get-SfCoordinatorWorkflowPath
     $result = { param($state, $sentence, $file) [pscustomobject]@{ State = $state; Sentence = $sentence; File = $file } }
     $ciText = $null
@@ -98,14 +102,23 @@ function Get-SfCoordinatorWorkflowPlan {
     }
     # Get-SfCoordinatorWorkflowText holds the one rule for the name: it
     # refuses a name that could leave its quotes in the YAML.
-    try { $text = Get-SfCoordinatorWorkflowText -CiWorkflow $name }
+    $logins = @(Get-SfCoordinatorPersonLogin -Settings $Settings)
+    try { $text = Get-SfCoordinatorWorkflowText -CiWorkflow $name -Logins $logins }
     catch [System.Management.Automation.ParameterBindingException] {
         $plain = ConvertTo-SfPlainTitle $name
         return (& $result 'stop' "The name of the CI workflow in $ciPath is '$plain'. The coordinator workflow takes only letters, digits, spaces, dots, dashes and underscores in it. Change the name: line of $ciPath." $null)
     }
     if (@($Target['paths']) -contains $path) {
-        if ([string]$Target['files'][$path] -ceq $text) { return (& $result 'same' $null $null) }
-        return (& $result 'differs' "$path is not the factory's coordinator workflow. The bootstrap does not change it. Compare it with the template of the factory." $null)
+        $have = [string]$Target['files'][$path]
+        if ($have -ceq $text) { return (& $result 'same' $null $null) }
+        $problems = @(Get-SfCoordinatorCommentProblem -Text $have -Settings $Settings -Private $Target['private'])
+        # The template's text with another list of accounts is the factory's.
+        $named = Get-SfCoordinatorWorkflowLogin -Text $have
+        $ours = $false
+        if ($null -ne $named) { try { $ours = $have -ceq (Get-SfCoordinatorWorkflowText -CiWorkflow $name -Logins @($named)) } catch { $ours = $false } }
+        if ($ours -and -not $problems.Count) { return (& $result 'same' $null $null) }
+        $words = @(if (-not $ours) { "$path is not the factory's coordinator workflow. The bootstrap does not change it. Compare it with the template of the factory." }) + $problems
+        return (& $result 'differs' ($words -join ' ') $null)
     }
     & $result 'add' $null ([pscustomobject]@{ path = $path; text = $text; change = 'add' })
 }

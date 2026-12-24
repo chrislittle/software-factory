@@ -1099,11 +1099,6 @@ function New-SfBootstrapPlan {
     $mergeWorkflowPlan = $null
     if ($actionsOn) {
         $needsSource = $true
-        $workflowPlan = Get-SfCoordinatorWorkflowPlan -Target $Target -Ci $ci
-        if ($workflowPlan.State -eq 'stop') {
-            $stopReasons.Add($workflowPlan.Sentence)
-            return (& $stopped $roleCheck)
-        }
         # The Copilot start workflow runs the same copy when this pull request
         # writes it (its environment is ready), and the sentences name both.
         $copyFor = @('actions'; if ($copilotWorkflowPlan -and $copilotWorkflowPlan.State -ne 'refused') { 'copilot' })
@@ -1184,6 +1179,15 @@ function New-SfBootstrapPlan {
         return (& $stopped $roleCheck)
     }
     if ($proposed) { $files.Add([pscustomobject]@{ path = $settingsPath; text = $settingsText; change = $settingsChange }) }
+    # The coordinator workflow names the owners and the trusted sources of
+    # the settings file, so its plan comes after that file (SF-STRANGER-RUNS-1).
+    if ($actionsOn) {
+        $workflowPlan = Get-SfCoordinatorWorkflowPlan -Target $Target -Ci $ci -Settings $settings
+        if ($workflowPlan.State -eq 'stop') {
+            $stopReasons.Add($workflowPlan.Sentence)
+            return (& $stopped $roleCheck)
+        }
+    }
 
     $entries = @($registry['workTypes'])
     $usable = @($entries | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
@@ -1493,6 +1497,9 @@ function New-SfBootstrapPlan {
         }
     }
     $actions.Add((Get-SfBranchProtectionAction -Branch ([string]$Target['defaultBranch']) -Protection $Target['branchProtection']))
+    # SF-STRANGER-RUNS-1 (design section 13, The comment limit).
+    $limitAction = Get-SfCommentLimitAction -Repository $repo -Private $Target['private']
+    if ($limitAction) { $actions.Add($limitAction) }
     foreach ($c in @($usable | Where-Object { @($_['roles']) -contains 'coordinator' })) {
         if ($c['key'] -cin 'routines-coordinator', 'azure-functions-coordinator') {
             foreach ($problem in @(Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator $c['key'])) { $actions.Add("$problem Add it to $settingsPath.") }

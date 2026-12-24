@@ -150,6 +150,29 @@ function Get-SfWorkerAdminState {
     ConvertTo-SfWorkerAdminState -Status $answer.Status -Message $answer.Message -Body $answer.Body -Repository $Repository
 }
 
+function Get-SfCommentLimitState {
+    <#
+        GitHub's limit on who can comment in -Repository (SF-STRANGER-RUNS-1;
+        design section 13, The comment limit). One GET through gh:
+        repos/<o>/<r>/interaction-limits. Returns Status, Message and Body,
+        as Invoke-SfGhReadAnswer does, with one difference: GitHub says "If
+        there are no restrictions, you will see an empty response" (npm
+        @octokit/openapi-types 30.0.0, read 2026-12-24), so a success with no
+        text is an empty Body, and a text that is no JSON is a null Body.
+        Get-SfCommentLimitLine reads the answer. It writes nothing: the owner
+        sets the limit.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository)
+    try { $answer = Invoke-SfGitHubCall -Method GET -Path "repos/$Repository/interaction-limits" }
+    catch { return [ordered]@{ Status = 0; Message = ''; Body = $null } }
+    if (-not $answer.Ok) { return [ordered]@{ Status = $(if ($answer.Status) { [int]$answer.Status } else { 0 }); Message = ''; Body = $null } }
+    if ([string]::IsNullOrWhiteSpace([string]$answer.Text)) { return [ordered]@{ Status = 200; Message = ''; Body = @{} } }
+    $doc = $null
+    try { $doc = ConvertFrom-Json -InputObject ([string]$answer.Text) -AsHashtable -NoEnumerate -ErrorAction Stop } catch { $doc = $null }
+    [ordered]@{ Status = 200; Message = ''; Body = $doc }
+}
+
 function Get-SfIssueState {
     <#
         Whether issue -Number of a repository is there: found (an issue,

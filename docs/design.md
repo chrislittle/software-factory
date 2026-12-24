@@ -6073,6 +6073,8 @@ The steps:
      settings file has a decider source on an account that another role
      uses, the line names the login and says that the coordinator counts no
      answer from it. Both lines point to docs/owner-actions.md, action 16.
+   - On a public target: limit comments to collaborators, and set the limit
+     again before it ends (The comment limit, below; SF-STRANGER-RUNS-1).
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
 
@@ -6237,7 +6239,7 @@ The owner publishes it with his own key; no build session publishes it
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
   decider identity, the merge identity, the Copilot start, the merge
-  environment and the worker
+  environment, the comment limit and the worker
   admin rights, it says
   Passed, Missing or
   Not known. The scripts are Missing when a work
@@ -6256,7 +6258,10 @@ The owner publishes it with his own key; no build session publishes it
   list, `Get-SfDeciderRefusedLogin`); it is Passed otherwise. The bootstrap
   writes no decider source, so this line is Missing after an install. The coordinator is
   Missing when more than one coordinator is on, and the GitHub Actions
-  coordinator is Missing without its workflow or `factory-commit.txt`.
+  coordinator is Missing without its workflow or `factory-commit.txt`. It is
+  also Missing when the workflow does not name an account of the settings
+  file, or when the target is not private and the workflow has no rule about
+  who can start a run with a comment (section 14.5, Who can start a run).
   The merge identity (SF-MERGE-IDENTITY-BYPASS-1; section 5, The merge
   identity) reads the same two answers as branch protection:
   - Passed when a ruleset rule of type `update` applies to the default
@@ -6336,6 +6341,31 @@ The owner publishes it with his own key; no build session publishes it
   repository secret of the same name, with the same rule as the Copilot
   start (`Get-SfEnvironmentKeyDecision`): Passed, Missing with each reason
   (it sends the owner to docs/owner-actions.md, action 14), or Not known.
+- **The comment limit** (SF-STRANGER-RUNS-1). On a public target, any GitHub
+  account can comment on a job ticket. GitHub can limit who comments, opens
+  issues and opens pull requests in a public repository (Settings, Moderation
+  options, Interaction limits; GitHub's page "Limiting interactions in your
+  repository", a search extract read 2026-12-24). The limit covers each
+  coordinator host.
+  - **It ends.** GitHub keeps a limit for one day, three days, one week, one
+    month or six months at most. Then every account can comment again. The
+    owner sets it again. No page or field read on 2026-12-24 gives a
+    permanent limit for comments.
+  - **The factory only reads it.** The readiness line Comment limit, after
+    the merge environment, reads `GET repos/<o>/<r>/interaction-limits`
+    (GitHub's REST description, npm `@octokit/openapi-types` 30.0.0, read
+    2026-12-24). The answer has `limit` and `expires_at`, or it is empty when
+    there is no limit.
+  - Passed: the target is private (no read), or the limit is
+    `collaborators_only` and it has not ended. The line names the day when
+    it ends.
+  - Missing: no limit, a limit that lets more accounts comment
+    (`existing_users`, `contributors_only`), or a limit that ended.
+  - Not known: a failed read, an answer the factory cannot read, or a target
+    that GitHub does not call public or private.
+  - Not verified: that the limit lets the GitHub Apps of the factory comment
+    (the decider, the reviewer, `claude`, the Copilot cloud agent), and the
+    permission that the read needs (SF-STRANGER-RUNS-SANDBOX-1).
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29
@@ -6886,7 +6916,8 @@ and its write (SF-BOOTSTRAP-BASE-RACE-1).
   pull request number, or `none`, to the coordinator, which takes only a
   number or `none`.
 - It runs `Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue
-  <number or none> -Lock none`.
+  <number or none> -Lock none -CommentBot <login or empty>`. The login is
+  there only for a comment of a bot (Who can start a run, below).
 - A `workflow_dispatch` run takes the branch that the caller chooses as its
   `GITHUB_REF`, and the checkout with no `ref` follows it. Any account with
   write access can run it on a job branch. Then the run would use that
@@ -6898,6 +6929,67 @@ and its write (SF-BOOTSTRAP-BASE-RACE-1).
   schedule only on the default branch (events page above). Not measured in
   the sandbox: that the condition lets every other event through
   (SF-ACTIONS-HOST-EVENTS-1).
+- **Who can start a run** (SF-STRANGER-RUNS-1; review finding SR-04). On a
+  public target, any GitHub account can comment, open an issue and open a
+  pull request. The same condition skips the job for a stranger:
+  - A comment (`issue_comment`): the job runs when the author association of
+    the comment is `OWNER`, `MEMBER` or `COLLABORATOR`, when the login is in
+    the list of accounts of the workflow, or when the author is a bot.
+  - An issue that is opened (`issues`, `opened`): the same rule, for the
+    author of the issue. Every other issue event starts the job.
+  - A pull request (`pull_request_target`): the job runs only when the head
+    branch is in the target itself. The guard takes no pull request from a
+    fork as the pull request of a job (section 5, Merging).
+- **The list of accounts** has each login of `owners` and of
+  `trustedSources` in the settings file that is not a bot. The bootstrap
+  writes it. Why a list: GitHub hides a private organization membership from
+  the author association, and such a member can show as `CONTRIBUTOR`
+  (reported by users of GitHub for pull request events and for a comment,
+  https://github.com/apache/arrow/issues/34381, a search extract read
+  2026-12-24; not measured here). The cloud builder and the cloud reviewers
+  comment as the owner. Without the list, all their comments could be lost.
+- **The list is a copy, and the settings file can change.** Test-SfFactoryReady
+  compares the two. Its line Coordinator is Missing when a login of the
+  settings file is not in the list. A later bootstrap run says the same in
+  Your actions. The bootstrap does not change a workflow that the target
+  has (SF-ACTIONS-WORKFLOW-UPDATE-1).
+- **A bot is judged in the run, from the settings file of that moment.** The
+  owner adds the decider GitHub App and the reviewer GitHub App after the
+  install (docs/owner-actions.md, actions 11 and 16). A list in the workflow
+  would drop their comments. So the condition lets a bot through, and
+  the workflow gives its login to `Invoke-SfCoordinatorRun -CommentBot`.
+  The run steps no job when no trusted source has that login. This check
+  only decides if a run steps a job. Each reader of a comment still checks
+  the login and the GitHub App (section 5).
+- **Who comments, and what lets each one through:**
+
+  | Who | Posts as | Lets it through |
+  |---|---|---|
+  | The owner, a PC worker, the merge command | an owner's login | the association, or the list |
+  | The Claude cloud builder and reviewers | an owner's login, through the GitHub App `claude` | the association, or the list |
+  | The reviewer or decider GitHub App | `<app>[bot]` | the trusted sources, in the run |
+  | The coordinator (`github-actions[bot]`) | `GITHUB_TOKEN` | nothing: GitHub starts no run (above) |
+  | The Copilot cloud agent | a bot that is no trusted source | nothing: no reader counts its comments. Its pull request and its commits start runs, from a branch in the target |
+  | A collaborator | their login | the association |
+
+- What the fields mean, and their source. `comment.author_association`,
+  `comment.user.login`, `comment.user.type`, `issue.author_association`,
+  `pull_request.head.repo` (null when the fork is deleted) are in GitHub's
+  published webhook description (the npm packages
+  `@octokit/openapi-webhooks-types` 12.2.1 and `@octokit/webhooks-types`
+  7.6.1, read 2026-12-24). `==` and `contains` on an array ignore case
+  (GitHub's page on expressions, a search extract read 2026-12-24).
+- What stays open:
+  - No sandbox run measured the condition (SF-STRANGER-RUNS-SANDBOX-1).
+  - A comment of a stranger still makes a workflow run whose job is skipped.
+    That such a run takes no place in the queue of 100 waiting runs is not
+    verified (the same item).
+  - An organization member counts as trusted here. That each member has write
+    access is not verified. Such a comment only starts a run.
+  - Other ways of a stranger to start a run are in SF-STRANGER-RUNS-2: a
+    finished CI run of a fork's pull request, the close of an own issue, an
+    issue that a bot opens, and each comment on a target whose coordinator or
+    decider is a cloud scheduled task.
 - The condition guards only a branch whose workflow file is unchanged. The
   events page does not say which workflow file a dispatch on a branch runs;
   if it is the branch's file, a branch that changes the file can remove the

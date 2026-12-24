@@ -202,7 +202,8 @@ Describe 'the files of the GitHub Actions coordinator in the bootstrap pull requ
         $f = Get-SfPlanFile $plan $script:workflowPath
         $f.change | Should -Be 'add'
         # The new CI workflow the bootstrap writes is named CI.
-        $want = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' }
+        # SF-STRANGER-RUNS-1: with the owner of the settings file in its list.
+        $want = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Logins 'contoso-owner' }
         $f.text | Should -BeExactly $want
     }
 

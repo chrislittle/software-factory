@@ -33,7 +33,9 @@ BeforeAll {
         # stop script of each work type. The bootstrap writes none yet
         # (tests/unit/WorkerScripts.Tests.ps1 holds that case).
         $scripts = @(foreach ($e in @(($files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable)['workTypes'])) { $e['scripts']['start'], $e['scripts']['status'], $e['scripts']['stop'] })
-        @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys) + $scripts; files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); ghLogin = 'contoso-owner' }
+        # SF-STRANGER-RUNS-1: a private target needs no limit on comments
+        # (StrangerRuns.Tests.ps1 holds the public cases).
+        @{ repository = 'contoso/app'; defaultBranch = 'main'; private = $true; hasCommits = $true; paths = @($files.Keys) + $scripts; files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); ghLogin = 'contoso-owner' }
     }
 
     function Invoke-SfReady {
@@ -59,7 +61,7 @@ BeforeAll {
     }
 
     function Get-SfLine { param($Lines, [string]$Check) @($Lines | Where-Object Check -eq $Check)[0] }
-    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Worker admin rights')
+    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Comment limit', 'Worker admin rights')
 
     function Set-SfReadySources {
         <# A copy of the ready target whose settings file has these trusted sources (and owners). #>
