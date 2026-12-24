@@ -86,6 +86,10 @@ same text, so a list does not reach them: the second reads in
 `ConvertTo-SfAppDocumentRead` (tested, registry 1 to 3 and settings 2 to 9),
 in `ConvertFrom-SfStatusComment`, and the version read in `FactoryReady.ps1`.
 
+`New-SfDeciderAnswerComment` (`DeciderRun.ps1`) came from `main` during this
+item. It reads the answer again, with `-NoEnumerate`, only after
+`ConvertFrom-SfJobFactsAnswer` accepted it.
+
 Reads that are not of a stored document:
 
 - The factory's own files and texts of the same run: the `work-types` schema,
