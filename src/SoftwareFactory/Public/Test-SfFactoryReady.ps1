@@ -17,7 +17,9 @@ function Test-SfFactoryReady {
         (SF-WORKER-ADMIN-TOKEN-1), and the Copilot start: whether the token
         of the Copilot cloud agent lives only in the environment
         factory-copilot-start, which allows only the default branch
-        (SF-COPILOT-AGENT-START-NO-PC-1).
+        (SF-COPILOT-AGENT-START-NO-PC-1), and the comment limit: whether
+        GitHub lets only collaborators comment in a public target, and when
+        that limit ends (SF-STRANGER-RUNS-1).
 
         It only reads, through the boundary: the same reads as the bootstrap
         (Read-SfBootstrapTarget), the branch protection, the control issue
@@ -82,5 +84,12 @@ function Test-SfFactoryReady {
         try { $mergeEnvironment = Get-SfMergeEnvironmentState -Repository $Repository }
         catch { $mergeEnvironment = $null }
     }
-    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState -WorkerAdmin $workerAdmin -CopilotStart $copilotStart -MergeEnvironment $mergeEnvironment
+    # SF-STRANGER-RUNS-1: the limit on comments, read only for a public
+    # target. A read that throws is Not known.
+    $commentLimit = $null
+    if ($target['private'] -is [bool] -and -not $target['private']) {
+        try { $commentLimit = Get-SfCommentLimitState -Repository $Repository }
+        catch { $commentLimit = $null }
+    }
+    Get-SfFactoryReadiness -Target $target -Protection $protection -ControlIssueState $controlState -WorkerAdmin $workerAdmin -CopilotStart $copilotStart -MergeEnvironment $mergeEnvironment -CommentLimit $commentLimit
 }

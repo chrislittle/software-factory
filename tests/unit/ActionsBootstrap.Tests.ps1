@@ -202,7 +202,8 @@ Describe 'the files of the GitHub Actions coordinator in the bootstrap pull requ
         $f = Get-SfPlanFile $plan $script:workflowPath
         $f.change | Should -Be 'add'
         # The new CI workflow the bootstrap writes is named CI.
-        $want = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' }
+        # SF-STRANGER-RUNS-1: with the owner of the settings file in its list.
+        $want = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Logins 'contoso-owner' }
         $f.text | Should -BeExactly $want
     }
 
@@ -508,6 +509,47 @@ Describe 'a second run, and a newer factory commit' {
         ($plan.YourActions -join "`n") | Should -Match "The module copy in \.factory/module/ is not the copy of factory commit $($script:commitA.Substring(0, 7)): 1 file differs\. The bootstrap does not write over it\."
     }
 
+    It 'writes no coordinator workflow beside a copy it does not update (<Case>), and Your actions says why' -ForEach @(
+        @{ Case = 'changed'; Edit = $true; Recorded = $true; Relation = 'older'; Other = 'The module copy in .* 1 file differs\.' }
+        @{ Case = 'newer'; Edit = $false; Recorded = $true; Relation = 'newer'; Other = 'which is newer than commit' }
+        @{ Case = 'sibling'; Edit = $false; Recorded = $true; Relation = 'sibling'; Other = 'which is not in the history of commit' }
+        @{ Case = 'not in the clone'; Edit = $false; Recorded = $false; Relation = 'older'; Other = '^Module copy: Not known\. .* this factory clone does not have it' }
+        @{ Case = 'relation not known'; Edit = $false; Recorded = $true; Relation = 'none'; Other = '^Module copy: Not known\. .* could not tell whether' }
+        @{ Case = 'factory source not read'; Edit = $false; Recorded = $false; Relation = 'older'; Unread = $true; Other = '^Module copy: Not known\. .* could not read the factory module' }
+    ) {
+        # SF-STRANGER-RUNS-1 review: the new workflow gives -CommentBot, and
+        # an older module copy has no such parameter, so each run would fail.
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        $files = $after.files.Clone(); $files.Remove($script:workflowPath)
+        if ($Edit) { $files['.factory/module/src/SoftwareFactory/Private/steps/Step.ps1'] = "x`n" }
+        $source = @{ Commit = $script:commitB; Files = $script:filesB; RecordedCommit = $script:commitA; Relation = $Relation }
+        if ($Recorded) { $source.RecordedFiles = $script:filesA }
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files -Labels $after.labels) -Source $(if ($Unread) { @{ State = 'not-known'; Reason = 'git is not on PATH.' } } else { New-SfFakeSource @source })
+        $plan.Stop | Should -BeFalse
+        Get-SfPlanFile $plan $script:workflowPath | Should -BeNullOrEmpty
+        # The line about the copy says what is wrong. The line about the
+        # workflow points to it and claims nothing about the copy's age: a
+        # newer copy is held back too. It does not advise to remove the copy,
+        # which the Copilot start can be using.
+        $held = @($plan.YourActions | Where-Object { $_ -match '^The bootstrap does not write \.github/workflows/factory-coordinator\.yml\.' })
+        $held | Should -BeExactly 'The bootstrap does not write .github/workflows/factory-coordinator.yml. It cannot tell whether the module copy in .factory/module/ can run this workflow. Another line of Your actions says what the bootstrap found about the copy. Correct that first. Then run the bootstrap again.'
+        @($plan.YourActions | Where-Object { $_ -match $Other }).Count | Should -Be 1
+        # No advice about lines in a file that is not there.
+        @($plan.YourActions | Where-Object { $_ -match 'hourly backstop' }).Count | Should -Be 0
+    }
+
+    It 'writes the missing coordinator workflow in the same pull request as the update of an older copy' {
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        $files = $after.files.Clone(); $files.Remove($script:workflowPath)
+        $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files -Labels $after.labels) -Source $source
+        Get-SfPlanFile $plan $script:workflowPath | Should -Not -BeNullOrEmpty
+        (Get-SfPlanFile $plan $script:commitPath).text | Should -BeExactly "$($script:commitB)`n"
+        @($plan.YourActions | Where-Object { $_ -match 'hourly backstop' }).Count | Should -Be 1
+    }
+
     It 'with the same factory commit, says a changed copy differs and plans nothing' {
         $target = New-SfTestTarget
         $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
@@ -584,13 +626,13 @@ Describe 'a second run, and a newer factory commit' {
         $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA
         $plan = Get-SfCopilotPlan -Target $after -Source $source
         $status = @{ add = 'added'; change = 'modified'; delete = 'removed' }
-        $open = @{ number = 9; author = 'contoso-owner'; commitCount = 1; parentInDefault = $true
+        $open = @{ number = 9; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($plan.Files | ForEach-Object { @{ path = $_.path; status = $status[$_.change]; text = $(if ($_.change -eq 'delete') { $null } else { $_.text }) } }) }
-        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own.Own | Should -BeTrue -Because ($own.Reasons -join ' ')
         # A planned delete that the pull request keeps is not the bootstrap's.
         $kept = $open.Clone(); $kept.files = @($open.files | ForEach-Object { if ($_.status -eq 'removed') { @{ path = $_.path; status = 'modified'; text = 'x' } } else { $_ } })
-        $own2 = InModuleScope SoftwareFactory -Parameters @{ o = $kept; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own2 = InModuleScope SoftwareFactory -Parameters @{ o = $kept; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own2.Own | Should -BeFalse
         ($own2.Reasons -join ' ') | Should -Match 'Old\.ps1'
     }
@@ -632,7 +674,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                 switch -Regex ($Path) {
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees$' { return @{ sha = 'tree2' } }
-                    'git/commits$' { return @{ sha = 'commit2' } }
+                    'git/commits$' { return @{ sha = 'c' * 40 } }
                     'git/refs$' { return @{ ref = 'refs/heads/factory/bootstrap' } }
                     'pulls$' { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
                 }
@@ -848,7 +890,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
         (Get-SfPlan (New-SfTestTarget) -Choice 'claude').NeedsFactorySource | Should -BeFalse
     }
 
-    It 'Read-SfBootstrapTarget reads a renamed pull request file as the old path removed and the new path added' {
+    It 'Read-SfBootstrapTarget reads a moved pull request file as the old path removed and the new path added' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
@@ -859,10 +901,13 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
                     'labels$' { return @() }
                     'issues$' { return @() }
-                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'h1' }; user = @{ login = 'contoso-owner' } }) }
-                    'pulls/4/commits$' { return @(@{ parents = @(@{ sha = 'p1' }) }) }
+                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'a' * 40 }; user = @{ login = 'contoso-owner' } }) }
+                    'pulls/4/commits$' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }) }
+                    'git/commits/a{40}$' { return @{ tree = @{ sha = '5' * 40 } } }
+                    'git/commits/d{40}$' { return @{ tree = @{ sha = '6' * 40 } } }
                     'compare/' { return @{ status = 'ahead' } }
-                    'pulls/4/files$' { return @(@{ filename = '.factory/module/src/New.ps1'; previous_filename = '.factory/module/src/Old.ps1'; status = 'renamed' }) }
+                    'git/trees/5{40}$' { return @{ truncated = $false; tree = @(@{ path = '.factory/module/src/New.ps1'; mode = '100644'; type = 'blob'; sha = 'x1' }) } }
+                    'git/trees/6{40}$' { return @{ truncated = $false; tree = @(@{ path = '.factory/module/src/Old.ps1'; mode = '100644'; type = 'blob'; sha = 'x1' }) } }
                     'contents/\.factory/module/src/New\.ps1$' { return (& $b64 "x`n") }
                     '^user$' { return @{ login = 'contoso-owner' } }
                     'git/ref/heads/factory/bootstrap$' { return @{ ref = 'x' } }
