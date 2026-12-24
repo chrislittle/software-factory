@@ -7060,6 +7060,19 @@ Describe 'Invoke-SfCoordinatorRun: no worker starts without its scripts (SF-WORK
         @($gh.calls | Where-Object { $_ -notlike 'GET *' }) | Should -Be @()
     }
 
+    It 'a status comment with the count 0: the run reads the scripts one time, after its claim (SF-READ-WAIT-TIME-1)' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0
+        $gh.refs['refs/heads/factory/job-7'] = 'b' * 40
+        $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body "end worker builder round 1 commit none result finished`n`nThe builder pushed the branch." -Login 'contoso-owner' -App $null
+        $null = Invoke-SfLaterGateRun $gh
+        @(Get-SfStarts $gh).Count | Should -Be 2
+        @(Get-SfScriptReads $gh 'claude-reviewer').Count | Should -Be 3
+    }
+
     It 'only the scripts cannot be read, at run 3 and under 2 hours: an event run with nothing new to write posts no lock comment' {
         $gh = New-SfFakeGitHub
         $gh.failOn = { param($m, $p) $p -like '*/contents/.factory/work-types/*/start.ps1' }
