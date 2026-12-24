@@ -10,8 +10,8 @@ The factory reads the CI workflow at the head commit for the merge proof. A
 builder's branch can write that file. The coordinator holds its lock during
 the read.
 
-`Private/bootstrap/CiWorkflow.ps1:128` refuses a text of more than 200000
-characters as Not known. The next lines refuse a line of more than 20000
+`Read-SfWorkflowJobs` (`Private/bootstrap/CiWorkflow.ps1:129`, with its reason
+from line 127) refuses a text of more than 200000 characters as Not known. The next lines refuse a line of more than 20000
 characters. A text inside both limits is read whole.
 
 The security pass on SF-CI-CONTINUE-ON-ERROR-1 (commit `7e59a72e`) measured
