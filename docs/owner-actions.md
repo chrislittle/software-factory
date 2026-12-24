@@ -618,20 +618,23 @@ and what waits for it.
       repository security advisory, read 2026-12-24. The live pages were
       not opened.)
 
-19. **Decide if a change to this repository's own rule files gets a security pass**
-    (SF-OWN-RULES-RISKY-PATH-1).
-    - `CLAUDE.md`, `AGENTS.md` and `.claude/` say what each builder and
-      reviewer of the factory does. Today a change to them is a change to
-      documents, with no review. In a target, the same files always get the
-      security pass.
-    - The choices: add the three to the risky paths of AGENTS.md section 5,
-      or leave the list as it is.
+21. **Decide if a change to the agent files that the factory installs gets a security pass**
+    (SF-OWN-RULES-RISKY-PATH-2).
+    - The install writes three agent files into a target: the builder, the
+      reviewer and the security reviewer. Their source is in this repository.
+      Today a change to that source is a change to documents, with no review.
+    - The choices: add these files, and the rule files of other agent tools,
+      to the risky paths of AGENTS.md section 5, or leave the list as it is.
     - The build session recommends the first choice. Its cost is one review
       and one security pass for each such change.
     - What waits: nothing. Until you decide, the list stays as it is.
 
 ## Done
 
+- 2026-12-24: the owner decided that a change to the rule files of this
+  repository gets the review and the security pass (SF-OWN-RULES-RISKY-PATH-1).
+  This closes open item 19. AGENTS.md section 5 names `CLAUDE.md`, `AGENTS.md`
+  and `.claude/` since 2026-12-24.
 - 2026-12-10: the owner chose the MIT licence (action 6). SF-SHARING-FILES-1
   added `LICENSE`, `SECURITY.md` and `CONTRIBUTING.md` on 2026-12-24.
 - 2026-12-10: the owner decided that a change to the agent guide or to a

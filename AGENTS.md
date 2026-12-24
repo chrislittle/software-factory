@@ -39,7 +39,8 @@ only one tool reads (`.github/copilot-instructions.md`, `.github/instructions/`,
 `.claude/rules/`, an agent's memory folder). Then run
 `tools/Update-SfCopilotInstructions.ps1`: it writes
 `.github/copilot-instructions.md` and `.github/skills/code-review/SKILL.md`, and
-`tests/unit/CopilotInstructions.Tests.ps1` fails until they match.
+`tests/unit/CopilotInstructions.Tests.ps1` fails until they match. A change to
+one of these rule files gets the review and the security pass (section 5).
 
 ---
 
@@ -271,6 +272,12 @@ review and before the pull request:
 - a prompt that the owner copies, in `README.md` or `docs/user-guide.md`: a
   `**Prompt: <task>**` line and the text block under it, also a new one or one
   that is removed. Other text of these two files is not a risky path;
+- the rule files of this repository: `CLAUDE.md`, `AGENTS.md`, and each file in
+  `.claude/` (the skills, the saved agents and the settings). They say what each
+  builder and each reviewer does. No edit is too small: a branch that adds one
+  entry to `.claude/skills/review-traps/SKILL.md` gets the review and the
+  security pass, also when its own review asked for the entry. A work item file
+  in `docs/backlog/` is not a rule file;
 - CI: anything under `.github/`.
 
 **Its brief gives the worktree and the diff range, and nothing more:** no
