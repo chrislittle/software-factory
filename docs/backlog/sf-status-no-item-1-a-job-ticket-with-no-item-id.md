@@ -78,3 +78,11 @@ The independent review said FIX FIRST: 1 to fix and 4 notes. All are fixed.
 - **Note c.** Spaces before the item ID do not count in the module, as in the
   app snapshot. The shared fixture holds both, and the title after the snapshot.
 - **Note d.** The row of the step table in the design names the states right.
+- **Found on the way.** The app gave the reason of the title for a stopped
+  job. It does not now, as in the step table. The titles of the jobs in
+  `schemas/samples/app-snapshot.json` and in the example data of the demo mode
+  had no item ID, so the app gave the reason of the title for them. The titles
+  of the jobs that have a status document now start with their item ID.
+
+**Mutation checks of round 1.** All were run again, with the new rules: 42
+applied, 42 caught (32 in the module, 10 in the app).
