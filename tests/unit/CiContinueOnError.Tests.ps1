@@ -203,6 +203,12 @@ Describe 'continue-on-error: a shape the reader does not read is Not known, neve
         @{ Case = 'a key written with a question mark'; Step = "        ? continue-on-error`n        : true"; Why = 'is not a key that the factory can read' }
         @{ Case = 'a key written with a question mark in braces'; Step = '      - { run: x, ? continue-on-error : true }'; Why = 'a value in brackets that the factory cannot read' }
         @{ Case = 'a key over two lines'; Step = "        `"continue-on-\`n        error`": true"; Why = 'does not end on the same line' }
+        @{ Case = 'a key with a question mark and the value in it'; Step = '        ? continue-on-error: true'; Why = 'is not a key that the factory can read' }
+        @{ Case = 'a dash at the column of the keys'; Step = '        - continue-on-error: true'; Why = 'is not a key that the factory can read' }
+        @{ Case = 'a comment before the colon'; Step = '        continue-on-error #: true'; Why = 'is not a key that the factory can read' }
+        @{ Case = 'a deeper line after a list item'; Step = "      - 'x'`n        continue-on-error: true"; Why = 'an indent that does not agree' }
+        @{ Case = 'a tab in the line that continues a value'; Step = "        shell: a`n          b`tc"; Why = 'has a tab' }
+        @{ Case = 'two anchors on one value'; Step = '        shell: &a &b x'; Why = 'an anchor that the factory does not read' }
         @{ Case = 'a tag before the key'; Step = '        !!str continue-on-error: true'; Why = 'is not a key that the factory can read' }
         @{ Case = 'an anchor before the key'; Step = '        &k continue-on-error: true'; Why = 'is not a key that the factory can read' }
         @{ Case = 'a key that is an alias'; Step = "        shell: &k continue-on-error`n        *k : true"; Why = 'is not a key that the factory can read' }
@@ -247,6 +253,11 @@ Describe 'continue-on-error: a shape the reader does not read is Not known, neve
     ) {
         $job = "  tests:`n    runs-on: x`n"
         Get-SfTestContinue "on: pull_request`njobs:`n$job${Second}:`n$job    continue-on-error: true`n" | Should -BeExactly 'not known: it does not have its jobs in one block'
+    }
+
+    It 'gives Not known when the reader stops on an error nothing foresaw' {
+        Mock -ModuleName SoftwareFactory Read-SfYamlMap { throw 'an error nobody foresaw' }
+        Get-SfTestContinue (New-SfTestWorkflow) | Should -BeExactly 'not known: its YAML has a shape that the factory does not read'
     }
 
     It 'gives Not known when the two readers do not see the same jobs' {

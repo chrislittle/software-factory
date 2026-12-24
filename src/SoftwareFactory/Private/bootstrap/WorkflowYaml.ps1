@@ -53,9 +53,8 @@ function Read-SfWorkflowYaml {
             if ($state.Lines[$i] -cmatch '^(---|\.\.\.)( |$)') { throw (New-SfYamlError $i 'starts or ends a YAML document') }
         }
         if (-not (Move-SfYamlToContent $state)) { throw [System.FormatException]::new('it is empty') }
-        if ((Get-SfYamlIndent $state.Lines[$state.Row]) -ne 0) { throw (New-SfYamlError $state.Row 'is indented, and it is the first line') }
+        # A mapping at column 0 ends only at the end of the text.
         $root = Read-SfYamlMap $state 0 0
-        if (Move-SfYamlToContent $state) { throw (New-SfYamlError $state.Row 'is not a key of the workflow') }
         [pscustomobject]@{ Readable = $true; Reason = $null; Root = $root }
     }
     catch {
@@ -164,10 +163,10 @@ function Read-SfYamlList {
         $line = $State.Lines[$State.Row]
         $indent = Get-SfYamlIndent $line
         if ($indent -lt $Column) { break }
-        if ($indent -gt $Column) { throw (New-SfYamlError $State.Row 'has an indent that does not agree with the lines above it') }
         $m = [regex]::Match($line.Substring($Column), '^-( +|$)')
         # A key at the column of the dashes: the list was the value of a key
-        # at the same column, and the mapping goes on.
+        # at the same column, and the mapping goes on. A deeper line that is
+        # no item goes back too: the mapping around the list refuses it.
         if (-not $m.Success) { break }
         $rest = $line.Substring($Column + $m.Length)
         if ($rest -eq '' -or $rest[0] -eq [char]'#') { $items.Add((Read-SfYamlValue $State '' $Column $false $Depth)); continue }
