@@ -1,0 +1,16 @@
+{
+  "about": "One rule, two readers (AGENTS.md section 1, item 7): the item ID at the start of a job ticket's title (SF-STATUS-NO-ITEM-1). tests/unit/StepTable.Tests.ps1 drives Get-SfJobItemId with each case, and tests/js/app.test.js drives the app's itemOfTitle. item null means the title has no item ID. words is the sentence that both show.",
+  "words": "Not known: the job ticket names no backlog item.",
+  "cases": [
+    { "name": "an item ID and words", "title": "SF-DEMO-1: a demo item", "item": "SF-DEMO-1" },
+    { "name": "no space after the colon", "title": "SF-DEMO-12:x", "item": "SF-DEMO-12" },
+    { "name": "digits inside the ID", "title": "A2-B3-4: words", "item": "A2-B3-4" },
+    { "name": "words only", "title": "a demo item", "item": null },
+    { "name": "no colon", "title": "SF-DEMO-1 a demo item", "item": null },
+    { "name": "no number at the end", "title": "SF-DEMO: a demo item", "item": null },
+    { "name": "lower case", "title": "sf-demo-1: a demo item", "item": null },
+    { "name": "a space before the ID", "title": " SF-DEMO-1: a demo item", "item": null },
+    { "name": "the ID after other words", "title": "Fix SF-DEMO-1: a demo item", "item": null },
+    { "name": "the ID on a second line", "title": "words\nSF-DEMO-1: a demo item", "item": null }
+  ]
+}

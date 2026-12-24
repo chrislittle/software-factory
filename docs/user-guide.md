@@ -452,6 +452,7 @@ Some frequent reasons:
 | GitHub did not answer 3 runs in a row. | Look at Connections. When the reads work again, remove the label. If GitHub still fails, the job waits again. |
 | The coordinator starts no builder. The work type has no start script on the default branch. | Add each script that the reason names to the default branch. Then remove the label. The next run reads the scripts again and starts the worker. |
 | The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
+| The job ticket names no backlog item. | Write the title of the job ticket as `<ITEM-ID>: <sentence>`. Then remove the label. |
 | The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |
 
 The page cannot act on a job yet. Act on GitHub.

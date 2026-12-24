@@ -92,6 +92,7 @@ function Get-SfCoordinatorActionWords {
         'repair' { 'change the labels' }
         'start-worker' { 'start the ' + (@{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[[string]$Action['kind']]) }
         'write-status' { 'write the status comment' }
+        'say-no-item' { 'write the comment that gives the reason' }
         'open-pull-request' { 'open the pull request' }
         'ask-guard' { 'ask the guard' }
         'ask-scripts' { 'check the scripts of the work type' }
@@ -357,12 +358,13 @@ function Read-SfCoordinatorJob {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job)
     $repo = $Context.Repository
+    $now = Get-SfCoordinatorClock
     # A context with no trusted sources or no owners does not say whose
     # records count: $null, which ConvertTo-SfCoordinatorJob reads as Not
     # known, never as "nobody is trusted" (review of SF-STEP-INPUT-1).
     $trusted = if ($Context.Contains('TrustedSources') -and $null -ne $Context.TrustedSources) { @($Context.TrustedSources) } else { $null }
     $owners = if ($Context.Contains('Owners') -and $null -ne $Context.Owners) { [string[]]@($Context.Owners) } else { $null }
-    $read = @{ number = $Job; repository = $repo; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
+    $read = @{ number = $Job; repository = $repo; now = $now; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
         branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $false
         pullsError = $false; ciError = $false; mergedInError = $false }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
@@ -565,6 +567,27 @@ function Invoke-SfCoordinatorAction {
             $body = ConvertTo-SfStatusComment -Status $Action['status']
             $made = Set-SfCoordinatorStatusComment -Repository $repo -Issue $Job -CommentId $Read.StatusCommentId -Body $body
             if ($null -ne $made) { Add-SfPostedComment -Context $Context -Job $Job -Comment $made }
+        }
+        'say-no-item' {
+            # SF-STATUS-NO-ITEM-1 (design section 4, A title with no item
+            # ID). The POST is sent at most once for a job in a run, and
+            # never retried (design section 14.1). GitHub's 4xx answer is a
+            # refusal: the step stops, and the job waits for the owner. After
+            # any other failure GitHub can have taken it, so the run reads the
+            # comments again. Context.NoItemSaid tells the run loop if the
+            # comment is there: only then does the label follow.
+            $Context['NoItemSaid'] = $false
+            if (-not $Context.Contains('NoItemSent')) { $Context['NoItemSent'] = [System.Collections.Generic.HashSet[long]]::new() }
+            if (-not $Context.NoItemSent.Add($Job)) { return }
+            try { $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body (New-SfNoItemComment) }
+            catch {
+                if ($_.Exception.Message -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw }
+                try { $again = Read-SfCoordinatorComments -Repository $repo -Issue $Job } catch { return }
+                $Context['NoItemSaid'] = ((Get-SfNoItemNote -Issue @{} -Comments $again -Sources $Context.Sources) -ceq 'posted')
+                return
+            }
+            Add-SfPostedComment -Context $Context -Job $Job -Comment $made
+            $Context['NoItemSaid'] = $true
         }
         'start-worker' {
             # The job's work type is its worker:<type> label, set at routing:
@@ -1210,6 +1233,7 @@ function Invoke-SfCoordinatorJobRound {
         $failed = $null
         $started = $false
         $asked = $false
+        $unsaid = $false
         $Context['MergeAsk'] = $null
         $wroteStatus = $false
         foreach ($a in @($next.Actions)) {
@@ -1225,6 +1249,9 @@ function Invoke-SfCoordinatorJobRound {
                 $asked = Get-SfDeciderAskRunWords -Ask ([string]$Context['DeciderAsk'])
                 if ($Context['DeciderAsk'] -cne 'asked') { break }
             }
+            # No label with no reason: a later run reads the comments first
+            # (SF-STATUS-NO-ITEM-1).
+            if ($a.do -eq 'say-no-item' -and -not $Context['NoItemSaid']) { $unsaid = $true; break }
             # A status write is skipped when the status comment is not known.
             if ($a.do -eq 'write-status' -and $read.StatusKnown) { $wroteStatus = $true }
         }
@@ -1243,6 +1270,7 @@ function Invoke-SfCoordinatorJobRound {
         }
         if ($failed) { $outcome = @{ failed = $failed }; break }
         if ($readWait) { $null = $Context.Counted.Add($Job) }
+        if ($unsaid) { $outcome = "$($next.Reason) Not known: GitHub did not confirm the comment that gives the reason. A later run reads the comments before it writes."; break }
         if ($next.Wait) { $outcome = "The job waits: $($next.Reason)"; break }
         $steps++
         if ($started) {

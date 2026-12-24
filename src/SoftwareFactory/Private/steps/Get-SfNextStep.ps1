@@ -488,6 +488,10 @@ function Get-SfNextStep {
           failedReads    plain names of the reads that GitHub did not answer
                          in this run. The job waits for the next run, and for
                          the owner after 3 runs in a row (SF-READ-WAIT-1).
+        One more optional key: noItemNote, only when the title was read and
+        has no item ID: posted, missing or late (Get-SfNoItemNote;
+        SF-STATUS-NO-ITEM-1). The job then waits for the owner, before every
+        other row, except at Merged and Stopped.
         One key may be added: stopReason, a plain sentence from the
         coordinator when it stopped the run (a failed step, the step limit).
         The answer is then wait-for-owner with that reason. Another key may
@@ -541,6 +545,8 @@ function Get-SfNextStep {
         ask-decider (question, branch: the coordinator writes the question
         record when question is $null, and starts the decider workflow;
         SF-DECIDER-FIRE-1);
+        say-no-item (the one comment for a job ticket that names no backlog
+        item; SF-STATUS-NO-ITEM-1);
         merge (commit: the merge call carries it); write-status (status);
         ask-scripts (kinds: the coordinator reads the scripts of the work
         type of each kind and runs this step again; SF-WORKTYPE-SCRIPTS-GATE-1).
@@ -623,6 +629,12 @@ function Get-SfNextStep {
         return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ([string]$Job['stopReason']))
     }
 
+    # A job ticket that names no backlog item (design section 4, A title with
+    # no item ID; SF-STATUS-NO-ITEM-1). The title was read, so this comes
+    # before a failed read of another part: with no item ID no status document
+    # can hold the count of failed reads, and the owner would never hear.
+    $noItem = $Job.Contains('noItemNote') -and $state -notin 'merged', 'stopped'
+
     # The job already waits for the owner: nothing moves.
     # - If the status comment shows the wait (needsOwner true), nothing is
     #   written: it keeps the reason the owner was asked for, even when that
@@ -635,6 +647,7 @@ function Get-SfNextStep {
         if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = [string]$read.Status['reason']; Actions = @(); Status = $null }
         }
+        if ($noItem) { return (Get-SfNoItemStep -Note $Job['noItemNote'] -Labeled $true) }
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
@@ -659,6 +672,8 @@ function Get-SfNextStep {
             Actions = @($byHand.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $byHand.Status
         }
     }
+
+    if ($noItem) { return (Get-SfNoItemStep -Note $Job['noItemNote'] -Labeled $false) }
 
     # A part the coordinator cannot read (a document it cannot read, such as
     # two status comments, or a part it was not given, SF-STEP-INPUT-1) makes the job
@@ -732,6 +747,8 @@ function Get-SfNextStep {
             $mrv = Get-SfVerdictOnCommit -Verdicts $ctx.verdicts -Kind 'reviewer' -Commit $branchHead
             $mci = Get-SfCiResultOnCommit -Runs $ctx.ciRuns -Commit $branchHead
             if ($mrv.Verdict -eq 'ship' -and $mci.Result -eq 'passed') {
+                # The merge record needs the item ID too.
+                if ($Job.Contains('noItemNote')) { return (Get-SfNoItemStep -Note $Job['noItemNote'] -Labeled $false) }
                 return (Build-SfNextStepResult -Context $ctx -Step 'record-merge' -State 'merged' `
                         -Reason ('The pull request is merged at commit {0}.' -f $branchHead.Substring(0, [Math]::Min(7, $branchHead.Length))) `
                         -Merge ([ordered]@{ commit = $branchHead; reviewLink = $mrv.Link; ciRunLink = $mci.Link }))

@@ -957,9 +957,17 @@ function ConvertTo-SfCoordinatorJob {
     }
 
     # A title with no item ID gives no item: the job-status schema then
-    # refuses the status document, and the step table makes the job wait for
-    # the owner (SF-STATUS-NO-ITEM-1 says why the owner reads no reason).
+    # refuses the status document, so the owner reads the reason in one plain
+    # comment (Get-SfNoItemStep; SF-STATUS-NO-ITEM-1). A title that GitHub did
+    # not give is a failed read, never "no item" (hard rule 13).
     $item = Get-SfJobItemId -Title $title
+    $noItemNote = $null
+    if ($issue -is [System.Collections.IDictionary]) {
+        if ([string]::IsNullOrWhiteSpace($title)) { $failedReads.Add('the title of the job ticket') }
+        elseif (-not $item -and $null -ne $Read['comments']) {
+            $noItemNote = Get-SfNoItemNote -Issue $issue -Comments $Read['comments'] -Sources $Read['sources'] -Now $Read['now']
+        }
+    }
 
     $labelState = Get-SfJobLabelState -Labels $labels
     $state = $labelState.State
@@ -1094,6 +1102,7 @@ function ConvertTo-SfCoordinatorJob {
         routing       = $routing
         testRecord    = $testRecord
     }
+    if ($noItemNote) { $job['noItemNote'] = $noItemNote }
     if ($state -eq 'to-sort') { $job['facts'] = $facts }
     if ($riskNeeded -and $null -ne $branchRisk) { $job['branchRisk'] = $branchRisk }
     # The repository, for the merge command that the status comment names

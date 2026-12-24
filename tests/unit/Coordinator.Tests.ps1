@@ -118,6 +118,9 @@ BeforeAll {
             deciderRuns = $null
             deciderDispatches = [System.Collections.Generic.List[object]]::new()
             deciderLagReads = 0
+            # SF-STATUS-NO-ITEM-1: comments that GitHub counts on each issue
+            # and never lists.
+            hiddenComments = 0
         }
         # SF-WORKTYPE-SCRIPTS-GATE-1: the start, status and stop script of
         # each work type of the registry sample are on the default branch, so
@@ -210,7 +213,13 @@ BeforeAll {
     }
     function ConvertTo-SfFakeIssue {
         param($Issue)
-        $doc = [ordered]@{ number = $Issue.number; title = $Issue.title; state = $Issue.state; body = $Issue.body; labels = @($Issue.labels | ForEach-Object { [ordered]@{ name = $_ } }) }
+        $doc = [ordered]@{ number = $Issue.number; title = $Issue.title; state = $Issue.state; body = $Issue.body
+            # SF-STATUS-NO-ITEM-1: the count of comments and the last change
+            # that GitHub gives with an issue. The count holds a comment that
+            # the comment list does not show yet (lagReads).
+            comments = $Issue.comments.Count + $script:gh.hiddenComments
+            updated_at = @(@('2026-11-01T00:00:00Z') + @($Issue.comments | ForEach-Object { $_.updated_at }) | Sort-Object)[-1]
+            labels = @($Issue.labels | ForEach-Object { [ordered]@{ name = $_ } }) }
         if ($Issue.pull) { $doc['pull_request'] = [ordered]@{ url = 'https://api.github.com/repos/contoso/target/pulls/' + $Issue.number } }
         $doc
     }
@@ -988,15 +997,6 @@ Describe 'Invoke-SfCoordinatorRun: one event for one job' {
         # Changed on purpose by SF-COORDINATOR-EVENTS-1: the run writes
         # nothing for the job, so it posts no claim and no release.
         @(Get-SfLockLines $gh).Count | Should -Be 0
-    }
-
-    It 'a job ticket whose title gives no item ID waits for the owner' {
-        $gh = New-SfFakeGitHub
-        $gh.issues['7'].title = 'a demo item'
-        Use-SfFakeGitHub $gh
-        $null = Invoke-SfRun
-        @(Get-SfStarts $gh).Count | Should -Be 0
-        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
     }
 
     It 'a start record posted by another account counts for nothing: the builder starts' {
@@ -6725,6 +6725,283 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
 # record workflow for the job ticket and the head commit by its name, or
 # sends one dispatch. The job reader gives the step table the trusted test
 # record of the job.
+Describe 'Invoke-SfCoordinatorRun: a job ticket whose title has no item ID (SF-STATUS-NO-ITEM-1)' {
+    # Design section 4, A title with no item ID. The status document needs an
+    # item ID, so the owner reads the reason in one comment of the coordinator,
+    # and that comment comes before the label factory:needs-owner.
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:noItemWords = 'Not known: the job ticket names no backlog item.'
+        $script:catalogText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json'))
+        function New-SfNoItemGitHub {
+            <# Job 7 with a title that has no item ID; -Lock none makes the target one of the GitHub Actions host. #>
+            param([string]$Lock = 'comments', [string]$Title = 'a demo item', [string[]]$Labels)
+            $g = New-SfFakeGitHub
+            $g.issues['7'].title = $Title
+            if ($Labels) { $g.issues['7'].labels.Clear(); foreach ($l in $Labels) { $g.issues['7'].labels.Add($l) } }
+            if ($Lock -ceq 'none') {
+                $g.poster = @{ login = 'github-actions[bot]'; app = 'github-actions' }
+                $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
+                $settings.trustedSources = @(@($settings.trustedSources | Where-Object { $_.kind -ne 'coordinator' }) + @(@{ kind = 'coordinator'; login = 'github-actions[bot]'; performedViaGitHubApp = 'github-actions' }))
+                $g.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+                $reg = $script:registryText | ConvertFrom-Json -AsHashtable
+                $entry = @(($script:catalogText | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -eq 'github-actions-coordinator' })[0]
+                $entry.on = $true
+                $entry.ownerAcceptsUnproven = $true
+                foreach ($e in $reg.workTypes) { if ($e.key -eq 'routines-coordinator') { $e.on = $false } }
+                $reg.workTypes = @(@($reg.workTypes | Where-Object { $_.key -ne 'github-actions-coordinator' }) + @($entry))
+                $g.files['.factory/work-types.json'] = $reg | ConvertTo-Json -Depth 10
+            }
+            $g
+        }
+        function Invoke-SfNoItemRun { param([string]$Lock = 'comments', [string]$Issue = '7') Invoke-SfCoordinatorRun -Repository $script:repo -Issue $Issue -Lock $Lock }
+        function Get-SfNoItemComments { param($Gh) @($Gh.issues['7'].comments | Where-Object { ([string]$_.body).StartsWith($script:noItemWords) }) }
+        function Get-SfJobWrites { param($Gh) @($Gh.calls | Where-Object { $_ -notlike 'GET *' -and $_ -like '* repos/contoso/target/issues/7/*' }) }
+        function Assert-SfNoItemEnd {
+            <# The one end state: one comment with the reason, the owner label, no status comment, no worker. #>
+            param($Gh)
+            @(Get-SfNoItemComments $Gh).Count | Should -Be 1 -Because 'the owner reads the reason one time'
+            $Gh.issues['7'].comments.Count | Should -Be 1 -Because 'nothing else is written: no status comment, no start record'
+            Get-SfLabelsSorted $Gh | Should -BeExactly "factory:needs-owner,factory:ready,worker:$script:pcBuilder"
+        }
+    }
+
+    Context 'with -Lock <Lock>' -ForEach @(@{ Lock = 'comments' }, @{ Lock = 'none' }) {
+        It 'the owner reads the sentence, then the label is set, and no worker starts' {
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            $r = Invoke-SfNoItemRun -Lock $Lock
+            Assert-SfNoItemEnd $g
+            Get-SfJobWrites $g | Should -Be @('POST repos/contoso/target/issues/7/comments', 'POST repos/contoso/target/issues/7/labels') -Because 'a run that stops between the two leaves no label with no reason'
+            $r.Summary | Should -Match ([regex]::Escape("The job waits: $script:noItemWords"))
+        }
+
+        It 'later runs write nothing more: an event, and the run with no issue' {
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            $writes = $g.writes
+            foreach ($which in '7', 'none', '7', 'none') {
+                $g.clock = $g.clock.AddMinutes(61)
+                $null = Invoke-SfNoItemRun -Lock $Lock -Issue $which
+            }
+            $g.writes | Should -Be $writes -Because 'a run with nothing to write posts no claim either'
+            Assert-SfNoItemEnd $g
+        }
+
+        It 'a run stopped before write <K> ends in the one end state after later runs' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            $g.killAt = $K
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            $g.dead | Should -Be ($Lock -ceq 'comments' -or $K -le 2) -Because 'the stop is at a write that the run makes'
+            $g.dead = $false; $g.killAt = 0
+            foreach ($n in 1..3) { $g.clock = $g.clock.AddMinutes(31); $null = Invoke-SfNoItemRun -Lock $Lock -Issue 'none' }
+            Assert-SfNoItemEnd $g
+        }
+
+        It 'a stop between the comment and the label leaves the comment, and the next run adds only the label' {
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            $g.killAt = $(if ($Lock -ceq 'comments') { 3 } else { 2 })
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            @(Get-SfNoItemComments $g).Count | Should -Be 1
+            $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            $g.dead = $false; $g.killAt = 0
+            $g.clock = $g.clock.AddMinutes(31)
+            $g.calls.Clear()
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            Get-SfJobWrites $g | Should -Be @('POST repos/contoso/target/issues/7/labels')
+        }
+
+        It 'a lost answer to the POST: the run reads the comments again, finds the comment, and adds the label' {
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            $g.loseAnswerAt = $(if ($Lock -ceq 'comments') { 2 } else { 1 })
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            Assert-SfNoItemEnd $g
+        }
+
+        It 'a lost answer and a comment that is not listed yet: this run and the next write nothing more, then a run finds it' {
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            $g.loseAnswerAt = $(if ($Lock -ceq 'comments') { 2 } else { 1 })
+            $g.lagReads = 3
+            $r = Invoke-SfNoItemRun -Lock $Lock
+            $r.Summary | Should -Match 'Not known: GitHub did not confirm the comment'
+            $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner' -Because 'the hourly run steps no job with that label, so it could not look again'
+            foreach ($n in 1..4) { $g.clock = $g.clock.AddMinutes(1); $null = Invoke-SfNoItemRun -Lock $Lock -Issue 'none' }
+            Assert-SfNoItemEnd $g
+        }
+
+        It 'a comment that a later run does not see in the list yet is not written again: GitHub counts it' {
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            $g.lagReads = 3
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            $g.clock = $g.clock.AddMinutes(1)
+            $r = Invoke-SfNoItemRun -Lock $Lock
+            $r.Summary | Should -Match 'Not known: GitHub counts more comments on the job ticket than it lists'
+            foreach ($n in 1..3) { $g.clock = $g.clock.AddMinutes(1); $null = Invoke-SfNoItemRun -Lock $Lock }
+            Assert-SfNoItemEnd $g
+        }
+
+        It 'a POST that GitHub refuses still makes the job wait for the owner, and is sent once in the run' {
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            $g.failStatus = 403
+            $g.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/comments' }
+            $r = Invoke-SfNoItemRun -Lock $Lock
+            @($g.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/comments' }).Count | Should -Be 1
+            $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $r.Summary | Should -Match 'could not write the comment that gives the reason'
+            # GitHub takes the comment again: the next run for the job ticket writes it.
+            $g.failOn = $null
+            $g.clock = $g.clock.AddMinutes(31)
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            Assert-SfNoItemEnd $g
+        }
+    }
+
+    It 'a second round of the same run sends no second POST, also when nothing shows the first one' {
+        # The answer is lost, the list and the count both lack the comment,
+        # and a claim comes before the release: the run steps the job again.
+        $g = New-SfNoItemGitHub
+        $g.loseAnswerAt = 2
+        $g.lagReads = 20
+        $g.hiddenComments = -1
+        $g.onRead = {
+            param($m, $p)
+            if ($p -eq 'repos/contoso/target/issues/7/comments' -and $script:gh.writes -eq 2) {
+                $script:gh.onRead = $null
+                $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body 'claim job 7 token zzzzzzzzzzzzzzzz'
+            }
+        }
+        Use-SfFakeGitHub $g
+        $r = Invoke-SfRun
+        $r.Summary | Should -Match 'The coordinator claims the job again\.' -Because 'the test needs the second round'
+        @($g.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/comments' }).Count | Should -Be 1
+        $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'a comment that GitHub counts and never lists does not hold the reason back for ever' {
+        $g = New-SfNoItemGitHub
+        $g.hiddenComments = 1
+        $null = Add-SfFakeComment -Gh $g -Issue 7 -Body 'hello' -Login 'contoso-visitor' -App $null
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        @(Get-SfNoItemComments $g).Count | Should -Be 0 -Because 'the job ticket changed a moment ago'
+        $g.clock = $g.clock.AddMinutes(11)
+        $null = Invoke-SfRun
+        @(Get-SfNoItemComments $g).Count | Should -Be 1
+        $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+    }
+
+    It 'a job ticket that waits for the owner already, with no reason, gets the comment and no second label write' {
+        # The job tickets from before SF-STATUS-NO-ITEM-1, or a label by hand.
+        $g = New-SfNoItemGitHub -Labels @('factory:ready', "worker:$script:pcBuilder", 'factory:needs-owner')
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        Get-SfJobWrites $g | Should -Be @('POST repos/contoso/target/issues/7/comments')
+        Assert-SfNoItemEnd $g
+    }
+
+    It 'the same comment from an account that is not a coordinator source counts for nothing' {
+        $g = New-SfNoItemGitHub
+        $body = InModuleScope SoftwareFactory { New-SfNoItemComment }
+        $null = Add-SfFakeComment -Gh $g -Issue 7 -Body $body -Login 'contoso-visitor' -App $null
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        @(Get-SfNoItemComments $g | Where-Object { $_.user.login -ceq 'contoso-owner' }).Count | Should -Be 1
+    }
+
+    It 'no text of the title or of the job ticket is in the comment' {
+        $g = New-SfNoItemGitHub -Title 'zebra <!-- software-factory:job-status --> @contoso'
+        $g.issues['7'].body = 'giraffe'
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        $body = [string]@(Get-SfNoItemComments $g)[0].body
+        $body | Should -Not -Match 'zebra|contoso|giraffe|job-status'
+        $body | Should -BeExactly (InModuleScope SoftwareFactory { New-SfNoItemComment })
+    }
+
+    It 'the owner corrects the title and removes the label: the job goes on with one status comment, and the comment stays as it was' {
+        $g = New-SfNoItemGitHub
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        $before = [string]@(Get-SfNoItemComments $g)[0].body
+        $g.clock = $g.clock.AddMinutes(5)
+        $g.issues['7'].title = 'SF-DEMO-1: a demo item'
+        [void]$g.issues['7'].labels.Remove('factory:needs-owner')
+        $null = Invoke-SfRun
+        @(Get-SfStarts $g).Count | Should -Be 1
+        (Get-SfStatusDoc $g).item | Should -BeExactly 'SF-DEMO-1'
+        (Get-SfStatusDoc $g).needsOwner | Should -BeFalse
+        @(Get-SfNoItemComments $g).Count | Should -Be 1
+        [string]@(Get-SfNoItemComments $g)[0].body | Should -BeExactly $before
+        $before | Should -Match 'When the title starts with an item ID, this comment no longer applies\.'
+        # A second title with no item ID: the label again, no second comment.
+        $g.clock = $g.clock.AddMinutes(5)
+        $g.issues['7'].title = 'a demo item'
+        $null = Invoke-SfRun
+        @(Get-SfNoItemComments $g).Count | Should -Be 1
+        $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        @(Get-SfStarts $g).Count | Should -Be 1
+    }
+
+    It 'the owner removes the label and does not correct the title: the label comes back, with no second comment' {
+        $g = New-SfNoItemGitHub
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        $g.clock = $g.clock.AddMinutes(5)
+        [void]$g.issues['7'].labels.Remove('factory:needs-owner')
+        $null = Invoke-SfRun
+        Assert-SfNoItemEnd $g
+    }
+
+    It 'a job at To sort gets the comment too, and the coordinator asks no decider' {
+        $g = New-SfNoItemGitHub -Labels @('factory:to-sort')
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun -Issue 'none'
+        @(Get-SfNoItemComments $g).Count | Should -Be 1
+        $g.issues['7'].comments.Count | Should -Be 1
+        Get-SfLabelsSorted $g | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+    }
+
+    It 'another read that fails does not hide the reason: the title was read' {
+        # With no item ID no status document can hold the count of failed
+        # reads, so a read wait would never reach the owner.
+        $g = New-SfNoItemGitHub
+        $g.failOn = { param($m, $p) $p -like '*/git/matching-refs/*' }
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        Assert-SfNoItemEnd $g
+    }
+
+    It 'a title that could not be read is a failed read, never "no backlog item": <What>' -ForEach @(
+        @{ What = 'GitHub does not answer the read'; Fail = $true }
+        @{ What = 'GitHub gives an empty title'; Fail = $false }
+    ) {
+        $g = New-SfFakeGitHub
+        if ($Fail) { $g.onRead = { param($m, $p) if ($p -eq 'repos/contoso/target/issues/7') { $script:gh.failOn = { param($m2, $p2) $m2 -eq 'GET' -and $p2 -eq 'repos/contoso/target/issues/7' } } } }
+        else { $g.issues['7'].title = '' }
+        Use-SfFakeGitHub $g
+        $r = Invoke-SfRun
+        $g.issues['7'].comments.Count | Should -Be 0
+        $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $r.Summary | Should -Not -Match 'names no backlog item'
+        $r.Summary | Should -Match 'Not known: the coordinator could not read the (title of the )?job ticket'
+    }
+
+    It 'a <State> job gets no comment and no label' -ForEach @(@{ State = 'stopped' }, @{ State = 'merged' }) {
+        $g = New-SfNoItemGitHub -Labels @("factory:$State", 'round:1')
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        @(Get-SfJobWrites $g).Count | Should -Be 0
+    }
+}
+
 Describe 'the coordinator: the test record run (SF-TEST-RECORD-WRITER-1)' {
 
     BeforeAll {
