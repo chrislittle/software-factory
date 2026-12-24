@@ -3219,7 +3219,7 @@ Describe 'Invoke-SfCoordinatorRun: the coordinator ends its own read wait, and n
         Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } { throw 'x' }
         $r = Invoke-SfHostRun
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
-        $r.Summary | Should -Match 'could not write that to the job ticket'
+        $r.Summary | Should -Match 'could not make the job wait for the owner'
         # With a status write that works, the stop has its reason and no mark.
         $gh.failOn = $null
         $gh.clock = $gh.clock.AddMinutes(61)

@@ -34,3 +34,46 @@ So a short GitHub fault becomes hand work for the owner.
   the wait when a read works.
 - Mutation checks: count runs again in place of time; clear every wait; a
   test fails for each.
+
+## Done (2026-12-24)
+
+**What changed** (design section 14.1).
+
+- The limit is a time. A job waits for the owner only when its reads failed
+  for 2 hours, in 3 runs in a row or more. The status comment holds the time
+  of the first failed read (`failedReadSince`). A missing time, a bad time or
+  a clock that went back is Not known, and the time starts again.
+- The coordinator ends its own read wait when all reads work again, and the
+  job goes on in the same run. The status comment holds a mark
+  (`readWaitAt`), and the issue events must show that the coordinator set the
+  label for that wait. A label of the owner, a second reason and an author
+  that is Not known all keep the wait.
+- A wait whose failed read is the scripts of the work type ends only when the
+  scripts can be read.
+- The hourly run reads the comments of each job that waits for the owner, and
+  steps only a job with the mark.
+- Schema `job-status` is version 4. The module and the app read versions 1 to
+  4.
+- `Get-SfRunCount` holds the count with its time, for other counts too.
+
+**The owner can reverse:** the 2 hours, the 3 runs, and the rule that the
+coordinator ends its own read wait.
+
+**Tests.** New: `tests/unit/ReadWait.Tests.ps1`. More cases in the step
+table, coordinator, status comment, merge command and app tests. Two
+kill-resume tests stop the end of a read wait before each write, one with a
+lock and one with no lock. The first draft of the code was written before its
+tests. The mutation checks show that each rule has a test that fails without
+it.
+
+**Mutation checks.** 45 applied, 45 caught. They include: count runs in place
+of time, clear every wait (with no look at who set the label, and with no
+look at the mark), and each rule of the proof.
+
+**Found on the way.** The settings file can name a coordinator with no GitHub
+App. The label of the owner then looks like the coordinator's, so such a
+label is never proof.
+
+**Left out.** SF-READ-WAIT-EVENT-PROBE-1: nobody has measured what GitHub
+shows on a label event of a coordinator. If a fact differs, the wait stays.
+SF-OWNER-LABEL-RULE-1 has a note: its rule must let this one removal count.

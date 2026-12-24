@@ -3089,8 +3089,8 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   A job at Merged or Stopped is not stepped. A job that waits for the owner
   is in the list, but the run only reads its comments, and steps it only when
   failed reads alone made it wait (section 14.1; SF-READ-WAIT-TIME-1). To
-  sort is in the list since SF-INTAKE-HOURLY-1: a job ticket that no event reaches gets its job facts all the same. Two causes
-  are known. Intake writes with `GITHUB_TOKEN` on the GitHub Actions host,
+  sort is in the list since SF-INTAKE-HOURLY-1: a job ticket that no event
+  reaches gets its job facts all the same. Two causes are known. Intake writes with `GITHUB_TOKEN` on the GitHub Actions host,
   and that write starts no run (section 14.5). An event over the hourly cap
   is dropped (section 5, Where it runs). The run reads the open issues after
   intake, so it steps at To sort a job ticket that intake made in this run,
