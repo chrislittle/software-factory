@@ -7247,6 +7247,13 @@ SF-FIRST-RUN-LIST-1 keeps the ranked list of the items that the first run
 needs. The review and its findings are in the item file of
 SF-ARCH-REVIEW-1.
 
+**The weekly release notes check is removed (decided 2026-12-18 by the
+owner; SF-CHANGELOG-WATCH-OFF-1).** The owner let it through on 2026-12-17
+(SF-CHANGELOG-WATCH-1). Its first run named 16 of 97 entries, and one of
+them can stop a part of the factory. The factory runs no real job yet, so a
+sandbox run finds such a change too. The owner removed the workflow and its
+tools. Git history keeps them.
+
 **The host and the work types of the first run (decided 2026-12-16 by the
 owner; SF-COORDINATOR-HOST-CHOICE-1).** The first run uses the GitHub
 Actions coordinator (section 14.5), in `factory-sandbox-public`. The items
@@ -7802,6 +7809,13 @@ Two more rules hold for the factory's own changes:
   The guard of the older release checks that job. So a defect in a new
   guard cannot let its own release into a target that has a pin. The first
   update job of a target with no pin is the one exception (above).
+
+**The weekly release notes check (SF-CHANGELOG-WATCH-1) is removed.** It
+was a GitHub agentic workflow that read the GitHub changelog and the Claude
+release notes each week. An AI agent then said what each entry meant for
+the factory. The owner removed it on 2026-12-18 (section 14.10,
+SF-CHANGELOG-WATCH-OFF-1). Git history keeps the workflow and its tools.
+What its two runs measured is in SF-CHANGELOG-WATCH-RUN-1.
 
 Whether the factory becomes a target of itself is the owner's decision at
 cut-over (section 10). Then its coordinator works this backlog, and
