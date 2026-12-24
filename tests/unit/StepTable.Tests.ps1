@@ -546,12 +546,15 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         @{ What = 'schema version 1'; From = 'allow'; Change = { param($g) $g.schemaVersion = 1 } }
         @{ What = 'schema version 2'; From = 'allow'; Change = { param($g) $g.schemaVersion = 2 } }
         @{ What = 'schema version 4'; From = 'allow'; Change = { param($g) $g.schemaVersion = 4 } }
-        @{ What = 'the schema version as text'; From = 'allow'; Change = { param($g) $g.schemaVersion = '3' } }
+        @{ What = 'the schema version as text'; From = 'allow'; Change = { param($g) $g.schemaVersion = [string]$g.schemaVersion } }
         @{ What = 'no schema version'; From = 'allow'; Change = { param($g) $g.Remove('schemaVersion') } }
         @{ What = 'no commit field'; From = 'allow'; Change = { param($g) $g.Remove('headCommit') } }
         @{ What = 'the commit as commit'; From = 'allow'; Change = { param($g) $g.Remove('headCommit'); $g['commit'] = $script:C } }
         @{ What = 'a short commit'; From = 'allow'; Change = { param($g) $g.headCommit = 'c' * 7 } }
         @{ What = 'a commit id of 64 characters'; From = 'allow'; Change = { param($g) $g.headCommit = 'c' * 64 } }
+        # PowerShell compares a list item by item, so without the type check a
+        # list that holds the head commit would merge.
+        @{ What = 'the commit in a list'; From = 'allow'; Change = { param($g) $g.headCommit = @($script:C) } }
         @{ What = 'no reasons field'; From = 'allow'; Change = { param($g) $g.Remove('reasons') } }
         @{ What = 'the reasons as one text'; From = 'refuse'; Change = { param($g) $g.reasons = 'Main is not green.' } }
         @{ What = 'a reason as plain text'; From = 'refuse'; Change = { param($g) $g.reasons = @('Main is not green.') } }
