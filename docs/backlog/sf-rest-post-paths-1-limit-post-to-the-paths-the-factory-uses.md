@@ -1,8 +1,8 @@
 # SF-REST-POST-PATHS-1: Invoke-SfGitHubRest takes a POST to any repository path, and some POSTs change branches
 
-**OPEN.** Filed 2026-11-29 by SF-COORDINATOR-1 (review round 1). Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-rest-post-paths-1-post-path-list. Filed 2026-11-29 by SF-COORDINATOR-1 (review round 1). Kind: code.
 
-> **Open board** | Stage 1: pieces | 84 | **SF-REST-POST-PATHS-1** | **The factory's one GitHub call takes a POST to any repository path, so a coding slip could merge one branch into another** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-REST-POST-PATHS-1** | 2026-12-24. **The factory sends GitHub only the changes on one list, and refuses every other one before it leaves the computer** |
 
 ## What it is
 
@@ -31,3 +31,72 @@ with a test.
 - A mutation of the list makes a test fail.
 
 Found again by SF-SECURITY-REVIEW-1 (SR-11), 2026-11-29: the review asks for the same list of POST path shapes in `Invoke-SfGitHubCall` too, which sends any method it is given (`docs/reviews/2026-11-30-security-and-engineering-review.md`).
+
+## Done (2026-12-24)
+
+**What changed.** One list, `Get-SfGitHubWriteShape` in
+`Private/external/GitHubRest.ps1`, holds every call that is not a GET.
+`Test-SfGitHubRestCall` holds a call to one whole line of it.
+`Assert-SfGitHubCallAllowed` throws, and names the list and the test file.
+`Invoke-SfGitHubRest` and `Invoke-SfGitHubCall` both call it before `gh` runs.
+
+**How much of SR-11 is here: all of it.** `Invoke-SfGitHubCall` now has the
+same check for every method. PUT is possible only for
+`repos/<owner>/<repo>/pulls/<n>/merge`, and `Invoke-SfGitHubMergeCall` did not
+change. PATCH and DELETE keep their two shapes. Each is stricter in two ways:
+a last line break no longer matches, and a label name must be escaped text, so
+it cannot hold a query string.
+
+**The list, with the caller of each line.** Every path starts with
+`repos/<owner>/<repo>/`.
+
+| Call | Caller |
+|---|---|
+| POST `issues` | `New-SfIntakeJobTicket`; `New-SfBootstrapPullRequest` (the control issue) |
+| POST `issues/<n>/comments` | `Add-SfCoordinatorComment`, `Set-SfCoordinatorStatusComment`, `Add-SfTestRecordComment` |
+| POST `issues/<n>/labels` | `Set-SfCoordinatorLabels` |
+| POST `issues/<n>/assignees` | `Add-SfCopilotAgentAssignee` (through `Invoke-SfGitHubCall`) |
+| POST `labels` | `New-SfGitHubLabel` (the bootstrap) |
+| POST `pulls` | `New-SfCoordinatorPullRequest`, `New-SfBootstrapPullRequest` |
+| POST `git/trees`, `git/commits`, `git/refs` | `New-SfBootstrapPullRequest` |
+| POST `actions/workflows/factory-merge.yml/dispatches` | `Request-SfMergeWorkflowRun` |
+| POST `actions/workflows/factory-test-record.yml/dispatches` | `Send-SfTestRecordDispatch` |
+| PATCH `issues/comments/<id>` | `Set-SfCoordinatorStatusComment` |
+| DELETE `issues/<n>/labels/<name>` | `Set-SfCoordinatorLabels` |
+| PUT `pulls/<n>/merge` | `Invoke-SfGitHubMergeCall` (through `Invoke-SfGitHubCall`) |
+
+`tools/` and the app send no such call. A dispatch line names the exact
+workflow file, so the factory can start no other workflow of the target.
+
+**The documentation.** The network of the build session refused
+docs.github.com (HTTP 403 from the proxy). So no page there was read, and the
+bullet above that asks for the pages is met from another source of GitHub: its
+OpenAPI description of the REST interface, github/rest-api-description at
+commit 969698b, `descriptions/api.github.com/api.github.com.json`, read
+2026-12-24. It holds each POST on the list and the PUT, with the address of
+its page. The comments in `Get-SfGitHubWriteShape` give that address for each
+line. It also holds "Merge a branch", POST
+`/repos/{owner}/{repo}/merges`, with `base` ("The name of the base branch that
+the head will be merged into") and `head`. So the call that this item names as
+not verified is verified. "Sync a fork branch with the upstream repository",
+POST `/repos/{owner}/{repo}/merge-upstream`, also changes a branch. The list
+holds neither.
+
+**Tests.** `tests/unit/GitHubRest.Tests.ps1`: each line sent through both
+functions; every line with a suffix, a prefix, a last line break, a query
+string, another letter case, `.` and `..` parts and wrong numbers refused in
+both; the merge paths, `git/refs/heads/x` and other known calls refused;
+another spelling of a method; the refusal text. The test of
+`Invoke-SfGitHubRest` puts a stand-in behind it, so it proves that function's
+own check. One test reads every call in `src/` and `tools/` with the
+PowerShell parser: a call that is not on the list fails, a call that the test
+cannot read fails, and a line that no call uses fails. The old test "still
+takes GET and POST on every repository path" is gone: it held the old rule.
+
+**Mutation checks.** @@MUT@@
+
+**Found on the way.** GitHub now recommends another merge call. Filed as
+SF-MERGE-ASYNC-1.
+
+**Limits.** The list holds the method and the path, not the body. A POST to
+`git/refs` can make a branch with any name that is not used.

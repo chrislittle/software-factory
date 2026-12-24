@@ -6,37 +6,94 @@
 # --method GET sends -f fields as the query string; --paginate --slurp gives
 # every page as one outer JSON array; --input <file> sends a body.
 #
-# GET and POST on a repository path (SF-BOOTSTRAP-1). PATCH and DELETE only
-# for the two changes the coordinator makes that GET and POST cannot
-# (SF-COORDINATOR-1): the edit of one issue comment (its one status comment)
-# and the removal of one label from one issue. Nothing that goes through here
-# can change or delete a git reference, and PUT (the merge call) is not a
-# method here at all. A caller that needs more adds the method or the path
-# shape here, with a test (tests/unit/GitHubRest.Tests.ps1 holds every pair).
+# A GET changes nothing, so it needs no list. Every other call must be on the
+# list in Get-SfGitHubWriteShape: its method and the exact shape of its path
+# (SF-COORDINATOR-1 for PATCH and DELETE, SF-REST-POST-PATHS-1 for the rest;
+# design section 14.1). Invoke-SfGitHubRest and Invoke-SfGitHubCall both
+# check it before gh runs. The one line that changes a branch that exists is
+# the merge call (PUT), and Invoke-SfGitHubRest does not take PUT at all.
 #
 # --include (gh api --help, gh 2.98.0): the status line and the headers come
 # before the body, so the retry can read retry-after and x-ratelimit-*
 # (SF-RETRY-1).
 
+function Get-SfGitHubWriteShape {
+    <#
+        THE LIST: every call that is not a GET and that the factory sends to
+        GitHub. Each line is a regular expression for one method, one space
+        and one path. Test-SfGitHubRestCall holds a call to the whole line.
+
+        A NEW CALL ADDS ONE LINE HERE AND ONE CASE IN
+        tests/unit/GitHubRest.Tests.ps1. That file fails when a call in src/
+        or tools/ is not on the list, and when the list has a line that no
+        call uses. Make the line as narrow as the call: literal words, $number
+        for a number, and never .* or [^/]+.
+
+        Each POST and the PUT is in GitHub's own OpenAPI description of its
+        REST interface (github/rest-api-description at commit 969698b,
+        descriptions/api.github.com, read 2026-12-24). The page that the
+        description names for each line is at docs.github.com/rest/ and the
+        address after the line. The pages themselves were not read that day.
+
+        NOT ON THE LIST, because each one changes a branch: POST
+        /repos/{owner}/{repo}/merges ("Merge a branch",
+        branches/branches#merge-a-branch) and POST
+        /repos/{owner}/{repo}/merge-upstream ("Sync a fork branch with the
+        upstream repository"), from the same description.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    # The owner and the repository are GitHub names, never . or .. (the name
+    # of an owner has no dot at all).
+    $repo = 'repos/[A-Za-z0-9-]+/(?!\.{1,2}/)[A-Za-z0-9._-]+'
+    $number = '[1-9][0-9]*'
+    # One escaped path part, as [uri]::EscapeDataString gives it, that is not
+    # . or .. (plain or escaped).
+    $label = '(?!(?:\.|%2[Ee]){1,2}\z)(?:[A-Za-z0-9_.~-]|%[0-9A-Fa-f]{2})+'
+
+    "POST $repo/issues"                                                  # issues/issues#create-an-issue
+    "POST $repo/issues/$number/comments"                                 # issues/comments#create-an-issue-comment
+    "POST $repo/issues/$number/labels"                                   # issues/labels#add-labels-to-an-issue
+    "POST $repo/issues/$number/assignees"                                # issues/assignees#add-assignees-to-an-issue
+    "POST $repo/labels"                                                  # issues/labels#create-a-label
+    "POST $repo/pulls"                                                   # pulls/pulls#create-a-pull-request
+    "POST $repo/git/trees"                                               # git/trees#create-a-tree
+    "POST $repo/git/commits"                                             # git/commits#create-a-commit
+    "POST $repo/git/refs"                                                # git/refs#create-a-reference
+    "POST $repo/actions/workflows/factory-merge\.yml/dispatches"         # actions/workflows#create-a-workflow-dispatch-event
+    "POST $repo/actions/workflows/factory-test-record\.yml/dispatches"   # the same page
+    "PATCH $repo/issues/comments/$number"                                # issues/comments, read 2026-11-29 (CoordinatorGitHub.ps1)
+    "DELETE $repo/issues/$number/labels/$label"                          # issues/labels, read 2026-11-29 (CoordinatorGitHub.ps1)
+    "PUT $repo/pulls/$number/merge"                                      # pulls/pulls#merge-a-pull-request; only Invoke-SfGitHubMergeCall
+}
+
 function Test-SfGitHubRestCall {
     <#
-        True when one method and path pair may go through Invoke-SfGitHubRest.
-        PATCH: repos/<owner>/<repo>/issues/comments/<id>. DELETE:
-        repos/<owner>/<repo>/issues/<number>/labels/<name>, where the name is
-        one escaped path part that is not . or .. (plain or escaped). The
-        owner and the repository are GitHub names, never . or ..
+        True when the factory may send one method and path pair to GitHub: a
+        GET, or a call that matches one whole line of Get-SfGitHubWriteShape.
+        The method and the path are compared character by character: post is
+        not POST. \A and \z are the true start and end of the text ($ also
+        matches before a last line break). -cmatch reads GET, not -ceq:
+        PowerShell compares two strings by the rules of a culture, which can
+        ignore a character such as the soft hyphen.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][string]$Method, [Parameter(Mandatory)][string]$Path)
-    $repo = 'repos/(?!\.{1,2}/)[A-Za-z0-9-]+/(?!\.{1,2}/)[A-Za-z0-9._-]+'
-    switch ($Method) {
-        'GET' { return $true }
-        'POST' { return $true }
-        'PATCH' { return ($Path -cmatch "^$repo/issues/comments/[1-9][0-9]*$") }
-        'DELETE' { return ($Path -cmatch "^$repo/issues/[1-9][0-9]*/labels/(?!(?:\.|%2[Ee]){1,2}$)[^/]+$") }
+    if ($Method -cmatch '\AGET\z') { return $true }
+    foreach ($shape in Get-SfGitHubWriteShape) {
+        if ("$Method $Path" -cmatch "\A(?:$shape)\z") { return $true }
     }
     $false
+}
+
+function Assert-SfGitHubCallAllowed {
+    <# Throws, with the name of the list to extend, when the factory does not send this call (Test-SfGitHubRestCall). #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Method, [Parameter(Mandatory)][string]$Path)
+    if (Test-SfGitHubRestCall -Method $Method -Path $Path) { return }
+    throw "The factory does not send $Method $Path to GitHub. The call is not on the list in Get-SfGitHubWriteShape (src/SoftwareFactory/Private/external/GitHubRest.ps1). A new call needs one line in that list and one case in tests/unit/GitHubRest.Tests.ps1."
 }
 
 # The ONE place that runs gh (SF-RETRY-1; design section 14.1).
@@ -76,8 +133,9 @@ function Invoke-SfGitHubCall {
           (the end of an app request) is not made.
         - A failure that gh throws (gh is not there) is not an answer: it
           goes to the caller at once, with no retry.
-        The caller checks the method and the path first: this function
-        sends what it is given. Only Invoke-SfGitHubMergeCall sends PUT.
+        A call that is not a GET, and not on the list in
+        Get-SfGitHubWriteShape, throws before gh runs. The method must be in
+        capital letters. Only Invoke-SfGitHubMergeCall sends PUT.
     #>
     [CmdletBinding()]
     param(
@@ -87,6 +145,7 @@ function Invoke-SfGitHubCall {
         [object]$Body = $null,
         [switch]$Paginate
     )
+    Assert-SfGitHubCallAllowed -Method $Method -Path $Path
     $limits = Get-SfGitHubRetryLimits
     $safe = Test-SfGitHubCallRetrySafe -Method $Method -Path $Path
     $isWrite = $Method -cne 'GET'
@@ -141,8 +200,8 @@ function Invoke-SfGitHubRest {
         throws "GitHub answered HTTP <code> for <method> <path>." (or
         "GitHub did not answer" when gh gives no status): a failed read is
         never an empty answer (hard rule 13).
-        PATCH and DELETE go through only for the path shapes
-        Test-SfGitHubRestCall names; any other pair throws before gh runs.
+        A call that is not a GET, and not on the list in
+        Get-SfGitHubWriteShape, throws before gh runs.
     #>
     [CmdletBinding()]
     param(
@@ -154,9 +213,7 @@ function Invoke-SfGitHubRest {
         [object]$Body = $null,
         [switch]$Paginate
     )
-    if (-not (Test-SfGitHubRestCall -Method $Method -Path $Path)) {
-        throw "The factory does not send $Method $Path to GitHub. PATCH and DELETE are only for an issue comment and an issue label."
-    }
+    Assert-SfGitHubCallAllowed -Method $Method.ToUpperInvariant() -Path $Path
     $answer = Invoke-SfGitHubCall -Method $Method.ToUpperInvariant() -Path $Path -Query $Query -Body $Body -Paginate:$Paginate
     if (-not $answer.Ok) {
         if ($answer.Status) { throw "GitHub answered HTTP $($answer.Status) for $Method $Path." }
