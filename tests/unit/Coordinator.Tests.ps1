@@ -5946,9 +5946,23 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $gh.clock = $gh.clock.AddMinutes(1)
                 # The owner puts the label back: the job waits.
                 Set-SfOwnerWait $gh labeled
+                $gh.calls.Clear()
                 $null = Invoke-SfIntakeRun $gh
+                @($gh.calls | Where-Object { $_ -like 'GET */issues/7/events*' }).Count | Should -Be 0
                 Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
                 (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
+            }
+
+            It 'the time of the wait that the status comment shows cannot be read: nobody can say that the owner ended it, so the job waits' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })[0].updated_at = 'not a time'
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
             }
 
             It '<What>: the owner''s end of the wait needs no read of the issue events, and the job goes to Ready' -ForEach @(
