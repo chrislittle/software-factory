@@ -473,6 +473,19 @@ Describe 'the external call boundary: the scanner finds what it must' {
         if ($Says) { foreach ($one in $found) { $one | Should -BeLike "*$Says*" } }
     }
 
+    # Each name of $starters, written here a second time on purpose: a name that
+    # somebody removes from the scan fails its own case.
+    It 'finds <_>, a program or a cmdlet that starts another program' -ForEach @(
+        'env', 'sudo', 'doas', 'xargs', 'nohup', 'setsid', 'nice', 'timeout', 'stdbuf',
+        'cmd', 'sh', 'bash', 'dash', 'zsh', 'wsl',
+        'Invoke-Item', 'ii', 'Invoke-CimMethod', 'icim', 'Invoke-WmiMethod'
+    ) {
+        $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Move-SfJob.ps1' = "function Move-SfJob { $_ gh pr merge 1 }" }
+        $found = @(Find-SfBoundaryViolation -Root $root)
+        $found.Count | Should -Be 1
+        $found[0] | Should -BeLike "*starts another program through $_"
+    }
+
     It 'finds <What> in the app' -ForEach @(
         @{ What = 'fetch';          Code = "async function load() { return fetch('https://example.com/x'); }" }
         @{ What = 'XMLHttpRequest'; Code = "function load() { return new XMLHttpRequest(); }" }
