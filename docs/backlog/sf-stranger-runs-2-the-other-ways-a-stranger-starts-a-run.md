@@ -38,6 +38,13 @@ no limit on comments, or after the limit ended:
    `labeled` in this case is not verified. A template that sets a label of
    the factory is worse: a stranger's issue then has a label that a trusted
    account sets by hand today.
+6. **An account that the owner took out of the settings file.** The list in
+   the workflow is a copy from the install. An account that is no longer in
+   `owners` or `trustedSources` stays in that list, and the readiness check
+   does not report it. A comment or a new issue of that account still starts a
+   run. The run steps a job from the settings file of that moment, and the
+   comment is no proof. Found by the security pass of SF-STRANGER-RUNS-1
+   (2026-12-24, Low).
 
 ## What it must prove
 
@@ -50,6 +57,9 @@ no limit on comments, or after the limit ended:
   account with no access, with the events that GitHub sent. If `labeled` is
   one of them, a condition on that event, with a test and a mutation check.
   Also a check of what a factory label from a template does.
+- For way 6: a readiness line, or a sentence in it, that names each account of
+  the workflow's list that the settings file does not have, with a test and a
+  mutation check. Or a decision in design section 14.5 to accept it.
 - For way 4: Claude's page of the trigger filters, read with the date. Then
   the filter in `src/routines/README.md`, or the words that say it cannot be
   done.

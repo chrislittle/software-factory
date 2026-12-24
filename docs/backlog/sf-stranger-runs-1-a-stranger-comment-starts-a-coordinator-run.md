@@ -129,3 +129,11 @@ on the two sentences, 1 on the condition for an opened issue).
 
 Mutation checks of this round: 5 applied, 5 caught (2 on the new words, 3 on
 the line about the copy that they point to).
+
+### The second re-check and the security pass (2026-12-24, at 5872063)
+
+- The second re-check said SHIP, with nothing to fix.
+- The security pass said CLEAN, with 2 notes. Note 1: an account that the
+  owner takes out of the settings file stays in the list of the workflow.
+  Filed as way 6 of SF-STRANGER-RUNS-2. Note 2: the finished CI run of a fork
+  still starts a run. It is way 1 of that item.
