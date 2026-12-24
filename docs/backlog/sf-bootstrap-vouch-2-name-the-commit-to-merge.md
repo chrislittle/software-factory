@@ -56,7 +56,9 @@ with a parent outside the default branch, gives that one reason: its files are
 not read, because it is refused already. Two paths that differ only in case
 are two files; before, the second could hide the first. A file that is not a
 plain file (a symbolic link, a program file, a submodule) does not match a
-planned file.
+planned file. The texts are compared character by character: `-cne` skips
+characters that do not show, so a changed text passed (measured 2026-12-24;
+a mutation check found it).
 
 **The filter.** `ConvertTo-SfPlainText` is the filter that issue titles had,
 as one function: a line break or a tab becomes a space, and other control and
@@ -82,14 +84,40 @@ break inside a name does not add a line. The other fields of the object that
 **Documents.** Design section 13 (steps 5 and 6), the README and
 `docs/agent-guide.md` name the commit.
 
-**Tests.** @TESTS@
+**Tests.** `tests/unit/Bootstrap.Tests.ps1` (148) and
+`tests/unit/BootstrapRun.Tests.ps1` (80): the merge line of both cases and of
+a plan; a push between the two reads; the difference of two file trees; the
+refusals; the filter with a control character and a line break in a path, an
+import source, an author, a label, a branch name and an error. 36 of them
+failed on the old code. The mocks in `ActionsBootstrap.Tests.ps1`,
+`InstallNovice.Tests.ps1` and `WorkTypeScriptBootstrap.Tests.ps1` answer the
+new reads.
 
-**Mutation checks: @MUT@.** @MUTLIST@
+**Mutation checks: 40 applied, 40 caught.** The first run had 5
+survivors. Four were missing tests, now added. One condition was not needed,
+and it is removed. The mutations:
+
+- the tree read (12): a list that is not whole is used, for the head and for
+  each of the two trees; paths ignore case; folders count; a removed file is
+  not named so; the id or the mode is not compared; a file that is not plain
+  gets a text; changed is named added; an empty list becomes "not read"; the
+  text is read at the branch;
+- the commit (11): a head id that is not full; a listed commit that is not
+  the head; more than one commit; the made id not checked; another id
+  returned; the head named with no check; the vouching with no id; a short id
+  in the line; no id given to the line; the line not replaced; the base
+  commit named;
+- the vouching (4): `-cne` for the text; paths that ignore case (3);
+- the words and the filter (13): "made" and "checked"; line breaks; format
+  characters; control characters; no filter in an action, a file line, the
+  pull request text, Your actions, the default branch, a title and the report;
+  the PC task and the backstop lines not split.
 
 **Not verified.** No sandbox run was made, and GitHub's documentation could
 not be read from this session. SF-BOOTSTRAP-PIN-SANDBOX-1 now also proves the
 reads of the open pull request. The command in the merge line uses the field
 `headRefOid`, which `gh pr view --help` lists (gh 2.89.0).
 
-**New item.** SF-READY-PLAIN-TEXT-1: the readiness check prints names from
-GitHub with no filter.
+**New items.** SF-READY-PLAIN-TEXT-1: the readiness check prints names from
+GitHub with no filter. SF-ORDINAL-COMPARE-1: other compares of a text skip
+characters that do not show.
