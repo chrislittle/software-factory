@@ -94,6 +94,9 @@ proof of the names, the other target, the other tool, the status words, the
 order, an error, the folder that is set aside, a post to GitHub, and the
 cleaning of the text.
 
+The full `./tools/Invoke-SfTests.ps1` on Linux with main merged in: 7872
+passed, 0 failed, 3 skipped, and the node tests passed.
+
 **Not measured on the PC.** The builder ran the tests on Linux only. No real
 builder was denied a command in a run of this code
 (SF-PC-OWN-END-DENIALS-WINDOWS-1).
