@@ -293,7 +293,7 @@ It holds what is special to one target.
   - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run. Version 8 changed the default places of a complex job; an older file keeps the PC only;
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
-- **Rules.** The reader reads each version from 2 to the newest. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Rules.** The reader reads each version from 2 to the newest. It refuses a file with an unknown schema version or with a required setting that is not there. It refuses a path pattern that holds `!`, `{`, `}` or a comma: write one path pattern for each path (design section 9 says how to write a real path that holds one). It names each reason.
 - **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1).
 
 ### 3.8 The install, or bootstrap
