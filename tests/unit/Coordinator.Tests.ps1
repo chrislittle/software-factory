@@ -829,6 +829,17 @@ Describe 'the label writes' {
             { Set-SfCoordinatorLabels -Repository 'contoso/target' -Issue 7 -Remove @('broken') } | Should -Throw '*HTTP 500*'
         }
     }
+
+    It 'removes the state label last, whatever order the caller gives (SF-LABEL-REPAIR-PARTIAL-1)' {
+        # While the old state label is there, the job has two state labels
+        # until the last removal: one half-done state for the repair.
+        InModuleScope SoftwareFactory {
+            $script:seen = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-SfGitHubRest { $script:seen.Add("$Method $([uri]::UnescapeDataString(($Path -split '/labels/?')[-1]))") }
+            Set-SfCoordinatorLabels -Repository 'contoso/target' -Issue 7 -Add @('factory:building', 'round:2') -Remove @('factory:review', 'round:1', 'other')
+            $script:seen | Should -BeExactly @('POST ', 'DELETE round:1', 'DELETE other', 'DELETE factory:review')
+        }
+    }
 }
 
 Describe 'the label repair after a run stopped inside a label change' {
@@ -840,6 +851,11 @@ Describe 'the label repair after a run stopped inside a label change' {
         @{ What = 'Review back to Building with the next round'; Labels = @('factory:review', 'factory:building', 'round:1', 'round:2'); State = 'review'; Round = 1; Want = @('factory:review', 'round:1') }
         @{ What = 'CI back to Building'; Labels = @('factory:ci', 'factory:building', 'round:2'); State = 'ci'; Round = 2; Want = @('factory:ci') }
         @{ What = 'Review to CI'; Labels = @('factory:review', 'factory:ci', 'round:1'); State = 'review'; Round = 1; Want = @('factory:review') }
+        # SF-LABEL-REPAIR-PARTIAL-1: a stop after the first removal.
+        @{ What = 'Review back to Building with the old round gone'; Labels = @('factory:review', 'factory:building', 'round:2'); State = 'review'; Round = 1; Want = @('factory:review') }
+        @{ What = 'Review back to Building with only the old round left'; Labels = @('factory:building', 'round:1', 'round:2'); State = 'review'; Round = 1; Want = @('round:1') }
+        @{ What = 'CI back to Building with only the old round left'; Labels = @('factory:building', 'round:3', 'round:2'); State = 'ci'; Round = 2; Want = @('round:2') }
+        @{ What = 'Review to CI beside two round labels: the step changes no round'; Labels = @('factory:review', 'factory:ci', 'round:1', 'round:2'); State = 'review'; Round = 1; Want = @('factory:review') }
     ) {
         $body = $null
         if ($State) {
@@ -864,11 +880,22 @@ Describe 'the label repair after a run stopped inside a label change' {
         @{ What = 'a move to Merged (the merge is never taken from a label)'; Labels = @('factory:ci', 'factory:merged', 'round:1'); State = 'ci' }
         @{ What = 'a status that shows neither label'; Labels = @('factory:building', 'factory:review', 'round:1'); State = 'ci' }
         @{ What = 'three state labels'; Labels = @('factory:ready', 'factory:building', 'factory:review'); State = 'ready' }
+        # SF-LABEL-REPAIR-PARTIAL-1: two round labels that no stopped step explains.
+        @{ What = 'two rounds at the state of the status comment'; Labels = @('factory:review', 'round:1', 'round:2'); State = 'review' }
+        @{ What = 'two rounds after a step that changes no round (Building to Review)'; Labels = @('factory:review', 'round:1', 'round:2'); State = 'building' }
+        @{ What = 'two rounds after a step that changes no round (Review to CI)'; Labels = @('factory:ci', 'round:1', 'round:2'); State = 'review' }
+        @{ What = 'two rounds after a step that changes no round (Ready to Building)'; Labels = @('factory:building', 'round:1', 'round:2'); State = 'ready' }
+        @{ What = 'a round below the round of the status comment'; Labels = @('factory:building', 'round:1', 'round:2'); State = 'review'; Round = 2 }
+        @{ What = 'two rounds, and neither is the round of the status comment'; Labels = @('factory:building', 'round:2', 'round:3'); State = 'review' }
+        @{ What = 'two rounds that are not one after the other'; Labels = @('factory:building', 'round:1', 'round:3'); State = 'review' }
+        @{ What = 'a round after round 3 of 3'; Labels = @('factory:building', 'round:3', 'round:4'); State = 'review'; Round = 3 }
+        @{ What = 'three round labels'; Labels = @('factory:building', 'round:1', 'round:2', 'round:3'); State = 'review' }
+        @{ What = 'one round label'; Labels = @('factory:building', 'round:1'); State = 'review' }
     ) {
-        $body = InModuleScope SoftwareFactory -Parameters @{ st = $State } {
-            param($st)
+        $body = InModuleScope SoftwareFactory -Parameters @{ st = $State; r = $(if ($Round) { $Round } else { 1 }) } {
+            param($st, $r)
             ConvertTo-SfStatusComment -Status ([ordered]@{
-                    schemaVersion = 3; issue = 7; item = 'SF-DEMO-1'; state = $st; round = 1; workType = 'x'; ciRunners = $null
+                    schemaVersion = 3; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = 'x'; ciRunners = $null
                     review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                     security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                     ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
@@ -882,6 +909,207 @@ Describe 'the label repair after a run stopped inside a label change' {
     It 'repairs nothing when the status comment cannot be read' {
         $got = InModuleScope SoftwareFactory { Get-SfLabelRepair -Labels @('factory:ready', 'factory:building') -StatusBody 'no block here' }
         @($got).Count | Should -Be 0
+    }
+}
+
+# SF-LABEL-REPAIR-PARTIAL-1 (design section 5, The label repair): two steps
+# take a job back to the builder with the next round, and each removes two
+# labels, the round and the state. A run can stop after each single DELETE.
+# The next runs must end in one correct state with no help.
+Describe 'Invoke-SfCoordinatorRun: a stop between two label removals is repaired (SF-LABEL-REPAIR-PARTIAL-1, hard rule 3)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:lrHead = 'b' * 40
+        $script:lrBase = "worker:$script:pcBuilder"
+        function New-SfBackStep {
+            <#
+                Job 7 one read before the step that takes it back to the
+                builder with round <Round> + 1: at Review with a FIX verdict
+                on the head, or at CI with a test record that says NO TEST.
+                -Labels puts other labels on the job ticket: the labels that
+                a stopped run left.
+            #>
+            param([ValidateSet('review', 'ci')][string]$From, [int]$Round = 1, [string[]]$Labels = @())
+            $g = New-SfFakeGitHub
+            $g.refs['refs/heads/factory/job-7'] = $script:lrHead
+            $g.issues['7'].labels.Clear()
+            $names = if ($Labels.Count) { $Labels } else { @("factory:$From", "round:$Round") }
+            foreach ($l in @($names) + $script:lrBase) { $g.issues['7'].labels.Add($l) }
+            $null = Add-SfFakeComment -Gh $g -Issue 7 -Body "start worker builder round $Round commit none type $script:pcBuilder"
+            $null = Add-SfFakeComment -Gh $g -Issue 7 -Body "end worker builder round $Round commit none result finished" -App $null
+            $verdict = if ($From -eq 'review') { 'FIX FIRST' } else { 'SHIP' }
+            $null = Add-SfFakeComment -Gh $g -Issue 7 -Body "Verdict: $verdict`n`nFindings: see above.`n<!-- software-factory:record kind=reviewer commit=$script:lrHead -->"
+            Add-SfFakeCiResult -Gh $g -Commit $script:lrHead
+            if ($From -eq 'ci') {
+                $null = Add-SfFakePull -Gh $g -Head $script:lrHead
+                $line = InModuleScope SoftwareFactory -Parameters @{ c = $script:lrHead } { param($c) New-SfRecordLine -Kind testRecord -Commit $c -Base ('c' * 40) }
+                $null = Add-SfFakeComment -Gh $g -Issue 7 -Body "Verdict: NO TEST`n`n$line" -Login 'contoso-test-runner[bot]' -App 'contoso-test-runner'
+            }
+            $body = InModuleScope SoftwareFactory -Parameters @{ st = $From; r = $Round; w = $script:pcBuilder } {
+                param($st, $r, $w)
+                ConvertTo-SfStatusComment -Status ([ordered]@{
+                        schemaVersion = 3; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = $w; ciRunners = $null
+                        review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
+                        security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
+                        ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
+                        needsOwner = $false; failedReadRuns = 0; reason = 'A worker runs.'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
+                    })
+            }
+            $null = Add-SfFakeComment -Gh $g -Issue 7 -Body $body
+            Use-SfFakeGitHub $g
+            $g
+        }
+        function Invoke-SfBackRuns {
+            <#
+                Runs on the job until a run changes nothing. The first run
+                stops before its write number KillAt (0: no stop). Each run
+                is 31 minutes after the one before: past the stale limit.
+            #>
+            param($Gh, [string]$Lock, [int]$KillAt = 0)
+            $Gh.killAt = $KillAt
+            for ($i = 0; $i -lt 6; $i++) {
+                $before = (Get-SfLabelsSorted $Gh) + '|' + (Get-SfStatusBody $Gh) + '|' + $Gh.issues['7'].comments.Count
+                $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock
+                $wasStopped = $Gh.dead
+                $Gh.dead = $false
+                $Gh.killAt = 0
+                $Gh.clock = $Gh.clock.AddMinutes(31)
+                $after = (Get-SfLabelsSorted $Gh) + '|' + (Get-SfStatusBody $Gh) + '|' + $Gh.issues['7'].comments.Count
+                if ($KillAt -and $i -eq 0) { $wasStopped | Should -BeTrue -Because "the first run stops before write $KillAt" }
+                if ($before -eq $after -and -not $wasStopped) { Assert-SfFakeGitHubStopped -Gh $Gh; return }
+            }
+            throw "the job did not settle after the stop at write $KillAt"
+        }
+        function Assert-SfBackDone {
+            <# The one correct end: Building, the next round, one status comment, one start of the builder for that round. #>
+            param($Gh, [int]$Round, [string]$Lock)
+            Get-SfLabelsSorted $Gh | Should -BeExactly "factory:building,round:$Round,$script:lrBase"
+            @($Gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') }).Count | Should -Be 1
+            $doc = Get-SfStatusDoc $Gh
+            $doc.state | Should -BeExactly 'building'
+            $doc.round | Should -Be $Round
+            $doc.needsOwner | Should -BeFalse
+            $new = @(Get-SfStarts $Gh | Select-Object -Skip 1 | ForEach-Object { $_.body.Split("`n")[0] })
+            $new | Should -BeExactly @("start worker builder round $Round commit $script:lrHead type $script:pcBuilder")
+            if ($Lock -eq 'comments') { (Get-SfLockLines $Gh)[-1] | Should -BeExactly 'release job 7' }
+        }
+        function Get-SfDeletes {
+            <# The labels that the runs removed, in their order. #>
+            param($Gh)
+            @($Gh.calls | Where-Object { $_ -like 'DELETE *' } | ForEach-Object { [uri]::UnescapeDataString(($_ -split '/labels/')[1]) })
+        }
+        function Set-SfNoTestProof {
+            <# The merge proof of the head: the guard refuses it for the test record alone. #>
+            Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Head $script:lrHead -Pull $PullRequest -Change { param($x) $x.testRecord.verdict = 'NO TEST'; $x.testRecord.commit = $script:lrHead } }
+        }
+    }
+    BeforeEach {
+        # The host check has its own tests (SF-ACTIONS-HOST-1).
+        Mock -ModuleName SoftwareFactory Get-SfCoordinatorHostProblem { $null }
+        Set-SfNoTestProof
+        # At CI only: the coordinator drops the guard's answer when it runs
+        # the step table again with the script answers, so the step CI to
+        # Building does not happen in a run (SF-GUARD-SCRIPTS-LOOP-1, which
+        # removes this mock). Here the step table gets both answers, so the
+        # label writes and the repair of that step run for real.
+        Mock -ModuleName SoftwareFactory Resolve-SfCoordinatorScriptStep -ParameterFilter { @($Read.Job['labels']) -ccontains 'factory:ci' } {
+            InModuleScope SoftwareFactory -Parameters @{ c = $Context; r = $Read; n = $Next } {
+                param($c, $r, $n)
+                if (-not @($n.Actions | Where-Object { $_['do'] -ceq 'ask-scripts' }).Count) { return $n }
+                $doc = [ordered]@{}
+                foreach ($k in $r.Job.Keys) { $doc[$k] = $r.Job[$k] }
+                $doc['guardDecision'] = Get-SfCoordinatorGuardDecision -Context $c -Job 7 -PullRequest 11
+                $doc['workerScripts'] = @{ builder = [ordered]@{ result = 'present'; reason = $null } }
+                Get-SfNextStep -Job $doc
+            }
+        }
+    }
+
+    Context '<From> to Building with -Lock <Lock>' -ForEach @(
+        @{ From = 'review'; Lock = 'comments' }, @{ From = 'review'; Lock = 'none' }
+        @{ From = 'ci'; Lock = 'comments' }, @{ From = 'ci'; Lock = 'none' }
+    ) {
+        It 'the step removes the old round first and the old state last' {
+            $g = New-SfBackStep -From $From
+            Invoke-SfBackRuns $g $Lock
+            Get-SfDeletes $g | Should -BeExactly @('round:1', "factory:$From")
+            Assert-SfBackDone $g 2 $Lock
+        }
+
+        It 'round <Round>, a stop after removal <After> of 2 (0: after the add): the next runs end at Building with the next round and one start' -ForEach @(
+            foreach ($r in 1, 2) { foreach ($n in 0, 1, 2) { @{ Round = $r; After = $n } } }
+        ) {
+            # The writes: the claim (with a lock), the add, the two removals.
+            $first = if ($Lock -eq 'comments') { 3 } else { 2 }
+            $g = New-SfBackStep -From $From -Round $Round
+            $g.killAt = $first + $After
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock
+            $g.dead | Should -BeTrue
+            # The stop is where the test says it is.
+            $next = $Round + 1
+            $stopped = Get-SfLabelsSorted $g
+            $left = @(@("factory:building", "factory:$From", "round:$Round", "round:$next", $script:lrBase) | Where-Object {
+                    -not ($After -ge 1 -and $_ -ceq "round:$Round") -and -not ($After -ge 2 -and $_ -ceq "factory:$From") })
+            $stopped | Should -BeExactly (@($left | Sort-Object) -join ',')
+            $g.dead = $false
+            $g.clock = $g.clock.AddMinutes(31)
+            Invoke-SfBackRuns $g $Lock
+            Assert-SfBackDone $g $next $Lock
+        }
+
+        It 'round <Round>, the labels an older version left after it removed only the state label: the next runs repair them' -ForEach @(@{ Round = 1 }, @{ Round = 2 }) {
+            $next = $Round + 1
+            $g = New-SfBackStep -From $From -Round $Round -Labels @('factory:building', "round:$Round", "round:$next")
+            Invoke-SfBackRuns $g $Lock
+            Assert-SfBackDone $g $next $Lock
+        }
+
+        It 'a repair that is stopped after removal <After> of 2 (0: before the first) is repaired too' -ForEach @(@{ After = 0 }, @{ After = 1 }, @{ After = 2 }) {
+            # The writes of the repair run: the claim (with a lock), then the
+            # two removals: a run that repairs adds nothing.
+            $first = if ($Lock -eq 'comments') { 2 } else { 1 }
+            $g = New-SfBackStep -From $From -Labels @('factory:building', "factory:$From", 'round:1', 'round:2')
+            Invoke-SfBackRuns $g $Lock -KillAt ($first + $After)
+            Assert-SfBackDone $g 2 $Lock
+        }
+
+        It 'two round labels with no stopped step wait for the owner, and no label goes: <What>' -ForEach @(
+            @{ What = 'the rounds are not the round of the status comment and the next one'; Labels = @('factory:building', 'round:2', 'round:3') }
+            @{ What = 'the rounds are not one after the other'; Labels = @('factory:building', 'round:1', 'round:3') }
+            @{ What = 'the job is still at the state of the status comment'; Labels = @('factory:SAME', 'round:1', 'round:2') }
+        ) {
+            $names = @($Labels | ForEach-Object { $_ -creplace 'factory:SAME', "factory:$From" })
+            $g = New-SfBackStep -From $From -Labels $names
+            Invoke-SfBackRuns $g $Lock
+            Get-SfLabelsSorted $g | Should -BeExactly (@(@($names) + 'factory:needs-owner' + $script:lrBase | Sort-Object) -join ',')
+            @(Get-SfDeletes $g).Count | Should -Be 0
+            @(Get-SfStarts $g).Count | Should -Be 1 -Because 'only the start from before'
+        }
+    }
+
+    It 'a job that already waits for the owner with the labels of an older stop: the repair keeps the wait, and the job goes on when the owner clears it' {
+        $g = New-SfBackStep -From review -Labels @('factory:building', 'round:1', 'round:2', 'factory:needs-owner')
+        Invoke-SfBackRuns $g 'comments'
+        Get-SfLabelsSorted $g | Should -BeExactly "factory:building,factory:needs-owner,round:2,$script:lrBase"
+        @(Get-SfStarts $g).Count | Should -Be 1 -Because 'nothing starts while the job waits for the owner'
+        [void]$g.issues['7'].labels.Remove('factory:needs-owner')
+        Invoke-SfBackRuns $g 'comments'
+        Assert-SfBackDone $g 2 'comments'
+    }
+
+    It 'a removal that GitHub refuses (<Label>): the job waits for the owner, and goes on in the correct state when the owner clears it' -ForEach @(@{ Label = 'round%3A1' }, @{ Label = 'factory%3Areview' }) {
+        $g = New-SfBackStep -From review
+        $script:lrRefused = "*/labels/$Label"
+        $g.failOn = { param($m, $u) $m -eq 'DELETE' -and $u -like $script:lrRefused }
+        $null = Invoke-SfRun
+        $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        @(Get-SfStarts $g).Count | Should -Be 1
+        $g.failOn = $null
+        [void]$g.issues['7'].labels.Remove('factory:needs-owner')
+        $g.clock = $g.clock.AddMinutes(31)
+        Invoke-SfBackRuns $g 'comments'
+        Assert-SfBackDone $g 2 'comments'
     }
 }
 
