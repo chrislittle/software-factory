@@ -97,12 +97,12 @@ again. A test shows it, and SF-DECIDER-ASK-RECORD-1 closes it.
 and with the comment lock, a lost answer, a refusal, failed reads, the pause
 and the forged question. In `StepTable.Tests.ps1`: the step. Two tests of
 SF-DECIDER-1 in `Coordinator.Tests.ps1` changed on purpose: the first run
-that waits now writes the status once, and a question for another item is
-followed by the coordinator's own. The code was written before the tests. The
-new tests were then run against the old code, and they failed there for the
+that waits now writes the status once, and a question for another item with no
+decider run is followed by the coordinator's own. In round 0 the code was
+written before the tests. The new tests were then run against the old code, and they failed there for the
 missing rules.
 
-**Mutation checks** (on the final code). 80 applied, 80 caught.
+**Mutation checks** (run again in review round 1). 80 applied, 80 caught.
 
 In the rules, the step and the calls (50; `DeciderAsk.Tests.ps1`,
 `StepTable.Tests.ps1`): foreign removal accepted; status wait ignored;
@@ -154,8 +154,8 @@ for 30 minutes, so that job goes to the owner. The first run uses the GitHub
 Actions host, which has no comment lock.
 
 **New items:** SF-DECIDER-ASK-RECORD-1 (who deletes the question and its run
-starts the decider again) and SF-DECIDER-NO-ANSWER-RUN-1 (on the GitHub Actions host, no run
-sees that the decider did not answer). SF-TEST-RECORD-RUN-LIST-1 now names
+starts the decider again) and SF-DECIDER-NO-ANSWER-RUN-1 (on the GitHub
+Actions host, no run sees that the decider did not answer). SF-TEST-RECORD-RUN-LIST-1 now names
 the list of the decider's runs too.
 
 **Review, round 1** (of cb9b35c; tests first this time):
