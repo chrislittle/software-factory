@@ -176,4 +176,7 @@ correct.
    changed lines agree with the merged code: the registry reader reads 1 to 3,
    and the status comment reader reads 1 to 4.
 
+The new tests failed first for their reason. Mutations of the round: 6
+applied, 6 caught.
+
 The pull request stays a draft for the owner, because of pull request 168.
