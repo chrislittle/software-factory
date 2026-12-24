@@ -568,7 +568,7 @@ The coordinator keeps its runs: the Claude Code cloud scheduled task (formerly r
 | Reviewer | The worker that reads the branch and says SHIP or fix. |
 | Security reviewer | The worker that reads a branch that changes a risky path. |
 | Guard | Tested code that checks every proof for the exact commit before a merge. No AI model can change its rules. Until the reviewer has its own GitHub identity, a worker can write the review that the guard reads. |
-| Decider | The part that sorts each new item and each piece of feedback. It gives one answer from a fixed set, or it says that it is not sure. It is not built yet. |
+| Decider | The part that sorts each new item and each piece of feedback. It gives one answer from a fixed set, or it says that it is not sure. Its instructions are written. The workflow that runs it is not built yet. |
 | Work type | One kind of worker: its product, its model, where it runs and its limit. |
 | Round | One pass of the builder. A job has at most 3 rounds. |
 | Control issue | The issue that holds the owner's switches as labels, for example the pause. |
