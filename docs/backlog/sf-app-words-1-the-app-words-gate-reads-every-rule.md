@@ -141,7 +141,9 @@ SF-GUIDE-IMAGES-1 (the pictures of the user guide show the old words).
 **The full suite** ran four times. The first run had 8 failures: tests that
 held an old sentence, and the length above. The second run had 7736 passed, 0
 failed and 3 skipped. The third run, with the guard as on main and main merged
-in, had 8065 passed, 0 failed and 3 skipped.
+in, had 8065 passed, 0 failed and 3 skipped. The fourth run, after review
+round 1 and with main merged in, had 8355 passed, 0 failed and 3 skipped. One
+more run does not count: it read a merge with an open conflict.
 
 **Review round 1** (on 90dcbfb2) said FIX FIRST. What happened to each point:
 
@@ -179,6 +181,6 @@ in, had 8065 passed, 0 failed and 3 skipped.
 5. **The test of exactTexts** holds with an empty list: it plants its own text.
    Tried with the list empty and the new words of SF-GUARD-WORDS-1 in a copy.
 
-SF-CONTROL-ISSUE-JOBS-1 (at 43329828), merged in a copy: both gates refuse no
+SF-CONTROL-ISSUE-JOBS-1 (at 2fc35490), merged in a copy: both gates refuse no
 sentence of it. No gate reads `tools`, so the words of its export tool are not
 checked (SF-MODULE-WORDS-1).
