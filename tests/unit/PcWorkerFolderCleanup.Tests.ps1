@@ -40,7 +40,11 @@ BeforeAll {
         <# A worker folder as a start makes it, with a clone, a log and the files of the worker. Returns its path. #>
         param([long]$Job = 7, [int]$Round = 1, [long]$Id = 100, [string]$Repository = $script:repo, [switch]$NeverStarted)
         $folder = Get-SfTestPath -Job $Job -Round $Round -Repository $Repository
-        InModuleScope SoftwareFactory -Parameters @{ r = $script:root; f = $folder; n = $Repository; j = $Job; w = (New-SfTestWorker -Round $Round -Id $Id) } { param($r, $f, $n, $j, $w) New-SfPcWorkerFolder -Root $r -Folder $f -Repository $n -Job $j -Worker $w }
+        InModuleScope SoftwareFactory -Parameters @{ r = $script:root; f = $folder; n = $Repository; j = $Job; w = (New-SfTestWorker -Round $Round -Id $Id) } {
+            param($r, $f, $n, $j, $w)
+            $why = New-SfPcWorkerFolder -Root $r -Folder $f -Repository $n -Job $j -Worker $w -Token ('t' * 24 + ('{0:d8}' -f $w['id']))
+            if ($why) { throw $why }
+        }
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone/.git/objects'))
         [System.IO.File]::WriteAllText((Join-Path $folder 'clone/.git/objects/one'), 'x')
         [System.IO.File]::WriteAllText((Join-Path $folder 'clone/readme.md'), 'x')
@@ -51,7 +55,16 @@ BeforeAll {
         Set-SfTestMadeAt -Folder $folder -At $script:now0.AddDays(-30)
         $folder
     }
-    function Set-SfTestMadeAt { param([string]$Folder, [DateTimeOffset]$At) [System.IO.File]::SetLastWriteTimeUtc((Join-Path $Folder 'worker-folder.json'), $At.UtcDateTime) }
+    function Set-SfTestMadeAt { param([string]$Folder, [DateTimeOffset]$At) foreach ($one in [System.IO.Directory]::GetFiles($Folder)) { if ([System.IO.Path]::GetFileName($one) -match '^(worker-folder\.json|claim-.*)$') { [System.IO.File]::SetLastWriteTimeUtc($one, $At.UtcDateTime) } } }
+    function New-SfTestClaimFolder {
+        <# A folder with only the file of a claim, as a run that stopped just after its claim leaves it. Returns its path. #>
+        param([long]$Id = 100, [string]$Token = ('c' * 32), [double]$DaysAgo = 30)
+        $folder = Get-SfTestPath
+        $why = InModuleScope SoftwareFactory -Parameters @{ r = $script:root; f = $folder; n = $script:repo; w = (New-SfTestWorker -Id $Id); t = $Token } { param($r, $f, $n, $w, $t) Write-SfPcWorkerClaimFile -Root $r -Folder $f -Repository $n -Job 7 -Worker $w -Token $t }
+        if ($why) { throw $why }
+        Set-SfTestMadeAt -Folder $folder -At $script:now0.AddDays(-$DaysAgo)
+        $folder
+    }
     function Add-SfTestComment {
         param([long]$Job, [long]$Id, [string]$Body, [AllowNull()][object]$App, [DateTimeOffset]$At)
         $script:comments[[string]$Job].Add([ordered]@{ id = $Id; body = $Body; user = @{ login = 'contoso-owner' }; performed_via_github_app = $(if ($App) { @{ slug = $App } }); created_at = $At.ToString('yyyy-MM-ddTHH:mm:ssZ'); updated_at = $At.ToString('yyyy-MM-ddTHH:mm:ssZ') })
@@ -143,7 +156,7 @@ Describe 'the three conditions of a delete' {
         New-SfTestTicket -Result $Result
         $lines = Invoke-SfTestCleanup
         $lines | Should -Be @('Issue 7, builder, round 1: The job ticket is closed. The command deleted the clone of the worker.')
-        @([System.IO.Directory]::GetFileSystemEntries($folder) | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Sort-Object) | Should -Be @('exit.json', 'run-worker.ps1', 'worker-command.json', 'worker-folder.json', 'worker.json', 'worker.log')
+        @([System.IO.Directory]::GetFileSystemEntries($folder) | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Sort-Object) | Should -Be @(('claim-' + 't' * 24 + '00000100'), 'exit.json', 'run-worker.ps1', 'worker-command.json', 'worker-folder.json', 'worker.json', 'worker.log')
     }
 
     It 'keeps the folder: <Name>' -ForEach @(
@@ -432,7 +445,7 @@ Describe 'no link is followed' {
         [System.IO.Directory]::Delete($jobFolder, $true)
         $out = New-SfTestOutside
         $null = New-Item -ItemType SymbolicLink -Path $jobFolder -Target $out
-        { New-SfTestFolder } | Should -Throw '*became a link*'
+        { New-SfTestFolder } | Should -Throw '*is a link*'
         @(Get-ChildItem -LiteralPath $out -Force -Directory | Where-Object { $_.Name -ceq [System.IO.Path]::GetFileName($folder) }).Count | Should -Be 0
         Assert-SfTestOutside
     }
@@ -553,7 +566,7 @@ Describe 'only a folder that the factory made' {
         @{ Name = 'a folder with a name of its own'; Make = { [System.IO.Directory]::Move([System.IO.Path]::GetDirectoryName((Get-SfTestPath)), (Join-Path $script:base 'gone')); $null = [System.IO.Directory]::CreateDirectory((Join-Path $script:root 'notes')); [System.IO.File]::WriteAllText((Join-Path $script:root 'notes/mine.txt'), 'x') } }
         @{ Name = 'another name in the job folder'; Make = { $folder = Get-SfTestPath; [System.IO.Directory]::Move($folder, (Join-Path ([System.IO.Path]::GetDirectoryName($folder)) 'notes')) } }
         @{ Name = 'the names of another job'; Make = { $folder = Get-SfTestPath; $other = Get-SfTestPath -Job 8; $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($other)); [System.IO.Directory]::Move($folder, $other); [System.IO.Directory]::Delete([System.IO.Path]::GetDirectoryName($folder)) } }
-        @{ Name = 'no worker-folder.json'; Make = { [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker-folder.json')) } }
+        @{ Name = 'no worker-folder.json and no claim file'; Make = { foreach ($file in @([System.IO.Directory]::GetFiles((Get-SfTestPath), 'claim-*')) + (Join-Path (Get-SfTestPath) 'worker-folder.json')) { [System.IO.File]::Delete($file) } } }
         @{ Name = 'a worker-folder.json that is not JSON'; Make = { [System.IO.File]::WriteAllText((Join-Path (Get-SfTestPath) 'worker-folder.json'), '{') } }
         @{ Name = 'a worker-folder.json in a list'; Make = { $file = Join-Path (Get-SfTestPath) 'worker-folder.json'; [System.IO.File]::WriteAllText($file, "[$([System.IO.File]::ReadAllText($file))]") } }
         @{ Name = 'a start record that is no number'; Make = { $file = Join-Path (Get-SfTestPath) 'worker-folder.json'; [System.IO.File]::WriteAllText($file, [System.IO.File]::ReadAllText($file).Replace('100', '"100"')) } }
@@ -612,7 +625,7 @@ Describe 'a delete that fails or stops' {
         $null = New-SfTestFolder
         New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
         $null = Invoke-SfTestCleanup
-        @($script:deletes | ForEach-Object { [System.IO.Path]::GetFileName($_) })[-4..-3] | Should -Be @('worker.json', 'worker-folder.json')
+        @($script:deletes | ForEach-Object { [System.IO.Path]::GetFileName($_) })[-5..-3] | Should -Be @('worker.json', ('claim-' + 't' * 24 + '00000100'), 'worker-folder.json')
     }
 
     It 'a read-only file goes: git writes its objects read-only' {
@@ -824,5 +837,71 @@ Describe 'a real worker process' {
         $ended | Should -BeTrue
         $null = Invoke-SfTestCleanup
         [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+    }
+}
+
+Describe 'the files of the claims (SF-PC-WORKER-FOLDER-MOVE-1)' {
+    BeforeEach { Initialize-SfTest }
+
+    It 'a folder that holds only the file of a claim is known, and goes 14 days after its worker ended' {
+        $folder = New-SfTestClaimFolder
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $lines = Invoke-SfTestCleanup
+        $lines | Should -Be @('Issue 7, builder, round 1: The job ticket is closed. The command deleted the worker folder.')
+        [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($folder)) | Should -BeFalse
+    }
+
+    It 'a young folder that holds only the file of a claim costs no read' {
+        $null = New-SfTestClaimFolder -DaysAgo 3
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        (Invoke-SfTestCleanup).Count | Should -Be 0
+        $script:reads.Count | Should -Be 0
+    }
+
+    It 'a folder with the file of a newer claim is the folder of the newer worker: nothing goes before that worker ends' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $null = New-SfTestClaimFolder -Id 200
+        $lines = Invoke-SfTestCleanup
+        $lines[0] | Should -Match 'Not known: the command could not read the records of the worker'
+        [System.IO.File]::Exists((Join-Path $folder 'clone/readme.md')) | Should -BeTrue
+    }
+
+    It 'the file of a claim that comes after the read of the job ticket keeps the folder' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        $script:onIssue = { $null = New-SfTestClaimFolder -Id 200 }
+        $lines = Invoke-SfTestCleanup
+        $lines[0] | Should -Match 'the worker folder changed while the command read the job ticket'
+        [System.IO.File]::Exists((Join-Path $folder 'clone/readme.md')) | Should -BeTrue
+    }
+
+    It 'the file of an older claim changes nothing, and a claim file with no names proves nothing' {
+        $folder = New-SfTestFolder -Id 100
+        $null = New-SfTestClaimFolder -Id 50 -Token ('d' * 32)
+        [System.IO.File]::WriteAllText((Join-Path $folder ('claim-' + 'e' * 32)), 'no names')
+        New-SfTestTicket -ClosedDaysAgo 1 -EndedDaysAgo 1
+        (Invoke-SfTestCleanup)[0] | Should -Match 'The command deleted the clone of the worker'
+    }
+
+    It 'a folder whose only claim file gives no names is Not known' {
+        $folder = New-SfTestClaimFolder
+        [System.IO.File]::WriteAllText((Join-Path $folder ('claim-' + 'c' * 32)), 'no names')
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        (Invoke-SfTestCleanup)[0] | Should -Match 'the command cannot read what 1 of the folders'
+        [System.IO.Directory]::Exists($folder) | Should -BeTrue
+    }
+
+    It 'a half-deleted folder that holds only claim files is still known: the claim files go after all else' {
+        $folder = New-SfTestClaimFolder
+        foreach ($name in 'worker.json', 'zz-locked') { [System.IO.File]::WriteAllText((Join-Path $folder $name), 'x') }
+        [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), '{ "id": 5, "startTicks": 5 }')
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $script:locked = 'zz-locked$'
+        (Invoke-SfTestCleanup)[0] | Should -Match 'did not delete all of the worker folder'
+        $left = @([System.IO.Directory]::GetFiles([System.IO.Path]::GetDirectoryName($folder), '*', [System.IO.SearchOption]::AllDirectories) | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Sort-Object)
+        $left | Should -Be @(('claim-' + 'c' * 32), 'worker.json', 'zz-locked')
+        $script:locked = '^$'
+        (Invoke-SfTestCleanup)[0] | Should -Match 'The command deleted the worker folder'
     }
 }

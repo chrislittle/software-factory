@@ -7,32 +7,25 @@
 ## What is wrong
 
 The start script writes `run-worker.ps1`, begins the process, and then writes
-`worker.json`. A folder with the first file, no `worker.json` and no exit code
-in `exit.json` does not say if a process began. So the clean-up says Not known
-and the folder stays. It keeps its full clone, and it costs two reads and one
-line in each run that takes it. A new start of the same worker posts no claim.
-The line names the folder and says that the owner can delete it when no worker
-runs. SF-PC-WORKER-FOLDERS-1 traced this in the code.
+`worker.json`. When the script stops between the two files, the folder has the
+first file, no `worker.json` and no exit code in `exit.json`. Then nothing says
+if a process began. The status script, the start and the clean-up all say Not
+known, and the folder stays. It keeps its full clone, and it costs two reads
+and one line in each run that takes it. A new start of the same worker posts no
+claim. The line names the folder and says that the owner can delete it when no
+worker runs. SF-PC-WORKER-FOLDERS-1 traced this in the code.
 
-Two ways lead there:
-
-- The process did not begin, and the start script failed. The branch of
-  SF-PC-WORKER-FOLDER-MOVE-1 (not on main on 2026-12-24) deletes
-  `run-worker.ps1` in that case. After its merge, the clean-up reads such a
-  folder as one where no worker began, and its clone goes.
-- The start script stopped between the two files. That merge does not change
-  this case: a process can run.
-
-The status script on main says `not-running` for such a folder, and the start
-says Not known. The branch of SF-PC-WORKER-FOLDER-MOVE-1 makes the status script say Not
-known too.
+A start whose process did not begin no longer leads there. Since
+SF-PC-WORKER-FOLDER-MOVE-1 it deletes `run-worker.ps1`. The clean-up then
+reads that no worker began, and the clone goes
+(`tests/unit/PcWorkerFolderCleanup.Tests.ps1`). An interrupted move aside does
+not lead there either: it deletes the old `run-worker.ps1` and moves it
+nowhere.
 
 ## What it must prove
 
-- After the merge of SF-PC-WORKER-FOLDER-MOVE-1, a test: a start whose process did not
-  begin leaves a folder whose clone the clean-up deletes.
-- `docs/design.md` says how the command later knows that no process began, or
-  that the wrapper itself records its process.
+- `docs/design.md` says how the command later knows that no process began, for
+  example that the wrapper itself records its process.
 - A test that stops the start between the two files, and then runs the
   clean-up: a worker that runs keeps its folder, and one that ended does not.
 - The status script, the start and the clean-up give answers that agree for

@@ -37,7 +37,7 @@ What changed:
   files stay for 14 days after the later of the close and the end record.
   This is the same for a failed and a finished worker.
 - The start into the folder of an earlier start no longer deletes that folder
-  with a recursive call. It uses the same checks, and moves the folder aside.
+  with a recursive call. It uses the same checks, and moves the files aside.
   When the old process still runs, or is Not known, it posts no claim.
 - No call recurses. The delete reads each entry, and every folder above it,
   for a link just before each list and each change. It deletes a link itself,
@@ -61,7 +61,7 @@ junction, a read-only Git object, a locked file and the move of a folder that
 is in use are in SF-PC-WORKER-FOLDERS-WINDOWS-1. The test for a junction is
 written, and it is skipped on Linux.
 
-Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 104 tests, one of
+Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 121 tests, one of
 them for Windows only) uses real files and real symbolic links.
 `tests/unit/PcWorkerStart.Tests.ps1` has 4 new tests.
 
@@ -91,10 +91,10 @@ The independent review said FIX FIRST. Each finding and what changed:
 4. The change of the read-only mark reached a hard link outside the root. The
    mark now stays on a file with more than one name, and the file stays too
    when the system refuses its delete.
-5. With no `worker.json`, the start and the status script now agree when no
-   worker began. With `run-worker.ps1` alone, the start says Not known and
-   posts no claim, and the status script says `not-running`. The design says
-   why, and the report line names the folder that the owner can delete.
+5. With no `worker.json`, the start and the status script now agree. With
+   `run-worker.ps1` alone, both say Not known since the merge with
+   SF-PC-WORKER-FOLDER-MOVE-1, and the start posts no claim. The report line
+   names the folder that the owner can delete.
    SF-PC-WORKER-FOLDER-NO-PROCESS-1 holds the rest.
 6. The comment on read-only files says that Windows is not measured. The
    report names the time that is wrong: the close, or the end of the worker.
@@ -131,8 +131,38 @@ something through a link that came after the check:
 Mutation checks of this round: 18 applied, 18 caught, one of them
 after a new test for the advice in the report line.
 
+### The merge with SF-PC-WORKER-FOLDER-MOVE-1 (2026-12-24)
+
+Both items changed the start. The one flow now:
+
+- Before the claim, under the lock: the check for a link, the check of the
+  earlier process, and then the claim file. When a check refuses, there is no
+  claim.
+- After the claim won, under the lock: both checks again. Then every entry but
+  the claim file moves into `<name>-old-<8 characters>`. The claim file never
+  moves, so a stop at any point leaves the proof of the claim. The move of the
+  whole folder had a point where the next run would read Not known.
+- The order of `Clear-SfPcWorkerFolder` stays: the proofs of an earlier claim,
+  `run-worker.ps1`, `worker.json`, the rest. `Clear-SfPcWorkerFolder` is
+  gone, because nothing needs it. `run-worker.ps1` is deleted and not moved.
+- The claim file holds the names of the worker. So the clean-up knows a folder
+  that holds only a claim file. A folder with the claim of a newer worker is
+  the newer worker's, and it stays until that worker ends.
+- The refusals for a link have one set of words (`Get-SfPcFolderLinkWords`).
+
+Tests: a second start that stops at each of its 9 changes, and the next run
+writes one end record and starts nothing; the same with a closed job ticket,
+and the clean-up knows every folder; a move that stops partway for an earlier
+worker that still runs; and the claim files in the clean-up.
+
+Mutation checks: @M3@.
+
+Full suite on Linux: @S3@.
+
 Known limits:
 
+- A start that stops just after it made the new folder beside the old one
+  leaves an empty folder. It holds nothing, and nothing deletes it.
 - A process that the tool started and that outlives the wrapper is not known
   to the command (SF-PC-WORKER-CHILD-PROCESS-1).
 - A process that puts a link in the path between the read and the call sends

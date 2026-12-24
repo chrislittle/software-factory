@@ -14,9 +14,11 @@
 #   the path is read for a link, and the entry itself where the call follows
 #   it. A link that comes between that read and the call is the limit
 #   (Remove-SfPcTree).
-# - One rule for the start and for the clean-up: a folder is first moved aside
+# - One rule for the start and for the clean-up: what goes is first moved aside
 #   to a name that no start uses. A start into the same folder then never
 #   meets a delete that still runs.
+# - The start moves the entries of the folder, not the folder: the file of its
+#   claim never leaves its place (New-SfPcWorkerFolder).
 #
 # These are files of the factory on this PC: no call here leaves the process.
 
@@ -109,7 +111,7 @@ function Get-SfPcFolderProblem {
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Folder)
     $link = Get-SfPcFolderLinkProblem -Path $Folder
-    if ($link) { return $link }
+    if ($link) { return (Get-SfPcFolderLinkWords -Problem $link -Folder $Folder) }
     Get-SfPcFolderProcessProblem -Folder $Folder
 }
 
@@ -158,30 +160,78 @@ function Move-SfPcFolderAside {
     $aside
 }
 
-function New-SfPcWorkerFolder {
+function Move-SfPcFolderEntry {
     <#
-        Makes the empty folder of a worker that starts now, with
-        worker-folder.json in it. A folder with that name from an earlier start
-        moves aside; the clean-up deletes it when its own conditions hold.
-        Throws when that folder must stay (Get-SfPcFolderProblem).
+        Moves one entry of a worker folder into the folder -To, with the same
+        name. A link moves itself, never its target. Each folder above the two
+        places is read for a link just before the move, as in
+        Move-SfPcFolderAside. Throws when the entry does not move.
     #>
     [CmdletBinding()]
+    param([Parameter(Mandatory)][System.IO.FileSystemInfo]$Entry, [Parameter(Mandatory)][string]$To)
+    $from = $Entry.FullName
+    if (-not (Test-SfPcEntryPath -Directory ([System.IO.Path]::GetDirectoryName($from)) -Name $Entry.Name)) { throw 'The command cannot name an entry of the worker folder.' }
+    $target = Join-Path $To $Entry.Name
+    Assert-SfPcNoLinkAbove -Path $target
+    Assert-SfPcNoLinkAbove -Path $from
+    if ($Entry -is [System.IO.DirectoryInfo]) { [System.IO.Directory]::Move($from, $target) } else { [System.IO.File]::Move($from, $target) }
+}
+
+function New-SfPcWorkerFolder {
+    <#
+        Makes the worker folder ready for the worker whose claim won: only the
+        file of that claim (-Token) and worker-folder.json are in it. What an
+        earlier start left moves into a new folder beside it,
+        <name>-old-<8 hex characters>. The clean-up deletes that folder when
+        its own conditions hold, so the log of the earlier worker stays.
+
+        Returns $null, or the reason that it moved nothing: the folder must
+        stay (Get-SfPcFolderProblem). The check is here again, because the
+        folder can change while the command waits after its claim. Throws when
+        an entry does not move.
+
+        The file of the claim never moves. Without it, the next run could not
+        tell a worker that never started from one whose folder is lost
+        (Test-SfPcWorkerFolderOwner). The order of the rest, for a run that
+        stops partway:
+        1. what proves the folder for an earlier claim (the other claim files
+           and worker-folder.json). If the earlier worker runs in spite of the
+           check, the folder must not say that it never started;
+        2. run-worker.ps1. Alone in the folder, it says that a process of the
+           new claim began, and the new worker would be Not known. It is
+           deleted, not moved: without worker.json beside it, it would say the
+           same in the new folder, and the clean-up would keep that for good;
+        3. worker.json, and then the rest. While it is there, the folder says
+           that a worker ended, and the new worker gets its end record.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
     param(
         [Parameter(Mandatory)][string]$Root,
         [Parameter(Mandatory)][string]$Folder,
         [Parameter(Mandatory)][string]$Repository,
         [Parameter(Mandatory)][long]$Job,
-        [Parameter(Mandatory)][System.Collections.IDictionary]$Worker
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Worker,
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token
     )
-    $null = [System.IO.Directory]::CreateDirectory($Root)
+    # The file of the claim: also when a person deleted the folder meanwhile.
+    $reason = Write-SfPcWorkerClaimFile -Root $Root -Folder $Folder -Repository $Repository -Job $Job -Worker $Worker -Token $Token
+    if ($reason) { return $reason }
     Invoke-SfPcWithFolderLock -Root $Root -Action {
-        if ([System.IO.Directory]::Exists($Folder)) {
-            $problem = Get-SfPcFolderProblem -Folder $Folder
-            if ($problem) { throw $problem }
-            $null = Move-SfPcFolderAside -Path $Folder
+        $problem = Get-SfPcFolderProblem -Folder $Folder
+        if ($problem) { return $problem }
+        $entries = @(Get-SfPcFolderEntries -Path $Folder | Where-Object { $_.Name -cne "claim-$Token" })
+        if ($entries.Count) {
+            $rank = { param($name) if ($name -clike 'claim-*' -or $name -ceq 'worker-folder.json') { 0 } elseif ($name -ceq 'run-worker.ps1') { 1 } elseif ($name -ceq 'worker.json') { 2 } else { 3 } }
+            $aside = '{0}-old-{1}' -f $Folder, [guid]::NewGuid().ToString('n').Substring(0, 8)
+            Assert-SfPcNoLinkAbove -Path $aside -Itself
+            $null = [System.IO.Directory]::CreateDirectory($aside)
+            foreach ($entry in @($entries | Sort-Object { & $rank $_.Name })) {
+                if ($entry.Name -ceq 'run-worker.ps1') { Remove-SfPcEntry -Path $entry.FullName -IsFolder ($entry -is [System.IO.DirectoryInfo]) }
+                else { Move-SfPcFolderEntry -Entry $entry -To $aside }
+            }
         }
         Assert-SfPcNoLinkAbove -Path $Folder -Itself
-        $null = [System.IO.Directory]::CreateDirectory($Folder)
         Write-SfPcWorkerFolderFile -Folder $Folder -Repository $Repository -Job $Job -Worker $Worker
     }
 }
@@ -330,10 +380,11 @@ function Remove-SfPcWorkerFolder {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][DateTimeOffset]$Until)
     $failed = 'Not known: the command could not delete every file.'
     try {
-        $last = 'worker.json', 'worker-folder.json'
         $problem = Get-SfPcFolderLinkProblem -Path $Path
-        if ($problem) { return $problem }
-        foreach ($entry in @(Get-SfPcFolderEntries -Path $Path)) {
+        if ($problem) { return (Get-SfPcFolderLinkWords -Problem $problem -Folder $Path) }
+        $entries = @(Get-SfPcFolderEntries -Path $Path)
+        $last = @('worker.json') + @($entries | Where-Object { $_ -is [System.IO.FileInfo] -and $_.Name -clike 'claim-*' } | ForEach-Object { $_.Name }) + @('worker-folder.json')
+        foreach ($entry in $entries) {
             if ($last -contains $entry.Name) { continue }
             $why = if (Test-SfPcEntryPath -Directory $Path -Name $entry.Name) { Remove-SfPcTree -Path $entry.FullName -Until $Until } else { $failed }
             if ($why) { $problem = $why }
@@ -349,33 +400,60 @@ function Remove-SfPcWorkerFolder {
     $null
 }
 
-function Read-SfPcWorkerFolderFile {
+function Read-SfPcNamesFile {
     <#
-        The names in worker-folder.json of a folder in the worker root, or
-        $null when they do not prove that the factory made the folder. The proof:
-        Get-SfPcWorkerFolder gives, for those names, the job folder and the
-        name that this folder has (without the end that Move-SfPcFolderAside
-        adds).
+        The names in one file of a worker folder (worker-folder.json, or the
+        file of a claim, which holds the same names), or $null when they do not
+        prove that the factory made the folder. The proof: Get-SfPcWorkerFolder
+        gives, for those names, the job folder and the name that this folder
+        has (without the end that a move aside adds).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Folder)
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$File)
     try {
-        $file = Join-Path $Folder 'worker-folder.json'
-        if ((Test-SfPcLink -Path $file) -or [System.IO.FileInfo]::new($file).Length -gt 65536) { return $null }
+        $folder = [System.IO.Path]::GetDirectoryName($File)
+        if ((Test-SfPcLink -Path $File) -or [System.IO.FileInfo]::new($File).Length -gt 65536) { return $null }
         # -NoEnumerate: as in Read-SfPcWorkerRecord.
-        $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
+        $doc = [System.IO.File]::ReadAllText($File) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
         if ($doc -isnot [System.Collections.IDictionary]) { return $null }
         foreach ($name in 'job', 'round', 'startRecord') { if ($doc[$name] -isnot [int] -and $doc[$name] -isnot [long]) { return $null } }
         foreach ($name in 'repository', 'workType', 'kind') { if ($doc[$name] -isnot [string]) { return $null } }
         if ($doc['job'] -lt 1 -or $doc['startRecord'] -lt 1) { return $null }
         if ($null -ne $doc['startCommit'] -and $doc['startCommit'] -isnot [string]) { return $null }
         $made = Get-SfPcWorkerFolder -Root $Root -Repository $doc['repository'] -Job $doc['job'] -Worker $doc
-        $leaf = [System.IO.Path]::GetFileName($Folder) -creplace '-old-[0-9a-f]{8}\z', ''
+        $leaf = [System.IO.Path]::GetFileName($folder) -creplace '-old-[0-9a-f]{8}\z', ''
         if ($leaf -cne [System.IO.Path]::GetFileName($made)) { return $null }
-        if ([System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($Folder)) -cne [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($made))) { return $null }
+        if ([System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($folder)) -cne [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($made))) { return $null }
         $doc
     }
     catch { $null }
+}
+
+function Read-SfPcWorkerFolderFile {
+    <#
+        The names of the newest worker of a folder in the worker root, or $null
+        when no file proves that the factory made the folder
+        (Read-SfPcNamesFile). They come from worker-folder.json and from the
+        files of the claims: the names with the highest start record. A run
+        that stopped just after its claim leaves only a claim file. A start
+        that waits after its claim has its claim file beside the
+        worker-folder.json of an earlier worker, and then the folder is the new
+        worker's. A worker-folder.json that is there and cannot be read gives
+        $null. A claim file that gives no names proves nothing.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Folder)
+    try { $entries = @(Get-SfPcFolderEntries -Path $Folder | Where-Object { $_ -is [System.IO.FileInfo] -and ($_.Name -ceq 'worker-folder.json' -or $_.Name -clike 'claim-*') }) } catch { return $null }
+    $best = $null
+    foreach ($entry in $entries) {
+        $doc = Read-SfPcNamesFile -Root $Root -File $entry.FullName
+        if ($null -eq $doc) {
+            if ($entry.Name -ceq 'worker-folder.json') { return $null }
+            continue
+        }
+        if ($null -eq $best -or $doc['startRecord'] -gt $best['startRecord']) { $best = $doc }
+    }
+    $best
 }
 
 function Get-SfPcCloneNames {
@@ -388,7 +466,8 @@ function Get-SfPcCloneNames {
 function Get-SfPcFolderList {
     <#
         The worker folders in the worker root. Returns Folders (each with Path,
-        Names, HasClone and MadeAt, the write time of worker-folder.json) and
+        Names, HasClone and MadeAt, the newest write time of
+        worker-folder.json and the claim files) and
         Unknown, the count of the folders that the command cannot read as its
         own. A link is never entered. An empty folder counts nowhere.
     #>
@@ -412,7 +491,8 @@ function Get-SfPcFolderList {
                         Path     = $one.FullName
                         Names    = $names
                         HasClone = [bool]@(Get-SfPcCloneNames -Folder $one.FullName).Count
-                        MadeAt   = [DateTimeOffset]::new([System.IO.File]::GetLastWriteTimeUtc((Join-Path $one.FullName 'worker-folder.json')))
+                        # The newest of the files that name a worker.
+                        MadeAt   = [DateTimeOffset]::new((Get-SfPcFolderEntries -Path $one.FullName | Where-Object { $_.Name -ceq 'worker-folder.json' -or $_.Name -clike 'claim-*' } | ForEach-Object { $_.LastWriteTimeUtc } | Sort-Object | Select-Object -Last 1))
                     })
             }
             catch { $unknown++ }
