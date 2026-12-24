@@ -113,7 +113,7 @@ BeforeAll {
         <# An open bootstrap pull request exactly as the bootstrap made it from this plan. #>
         param($Plan)
         @{
-            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
+            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($Plan.Files | ForEach-Object { @{ path = $_.path; status = $(if ($_.change -eq 'add') { 'added' } else { 'modified' }); text = $_.text } })
         }
     }

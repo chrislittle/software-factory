@@ -584,13 +584,13 @@ Describe 'a second run, and a newer factory commit' {
         $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA
         $plan = Get-SfCopilotPlan -Target $after -Source $source
         $status = @{ add = 'added'; change = 'modified'; delete = 'removed' }
-        $open = @{ number = 9; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
+        $open = @{ number = 9; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($plan.Files | ForEach-Object { @{ path = $_.path; status = $status[$_.change]; text = $(if ($_.change -eq 'delete') { $null } else { $_.text }) } }) }
-        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own.Own | Should -BeTrue -Because ($own.Reasons -join ' ')
         # A planned delete that the pull request keeps is not the bootstrap's.
         $kept = $open.Clone(); $kept.files = @($open.files | ForEach-Object { if ($_.status -eq 'removed') { @{ path = $_.path; status = 'modified'; text = 'x' } } else { $_ } })
-        $own2 = InModuleScope SoftwareFactory -Parameters @{ o = $kept; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own2 = InModuleScope SoftwareFactory -Parameters @{ o = $kept; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own2.Own | Should -BeFalse
         ($own2.Reasons -join ' ') | Should -Match 'Old\.ps1'
     }

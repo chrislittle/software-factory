@@ -40,6 +40,9 @@ function Invoke-SfBootstrap {
         Plan, Applied, PullRequestUrl, Error, Made (the labels made, the step that
         failed and whether it was a read, a write or a check, BranchMade, PullRequestMade,
         ControlIssueNumber) and Report (the lines the owner reads).
+        Only Report is safe to print. Error, PullRequestUrl, Made and Plan are
+        for code: they can hold a text from GitHub as it came, with control
+        characters (SF-BOOTSTRAP-VOUCH-2).
     .EXAMPLE
         Invoke-SfBootstrap -Repository contoso/app -Tools claude -AcceptUnproven claude-cloud-reviewer, claude-cloud-security-reviewer -PlanOnly
     .EXAMPLE

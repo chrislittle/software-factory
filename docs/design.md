@@ -6078,8 +6078,9 @@ The steps:
    branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
 
    When its pull request is open from an earlier run, the bootstrap vouches
-   for it only when it is unchanged. The author, the one commit, its parent
-   and its files must be what the plan makes. The parent, the file lists and
+   for it only when it is unchanged. The author, the branch it merges into
+   (the default branch), the one commit, its parent and its files must be what
+   the plan makes. The parent, the file lists and
    the texts are read by the id of the head commit, never by the number of the
    pull request. If the commit list does not give that id, the commit is Not
    known, and the bootstrap vouches for nothing (SF-BOOTSTRAP-VOUCH-2).

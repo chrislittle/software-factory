@@ -1222,7 +1222,7 @@ function New-SfBootstrapPlan {
         # The bootstrap vouches only for a pull request it made, unchanged:
         # anyone with write access can open one from factory/bootstrap whose
         # settings name them as a trusted source (security pass).
-        $own = Test-SfBootstrapPullRequestOwn -Open $open -Login ([string]$Target['ghLogin']) -Files $files.ToArray()
+        $own = Test-SfBootstrapPullRequestOwn -Open $open -Login ([string]$Target['ghLogin']) -DefaultBranch ([string]$Target['defaultBranch']) -Files $files.ToArray()
         if (-not $own.Own) {
             $stopReasons.Add("A pull request from factory/bootstrap is open in ${repo}: #$($open['number']). The bootstrap did not make it, or it changed after the bootstrap made it.")
             foreach ($r in $own.Reasons) { $stopReasons.Add($r) }
@@ -1583,13 +1583,17 @@ function ConvertTo-SfPlainText {
         One line of text that can hold a name from GitHub (a path, a title, a
         label, a login, an error), safe to print: a line break or a tab
         becomes one space, and every other control and format character goes
-        out (SF-BOOTSTRAP-VOUCH-2). It is for text that a person reads, never
-        for a value that is compared or written as a file.
+        out (SF-BOOTSTRAP-VOUCH-2). \p{Cf} does not match a character above
+        U+FFFF, which .NET holds as two chars, so each pair is looked up.
+        It is for text that a person reads, never for a value that is compared
+        or written as a file.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
-    $Text -replace '[\t\r\n\f\v\u0085\u2028\u2029]+', ' ' -replace '[\p{Cc}\p{Cf}]', ''
+    $Text -replace '[\t\r\n\f\v\u0085\u2028\u2029]+', ' ' -replace '[\p{Cc}\p{Cf}]', '' -replace '[\uD800-\uDBFF][\uDC00-\uDFFF]', {
+        if ([System.Globalization.CharUnicodeInfo]::GetUnicodeCategory([char]::ConvertToUtf32($_.Value, 0)) -eq [System.Globalization.UnicodeCategory]::Format) { '' } else { $_.Value }
+    }
 }
 
 function ConvertTo-SfPlainAction {
@@ -1619,7 +1623,8 @@ function Test-SfBootstrapPullRequestOwn {
         the bootstrap made, unchanged.
     .DESCRIPTION
         Own only when all hold: its author is the account gh runs as
-        (-Login); it has exactly one commit, headCommit, whose one parent is
+        (-Login); it merges into the default branch (-DefaultBranch); it has
+        exactly one commit, headCommit, whose one parent is
         in the default branch's history; and the files of that commit are
         exactly the planned paths, each added or modified, with exactly the
         planned text. A fact that could not be read is not a match, and
@@ -1631,6 +1636,7 @@ function Test-SfBootstrapPullRequestOwn {
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Open,
         [Parameter(Mandatory)][AllowEmptyString()][string]$Login,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$DefaultBranch,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Files
     )
     $reasons = [System.Collections.Generic.List[string]]::new()
@@ -1638,6 +1644,10 @@ function Test-SfBootstrapPullRequestOwn {
     if (-not $Login -or -not $author -or $author -ne $Login) {
         $reasons.Add("Its author is $(if ($author) { $author } else { 'not known' }), not the account gh runs as ($(if ($Login) { $Login } else { 'not known' })).")
     }
+    $into = [string]$Open['base']
+    if (-not $into) { $reasons.Add('The branch it merges into is Not known. GitHub did not give it.') }
+    elseif (-not $DefaultBranch) { $reasons.Add('The default branch is Not known, so the branch it merges into cannot be checked.') }
+    elseif (-not [string]::Equals($into, $DefaultBranch, [System.StringComparison]::Ordinal)) { $reasons.Add("It merges into the branch $into, not into the default branch $DefaultBranch.") }
     if ($Open['commitCount'] -ne 1) { $reasons.Add("It has $(if ($null -ne $Open['commitCount']) { $Open['commitCount'] } else { 'a count that is not known of' }) commits, not one.") }
     elseif (-not (Test-SfCommitId $Open['headCommit'])) { $reasons.Add('The commit to check is Not known. A push can have changed the pull request during the read. Run the bootstrap again.') }
     elseif ($Open['parentInDefault'] -ne $true) { $reasons.Add('Its commit does not start from a commit of the default branch.') }
@@ -1645,7 +1655,8 @@ function Test-SfBootstrapPullRequestOwn {
     else {
         $prFiles = $Open['files']
         # Paths keep their case: Git holds two paths that differ only in
-        # case as two files.
+        # case as two files. get_Keys(), not .Keys: PowerShell reads .Keys as
+        # the entry of a file named Keys.
         $byPath = [hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($pf in @($prFiles)) { $byPath[[string]$pf['path']] = $pf }
         $planned = [hashtable]::new([System.StringComparer]::Ordinal)
@@ -1656,11 +1667,11 @@ function Test-SfBootstrapPullRequestOwn {
             # the files the newer factory commit no longer has.
             if ($f.change -eq 'delete') { $deleted[[string]$f.path] = $true }
         }
-        $extra = @($byPath.Keys | Where-Object { -not $planned.ContainsKey($_) } | Sort-Object)
-        $missing = @($planned.Keys | Where-Object { -not $byPath.ContainsKey($_) } | Sort-Object)
+        $extra = @($byPath.get_Keys() | Where-Object { -not $planned.ContainsKey($_) } | Sort-Object)
+        $missing = @($planned.get_Keys() | Where-Object { -not $byPath.ContainsKey($_) } | Sort-Object)
         if ($extra.Count) { $reasons.Add("It changes files the bootstrap did not plan: $($extra -join ', ').") }
         if ($missing.Count) { $reasons.Add("It lacks files the bootstrap plans: $($missing -join ', ').") }
-        foreach ($path in @($planned.Keys | Where-Object { $byPath.ContainsKey($_) } | Sort-Object)) {
+        foreach ($path in @($planned.get_Keys() | Where-Object { $byPath.ContainsKey($_) } | Sort-Object)) {
             $pf = $byPath[$path]
             if ($deleted.ContainsKey($path)) {
                 if ($pf['status'] -cne 'removed') { $reasons.Add("It keeps $path, which the bootstrap plans to remove.") }

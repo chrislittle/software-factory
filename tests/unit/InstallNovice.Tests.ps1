@@ -673,7 +673,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
                 $text = if ($f.path -eq '.factory/settings.json') { InModuleScope SoftwareFactory -Parameters @{ t = $f.text } { param($t) Set-SfSettingsControlIssue -Text $t -Number 42 } } else { $f.text }
                 @{ path = $f.path; status = 'added'; text = $text }
             })
-        $open = @{ number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true; files = $files }
+        $open = @{ number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true; files = $files }
         $issues = @(@{ number = 42; title = 'Factory control'; author = 'contoso-owner' })
         $plan = Get-SfPlan (New-SfTestTarget -Issues $issues -OpenPullRequest $open) -Choice 'claude'
         $plan.Stop | Should -BeFalse

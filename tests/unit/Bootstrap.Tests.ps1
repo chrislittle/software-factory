@@ -87,7 +87,7 @@ jobs:
         <# An open bootstrap pull request exactly as the bootstrap made it from this plan. #>
         param($Plan)
         @{
-            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
+            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($Plan.Files | ForEach-Object { @{ path = $_.path; status = $(if ($_.change -eq 'add') { 'added' } else { 'modified' }); text = $_.text } })
         }
     }
@@ -906,6 +906,10 @@ Describe 'the bootstrap plan: a second run plans nothing' {
 
     It 'vouches for no open bootstrap pull request when <Case>, and makes nothing' -ForEach @(
         @{ Case = 'another account opened it'; Change = { param($pr) $pr.author = 'someone-else' }; Says = 'Its author is someone-else, not the account gh runs as \(contoso-owner\)' }
+        @{ Case = 'it merges into another branch'; Change = { param($pr) $pr.base = 'release' }; Says = 'It merges into the branch release, not into the default branch main\.' }
+        @{ Case = 'it merges into a branch that differs only in case'; Change = { param($pr) $pr.base = 'Main' }; Says = 'It merges into the branch Main, not' }
+        @{ Case = 'GitHub did not give the branch it merges into'; Change = { param($pr) $pr.Remove('base') }; Says = 'The branch it merges into is Not known' }
+        @{ Case = 'it adds a file named Keys'; Change = { param($pr) $pr.files = @($pr.files) + @{ path = 'Keys'; status = 'added'; text = 'x' } }; Says = 'changes files the bootstrap did not plan: Keys\.' }
         @{ Case = 'it has an extra commit'; Change = { param($pr) $pr.commitCount = 2 }; Says = 'It has 2 commits, not one' }
         @{ Case = 'its commit does not start from the default branch'; Change = { param($pr) $pr.parentInDefault = $false }; Says = 'does not start from a commit of the default branch' }
         @{ Case = 'it has an extra file'; Change = { param($pr) $pr.files = @($pr.files) + @{ path = 'src/backdoor.ps1'; status = 'added'; text = 'x' } }; Says = 'changes files the bootstrap did not plan: src/backdoor.ps1' }
@@ -933,11 +937,25 @@ Describe 'the bootstrap plan: a second run plans nothing' {
     }
 
     It 'reads a planned file and a planned removal whose paths differ only in case as two files' {
-        $open = @{ author = 'contoso-owner'; headCommit = 'a1' * 20; commitCount = 1; parentInDefault = $true
+        $open = @{ author = 'contoso-owner'; base = 'main'; headCommit = 'a1' * 20; commitCount = 1; parentInDefault = $true
             files = @(@{ path = 'New.ps1'; status = 'added'; text = 'x' }, @{ path = 'new.ps1'; status = 'removed'; text = $null }) }
         $files = @([pscustomobject]@{ path = 'New.ps1'; text = 'x'; change = 'add' }, [pscustomobject]@{ path = 'new.ps1'; text = $null; change = 'delete' })
-        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own.Own | Should -BeTrue -Because ($own.Reasons -join ' ')
+    }
+
+    It 'checks a planned file named Keys as any other file' {
+        $open = @{ author = 'contoso-owner'; base = 'main'; headCommit = 'a1' * 20; commitCount = 1; parentInDefault = $true; files = @(@{ path = 'Keys'; status = 'added'; text = 'other' }) }
+        $files = @([pscustomobject]@{ path = 'Keys'; text = 'x'; change = 'add' }, [pscustomobject]@{ path = 'b'; text = 'x'; change = 'add' })
+        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
+        $own.Reasons | Should -Be @('It lacks files the bootstrap plans: b.', 'The text of Keys in it is not the text the bootstrap plans.')
+    }
+
+    It 'vouches for no pull request when the default branch is not known' {
+        $open = @{ author = 'contoso-owner'; base = 'main'; headCommit = 'a1' * 20; commitCount = 1; parentInDefault = $true; files = @(@{ path = 'b'; status = 'added'; text = 'x' }) }
+        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open } { param($o) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch '' -Files @([pscustomobject]@{ path = 'b'; text = 'x'; change = 'add' }) }
+        $own.Own | Should -BeFalse
+        $own.Reasons | Should -Be @('The default branch is Not known, so the branch it merges into cannot be checked.')
     }
 
     It 'vouches for no open bootstrap pull request when the gh account and the author are both not known' {
@@ -1188,6 +1206,8 @@ Describe 'every name from GitHub is printed as plain text (SF-BOOTSTRAP-VOUCH-2)
         @{ Case = 'a tab one space'; In = "a`tb"; Out = 'a b' }
         @{ Case = 'a line separator one space'; In = "a$([char]0x2028)b$([char]0x2029)c$([char]0x85)d"; Out = 'a b c d' }
         @{ Case = 'an escape, a bell and a direction mark nothing'; In = "a$([char]27)$([char]7)$([char]0x202E)b"; Out = 'ab' }
+        @{ Case = 'a tag character and a music format character above U+FFFF nothing'; In = "a$([char]::ConvertFromUtf32(0xE0041))b$([char]::ConvertFromUtf32(0x1D173))c"; Out = 'abc' }
+        @{ Case = 'no change to an emoji and an accented letter'; In = "a$([char]::ConvertFromUtf32(0x1F600))$([char]0xE9)"; Out = "a$([char]::ConvertFromUtf32(0x1F600))$([char]0xE9)" }
         @{ Case = 'no change to the spaces at the start'; In = '  schedule:'; Out = '  schedule:' }
     ) {
         InModuleScope SoftwareFactory -Parameters @{ i = $In; o = $Out } { param($i, $o) [string]::Equals((ConvertTo-SfPlainText $i), $o, [System.StringComparison]::Ordinal) } | Should -BeTrue
