@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "issue": 42,
+  "item": "SB-DEMO-2",
+  "jobTicket": {
+    "title": "SB-DEMO-2: the sign-in page refuses an expired token",
+    "body": "The item file is docs/backlog/sb-demo-2-the-sign-in-page-refuses-an-expired-token.md."
+  },
+  "itemFile": {
+    "path": "docs/backlog/sb-demo-2-the-sign-in-page-refuses-an-expired-token.md",
+    "text": "# SB-DEMO-2: the sign-in page refuses an expired token\n\n**OPEN.**\n\nPaths: src/auth/token.js\n\n## What it must prove\n\n- A test signs in with an expired token, and the page refuses it.\n"
+  },
+  "complexity": {
+    "simple": "The item says exactly what to change. The change follows a pattern that the repository already has. One builder can finish it in one round.",
+    "complex": "The change needs a design choice that the item does not make, changes many parts, or has a rule that is hard to test."
+  }
+}

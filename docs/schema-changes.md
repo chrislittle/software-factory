@@ -9,6 +9,25 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## decider-input v1 new (2026-12-16, SF-DECIDER-PROMPT-1)
+
+**Change.** A new schema, `decider-input`: the data that the decider's
+model reads for one job ticket. It holds the job ticket's number, its item
+ID, its title and text, the item file's path and text, and the two
+definitions of the setting `complexity`. `New-SfDeciderInput` writes it,
+and the decider workflow puts it in the file `decider-input.json` for the
+model (design section 6, What the model reads and writes).
+
+**Why.** The model and the factory's code are two parts. The model reads
+one data file and writes one data file, so no comment, label or command is
+needed in its reach. The data crosses from the factory's code to the
+model, so it gets a schema (hard rule 1).
+
+**Old documents.** None: no document of this schema existed before. The
+sample `schemas/samples/decider-input.json` is for another job than the
+prompt's example. `tests/unit/DeciderPrompt.Tests.ps1` checks that, the
+writer's output against the schema, and that the prompt names each field.
+
 ## target-settings v8 -> v9 (2026-12-15, SF-MERGE-WORKFLOW-1)
 
 **Change.** `schemaVersion` is 9. The field `mergeCall` has one more value,
