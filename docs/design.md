@@ -1005,21 +1005,21 @@ each run that steps the job:
   adds only the labels that are missing. Adding a label that is on the job
   ticket changes nothing. A run that stops after the label call adds no
   label in the next run.
-- **Not built yet.** The reader of the decider's answer and the wait while
-  the decider runs are built (SF-DECIDER-1). Nothing asks the decider yet:
-  the coordinator does not post the question record or start the decider
-  (SF-DECIDER-FIRE-1). The decider's prompt and the code that writes its
-  answer comment are built (SF-DECIDER-PROMPT-1), but no decider workflow
-  runs them (SF-DECIDER-WORKFLOW-1). So each job at To sort with a missing fact waits
+- **Not built yet.** The reader of the decider's answer (SF-DECIDER-1), the
+  question to the decider (SF-DECIDER-FIRE-1; section 6, How the
+  coordinator asks the decider), and the decider's prompt with the code
+  that writes its answer comment (SF-DECIDER-PROMPT-1) are built. No
+  decider workflow runs them (SF-DECIDER-WORKFLOW-1), so the coordinator
+  asks nothing, and each job at To sort with a missing fact waits
   for the owner. The move from To sort to Ready by the intake answer is
   SF-INTAKE-READY-1.
 - **Which runs do the step** (SF-INTAKE-HOURLY-1). A run for an event on the
   job ticket, and each run with no issue (section 5). The run with no issue
   never picks a job at To sort that waits for the owner. A job at To sort
   that waits for the decider gets a read in each run with no issue, and no
-  write and no claim. The question to the decider (SF-DECIDER-FIRE-1) and the
-  move to Ready (SF-INTAKE-READY-1) change only the step table at To sort.
-  They get both kinds of run with no change to the pick.
+  write and no claim. The question to the decider (SF-DECIDER-FIRE-1) goes
+  from both kinds of run. The move to Ready (SF-INTAKE-READY-1) changes only
+  the step table at To sort, so it gets both kinds of run too.
 
 **What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
 holds the sentences in the field `doneMeans` (schema `job-status`
@@ -1254,6 +1254,9 @@ with its reason, or the owner.
 
 | Job is at | When | It does |
 |---|---|---|
+| To sort | a fact that the decider gives is missing, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
+| To sort | every job fact that the rules or the decider give is known | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
+| To sort | a fact stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
 | Building | the branch is pushed, the builder has finished, and `CI result` failed on the head | starts a builder again with the failing test, in the same round; no reviewer starts. A builder pushes also when a test still fails (section 7, The test tools of a cloud worker). |
@@ -2506,8 +2509,25 @@ Not known, and the job waits for the owner.
   - Not measured: a run of the decider workflow on the builder-only pool.
     That the environment `factory-decider` gives its secret to a job on a
     self-hosted runner is not measured either (SF-DECIDER-WORKFLOW-1).
-- **What starts the workflow** is for SF-DECIDER-FIRE-1 and
-  SF-DECIDER-WORKFLOW-1 to choose. The two candidates, from Events that
+- **What starts the workflow** (decided 2026-12-24, SF-DECIDER-FIRE-1): a
+  `workflow_dispatch` that the coordinator sends on the default branch.
+  Not `issue_comment`: the first run uses the GitHub Actions coordinator,
+  and a comment that it makes with `GITHUB_TOKEN` starts no run (section
+  14.5). The contract that the workflow file must keep:
+  - The file is `.github/workflows/factory-decider.yml`.
+  - It has two inputs, both text: `job` (the number of the job ticket) and
+    `question` (the comment id of the question record).
+  - Its `run-name` is `Factory decider: job <job>, question <question>`
+    (`Get-SfDeciderRunName`). The coordinator finds the run by this name.
+  - One `concurrency` group for each job ticket, and no run in progress is
+    cancelled. The second run then finds the answer and writes nothing
+    (`Get-SfDeciderRun`). So two starts still give one answer.
+  - Its `timeout-minutes` is less than 30. A late answer can still come: a
+    start can go out until minute 30, and a run can wait for a runner. A
+    late answer changes nothing. The job waits for the owner by then, and
+    the label `factory:needs-owner` stops each step.
+
+  The two candidates were, from Events that
   trigger workflows (read 2026-12-14):
   - `workflow_dispatch`, sent by the coordinator. It needs the file on the
     default branch, but "Once a workflow has run at least once, you can
@@ -3810,13 +3830,127 @@ The judgement steps all have a fixed set of answers:
   when nobody changed it after it was made (`updated_at` equals
   `created_at`). Any other question record counts for nothing. A
   coordinator source is an account that a builder can also post as: the
-  forged question is a known gap (SF-DECIDER-FIRE-1).
-  The newest one for the job gives the time of the question (its
-  `created_at`, which GitHub sets). While the question is less than 30
-  minutes old, and no answer is there, the decider runs: the job waits at
-  To sort, and not for the owner. A question with no time that the
-  coordinator can read is Not known. Nothing posts the question record yet
-  (SF-DECIDER-FIRE-1).
+  forged question, below.
+  Its time is its `created_at`, which GitHub sets. A question with no time
+  or no comment id that the coordinator can read is Not known. While a
+  question is less than 30 minutes old, and no answer is there, the decider
+  workflow answers it (`Get-SfDeciderRun`).
+- **How the coordinator asks the decider** (SF-DECIDER-FIRE-1; decided
+  2026-12-24; `DeciderAsk.ps1`, `Read-SfDeciderAsk`).
+  - **When it asks.** The job is at To sort, a fact that the decider gives
+    is missing, no trusted answer is there, and the job ticket has no
+    `factory:needs-owner`. The settings file has a decider source of its
+    own. The registry entry `decider-workflow` is on, and it is proven or
+    the owner accepted it. The decider workflow is on the default branch.
+    The factory is not paused (section 14.2). In any other case the
+    coordinator asks nothing. When the registry entry is off or not built,
+    a question record counts for nothing, and the job waits for the owner
+    at once.
+  - **The order.** First the question record. Then one `workflow_dispatch`
+    with the comment id of the question. Then the status: "The coordinator
+    asked the decider for the job facts. The job waits for the answer." The
+    run does no more steps for the job.
+  - **One series, one start.** A series starts when an owner last removed
+    `factory:needs-owner`, or with the job. "Asked already" has two records:
+    a question record that counts, and a run of the decider workflow whose
+    name is for the job, whatever question it names. The coordinator writes
+    no question when one of the two is in the series. It sends no dispatch
+    when a run is. Anybody with write access can delete or edit a comment.
+    So the run on GitHub's list is the record that bounds the Claude use. A
+    run of this job with no time that the coordinator can read is a failed
+    read, never "no run". A completed or failed run counts, so it is not
+    started again. A title change to another item starts no second run.
+  - **A stop between two writes.** A later run reads the question record and
+    the list of the decider workflow's runs. The question is there and no
+    run for the job is: the run sends the dispatch, and writes no second
+    question. The run is there: it writes only the status that is missing.
+  - **A question less than 2 minutes old, and no run on the list.** GitHub
+    can list a new run late (not measured), so nobody can say yet if the
+    decider started. The coordinator sends no dispatch and writes no
+    status. The run line says Not known. One exception: the status shows a
+    count of failed reads above 0. The run then writes the count 0 (section
+    14.1), with the same Not known sentence and with no wait for the owner.
+  - **With the comment lock,** the claim of a stopped run is stale only
+    after 30 minutes (section 5). So a job that stopped after its question
+    goes to the owner. The GitHub Actions host has no comment lock, and its
+    next run for the job sends the dispatch.
+  - **GitHub refuses** the question or the dispatch (a 4xx answer): the job
+    waits for the owner, and the reason says which of the two GitHub
+    refused. **GitHub does not confirm** (no
+    answer, a 5xx answer, or a question with no comment id): Not known. The run writes no status and no
+    wait for the owner, and a later run reads first. Neither POST is sent
+    again in the same run.
+  - **The 30 minutes** go from the earliest question or run of the series.
+    A later one never makes the wait longer. After 30 minutes with no
+    answer the job waits for the owner. The reason says that the decider did
+    not answer, or, when the list has no run for the job, that GitHub lists
+    no run. The pause or a stop can hold the start for that whole time. The
+    limit stays a constant
+    (`Get-SfDeciderAnswerMinutes`): the decider has no worker start record,
+    and nothing reads the time limit of a work type yet
+    (SF-WORKER-TIME-LIMIT-1).
+  - **The rule for a second question.** While a question that counts or a run
+    of the series is on GitHub, only an owner's removal of
+    `factory:needs-owner` lets the coordinator ask again. When both are gone,
+    the coordinator cannot know that it asked, and it asks again (The forged
+    question, below). A question from
+    before the removal that is less than 30 minutes old still counts, so no
+    second question comes beside it.
+  - **An answer from before the newest question counts,** also when the item
+    file changed after it. A trusted answer always wins, and the coordinator
+    asks nothing while one is there. A "not sure" answer stays: the owner
+    writes the labels.
+  - **The reads.** The issue events of the job ticket (who removed the
+    label), the runs of the decider workflow, and the pause. A read that
+    fails is a failed read of the job (section 14.1), and nothing is asked.
+    HTTP 404 on the list of runs means that the target has no decider
+    workflow: the job waits for the owner with that cause. That GitHub
+    answers 404 there is not measured. The list has the limit of the test
+    record run's list (SF-TEST-RECORD-RUN-LIST-1).
+  - **Which run sees the answer.** The answer comment has the decider GitHub
+    App's token, so its `issue_comment` event starts the coordinator
+    workflow. GitHub names only `GITHUB_TOKEN` as the token whose events
+    start no run (section 14.5). A run that the App's comment starts is not
+    measured (SF-DECIDER-WORKFLOW-1). A cloud scheduled task has no
+    trigger on a comment, so its hourly run reads the answer.
+  - **Which run sees that no answer came.** The next event on the job
+    ticket, or the next run with no issue. On the GitHub Actions host no
+    schedule runs by default, so with no event the job stays at To sort and
+    waits for the decider (SF-DECIDER-NO-ANSWER-RUN-1).
+- **The forged question.** On the cloud scheduled task host a builder posts
+  as the coordinator's account, so a question record that a builder writes
+  looks like a real one. What holds, each with a test in
+  `Coordinator.Tests.ps1`:
+  - More forged questions do not hold the job: the earliest question or run
+    gives the 30 minutes.
+  - A question that somebody deletes, edits, or deletes and posts again after
+    its start gives no second start and no more time. The run stays on the
+    list.
+  - A forged first question only makes the coordinator start the decider for
+    it. The job goes to the owner after 30 minutes, as for a real one.
+  - A forged question never ends a wait for the owner. The label stops every
+    step. If another account, or an account through a GitHub App, removed
+    the label, no question counts, and the job waits for the owner again. If
+    the status comment shows a wait that no owner ended, it is the same.
+
+  What stays open (SF-DECIDER-ASK-RECORD-1 closes it):
+  - An account that can delete the question and also the workflow run removes
+    both records. The coordinator asks again and starts a new paid run. A
+    test shows it.
+  - Somebody deletes or edits the question before its run is on the list: in
+    a stop between the two writes, or while GitHub lists the run late. The
+    coordinator asks again.
+  - Who does this again and again holds the job at To sort with no wait for
+    the owner. Each new start costs a run of the decider: Claude use, and
+    GitHub Actions minutes on a private target.
+  - An account that can start a workflow can start the decider workflow
+    itself. A run with the job's number in its name makes the coordinator
+    wait for it, and the job goes to the owner after 30 minutes.
+
+  An identity that a builder cannot post as (SF-COORDINATOR-IDENTITY-1) stops
+  the forged question. It does not stop another writer who deletes or edits
+  the coordinator's comment. No question and no run gives a job fact or a
+  merge.
 - The Claude use comes from the owner's Claude plan through
   `CLAUDE_CODE_OAUTH_TOKEN`, or from API credit through `ANTHROPIC_API_KEY`
   (section 5, The decider's identity). On the owner's current plan, the
@@ -4180,6 +4314,18 @@ with no literal head (`**/secrets/**`, `*.pem`) makes every entry risky:
 each such job goes to a builder on the PC or in Anthropic's cloud. That is
 strict on purpose. The guard
 still reads the real changed files at the merge.
+
+**A pattern with `!`, `{`, `}` or a comma is refused (decided 2026-12-24 by
+the owner; SF-RISKY-GLOB-1).** The factory has no rule that removes a path
+(`!infra/**`) and no list in braces (`src/{a,b}/k.ps1`). It read each of
+these characters as plain text, so a negation or a list in braces protected
+no path that the owner meant. A plain name such as `infra,old` did protect a
+real folder of that name. The settings reader now refuses the pattern, names it, and says
+how to write it: one path pattern for each path (section 9). The other choice
+was to support lists in braces. The owner chose the refusal, because it is
+the safe choice. The refusal is for each list of path patterns in the
+settings file, and for a file of each schema version. Settings version 10 has
+the rule in its schema.
 
 The floor of risky paths (section 5, Merging) counts for routing too, so
 a job whose Paths line names `CLAUDE.md` or `.claude/agents` is risky: it
@@ -5827,9 +5973,19 @@ Azure region.
 A path pattern names a file or a folder from the root of the repository, with
 / between folders. A pattern with no `*` and no `?` matches that path and
 every path under it. The reader refuses a pattern that cannot match a path,
-and says how to write one. One function answers "is this path risky" for the
-whole factory, from this file and the floor of risky paths (section 5,
-Merging).
+and says how to write one. The reader also refuses a pattern that holds `!`,
+`{`, `}` or a comma (settings version 10; section 7, When a Paths entry is
+risky). The factory reads these characters as plain text, so the pattern
+matches only a path that has the character in its name. The owner writes one
+path pattern for each path, such as `src/a/**` and `src/b/**`. If a real path
+holds one of these characters, the owner writes `?` in its place. A pattern
+with a `?` does not cover the paths under it. So a pattern for a file ends
+with the file name (`docs/a?b.md`), and a pattern for a folder must end with
+`/**` (`infra?old/**`). The rule is the same for the four lists:
+`risk.securityPassPaths`, `risk.layer2ScanPaths`,
+`testRecord.notNeededPaths` and `testRecord.testPaths`. One function answers
+"is this path risky" for the whole factory, from this file and the floor of
+risky paths (section 5, Merging).
 
 The reader fills a default only where this document names one:
 
@@ -6832,7 +6988,10 @@ with a failed read for the job, from 0 to 3.
 - While the job waits for the owner, the count does not change. If the owner
   removes `factory:needs-owner` while GitHub still fails, the count stays at
   3: the next run with a failed read makes the job wait for the owner again.
-  The first run whose reads all work writes 0.
+  The first run whose reads all work writes 0. A run that writes no status
+  leaves the count as it is, and the next run whose reads all work writes 0
+  (for example: GitHub did not confirm the question to the decider, section
+  6).
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
@@ -6893,6 +7052,10 @@ SF-PAUSE-WORKERS-1 builds it, with a kill-resume test.
   for the owner.
 - A step that starts no worker (for example Review to CI) does not wait for
   the pause. The guard reads the pause again before a merge.
+- The question to the decider spends Claude use, so the pause stops it too
+  (SF-DECIDER-FIRE-1). At To sort the coordinator reads the pause only
+  before it asks or starts the decider. The status comment then says "The
+  factory is paused. The coordinator does not ask the decider."
 
 ### 14.3 Each work type has a time limit
 
@@ -7264,7 +7427,8 @@ and its write, the pull request stays on the commit that was read (section
   that the file does not name is `none`
   (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
   read 2026-11-29). `actions: write` replaced `actions: read` for the
-  dispatch to the merge workflow (SF-MERGE-WORKFLOW-1). With it, the token
+  dispatch to the merge workflow (SF-MERGE-WORKFLOW-1). The dispatch to the
+  decider workflow uses it too (SF-DECIDER-FIRE-1). With it, the token
   can also re-run, cancel or dispatch any workflow of the target. A re-run
   of an old merge run gets no token of the merge GitHub App: the first step
   of the merge job refuses a commit that is not the head of the default

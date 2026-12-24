@@ -1,7 +1,7 @@
 function Get-SfTargetSettingsField {
     <#
     .SYNOPSIS
-        The fields of the target settings file, schema target-settings v9, as
+        The fields of the target settings file, schema target-settings v10, as
         the reader checks them.
     .DESCRIPTION
         One entry for each field: its name, its kind, whether it is required,
@@ -27,7 +27,13 @@ function Get-SfTargetSettingsField {
     # classifier of risky paths for the factory, so a pattern it cannot match
     # must not get in.
     # A control character (a tab, a line break) is refused inside a name too.
-    $globSegment = '(?:\*\*|(?!\.{1,2}(?:/|$))(?:[^/\\*\x00-\x1F\x7F]|\*(?!\*))+)'
+    # !, {, } and a comma are refused since version 10 (SF-RISKY-GLOB-1;
+    # design section 7, When a Paths entry is risky): ConvertFrom-SfPathGlob
+    # reads each one as plain text, so !infra/** and src/{a,b}/k.ps1 matched
+    # no path that the owner meant. The rule is built from this one list, and the reader names the
+    # same characters in its refusal (RefusedCharacters).
+    $globRefused = '!{},'
+    $globSegment = '(?:\*\*|(?!\.{1,2}(?:/|$))(?:[^/\\*' + $globRefused + '\x00-\x1F\x7F]|\*(?!\*))+)'
     $globPattern = '^(?!\s)(?!.*\s$)' + $globSegment + '(?:/' + $globSegment + ')*$'
 
     # The places where a builder runs, in the words of the registry's runsOn
@@ -48,8 +54,8 @@ function Get-SfTargetSettingsField {
 
     @(
         @{ Name = 'risk'; Kind = 'object'; Required = $true; Words = 'the risky paths'; Fields = @(
-                @{ Name = 'securityPassPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $true; Words = 'the paths that need the security pass' }
-                @{ Name = 'layer2ScanPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $true; Words = 'the paths that need the layer-2 scan' }
+                @{ Name = 'securityPassPaths'; Kind = 'globs'; Pattern = $globPattern; RefusedCharacters = $globRefused; Required = $true; Words = 'the paths that need the security pass' }
+                @{ Name = 'layer2ScanPaths'; Kind = 'globs'; Pattern = $globPattern; RefusedCharacters = $globRefused; Required = $true; Words = 'the paths that need the layer-2 scan' }
             )
         }
         # SF-FAIL-BEFORE-PASS-AFTER-1 (design section 5, The test record):
@@ -59,14 +65,14 @@ function Get-SfTargetSettingsField {
         # list. With the section and no list, every job needs one.
         # Test-SfTestRecordNeeded is the one reader of the list.
         @{ Name = 'testRecord'; Kind = 'object'; Required = $false; Words = 'the test record rule'; Fields = @(
-                @{ Name = 'notNeededPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $false; Words = 'the paths that need no test record' }
+                @{ Name = 'notNeededPaths'; Kind = 'globs'; Pattern = $globPattern; RefusedCharacters = $globRefused; Required = $false; Words = 'the paths that need no test record' }
                 # SF-TEST-RECORD-WRITER-1 (design section 5, The test record,
                 # What writes it; version 6): the test command and the test
                 # files, which the test record workflow reads from main only
                 # (Get-SfTestRunPlan). The reader holds testCommand to one
                 # {testFile} item that is not the first.
                 @{ Name = 'testCommand'; Kind = 'strings'; MinItems = 2; Pattern = '^[^\u0000-\u001f\u007f]+$'; Form = 'a text with no control character'; Required = $false; Words = 'the test command' }
-                @{ Name = 'testPaths'; Kind = 'globs'; Pattern = $globPattern; Required = $false; Words = 'the patterns of the test files' }
+                @{ Name = 'testPaths'; Kind = 'globs'; Pattern = $globPattern; RefusedCharacters = $globRefused; Required = $false; Words = 'the patterns of the test files' }
             )
         }
         # SF-GAMING-REVIEW-1 (design section 5, The gaming answer, The
