@@ -243,6 +243,50 @@ Describe 'Read-SfBootstrapTarget' {
             @($script:refs | Select-Object -Unique) | Should -Be @($h)
             Should -Invoke Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter { $Path -like '*/git/ref/heads/main' }
             Should -Invoke Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter { $Path -like '*/git/trees/*' }
+            # Without recursive, GitHub's list would leave out every file in a folder.
+            Should -Invoke Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter { $Path -like '*/git/trees/*' -and $Query['recursive'] -eq '1' }
+        }
+    }
+
+    # A target with a commit and no file list is not an empty target: the plan
+    # would add files that the target already has (review of
+    # SF-BOOTSTRAP-BASE-RACE-1).
+    It 'throws Not known when the commit is there and the file list is <Case>' -ForEach @(
+        @{ Case = 'no answer'; Tree = $null }
+        @{ Case = 'an answer with no field tree'; Tree = @{ truncated = $false } }
+        @{ Case = 'a tree that is null'; Tree = @{ truncated = $false; tree = $null } }
+        @{ Case = 'a tree that is text'; Tree = @{ truncated = $false; tree = 'README.md' } }
+        @{ Case = 'a tree that is one object'; Tree = @{ truncated = $false; tree = @{ path = 'README.md'; type = 'blob' } } }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ tr = $Tree } {
+            param($tr)
+            $script:treeAnswer = $tr
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
+                if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
+                if ($Path -like '*/git/trees/*') { return $script:treeAnswer }
+                if ($Path -like '*/git/ref/heads/factory/bootstrap') { throw 'GitHub answered HTTP 404 for GET.' }
+                @()
+            }
+            { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw '*Not known*file list*'
+        }
+    }
+
+    It 'reads an empty file list as a commit with no files' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
+                if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
+                if ($Path -like '*/git/trees/*') { return (ConvertFrom-Json '{"truncated": false, "tree": []}' -AsHashtable) }
+                if ($Path -like '*/git/ref/heads/factory/bootstrap') { throw 'GitHub answered HTTP 404 for GET.' }
+                @()
+            }
+            $t = Read-SfBootstrapTarget -Repository 'contoso/app'
+            $t.hasCommits | Should -BeTrue
+            $t.headCommit | Should -BeExactly ('b' * 40)
+            @($t.paths).Count | Should -Be 0
         }
     }
 
@@ -412,6 +456,19 @@ Describe 'the open pull request is read at one commit (SF-BOOTSTRAP-VOUCH-2)' {
         $open.headCommit | Should -BeExactly ('a' * 40)
     }
 
+    It 'says the files could not be read when GitHub gives no file list for the <Which>' -ForEach @(@{ Which = 'head commit'; Id = '5' }, @{ Which = 'parent'; Id = '6' }) {
+        InModuleScope SoftwareFactory -Parameters @{ i = $Id } {
+            param($i)
+            $script:noList = $i * 40
+            Mock Invoke-SfGitHubRest {
+                if ($Path -like "*/git/trees/$script:noList") { return @{ truncated = $false } }
+                if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @() } }
+                @{ tree = @{ sha = $(if ($Path -like "*/$('a' * 40)") { '5' * 40 } else { '6' * 40 }) } }
+            }
+            $null -eq (Read-SfBootstrapCommitChange -Repository 'contoso/app' -Commit ('a' * 40) -Parent ('d' * 40)) | Should -BeTrue
+        }
+    }
+
     It 'gives an empty list, not "could not be read", for a commit that changes nothing' {
         $open = Read-SfPullFacts -New @(New-SfEntry 'x') -Old @(New-SfEntry 'x')
         $null -eq $open.files | Should -BeFalse
@@ -426,6 +483,82 @@ Describe 'the open pull request is read at one commit (SF-BOOTSTRAP-VOUCH-2)' {
     ) {
         $open = Read-SfPullFacts -New @($New | ForEach-Object { New-SfEntry @_ }) -Old @($Old | ForEach-Object { New-SfEntry @_ })
         @($open.files | ForEach-Object { "$($_.status) $($_.path) $(if ($_.text) { 'text' })" }) | Should -BeExactly $Want
+    }
+}
+
+Describe 'Read-SfBootstrapFileText: a text that GitHub did not give is Not known, never empty' {
+
+    It 'throws Not known for <Case>' -ForEach @(
+        @{ Case = 'no answer'; Answer = $null }
+        @{ Case = 'no field content'; Answer = @{ size = 3 } }
+        @{ Case = 'a content that is null'; Answer = @{ size = 0; content = $null } }
+        @{ Case = 'an empty content for a file that has a size'; Answer = @{ size = 2000000; content = '' } }
+        @{ Case = 'an empty content with no size'; Answer = @{ content = '' } }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ a = $Answer } {
+            param($a)
+            $script:fileAnswer = $a
+            Mock Invoke-SfGitHubRest { $script:fileAnswer }
+            { Read-SfBootstrapFileText -Repository 'contoso/app' -Path 'docs/a.md' -Commit ('b' * 40) } | Should -Throw '*Not known*docs/a.md*'
+        }
+    }
+
+    It 'gives an empty text for an empty file, and the text of any other file at the commit' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest {
+                if ($Query['ref'] -cne ('b' * 40)) { throw 'read at the wrong commit' }
+                if ($Path -like '*/empty.md') { return @{ size = 0; content = '' } }
+                @{ size = 3; content = "YW`nJj`n" }
+            }
+            Read-SfBootstrapFileText -Repository 'contoso/app' -Path 'docs/empty.md' -Commit ('b' * 40) | Should -BeExactly ''
+            Read-SfBootstrapFileText -Repository 'contoso/app' -Path 'docs/my file.md' -Commit ('b' * 40) | Should -BeExactly 'abc'
+            Should -Invoke Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter { $Path -ceq 'repos/contoso/app/contents/docs/my%20file.md' }
+        }
+    }
+
+    # The default branch: the run stops. The open pull request: $null, which
+    # the plan refuses as not the bootstrap's own, and the rest of the target
+    # is still read (re-check of SF-BOOTSTRAP-BASE-RACE-1). A failed read stops.
+    It '<Case>: <Want>' -ForEach @(
+        @{ Case = 'no text for a file of the default branch'; NoText = '.factory/settings.json'; Fail = $false; Want = 'stops' }
+        @{ Case = 'no text for a file of the open pull request'; NoText = '.factory/work-types.json'; Fail = $false; Want = 'gives no text for that file only' }
+        @{ Case = 'a failed read of a file of the open pull request'; NoText = '.factory/work-types.json'; Fail = $true; Want = 'stops' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ n = $NoText; f = $Fail; w = $Want } {
+            param($n, $f, $w)
+            $script:noText = $n
+            $script:failRead = $f
+            Mock Invoke-SfGitHubRest {
+                switch -Wildcard ($Path) {
+                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
+                    "*/git/commits/$('a' * 40)" { return @{ tree = @{ sha = '5' * 40 } } }
+                    "*/git/trees/$('5' * 40)" { return @{ truncated = $false; tree = @(@{ path = '.factory/settings.json'; mode = '100644'; type = 'blob'; sha = 's1' }, @{ path = '.factory/work-types.json'; mode = '100644'; type = 'blob'; sha = 's2' }) } }
+                    '*/git/commits/*' { return @{ tree = @{ sha = '7' * 40 } } }
+                    '*/git/trees/*' { return @{ truncated = $false; tree = @(@{ path = '.factory/settings.json'; mode = '100644'; type = 'blob'; sha = 's1' }) } }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40 } }) }
+                    'user' { return @{ login = 'contoso-owner' } }
+                    '*/pulls/9/commits' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'p1' }) }) }
+                    '*/compare/*' { return @{ status = 'ahead' } }
+                    '*/contents/*' { if ($Path.EndsWith($script:noText)) { if ($script:failRead) { throw "GitHub answered HTTP 502 for $Path." }; return @{ size = 5 } }; return @{ size = 2; content = 'e30=' } }
+                    '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'h' } } }
+                    default { return @() }
+                }
+            }
+            if ($w -eq 'stops') {
+                { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw "*$n*"
+                return
+            }
+            $t = Read-SfBootstrapTarget -Repository 'contoso/app'
+            $t.files['.factory/settings.json'] | Should -BeExactly '{}'
+            $file = @($t.openBootstrapPullRequest.files)[0]
+            $file.path | Should -BeExactly $n
+            $null -eq $file.text | Should -BeTrue
+            # An empty planned text does not match a text that is not known.
+            $own = Test-SfBootstrapPullRequestOwn -Open $t.openBootstrapPullRequest -Login 'contoso-owner' -Files @([pscustomobject]@{ path = $n; text = ''; change = 'add' })
+            $own.Own | Should -BeFalse
+            $own.Reasons | Should -Be @("The text of $n in it is not the text the bootstrap plans.")
+        }
     }
 }
 
@@ -549,8 +682,24 @@ Describe 'New-SfGitHubLabel and New-SfBootstrapPullRequest: the writes' {
             $progress = @{}
             { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit $c -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = '.factory/settings.json'; text = '{}' }) -Title 'T' -Body 'B' -Progress $progress -ControlIssue @{ title = 'Factory control'; body = 'b' } } | Should -Throw '*Not known*'
             Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly
-            $progress.Kind | Should -Be 'read'
+            $progress.Kind | Should -Be 'check'
             $progress.BranchMade | Should -BeFalse
+        }
+    }
+
+    It 'when the commit to build on is not known, says a check failed, and not that a GitHub call failed' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest { throw 'no call' }
+            $progress = @{}
+            $said = ''
+            try { $null = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit '' -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' -Progress $progress }
+            catch { $said = $_.Exception.Message }
+            $plan = New-SfBootstrapStop -Repository 'contoso/app' -Reason 'x'
+            $plan.Stop = $false
+            $text = (ConvertTo-SfBootstrapReport -Plan $plan -Applied $false -Made @{ Error = $said; Step = $progress['Step']; Kind = $progress['Kind']; Labels = @() }) -join "`n"
+            $text | Should -Match 'A check of the bootstrap failed at this step: check the plan before the pull request\.'
+            $text | Should -Match 'The bootstrap said: Not known'
+            $text | Should -Not -Match 'GitHub said|from GitHub failed|refused a write'
         }
     }
 
@@ -570,6 +719,7 @@ Describe 'New-SfGitHubLabel and New-SfBootstrapPullRequest: the writes' {
             $progress = @{}
             { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit ('b' * 40) -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' -Progress $progress } | Should -Throw '*no commit id*'
             $progress.BranchMade | Should -BeFalse
+            $progress.Kind | Should -Be 'check'
             Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly -ParameterFilter { $Path -like '*/git/refs' -or $Path -like '*/pulls' }
         }
     }

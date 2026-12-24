@@ -3,7 +3,7 @@
 **DONE 2026-12-24.** PR: fix/sf-bootstrap-base-race-1-build-on-the-commit-that-was-read.
 Filed 2026-11-29 by the review of SF-ACTIONS-BOOTSTRAP-1. Kind: code.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-BOOTSTRAP-BASE-RACE-1** | 2026-12-24. **The bootstrap builds its pull request on the commit it read, so a later push is never written over.** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-BOOTSTRAP-BASE-RACE-1** | 2026-12-24. **The bootstrap builds its pull request on the commit it read, not on a later push that the plan did not see.** |
 
 ## What is wrong
 
@@ -57,17 +57,22 @@ window open, between the check and the write. A build on the read commit has
 no window, and the owner does not have to run it again.
 
 **What a moved branch means now.** The pull request starts from the older
-commit, so GitHub merges the push and the bootstrap's commit together. If
-both change the same lines, the pull request has a conflict and the owner
-sees it. If the default branch was force-pushed during the run, the pull
-request can also show the commits that the force push took out.
+commit, so the push is not in the bootstrap's commit. Not verified: that
+GitHub shows a conflict and refuses the merge when both change the same lines
+(SF-BOOTSTRAP-PIN-SANDBOX-1). If a force push took commits out of the default
+branch during the run, the bootstrap's commit still has them as ancestors. A
+merge commit then brings them back into the default branch. The old code did
+not have this case, because it built on the head after the force push. A
+second run stops on such a pull request, as before: its commit does not start
+from a commit of the default branch.
+SF-BOOTSTRAP-CONFLICT-1 holds the words for the owner in both cases.
 
 **Not changed.** The compare that tells whether the default branch holds the
 parent of an open bootstrap pull request still names the branch. It decides
 no file text. `Test-SfFactoryReady` uses the same read, so its lines now come
 from one commit too.
 
-**Tests.** `tests/unit/BootstrapRun.Tests.ps1` (64): a run with a fake GitHub
+**Tests.** `tests/unit/BootstrapRun.Tests.ps1` (79 after the review): a run with a fake GitHub
 whose default branch moves after the read (it failed on the old code, which
 built on the later push); one head read, and the tree and each file text at
 that commit; missing and malformed ids in the read and in the write; the
@@ -89,3 +94,39 @@ head not asked further; the refused commit named as a write.
 
 **New items.** SF-BOOTSTRAP-PIN-SANDBOX-1 (the sandbox run) and
 SF-BOOTSTRAP-CONFLICT-1 (the bootstrap says what to do with a conflict).
+
+**The review, round 1.** Each finding and what was done:
+
+1. A commit with no file list was read as an empty target. Fixed: with a
+   commit, an answer that is null, has no `tree`, or has a `tree` that is not
+   a list is Not known. An empty list is a commit with no files. The same
+   shape in the two file text reads is fixed in one function,
+   `Read-SfBootstrapFileText`: no `content` is Not known, and an empty
+   `content` is an empty file only when the answer says size 0. The other
+   reads of the function already stop on a null answer.
+2. The sentences about a conflict had no source. They now say "not
+   verified", and SF-BOOTSTRAP-PIN-SANDBOX-1 holds the case.
+3. No test held `recursive` of the tree read. One does now.
+4. The force push case is in design section 13 and above.
+5. A commit id that the pull request step refuses was reported as a failed
+   read from GitHub. The step now has the kind `check`, and the report says
+   that a check of the bootstrap failed.
+6. The review-traps skill has the new kind.
+
+**Mutation checks of round 1: 16 applied, 15 caught.** The survivor removed a
+test for a missing size that the next test already covers, so that term is
+gone from the code. Caught: the file list not checked; a null answer read as
+an empty target; a `tree` of any type; an empty list refused; `recursive`
+left out; the file text not checked; a content of any type; any size read as
+an empty file; an empty file refused; a text read at no commit; the text of
+the pull request, and of the default branch, read at another commit; the
+refused commit named as a read; the report does not know a check; the report
+says that GitHub said it.
+
+**The re-check of round 1** said SHIP, with one note. A file with no text in
+the open bootstrap pull request stopped the whole read, so the owner lost
+the line "The bootstrap did not make it, or it changed", and the readiness
+check lost the target. Fixed: that file alone has no text, and the plan
+refuses the pull request as before. A failed read still stops. Mutation
+checks: 3 applied, 3 caught (the stop back for that file; a failed read taken
+as no text; an empty text in place of no text).

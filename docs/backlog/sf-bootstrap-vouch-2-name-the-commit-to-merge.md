@@ -85,7 +85,7 @@ break inside a name does not add a line. The other fields of the object that
 `docs/agent-guide.md` name the commit.
 
 **Tests.** `tests/unit/Bootstrap.Tests.ps1` (148) and
-`tests/unit/BootstrapRun.Tests.ps1` (80): the merge line of both cases and of
+`tests/unit/BootstrapRun.Tests.ps1` (98): the merge line of both cases and of
 a plan; a push between the two reads; the difference of two file trees; the
 refusals; the filter with a control character and a line break in a path, an
 import source, an author, a label, a branch name and an error. 36 of them
@@ -93,16 +93,18 @@ failed on the old code. The mocks in `ActionsBootstrap.Tests.ps1`,
 `InstallNovice.Tests.ps1` and `WorkTypeScriptBootstrap.Tests.ps1` answer the
 new reads.
 
-**Mutation checks: 40 applied, 40 caught.** The first run had 5
+**Mutation checks: 43 applied, 43 caught.** The first run had 5
 survivors. Four were missing tests, now added. One condition was not needed,
 and it is removed. The mutations:
 
-- the tree read (12): a list that is not whole is used, for the head and for
-  each of the two trees; paths ignore case; folders count; a removed file is
-  not named so; the id or the mode is not compared; a file that is not plain
-  gets a text; changed is named added; an empty list becomes "not read"; the
-  text is read at the branch;
-- the commit (11): a head id that is not full; a listed commit that is not
+- the tree read (14): a file list that is cut short, or that is missing, is
+  used; the head, or the parent, is not checked; paths ignore case; folders
+  count; a removed file is not named so; the id, or the mode, is not
+  compared; a file that is not plain gets a text; changed is named added; an
+  empty list becomes "not read"; the text is read at the parent; a file with
+  no text stops the run;
+- the commit (12): the missing id of a made commit reported as a refused
+  write; a head id that is not full; a listed commit that is not
   the head; more than one commit; the made id not checked; another id
   returned; the head named with no check; the vouching with no id; a short id
   in the line; no id given to the line; the line not replaced; the base

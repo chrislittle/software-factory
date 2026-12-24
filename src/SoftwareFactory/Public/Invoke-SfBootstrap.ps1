@@ -38,7 +38,7 @@ function Invoke-SfBootstrap {
         that the run checked or made (SF-BOOTSTRAP-VOUCH-2).
     .OUTPUTS
         Plan, Applied, PullRequestUrl, Error, Made (the labels made, the step that
-        failed and whether it was a read or a write, BranchMade, PullRequestMade,
+        failed and whether it was a read, a write or a check, BranchMade, PullRequestMade,
         ControlIssueNumber) and Report (the lines the owner reads).
     .EXAMPLE
         Invoke-SfBootstrap -Repository contoso/app -Tools claude -AcceptUnproven claude-cloud-reviewer, claude-cloud-security-reviewer -PlanOnly
