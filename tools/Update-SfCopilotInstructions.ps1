@@ -4,9 +4,9 @@
     Writes .github/copilot-instructions.md and .github/skills/code-review/SKILL.md
     from the rule sources.
 .DESCRIPTION
-    Claude Code and GitHub Copilot both read CLAUDE.md, AGENTS.md and the skills
-    in .claude/skills. Claude Code does not read .github/copilot-instructions.md,
-    so no rule may live only there. This file is therefore GENERATED, from:
+    The rules live in CLAUDE.md, AGENTS.md and the skills in .claude/skills.
+    Claude Code does not read .github/copilot-instructions.md, so no rule may
+    live only there. This file is therefore GENERATED, from:
 
       - the block between the copilot-essentials markers in CLAUDE.md (the rules
         every task needs);
@@ -15,12 +15,23 @@
       - the name and description of every skill, so a reader of this one file
         sees which skill holds which area.
 
-    Copilot follows no link, so the essentials are written out in full.
+    The essentials are written out in full, so a reader that follows no link
+    has them.
 
     It also writes .github/skills/code-review/SKILL.md, a copy of
-    .claude/skills/review-rules/SKILL.md named code-review: Copilot code review
-    reads a skill folder named code-review, and Claude Code does not read
-    .github/skills, so the copy does not hide Claude Code's own /code-review.
+    .claude/skills/review-rules/SKILL.md named code-review, for Copilot code
+    review. Claude Code does not read .github/skills, so the copy does not hide
+    Claude Code's own /code-review.
+
+    Three facts about Copilot are NOT VERIFIED (2026-12-24: the cloud session
+    could not open docs.github.com). SF-COPILOT-FACTS-1 is the item for them:
+      - Copilot reads the skills in .claude/skills;
+      - Copilot code review reads a skill folder named code-review;
+      - Copilot follows no link in its instructions.
+    .github/copilot-instructions.md needs none of the three to be true: each
+    rule that every task needs is written out in it.
+    .github/skills/code-review/SKILL.md needs the second one: if it is false,
+    that copy has no reader.
 
     Run it after you change the essentials block, a hard rule's title or
     summary, a skill's name or description, or the review-rules skill.
@@ -109,7 +120,7 @@ function Get-SfCopilotInstructions {
         ''
         '# Instructions for GitHub Copilot and other assistants'
         ''
-        'The rules of this repository are in CLAUDE.md (the hard rules), AGENTS.md (how work is claimed, branched, tested, reviewed and merged), docs/design.md (the design, authoritative) and the skills in `.claude/skills/` (one area each). Read them before you change anything. Links are not followed, so the rules every task needs are written out below.'
+        'The rules of this repository are in CLAUDE.md (the hard rules), AGENTS.md (how work is claimed, branched, tested, reviewed and merged), docs/design.md (the design, authoritative) and the skills in `.claude/skills/` (one area each). Read them before you change anything. The rules every task needs are also written out below.'
         ''
         '## Every task'
         ''
