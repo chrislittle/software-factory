@@ -581,6 +581,152 @@ Describe 'no group runs on after its parent (review of SF-TEST-PARALLEL-1, AGENT
     }
 }
 
+Describe 'the shares: one part of the test files for each CI job (SF-CI-SHARD-1)' {
+    BeforeAll {
+        function Get-SfRealWeights {
+            <# The weights of this repository's own test files, as a run makes them. #>
+            $root = Join-Path $script:repoRoot 'tests' 'unit'
+            $sizes = @{}
+            foreach ($f in Get-ChildItem -LiteralPath $root -Filter '*.Tests.ps1' -Recurse -File) { $sizes[(Get-SfTestKey -Root $root -File $f.FullName)] = Get-SfTestFileSize -Path $f.FullName }
+            Get-SfTestWeights -Sizes $sizes -Measured (Read-SfTestTimings -Path (Join-Path $script:repoRoot 'tests' 'test-timings.json'))
+        }
+        function Invoke-SfShare {
+            <# One share of a folder, run by the tool in its own process. #>
+            param([string]$Dir, [int]$Shard, [int]$Count, [string]$Report, [string[]]$More = @())
+            $timings = Join-Path $TestDrive 'none.json'
+            $list = @('-TestPath', $Dir, '-Groups', '1', '-PesterVersion', $script:pesterVersion, '-TimingsFile', $timings, '-Shard', "$Shard", '-ShardCount', "$Count", '-ShowTimings') + $More
+            if ($Report) { $list += @('-ShardReport', $Report) }
+            Invoke-SfTestTool -Path $script:tool -Arguments $list
+        }
+    }
+
+    It 'puts every test file of this repository in exactly one of <_> shares, and leaves no share empty' -ForEach (1..8) {
+        $weights = Get-SfRealWeights
+        [string[]]$want = @($weights.Keys); [Array]::Sort($want, [System.StringComparer]::Ordinal)
+        $want.Count | Should -BeGreaterOrEqual 70
+        $shares = Split-SfTestGroups -Weights $weights -Count $_ -FirstWeight (Get-SfGatesWeight -ByTime $true)
+        $shares.Count | Should -Be $_
+        [string[]]$got = @($shares | ForEach-Object { $_ }); [Array]::Sort($got, [System.StringComparer]::Ordinal)
+        $got | Should -Be $want
+        @($shares | Where-Object { @($_).Count -eq 0 }).Count | Should -Be 0
+    }
+
+    It 'gives the first share less of the tests, by the weight of the gates' {
+        $weights = @{}
+        foreach ($n in 1..12) { $weights["f$n"] = 10 }
+        $shares = Split-SfTestGroups -Weights $weights -Count 3 -FirstWeight 30
+        @($shares | ForEach-Object { @($_).Count }) | Should -Be @(2, 5, 5)
+    }
+
+    It 'gives the gates a weight when the split is by time, and none when it is by size' {
+        Get-SfGatesWeight -ByTime $true | Should -BeGreaterThan 0
+        Get-SfGatesWeight -ByTime $false | Should -Be 0
+    }
+
+    It 'runs each file in one share, every share in its own process with the same split id, and each passed share reports' {
+        $files = @{}
+        foreach ($n in 1..7) { $files["F$n.Tests.ps1"] = $script:passing + (' ' * $n) }
+        $dir = New-SfTestSuite $files
+        $report = Join-Path $TestDrive ('report-' + [guid]::NewGuid().ToString('n'))
+        [System.IO.File]::WriteAllText($report, "kept=1`n")
+        $ran = foreach ($n in 1..3) {
+            $r = Invoke-SfShare -Dir $dir -Shard $n -Count 3 -Report $report
+            $r.ExitCode | Should -Be 0
+            [regex]::Matches($r.Text, '(?m)^sf-test-seconds \S+ (\S+)$') | ForEach-Object { $_.Groups[1].Value }
+        }
+        @($ran | Sort-Object) | Should -Be @($files.Keys | Sort-Object)
+        $lines = @([System.IO.File]::ReadAllLines($report))
+        $lines.Count | Should -Be 4
+        $lines[0] | Should -BeExactly 'kept=1'
+        $id = [regex]::Match($lines[1], 'split ([0-9a-f]{12}),').Groups[1].Value
+        $id | Should -Not -BeNullOrEmpty
+        $lines[1..3] | Should -Be @("share_1=share 1 of 3, split $id, files 3 of 7", "share_2=share 2 of 3, split $id, files 2 of 7", "share_3=share 3 of 3, split $id, files 2 of 7")
+    }
+
+    It 'takes the gates weight in a run by time: share 1 gets no file that another share can take' {
+        # Two files of 1 ms: with the gates in share 1, both go to share 2.
+        $dir = New-SfTestSuite @{ 'A.Tests.ps1' = $script:passing; 'B.Tests.ps1' = $script:passing }
+        $timings = Join-Path $TestDrive 'two.json'
+        [System.IO.File]::WriteAllText($timings, '{"seconds":{"A.Tests.ps1":0.001,"B.Tests.ps1":0.001}}')
+        $common = @('-TestPath', $dir, '-Groups', '1', '-PesterVersion', $script:pesterVersion, '-TimingsFile', $timings, '-ShardCount', '2')
+        $r = Invoke-SfTestTool -Path $script:tool -Arguments ($common + @('-Shard', '2'))
+        $r.Text | Should -Match 'Share 2 of 2 \(split [0-9a-f]{12}\): 2 of 2 test files\.'
+        $r.ExitCode | Should -Be 0
+        $report = Join-Path $TestDrive ('report-' + [guid]::NewGuid().ToString('n'))
+        $r = Invoke-SfTestTool -Path $script:tool -Arguments ($common + @('-Shard', '1', '-GatesRan', '-ShardReport', $report))
+        $r.Text | Should -Match 'This share ran the gates only\.'
+        $r.ExitCode | Should -Be 0
+        [System.IO.File]::ReadAllText($report) | Should -Match '^share_1=share 1 of 2, split [0-9a-f]{12}, files 0 of 2\n$'
+        # With no gates, the same share ran nothing at all.
+        $r = Invoke-SfTestTool -Path $script:tool -Arguments ($common + @('-Shard', '1'))
+        $r.Text | Should -Match 'FAIL share 1 of 2 has no test file'
+        $r.ExitCode | Should -Be 1
+    }
+
+    It 'fails a share with no file that is not the gates share, and it does not report' {
+        $dir = New-SfTestSuite @{ 'A.Tests.ps1' = $script:passing }
+        $report = Join-Path $TestDrive ('report-' + [guid]::NewGuid().ToString('n'))
+        $r = Invoke-SfShare -Dir $dir -Shard 2 -Count 2 -Report $report -More @('-GatesRan')
+        $r.Text | Should -Match 'FAIL share 2 of 2 has no test file'
+        $r.ExitCode | Should -Be 1
+        Test-Path -LiteralPath $report | Should -BeFalse
+    }
+
+    It 'a share with a failed test fails, and does not report' {
+        $dir = New-SfTestSuite @{ 'B.Tests.ps1' = $script:failing }
+        $report = Join-Path $TestDrive ('report-' + [guid]::NewGuid().ToString('n'))
+        $r = Invoke-SfShare -Dir $dir -Shard 1 -Count 1 -Report $report
+        $r.ExitCode | Should -Be 1
+        Test-Path -LiteralPath $report | Should -BeFalse
+    }
+
+    It 'the <Tool> stops on <What>' -ForEach @(
+        foreach ($t in 'tool', 'runner') {
+            @{ Tool = $t; What = 'a share with no count'; More = @('-Shard', '1'); Want = 'Give -Shard and -ShardCount together'; OneFile = $true }
+            @{ Tool = $t; What = 'a count with no share'; More = @('-ShardCount', '2'); Want = 'Give -Shard and -ShardCount together'; OneFile = $true }
+            @{ Tool = $t; What = 'a share past the count'; More = @('-Shard', '3', '-ShardCount', '2'); Want = 'There is no share 3 of 2' }
+            @{ Tool = $t; What = 'a report with no share'; More = @('-ShardReport', 'x'); Want = 'Give -ShardReport only with -Shard'; OneFile = $true }
+            @{ Tool = $t; What = 'a share of one file'; More = @('-Shard', '1', '-ShardCount', '1'); Want = 'one file has no shares'; OneFile = $true }
+        }
+    ) {
+        $dir = New-SfTestSuite @{ 'A.Tests.ps1' = $script:passing }
+        $path = if ($OneFile) { Join-Path $dir 'A.Tests.ps1' } else { $dir }
+        [string[]]$first = if ($Tool -eq 'tool') { @('-PesterVersion', $script:pesterVersion) } else { @('-TestsOnly') }
+        $file = if ($Tool -eq 'tool') { $script:tool } else { $script:runner }
+        $r = Invoke-SfTestTool -Path $file -Arguments ($first + @('-TestPath', $path, '-Groups', '1') + $More)
+        $r.ExitCode | Should -Not -Be 0
+        $r.Text | Should -Match $Want
+        $r.Text | Should -Not -Match '\d+ passed'
+    }
+
+    It 'the test runner runs the analyzer in share 1 only: share <Shard>, analyzer <Want>' -ForEach @(
+        @{ Shard = 1; Want = $true }
+        @{ Shard = 2; Want = $false }
+    ) {
+        # A copy of the two tools in a repository of its own, whose analyzer
+        # finds an error: a share that runs the analyzer fails on it.
+        $root = Join-Path $TestDrive ('repo-' + [guid]::NewGuid().ToString('n'))
+        foreach ($d in 'tools', 'src', 'tests') { $null = [System.IO.Directory]::CreateDirectory((Join-Path $root $d)) }
+        foreach ($t in $script:tool, $script:runner) { Copy-Item -LiteralPath $t -Destination (Join-Path $root 'tools') }
+        Copy-Item -LiteralPath (Join-Path $script:repoRoot 'PSScriptAnalyzerSettings.psd1') -Destination $root
+        [System.IO.File]::WriteAllText((Join-Path $root 'src' 'bad.ps1'), 'function Get-X { param([string]$Password, [string]$UserName) ConvertTo-SecureString -String "x" -AsPlainText -Force }')
+        $dir = New-SfTestSuite @{ 'A.Tests.ps1' = $script:passing; 'B.Tests.ps1' = $script:passing }
+        $report = Join-Path $TestDrive ('report-' + [guid]::NewGuid().ToString('n'))
+        $r = Invoke-SfTestTool -Path (Join-Path $root 'tools' 'Invoke-SfTests.ps1') -Arguments @('-NoJs', '-TestPath', $dir, '-Groups', '1', '-Shard', "$Shard", '-ShardCount', '2', '-ShardReport', $report)
+        if ($Want) {
+            $r.Text | Should -Match 'PSScriptAnalyzer error\(s\)'
+            $r.ExitCode | Should -Not -Be 0
+            Test-Path -LiteralPath $report | Should -BeFalse
+        }
+        else {
+            $r.Text | Should -Not -Match 'PSScriptAnalyzer'
+            $r.Text | Should -Match '1 passed, 0 failed'
+            $r.ExitCode | Should -Be 0
+            [System.IO.File]::ReadAllText($report) | Should -Match '^share_2=share 2 of 2, '
+        }
+    }
+}
+
 Describe 'Update-SfTestTimings: the timings file, from the lines a run writes' {
     It 'reads each "sf-test-seconds" line, wherever it starts, and keeps the larger time of a file named twice' {
         $text = "2026-12-14T10:00:00Z sf-test-seconds 1.50 A.Tests.ps1`nnoise`nsf-test-seconds 2.25 sub/B.Tests.ps1`nsf-test-seconds 0.75 A.Tests.ps1`n"
