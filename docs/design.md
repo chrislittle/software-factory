@@ -1344,7 +1344,9 @@ owner decides only when the decider is not sure. This part is not built
 - If the decider is not sure, it writes no priority label. The job waits for
   the owner. The owner gets a judgement question in Your actions, with the
   four priorities as choices and a recommendation (SF-JUDGEMENT-QUESTIONS-1).
-- The owner can change the priority of any job at any time in the app.
+- The owner can change the priority of any job at any time in the app. This
+  is not built (SF-APP-ACTIONS-1). Until then, the owner changes the label on
+  GitHub.
 - The decider proposes only for a job ticket that has no priority label. It
   never replaces a priority label that is on the job ticket, whoever set it.
   So a priority that the owner set stays. A work type label has the same
@@ -3778,13 +3780,13 @@ CI runners in its settings file (section 9), not from the factory.
 |---|---|---|---|---|
 | Claude Code GitHub Action builder (not built; since 2026-12-14 the second choice of Claude builder, after the Claude cloud builder) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
 | Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
-| GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model chosen in Copilot CLI (to be measured) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
+| GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
 | GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
 | Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
-| Independent reviewer | the target's reviewer agent | Claude Opus | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
-| Security reviewer | the target's security reviewer agent | Claude Opus | as the Independent reviewer | One per item in review on a risky path |
+| Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.5 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
+| Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.5 | as the Independent reviewer | One per item in review on a risky path |
 | Copilot code review at Max (to be proven as a reviewer) | GitHub Copilot code review, effort Max | several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol), about $10 each | A GitHub Actions job | One per pull request |
-| Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model chosen in Copilot CLI (to be measured) | To be proven, in the review bake-off | One per item in review |
+| Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | To be proven, in the review bake-off | One per item in review |
 
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
@@ -3800,12 +3802,13 @@ that is set in the tool itself:
 - Claude Code on the PC: the `model` line of the agent file, or the default
   of Claude Code;
 - the Copilot cloud agent: Auto, when the assignment call names no model;
-- GitHub Copilot CLI: the model that the organization setting fixes
-  (measured, SF-COPILOT-CLI-1).
+- GitHub Copilot CLI: the model that is set in the tool. In the one run of
+  SF-COPILOT-CLI-1, an organization setting fixed the model.
 
 SF-MODEL-CHOICE-1 lists the documentation page of each tool, read 2026-11-30,
-and makes the field take effect. Until then, the app and the user guide must
-not show the model as the model that runs (SF-APP-HONEST-1). One rule reads
+and makes the field take effect. Until then, the app and the user guide say
+beside each model that the factory does not use it yet to start a worker
+(SF-APP-HONEST-1). One rule reads
 the field today: the model family of a work type (below). It gives the owner
 a fact, and it starts no worker.
 
@@ -3886,7 +3889,8 @@ The running jobs of a type that is off still count against its limit. Jobs
 that only a PC builder can take wait while the PC is
 off. How two builders of one place split work while both are on is in "The
 Claude path and the GitHub Copilot path", below. The owner can change the
-work type of one job in the app.
+work type of one job with its `worker:<type>` label on GitHub. A change in
+the app is not built (SF-APP-ACTIONS-1).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
@@ -4020,8 +4024,8 @@ measured:
 The compare holds the case of each word. The `product` field never gives a
 family: GitHub Copilot is a product, never a family. Copilot code review at
 Max names Claude and GPT models together, so its family is Not known. The
-Copilot CLI entries say that their model is to be measured, so their family
-is Not known too.
+Copilot CLI entries say that the model is set in the tool or by an
+organization setting. That names no model, so their family is Not known too.
 
 - The builder is the job's own work type, from its `worker:<type>` label.
   The reviewer is the work type that the coordinator starts for the review:
@@ -5935,6 +5939,24 @@ types, Routing rules, Version rules, Compute, Connections (health of each sign-i
 and token, the coordinator, the decider, the API credit, and the local tools),
 Settings. Every opened part has Cancel or Close and Escape. Lists sort, filter and
 page so hundreds of rows stay readable.
+
+**Values that the app only shows (SF-APP-HONEST-1).** The app can change one
+thing: the pause. Every other value comes from `.factory/settings.json` or
+`.factory/work-types.json`, and the owner changes it with a pull request. So:
+
+- Each screen that shows such a value names the file and the field, and says
+  how to change it.
+- Each field of the two files is on a screen. A node test reads the schemas
+  and holds the screens to them.
+- A value that no code of the factory uses yet has "Not used by the factory
+  yet" beside it. One list in the app names these fields. A node test finds
+  the fields of both files that no code of the module reads, and holds the
+  list to them. So the words go away when a part starts to use a field.
+- The model of a work type says "Not used by the factory yet to start a
+  worker" (section 7, The model is a label for now).
+- An optional field that the file leaves out says "Not set". Words after it
+  say what the reader's default does. A required field
+  that is missing, and a value of a wrong form, says "Not known".
 
 **The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
 approved: a dark status bar and navigation rail, the stages with their

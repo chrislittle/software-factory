@@ -27,8 +27,34 @@ bumped that schema.
 The rule does not say which is right. The next builder can read it either
 way.
 
+## Two more descriptions wait for this answer
+
+Added 2026-12-24 by SF-APP-HONEST-1. The descriptions of
+`schemas/work-types.schema.json` and `schemas/target-settings.schema.json`
+say that the owner changes the file through the app. That is false: the app
+can only pause and resume (`schemas/app-action.schema.json`). SF-APP-HONEST-1
+left both schemas as `main` has them, because hard rule 1 as written asks for
+a version bump, and a bump makes readers refuse documents for no change in
+shape. This item now holds the change.
+
+In each file, replace the words "the owner changes it through the app" in
+the top `description` with these words, and keep the rest of the text:
+
+> the owner changes it with a pull request; the app shows it and cannot change it
+
+So the two sentences become:
+
+- `work-types`: "The bootstrap writes it as .factory/work-types.json in the target (design section 13); the owner changes it with a pull request; the app shows it and cannot change it."
+- `target-settings`: "The bootstrap writes it as .factory/settings.json in the target (design section 13); the owner changes it with a pull request; the app shows it and cannot change it."
+
+The description of `model` in `work-types` also says "or what is still to be
+measured". Check it at the same time against SF-MODEL-CHOICE-1.
+
 ## What it must prove
 
+- The descriptions of `work-types` and `target-settings` have the exact words
+  above, and no schema description says that the owner changes a file in the
+  app.
 - The description of `ciResultRun` says a job named CI result of a
   workflow run, and that its link is the page of the job. The version rule
   that this item decides is followed.
