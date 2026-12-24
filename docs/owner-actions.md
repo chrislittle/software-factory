@@ -583,29 +583,6 @@ and what waits for it.
     - What waits: every start of the Copilot cloud agent with no PC, and the
       sandbox run of SF-COPILOT-AGENT-START-NO-PC-1.
 
-18. **Switch on private vulnerability reporting for software-factory** (SF-PRIVATE-REPORTING-1).
-    - Why: `SECURITY.md` tells a reporter to use GitHub's private report
-      form. The form is there only while this setting is on.
-    - What was measured: the setting was off on 2026-12-24 (GitHub's REST
-      interface answered `"enabled": false`).
-    - Do this (GitHub, Configuring private vulnerability reporting for a
-      repository; the documentation source was read 2026-12-24, and the live
-      page was not opened):
-      1. Open the software-factory repository on GitHub. Click **Settings**.
-      2. In the sidebar, click **Advanced Security**.
-      3. Next to **Private vulnerability reporting**, click **Enable**.
-    - This changes a repository setting, so the build session does not do it.
-    - What waits: the private report form. While the setting is off, a
-      reporter cannot start a private report. The reporter opens an issue
-      with no details.
-    - If such an issue comes before then, open a draft security advisory for
-      the details. GitHub says: "You can create a draft security advisory to
-      privately discuss and fix a security vulnerability". Then add the
-      reporter to the advisory as a collaborator. (GitHub's documentation
-      source of the pages Creating a repository security advisory, read
-      2026-12-24 by the independent review, and Adding a collaborator to a
-      repository security advisory, read 2026-12-24. The live pages were
-      not opened.)
 
 20. **Limit comments to collaborators in each public target, and set the limit
     again before it ends** (SF-STRANGER-RUNS-1, design section 13, The
@@ -662,6 +639,10 @@ and what waits for it.
   repository gets the review and the security pass (SF-OWN-RULES-RISKY-PATH-1).
   This closes open item 19. AGENTS.md section 5 names `CLAUDE.md`, `AGENTS.md`
   and `.claude/` since 2026-12-24.
+- 2026-12-24: private vulnerability reporting is on for software-factory
+  (action 18, SF-PRIVATE-REPORTING-1). Measured: GitHub's REST
+  interface answered `"enabled": true`. Not measured: nobody opened the
+  report form as a reporter.
 - 2026-12-10: the owner said yes to a Windows CI job (old action 9). It costs
   no money, because the repository is public (SF-OWNER-DECISIONS-1).
   SF-CI-WINDOWS-1 built it on 2026-12-24.

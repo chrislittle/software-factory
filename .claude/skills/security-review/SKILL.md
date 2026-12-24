@@ -73,7 +73,10 @@ PERMISSIONS
   escaping.
 - **CI.** `pull_request_target` or `workflow_run` that runs code from a fork
   with secrets; an action not pinned by commit SHA; `permissions:` wider than
-  `contents: read` without a reason.
+  `contents: read` without a reason; `continue-on-error` on a job that
+  `CI result` needs, or on a step of it, also in a workflow or an action that
+  the CI uses; a test step that cannot fail (`|| true`, `exit 0`, a test
+  script that runs no test).
 - **A real identifier** written into a file (CLAUDE.md hard rule 11).
 
 ## Kinds found
