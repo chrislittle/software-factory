@@ -204,7 +204,7 @@ function Read-SfSettingsValue {
                     if ($one -cmatch $refused) {
                         $Refusals.Add("$named holds a character that a path pattern cannot hold.")
                         $plainText++
-                        $one = $one -creplace $refused, 'x'
+                        $one = $one -creplace "$refused", 'x'
                     }
                     if ($one -cnotmatch $Field.Pattern) {
                         $Refusals.Add("$named cannot match a path.")
