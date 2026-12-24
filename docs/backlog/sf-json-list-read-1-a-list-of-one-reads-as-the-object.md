@@ -133,9 +133,14 @@ refuses the list, with the same answer.
   list now has that read, and the copy that `snapshotSource` makes, which was
   missing too. The review-traps skill has this kind of defect as a new entry.
 - Note: `Read-SfPcWorkerRecord` and `Read-SfPcWorkerExit` refuse a list
-  because the read of a field throws, where other readers check for one JSON
-  object. The code stays: with that check added, no test could tell it from
+  because the read of a field gives null, or throws in strict mode, where other
+  readers check for one JSON object. The code stays: with that check added, no test could tell it from
   the code without it (two mutations survived). A comment at each reader says
   how it refuses the list.
 - Note: SF-JSON-LIST-READ-2 now gives the answer of the merge call first, as
   the most important gap.
+
+**Security pass (2026-12-24, commit cc23644): clean, 0 to fix, 1 note.** The
+comments at those two readers said that the read of a field on a list always
+throws. A run with PowerShell 7.5.4 showed that it gives null, and throws only
+in strict mode. The answer is not-known both ways. The comments are corrected.

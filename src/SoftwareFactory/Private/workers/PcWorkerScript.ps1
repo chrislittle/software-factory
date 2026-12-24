@@ -35,8 +35,8 @@ function Read-SfPcWorkerRecord {
     if (-not [System.IO.File]::Exists($file)) { return 'none' }
     try {
         # -NoEnumerate: a list with one object in it must stay a list, never
-        # read as that object (SF-JSON-LIST-READ-1). A list has no field id, so
-        # the read of it throws, and the answer is not-known.
+        # read as that object (SF-JSON-LIST-READ-1). A list has no field id: the
+        # read of it gives null, or throws in strict mode. Both are not-known.
         $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
         $id = $doc['id']
         $ticks = $doc['startTicks']
@@ -54,7 +54,8 @@ function Read-SfPcWorkerExit {
     if (-not [System.IO.File]::Exists($file)) { return 'none' }
     try {
         # -NoEnumerate: as in Read-SfPcWorkerRecord. A list has no field
-        # exitCode, so the read of it throws, and the answer is not-known.
+        # exitCode: the read gives null, or throws in strict mode. Both are
+        # not-known.
         $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
         $code = $doc['exitCode']
         if ($code -isnot [int] -and $code -isnot [long]) { return 'not-known' }
