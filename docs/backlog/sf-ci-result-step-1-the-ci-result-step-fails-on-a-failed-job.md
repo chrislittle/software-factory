@@ -145,7 +145,7 @@ tests take away each one in turn, and the guard says Not known. The guard
 refuses a version 7 proof, also when it holds all four. The design says beside
 each field since which version the proof has it.
 
-Mutation checks of the version and of the joined fields: MUTN applied, MUTN
+Mutation checks of the version and of the joined fields: 17 applied, 17
 caught.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
