@@ -135,3 +135,25 @@ another run) and SF-PC-WORKER-FOLDER-MOVE-SANDBOX-1.
 7. **"The command stopped the worker" after `not-running`.** Fixed here, one
    line and a test: this item gives a stopped job whose run stopped just
    after its claim that answer, and no worker ran.
+
+### The re-check of 2026-12-24 (FIX FIRST at ca4bfd53)
+
+1. **"The worker did not run." was false for a worker that ran and ended.**
+   The line now says "The worker was not running." A test has a builder that
+   ran and ended with no end record, and a stopped job. The test where
+   nothing started stays.
+2. **The refusal for a path that cannot be read had no test.** Three tests
+   make the read fail: at the worker folder and at the job folder before the
+   claim, and at the worker folder before the clear. The walk to the first
+   part that is there now ends at a part that it cannot read, so the owner
+   gets that reason.
+3. **The advice about a link also followed the reason with no link.** Each
+   reason has its own advice (`Get-SfPcFolderLinkWords`), and it names the
+   worker folder. The two functions that are shared with
+   SF-PC-WORKER-FOLDERS-1 did not change.
+
+**Mutation checks of the re-check.** 7 applied, 7 caught. New: a path that
+cannot be read counts as no link; the walk throws at a part that it cannot
+read; every reason gets the link advice; every reason gets the read advice;
+the advice names the full path. Run again, because their code changed: a stop
+with no process says stopped; a link whose target is gone is not seen.
