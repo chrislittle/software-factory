@@ -618,17 +618,6 @@ and what waits for it.
       repository security advisory, read 2026-12-24. The live pages were
       not opened.)
 
-21. **Decide if a change to the agent files that the factory installs gets a security pass**
-    (SF-OWN-RULES-RISKY-PATH-2).
-    - The install writes three agent files into a target: the builder, the
-      reviewer and the security reviewer. Their source is in this repository.
-      Today a change to that source is a change to documents, with no review.
-    - The choices: add these files, and the rule files of other agent tools,
-      to the risky paths of AGENTS.md section 5, or leave the list as it is.
-    - The build session recommends the first choice. Its cost is one review
-      and one security pass for each such change.
-    - What waits: nothing. Until you decide, the list stays as it is.
-
 20. **Limit comments to collaborators in each public target, and set the limit
     again before it ends** (SF-STRANGER-RUNS-1, design section 13, The
     comment limit).
@@ -650,6 +639,17 @@ and what waits for it.
       under the limit. Nobody measured it. The exact words of the page on
       GitHub are not verified.
     - What waits: SF-STRANGER-RUNS-SANDBOX-1.
+
+21. **Decide if a change to the agent files that the factory installs gets a security pass**
+    (SF-OWN-RULES-RISKY-PATH-2).
+    - The install writes three agent files into a target: the builder, the
+      reviewer and the security reviewer. Their source is in this repository.
+      Today a change to that source is a change to documents, with no review.
+    - The choices: add these files, and the rule files of other agent tools,
+      to the risky paths of AGENTS.md section 5, or leave the list as it is.
+    - The build session recommends the first choice. Its cost is one review
+      and one security pass for each such change.
+    - What waits: nothing. Until you decide, the list stays as it is.
 
 ## Done
 

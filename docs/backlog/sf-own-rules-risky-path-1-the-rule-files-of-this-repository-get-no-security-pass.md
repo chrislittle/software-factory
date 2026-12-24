@@ -79,6 +79,8 @@ a rule file, the old exemption, and a second exemption. 5 changed the skill,
 caught 21: no test held the line of the agent that reads the older text. That
 line has a test now, and the mutation is caught.
 
+**Full suite.** 7575 passed, 0 failed, 3 skipped. The node tests passed: 11 files.
+
 **What the test does not hold.** The new sentence of AGENTS.md section 0. It
 repeats section 5.
 
