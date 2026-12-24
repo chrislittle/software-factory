@@ -5730,8 +5730,10 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $writes = $gh.writes
                 $gh.clock = $gh.clock.AddMinutes(1)
                 $null = Add-SfFakeQuestion $gh
+                $gh.calls.Clear()
                 $null = Invoke-SfRunAfter $gh 1
                 $gh.writes | Should -Be $writes
+                @($gh.calls | Where-Object { $_ -like '*factory-decider*' -or $_ -like '*/issues/7/events*' }).Count | Should -Be 0 -Because 'a job that waits for the owner reads nothing for the decider'
                 Get-SfStatusBody $gh | Should -BeExactly $before
                 $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
             }
@@ -5754,6 +5756,24 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
                 (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The job waited for the owner, and no owner ended that wait.*'
                 $gh.deciderDispatches.Count | Should -Be 1
+            }
+
+            It 'the label is not on the job ticket and <Why>, then a forged question: nothing is asked, and the status keeps the wait' -ForEach @(
+                @{ Why = 'no event says who removed it'; Event = $false; Reason = '*no owner ended that wait.*'; Reads = 0 }
+                @{ Why = 'GitHub lists its removal late'; Event = $true; Reason = '*could not read the issue events of the job ticket*'; Reads = 1 }
+            ) {
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
+                $null = Invoke-SfRunAfter $gh 31
+                if ($Event) { Add-SfOwnerWaitEvent $gh }
+                [void]$gh.issues['7'].labels.Remove('factory:needs-owner')
+                $gh.clock = $gh.clock.AddMinutes(1)
+                $null = Add-SfFakeQuestion $gh
+                $r = Invoke-SfRunAfter $gh 1
+                $gh.deciderDispatches.Count | Should -Be 1
+                "$($r.Summary) $((Get-SfStatusDoc $gh).reason)" | Should -BeLike $Reason
+                [int](Get-SfStatusDoc $gh).failedReadRuns | Should -Be $Reads
             }
 
             It 'OPEN (SF-COORDINATOR-IDENTITY-1): who deletes the first question and posts a new one starts the 30 minutes again' {

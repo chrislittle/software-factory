@@ -22,9 +22,10 @@ the owner.
 
 ## What it must prove
 
-- Design section 5 first: what starts the workflow (`workflow_dispatch`
-  from the coordinator, or `issue_comment` on the question record; with
-  SF-DECIDER-FIRE-1), and how the step that makes the token is pinned (a
+- What starts the workflow is decided and built on the coordinator's side
+  (SF-DECIDER-FIRE-1; the note below): the workflow keeps that contract,
+  and a test compares its `run-name` and inputs with the coordinator's own.
+- Design section 5 first: how the step that makes the token is pinned (a
   full commit SHA).
 - A template of the workflow in the factory, and the bootstrap's offer of
   it, with Pester tests: the job references `factory-decider`, its
@@ -115,3 +116,34 @@ A test of the workflow template holds each step: the tools of the action,
 the prompt from the module copy, and no `${{ }}` text of an issue in a
 `run:` step. A sandbox run measures that the model writes the answer file
 in the form of the prompt (SF-DECIDER-PROMPT-1 left this to the sandbox).
+
+## Note from SF-DECIDER-FIRE-1 (2026-12-24): the contract that starts it
+
+The coordinator starts the workflow with `workflow_dispatch` on the default
+branch (design section 5, The decider's identity, What starts the
+workflow). This item must keep each point, with a test of the template:
+
+- The file name is `factory-decider.yml` (`Get-SfDeciderWorkflowFile`).
+- The inputs are `job` and `question`, both required and both text. Each
+  goes to the script through an environment variable, and the script takes
+  only a number.
+- `run-name` gives `Factory decider: job <job>, question <question>`. The
+  test fills the template's text with two values and compares it with
+  `Get-SfDeciderRunName`. With another name, the coordinator does not find
+  the run, and it sends a new dispatch in later runs until the 30 minutes
+  are past.
+- One `concurrency` group for each job ticket, with `cancel-in-progress:
+  false`. A second run finds the answer and writes nothing.
+- `timeout-minutes` is less than 30 (`Get-SfDeciderAnswerMinutes`).
+- The run refuses a commit that is not the head of the default branch, as
+  the merge job does: anybody with write access can dispatch it.
+
+The coordinator asks nothing until the registry entry `decider-workflow` is
+on with the proof `proven`, or `to-prove` with the owner's flag. So the proof
+that this item changes also turns the question on.
+
+A sandbox run measures: the `display_title` of a run with these inputs; how
+fast GitHub lists a new run (the coordinator waits 2 minutes,
+`Get-SfDeciderStartMinutes`); HTTP 404 for a workflow file that is not
+there; a dispatch from the cloud scheduled task host; and that the answer
+comment with the App's token starts the coordinator workflow.
