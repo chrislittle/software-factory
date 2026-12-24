@@ -21,6 +21,7 @@
     "ciWorkflowPath",
     "ciResultJob",
     "labels",
+    "ownerWait",
     "factoryPaused",
     "version",
     "mergingStoppedForRelease",
@@ -28,7 +29,7 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). Version 5 reads the CI result runs from the jobs of the workflow runs, and a run has no GitHub App field (SF-CI-RESULT-READ-1). The guard reads only version 5.", "const": 5 },
+    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). Version 5 reads the CI result runs from the jobs of the workflow runs, and a run has no GitHub App field (SF-CI-RESULT-READ-1). Version 6 added ownerWait (SF-OWNER-LABEL-RULE-1). The guard reads only version 6.", "const": 6 },
     "pullRequest": {
       "description": "The pull request number the merge call is for, or null when it could not be read. A null or a value that is not a whole number above 0 is Not known, and the guard refuses.",
       "type": ["integer", "null"],
@@ -122,6 +123,10 @@
       "description": "Every label on the job ticket.",
       "type": ["array", "null"],
       "items": { "type": "string" }
+    },
+    "ownerWait": {
+      "description": "True while the job waits for the owner: the label factory:needs-owner is on the job ticket, or an account that is not an owner removed it (design section 4, The labels of a job ticket that gate a step). false when an owner removed it, or nobody set it. null when a read failed, or when nobody can say who removed it.",
+      "type": ["boolean", "null"]
     },
     "factoryPaused": {
       "description": "True when an owner set the label factory:paused on the control issue (design section 4, The control issue). null when the label was set or removed by another account, or a read failed.",

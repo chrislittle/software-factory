@@ -40,7 +40,7 @@ function Get-SfCoordinatorLimits {
           jobs one hourly run means to reach. A job that the run claims
           takes the 10 second wait and a few reads. A job at CI with a
           passed CI result and a SHIP also takes the guard's question:
-          the merge proof is 18 GitHub reads with one workflow file
+          the merge proof is 19 GitHub reads with one workflow file
           (MergeProof.Tests.ps1), before the claim, and again after a
           claim (SF-COORDINATOR-GUARD-1). The time of one read from a
           cloud scheduled task is not measured, so it is not known that 10
@@ -903,7 +903,10 @@ function ConvertTo-SfCoordinatorJob {
         (SF-ROUTE-INPUTS-1), and at Building and Review with no risk: label
         riskCompare (GitHub's compare of the default branch's head with the
         head commit), riskError and settings for the branch risk step
-        (SF-ROUTE-RISK-LABEL-1) (design section 5, How the coordinator reads
+        (SF-ROUTE-RISK-LABEL-1), and labelEvents (every issue event of the
+        job ticket), labelEventsError and ownLabels (the round and work type
+        labels this run wrote) for the labels that gate a step
+        (SF-OWNER-LABEL-RULE-1) (design section 5, How the coordinator reads
         a job; SF-STEP-INPUT-1). A part that a state needs
         (Get-SfJobReadNeed) and that -Read does not hold is Not known.
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
@@ -1071,6 +1074,23 @@ function ConvertTo-SfCoordinatorJob {
         }
     }
 
+    # The labels that gate a step, by who changed them (design section 4;
+    # SF-OWNER-LABEL-RULE-1). A read GitHub did not answer, and labels that
+    # do not agree with their events (GitHub can list an event late), wait for
+    # the next run, as a failed read. A part that says no comes first. A part
+    # the reader was not given is Not known. With no comment list nothing is
+    # read, and nothing is written for the job.
+    $labelRules = $null
+    if ($null -ne $Read['comments'] -and $issue -is [System.Collections.IDictionary] -and (Test-SfLabelRuleNeed -Labels $labels -StatusBody $statusBody)) {
+        if ($Read['labelEventsError']) { $failedReads.Add('the label events of the job ticket') }
+        elseif (-not $Read.Contains('labelEvents')) { $readErrors.Add('the label events of the job ticket') }
+        elseif ($null -ne $Read['owners']) {
+            $ownLabels = if ($Read.Contains('ownLabels')) { [string[]]@($Read['ownLabels']) } else { [string[]]@() }
+            $labelRules = Get-SfJobLabelRules -Labels $labels -Events $Read['labelEvents'] -Owners ([string[]]@($Read['owners'])) -CoordinatorSources $Read['sources'] -OwnLabels $ownLabels
+            if (-not $labelRules.known -and -not $labelRules.ownerWait -and -not $labelRules.round -and -not $labelRules.workType) { $failedReads.Add('who changed the labels of the job ticket') }
+        }
+    }
+
     $job = [ordered]@{
         issue         = $number
         item          = $item
@@ -1091,6 +1111,7 @@ function ConvertTo-SfCoordinatorJob {
         failedReads   = @($failedReads)
         routing       = $routing
         testRecord    = $testRecord
+        labelRules    = $labelRules
     }
     if ($state -eq 'to-sort') { $job['facts'] = $facts }
     if ($riskNeeded -and $null -ne $branchRisk) { $job['branchRisk'] = $branchRisk }

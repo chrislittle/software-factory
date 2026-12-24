@@ -109,6 +109,12 @@ BeforeAll {
             # default branch ($null: no folder, so intake makes nothing), and
             # the body of each POST of a new issue (intake's job ticket).
             folder   = $null
+            # SF-OWNER-LABEL-RULE-1: the issues whose events a test writes
+            # whole (Sync-SfFakeLabelEvent), and how many reads of the
+            # events a new event stays out of.
+            rawEvents = [System.Collections.Generic.List[long]]::new()
+            eventLagReads = 0
+            eventLag = @{}
             issuePosts = [System.Collections.Generic.List[object]]::new()
         }
         # SF-WORKTYPE-SCRIPTS-GATE-1: the start, status and stop script of
@@ -126,6 +132,22 @@ BeforeAll {
         $l = [System.Collections.Generic.List[string]]::new()
         foreach ($x in $Labels) { $l.Add($x) }
         $Gh.issues[[string]$Number] = @{ number = $Number; title = $Title; state = 'open'; labels = $l; pull = [bool]$PullRequest; head = $Head; body = $Body; comments = [System.Collections.Generic.List[object]]::new(); events = [System.Collections.Generic.List[object]]::new() }
+    }
+    function Sync-SfFakeLabelEvent {
+        <#
+            The events of labels that a test put on, or took off, the label
+            list of an issue with no event: each is one change by the owner
+            (SF-OWNER-LABEL-RULE-1). A test of another account's change uses
+            Add-SfFakeLabelEvent. Not for the control issue (1), whose tests
+            write each event, and not for an issue in rawEvents.
+        #>
+        param($Gh, [long]$Issue)
+        if ($Issue -eq 1 -or $Gh.rawEvents -contains $Issue) { return }
+        $i = $Gh.issues[[string]$Issue]
+        $on = [System.Collections.Generic.List[string]]::new()
+        foreach ($e in $i.events) { if ($e.event -ceq 'labeled') { if (-not $on.Contains($e.label.name)) { $on.Add($e.label.name) } } elseif ($e.event -ceq 'unlabeled') { [void]$on.Remove($e.label.name) } }
+        foreach ($l in @($i.labels | Where-Object { -not $on.Contains($_) })) { Add-SfFakeLabelEvent -Gh $Gh -Issue $Issue -Name $l }
+        foreach ($l in @($on | Where-Object { -not $i.labels.Contains($_) })) { Add-SfFakeLabelEvent -Gh $Gh -Issue $Issue -Name $l -Kind unlabeled }
     }
     function Add-SfFakeLabelEvent {
         <#
@@ -353,15 +375,21 @@ BeforeAll {
                 break
             }
             "^$base/issues/(\d+)/events$" {
-                $result = @($Gh.issues[$Matches[1]].events)
+                $n = [long]$Matches[1]
+                Sync-SfFakeLabelEvent -Gh $Gh -Issue $n
+                $result = @($Gh.issues[[string]$n].events | Where-Object { -not ($Gh.eventLag.ContainsKey([long]$_.id) -and $Gh.eventLag[[long]$_.id] -gt 0) })
+                foreach ($k in @($Gh.eventLag.Keys)) { if ($Gh.eventLag[$k] -gt 0) { $Gh.eventLag[$k]-- } }
                 break
             }
             "^$base/issues/(\d+)/labels$" {
                 $i = $Gh.issues[$Matches[1]]
                 if ($Method -eq 'GET') { $result = @($i.labels | ForEach-Object { @{ name = $_ } }); break }
+                Sync-SfFakeLabelEvent -Gh $Gh -Issue $i.number
                 foreach ($l in @($Body.labels)) {
                     if (-not $i.labels.Contains($l)) {
-                        $i.labels.Add($l)
+                        # GitHub makes the event of the label with the write.
+                        Add-SfFakeLabelEvent -Gh $Gh -Issue $i.number -Name $l -Login $Gh.poster.login -App $Gh.poster.app
+                        if ($Gh.eventLagReads -gt 0) { $Gh.eventLag[[long]$i.events[-1].id] = $Gh.eventLagReads }
                         # Each label that is really added, with the count of start records then: GitHub makes a label event only for a new label.
                         if ($Gh.Contains('labelAdded')) { $Gh.labelAdded.Add("$l|$(@($i.comments | Where-Object { ([string]$_.body).StartsWith('start worker ') }).Count)") }
                         if ($Gh.labelLagReads -gt 0 -and ($l -like 'worker:*' -or $l -ceq 'risk:risky')) { $Gh.labelLag["$($i.number)|$l"] = $Gh.labelLagReads }
@@ -373,7 +401,9 @@ BeforeAll {
             "^$base/issues/(\d+)/labels/(.+)$" {
                 $i = $Gh.issues[$Matches[1]]
                 $name = [uri]::UnescapeDataString($Matches[2])
-                if (-not $i.labels.Remove($name)) { throw "GitHub answered HTTP 404 for DELETE $Path." }
+                if (-not $i.labels.Contains($name)) { throw "GitHub answered HTTP 404 for DELETE $Path." }
+                Sync-SfFakeLabelEvent -Gh $Gh -Issue $i.number
+                Add-SfFakeLabelEvent -Gh $Gh -Issue $i.number -Name $name -Kind unlabeled -Login $Gh.poster.login -App $Gh.poster.app
                 $result = @($i.labels | ForEach-Object { @{ name = $_ } })
                 break
             }
@@ -1363,6 +1393,7 @@ Describe 'Invoke-SfCoordinatorRun: a failed step, the step limit, the time limit
                 issue = 7; item = 'SF-DEMO-1'; labels = @('factory:building', 'round:1', "worker:$script:pcBuilder"); statusComment = $null
                 branch = $null; pullRequest = $null; ciRuns = @(); verdicts = @(); workers = @(); builderRoom = $true; ciRunners = $null
                 lock = 'held'; guardDecision = $null; readErrors = @(); mergeCall = 'not-allowed'; paused = $false; failedReads = @()
+                labelRules = [ordered]@{ ownerWait = $false; round = $null; workType = $null }
             }
             @{ Job = $job; Repair = @('factory:ready'); StatusCommentId = $null; CommentsRead = $true; StatusKnown = $true }
         }
@@ -1539,6 +1570,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
                 ciRuns = @(@{ name = 'CI result'; event = 'pull_request'; commit = $head; status = 'completed'; conclusion = 'success'; link = 'https://github.com/contoso/target/actions/runs/1' })
                 verdicts = @(@{ kind = 'reviewer'; verdict = 'ship'; commit = $head; link = 'https://github.com/contoso/target/issues/7#issuecomment-1'; trusted = $true })
                 workers = @(); builderRoom = $true; ciRunners = $null; lock = 'held'; guardDecision = $Guard; readErrors = @(); mergeCall = $MergeCall; paused = $false; failedReads = @()
+                labelRules = [ordered]@{ ownerWait = $false; round = $null; workType = $null }
                 repository = $Repository
             }
         }
@@ -2587,6 +2619,7 @@ Describe 'Invoke-SfCoordinatorRun: a failed read waits for the next run (SF-READ
                 issue = 7; item = 'SF-DEMO-1'; labels = @('factory:ready', 'factory:building', 'round:1', "worker:$script:pcBuilder"); statusComment = (Get-SfStatusBody $script:gh)
                 branch = @{ head = $null }; pullRequest = $null; ciRuns = @(); verdicts = @(); workers = @(); builderRoom = $true; ciRunners = $null
                 lock = 'held'; guardDecision = $null; readErrors = @(); mergeCall = 'not-allowed'; paused = $null; failedReads = @('the pause on the control issue')
+                labelRules = [ordered]@{ ownerWait = $false; round = $null; workType = $null }
             }
             @{ Job = $job; Repair = @('factory:ready'); StatusCommentId = $script:statusId; CommentsRead = $true; StatusKnown = $true }
         }

@@ -134,7 +134,7 @@ function Read-SfMergeProofAnswer {
     .DESCRIPTION
         Gives a hashtable: pull, files, mainBranch, compare, headWorkflowRuns,
         headRunJobs, mainWorkflowRuns, mainRunJobs, comments, labels,
-        settingsFile, mainWorkflowFiles, headWorkflowFiles, jobIssue,
+        settingsFile, mainWorkflowFiles, headWorkflowFiles, jobIssue, jobEvents,
         itemFile, controlIssue, controlLabels and controlEvents. Each is the
         answer, or $null when its read failed or a read it needs failed.
 
@@ -158,7 +158,7 @@ function Read-SfMergeProofAnswer {
         pull = $null; files = $null; mainBranch = $null; compare = $null
         headWorkflowRuns = $null; headRunJobs = $null; mainWorkflowRuns = $null; mainRunJobs = $null
         comments = $null; labels = $null; settingsFile = $null; mainWorkflowFiles = $null; headWorkflowFiles = $null
-        jobIssue = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
+        jobIssue = $null; jobEvents = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
     }
     $repoPath = "repos/$Repository"
     $commitPattern = '^[0-9a-f]{40}$'
@@ -171,6 +171,8 @@ function Read-SfMergeProofAnswer {
     $answers.files = & $try { Get-SfMergeProofList -Path "$repoPath/pulls/$PullRequest/files" -Query @{ per_page = 100 } }
     $answers.comments = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$JobIssue/comments" -Query @{ per_page = 100 } }
     $answers.labels = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$JobIssue/labels" -Query @{ per_page = 100 } }
+    # Who removed the owner wait (SF-OWNER-LABEL-RULE-1).
+    $answers.jobEvents = & $try { Read-SfJobIssueEvents -Repository $Repository -Issue $JobIssue }
     $answers.jobIssue = & $try { Invoke-SfGitHubRest -Method GET -Path "$repoPath/issues/$JobIssue" }
 
     $pull = $answers.pull

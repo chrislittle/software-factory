@@ -1,7 +1,7 @@
 # The merge proof writer (SF-MERGE-PROOF-1; design section 5, How the
 # coordinator builds the merge proof). Pure: it takes the answers the boundary
 # read (Read-SfMergeProofAnswer) and gives the document in the shape of
-# schemas/merge-proof.schema.json (version 5). No external call (CLAUDE.md
+# schemas/merge-proof.schema.json (version 6). No external call (CLAUDE.md
 # hard rule 2).
 #
 # It writes facts, never decisions: which CI result runs count, and whether a
@@ -404,7 +404,7 @@ function Get-SfJobRecord {
 function New-SfMergeProof {
     <#
     .SYNOPSIS
-        The merge proof (schemas/merge-proof.schema.json, version 5) from the
+        The merge proof (schemas/merge-proof.schema.json, version 6) from the
         answers Read-SfMergeProofAnswer read, as an ordered hashtable.
     .DESCRIPTION
         Each field is a fact GitHub gave, or null when the read it needs
@@ -504,6 +504,13 @@ function New-SfMergeProof {
         if ($null -ne $names) { $labels = $names.ToArray() }
     }
 
+    # The owner wait, by the owner-only rule (SF-OWNER-LABEL-RULE-1): with no
+    # settings, no owner is known, and it is null.
+    $ownerWait = $null
+    if ($null -ne $settingsRead -and $null -ne $labels) {
+        $ownerWait = Get-SfOwnerWaitState -Labels $labels -Events $Answers['jobEvents'] -Owners ([string[]]@($settingsRead.owners))
+    }
+
     $changedFiles = ConvertTo-SfMergeProofChangedFile -Files $Answers['files'] -ExpectedCount (Get-SfMergeProofValue -Object $pull -Keys 'changed_files')
     # The list itself, never through $( ): a subexpression unrolls a list of
     # one file to the file, and the version reader then finds no list
@@ -513,7 +520,7 @@ function New-SfMergeProof {
     if ($null -ne $changedFiles) { $pullFiles = $Answers['files'] }
 
     [ordered]@{
-        schemaVersion            = 5
+        schemaVersion            = 6
         pullRequest              = $pullRequest
         headCommit               = $head
         ciResult                 = $(if ($head) { ConvertTo-SfMergeProofCiRun -WorkflowRuns $Answers['headWorkflowRuns'] -RunJobs $Answers['headRunJobs'] } else { $null })
@@ -530,6 +537,7 @@ function New-SfMergeProof {
         ciWorkflowPath           = $ciWorkflowPath
         ciResultJob              = $ciResultJob
         labels                   = $labels
+        ownerWait                = $ownerWait
         factoryPaused            = $factoryPaused
         version                  = Get-SfMergeProofVersion -Settings $settingsRead -JobIssue $Answers['jobIssue'] -ItemFile $Answers['itemFile'] -PullFiles $pullFiles
         mergingStoppedForRelease = $releaseStop

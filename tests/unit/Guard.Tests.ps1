@@ -343,6 +343,12 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'the labels are not readable'; Want = 'waitsForOwner:notKnown'; Text = 'Waits for the owner: Not known. The guard could not read the labels of the job ticket.'; Owner = $true
            Change = { param($pr) $pr.labels = $null } }
 
+        # SF-OWNER-LABEL-RULE-1: the label is off, and who removed it decides.
+        @{ What = 'an account that is not an owner removed the owner wait'; Want = 'waitsForOwner:refused'; Text = 'The job waits for the owner. An account that is not an owner removed the label from the job ticket.'; Owner = $true
+           Change = { param($pr) $pr.ownerWait = $true } }
+        @{ What = 'nobody can say who removed the owner wait'; Want = 'waitsForOwner:notKnown'; Text = 'Waits for the owner: Not known. The guard could not read who removed that label from the job ticket.'; Owner = $true
+           Change = { param($pr) $pr.ownerWait = $null } }
+
         # ---- the factory is paused ----
         @{ What = 'the factory is paused'; Want = 'factoryPaused:refused'; Text = 'The factory is paused.'; Owner = $false
            Change = { param($pr) $pr.factoryPaused = $true } }
@@ -614,7 +620,7 @@ Describe 'the guard: unknown is its own answer' {
 
     It 'says Not known, and never failed, for every proof it cannot read' {
         $proof = New-SfTestProof
-        foreach ($key in @('ciResult', 'ciResultJob', 'review', 'gaming', 'securityPass', 'layer2ScanNeeded', 'testRecord', 'mergeBaseCommit', 'mainCiResult', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease')) {
+        foreach ($key in @('ciResult', 'ciResultJob', 'review', 'gaming', 'securityPass', 'layer2ScanNeeded', 'testRecord', 'mergeBaseCommit', 'mainCiResult', 'labels', 'ownerWait', 'factoryPaused', 'version', 'mergingStoppedForRelease')) {
             $proof[$key] = $null
         }
         $decision = Invoke-SfTestGuard $proof
@@ -663,20 +669,22 @@ Describe 'the guard: unknown is its own answer' {
            Change = { param($pr) $pr.headCommit = $script:head.ToUpperInvariant() } }
         @{ What = 'with a short head commit'; Text = 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'
            Change = { param($pr) $pr.headCommit = '3f6c1a9' } }
-        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
+        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
            Change = { param($pr) $pr.schemaVersion = 1 } }
-        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
+        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
            Change = { param($pr) $pr.schemaVersion = 2; $pr.Remove('testRecord'); $pr.Remove('gaming') } }
-        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
+        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
            Change = { param($pr) $pr.schemaVersion = 3; $pr.Remove('gaming') } }
-        @{ What = 'with merge proof version 4, whose CI result runs are check runs with a GitHub App'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
+        @{ What = 'with merge proof version 4, whose CI result runs are check runs with a GitHub App'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
            Change = { param($pr) $pr.schemaVersion = 4; foreach ($run in $pr.ciResult.runs) { $run.app = 'github-actions' } } }
-        @{ What = 'with merge proof version 6'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
-           Change = { param($pr) $pr.schemaVersion = 6 } }
-        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
+        @{ What = 'with merge proof version 5, which has no owner wait'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+           Change = { param($pr) $pr.schemaVersion = 5; $pr.Remove('ownerWait') } }
+        @{ What = 'with merge proof version 7'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+           Change = { param($pr) $pr.schemaVersion = 7 } }
+        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
            Change = { param($pr) $pr.Remove('schemaVersion') } }
-        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 5.'
-           Change = { param($pr) $pr.schemaVersion = '5' } }
+        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+           Change = { param($pr) $pr.schemaVersion = '6' } }
     ) {
         $proof = New-SfTestProof
         $proof.factoryPaused = $true   # a refusal that must NOT be reported: nothing else is checked

@@ -300,6 +300,14 @@ function Read-SfCoordinatorJob {
             }
             catch { $read['mergedInError'] = $true }
         }
+        # Who changed the labels that gate a step (design section 4;
+        # SF-OWNER-LABEL-RULE-1).
+        if (Test-SfLabelRuleNeed -Labels $labels -StatusBody $statusBody) {
+            # The list comes as one object: a plain assignment keeps it a list.
+            try { $read['labelEvents'] = Read-SfJobIssueEvents -Repository $repo -Issue $Job }
+            catch { $read['labelEventsError'] = $true }
+            $read['ownLabels'] = @(if ($Context.Contains('OwnLabels') -and $Context.OwnLabels.ContainsKey($Job)) { $Context.OwnLabels[$Job] })
+        }
         # The branch risk step (design section 5; SF-ROUTE-RISK-LABEL-1):
         # the changed files of the head commit, by the compare of the default
         # branch's head with it, the compare that "main merged in" reads. The
@@ -437,6 +445,14 @@ function Invoke-SfCoordinatorAction {
                 if (-not $Context.Contains('Labeled')) { $Context['Labeled'] = @{} }
                 if (-not $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] = [System.Collections.Generic.List[string]]::new() }
                 $Context.Labeled[$Job].Add([string]$added)
+            }
+            # The round and work type labels this run set count as the
+            # coordinator's before GitHub lists their events
+            # (SF-OWNER-LABEL-RULE-1).
+            foreach ($own in @($Action['add'] | Where-Object { [string]$_ -clike 'worker:*' -or [string]$_ -clike 'round:*' })) {
+                if (-not $Context.Contains('OwnLabels')) { $Context['OwnLabels'] = @{} }
+                if (-not $Context.OwnLabels.ContainsKey($Job)) { $Context.OwnLabels[$Job] = [System.Collections.Generic.List[string]]::new() }
+                $Context.OwnLabels[$Job].Add([string]$own)
             }
         }
         'write-status' {
@@ -1112,8 +1128,9 @@ function Invoke-SfCoordinatorJob {
         request numbers the run opened, by job; SF-COORDINATOR-2), ControlIssue and
         Owners (for the pause, design section 14.2), Counted (the jobs this
         run counted a failed read for, design section 14.1), Settings (the
-        risky paths for routing) and Labeled (the work type labels the run
-        set, by job; SF-ROUTE-1).
+        risky paths for routing), Labeled (the work type labels the run
+        set, by job; SF-ROUTE-1) and OwnLabels (the round and work type labels
+        the run set, by job; SF-OWNER-LABEL-RULE-1).
 
         An event that comes while a run holds the lock is not lost (design
         section 5): its run posts a claim and does nothing. After the winner

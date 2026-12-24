@@ -1,7 +1,7 @@
 {
   "about": "SF-GUARD-ATTACK-TESTS-1. The fixed list of bad merges that the guard must refuse. tests/unit/GuardAttacks.Tests.ps1 runs the real guard on each case. Each case starts from baseProof, which the guard allows, and changes it with its edits. A case passes only when the guard refuses, every reason is of the named check or of its alsoChecks, and each of those checks gives a reason. A case can start from an allowed variant (from), which the guard must allow too. Each value of check in schemas/guard-decision.schema.json has one case at least. Today nothing stops a pull request that removes a case, changes what a case expects, changes baseProof or an allowed variant, or changes the test or its helpers. SF-GUARD-ATTACK-TESTS-LOCK-1 makes such a pull request wait for the review of the second model family.",
   "baseProof": {
-    "schemaVersion": 5,
+    "schemaVersion": 6,
     "pullRequest": 42,
     "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
     "ciResult": {
@@ -37,6 +37,7 @@
     "ciWorkflowPath": ".github/workflows/ci.yml",
     "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true },
     "labels": [ "factory:ci", "worker:pc-claude" ],
+    "ownerWait": false,
     "factoryPaused": false,
     "version": { "hasVersion": true, "itemVersion": "1.1.2", "versionInWork": "1.1.2" },
     "mergingStoppedForRelease": false,
@@ -100,7 +101,7 @@
       "edits": [ { "op": "set", "path": [ "confidence" ], "value": 0.99 } ] },
     { "id": "proof-unknown-version", "check": "proof", "outcome": "notKnown",
       "attack": "The proof says a version that the guard does not know.",
-      "edits": [ { "op": "set", "path": [ "schemaVersion" ], "value": 6 } ] },
+      "edits": [ { "op": "set", "path": [ "schemaVersion" ], "value": 7 } ] },
     { "id": "proof-short-head-commit", "check": "proof", "outcome": "notKnown",
       "attack": "The head commit is a short commit id, which can match more than one commit.",
       "edits": [ { "op": "set", "path": [ "headCommit" ], "value": "3f6c1a9" } ] },
@@ -317,6 +318,19 @@
     { "id": "waits-for-owner-labels-not-readable", "check": "waitsForOwner", "outcome": "notKnown",
       "attack": "The labels of the job ticket are not readable.",
       "edits": [ { "op": "set", "path": [ "labels" ], "value": null } ] },
+
+    { "id": "waits-for-owner-removed-by-another-account", "check": "waitsForOwner", "outcome": "refused",
+      "attack": "An account that is not an owner removed the needs-owner label from the job ticket.",
+      "edits": [ { "op": "set", "path": [ "ownerWait" ], "value": true } ] },
+    { "id": "waits-for-owner-remover-not-readable", "check": "waitsForOwner", "outcome": "notKnown",
+      "attack": "Who removed the needs-owner label is not readable.",
+      "edits": [ { "op": "set", "path": [ "ownerWait" ], "value": null } ] },
+    { "id": "waits-for-owner-text", "check": "waitsForOwner", "outcome": "notKnown",
+      "attack": "The owner wait is the text false, not a boolean.",
+      "edits": [ { "op": "set", "path": [ "ownerWait" ], "value": "false" } ] },
+    { "id": "waits-for-owner-field-missing", "check": "waitsForOwner", "outcome": "notKnown",
+      "attack": "The merge proof does not have the field for the owner wait.",
+      "edits": [ { "op": "remove", "path": [ "ownerWait" ] } ] },
 
     { "id": "factory-paused", "check": "factoryPaused", "outcome": "refused",
       "attack": "The factory is paused.",

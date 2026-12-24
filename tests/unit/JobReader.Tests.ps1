@@ -39,6 +39,15 @@ BeforeAll {
             html_url                 = "https://github.com/contoso/target/issues/7#issuecomment-$Id"
         }
     }
+    function New-SfLabelEvent {
+        <# One label event of the job ticket in GitHub's shape (SF-OWNER-LABEL-RULE-1), by the coordinator unless -Login and -App say otherwise. #>
+        param([string]$Name, [string]$Kind = 'labeled', [string]$Login = 'contoso-owner', [AllowNull()][object]$App = 'claude', [string]$At = '2026-11-29T11:00:00Z')
+        $script:eventId = 1 + [long]$script:eventId
+        [ordered]@{
+            id = [long]$script:eventId; event = $Kind; label = [ordered]@{ name = $Name }; actor = [ordered]@{ login = $Login }; created_at = $At
+            performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
+        }
+    }
     function New-SfStart {
         param([long]$Id, [string]$Kind = 'builder', [int]$Round = 1, [string]$Commit = 'none')
         New-SfComment -Id $Id -Body "start worker $Kind round $Round commit $Commit type claude-code-pc-builder`n`nThe coordinator started the worker." -Login 'contoso-owner' -App 'claude'
@@ -542,6 +551,8 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
                 pulls = @(); pullsError = $false; ciResultRuns = @{ workflowRuns = @(); runJobs = @{} }; ciError = $false; mainBranch = $null; compare = $null; mergedInError = $false
                 # SF-ROUTE-RISK-LABEL-1: main's settings and the compare of the branch, on no risky path.
                 settings = $script:settings; riskCompare = @{ files = @(@{ filename = 'docs/readme.md' }) }; riskError = $false
+                # SF-OWNER-LABEL-RULE-1: the coordinator set each label of the job ticket.
+                labelEvents = @(foreach ($n in "factory:$State", 'worker:claude-code-pc-builder', 'round:1') { New-SfLabelEvent -Name $n })
             }
         }
         function ConvertTo-SfJobOf { param($Read) InModuleScope SoftwareFactory -Parameters @{ r = $Read } { param($r) ConvertTo-SfCoordinatorJob -Read $r } }

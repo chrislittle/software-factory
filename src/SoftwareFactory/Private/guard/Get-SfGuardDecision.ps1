@@ -57,9 +57,10 @@ function Get-SfGuardDecision {
         # (SF-FAIL-BEFORE-PASS-AFTER-1). Version 3 had no gaming answer
         # (SF-GAMING-REVIEW-1). Version 4 read its CI result runs as check
         # runs with a GitHub App; version 5 reads them as the jobs of the
-        # workflow runs (SF-CI-RESULT-READ-1).
-        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 5)) {
-            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 5.'))
+        # workflow runs (SF-CI-RESULT-READ-1). Version 5 had no owner wait
+        # (SF-OWNER-LABEL-RULE-1).
+        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 6)) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 6.'))
             return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
         }
 
@@ -78,7 +79,7 @@ function Get-SfGuardDecision {
         # "HeadCommit" beside "headCommit" (measured, PowerShell 7.6.10).
         $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'changedFiles',
             'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'testRecord', 'gaming', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
-            'ciWorkflowPath', 'ciResultJob', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
+            'ciWorkflowPath', 'ciResultJob', 'labels', 'ownerWait', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
         $unknownFields = @($Proof.Keys | Where-Object { $known -cnotcontains $_ })
         if ($unknownFields.Count) {
             $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The proof has a field that the guard does not know.'))
@@ -244,6 +245,15 @@ function Get-SfGuardDecision {
             # -contains ignores case: a label that differs in case only still
             # refuses. A wrong refusal costs a wait; a wrong allow costs a merge.
             $reasons.Add((New-SfGuardReason -Check waitsForOwner -Outcome refused -Text 'The job waits for the owner.'))
+        }
+        # The label is off. It is a pass only when an owner removed it, or
+        # nobody set it (design section 4, The labels of a job ticket that
+        # gate a step; SF-OWNER-LABEL-RULE-1).
+        elseif ($Proof['ownerWait'] -isnot [bool]) {
+            $reasons.Add((New-SfGuardReason -Check waitsForOwner -Outcome notKnown -Text 'Waits for the owner: Not known. The guard could not read who removed that label from the job ticket.'))
+        }
+        elseif ($Proof['ownerWait']) {
+            $reasons.Add((New-SfGuardReason -Check waitsForOwner -Outcome refused -Text 'The job waits for the owner. An account that is not an owner removed the label from the job ticket.'))
         }
 
         # ---- 7. the factory is not paused ----

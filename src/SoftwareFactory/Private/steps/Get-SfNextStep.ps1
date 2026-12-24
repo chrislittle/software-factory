@@ -477,6 +477,11 @@ function Get-SfNextStep {
           failedReads    plain names of the reads that GitHub did not answer
                          in this run. The job waits for the next run, and for
                          the owner after 3 runs in a row (SF-READ-WAIT-1).
+          labelRules     who changed the owner wait, the round and the work
+                         type (Get-SfJobLabelRules; SF-OWNER-LABEL-RULE-1):
+                         @{ ownerWait; round; workType }. Read at To sort,
+                         Ready, Building, Review and CI; missing there, it is
+                         Not known.
         One key may be added: stopReason, a plain sentence from the
         coordinator when it stopped the run (a failed step, the step limit).
         The answer is then wait-for-owner with that reason. Another key may
@@ -621,6 +626,14 @@ function Get-SfNextStep {
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
+        # Without the label, the wait is not one that another account removed
+        # (SF-OWNER-LABEL-RULE-1): the reason is the one behind the wait.
+        if ($Job['labelRules'] -is [System.Collections.IDictionary]) {
+            $innerRules = [ordered]@{}
+            foreach ($k in $Job['labelRules'].Keys) { $innerRules[$k] = $Job['labelRules'][$k] }
+            $innerRules['ownerWait'] = $false
+            $without['labelRules'] = $innerRules
+        }
         $inner = Get-SfNextStep -Job $without
         # The reason may be a scripts check that has no answer yet
         # (SF-WORKTYPE-SCRIPTS-GATE-1): the ask writes nothing, and the
@@ -674,6 +687,15 @@ function Get-SfNextStep {
     }
 
     if ($problem -and -not $state) { return (& $notKnown $problem) }
+
+    # The labels that gate a step count only by who changed them (design
+    # section 4; SF-OWNER-LABEL-RULE-1): before every step of a job the step
+    # table moves. The label goes on first, then the status (hard rule 3).
+    if ($state -cin (Get-SfLabelRuleStates)) {
+        $shownReason = if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) { [string]$read.Status['reason'] } else { $null }
+        $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
+        if ($labelStop) { return (& $notKnown $labelStop) }
+    }
 
     # The states the step table does not move. At To sort it writes only the
     # job facts (SF-ROUTE-INPUTS-1): the decider's intake answer moves the
