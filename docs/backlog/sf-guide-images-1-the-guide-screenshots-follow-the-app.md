@@ -42,3 +42,9 @@ Two things can go wrong:
 - `docs/images/guide/routing-rules.png` shows the Routing rules screen
   after SF-ROUTE-BUILDER-HOST-1: the risky job sentence, and the complex
   places of the PC and Anthropic's cloud.
+- Every picture that SF-APP-HONEST-1 (2026-12-24) left out of date shows the
+  screen of today: `live-view.png`, `versions.png`, `releases.png`,
+  `repository.png`, `work-types.png`, `work-type-panel.png`,
+  `routing-rules.png`, `version-rules.png`, `compute.png`, `settings.png` and
+  `job-panel.png`. Those screens now name the file and the field of each
+  value, and say which values the factory does not use yet.

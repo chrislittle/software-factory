@@ -110,6 +110,14 @@ BeforeAll {
             # the body of each POST of a new issue (intake's job ticket).
             folder   = $null
             issuePosts = [System.Collections.Generic.List[object]]::new()
+            # SF-DECIDER-FIRE-1: the runs of the decider workflow on the
+            # default branch ($null: no such workflow file, HTTP 404), and
+            # the body of each dispatch. A dispatch makes a run whose name is
+            # the workflow's run-name with its inputs in it. deciderLagReads:
+            # how many list reads a new run stays out of.
+            deciderRuns = $null
+            deciderDispatches = [System.Collections.Generic.List[object]]::new()
+            deciderLagReads = 0
         }
         # SF-WORKTYPE-SCRIPTS-GATE-1: the start, status and stop script of
         # each work type of the registry sample are on the default branch, so
@@ -325,6 +333,21 @@ BeforeAll {
                 $want = [string]$Query.head
                 $result = @($Gh.pulls | Where-Object { "contoso:$($_.head.ref)" -ceq $want -and ($Query.state -eq 'all' -or $_.state -eq $Query.state) -and -not ($Gh.pullLag.ContainsKey([long]$_.number) -and $Gh.pullLag[[long]$_.number] -gt 0) })
                 foreach ($k in @($Gh.pullLag.Keys)) { if ($Gh.pullLag[$k] -gt 0) { $Gh.pullLag[$k]-- } }
+                break
+            }
+            "^$base/actions/workflows/factory-decider\.yml/runs$" {
+                if ($null -eq $Gh.deciderRuns) { throw "GitHub answered HTTP 404 for GET $Path." }
+                if ([string]$Query.event -cne 'workflow_dispatch' -or [string]$Query.branch -cne $Gh.defaultBranch) { throw "The model lists the dispatch runs on the default branch only: GET $Path." }
+                $mine = @($Gh.deciderRuns)
+                if ($Gh.deciderLagReads -gt 0) { $Gh.deciderLagReads--; $mine = @() }
+                $result = @(, [ordered]@{ total_count = $mine.Count; workflow_runs = $mine })
+                break
+            }
+            "^$base/actions/workflows/factory-decider\.yml/dispatches$" {
+                if ($null -eq $Gh.deciderRuns) { throw "GitHub answered HTTP 404 for POST $Path." }
+                $Gh.deciderDispatches.Add($Body)
+                $Gh.nextId++
+                $Gh.deciderRuns.Add([ordered]@{ id = $Gh.nextId; display_title = "Factory decider: job $($Body.inputs.job), question $($Body.inputs.question)"; status = 'queued'; conclusion = $null; created_at = $Gh.clock.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ') })
                 break
             }
             "^$base/actions/runs$" {
@@ -2226,6 +2249,305 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
     }
 }
 
+Describe 'Invoke-SfCoordinatorRun: one job that throws does not end the run (SF-RUN-JOB-ISOLATION-1)' {
+    # Design section 5, One job that throws. Three jobs at Ready, stepped in
+    # the order 7, 8, 9; job 8 meets an error that no step expects. The words
+    # of each error hold planted text, as a message with text of a job ticket
+    # would: it must reach no line and no comment.
+    AfterEach { Complete-SfFakeGitHubTest }
+    BeforeAll {
+        $script:planted = 'PLANTED-TEXT-OF-A-JOB-TICKET'
+        function New-SfThreeJobs {
+            $g = New-SfFakeGitHub
+            Add-SfFakeIssue -Gh $g -Number 8 -Title 'SF-DEMO-2: the job that throws' -Labels @('factory:ready', "worker:$script:pcBuilder")
+            Add-SfFakeIssue -Gh $g -Number 9 -Title 'SF-DEMO-3: the job after it' -Labels @('factory:ready', "worker:$script:pcBuilder")
+            Use-SfFakeGitHub $g
+            Set-SfSweepFromSeven $g
+            $g
+        }
+        function Set-SfSweepFromSeven {
+            <# Moves the clock on to an hour whose sweep of three jobs starts at the first: 7, 8, 9. #>
+            param($Gh)
+            while (([long][Math]::Floor($Gh.clock.ToUnixTimeSeconds() / 3600) * 10) % 3) { $Gh.clock = $Gh.clock.AddHours(1) }
+        }
+        function Invoke-SfLockRun {
+            <# One run on the host of -Lock. The host check has its own tests (SF-ACTIONS-HOST-1). #>
+            param([string]$Lock, [string]$Issue = 'none')
+            Invoke-SfCoordinatorRun -Repository $script:repo -Issue $Issue -Lock $Lock
+        }
+        function Assert-SfOthersMoved {
+            param($Gh)
+            foreach ($n in 7, 9) {
+                @(Get-SfStarts $Gh -Issue $n).Count | Should -Be 1 -Because "job $n moves in the same run, once"
+                $Gh.issues["$n"].labels | Should -Contain 'factory:building'
+                $Gh.issues["$n"].labels | Should -Not -Contain 'factory:needs-owner'
+            }
+        }
+        function Assert-SfNoPlantedText {
+            param($Gh, $Run)
+            (@($Run.Summary) + @($Run.Jobs)) -join ' ' | Should -Not -Match $script:planted
+            foreach ($i in $Gh.issues.Values) { foreach ($c in $i.comments) { [string]$c.body | Should -Not -Match $script:planted } }
+        }
+        function Set-SfStepThrows {
+            <# Job 8: the step table throws. -Stop: also in the stop, so the stop throws too. #>
+            param([switch]$Stop)
+            if ($Stop) { Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { $Job['issue'] -eq 8 } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' } }
+            else { Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { $Job['issue'] -eq 8 -and -not $Job.Contains('stopReason') } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' } }
+        }
+        # An error in the run's line: the type, the file and the line.
+        $script:errorWords = 'Error: [A-Za-z]+Exception in [A-Za-z0-9._-]+\.ps1, line [0-9]+\.'
+    }
+    BeforeEach {
+        Mock -ModuleName SoftwareFactory Get-SfCoordinatorHostProblem { $null }
+    }
+
+    Context 'with -Lock <Lock>' -ForEach @(@{ Lock = 'comments' }, @{ Lock = 'none' }) {
+        It 'a step of the second job throws: the first and the third move, and the second waits for the owner with the reason' {
+            $gh = New-SfThreeJobs
+            Set-SfStepThrows
+            $r = Invoke-SfLockRun $Lock
+            Assert-SfOthersMoved $gh
+            @($r.Jobs | ForEach-Object { ($_ -split ':')[0] }) | Should -Be @('Job 7', 'Job 8', 'Job 9')
+            @(Get-SfStarts $gh -Issue 8).Count | Should -Be 0
+            $gh.issues['8'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh -Issue 8).reason | Should -BeExactly 'The coordinator could not do a step. The step stopped.'
+            (Get-SfStatusDoc $gh -Issue 8).needsOwner | Should -BeTrue
+            $r.Jobs[1] | Should -Match "The coordinator could not do a step\. The step stopped\. $script:errorWords The run stopped after 0 steps\. The job waits for the owner\.$"
+            if ($Lock -eq 'comments') { (Get-SfLockLines $gh -Job 8)[-1] | Should -BeExactly 'release job 8' }
+            Assert-SfNoPlantedText $gh $r
+        }
+
+        It 'the stop throws too: the line names both errors, the job has the owner label and no status comment, and the lock is released' {
+            $gh = New-SfThreeJobs
+            Set-SfStepThrows -Stop
+            $r = Invoke-SfLockRun $Lock
+            Assert-SfOthersMoved $gh
+            $gh.issues['8'].labels | Should -Contain 'factory:needs-owner'
+            $gh.issues['8'].labels | Should -Contain 'factory:ready' -Because 'the state is not changed'
+            $gh.issues['8'].comments.Count | Should -Be 0
+            $r.Jobs[1] | Should -Match "The step stopped\. $script:errorWords The run stopped after 0 steps\. The job waits for the owner\. The coordinator could not write that to the job ticket\. The stop of the job also failed\. $script:errorWords$"
+            if ($Lock -eq 'comments') { (Get-SfLockLines $gh -Job 8)[-1] | Should -BeExactly 'release job 8' }
+            Assert-SfNoPlantedText $gh $r
+            # The hourly run leaves the job alone: the error does not repeat.
+            $before = @(Get-SfLockLines $gh -Job 8).Count
+            $gh.clock = $gh.clock.AddHours(3)
+            $again = Invoke-SfLockRun $Lock
+            @($again.Jobs | Where-Object { $_ -like 'Job 8:*' }).Count | Should -Be 0
+            @(Get-SfLockLines $gh -Job 8).Count | Should -Be $before
+        }
+
+        It 'the stop throws and the owner label cannot be written: the line never says that the job waits for the owner' {
+            $gh = New-SfThreeJobs
+            Set-SfStepThrows -Stop
+            $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/8/labels' }
+            $r = Invoke-SfLockRun $Lock
+            Assert-SfOthersMoved $gh
+            $r.Jobs[1] | Should -Match "The run stopped after 0 steps\. The coordinator could not make the job wait for the owner\. The stop of the job also failed\. $script:errorWords$"
+            $r.Jobs[1] | Should -Not -Match 'The job waits for the owner'
+            if ($Lock -eq 'comments') { (Get-SfLockLines $gh -Job 8)[-1] | Should -BeExactly 'release job 8' }
+        }
+
+        It 'an error that leaves the whole job: the run writes nothing for it, says Not known, and steps the next job' {
+            $gh = New-SfThreeJobs
+            Mock -ModuleName SoftwareFactory Invoke-SfCoordinatorJobRound -ParameterFilter { $Job -eq 8 } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+            $r = Invoke-SfLockRun $Lock
+            Assert-SfOthersMoved $gh
+            $r.Jobs[1] | Should -Match "^Job 8: Not known: the coordinator stopped the job on an error\. $script:errorWords The next run reads the job again\.$"
+            Get-SfLabelsSorted $gh -Issue 8 | Should -BeExactly "factory:ready,worker:$script:pcBuilder"
+            $gh.issues['8'].comments.Count | Should -Be 0
+            Assert-SfNoPlantedText $gh $r
+        }
+    }
+
+    It 'kill and resume, -Lock <Lock>: <What>; the run stops at write <K>, and later runs end each job in one correct state' -ForEach @(
+        # From the first write of job 8 to the first write of job 9; the
+        # writes of jobs 7 and 9 have their stop points in the Describe of
+        # hard rule 3. The test below holds which writes these are.
+        foreach ($k in 7..11) { @{ Lock = 'comments'; What = 'the step throws'; Stop = $false; K = $k } }
+        foreach ($k in 7..10) { @{ Lock = 'comments'; What = 'the step and the stop throw'; Stop = $true; K = $k } }
+        foreach ($k in 5..7) { @{ Lock = 'none'; What = 'the step throws'; Stop = $false; K = $k } }
+        foreach ($k in 5..6) { @{ Lock = 'none'; What = 'the step and the stop throw'; Stop = $true; K = $k } }
+    ) {
+        $gh = New-SfThreeJobs
+        Set-SfStepThrows -Stop:$Stop
+        $gh.killAt = $K
+        $null = Invoke-SfLockRun $Lock
+        $gh.dead = $false; $gh.killAt = 0
+        # Three hourly runs, each past the stale limit, then one event of
+        # job 8 (the label event of the owner label is one).
+        foreach ($i in 1..3) { $gh.clock = $gh.clock.AddHours(1); $null = Invoke-SfLockRun $Lock }
+        $gh.clock = $gh.clock.AddHours(1); $null = Invoke-SfLockRun $Lock '8'
+        Assert-SfOthersMoved $gh
+        foreach ($n in 7, 9) {
+            (Get-SfStatusDoc $gh -Issue $n).state | Should -BeExactly 'building'
+            if ($Lock -eq 'comments') { (Get-SfLockLines $gh -Job $n)[-1] | Should -BeExactly "release job $n" }
+        }
+        @(Get-SfStarts $gh -Issue 8).Count | Should -Be 0
+        Get-SfLabelsSorted $gh -Issue 8 | Should -BeExactly "factory:needs-owner,factory:ready,worker:$script:pcBuilder"
+        if ($Stop) { $gh.issues['8'].comments.Count | Should -Be 0 }
+        else {
+            $gh.issues['8'].comments.Count | Should -Be 1 -Because 'the job has one status comment'
+            (Get-SfStatusDoc $gh -Issue 8).reason | Should -BeExactly 'The coordinator could not do a step. The step stopped.'
+        }
+        if ($Lock -eq 'comments') { (Get-SfLockLines $gh -Job 8)[-1] | Should -BeExactly 'release job 8' }
+    }
+
+    It 'the stop points above, -Lock <Lock>, stop in the throw = <Stop>: the writes of job 8, then the first write of job 9' -ForEach @(
+        @{ Lock = 'comments'; Stop = $false; From = 7; Want = @('POST 1/comments', 'POST 8/labels', 'POST 8/comments', 'POST 1/comments', 'POST 1/comments') }
+        @{ Lock = 'comments'; Stop = $true; From = 7; Want = @('POST 1/comments', 'POST 8/labels', 'POST 1/comments', 'POST 1/comments') }
+        @{ Lock = 'none'; Stop = $false; From = 5; Want = @('POST 8/labels', 'POST 8/comments', 'POST 9/labels') }
+        @{ Lock = 'none'; Stop = $true; From = 5; Want = @('POST 8/labels', 'POST 9/labels') }
+    ) {
+        $gh = New-SfThreeJobs
+        Set-SfStepThrows -Stop:$Stop
+        $null = Invoke-SfLockRun $Lock
+        $writes = @($gh.calls | Where-Object { $_ -notlike 'GET *' } | ForEach-Object { $_.Replace('repos/contoso/target/issues/', '') })
+        $writes[($From - 1)..($From + $Want.Count - 2)] | Should -Be $Want
+    }
+
+    It 'a stop that fails, <What>, -Lock <Lock>: the line says that the job waits only when the owner label is on the job ticket' -ForEach @(
+        foreach ($l in 'comments', 'none') {
+            foreach ($at in 'a step', 'the step limit') {
+                @{ Lock = $l; At = $at; What = "$at, the label is refused"; Fail = '/issues/8/labels'; Before = $false; Waits = $false }
+                @{ Lock = $l; At = $at; What = "$at, the status is refused after the label"; Fail = '/issues/8/comments'; Before = $false; Waits = $true }
+                @{ Lock = $l; At = $at; What = "$at, the label is refused and was there before"; Fail = '/issues/8/(labels|comments)'; Before = $true; Waits = $true }
+            }
+        }
+    ) {
+        $gh = New-SfThreeJobs
+        if ($Before) { $gh.issues['8'].labels.Add('factory:needs-owner') }
+        if ($At -eq 'a step') { Set-SfStepThrows }
+        else {
+            Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { $Job['issue'] -eq 8 -and -not $Job.Contains('stopReason') } {
+                [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @(); Status = $null }
+            }
+        }
+        $script:failPath = $Fail
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -match $script:failPath }
+        $r = Invoke-SfLockRun $Lock '8'
+        $gh.issues['8'].labels.Contains('factory:needs-owner') | Should -Be $Waits -Because 'the line must say what is on the job ticket'
+        if ($Waits) { $r.Jobs[0] | Should -Match 'The job waits for the owner\. The coordinator could not write that to the job ticket\.' }
+        else {
+            $r.Jobs[0] | Should -Match 'The coordinator could not make the job wait for the owner\.'
+            $r.Jobs[0] | Should -Not -Match 'The job waits for the owner'
+        }
+    }
+
+    It 'the label is written, the status is refused, and GitHub then answers no read of the job ticket: the line still says that the job waits' {
+        $gh = New-SfThreeJobs
+        Set-SfStepThrows
+        $gh.failOn = {
+            param($m, $p)
+            ($m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/8/comments') -or
+            ($m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/8' -and $script:gh.issues['8'].labels.Contains('factory:needs-owner'))
+        }
+        $r = Invoke-SfLockRun 'comments' '8'
+        $r.Jobs[0] | Should -Match 'The job waits for the owner\. The coordinator could not write that to the job ticket\.'
+    }
+
+    It 'the stop throws, and the owner label was there before and is refused now: the line says that the job waits' {
+        $gh = New-SfThreeJobs
+        $gh.issues['8'].labels.Add('factory:needs-owner')
+        Set-SfStepThrows -Stop
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/8/labels' }
+        $r = Invoke-SfLockRun 'comments' '8'
+        $r.Jobs[0] | Should -Match "The job waits for the owner\. The coordinator could not write that to the job ticket\. The stop of the job also failed\. $script:errorWords$"
+    }
+
+    It 'a stop that writes nothing, because GitHub does not list a comment of this run: the line says that the coordinator could not make the job wait' {
+        # The start record is written and listed late; the status write after
+        # it is refused, so the step stops. The stop reads a list without the
+        # start record, and writes nothing. (Unread comments: the test 'a
+        # failed step whose stop cannot read the comment list'.)
+        $gh = New-SfThreeJobs
+        $gh.lagReads = 100
+        $script:posts = 0
+        $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/comments') { $script:posts++; return ($script:posts -gt 1) }; $false }
+        $r = Invoke-SfLockRun 'comments' '7'
+        $script:posts | Should -Be 2 -Because 'the stop writes no status comment'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $r.Jobs[0] | Should -Match 'The run stopped after 0 steps\. The coordinator could not make the job wait for the owner\.$'
+    }
+
+    It 'a round after the first throws: the line keeps what the first round did' {
+        $gh = New-SfThreeJobs
+        $script:rounds = 0
+        Mock -ModuleName SoftwareFactory Invoke-SfCoordinatorJobRound -ParameterFilter { $Job -eq 8 } {
+            $script:rounds++
+            if ($script:rounds -gt 1) { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+            [pscustomobject]@{ Line = 'The first round did a step.'; Released = [long]9000; SeenClaim = [long]1 }
+        }
+        Mock -ModuleName SoftwareFactory Test-SfLockClaimBetween { $true }
+        $r = Invoke-SfLockRun 'comments' '8'
+        $r.Jobs[0] | Should -Match "^Job 8: The first round did a step\. A claim came before the release\. The coordinator claims the job again\. Not known: the coordinator stopped the job on an error\. $script:errorWords The next run reads the job again\.$"
+        Assert-SfNoPlantedText $gh $r
+    }
+
+    It 'a lock read whose answer the code cannot take (<Part> throws) is Not known: the run does nothing for the job, and posts a lock note' -ForEach @(@{ Part = 'Get-SfLockDecision' }, @{ Part = 'Get-SfLockNotKnownCount' }) {
+        $gh = New-SfThreeJobs
+        Mock -ModuleName SoftwareFactory $Part -ParameterFilter { $Job -eq 8 } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+        $r = Invoke-SfLockRun 'comments'
+        Assert-SfOthersMoved $gh
+        $r.Jobs[1] | Should -Match 'Not known: the coordinator could not read the lock issue\. It did nothing\. It posted a lock note on the lock issue\.'
+        (Get-SfLockLines $gh -Job 8)[-1] | Should -BeLike 'lock not known job 8 claim *'
+        $gh.issues['8'].comments.Count | Should -Be 0
+        Assert-SfNoPlantedText $gh $r
+    }
+
+    It 'an error while the run counts the lock notes: the job waits for the owner, and the lock is released' {
+        $gh = New-SfThreeJobs
+        Mock -ModuleName SoftwareFactory Get-SfLockNotKnownReport -ParameterFilter { $Job -eq 8 } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+        $r = Invoke-SfLockRun 'comments'
+        Assert-SfOthersMoved $gh
+        @(Get-SfStarts $gh -Issue 8).Count | Should -Be 0
+        $gh.issues['8'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh -Issue 8).reason | Should -BeExactly 'The coordinator could not do a step. The step stopped.'
+        $r.Jobs[1] | Should -Match $script:errorWords
+        (Get-SfLockLines $gh -Job 8)[-1] | Should -BeExactly 'release job 8'
+        Assert-SfNoPlantedText $gh $r
+    }
+
+    It 'an error while the run counts the lock notes, and <What>: the run posts no release, so the notes stay' -ForEach @(
+        @{ What = 'the owner label is refused'; Fail = '/issues/8/labels'; Waits = $false }
+        @{ What = 'the status is refused after the label'; Fail = '/issues/8/comments'; Waits = $true }
+    ) {
+        $gh = New-SfThreeJobs
+        Mock -ModuleName SoftwareFactory Get-SfLockNotKnownReport -ParameterFilter { $Job -eq 8 } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+        $script:failPath = $Fail
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -match $script:failPath }
+        $r = Invoke-SfLockRun 'comments'
+        Assert-SfOthersMoved $gh
+        @(Get-SfLockLines $gh -Job 8 | Where-Object { $_ -like 'release *' }).Count | Should -Be 0
+        $label = if ($Waits) { 'The job waits for the owner\. The coordinator could not write that to the job ticket\.' } else { 'The coordinator could not make the job wait for the owner\.' }
+        $r.Jobs[1] | Should -Match "The step stopped\. $script:errorWords $label It posted no release, so the next run that holds the lock tries again\.$"
+        Assert-SfNoPlantedText $gh $r
+    }
+
+    It 'the lock notes stop the job and that stop throws: the job has the owner label, and the run posts no release, so the notes stay' {
+        $gh = New-SfThreeJobs
+        Set-SfStepThrows -Stop
+        Mock -ModuleName SoftwareFactory Get-SfLockNotKnownReport -ParameterFilter { $Job -eq 8 } { 'Lock: Not known.' }
+        $r = Invoke-SfLockRun 'comments'
+        Assert-SfOthersMoved $gh
+        $gh.issues['8'].labels | Should -Contain 'factory:needs-owner'
+        $r.Jobs[1] | Should -Match "Lock: Not known\. The job waits for the owner\. The coordinator could not write that to the job ticket\. The stop of the job also failed\. $script:errorWords It posted no release"
+        @(Get-SfLockLines $gh -Job 8 | Where-Object { $_ -like 'release *' }).Count | Should -Be 0
+    }
+
+    It 'the step limit and a stop that throws: the line names the limit and the error, and the lock is released' {
+        $gh = New-SfThreeJobs
+        Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { $Job['issue'] -eq 8 } {
+            if ($Job.Contains('stopReason')) { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+            [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('complexity:simple'); remove = @() }); Status = $null }
+        }
+        $r = Invoke-SfLockRun 'comments'
+        Assert-SfOthersMoved $gh
+        $gh.issues['8'].labels | Should -Contain 'factory:needs-owner'
+        $r.Jobs[1] | Should -Match "The run reached the step limit of 5\. The job waits for the owner\. .*The stop of the job also failed\. $script:errorWords"
+        (Get-SfLockLines $gh -Job 8)[-1] | Should -BeExactly 'release job 8'
+    }
+}
+
 Describe 'Invoke-SfCoordinatorRun: the pause stops new workers (SF-PAUSE-WORKERS-1)' {
     # Design section 14.2. Issue 1 is the control issue and the lock issue
     # (the settings sample). The pause counts only when an owner set the
@@ -2532,7 +2854,10 @@ Describe 'Invoke-SfCoordinatorRun: a failed read waits for the next run (SF-READ
         $script:startFailed | Should -BeTrue
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
         $gh.issues['7'].comments.Count | Should -Be 0
-        $r.Summary | Should -Match 'could not write that to the job ticket'
+        # Changed on purpose by SF-RUN-JOB-ISOLATION-1 (review round 1): with
+        # no label the job does not wait, and the line says so.
+        $r.Summary | Should -Match 'The coordinator could not make the job wait for the owner\.'
+        $r.Summary | Should -Not -Match 'The job waits for the owner'
     }
     It 'two status comments and a failed read: the job waits for the owner at once, and the run line says only what was written (review finding 1)' {
         $gh = New-SfFakeGitHub
@@ -2796,7 +3121,10 @@ Describe 'Invoke-SfCoordinatorRun: a lock read that fails reaches the owner (SF-
         $gh.clock = $gh.clock.AddMinutes(31)
         $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/labels' }
         $r = Invoke-SfRun
-        $r.Summary | Should -Match 'The coordinator could not write that to the job ticket\. It posted no release, so the next run that holds the lock tries again\.'
+        # Changed on purpose by SF-RUN-JOB-ISOLATION-1 (review round 1): the
+        # label is refused, so the job does not wait for the owner.
+        $r.Summary | Should -Not -Match 'The job waits for the owner'
+        $r.Summary | Should -Match 'The coordinator could not make the job wait for the owner\. It posted no release, so the next run that holds the lock tries again\.'
         @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
 
@@ -2817,7 +3145,7 @@ Describe 'Invoke-SfCoordinatorRun: a lock read that fails reaches the owner (SF-
         $gh.clock = $gh.clock.AddMinutes(31)
         $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/comments' }
         $r = Invoke-SfRun
-        $r.Summary | Should -Match 'could not write that to the job ticket'
+        $r.Summary | Should -Match 'The job waits for the owner\. The coordinator could not write that to the job ticket\. It posted no release'
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner' -Because 'the label write came before the status write'
         @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
         $gh.failOn = $null
@@ -5288,47 +5616,62 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
         (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The decider gave no answer.*'
     }
 
+    # SF-DECIDER-FIRE-1 changed this Context on purpose: a question counts
+    # only when the registry has a decider workflow that may get work, and the
+    # job waits with the words of the ask, so the first run writes the status
+    # that a stopped run left out.
     Context 'the decider runs and has not answered yet' {
         BeforeAll {
+            . (Join-Path $PSScriptRoot '_DeciderGitHub.ps1')
             function New-SfAskedGitHub {
-                <# The model at To sort with the coordinator's question to the decider, -Age minutes old. #>
+                <# The model at To sort with the coordinator's question to the decider, -Age minutes old, and the run of the decider for it. #>
                 param([int]$Age = 5, [string]$Item = 'SF-DEMO-1')
                 $g = New-SfSortGitHub
+                Set-SfFakeDecider -Gh $g -RegistryText $script:registryText
                 $g.clock = $g.clock.AddMinutes(-$Age)
-                $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory -Parameters @{ t = $Item } { param($t) New-SfDeciderAskRecord -Issue 7 -Item $t })
+                $q = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory -Parameters @{ t = $Item } { param($t) New-SfDeciderAskRecord -Issue 7 -Item $t })
+                $g.deciderRuns.Add([ordered]@{ id = 900; display_title = "Factory decider: job 7, question $($q.id)"; status = 'in_progress'; conclusion = $null; created_at = $q.created_at })
                 $g.clock = $g.clock.AddMinutes($Age)
                 $g
             }
         }
 
-        It 'a question 5 minutes old: the run writes nothing at all, and the job does not wait for the owner' {
+        It 'a question 5 minutes old, <Issue>: the run writes the status once, and the job does not wait for the owner; the next run writes nothing' -ForEach @(@{ Issue = '7' }, @{ Issue = 'none' }) {
             $gh = New-SfAskedGitHub -Age 5
             Use-SfFakeGitHub $gh
-            $r = Invoke-SfRun
-            $gh.writes | Should -Be 0
+            $r = Invoke-SfRun -Issue $Issue
+            $gh.writes | Should -Be 3 -Because 'claim, status, release'
             Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
-            $r.Summary | Should -BeLike '*The decider runs. The job waits for its answer.*'
-        }
-
-        # SF-INTAKE-HOURLY-1: the run with no issue reads the job at To sort,
-        # and while the decider runs it writes nothing either.
-        It 'a question 5 minutes old: the run with no issue writes nothing and posts no claim' {
-            $gh = New-SfAskedGitHub -Age 5
-            Use-SfFakeGitHub $gh
-            $r = Invoke-SfRun -Issue 'none'
-            $gh.writes | Should -Be 0
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator asked the decider for the job facts. The job waits for the answer.'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $r = Invoke-SfRun -Issue $Issue
+            $gh.writes | Should -Be 3
             $r.Jobs.Count | Should -Be 1
-            $r.Summary | Should -BeLike '*The decider runs. The job waits for its answer.*'
+            $r.Summary | Should -BeLike '*The job waits for the answer.*'
+            $gh.deciderDispatches.Count | Should -Be 0
         }
 
         # SF-DECIDER-1 review: the coordinator gives the reader the item of the
         # job ticket's title, so a question for another item is no question.
-        It 'a question 5 minutes old for another item: the job waits for the owner at once' {
+        # Since SF-DECIDER-FIRE-1 the coordinator then asks its own, unless a
+        # decider run for the job started already: one start for each series.
+        It 'a question 5 minutes old for another item, with its run: no second question and no dispatch' {
             $gh = New-SfAskedGitHub -Age 5 -Item 'SF-OTHER-2'
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
-            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
-            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The decider gave no answer.*'
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 0
+        }
+
+        It 'a question 5 minutes old for another item, with no run, is no question: the coordinator asks for this item' {
+            $gh = New-SfAskedGitHub -Age 5 -Item 'SF-OTHER-2'
+            $gh.deciderRuns.Clear()
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 2
+            @(Get-SfFakeQuestions $gh)[1].body | Should -Match 'item=SF-DEMO-1 '
+            $gh.deciderDispatches.Count | Should -Be 1
         }
 
         It 'no answer 31 minutes after the question: the job waits for the owner, and the reason says so' {
@@ -5343,7 +5686,8 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $g = New-SfAskedGitHub -Age 5
             Use-SfFakeGitHub $g
             $null = Invoke-SfRun
-            $g.writes | Should -Be 0 -Because 'a run while the decider runs writes nothing, so a stop there changes nothing'
+            $g.writes | Should -Be 3 -Because 'the claim, the status that the job waits for the decider, and the release'
+            $g.writes = 0
             $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp
             $g.killAt = $K
             $null = Invoke-SfRun
@@ -5358,6 +5702,569 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             Assert-SfFakeGitHubStopped -Gh $g
             Get-SfLabelsSorted $g | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
             @($g.issues['7'].labels | Where-Object { $_ -eq 'factory:needs-owner' }).Count | Should -Be 0
+        }
+    }
+
+    # SF-DECIDER-FIRE-1 (design section 6, How the coordinator asks the
+    # decider): one question record, one dispatch, then the status.
+    Context 'the coordinator asks the decider (SF-DECIDER-FIRE-1)' {
+        BeforeAll {
+            . (Join-Path $PSScriptRoot '_DeciderGitHub.ps1')
+            $script:askWords = 'The coordinator asked the decider for the job facts. The job waits for the answer.'
+            function New-SfDeciderGitHub {
+                <# The model at To sort with the decider workflow, and no question. #>
+                param([string]$Proof = 'to-prove', [switch]$ActionsHost)
+                $g = New-SfSortGitHub
+                Set-SfFakeDecider -Gh $g -RegistryText $script:registryText -Proof $Proof -ActionsHost:$ActionsHost
+                $g
+            }
+            function Add-SfFakeQuestion {
+                <# One question record that counts, from the coordinator's account: forged or not, nothing on it differs. #>
+                param($Gh)
+                Add-SfFakeComment -Gh $Gh -Issue 7 -Body (InModuleScope SoftwareFactory { New-SfDeciderAskRecord -Issue 7 -Item 'SF-DEMO-1' })
+            }
+            function Invoke-SfRunAfter { param($Gh, [double]$Minutes, [string]$Issue = '7') $Gh.clock = $Gh.clock.AddMinutes($Minutes); Invoke-SfRun -Issue $Issue }
+            function Add-SfOwnerWaitEvent {
+                <# The issue event of the needs-owner label that the coordinator just wrote: the model's label call makes none. #>
+                param($Gh)
+                $Gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                Add-SfFakeLabelEvent -Gh $Gh -Issue 7 -Name 'factory:needs-owner' -Kind labeled -App 'claude'
+            }
+            function Remove-SfOwnerWait {
+                <# The needs-owner label goes away, by -Login. #>
+                param($Gh, [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null)
+                Add-SfFakeLabelEvent -Gh $Gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -Login $Login -App $App
+            }
+        }
+
+        It 'one run, <Issue>: the question, one dispatch with its comment id on the default branch, the status; the job does not wait for the owner' -ForEach @(@{ Issue = '7' }, @{ Issue = 'none' }) {
+            $gh = New-SfDeciderGitHub
+            $gh.defaultBranch = 'trunk'
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun -Issue $Issue
+            $q = @(Get-SfFakeQuestions $gh)
+            $q.Count | Should -Be 1
+            ([string]$q[0].body).Contains('<!-- software-factory:decider-ask job=7 item=SF-DEMO-1 -->') | Should -BeTrue
+            $gh.deciderDispatches.Count | Should -Be 1
+            $gh.deciderDispatches[0].ref | Should -BeExactly 'trunk'
+            $gh.deciderDispatches[0].inputs.job | Should -BeExactly '7'
+            $gh.deciderDispatches[0].inputs.question | Should -BeExactly ([string]$q[0].id)
+            @($gh.deciderDispatches[0].inputs.Keys).Count | Should -Be 2
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            (Get-SfStatusDoc $gh).state | Should -BeExactly 'to-sort'
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            $gh.writes | Should -Be 5 -Because 'claim, question, dispatch, status, release'
+            # The question goes before the dispatch, and the status last.
+            @($gh.calls | Where-Object { $_ -match '^(POST|PATCH) ' } | Select-Object -Skip 1 -First 3) | Should -Be @(
+                'POST repos/contoso/target/issues/7/comments'
+                'POST repos/contoso/target/actions/workflows/factory-decider.yml/dispatches'
+                'POST repos/contoso/target/issues/7/comments')
+            $r.Summary | Should -BeLike '*A later run reads it.*'
+            ([regex]::Matches($r.Summary, [regex]::Escape($script:askWords))).Count | Should -Be 1 -Because 'the run line says it once'
+        }
+
+        It 'every later run inside the 30 minutes asks nothing and writes nothing' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            foreach ($i in 1..5) { $null = Invoke-SfRunAfter $gh 5 }
+            $gh.writes | Should -Be 5
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'the decider never answers: after 30 minutes the job waits for the owner, and nothing is asked again' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $null = Invoke-SfRunAfter $gh 31
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The decider did not answer in 30 minutes.*'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+            Add-SfOwnerWaitEvent $gh
+            $null = Invoke-SfRunAfter $gh 60
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'the owner removes factory:needs-owner after 30 minutes with no answer: one new question and one new dispatch' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $null = Invoke-SfRunAfter $gh 31
+            Add-SfOwnerWaitEvent $gh
+            $gh.clock = $gh.clock.AddMinutes(5)
+            Remove-SfOwnerWait $gh
+            $null = Invoke-SfRunAfter $gh 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 2
+            $gh.deciderDispatches.Count | Should -Be 2
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+            $null = Invoke-SfRunAfter $gh 5
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 2
+        }
+
+        It 'the answer comes: the job facts are written, and nothing is asked again' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $gh.clock = $gh.clock.AddMinutes(3)
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp
+            $null = Invoke-SfRunAfter $gh 1
+            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+            $null = Invoke-SfRunAfter $gh 60
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'an answer from before the newest question counts, and no question is asked' {
+            $gh = New-SfDeciderGitHub
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $null = Add-SfFakeQuestion $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRunAfter $gh 1
+            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 0
+        }
+
+        It 'the owner wrote the facts: nothing is asked' {
+            $gh = New-SfDeciderGitHub
+            foreach ($l in 'scope:one-job', 'complexity:complex') { $gh.issues['7'].labels.Add($l) }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+            @($gh.calls | Where-Object { $_ -like '*factory-decider*' }).Count | Should -Be 0
+        }
+
+        # On the GitHub Actions host (no comment lock) the next event's run
+        # does the rest. Its writes: question, dispatch, status.
+        It 'the GitHub Actions host, a stop before write <K>, <Issue>: one question and one dispatch in the end, and the clean end state (hard rule 3)' -ForEach @(
+            foreach ($k in 0..3) { foreach ($i in '7', 'none') { @{ K = $k; Issue = $i } } }
+        ) {
+            $gh = New-SfDeciderGitHub -ActionsHost
+            Use-SfFakeGitHub $gh
+            $gh.killAt = $K
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue $Issue -Lock none
+            if (-not $K) { $gh.writes | Should -Be 3 }
+            $gh.dead = $false; $gh.killAt = 0
+            foreach ($n in 1..3) {
+                $gh.clock = $gh.clock.AddMinutes(3)
+                $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue $Issue -Lock none
+            }
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            $gh.deciderDispatches[0].inputs.question | Should -BeExactly ([string]@(Get-SfFakeQuestions $gh)[0].id)
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            $writes = $gh.writes
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue $Issue -Lock none
+            $gh.writes | Should -Be $writes
+        }
+
+        # With the comment lock, the claim of a stopped run is in the way for
+        # 30 minutes (StaleAfterSeconds), as long as a question waits. So a
+        # question that a stopped run left ends at the owner, and never starts
+        # a second one.
+        It 'the comment lock, a stop before write <K>: <Questions> question, <Dispatches> dispatch, and <End>' -ForEach @(
+            @{ K = 1; Questions = 1; Dispatches = 1; End = 'the job waits for the decider'; Owner = $false }
+            @{ K = 2; Questions = 1; Dispatches = 1; End = 'the job waits for the decider'; Owner = $false }
+            @{ K = 3; Questions = 1; Dispatches = 0; End = 'the job waits for the owner'; Owner = $true }
+            @{ K = 4; Questions = 1; Dispatches = 1; End = 'the job waits for the owner'; Owner = $true }
+            @{ K = 5; Questions = 1; Dispatches = 1; End = 'the job waits for the owner'; Owner = $true }
+        ) {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $gh.killAt = $K
+            $null = Invoke-SfRun
+            $gh.dead = $false; $gh.killAt = 0
+            $null = Invoke-SfRunAfter $gh 5
+            $null = Invoke-SfRunAfter $gh 27
+            @(Get-SfFakeQuestions $gh).Count | Should -Be $Questions
+            $gh.deciderDispatches.Count | Should -Be $Dispatches
+            (Get-SfStatusDoc $gh).needsOwner | Should -Be $Owner
+            ($gh.issues['7'].labels -contains 'factory:needs-owner') | Should -Be $Owner
+        }
+
+        It 'GitHub takes write <K> (<What>) and its answer is lost: no second question, no second dispatch, and no wait for the owner' -ForEach @(
+            @{ K = 2; What = 'the question' }
+            @{ K = 3; What = 'the dispatch' }
+        ) {
+            $gh = New-SfDeciderGitHub
+            $gh.loseAnswerAt = $K
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun
+            $r.Summary | Should -BeLike '*Not known: GitHub did not confirm*'
+            Get-SfStatusBody $gh | Should -BeNullOrEmpty -Because 'the status never says that it asked when nothing confirmed it'
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            $null = Invoke-SfRunAfter $gh 5
+            $null = Invoke-SfRunAfter $gh 5
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+        }
+
+        It 'GitHub lists the new run late: the next run sends no second dispatch' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $gh.deciderLagReads = 1
+            $null = Invoke-SfRunAfter $gh 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'the dispatch gets HTTP 502 and no run starts: a run 1 minute later writes no status that says asked; a run after 2 minutes sends the dispatch' {
+            $gh = New-SfDeciderGitHub
+            $gh.failStatus = 502
+            $script:failed = $false
+            $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/dispatches' -and -not $script:failed) { $script:failed = $true; return $true }; $false }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $writes = $gh.writes
+            $r = Invoke-SfRunAfter $gh 1
+            $gh.writes | Should -Be $writes
+            Get-SfStatusBody $gh | Should -BeNullOrEmpty
+            $r.Summary | Should -BeLike '*Not known: GitHub lists no run of the decider workflow for the new question yet.*'
+            $r.Summary | Should -Not -BeLike "*$script:askWords*"
+            $null = Invoke-SfRunAfter $gh 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+        }
+
+        It 'three failed reads, the owner ends the wait, and the dispatch gets HTTP 502: a run 1 minute later keeps the owner''s answer<Then>, and a later one sends the dispatch' -ForEach @(
+            @{ FailNext = $false; Then = '' }
+            @{ FailNext = $true; Then = ', one more failed read is number 1' }
+        ) {
+            $gh = New-SfDeciderGitHub -ActionsHost
+            $gh.failStatus = 502
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
+            Use-SfFakeGitHub $gh
+            $after = { param([double]$Minutes) $gh.clock = $gh.clock.AddMinutes($Minutes); $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock none }
+            1..3 | ForEach-Object { & $after 1 }
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 3
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+            Add-SfOwnerWaitEvent $gh
+            $gh.clock = $gh.clock.AddMinutes(1)
+            Remove-SfOwnerWait $gh
+            $script:failed = $false
+            $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/dispatches' -and -not $script:failed) { $script:failed = $true; return $true }; $false }
+            & $after 1
+            $script:failed | Should -BeTrue
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            & $after 1
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0 -Because 'the reads of this run all worked'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: GitHub lists no run*'
+            if ($FailNext) {
+                $whole = $gh.failOn
+                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
+                & $after 1
+                (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+                (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+                $gh.failOn = $whole
+            }
+            & $after 3
+            $gh.deciderDispatches.Count | Should -Be 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+        }
+
+        It 'the question gets an answer with no comment id: Not known, no second question, and no wait for the owner' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Add-SfCoordinatorComment -ParameterFilter { $Issue -eq 7 -and $Body -like '*decider-ask*' } {
+                $null = Add-SfFakeComment -Gh $script:gh -Issue 7 -Body $Body
+                throw 'Not known: GitHub gave no id for the comment it posted.'
+            }
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            Get-SfStatusBody $gh | Should -BeNullOrEmpty
+            $null = Invoke-SfRunAfter $gh 5
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'a failure that is no answer of GitHub (gh is not there): the job waits for the owner, and the reason names the step' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Add-SfCoordinatorComment -ParameterFilter { $Issue -eq 7 -and $Body -like '*decider-ask*' } { throw 'gh is not installed.' }
+            $null = Invoke-SfRun
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not ask the decider. The step stopped.'
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+        }
+
+        It 'a second round of one run, and GitHub lists neither the question nor the run yet: no second question and no second dispatch' {
+            # The status comment is there already (the pause wrote it), so the
+            # question is the only new comment. A claim before the release
+            # makes the run do a second round.
+            $gh = New-SfDeciderGitHub
+            Add-SfFakeLabelEvent -Gh $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRunAfter $gh 1
+            Get-SfStatusBody $gh | Should -Not -BeNullOrEmpty
+            Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $gh.lagReads = 5
+            $gh.deciderLagReads = 9
+            $script:claimPosted = $false
+            $gh.onRead = {
+                param($method, $path)
+                $newest = @($script:gh.issues['1'].comments)[-1]
+                if (-not $script:claimPosted -and $path -eq 'repos/contoso/target/issues/7/comments' -and $null -ne $newest -and ([string]$newest.body).StartsWith('claim ')) {
+                    $script:claimPosted = $true
+                    $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body ('claim job 7 token ' + ('k' * 16))
+                }
+            }
+            $r = Invoke-SfRun
+            [string]$r.Jobs[0] | Should -Match 'The coordinator claims the job again\.' -Because 'the test needs a second round'
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'the pause holds the dispatch until the 30 minutes are past: the owner reads that no run started' {
+            $gh = New-SfDeciderGitHub
+            $null = Add-SfFakeQuestion $gh
+            Add-SfFakeLabelEvent -Gh $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRunAfter $gh 5
+            $null = Invoke-SfRunAfter $gh 26
+            $gh.deciderDispatches.Count | Should -Be 0
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. GitHub lists no run of the decider workflow for this job, 30 minutes after the question.*'
+        }
+
+        It 'a late answer, after the job went to the owner, changes nothing' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $null = Invoke-SfRunAfter $gh 31
+            Add-SfOwnerWaitEvent $gh
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp
+            $writes = $gh.writes
+            $null = Invoke-SfRunAfter $gh 1
+            $gh.writes | Should -Be $writes
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+        }
+
+        It 'GitHub refuses <What> with HTTP 422: the job waits for the owner with the reason, and nothing is asked again while it waits' -ForEach @(
+            @{ What = 'the dispatch'; Path = '*/dispatches'; Reason = 'GitHub refused to start the decider workflow. Check the decider workflow on the default branch. The step stopped.'; Questions = 1 }
+            @{ What = 'the question'; Path = '*/issues/7/comments'; Reason = 'GitHub refused the question to the decider on the job ticket. The step stopped.'; Questions = 0 }
+        ) {
+            $gh = New-SfDeciderGitHub
+            $script:refusePath = $Path
+            $gh.failStatus = 422
+            $script:refused = $false
+            $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like $script:refusePath -and -not $script:refused) { $script:refused = $true; return $true }; $false }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+            (Get-SfStatusDoc $gh).reason | Should -BeLike $Reason
+            Add-SfOwnerWaitEvent $gh
+            $null = Invoke-SfRunAfter $gh 5
+            @(Get-SfFakeQuestions $gh).Count | Should -Be $Questions
+            $gh.deciderDispatches.Count | Should -Be 0
+            # The owner repairs it and ends the wait: one question in all, one dispatch.
+            Remove-SfOwnerWait $gh
+            $null = Invoke-SfRunAfter $gh 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+        }
+
+        It 'the decider workflow is not on the default branch (HTTP 404): no question is written, and the job waits for the owner with that cause' {
+            $gh = New-SfDeciderGitHub
+            $gh.deciderRuns = $null
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. GitHub does not have the decider workflow of the target.*'
+        }
+
+        It 'the decider of the registry has the proof <Proof>: nothing is asked, a question counts for nothing, and the job waits for the owner' -ForEach @(@{ Proof = 'not-built' }) {
+            $gh = New-SfDeciderGitHub -Proof $Proof
+            $null = Add-SfFakeQuestion $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRunAfter $gh 1
+            $gh.deciderDispatches.Count | Should -Be 0
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The decider gave no answer.*'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+            @($gh.calls | Where-Object { $_ -like '*factory-decider*' }).Count | Should -Be 0
+        }
+
+        It 'a read of <Name> fails: a failed read, no question and no dispatch' -ForEach @(
+            @{ Name = 'the issue events of the job ticket'; Path = '*/issues/7/events' }
+            @{ Name = 'the runs of the decider workflow'; Path = '*/factory-decider.yml/runs' }
+            @{ Name = 'the pause on the control issue'; Path = '*/issues/1/events' }
+            @{ Name = 'the runs of the decider workflow'; Path = 'none'; Run = @{ display_title = 'Factory decider: job 7, question 11' } }
+        ) {
+            $gh = New-SfDeciderGitHub
+            if ($Run) { $gh.deciderRuns.Add($Run) }
+            $script:failPath = $Path
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like $script:failPath }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+            $gh.deciderDispatches.Count | Should -Be 0
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeLike "*could not read $Name*"
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+        }
+
+        It 'the factory is paused: nothing is asked; after the pause ends the coordinator asks once' {
+            $gh = New-SfDeciderGitHub
+            Add-SfFakeLabelEvent -Gh $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRunAfter $gh 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+            $gh.deciderDispatches.Count | Should -Be 0
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The factory is paused. The coordinator does not ask the decider.'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+            $null = Invoke-SfRunAfter $gh 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'the factory is paused between the question and its dispatch: the dispatch does not go' {
+            $gh = New-SfDeciderGitHub
+            $null = Add-SfFakeQuestion $gh
+            Add-SfFakeLabelEvent -Gh $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRunAfter $gh 5
+            $gh.deciderDispatches.Count | Should -Be 0
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The factory is paused. The coordinator does not ask the decider.'
+        }
+
+        # The forged question (design section 6): on a host where a builder
+        # posts as the coordinator's account, a forged question record looks
+        # like a real one. These tests say exactly what holds.
+        Context 'a forged question' {
+            It 'a new forged question every 20 minutes does not hold the job: 30 minutes after the first question it waits for the owner' {
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
+                $gh.clock = $gh.clock.AddMinutes(20)
+                $null = Add-SfFakeQuestion $gh
+                $null = Invoke-SfRunAfter $gh 11
+                Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The decider did not answer in 30 minutes.*'
+                $gh.deciderDispatches.Count | Should -Be 1
+            }
+
+            It 'a forged first question only makes the coordinator start the decider for it, with no question of its own' {
+                $gh = New-SfDeciderGitHub
+                $forged = Add-SfFakeQuestion $gh
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRunAfter $gh 3
+                @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+                $gh.deciderDispatches.Count | Should -Be 1
+                $gh.deciderDispatches[0].inputs.question | Should -BeExactly ([string]$forged.id)
+                $null = Invoke-SfRunAfter $gh 28
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            }
+
+            It 'a forged question on a job that waits for the owner changes nothing: the label and the status stay' {
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
+                $null = Invoke-SfRunAfter $gh 31
+                Add-SfOwnerWaitEvent $gh
+                $before = Get-SfStatusBody $gh
+                $writes = $gh.writes
+                $gh.clock = $gh.clock.AddMinutes(1)
+                $null = Add-SfFakeQuestion $gh
+                $gh.calls.Clear()
+                $null = Invoke-SfRunAfter $gh 1
+                $gh.writes | Should -Be $writes
+                @($gh.calls | Where-Object { $_ -like '*factory-decider*' -or $_ -like '*/issues/7/events*' }).Count | Should -Be 0 -Because 'a job that waits for the owner reads nothing for the decider'
+                Get-SfStatusBody $gh | Should -BeExactly $before
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            }
+
+            It 'the label removed by <Who>, then a forged question: the job waits for the owner again, and nothing is asked' -ForEach @(
+                @{ Who = 'an account that is not an owner'; Login = 'contoso-stranger'; App = $null }
+                @{ Who = 'the owner''s login through a GitHub App, as a builder acts'; Login = 'contoso-owner'; App = 'claude' }
+            ) {
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
+                $null = Invoke-SfRunAfter $gh 31
+                Add-SfOwnerWaitEvent $gh
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Remove-SfOwnerWait $gh -Login $Login -App $App
+                $gh.clock = $gh.clock.AddMinutes(1)
+                $null = Add-SfFakeQuestion $gh
+                $null = Invoke-SfRunAfter $gh 1
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The job waited for the owner, and no owner ended that wait.*'
+                $gh.deciderDispatches.Count | Should -Be 1
+            }
+
+            It 'the label is not on the job ticket and <Why>, then a forged question: nothing is asked, and the status keeps the wait' -ForEach @(
+                @{ Why = 'no event says who removed it'; Event = $false; Reason = '*no owner ended that wait.*'; Reads = 0 }
+                @{ Why = 'GitHub lists its removal late'; Event = $true; Reason = '*could not read the issue events of the job ticket*'; Reads = 1 }
+            ) {
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
+                $null = Invoke-SfRunAfter $gh 31
+                if ($Event) { Add-SfOwnerWaitEvent $gh }
+                [void]$gh.issues['7'].labels.Remove('factory:needs-owner')
+                $gh.clock = $gh.clock.AddMinutes(1)
+                $null = Add-SfFakeQuestion $gh
+                $r = Invoke-SfRunAfter $gh 1
+                $gh.deciderDispatches.Count | Should -Be 1
+                "$($r.Summary) $((Get-SfStatusDoc $gh).reason)" | Should -BeLike $Reason
+                [int](Get-SfStatusDoc $gh).failedReadRuns | Should -Be $Reads
+            }
+
+            It 'the question is <How> after its start, again and again: one dispatch, no new question from the coordinator, and the owner after 30 minutes' -ForEach @(
+                @{ How = 'deleted' }, @{ How = 'edited' }, @{ How = 'deleted and posted again' }
+            ) {
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
+                $mine = 1
+                foreach ($i in 1..4) {
+                    foreach ($q in @(Get-SfFakeQuestions $gh)) {
+                        if ($How -eq 'edited') { $q.updated_at = $gh.clock.AddSeconds(30).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ') }
+                        else { [void]$gh.issues['7'].comments.Remove($q); $mine = 0 }
+                    }
+                    if ($How -eq 'deleted and posted again') { $null = Add-SfFakeQuestion $gh; $mine = 1 }
+                    $null = Invoke-SfRunAfter $gh 7
+                    @(Get-SfFakeQuestions $gh).Count | Should -Be $mine
+                    ($gh.issues['7'].labels -contains 'factory:needs-owner') | Should -BeFalse
+                }
+                $null = Invoke-SfRunAfter $gh 3
+                $gh.deciderDispatches.Count | Should -Be 1
+                @(Get-SfFakeQuestions $gh).Count | Should -Be $mine
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The decider did not answer in 30 minutes.*'
+            }
+
+            It 'OPEN (SF-DECIDER-ASK-RECORD-1): the question deleted AND its workflow run deleted starts a new question' {
+                # What is NOT closed: an account that can also delete a
+                # workflow run removes both records. The item that closes it
+                # must change this test.
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
+                [void]$gh.issues['7'].comments.Remove(@(Get-SfFakeQuestions $gh)[0])
+                $gh.deciderRuns.Clear()
+                $null = Invoke-SfRunAfter $gh 5
+                $gh.deciderDispatches.Count | Should -Be 2
+            }
         }
     }
 }
@@ -5423,7 +6330,8 @@ Describe 'Invoke-SfCoordinatorRun: the run that makes a job ticket steps it at T
         $n = [long]$made[0].number
         $r.Summary | Should -BeLike "*Intake: It made job ticket #$n for $script:newItemPath.*"
         # The same run stepped it: no decider answer is on the new job ticket
-        # (the coordinator does not ask the decider yet, SF-DECIDER-FIRE-1),
+        # (the registry sample has no decider workflow, so the coordinator asks
+        # no decider; SF-DECIDER-FIRE-1),
         # so the facts the rules give are written and the job waits for the
         # owner, with each fact that is Not known named.
         $r.Jobs.Count | Should -Be 1

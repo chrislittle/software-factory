@@ -9,7 +9,8 @@
 #
 # This gate fails on an old name in the documents the owner and the agents
 # read as the factory's rules: the standing brief, the design, the owner
-# actions, the user guide (SF-USER-GUIDE-1), the architecture document
+# actions, the user guide (SF-USER-GUIDE-1), the table of plans
+# (SF-PLAN-TABLE-1), the architecture document
 # (SF-ARCHITECTURE-DOC-1), the skills, the saved agents, the generated Copilot files and the
 # app. An old name may stay in three places, by the owner-words skill:
 #   - in brackets after the new name ("formerly ..."), once per document;
@@ -69,7 +70,7 @@ BeforeAll {
     }
 
     $script:scanned = @(
-        'CLAUDE.md', 'AGENTS.md', 'README.md', 'docs/design.md', 'docs/owner-actions.md', 'docs/user-guide.md', 'docs/architecture.md',
+        'CLAUDE.md', 'AGENTS.md', 'README.md', 'docs/design.md', 'docs/owner-actions.md', 'docs/user-guide.md', 'docs/plans.md', 'docs/architecture.md',
         '.github/copilot-instructions.md', '.github/skills/code-review/SKILL.md'
     )
     $script:scanned += @(& git -C $script:repoRoot ls-files -- '.claude/skills/*/SKILL.md' '.claude/agents/*.md' 'src/app/*')

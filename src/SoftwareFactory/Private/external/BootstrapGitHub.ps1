@@ -6,9 +6,14 @@
 #   every other file (https://docs.github.com/en/rest/git/trees#create-a-tree).
 # - Create a reference: ref (refs/heads/...) and sha
 #   (https://docs.github.com/en/rest/git/refs#create-a-reference).
-# Not verified until the sandbox run: what GitHub answers for the tree of a
-# repository with no commit (this code reads HTTP 409 as "no commit"), and
+# Measured 2026-11-29 in the sandbox (SF-BOOTSTRAP-1): GitHub answers HTTP 409
+# for the tree of a repository with no commit. Not verified: what it answers
+# there for the head of the default branch (SF-BOOTSTRAP-PIN-SANDBOX-1), and
 # whether the Copilot coding agent shows in the assignees list.
+#
+# One commit for the whole run (SF-BOOTSTRAP-BASE-RACE-1): the read takes the
+# head of the default branch once, reads the files at that commit, and the
+# pull request is built on it, never on a push that the plan did not see.
 #
 # The bootstrap never pushes to the default branch: it makes ONE new branch,
 # factory/bootstrap, with ONE commit, and opens ONE pull request. It never
@@ -51,13 +56,74 @@ function Get-SfCopilotCodingAgentState {
     'not-found'
 }
 
+function Read-SfBootstrapHead {
+    <#
+        The commit the bootstrap plans from: Commit (the head of the default
+        branch, read once) and Tree (its tree id). $null when the repository
+        has no commit. An id that is missing or malformed throws Not known:
+        nothing falls back to a read by the branch name, because the branch
+        can move between two reads (SF-BOOTSTRAP-BASE-RACE-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Branch)
+    $name = ConvertTo-SfRestPath $Branch
+    try { $ref = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/$name" }
+    catch {
+        $refError = $_
+        if ($refError.Exception.Message -notmatch 'HTTP 40[49]\b') { throw }
+        # Only HTTP 409 for the tree is measured as "no commit", so the tree
+        # decides. Its files are never used: they have no commit id.
+        try { $null = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/trees/$name" }
+        catch { if ($_.Exception.Message -match 'HTTP 409\b') { return $null } }
+        throw $refError
+    }
+    $commit = $ref.object.sha
+    if (-not (Test-SfCommitId $commit)) { throw "Not known: GitHub gave no commit id for the head of $Branch in $Repository." }
+    @{ Commit = $commit; Tree = (Get-SfBootstrapTreeId -Repository $Repository -Commit $commit) }
+}
+
+function Get-SfBootstrapTreeId {
+    <# The tree id of one commit. A missing or malformed id throws Not known. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Commit)
+    $answer = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/commits/$Commit"
+    $tree = $answer.tree.sha
+    if (-not (Test-SfCommitId $tree)) { throw "Not known: GitHub gave no file tree for the commit $Commit in $Repository." }
+    $tree
+}
+
+function Read-SfBootstrapFileText {
+    <#
+        The text of one file at one commit. An answer with no content is Not
+        known, never an empty text. An empty content is an empty file only
+        when the answer also says size 0 (review of SF-BOOTSTRAP-BASE-RACE-1).
+        With -AllowNoText, a file with no text gives $null in place of the
+        stop: the caller must read $null as Not known. A failed read still
+        throws.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Commit, [switch]$AllowNoText)
+    $answer = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $Path)" -Query @{ ref = $Commit }
+    $content = if ($answer -is [System.Collections.IDictionary]) { $answer['content'] } else { $null }
+    $base64 = if ($content -is [string]) { $content -replace '\s', '' } else { '' }
+    if (-not $base64 -and ($content -isnot [string] -or $answer['size'] -ne 0)) {
+        if ($AllowNoText) { return $null }
+        throw "Not known: GitHub gave no text for the file $Path at the commit $Commit in $Repository."
+    }
+    [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))
+}
+
 function Read-SfBootstrapTarget {
     <#
     .SYNOPSIS
         Reads what the bootstrap plan needs from the target, through the REST interface.
     .DESCRIPTION
         Returns repository, defaultBranch, private (the private field of the
-        repository, or $null), hasCommits, paths (every file),
+        repository, or $null), hasCommits, headCommit (the commit that
+        paths, files and blobs were read at, or $null when there is no
+        commit), paths (every file),
         files (the text of the workflows, the factory files and the backlog
         files), labels, issues (open, not pull requests), and
         openBootstrapPullRequest (with its author, commits, parent and files),
@@ -71,15 +137,14 @@ function Read-SfBootstrapTarget {
     $branch = [string]$repo['default_branch']
     if (-not $branch) { throw "Not known: GitHub gave no default branch for $Repository." }
 
-    $hasCommits = $true
+    $head = Read-SfBootstrapHead -Repository $Repository -Branch $branch
+    $hasCommits = $null -ne $head
     $paths = @()
-    try { $tree = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/trees/$(ConvertTo-SfRestPath $branch)" -Query @{ recursive = '1' } }
-    catch {
-        if ($_.Exception.Message -notmatch 'HTTP 409') { throw }
-        $hasCommits = $false
-        $tree = $null
-    }
-    if ($tree) {
+    if ($hasCommits) {
+        $tree = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/trees/$($head.Tree)" -Query @{ recursive = '1' }
+        # A commit with no files has an empty list. An answer with no list is
+        # Not known: the plan would add files that the target already has.
+        if ($tree -isnot [System.Collections.IDictionary] -or $tree['tree'] -isnot [System.Collections.IList]) { throw "Not known: GitHub gave no file list for the commit $($head.Commit) in $Repository." }
         if ($tree['truncated'] -eq $true) { throw "Not known: GitHub cut short the file list of $Repository. The bootstrap does not plan from part of the files." }
         $paths = @($tree['tree'] | Where-Object { $_['type'] -eq 'blob' } | ForEach-Object { [string]$_['path'] })
     }
@@ -87,7 +152,7 @@ function Read-SfBootstrapTarget {
     # the plan compares the copy with a factory commit by blob id, so it
     # reads no file text of the copy but factory-commit.txt.
     $blobs = @{}
-    if ($tree) {
+    if ($hasCommits) {
         foreach ($entry in @($tree['tree'] | Where-Object { $_['type'] -eq 'blob' -and ([string]$_['path']).StartsWith('.factory/module/', [System.StringComparison]::Ordinal) })) {
             $blobs[[string]$entry['path']] = [string]$entry['sha']
         }
@@ -101,9 +166,7 @@ function Read-SfBootstrapTarget {
             $_ -cmatch '^\.factory/work-types/[^/]+/[^/]+\.ps1$'
         })
     foreach ($path in $wanted) {
-        $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $branch }
-        $base64 = ([string]$content['content']) -replace '\s', ''
-        $files[$path] = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))
+        $files[$path] = Read-SfBootstrapFileText -Repository $Repository -Path $path -Commit $head.Commit
     }
 
     $labels = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/labels" -Paginate | ForEach-Object { [string]$_['name'] })
@@ -149,8 +212,10 @@ function Read-SfBootstrapTarget {
                 }
                 $text = $null
                 if ($status -in 'added', 'modified') {
-                    $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $headSha }
-                    $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((([string]$content['content']) -replace '\s', '')))
+                    # A file with no text is $null here: the plan then says
+                    # that the bootstrap did not make the pull request, and the
+                    # rest of the target is still read.
+                    $text = Read-SfBootstrapFileText -Repository $Repository -Path $path -Commit $headSha -AllowNoText
                 }
                 @{ path = $path; status = $status; text = $text }
             })
@@ -176,6 +241,7 @@ function Read-SfBootstrapTarget {
         # A bool, or $null when GitHub gave none (never read as public).
         private                  = $(if ($repo['private'] -is [bool]) { $repo['private'] } else { $null })
         hasCommits               = $hasCommits
+        headCommit               = $(if ($hasCommits) { $head.Commit } else { $null })
         paths                    = $paths
         files                    = $files
         blobs                    = $blobs
@@ -197,24 +263,30 @@ function New-SfGitHubLabel {
 function New-SfBootstrapPullRequest {
     <#
     .SYNOPSIS
-        Puts the files into ONE commit on a NEW branch from the head of the
-        default branch, and opens ONE pull request.
+        Puts the files into ONE commit on a NEW branch from the commit that
+        the plan was made from, and opens ONE pull request.
     .DESCRIPTION
         It refuses a branch that is the default branch, or empty: the
         bootstrap never pushes to the default branch (design section 13). The
         new reference is made with POST, which GitHub refuses when the branch
         is already there; nothing here moves a reference.
+
+        -BaseCommit is headCommit of Read-SfBootstrapTarget. The head of the
+        default branch is not read again: it can be a later push that the
+        plan did not see (SF-BOOTSTRAP-BASE-RACE-1). A value that is not a
+        full commit id is Not known, and nothing is written.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Repository,
         [Parameter(Mandatory)][string]$Base,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$BaseCommit,
         [Parameter(Mandatory)][AllowEmptyString()][string]$Branch,
         [Parameter(Mandatory)][object[]]$Files,
         [Parameter(Mandatory)][string]$Title,
         [Parameter(Mandatory)][string]$Body,
         # Filled as the calls go: Step (the call in progress, in plain words),
-        # Kind (read or write), BranchMade, PullRequestMade and
+        # Kind (read, write, or check: no call was made), BranchMade, PullRequestMade and
         # ControlIssueNumber. After a throw the caller reads how far it got
         # (SF-BOOTSTRAP-1 review).
         [System.Collections.IDictionary]$Progress = @{},
@@ -230,6 +302,8 @@ function New-SfBootstrapPullRequest {
     $Progress['BranchMade'] = $false
     $Progress['PullRequestMade'] = $false
     $Progress['ControlIssueNumber'] = $null
+    $Progress['Step'] = 'check the plan before the pull request'; $Progress['Kind'] = 'check'
+    if (-not (Test-SfCommitId $BaseCommit)) { throw "Not known: the bootstrap has no commit id of $Base in $Repository to build on." }
 
     if ($ControlIssue) {
         $settingsFile = @($Files | Where-Object { $_.path -ceq $SettingsPath })
@@ -245,11 +319,8 @@ function New-SfBootstrapPullRequest {
             })
     }
 
-    $Progress['Step'] = "read the head of $Base"; $Progress['Kind'] = 'read'
-    $baseRef = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/$(ConvertTo-SfRestPath $Base)"
-    $baseSha = [string]$baseRef['object']['sha']
-    $Progress['Step'] = "read the head commit of $Base"; $Progress['Kind'] = 'read'
-    $baseCommit = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/commits/$baseSha"
+    $Progress['Step'] = "read the commit $BaseCommit of $Base"; $Progress['Kind'] = 'read'
+    $baseTree = Get-SfBootstrapTreeId -Repository $Repository -Commit $BaseCommit
     # A file to remove (change delete: an update of the module copy,
     # SF-ACTIONS-BOOTSTRAP-1) is an entry with a null sha and no content:
     # "If the value is null then the file will be deleted"
@@ -259,9 +330,9 @@ function New-SfBootstrapPullRequest {
             else { @{ path = $f.path; mode = '100644'; type = 'blob'; content = $f.text } }
         })
     $Progress['Step'] = 'write the files'; $Progress['Kind'] = 'write'
-    $tree = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/trees" -Body @{ base_tree = [string]$baseCommit['tree']['sha']; tree = $entries }
+    $tree = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/trees" -Body @{ base_tree = $baseTree; tree = $entries }
     $Progress['Step'] = 'write the commit'; $Progress['Kind'] = 'write'
-    $commit = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/commits" -Body @{ message = $Title; tree = [string]$tree['sha']; parents = @($baseSha) }
+    $commit = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/commits" -Body @{ message = $Title; tree = [string]$tree['sha']; parents = @($BaseCommit) }
     $Progress['Step'] = "make the branch $bare"; $Progress['Kind'] = 'write'
     $null = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/git/refs" -Body @{ ref = "refs/heads/$bare"; sha = [string]$commit['sha'] }
     $Progress['BranchMade'] = $true
