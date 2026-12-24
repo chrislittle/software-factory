@@ -102,7 +102,8 @@ function Get-SfTrustedLabelProblem {
         $from = if ($null -eq $after) { 1 } else { & $roundOf $after }
         $n -ge 1 -and $from -ge 1 -and ($n -eq $from -or $n -eq $from + 1)
     }
-    # Each label that the events say is on: trusted, other or unknown.
+    # Each label that the events say is on: trusted, other or unknown. A label
+    # that they say is off is $null.
     $on = @{}
     $last = $null
     $lost = $null
@@ -112,8 +113,8 @@ function Get-SfTrustedLabelProblem {
             $lost = $null
             if ($one.Kind -ceq 'labeled') { $on[$label] = 'trusted'; $last = $label }
             else {
-                $on.Remove($label)
-                $last = @($on.Keys | Where-Object { $on[$_] -ceq 'trusted' } | Sort-Object -Descending)[0]
+                $on[$label] = $null
+                $last = @($on.Keys | Where-Object { $on[$_] -ceq 'trusted' } | Sort-Object)[-1]
             }
             continue
         }
@@ -124,18 +125,18 @@ function Get-SfTrustedLabelProblem {
             continue
         }
         if ($label -ceq $last -and $on[$label] -ceq 'trusted' -and $lost -cne 'other') { $lost = $(if ($one.By -ceq 'unknown') { 'unknown' } else { 'other' }) }
-        $on.Remove($label)
+        $on[$label] = $null
     }
 
     $now = @($Labels | Where-Object { $_ -like "$prefix*" } | ForEach-Object { $_.ToLowerInvariant() })
     foreach ($own in @($OwnLabels | Where-Object { $_ -like "$prefix*" } | ForEach-Object { $_.ToLowerInvariant() })) {
-        if ($now -ccontains $own -and -not $on.ContainsKey($own)) { $on[$own] = 'trusted'; $last = $own }
+        if ($now -ccontains $own -and $null -eq $on[$own]) { $on[$own] = 'trusted'; $last = $own }
     }
     if ($lost -ceq 'other' -or @($now | Where-Object { $on[$_] -ceq 'other' }).Count) { return (& $answer $true (Get-SfTrustedLabelWords -Kind $Kind)) }
     if ($lost -or @($now | Where-Object { $on[$_] -cne 'trusted' }).Count) { return (& $answer $false $null) }
     # The events say that the newest label is on, and the job ticket does not
     # have it.
-    if ($null -ne $last -and $on.ContainsKey($last) -and $now -cnotcontains $last) { return (& $answer $false $null) }
+    if ($null -ne $last -and $null -ne $on[$last] -and $now -cnotcontains $last) { return (& $answer $false $null) }
     & $answer $true $null
 }
 
@@ -156,9 +157,8 @@ function Get-SfJobLabelRules {
         [Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$OwnLabels = @()
     )
     $wait = Get-SfOwnerWaitState -Labels @($Labels) -Events $Events -Owners $Owners
-    $with = @{ Labels = @($Labels); Events = $Events; Owners = $Owners; CoordinatorSources = $CoordinatorSources; OwnLabels = $OwnLabels }
-    $round = Get-SfTrustedLabelProblem -Kind round @with
-    $type = Get-SfTrustedLabelProblem -Kind workType @with
+    $round = Get-SfTrustedLabelProblem -Kind round -Labels @($Labels) -Events $Events -Owners $Owners -CoordinatorSources $CoordinatorSources -OwnLabels $OwnLabels
+    $type = Get-SfTrustedLabelProblem -Kind workType -Labels @($Labels) -Events $Events -Owners $Owners -CoordinatorSources $CoordinatorSources -OwnLabels $OwnLabels
     [ordered]@{
         ownerWait = $wait
         round     = $round.Problem

@@ -268,7 +268,7 @@ function Get-SfControlLabelState {
     $mine = Get-SfLabelEventList -Events $Events -Owners $Owners -Name $Name
     # An event of this label with no performed_via_github_app is not in the
     # measured shape: Not known, whoever made it.
-    if ($null -eq $mine -or @($mine | Where-Object By -CEQ 'unknown').Count) { return $null }
+    if ($null -eq $mine -or @($mine | Where-Object { $_.By -ceq 'unknown' }).Count) { return $null }
 
     $eventsOn = $false
     $ownerSet = $false

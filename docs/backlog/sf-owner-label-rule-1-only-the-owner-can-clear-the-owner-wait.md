@@ -95,6 +95,12 @@ another account's change; the job read must read the events when the status
 shows a wait and the label is gone; an event with no App field after a pause
 is Not known). The tests were added, and each mutation is now caught.
 
+**Found by the full suite.** The gate that keeps the merge call out of the
+coordinator (`CoordinatorNoMerge.Tests.ps1`) refused five code forms in the
+new and changed functions. The code was written again in the forms that the
+gate allows. The gate and its allow-list did not change. The 20 mutations of
+the rewritten functions were run again, and each was caught.
+
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),
 SF-STATE-LABEL-RULE-1 (the state and risk labels are still plain labels) and

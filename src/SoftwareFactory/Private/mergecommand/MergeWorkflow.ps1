@@ -164,7 +164,7 @@ function Get-SfOwnerLabelRemovedTime {
     $list = Get-SfLabelEventList -Events $Events -Owners $Owners -Name $Name
     if ($null -eq $list) { return $unknown }
     $newest = $null
-    foreach ($one in @($list | Where-Object Kind -CEQ 'unlabeled')) {
+    foreach ($one in @($list | Where-Object { $_.Kind -ceq 'unlabeled' })) {
         if ($one.By -ceq 'unknown') { return $unknown }
         if ($one.By -ceq 'owner') { $newest = $one.Time }
     }
