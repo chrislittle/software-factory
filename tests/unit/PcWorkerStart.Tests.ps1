@@ -1486,7 +1486,7 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $first = Get-SfTestDenialLines (Invoke-SfTestRun)
         # 30 seconds, and 20 seconds for each read of the clock: one log.
         $first.Count | Should -Be 2
-        $first[1] | Should -BeExactly 'Not known: the command had no time to read each worker log. Logs that wait for the next run: 2.'
+        $first[1] | Should -BeExactly 'Not known: the command had no time to read each worker log. Worker folders that wait for the next run: 2.'
         $script:h.tick = [TimeSpan]::FromSeconds(1)
         (Get-SfTestDenialLines (Invoke-SfTestRun)).Count | Should -Be 2
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
@@ -1496,7 +1496,7 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $null = New-SfTestWorkerFolder
         # The reads before the walk took 520 seconds.
         Mock -ModuleName SoftwareFactory Read-SfPcWorkerLogin { $script:h.now = $script:h.now.AddSeconds(520); 'contoso-owner' }
-        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Not known: the command had no time to read each worker log. Logs that wait for the next run: 1.')
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Not known: the command had no time to read each worker log. Worker folders that wait for the next run: 1.')
     }
 
     It 'a later run does not look again at a worker whose line it showed' {
@@ -1505,13 +1505,116 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $list = {
             InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; n = $script:repo; g = ($script:registryText | ConvertFrom-Json -AsHashtable) } {
                 param($r, $n, $g)
-                Get-SfPcDenialFolders -Root $r -Repository $n -Registry $g
+                Get-SfPcDenialFolders -Root $r -Repository $n -Registry $g -Until ([DateTimeOffset]::MaxValue) -State @{}
             }
         }
         @(& $list).Count | Should -Be 2
         $null = Invoke-SfTestRun
         @(& $list).Count | Should -Be 0
         [System.IO.File]::Exists("$folder.5001.denials-shown") | Should -BeTrue
+    }
+
+    It 'one report shows 20 worker folders at most, and the next run goes on' {
+        foreach ($job in 101..123) { $null = New-SfTestWorkerFolder -Job $job }
+        $first = Get-SfTestDenialLines (Invoke-SfTestRun)
+        $first.Count | Should -Be 21
+        $first[20] | Should -BeExactly 'Not known: one run shows the lines of 20 worker folders at most. Worker folders that wait for the next run: 3.'
+        $second = Get-SfTestDenialLines (Invoke-SfTestRun)
+        $second.Count | Should -Be 3
+        @(@($first[0..19]) + $second | Sort-Object -Unique).Count | Should -Be 23
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'stops the list of the folders at the time limit, and says so: <Name>' -ForEach @(@{ Name = 'worker folders' }, @{ Name = 'job folders' }) {
+        $null = New-SfTestWorkerFolder
+        foreach ($n in 1..60) {
+            $path = if ($Name -ceq 'job folders') { '{0:x12}' -f $n } else { '000000000000/builder-1-{0:x8}' -f $n }
+            $null = [System.IO.Directory]::CreateDirectory((Join-Path $env:SF_PC_WORKER_ROOT $path))
+        }
+        $script:h.tick = [TimeSpan]::FromSeconds(31)
+        @((Invoke-SfTestRun).Report) | Should -Contain 'Not known: the command had no time to look at every worker folder. The next run looks at the rest.'
+        $script:h.tick = [TimeSpan]::FromSeconds(1)
+        @((Invoke-SfTestRun).Report) | Should -Contain $script:deniedLine
+    }
+
+    It 'reads no log for a line of a status script after the time limit: the line stays, and gets no mark' {
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $null = New-SfTestWorkerFolder -StartRecord $record.id
+        $script:h.statusAnswer = { param($in) $script:h.now = $script:h.now.AddSeconds(520); 'finished' }
+        $script:h['statusReason'] = $script:deniedWords
+        (Invoke-SfTestRun).Report -join ' ' | Should -Match 'The status script said: Claude Code denied 1 tool call'
+        @(Get-ChildItem -LiteralPath $env:SF_PC_WORKER_ROOT -Recurse -File -Filter '*.denials-*').Count | Should -Be 0
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+    }
+
+    It 'a worker whose process starts now gets no line yet: a wrapper of <Age> seconds, and no worker.json' -ForEach @(@{ Age = 60; Lines = 0 }, @{ Age = 1000; Lines = 1 }) {
+        $folder = New-SfTestWorkerFolder -Log 'Killed'
+        [System.IO.File]::Delete((Join-Path $folder 'worker.json'))
+        [System.IO.File]::Delete((Join-Path $folder 'exit.json'))
+        $wrapper = Join-Path $folder 'run-worker.ps1'
+        [System.IO.File]::WriteAllText($wrapper, '# the wrapper')
+        [System.IO.File]::SetLastWriteTimeUtc($wrapper, $script:h.now.UtcDateTime.AddSeconds(-$Age))
+        @(Get-SfTestDenialLines (Invoke-SfTestRun)).Count | Should -Be $Lines
+        # exit.json proves the end at any age.
+        [System.IO.File]::WriteAllText((Join-Path $folder 'exit.json'), '{ "exitCode": 1 }')
+        [System.IO.File]::WriteAllText((Join-Path $folder 'worker.log'), (New-SfTestLog))
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+    }
+
+    It 'a job folder that becomes a link after the read gets no mark through the link, and the line shows' {
+        $folder = New-SfTestWorkerFolder
+        Add-SfTestIssue -Hub $script:h -Number 8
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 8
+        $script:jobFolder = [System.IO.Path]::GetDirectoryName($folder)
+        $script:outside = Join-Path $script:workerRoots ('outside-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+        $script:h.onWait = { [System.IO.Directory]::Move($script:jobFolder, $script:outside); New-SfTestLink -Path $script:jobFolder -Target $script:outside }
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+        @([System.IO.Directory]::GetFiles($script:outside)).Count | Should -Be 0
+    }
+
+    It 'a worker root that is a link: the command reads no log there, and says how to end it' {
+        $null = New-SfTestWorkerFolder
+        $outside = Join-Path $script:workerRoots ('outside-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+        [System.IO.Directory]::Move($env:SF_PC_WORKER_ROOT, $outside)
+        New-SfTestLink -Path $env:SF_PC_WORKER_ROOT -Target $outside
+        $r = Invoke-SfTestRun
+        @($r.Report) | Should -Contain 'The command read no worker log. Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link.'
+        $r.Report -join ' ' | Should -Not -Match 'gh api'
+    }
+
+    It 'a start behind a link posts no claim, and changes nothing where the link points: <Name>, <State>' -ForEach @(
+        foreach ($n in 'worker folder', 'job folder', 'worker root') { foreach ($s in 'with a worker folder in it', 'with no target') { @{ Name = $n; State = $s } } }
+    ) {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $outside = Join-Path $script:workerRoots ('outside-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+        $path = switch ($Name) { 'worker folder' { $folder } 'job folder' { [System.IO.Path]::GetDirectoryName($folder) } 'worker root' { $env:SF_PC_WORKER_ROOT } }
+        [System.IO.Directory]::Move($path, $outside)
+        New-SfTestLink -Path $path -Target $outside
+        if ($State -ceq 'with no target') { [System.IO.Directory]::Delete($outside, $true) }
+        $before = @(Get-ChildItem -LiteralPath $script:workerRoots -Recurse -Force -Filter 'worker.log' | ForEach-Object { $_.FullName })
+        $r = Invoke-SfTestRun
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link. If the worker folder itself is the link, remove that link. The command posted no claim.'
+        @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        $r.Started | Should -Be 0
+        @(Get-ChildItem -LiteralPath $script:workerRoots -Recurse -Force -Filter 'worker.log' | ForEach-Object { $_.FullName }) | Should -Be $before
+        [System.IO.Directory]::Exists($outside) | Should -Be ($State -cne 'with no target')
+    }
+
+    It 'a job folder that becomes a link while the command waits after its claim: no move, no clone, no worker' {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:jobFolder = [System.IO.Path]::GetDirectoryName($folder)
+        $script:outside = Join-Path $script:workerRoots ('outside-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+        $script:h.onWait = { [System.IO.Directory]::Move($script:jobFolder, $script:outside); New-SfTestLink -Path $script:jobFolder -Target $script:outside }
+        $r = Invoke-SfTestRun
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link. If the worker folder itself is the link, remove that link. The command cleared nothing and wrote no end record.'
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        [System.IO.Directory]::GetFileSystemEntries($script:outside).Count | Should -Be 1
+        [System.IO.File]::Exists((Join-Path $script:outside ([System.IO.Path]::GetFileName($folder)) 'worker.log')) | Should -BeTrue
     }
 
     It 'a worker root that cannot be read is Not known, and does not end the run' {

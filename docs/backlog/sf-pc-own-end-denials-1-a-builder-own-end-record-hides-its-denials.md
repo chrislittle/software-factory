@@ -70,11 +70,17 @@ fourth sandbox run. It failed on the old code with no line.
   marks go last, or the job folder never becomes empty.
 - That branch sets each older folder aside at a start, with the same name
   form (`-old-` and 8 characters). Then `Move-SfPcUnshownLog` can go. The walk
-  reads such folders already. The two branches also have one check for a link
-  and one reader of `worker-folder.json` each. One of each is enough.
+  reads such folders already. Both branches also read `worker-folder.json`.
+  One reader is enough.
+- `PcWorkerFolder.ps1` here is the same file, byte for byte, as in
+  SF-PC-WORKER-FOLDER-MOVE-1. SF-PC-WORKER-FOLDERS-1 has the same two
+  functions in its longer file of that name: take the longer file.
 - SF-PC-WORKER-FOLDER-MOVE-1 clears the worker folder at a start.
   `Move-SfPcUnshownLog` must run before that clear. The new claim file must
-  stay in the folder of the new start, or be written there again.
+  stay in the folder of the new start, or be written there again. Its claim
+  file and its clear check the path for a link, with the same words. Then the
+  two calls of `Get-SfPcWorkerLinkProblem` can go, if the move also comes
+  after such a check.
 - The marks are written after every other step of the run.
 
 **Tests.** `PcWorkerStart.Tests.ps1`, the part "the denied commands of a worker
@@ -100,3 +106,29 @@ passed, 0 failed, 3 skipped, and the node tests passed.
 **Not measured on the PC.** The builder ran the tests on Linux only. No real
 builder was denied a command in a run of this code
 (SF-PC-OWN-END-DENIALS-WINDOWS-1).
+
+## The review (2026-12-24, FIX FIRST: 2 must-fix, 3 notes, all fixed)
+
+1. **One log could stop every start.** The new step reads a log in the command
+   itself, with no limit of 120 seconds, and the reader parsed each line that
+   starts with `{`. The reviewer measured 725 seconds for a log of 8.4 MB, and
+   a named pipe that never returned. Now the shared reader looks at 100
+   possible result lines at most, and opens only a plain file. The status
+   script gains both. The same log takes 0.2 seconds, and the slowest log that
+   was tried takes 9 seconds. The words of a status line are read under the
+   time limit of the step too.
+2. **A start followed a link.** A job folder that was a link got its target
+   moved, and the worker started through it. Now a link in the path of the
+   worker folder posts no claim, and the path is checked again after the
+   claim. The function, the rule and the words are those of the two other
+   branches.
+3. **No limit of the lines.** 20,000 planted folders gave 20,000 lines. Now a
+   report shows 20 folders at most and counts the rest. The list of the
+   folders stops at the time limit. Its order is by chance, so each run
+   reaches other folders.
+4. **A worker that starts now** could get a line that says Not known. Now it
+   gets no line until its wrapper is 15 minutes old, or it ended.
+5. **The marks came minutes after the check for a link.** Now each mark checks
+   the path again.
+
+Mutation checks of this round: @@N@@

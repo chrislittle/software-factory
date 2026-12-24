@@ -154,6 +154,31 @@ function Get-SfPcWorkerPathProblem {
     "The path of the clone is $length characters long, and the limit is $limit. Set SF_PC_WORKER_ROOT to a shorter full path. The command posted no claim."
 }
 
+function Get-SfPcWorkerLinkProblem {
+    <#
+        The reason that the command starts no worker in -Folder, or $null: a
+        folder in its path is a link, or cannot be read
+        (Get-SfPcFolderLinkProblem). The folder, or its job folder, may not be
+        there yet: the check begins at the first part of the path that is
+        there. A link whose target is gone is there too (GetAttributes reads
+        the link). Through a link, the move, the delete and the clone would
+        act in another place (SF-PC-OWN-END-DENIALS-1, review finding of
+        2026-12-24).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Folder)
+    $there = $Folder
+    while ($there) {
+        try { $null = [System.IO.File]::GetAttributes($there); break }
+        catch [System.IO.FileNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
+        catch [System.IO.DirectoryNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
+        catch { break }
+    }
+    $problem = if ($there) { Get-SfPcFolderLinkProblem -Path $there } else { 'Not known: the command could not read a folder in the path of the worker folder.' }
+    if ($problem) { "$problem If the worker folder itself is the link, remove that link." }
+}
+
 function Get-SfPcCloneFailureWords {
     <#
         The reason of a clone that failed, for the line of the worker

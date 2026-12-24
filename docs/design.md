@@ -5350,9 +5350,18 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     and a command at 200. The report line shows it, and nothing obeys it.
   - The reason goes into the report line of the worker, never into the end
     record. So a denied command never goes to GitHub.
-  - A `worker.log` that is missing, too large (over 8 MB), not the JSON
-    result, or not in the documented shape is Not known for the denials. It
-    never reads as "no denials".
+  - A `worker.log` that is missing, too large (over 8 MB), a link or no plain
+    file, not the JSON result, or not in the documented shape is Not known for
+    the denials. It never reads as "no denials". The command does not open a
+    named pipe: that open waits with no end.
+  - One log cannot hold the command (SF-PC-OWN-END-DENIALS-1). The reader looks
+    only at a line that holds `"result"`, from the last line back, and at most
+    at 100 of them. Claude Code prints its result when the run ends, on one
+    line. So only 100 later lines with that word can hide it, and then the
+    answer is Not known. One parse has no time limit of its own. The 8 MB and
+    the 1024 levels of `ConvertFrom-Json` limit it. The slowest text of 8 MB
+    that was tried took 4 seconds for a parse and 9 seconds for the read
+    (Linux, 2026-12-24).
   - A builder that posts its own end record is named too (built,
     SF-PC-OWN-END-DENIALS-1). The command reads the status only of a worker
     with no end record, on a job ticket at Building, at Review or stopped. So
@@ -5379,17 +5388,28 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     output.
   - A worker can change its folder. So nothing read there decides more than a
     report line. The names in `worker-folder.json` must give the name of the
-    folder. Below the worker root, the command follows no link: a link is Not
-    known, one time. The check and the read are two steps, so a process that
-    changes the folder between them is a limit.
+    folder. The command follows no link. Below the worker root, a link is Not
+    known, one time. When the worker root or a folder above it is a link, the
+    command reads no log, and the report says so in each run. Just before it
+    writes a mark, the command checks the path again. The check and the read
+    are two steps, so a process that changes the folder between them is a
+    limit.
+  - A start has the same rule for its worker folder
+    (`Get-SfPcFolderLinkProblem`): a link in the path posts no claim. The
+    command checks again after the claim, before it moves, deletes or clones.
   - A start into the folder of an earlier worker, whose denials no finished
     run showed, sets that folder aside (`<name>-old-<8 characters>`) and
     deletes only its clone. The next run can still read the log.
   - Each part that deletes a worker folder must keep this true: the log of a
     Claude Code worker goes only when a mark of an earlier run is there. The
     marks go with the folder, after it.
-  - The walk reads logs for at most 30 seconds, and only in the first 510
-    seconds of a run. The report says how many logs wait.
+  - The walk begins no read after 30 seconds, or after the first 510 seconds
+    of a run. One report shows the lines of 20 worker folders at most. The
+    report says how many folders wait, and only a line that shows gets a mark.
+  - Between the start of the process and the write of `worker.json`, another
+    run cannot tell that the worker runs. So a folder with no `worker.json` and
+    no `exit.json`, and with a `run-worker.ps1` younger than the grace time of
+    a claim (15 minutes), gets no line yet.
   - The JSON output changes only what Claude Code prints. The builder still
     posts its end record with `gh`.
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no

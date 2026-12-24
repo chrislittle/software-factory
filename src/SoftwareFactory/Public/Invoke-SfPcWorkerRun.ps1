@@ -310,6 +310,10 @@ function Invoke-SfPcWorkerRun {
         catch { $lines.Add("${head}: Not known: $($_.Exception.Message)"); continue }
         $pathProblem = Get-SfPcWorkerPathProblem -Folder $folder
         if ($pathProblem) { $lines.Add("${head}: $pathProblem"); continue }
+        # A folder behind a link posts no claim: the start would act where the
+        # link points (SF-PC-OWN-END-DENIALS-1).
+        $linkProblem = Get-SfPcWorkerLinkProblem -Folder $folder
+        if ($linkProblem) { $lines.Add("${head}: $linkProblem The command posted no claim."); continue }
 
         # The claim: two runs at once start one worker.
         $claims++
@@ -334,6 +338,10 @@ function Invoke-SfPcWorkerRun {
 
         # The worker folder (computed before the claim), with the full names
         # of the worker and a new clone of the default branch.
+        # The path is checked again: it can change while the command waits. The
+        # check and the move are two steps, so a change between them is a limit.
+        $linkProblem = Get-SfPcWorkerLinkProblem -Folder $folder
+        if ($linkProblem) { $lines.Add("${head}: $linkProblem The command cleared nothing and wrote no end record."); continue }
         try {
             Move-SfPcUnshownLog -Root $root -Folder $folder -Entry $entry
             if ([System.IO.Directory]::Exists($folder)) { [System.IO.Directory]::Delete($folder, $true) }

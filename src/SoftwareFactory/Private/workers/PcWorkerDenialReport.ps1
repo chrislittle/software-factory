@@ -20,31 +20,13 @@
 #
 # WHAT IS TRUSTED. A worker can write in its folder. So nothing read here
 # decides more than a report line, no text of a file goes into a line without
-# ConvertTo-SfPcToolText, and no link below the worker root is followed.
-# Nothing here writes to GitHub.
+# ConvertTo-SfPcToolText, and no link is followed: not in the path of the
+# worker root, and not below it (Get-SfPcFolderLinkProblem). Each read has a
+# limit, because this step comes before the starts: the size of a file, the
+# parses of one log (ConvertFrom-SfPcWorkerDenials), the time of the step, and
+# the lines of one report. Nothing here writes to GitHub.
 #
 # These are files of the factory on this PC: no call here leaves the process.
-
-function Get-SfPcOwnFileState {
-    <#
-        'plain' for a file of -Path itself, 'none' when nothing has that name,
-        and 'other' for everything that the command does not read: a link of
-        any kind (a reparse point), a folder, a file over -MaxBytes, or an
-        entry that it cannot read. It reads the entry, never its target.
-    #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Path, [Parameter()][long]$MaxBytes = [long]::MaxValue)
-    try {
-        $marks = [System.IO.File]::GetAttributes($Path)
-        if ($marks -band ([System.IO.FileAttributes]::ReparsePoint -bor [System.IO.FileAttributes]::Directory)) { return 'other' }
-        if ([System.IO.FileInfo]::new($Path).Length -gt $MaxBytes) { return 'other' }
-        'plain'
-    }
-    catch [System.IO.FileNotFoundException] { 'none' }
-    catch [System.IO.DirectoryNotFoundException] { 'none' }
-    catch { 'other' }
-}
 
 function Test-SfPcOwnFolder {
     <# True when -Path is a folder and no link. #>
@@ -108,11 +90,14 @@ function Add-SfPcDenialMark {
         Writes the mark, and returns $true when this run shows the words. Only
         one of two runs at once can make the file (FileMode.CreateNew): the
         other gets $false. A mark that cannot be written gives $true: a line
-        that shows twice is better than a line that is lost.
+        that shows twice is better than a line that is lost. The path is
+        checked for a link here again, just before the write: minutes can pass
+        after the walk. A path with a link gets no mark.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][string]$MarkPath, [Parameter(Mandatory)][bool]$Known)
+    if (Get-SfPcFolderLinkProblem -Path ([System.IO.Path]::GetDirectoryName($MarkPath))) { return $true }
     if (-not $Known -and (Get-SfPcDenialMark -MarkPath $MarkPath) -cne 'none') { return $false }
     $file = '{0}.{1}' -f $MarkPath, $(if ($Known) { 'denials-shown' } else { 'denials-not-known' })
     try {
@@ -142,13 +127,22 @@ function Test-SfPcDenialLogReady {
         there: its log says nothing yet. True in every other case, also when
         the state of the process is Not known: the read of the log then
         answers.
+
+        With no worker.json, a start can be between the start of the process
+        and the write of that file. So a run-worker.ps1 that is younger than
+        the grace time of a claim, with no exit.json, gives False too.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][string]$Folder)
     $state = Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker.json') -MaxBytes 65536
     if ($state -ceq 'none') {
-        return (Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker.log')) -cne 'none' -or (Get-SfPcOwnFileState -Path (Join-Path $Folder 'exit.json')) -cne 'none'
+        if ((Get-SfPcOwnFileState -Path (Join-Path $Folder 'exit.json')) -cne 'none') { return $true }
+        if ((Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker.log')) -ceq 'none') { return $false }
+        $wrapper = Join-Path $Folder 'run-worker.ps1'
+        if ((Get-SfPcOwnFileState -Path $wrapper) -cne 'plain') { return $true }
+        $age = ((Get-SfCoordinatorClock).UtcDateTime - [System.IO.File]::GetLastWriteTimeUtc($wrapper)).TotalSeconds
+        return $age -lt 0 -or $age -ge (Get-SfPcWorkerLimits).ClaimGraceSeconds
     }
     if ($state -cne 'plain') { return $true }
     $record = Read-SfPcWorkerRecord -Folder $Folder
@@ -157,11 +151,11 @@ function Test-SfPcDenialLogReady {
 }
 
 function Read-SfPcOwnDenials {
-    <# Read-SfPcWorkerDenials for a folder that a worker could change: a worker folder or a worker.log that is a link is Not known, and is not read. #>
+    <# Read-SfPcWorkerDenials for a folder that a worker could change: a worker folder that is a link is Not known, and is not read. #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Folder)
-    if (-not (Test-SfPcOwnFolder -Path $Folder) -or (Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker.log')) -ceq 'other') {
-        return [pscustomobject]@{ Known = $false; Denials = @(); Why = 'The worker folder or worker.log is a link, or the command cannot read it.' }
+    if (-not (Test-SfPcOwnFolder -Path $Folder)) {
+        return [pscustomobject]@{ Known = $false; Denials = @(); Why = 'The worker folder is a link, or the command cannot read it.' }
     }
     Read-SfPcWorkerDenials -Folder $Folder
 }
@@ -172,18 +166,24 @@ function Get-SfPcStatusDenials {
         -Workers: each with Head (the start of its line), Folder and
         StartRecordId. For each one whose line holds the words: when an
         earlier run showed them, the words go out of the line now; else it
-        returns one pending mark (Complete-SfPcDenialLines).
+        returns one pending mark (Complete-SfPcDenialLines). After -Until, it
+        reads no log more: the line stays as it is, with no mark.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Lines,
-        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Workers
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Workers,
+        [Parameter(Mandatory)][DateTimeOffset]$Until
     )
     foreach ($one in $Workers) {
+        $read = $null
         for ($i = 0; $i -lt $Lines.Count; $i++) {
             $line = $Lines[$i]
             if (-not $line.StartsWith("$($one.Head): ", [System.StringComparison]::Ordinal) -or -not $line.Contains('Claude Code')) { continue }
-            $read = Read-SfPcOwnDenials -Folder $one.Folder
+            if ($null -eq $read) {
+                if ((Get-SfCoordinatorClock) -ge $Until) { return }
+                $read = Read-SfPcOwnDenials -Folder $one.Folder
+            }
             $words = Get-SfPcWorkerDenialWords -Read $read
             if (-not $line.Contains(" $words")) { continue }
             $without = $line.Replace(" The status script said: $words", '').Replace(" $words", '')
@@ -201,13 +201,20 @@ function Get-SfPcDenialFolders {
         report showed yet: Folder, MarkPath, Mark, Head and Tool. Problem is a
         text for a folder whose log the command does not read: a link, or a
         folder that does not say whose it is.
+
+        It looks at the clock at each 50th folder. After -Until it stops, and
+        sets Cut of -State to $true. The order is by chance, so a later run
+        reaches the folders that this one did not.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Root,
         [Parameter(Mandatory)][string]$Repository,
-        [Parameter(Mandatory)][System.Collections.IDictionary]$Registry
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Registry,
+        [Parameter(Mandatory)][DateTimeOffset]$Until,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$State
     )
+    $looked = 0
     $problemOf = {
         param([string]$path, [string]$name, [string]$why)
         # The name matched a fixed pattern, so it is safe to show.
@@ -215,18 +222,22 @@ function Get-SfPcDenialFolders {
         if ((Get-SfPcDenialMark -MarkPath $markPath) -ceq 'none') { [pscustomobject]@{ Folder = $path; MarkPath = $markPath; Mark = 'none'; Head = "The worker folder $name"; Tool = 'not-known'; Problem = $why } }
     }
     $isLink = 'It is a link, or the command cannot read it.'
-    foreach ($found in [System.IO.Directory]::GetFileSystemEntries($Root)) {
+    foreach ($found in ([System.IO.Directory]::GetFileSystemEntries($Root) | Sort-Object { Get-Random })) {
         $jobName = [System.IO.Path]::GetFileName($found)
         if ($jobName -cnotmatch '\A[0-9a-f]{12}\z') { continue }
+        $looked++
+        if ($looked % 50 -eq 0 -and (Get-SfCoordinatorClock) -ge $Until) { $State.Cut = $true; return }
         # Join-Path, as in Get-SfPcWorkerFolder: one worker has one path text.
         $jobFolder = Join-Path $Root $jobName
         $inside = $null
         try { if (Test-SfPcOwnFolder -Path $jobFolder) { $inside = [System.IO.Directory]::GetFileSystemEntries($jobFolder) } } catch { $inside = $null }
         if ($null -eq $inside) { & $problemOf $jobFolder $jobName $isLink; continue }
-        foreach ($foundInside in $inside) {
+        foreach ($foundInside in ($inside | Sort-Object { Get-Random })) {
             $leaf = [System.IO.Path]::GetFileName($foundInside)
             $folder = Join-Path $jobFolder $leaf
             if ($leaf -cnotmatch '\A(builder|reviewer|security-reviewer)-[1-3]-[0-9a-f]{8}(-old-[0-9a-f]{8})?\z') { continue }
+            $looked++
+            if ($looked % 50 -eq 0 -and (Get-SfCoordinatorClock) -ge $Until) { $State.Cut = $true; return }
             if (-not (Test-SfPcOwnFolder -Path $folder)) { & $problemOf $folder "$jobName/$leaf" $isLink; continue }
             $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $folder
             if ($null -eq $names) {
@@ -254,15 +265,16 @@ function Add-SfPcDenialLines {
         A step of Invoke-SfPcWorkerRun, before the starts. -Lines: the lines of
         the run; the function adds to them. -Workers: the workers that a
         status script read in this run (Get-SfPcStatusDenials). -Began: the
-        start of the run. It reads no job ticket, and it writes nothing.
+        start of the run. It reads no job ticket, and it writes no file.
 
         It returns the pending marks. The command gives them to
         Complete-SfPcDenialLines as its last act: a run that stops before that
         leaves no mark, and the next run shows the lines.
 
-        It reads logs for at most 30 seconds, and not after the first 510
-        seconds of a run. The folders with no mark come first. Nothing here
-        ends the run.
+        It begins no read after 30 seconds, or after the first 510 seconds of
+        a run. It adds at most 20 lines for folders: the report goes to a
+        session. The folders with no mark come first. Only a line that shows
+        gets a mark, so the next run goes on. Nothing here ends the run.
     #>
     [CmdletBinding()]
     param(
@@ -275,20 +287,26 @@ function Add-SfPcDenialLines {
     )
     $pending = [System.Collections.Generic.List[object]]::new()
     try {
-        foreach ($one in @(Get-SfPcStatusDenials -Lines $Lines -Workers $Workers)) { $pending.Add($one) }
-        if (-not [System.IO.Directory]::Exists($Root)) { return $pending.ToArray() }
-        $taken = @($pending | ForEach-Object { $_.MarkPath })
-        $list = @(Get-SfPcDenialFolders -Root $Root -Repository $Repository -Registry $Registry | Where-Object { $taken -cnotcontains $_.MarkPath } | Sort-Object { $_.Mark -ceq 'not-known' }, { $_.Folder })
-        if (-not $list.Count) { return $pending.ToArray() }
+        if (-not [System.IO.Directory]::Exists($Root)) { return }
+        $problem = Get-SfPcFolderLinkProblem -Path $Root
+        if ($problem) { $Lines.Add("The command read no worker log. $problem"); return }
         $limits = Get-SfPcWorkerLimits
         $until = (Get-SfCoordinatorClock).AddSeconds(30)
         $last = $Began.AddSeconds($limits.TaskSeconds - 3 * $limits.MarginSeconds)
         if ($last -lt $until) { $until = $last }
+        foreach ($one in @(Get-SfPcStatusDenials -Lines $Lines -Workers $Workers -Until $until)) { $pending.Add($one) }
+        $state = @{ Cut = $false }
+        $taken = @($pending | ForEach-Object { $_.MarkPath })
+        $list = @(Get-SfPcDenialFolders -Root $Root -Repository $Repository -Registry $Registry -Until $until -State $state | Where-Object { $taken -cnotcontains $_.MarkPath } | Sort-Object { $_.Mark -ceq 'not-known' }, { $_.Folder })
+        if ($state.Cut) { $Lines.Add('Not known: the command had no time to look at every worker folder. The next run looks at the rest.') }
+        $shown = 0
         for ($n = 0; $n -lt $list.Count; $n++) {
             $one = $list[$n]
-            if ((Get-SfCoordinatorClock) -ge $until) {
+            $isFull = $shown -ge 20
+            if ($isFull -or (Get-SfCoordinatorClock) -ge $until) {
                 $left = @($list[$n..($list.Count - 1)] | Where-Object { $_.Mark -ceq 'none' }).Count
-                if ($left) { $Lines.Add("Not known: the command had no time to read each worker log. Logs that wait for the next run: $left.") }
+                $why = if ($isFull) { 'one run shows the lines of 20 worker folders at most.' } else { 'the command had no time to read each worker log.' }
+                if ($left) { $Lines.Add("Not known: $why Worker folders that wait for the next run: $left.") }
                 break
             }
             if ($one.Problem) { $read = [pscustomobject]@{ Known = $false; Denials = @(); Why = $one.Problem } }
@@ -302,6 +320,7 @@ function Add-SfPcDenialLines {
             }
             $pending.Add([pscustomobject]@{ MarkPath = $one.MarkPath; Known = [bool]$read.Known; Index = $Lines.Count; Without = '' })
             $Lines.Add("$($one.Head): $(Get-SfPcWorkerDenialWords -Read $read)")
+            $shown++
         }
     }
     catch { $Lines.Add('Not known: the command could not read every worker folder, so it cannot name every command that Claude Code denied.') }
@@ -331,7 +350,8 @@ function Move-SfPcUnshownLog {
         showed the denials of that worker, the folder gets the name
         <name>-old-<8 hex characters>, and only its clone goes. This run shows
         them, but it can stop before its report. The next run then still has
-        the log. A move that fails throws, as the delete does.
+        the log. A move that fails throws, as the delete does. The caller
+        checked the path for a link (Get-SfPcWorkerLinkProblem).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][System.Collections.IDictionary]$Entry)

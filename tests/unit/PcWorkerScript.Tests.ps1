@@ -387,6 +387,69 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
         }
     }
 
+    Context 'one log cannot hold the command (SF-PC-OWN-END-DENIALS-1, review finding of 2026-12-24)' {
+        BeforeEach {
+            # The parses of one read, counted. The limit makes a test fail, and
+            # never hang.
+            $script:parses = 0
+            Mock -ModuleName SoftwareFactory ConvertFrom-Json {
+                $script:parses++
+                if ($script:parses -gt 400) { throw 'The read of the log does not stop.' }
+                Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -AsHashtable -NoEnumerate -ErrorAction Stop
+            }
+        }
+
+        It 'a log of many lines that start with "{" is parsed one time, and is Not known' {
+            $read = Read-SfTestDenials -Text ("{x`n" * 3000)
+            $read.Known | Should -BeFalse
+            $read.Why | Should -BeExactly 'worker.log does not hold the JSON result of Claude Code.'
+            $script:parses | Should -Be 1
+        }
+
+        It 'a log with more than 100 lines that can be the result is Not known, with its reason' {
+            $read = Read-SfTestDenials -Text ((New-SfTestResultJson) + "`n" + ('{ "result"' + "`n") * 300)
+            $read.Known | Should -BeFalse
+            $read.Why | Should -BeExactly 'worker.log has too many lines that can be the JSON result of Claude Code.'
+            $script:parses | Should -Be 101
+        }
+
+        It 'the result with <Count> such lines after it is still found' -ForEach @(@{ Count = 0 }, @{ Count = 99 }) {
+            $read = Read-SfTestDenials -Text ("Warning: x`n" + (New-SfTestResultJson -Denials @(New-SfTestDenial)) + "`n" + ('{ "result"' + "`n") * $Count)
+            $read.Known | Should -BeTrue
+            $read.Denials[0].Command | Should -BeExactly 'gh api repos/contoso/target/issues/comments/5001'
+        }
+
+        It 'the result after a very long run of other lines is found with one parse' {
+            $read = Read-SfTestDenials -Text ("x`n" + ("{x`n" * 3000) + (New-SfTestResultJson -Denials @(New-SfTestDenial)) + "`r`n")
+            $read.Known | Should -BeTrue
+            $script:parses | Should -Be 1
+        }
+
+        It 'a named pipe as worker.log is never opened' {
+            $mkfifo = Get-Command mkfifo -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $mkfifo -or [System.IO.Path]::DirectorySeparatorChar -eq '\') { Set-ItResult -Skipped -Because 'Windows has no named pipe in a folder of a disk'; return }
+            $folder = New-SfTestFolder
+            & $mkfifo.Source (Join-Path $folder 'worker.log')
+            $LASTEXITCODE | Should -Be 0
+            # In another process with a time limit: an open would wait with no end.
+            $manifest = Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1'
+            $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
+            foreach ($word in '-NoProfile', '-NonInteractive', '-Command', "Import-Module '$manifest'; & (Get-Module SoftwareFactory) { (Read-SfPcWorkerDenials -Folder '$folder').Why }") { $start.ArgumentList.Add($word) }
+            $start.UseShellExecute = $false
+            $start.CreateNoWindow = $true
+            $start.RedirectStandardOutput = $true
+            $process = [System.Diagnostics.Process]::Start($start)
+            try {
+                $out = $process.StandardOutput.ReadToEndAsync()
+                $ended = $process.WaitForExit(60000)
+                if (-not $ended) { $process.Kill($true) }
+                $ended | Should -BeTrue
+                $out.Result.Trim() | Should -BeExactly 'worker.log is a link or no plain file, or the command cannot read it.'
+            }
+            finally { $process.Dispose() }
+        }
+    }
+
     Context 'the words (Get-SfPcWorkerDenialWords)' {
         It 'one denial names the tool and the command, in double quotes' {
             Get-SfTestDenialWords -Read (Read-SfTestDenials -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))) |
@@ -877,6 +940,7 @@ Describe 'no call that only one operating system has' {
             'src/SoftwareFactory/Private/workers/PcWorkerStart.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerScript.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerDenialReport.ps1'
+            'src/SoftwareFactory/Private/workers/PcWorkerFolder.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerProcess.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerGitHub.ps1'
             'src/SoftwareFactory/Private/external/PcToolSignInProcess.ps1'
@@ -901,7 +965,7 @@ Describe 'no call that only one operating system has' {
     }
 
     It 'the command, the scripts, the boundary and the prompt hold none' {
-        $script:osFiles.Count | Should -Be 16
+        $script:osFiles.Count | Should -Be 17
         foreach ($rel in $script:osFiles) {
             $path = Join-Path $script:repoRoot $rel
             [System.IO.File]::Exists($path) | Should -BeTrue -Because "$rel must exist"
