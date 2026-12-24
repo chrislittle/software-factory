@@ -36,7 +36,9 @@ function Invoke-SfPcWorkerScript {
                   that nothing runs, SF-PC-WORKER-FOLDER-MOVE-1). When
                   a Claude Code worker ended, the reason also names the tool
                   calls that Claude Code denied, from worker.log, or says
-                  that they are Not known (SF-PC-BUILDER-GH-DENIED-1);
+                  that they are Not known (SF-PC-BUILDER-GH-DENIED-1). When
+                  a Copilot CLI worker ended, the reason says that they are
+                  Not known (SF-PC-COPILOT-DENIALS-1);
           stop    stopped; not-running; failed (the process did not end);
                   not-known (no worker.json, as for status).
     .OUTPUTS
