@@ -14,6 +14,11 @@
 # outcome. A reason of another check fails the case: then the case would pass
 # on another refusal while its own refusal is gone.
 #
+# Some attacks are only in the text of the proof, or in the guard itself
+# (SF-GUARD-ATTACK-TESTS-RAW-1). A case with raw holds the whole text, which
+# goes to the guard unchanged. A case with failsIn makes one function of the
+# guard throw: no value of a proof that was tried reaches the catch-all.
+#
 # The test fails when one value of check in schemas/guard-decision.schema.json
 # has no case. A new check in the schema needs its attack case first.
 
@@ -78,19 +83,49 @@ Describe 'the attack list: its shape' {
         }
     }
 
-    It 'gives each case a unique id, an attack sentence and one edit at least' {
+    It 'gives each case a unique id, an attack sentence and one way to attack' {
         $ids = @($script:list.cases | ForEach-Object { $_.id })
         $ids.Count | Should -BeGreaterOrEqual $script:schemaChecks.Count
         @($ids | Select-Object -Unique).Count | Should -Be $ids.Count
         foreach ($case in $script:list.cases) {
             $case.attack | Should -Not -BeNullOrEmpty -Because "case $($case.id) says what it attacks"
-            @($case.edits).Count | Should -BeGreaterOrEqual 1 -Because "case $($case.id) changes the passing proof"
+            # One way only: a case with raw and edits would leave the edits
+            # out in silence.
+            @('edits', 'raw', 'failsIn' | Where-Object { @($case[$_] | Where-Object { $null -ne $_ }).Count }).Count |
+                Should -Be 1 -Because "case $($case.id) has edits, raw or failsIn"
+            if ($null -ne $case.raw) { $case.Contains('from') | Should -BeFalse -Because "case $($case.id) is its own text" }
+            if ($null -eq $case.edits) { $case.text | Should -Not -BeNullOrEmpty -Because "case $($case.id) names the sentence of its refusal" }
         }
+    }
+
+    It 'keeps each whole proof in raw text equal to the passing proof, but for its attack' {
+        # A raw text does not follow a change to baseProof by itself. An old
+        # one would be refused for its version, not for its attack.
+        $want = ConvertTo-Json -InputObject $script:list.baseProof -Depth 64 -Compress
+        $whole = 0
+        foreach ($case in @($script:list.cases | Where-Object { $null -ne $_.raw })) {
+            $value = $null
+            try { $value = ConvertFrom-Json -InputObject (New-SfAttackProofJson -List $script:list -Case $case) -AsHashtable -NoEnumerate -ErrorAction Stop } catch { continue }
+            if ($value -is [System.Collections.IList] -and $value.Count -eq 1) { $value = $value[0] }
+            if ($value -isnot [System.Collections.IDictionary]) { continue }
+            ConvertTo-Json -InputObject $value -Depth 64 -Compress | Should -BeExactly $want -Because "case $($case.id) holds baseProof"
+            $whole++
+        }
+        $whole | Should -Be 4
+    }
+
+    It 'sends the raw text of a case to the entry point unchanged' {
+        Mock Test-SfMergeAllowed { '{"decision":"refuse"}' }
+        $case = @{ id = 'x'; raw = @('{ "a": 1,', '  "a": 2 , /* x */', '', '} ') }
+        $null = Invoke-SfAttackGuard -ProofJson (New-SfAttackProofJson -List $script:list -Case $case)
+        $want = '{ "a": 1,' + [char]10 + '  "a": 2 , /* x */' + [char]10 + [char]10 + '} '
+        Should -Invoke Test-SfMergeAllowed -Times 1 -Exactly -ParameterFilter { $ProofJson -ceq $want }
     }
 
     It 'changes the passing proof in every case, or the allowed variant it starts from' {
         $baseJson = New-SfAttackProofJson -List $script:list -Case $null
-        foreach ($case in $script:list.cases) {
+        # A case with failsIn attacks the guard, not the proof.
+        foreach ($case in @($script:list.cases | Where-Object { $null -eq $_.failsIn })) {
             $startJson = $baseJson
             if ($null -ne $case.from) {
                 $startJson = New-SfAttackProofJson -List $script:list -Case @{ id = 'start'; from = $case.from; edits = @() }
@@ -140,6 +175,26 @@ Describe 'the attack list: its shape' {
         & $plant ($good -replace '"check":"review"', '"check":"version"') | Should -Contain 'The guard refused for another check too: version:refused.'
         & $plant ($good -replace '"check":"review"', '"check":"gaming"') | Should -BeLike '*No reason has the check review*alsoChecks*'
         & $plant ($good -replace '"check":"gaming","outcome":"refused"', '"check":"gaming","outcome":"notKnown"') | Should -BeLike '*No reason has the check gaming with the outcome refused*'
+    }
+
+    It 'finds a wrong answer to a case with text or onlyEntryPoint in a planted guard result' {
+        $refuse = '{"decision":"refuse","headCommit":null,"reasons":[{"check":"proof","outcome":"notKnown","text":"a"}]}'
+        $allow = '{"decision":"allow","headCommit":"' + $script:baseHead + '","reasons":[]}'
+        $plant = {
+            param($Case, [string]$directJson, [string]$publicJson)
+            Get-SfAttackProblem -Case $Case -BaseHead $script:baseHead -Result ([ordered]@{
+                    directJson = $directJson; publicJson = $publicJson
+                    direct = (ConvertFrom-Json -InputObject $directJson -AsHashtable); public = (ConvertFrom-Json -InputObject $publicJson -AsHashtable)
+                })
+        }
+        $case = @{ id = 'x'; check = 'proof'; outcome = 'notKnown'; text = 'a' }
+        @(& $plant $case $refuse $refuse).Count | Should -Be 0
+        $case.text = 'A'
+        & $plant $case $refuse $refuse | Should -BeExactly "The reason is 'a', not 'A'."
+        $case = @{ id = 'x'; check = 'proof'; outcome = 'notKnown'; text = 'a'; onlyEntryPoint = $true }
+        @(& $plant $case $allow $refuse).Count | Should -Be 0
+        & $plant $case $refuse $refuse | Should -BeLike '*not the only refusal*'
+        & $plant $case $allow $allow | Should -Contain "The guard gave 'allow', not refuse."
     }
 
     It 'throws on an edit that reaches no field' {
@@ -195,7 +250,11 @@ Describe 'the attack list: the guard refuses each attack' {
     It '<Id>: refuses with <Check> (<Outcome>) when <Attack>' -ForEach $script:attackCases {
         $case = @($script:list.cases | Where-Object { $_.id -ceq $Id })
         $case.Count | Should -Be 1
+        $failsIn = $case[0].failsIn
+        if ($failsIn) { Mock -ModuleName SoftwareFactory $failsIn { throw 'an error nobody foresaw' } }
         $result = Invoke-SfAttackGuard -ProofJson (New-SfAttackProofJson -List $script:list -Case $case[0])
+        # Both ways ran into the planted error, so it is what refused.
+        if ($failsIn) { Should -Invoke -ModuleName SoftwareFactory $failsIn -Times 2 -Exactly }
         foreach ($json in @($result.directJson, $result.publicJson)) {
             $schemaErrors = $null
             $valid = Test-Json -Json $json -Schema $script:decisionSchema -ErrorAction SilentlyContinue -ErrorVariable schemaErrors

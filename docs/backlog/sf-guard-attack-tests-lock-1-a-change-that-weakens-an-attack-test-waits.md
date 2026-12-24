@@ -15,6 +15,10 @@ expects, is a change to a trust path. It merges only after the review of
 the second model family (SF-TRUST-CROSS-FAMILY-REVIEW-1) says SHIP on its
 head commit. A pull request that only adds attack cases needs nothing more.
 
+What a case expects is its check, its outcome, its `alsoChecks`, its `text`
+and its `onlyEntryPoint`. What it attacks with is its edits, its `raw` text or
+its `failsIn` (SF-GUARD-ATTACK-TESTS-RAW-1).
+
 A change to the cases is not the only way to weaken the list. These three
 changes weaken it too, and each is a change to a trust path:
 
