@@ -59,30 +59,55 @@ review.
 - The text of the guide and of the prompts did not change. The product's own
   floor of risky paths did not change.
 
-**Tests.** `tests/unit/AgentGuide.Tests.ps1` is new, with 30 tests.
+**Tests.** `tests/unit/AgentGuide.Tests.ps1` is new, with 40 tests.
 `ReadmeQuickStart.Tests.ps1` already held the words of the prompts, the
 commands of the guide, and that the first run of the install tool is plan
-only. It held no rule of the guide. The new file holds:
+only. It held few of the guide's rules. The new file holds:
 
-- 31 rules of the guide, each as one whole line of its section: what the
-  agent runs, the plan, what it asks first, the steps that only the owner
-  does, no secret value, and what it never does;
-- the order in each task that changes the target: the plan, the owner's yes,
-  the change;
+- 40 rules of the guide. 34 are whole lines and 6 are whole sentences inside
+  a longer line;
+- each line of "What only the owner does" and of "What you never do", and
+  each sentence of the guide that says "never". A line or a sentence that is
+  not on the test's list fails;
+- the order in each task that changes the target: the plan-only run, the step
+  that shows the plan, the owner's yes, the change;
 - each step that a prompt gives to the owner has its rule in the guide;
-- the list of AGENTS.md section 5 and the places that repeat it.
+- the list of AGENTS.md section 5, the heading of the independent review, and
+  the places that repeat the list.
 
 Before the documents changed, 5 of the tests failed: each one on the list or
 on a place that repeats it. The tests of the guide's rules passed at once,
 because the guide has the rules. The mutation checks prove those tests.
 
-**Mutation checks:** 58 applied, 58 caught. 31 removed one rule of the guide
-each. 4 changed the order of a task or its step 4. 2 removed a step from a
-prompt. 12 changed AGENTS.md, the skill, the agent or the design. 9 broke the
-checks in the test file.
+**Mutation checks:** 81 applied, 81 caught, on the test file after the review.
+40 removed one rule of the guide each. 7 changed a task or added a line to
+the guide. 2 removed a step from a prompt. 13 changed AGENTS.md, the skill,
+the agent or the design. 19 broke the test file's own checks or list.
 
-**What the test cannot find.** A new sentence that contradicts a rule that is
-still there. The review and the security pass read for that.
+**What the test does not hold.**
+
+- A new sentence with no "never", in another section, that contradicts a rule.
+- Each other line of the guide. In "What you do by yourself" and "What you
+  ask the owner first" it holds only the lines about the plan, the cost and a
+  choice that is not proven. A "Do not" sentence in a task is held only when
+  it is on the list.
+
+The review and the security pass read for these.
+
+**Review round 1 (FIX FIRST: 1 to fix, and notes).**
+
+- Three rules could leave the guide with every test green: no edit in the
+  factory folder, and the two about a token. The test holds them now. It also
+  compares its list with the guide, so it found 4 more rules that nobody
+  listed: the key of the decider's App, action 14, the sign-in of `gh`, and
+  the owner's answer of an update.
+- The order check did not need the step that shows the plan. It does now.
+- "Use only the target that the owner named" and the heading of the
+  independent review were held by no test. Both are held now.
+- SF-OWN-RULES-RISKY-PATH-1 needs a decision. It moved to Waiting on the
+  owner, and `docs/owner-actions.md` has action 19.
+- The review-traps skill has the new kind: a hand-picked list that nothing
+  compares with its section.
 
 **Filed.** SF-OWN-RULES-RISKY-PATH-1: `CLAUDE.md`, `AGENTS.md` and `.claude/`
 are not on the list of this repository, and a target's floor has them.
