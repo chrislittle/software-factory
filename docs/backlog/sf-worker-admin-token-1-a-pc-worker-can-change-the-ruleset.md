@@ -185,3 +185,26 @@ The worker's token on the PC; docs/owner-actions.md, action 15).
   each builder of the target (SF-ACTION-BUILDER-SANDBOX-1 for a Claude
   builder; SF-COPILOT-RUNNER-PROBE-1 and SF-COPILOT-AGENT-1 for the
   Copilot cloud agent), not for this item.
+
+## Found again (SR-04, 2026-12-24)
+
+Finding SR-04 of the security review of 2026-11-30, fix 4, asks for a token
+for the target only: "PC builders run with a token for the target only". The
+design gives the token more: each target, the factory repository and the
+sandbox repositories (design section 5, The worker's token on the PC). So a
+PC worker of one target can write to the other targets and to the factory.
+SF-WORKER-UNTRUSTED-TEXT-1 did not change this.
+
+**The question for the owner:** which repositories does the token of a PC
+worker name?
+
+- One target only. A worker that obeys a stranger's text reaches one
+  repository. Each target then needs its own token, and `gh` on the PC has
+  one sign-in for all sessions, so the worker must get its token in another
+  way. That way is not designed.
+- Each target, the factory repository and the sandboxes, as the design says
+  now. It is one sign-in, with the wider reach.
+
+The question applies only while a PC work type is on. What it must prove: the
+owner's answer is in design section 5, and a sandbox probe with the chosen
+token shows that a write to a repository outside the answer is refused.
