@@ -70,4 +70,5 @@ Write-Host "Wrote $OutFile. Job tickets: $jobCount." -ForegroundColor Green
 if ($entry.settings.result -ne 'ok' -and $null -ne $entry.jobs -and @($entry.jobs).Count) {
     Write-Host 'Control issue and lock issue: Not known. The tool has no settings file that it can read, so the count can include them.' -ForegroundColor Yellow
 }
+foreach ($one in @($entry.leftOutIssues | Where-Object { $_ })) { Write-Host $one.reason -ForegroundColor Yellow }
 if ($failed.Count) { Write-Host "These reads failed, and the app shows them as Not known: $($failed -join ', ')." -ForegroundColor Yellow }

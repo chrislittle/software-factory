@@ -1130,6 +1130,13 @@ leaves out no issue, because a real job must not disappear in silence.
 Problems says that the two issues are Not known, and that each can show as a
 job ticket.
 
+The settings file can name a real job by mistake. The coordinator and the app
+then leave that job out. A correct control issue has at most the two labels
+above, and a correct lock issue has no label. So an issue that is left out
+and has the label of a job state is in the snapshot as `leftOutIssues`.
+Problems and the export tool give its number, and name the field of the
+settings file to correct.
+
 Measured 2026-11-29 in `factory-sandbox` (issue 8): a label set again while
 it was on gave a second `labeled` event with no `unlabeled` event between.
 The events of one second came in the order of their ids. The shape of an

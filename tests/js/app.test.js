@@ -329,6 +329,28 @@ test('SF-CONTROL-ISSUE-JOBS-1: with no settings file read, Problems says the con
   eq(says(entry), 0, 'the issues were not read');
 });
 
+test('SF-CONTROL-ISSUE-JOBS-1: Problems names each issue that the snapshot left out with a job state', () => {
+  const entry = repo();
+  const before = app.problemsOf(app.boardOf(entry), entry).length;
+  const why = 'Issue #42 has the label of a job state.';
+  entry.leftOutIssues = [{ issue: 42, link: 'https://github.com/contoso/target/issues/42', reason: why }];
+  const probs = app.problemsOf(app.boardOf(entry), entry);
+  eq(probs.length, before + 1, 'one more problem');
+  const mine = probs.find(p => p.text === why);
+  eq(mine.link, 'https://github.com/contoso/target/issues/42', 'the link of the issue');
+  eq(mine.issue, undefined, 'the board has no such job to open');
+  const html = app.panelHTML({ known: true, actions: [], problems: [mine], activity: [] }, 'problems');
+  ok(html.includes(why) && html.includes('Open the issue on GitHub'), 'the words and the link show');
+  ok(!html.includes('Open the job ticket on GitHub'), 'the page does not say that it is a job ticket');
+  // The other problems keep their words.
+  ok(app.panelHTML({ known: true, actions: [], problems: probs, activity: [] }, 'problems').includes('Open the job ticket on GitHub'), 'a problem of a job');
+  // A version 1 snapshot has no such list, and null is a list not known.
+  for (const none of [undefined, null, []]) {
+    entry.leftOutIssues = none;
+    eq(app.problemsOf(app.boardOf(entry), entry).length, before, 'no problem for ' + JSON.stringify(none));
+  }
+});
+
 test('a failed read is a problem, whatever its document says', () => {
   // The second sample repository: the issues read failed. Its document part
   // does not repeat the failure, so only the read can make the problem.

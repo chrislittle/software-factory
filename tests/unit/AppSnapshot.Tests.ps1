@@ -126,7 +126,10 @@ Describe 'app snapshot: the schema refuses what it must' {
         @{ What = 'a not-known document with no reason'; Change = { param($d) $d.repositories[0].registry.reason = $null } }
         @{ What = 'a none status with a document'; Change = { param($d) $d.repositories[0].jobs[3].status.document = @{ schemaVersion = 1 } } }
         @{ What = 'a field it does not know on a job'; Change = { param($d) $d.repositories[0].jobs[0]['stage'] = 'review' } }
-        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 2 } }
+        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 3 } }
+        @{ What = 'version 1, which has no leftOutIssues'; Change = { param($d) $d.schemaVersion = 1 } }
+        @{ What = 'an entry with no leftOutIssues'; Change = { param($d) $d.repositories[0].Remove('leftOutIssues') } }
+        @{ What = 'an issue left out with no reason'; Change = { param($d) $d.repositories[0].leftOutIssues = @(@{ issue = 42; link = 'https://github.com/contoso/target/issues/42' }) } }
         @{ What = 'a pull request that closes no issue'; Change = { param($d) $d.repositories[0].pullRequests[0].closesIssues = @() } }
         @{ What = 'a time with an offset'; Change = { param($d) $d.repositories[0].readAt = '2026-11-28T12:00:00+01:00' } }
     ) {
@@ -413,6 +416,58 @@ Describe 'app snapshot: the control issue and the lock issue are no job tickets 
         @($entry.pullRequests[2].closesIssues) | Should -Be @(43)
     }
 
+    It 'a correct control issue and lock issue give no word: <What>' -ForEach @(
+        # The bootstrap makes the control issue with no label
+        # (New-SfBootstrapPullRequest), and an owner sets only the two
+        # switches on it (design section 4). Nothing sets a label on the lock
+        # issue. factory:needs-owner is a flag, never a state.
+        @{ What = 'no label'; Labels = @() }
+        @{ What = 'the pause'; Labels = @('factory:paused') }
+        @{ What = 'both switches'; Labels = @('factory:paused', 'factory:release-stop') }
+        @{ What = 'the flag and a label of the owner'; Labels = @('factory:needs-owner', 'round:1', 'keep') }
+    ) {
+        $reads = New-SfControlReads
+        $reads.issues.items = @($reads.issues.items | Where-Object { $_.number -notin 8, 9 }) + @((New-SfIssue -Number 8 -Labels $Labels), (New-SfIssue -Number 9 -Labels @()))
+        $entry = ConvertTo-SfEntry $reads
+        @($entry.jobs.issue) | Should -Be @(42, 43)
+        $null -eq $entry.leftOutIssues | Should -BeFalse -Because 'the issues were read'
+        @($entry.leftOutIssues).Count | Should -Be 0
+    }
+
+    It 'an issue that is left out with the label <Label> is named with the field to correct: <What>' -ForEach @(
+        @{ What = 'the control issue'; Label = 'factory:review'; Control = 42; Lock = 9; Words = 'as the control issue,'; Fix = 'correct controlIssue in that file' }
+        @{ What = 'the lock issue'; Label = 'factory:building'; Control = 8; Lock = 42; Words = 'as the lock issue,'; Fix = 'correct coordinator.lockIssue in that file' }
+        @{ What = 'both'; Label = 'factory:to-sort'; Control = 42; Lock = 42; Words = 'as the control issue and the lock issue,'; Fix = 'correct controlIssue and coordinator.lockIssue in that file' }
+        @{ What = 'with the pause beside the state'; Label = 'factory:ci'; Also = 'factory:paused'; Control = 42; Lock = 8; Words = 'as the control issue,'; Fix = 'correct controlIssue in that file' }
+        @{ What = 'a closed job'; Label = 'factory:merged'; Closed = $true; Control = 42; Lock = 9; Words = 'as the control issue,'; Fix = 'correct controlIssue in that file' }
+        @{ What = 'ready'; Label = 'factory:ready'; Control = 42; Lock = 8; Words = 'as the control issue,'; Fix = 'correct controlIssue in that file' }
+        @{ What = 'stopped'; Label = 'factory:stopped'; Control = 42; Lock = 8; Words = 'as the control issue,'; Fix = 'correct controlIssue in that file' }
+    ) {
+        # The skip stays the coordinator's: the job is not in the snapshot.
+        # The snapshot says so, so no job disappears in silence.
+        $reads = New-SfControlReads -Settings (New-SfControlSettings -Control $Control -Lock $Lock)
+        $job = New-SfIssue -Number 42 -Labels @(@($Label, $Also) | Where-Object { $_ })
+        if ($Closed) { $job.state = 'closed' }
+        $reads.issues.items = @($job) + @($reads.issues.items | Where-Object { $_.number -notin 42, 9 })
+        $entry = ConvertTo-SfEntry $reads
+        @($entry.jobs.issue) | Should -Not -Contain 42
+        @($entry.leftOutIssues).Count | Should -Be 1
+        $entry.leftOutIssues[0].issue | Should -Be 42
+        $entry.leftOutIssues[0].link | Should -BeExactly 'https://github.com/contoso/target/issues/42'
+        $entry.leftOutIssues[0].reason | Should -BeExactly ("Issue #42 has the label of a job state. The settings file (.factory/settings.json) names it $Words so the factory does not step it. " +
+            "The app does not show it as a job, or a pull request that closes only it. If it is a job ticket, $Fix.")
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'with no issues read, the issues left out are not known: null, never an empty list' {
+        $reads = New-SfControlReads
+        $reads.issues = @{ result = 'failed'; readAt = '2026-11-28T12:00:01Z'; reason = 'GitHub refused the read: HTTP 403.'; items = $null }
+        $entry = ConvertTo-SfEntry $reads
+        $entry.Contains('leftOutIssues') | Should -BeTrue
+        $null -eq $entry.leftOutIssues | Should -BeTrue
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
     It 'when the settings file is not known, no issue is left out: <What>' -ForEach @(
         @{ What = 'the read failed'; Read = @{ result = 'failed'; readAt = '2026-11-28T12:00:04Z'; reason = 'GitHub refused the read: HTTP 500.'; text = $null } }
         @{ What = 'there is no file'; Read = @{ result = 'none'; readAt = '2026-11-28T12:00:04Z'; reason = $null; text = $null } }
@@ -425,6 +480,7 @@ Describe 'app snapshot: the control issue and the lock issue are no job tickets 
         $entry = ConvertTo-SfEntry $reads
         $entry.settings.result | Should -Not -Be 'ok'
         @($entry.jobs.issue) | Should -Be @(42, 43, 8, 9)
+        @($entry.leftOutIssues).Count | Should -Be 0
         Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
     }
 
@@ -488,7 +544,35 @@ Describe 'app snapshot: one file for several repositories' {
     }
 
     It 'refuses to write over a file of another schema version, by name' {
-        { Merge-SfSnapshot '{ "schemaVersion": 2, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 2*'
+        { Merge-SfSnapshot '{ "schemaVersion": 3, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 3. This tool writes version 2*'
+    }
+
+    It 'moves a version 1 file to version 2, and keeps its other repositories (SF-CONTROL-ISSUE-JOBS-1)' {
+        # The tool that wrote version 1 left no issue out: an empty list where
+        # the jobs are known, and null where the issues were not read.
+        $old = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
+        $old.schemaVersion = 1
+        foreach ($r in $old.repositories) { $r.Remove('leftOutIssues') }
+        $entry = ConvertTo-SfEntry (New-SfReads)
+        $entry.repository = 'contoso/third-target'
+        $json = Merge-SfSnapshot ($old | ConvertTo-Json -Depth 40) $entry
+        Test-SfSnapshotJson $json | Should -BeTrue
+        $doc = $json | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -Be 2
+        @($doc.repositories.repository) | Should -Be @('contoso/target', 'contoso/second-target', 'contoso/third-target')
+        @($doc.repositories[0].jobs).Count | Should -Be 8
+        $null -eq $doc.repositories[0].leftOutIssues | Should -BeFalse
+        @($doc.repositories[0].leftOutIssues).Count | Should -Be 0
+        $null -eq $doc.repositories[1].leftOutIssues | Should -BeTrue
+    }
+
+    It 'keeps the issues left out of another repository in a version 2 file' {
+        $first = ConvertTo-SfEntry (New-SfReads)
+        $first.leftOutIssues = @([ordered]@{ issue = 9; link = 'https://github.com/contoso/target/issues/9'; reason = 'Why.' })
+        $other = ConvertTo-SfEntry (New-SfReads)
+        $other.repository = 'contoso/second-target'
+        $doc = (Merge-SfSnapshot (Merge-SfSnapshot $null $first) $other) | ConvertFrom-Json -AsHashtable
+        @($doc.repositories[0].leftOutIssues.issue) | Should -Be @(9)
     }
 
     It 'refuses to write over a file that is not JSON' {
@@ -646,6 +730,21 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $saidUnknown | Should -BeLike '*Control issue and lock issue: Not known.*'
         $doc = [System.IO.File]::ReadAllText($unknown) | ConvertFrom-Json -AsHashtable
         @($doc.repositories[0].jobs.issue) | Should -Be @(42, 1)
+        $said | Should -Not -BeLike '*label of a job state*' -Because 'the pause is no job state'
+    }
+
+    It 'names a real job that the settings file names as the control issue (SF-CONTROL-ISSUE-JOBS-1)' {
+        $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
+        $settings['controlIssue'] = 42
+        $global:SfFakeGhAnswers = $script:answers.Clone()
+        $global:SfFakeGhAnswers['repos/contoso/target/contents/.factory/settings.json?ref=trunk'] = @{ code = 0; out = (@{ encoding = 'base64'; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($settings | ConvertTo-Json -Depth 20))) } | ConvertTo-Json) }
+        $other = Join-Path $TestDrive 'wrong-control.json'
+        try { $said = (& $script:tool -Repository 'contoso/target' -OutFile $other 6>&1) -join "`n" }
+        finally { $global:SfFakeGhAnswers = $script:answers }
+        $doc = [System.IO.File]::ReadAllText($other) | ConvertFrom-Json -AsHashtable
+        @($doc.repositories[0].leftOutIssues.issue) | Should -Be @(42)
+        $said | Should -BeLike '*Job tickets: 1.*'
+        $said.Contains($doc.repositories[0].leftOutIssues[0].reason) | Should -BeTrue
     }
 
     It 'says nothing of the control issue when it counts no job ticket: <What> (SF-CONTROL-ISSUE-JOBS-1)' -ForEach @(

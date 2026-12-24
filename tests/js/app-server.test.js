@@ -218,9 +218,9 @@ test('a snapshot from Start-SfApp that is not JSON, or of another version, is No
   let src = await data.openServerSource(SESSION, async () => answer(200, '{ not json'));
   eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp is not valid JSON.', 'not JSON');
   const doc = JSON.parse(SAMPLE_TEXT);
-  doc.schemaVersion = 2;
+  doc.schemaVersion = 3;
   src = await data.openServerSource(SESSION, async () => answer(200, JSON.stringify(doc)));
-  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp has schema version 2. This app reads version 1.', 'version');
+  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp has schema version 3. This app reads versions 1 and 2.', 'version');
 });
 
 test('the snapshot file keeps its own words', async () => {

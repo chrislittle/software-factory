@@ -105,8 +105,9 @@ function checkSnapshot(doc, noun) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
     return { ok: false, reason: name + ' is not one JSON object.' };
   }
-  if (doc.schemaVersion !== 1) {
-    return { ok: false, reason: name + ' has schema version ' + String(doc.schemaVersion) + '. This app reads version 1.' };
+  // Version 1 has no leftOutIssues; the page then has none to name.
+  if (doc.schemaVersion !== 1 && doc.schemaVersion !== 2) {
+    return { ok: false, reason: name + ' has schema version ' + String(doc.schemaVersion) + '. This app reads versions 1 and 2.' };
   }
   if (!Array.isArray(doc.repositories)) {
     return { ok: false, reason: name + ' has no list of repositories.' };
