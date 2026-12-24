@@ -566,6 +566,33 @@ Describe 'a delete that fails or stops' {
         $script:deletes.Count | Should -Be 1
     }
 
+    It 'a refused link of a kind that PowerShell does not name changes nothing either' {
+        $target = Join-Path (New-SfTestOutside) 'keep.txt'
+        [System.IO.FileInfo]::new($target).IsReadOnly = $true
+        $link = Join-Path $script:base 'link'
+        $null = New-Item -ItemType SymbolicLink -Path $link -Target $target
+        $script:locked = 'link$'
+        Mock -ModuleName SoftwareFactory Get-Item { [pscustomobject]@{ LinkType = $null } }
+        { InModuleScope SoftwareFactory -Parameters @{ l = $link } { param($l) Remove-SfPcEntry -Path $l -IsFolder $false } } | Should -Throw
+        [System.IO.FileInfo]::new($target).IsReadOnly | Should -BeTrue
+        $script:deletes.Count | Should -Be 1
+    }
+
+    It 'a refused file that is not read-only is not tried again' {
+        $file = Join-Path $script:base 'busy'
+        [System.IO.File]::WriteAllText($file, 'x')
+        $script:locked = 'busy$'
+        { InModuleScope SoftwareFactory -Parameters @{ f = $file } { param($f) Remove-SfPcEntry -Path $f -IsFolder $false } } | Should -Throw
+        $script:deletes.Count | Should -Be 1
+    }
+
+    It 'a worker folder that is a link is not listed for a delete' {
+        $link = Join-Path $script:base 'link'
+        $null = New-Item -ItemType SymbolicLink -Path $link -Target (New-SfTestOutside)
+        InModuleScope SoftwareFactory -Parameters @{ l = $link; u = $script:now0.AddHours(1) } { param($l, $u) Remove-SfPcWorkerFolder -Path $l -Until $u } | Should -Match 'the path of the worker folder is a link'
+        Assert-SfTestOutside
+    }
+
     It 'stops at the time limit of the run, and the next run ends the delete' {
         $folder = New-SfTestFolder
         New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
