@@ -62,7 +62,11 @@ bootstrap and the readiness check. The check script was also run by hand with
 needed jobs named `Keys`, `Count`, and `Tests` beside `tests`: it failed each
 time that one of them failed.
 
-**Mutation checks.** @@MUT@@
+**Mutation checks.** 67 applied, 67 caught, one at a time, in copies of the branch.
+Four survived the first runs. Three showed a missing test: text of the same
+length with a hidden character at another place, a second variable after the
+good one, and a second `jobs` key with the same job ids. One showed a
+condition in the bootstrap that nothing needed, and it is removed.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
